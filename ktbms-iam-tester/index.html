@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KTBMS IAM — API Workflow Tester</title>
+  <meta name="description" content="Interactive API tester for KTBMS IAM Authentication & Account Management Workflow (UC-AUTH-01..07)" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">
+        <span class="logo-icon">🔐</span>
+        <div>
+          <div class="logo-title">KTBMS IAM</div>
+          <div class="logo-sub">API Workflow Tester</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="server-config">
+      <label class="cfg-label">Base URL</label>
+      <div class="cfg-row">
+        <input id="baseUrl" type="text" value="http://localhost:8080" class="cfg-input" />
+        <button onclick="pingHealth()" class="ping-btn" title="Health check">⚡</button>
+      </div>
+      <div id="healthStatus" class="health-status"></div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-section-label">UC-AUTH-01 · Register</div>
+      <button class="nav-item active" data-panel="register">Register Account</button>
+
+      <div class="nav-section-label">UC-AUTH-02 · Login & Session</div>
+      <button class="nav-item" data-panel="login">Login</button>
+      <button class="nav-item" data-panel="refresh">Refresh Token</button>
+      <button class="nav-item" data-panel="logout">Logout</button>
+
+      <div class="nav-section-label">UC-AUTH-05/06 · Profile</div>
+      <button class="nav-item" data-panel="viewProfile">View Profile</button>
+      <button class="nav-item" data-panel="updateProfile">Update Profile</button>
+
+      <div class="nav-section-label">UC-AUTH-03/04 · Admin</div>
+      <button class="nav-item" data-panel="lockAccount">Lock Account</button>
+      <button class="nav-item" data-panel="unlockAccount">Unlock Account</button>
+
+      <div class="nav-section-label">UC-AUTH-07 · Privacy</div>
+      <button class="nav-item" data-panel="requestAnonymization">Request Anonymization</button>
+      <button class="nav-item" data-panel="approveAnonymization">Approve Request</button>
+      <button class="nav-item" data-panel="processAnonymization">Process Request</button>
+    </nav>
+
+    <div class="session-box">
+      <div class="session-title">🔑 Active Session</div>
+      <div class="session-field">
+        <span class="field-label">User ID</span>
+        <span id="s-userId" class="field-val">—</span>
+      </div>
+      <div class="session-field">
+        <span class="field-label">Roles</span>
+        <span id="s-roles" class="field-val">—</span>
+      </div>
+      <div class="session-field">
+        <span class="field-label">JWT</span>
+        <span id="s-jwt" class="field-val token-preview">—</span>
+      </div>
+      <button class="clear-session-btn" onclick="clearSession()">Clear Session</button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <!-- HEADER -->
+    <header class="top-bar">
+      <div class="breadcrumb" id="breadcrumb">Register Account · UC-AUTH-01</div>
+      <div class="top-actions">
+        <button class="btn-icon" onclick="toggleHistory()" title="Request History">📋</button>
+        <button class="btn-icon" onclick="clearHistory()" title="Clear History">🗑️</button>
+      </div>
+    </header>
+
+    <!-- WORKFLOW BANNER -->
+    <div class="workflow-banner">
+      <div class="wf-steps">
+        <div class="wf-step done" id="wf-register">
+          <span class="wf-dot"></span> Register
+        </div>
+        <div class="wf-arrow">→</div>
+        <div class="wf-step" id="wf-login">
+          <span class="wf-dot"></span> Login
+        </div>
+        <div class="wf-arrow">→</div>
+        <div class="wf-step" id="wf-profile">
+          <span class="wf-dot"></span> Profile
+        </div>
+        <div class="wf-arrow">→</div>
+        <div class="wf-step" id="wf-admin">
+          <span class="wf-dot"></span> Admin
+        </div>
+        <div class="wf-arrow">→</div>
+        <div class="wf-step" id="wf-privacy">
+          <span class="wf-dot"></span> Privacy
+        </div>
+      </div>
+    </div>
+
+    <!-- PANELS CONTAINER -->
+    <div class="panels">
+
+      <!-- ──────────── REGISTER ──────────── -->
+      <section class="panel active" id="panel-register">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/auth/register</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-01: Tạo tài khoản mới (PARENT role mở, role khác cần invitation token)</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Email</label>
+              <input id="reg-email" type="email" placeholder="qa-parent@example.test" />
+            </div>
+            <div class="form-group">
+              <label>Phone</label>
+              <input id="reg-phone" type="text" placeholder="+84900000001" />
+            </div>
+            <div class="form-group">
+              <label>Password</label>
+              <input id="reg-password" type="password" placeholder="SecureP@ss1" />
+            </div>
+            <div class="form-group">
+              <label>Display Name</label>
+              <input id="reg-displayName" type="text" placeholder="QA Parent" />
+            </div>
+            <div class="form-group">
+              <label>Role</label>
+              <select id="reg-role">
+                <option value="PARENT">PARENT (mở)</option>
+                <option value="ADMIN">ADMIN (cần invitation)</option>
+                <option value="TEACHER">TEACHER (cần invitation)</option>
+                <option value="SCHOOL_REPRESENTATIVE">SCHOOL_REPRESENTATIVE</option>
+                <option value="TOUR_GUIDE">TOUR_GUIDE</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Invitation Token <span class="optional">(nếu role nội bộ)</span></label>
+              <input id="reg-invitation" type="text" placeholder="(để trống nếu PARENT)" />
+            </div>
+          </div>
+          <button class="btn-send" onclick="doRegister()">
+            <span class="btn-icon-s">▶</span> Send Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── LOGIN ──────────── -->
+      <section class="panel" id="panel-login">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/auth/login</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-02: Đăng nhập, nhận JWT access token + opaque refresh token</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Email / Phone</label>
+              <input id="login-identifier" type="text" placeholder="qa-parent@example.test" />
+            </div>
+            <div class="form-group">
+              <label>Password</label>
+              <input id="login-password" type="password" placeholder="SecureP@ss1" />
+            </div>
+            <div class="form-group">
+              <label>Device Info <span class="optional">(tùy chọn)</span></label>
+              <input id="login-device" type="text" placeholder="Chrome / Windows" />
+            </div>
+          </div>
+          <button class="btn-send" onclick="doLogin()">
+            <span class="btn-icon-s">▶</span> Send Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── REFRESH ──────────── -->
+      <section class="panel" id="panel-refresh">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/auth/refresh</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-02: Xoay vòng refresh token (rotation) — nhận cặp token mới</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Refresh Token</label>
+              <textarea id="refresh-token" rows="3" placeholder="Dán refresh token từ response login/register..."></textarea>
+            </div>
+            <div class="form-group">
+              <label>Device Info <span class="optional">(tùy chọn)</span></label>
+              <input id="refresh-device" type="text" placeholder="Chrome / Windows" />
+            </div>
+          </div>
+          <button class="btn-send" onclick="doRefresh()">
+            <span class="btn-icon-s">▶</span> Send Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── LOGOUT ──────────── -->
+      <section class="panel" id="panel-logout">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/auth/logout/{sessionId}</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-02: Thu hồi session cụ thể</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Session ID</label>
+              <input id="logout-sessionId" type="text" placeholder="UUID của session cần thu hồi" />
+            </div>
+          </div>
+          <div class="info-box">
+            <b>💡 Lưu ý:</b> Yêu cầu JWT Bearer token hợp lệ (lấy từ session login bên trên).
+          </div>
+          <button class="btn-send" onclick="doLogout()">
+            <span class="btn-icon-s">▶</span> Send Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── VIEW PROFILE ──────────── -->
+      <section class="panel" id="panel-viewProfile">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-get">GET</span>
+            <code>/api/v1/me/profile</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-05: Xem profile của chính mình (email/phone được che một phần — BR-65)</div>
+        </div>
+        <div class="panel-body">
+          <div class="info-box">
+            <b>🔒 Auth:</b> JWT Bearer token required. Token sẽ được tự động lấy từ session hiện tại.
+          </div>
+          <button class="btn-send" onclick="doViewProfile()">
+            <span class="btn-icon-s">▶</span> Send Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── UPDATE PROFILE ──────────── -->
+      <section class="panel" id="panel-updateProfile">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-patch">PATCH</span>
+            <code>/api/v1/me/profile</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-06: Cập nhật các trường được phép (không thể thay đổi role, status, auth_provider)</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Display Name <span class="optional">(để trống = không thay đổi)</span></label>
+              <input id="upd-displayName" type="text" placeholder="Tên mới" />
+            </div>
+            <div class="form-group">
+              <label>Email mới <span class="optional">(cần unique)</span></label>
+              <input id="upd-email" type="email" placeholder="newemail@example.test" />
+            </div>
+            <div class="form-group">
+              <label>Phone mới <span class="optional">(cần unique)</span></label>
+              <input id="upd-phone" type="text" placeholder="+84911111111" />
+            </div>
+          </div>
+          <button class="btn-send" onclick="doUpdateProfile()">
+            <span class="btn-icon-s">▶</span> Send Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── LOCK ACCOUNT ──────────── -->
+      <section class="panel" id="panel-lockAccount">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/admin/accounts/{id}/lock</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-03: Admin khoá tài khoản (ADMIN role required, không thể tự khoá chính mình)</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Target User ID</label>
+              <input id="lock-userId" type="text" placeholder="UUID của user cần khoá" />
+            </div>
+            <div class="form-group full-width">
+              <label>Reason <span class="required">*</span></label>
+              <input id="lock-reason" type="text" placeholder="Security review / Policy violation..." />
+            </div>
+            <div class="form-group">
+              <label>Correlation ID <span class="optional">(trace)</span></label>
+              <input id="lock-correlation" type="text" placeholder="COR-001" />
+            </div>
+          </div>
+          <div class="info-box warning">
+            <b>⚠️ ADR-003:</b> Lock sẽ đồng thời: cập nhật status → LOCKED, thu hồi TẤT CẢ session, ghi audit — trong 1 transaction.
+          </div>
+          <button class="btn-send btn-danger" onclick="doLockAccount()">
+            <span class="btn-icon-s">🔒</span> Lock Account
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── UNLOCK ACCOUNT ──────────── -->
+      <section class="panel" id="panel-unlockAccount">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/admin/accounts/{id}/unlock</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-04: Admin mở khoá tài khoản (ANONYMIZED không thể mở khoá — ADR-004)</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Target User ID</label>
+              <input id="unlock-userId" type="text" placeholder="UUID của user cần mở khoá" />
+            </div>
+            <div class="form-group full-width">
+              <label>Reason <span class="required">*</span></label>
+              <input id="unlock-reason" type="text" placeholder="Verified by support / Appeal approved..." />
+            </div>
+            <div class="form-group">
+              <label>Correlation ID <span class="optional">(trace)</span></label>
+              <input id="unlock-correlation" type="text" placeholder="COR-002" />
+            </div>
+          </div>
+          <button class="btn-send btn-success" onclick="doUnlockAccount()">
+            <span class="btn-icon-s">🔓</span> Unlock Account
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── REQUEST ANONYMIZATION ──────────── -->
+      <section class="panel" id="panel-requestAnonymization">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/privacy/anonymization-requests</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-07 Step 1: Yêu cầu xoá/ẩn danh hoá dữ liệu cá nhân (BR-83: không ảnh hưởng school roster)</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Target User ID</label>
+              <input id="anon-userId" type="text" placeholder="UUID của user cần ẩn danh (thường là chính mình)" />
+            </div>
+            <div class="form-group">
+              <label>Scope</label>
+              <select id="anon-scope">
+                <option value="OWN_ACCOUNT">OWN_ACCOUNT</option>
+                <option value="PARENT_ACCOUNT">PARENT_ACCOUNT</option>
+              </select>
+            </div>
+            <div class="form-group full-width">
+              <label>Reason</label>
+              <input id="anon-reason" type="text" placeholder="GDPR erasure request / No longer using service..." />
+            </div>
+            <div class="form-group">
+              <label>Correlation ID <span class="optional">(trace)</span></label>
+              <input id="anon-correlation" type="text" placeholder="COR-100" />
+            </div>
+          </div>
+          <button class="btn-send" onclick="doRequestAnonymization()">
+            <span class="btn-icon-s">▶</span> Submit Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── APPROVE ANONYMIZATION ──────────── -->
+      <section class="panel" id="panel-approveAnonymization">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/privacy/anonymization-requests/{id}/approve</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-07 Step 2: Admin phê duyệt yêu cầu (ADMIN role required, kiểm tra legal hold BR-71)</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Request ID</label>
+              <input id="approve-requestId" type="text" placeholder="UUID của anonymization request" />
+            </div>
+            <div class="form-group">
+              <label>Correlation ID <span class="optional">(trace)</span></label>
+              <input id="approve-correlation" type="text" placeholder="COR-101" />
+            </div>
+          </div>
+          <button class="btn-send" onclick="doApproveAnonymization()">
+            <span class="btn-icon-s">✓</span> Approve Request
+          </button>
+        </div>
+      </section>
+
+      <!-- ──────────── PROCESS ANONYMIZATION ──────────── -->
+      <section class="panel" id="panel-processAnonymization">
+        <div class="panel-header">
+          <div class="panel-title">
+            <span class="badge badge-post">POST</span>
+            <code>/api/v1/privacy/anonymization-requests/{id}/process</code>
+          </div>
+          <div class="panel-desc">UC-AUTH-07 Step 3: Thực thi ẩn danh hoá — KHÔNG THỂ HOÀN TÁC (ADR-004)</div>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="form-group full-width">
+              <label>Request ID</label>
+              <input id="process-requestId" type="text" placeholder="UUID của anonymization request (đã APPROVED)" />
+            </div>
+            <div class="form-group">
+              <label>Correlation ID <span class="optional">(trace)</span></label>
+              <input id="process-correlation" type="text" placeholder="COR-102" />
+            </div>
+          </div>
+          <div class="info-box warning">
+            <b>⚠️ KHÔNG THỂ HOÀN TÁC:</b> Thao tác này sẽ xoá tất cả PII của user (email, phone, display name) và đặt status = ANONYMIZED (ADR-004).
+          </div>
+          <button class="btn-send btn-danger" onclick="doProcessAnonymization()">
+            <span class="btn-icon-s">🗑️</span> Execute Anonymization
+          </button>
+        </div>
+      </section>
+
+    </div><!-- end .panels -->
+
+    <!-- RESPONSE AREA -->
+    <div class="response-area" id="responseArea">
+      <div class="response-header">
+        <div class="response-title">Response</div>
+        <div class="response-meta" id="responseMeta"></div>
+        <button class="copy-btn" onclick="copyResponse()" title="Copy response">📋 Copy</button>
+      </div>
+      <div class="response-body-wrap">
+        <pre id="responseBody" class="response-body">← Gửi request để xem response ở đây...</pre>
+      </div>
+    </div>
+
+    <!-- HISTORY DRAWER -->
+    <div class="history-drawer" id="historyDrawer">
+      <div class="history-header">
+        <span>Request History</span>
+        <button onclick="toggleHistory()">✕</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </div>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

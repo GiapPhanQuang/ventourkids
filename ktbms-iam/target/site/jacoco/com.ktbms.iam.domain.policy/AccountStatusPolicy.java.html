@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AccountStatusPolicy.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.domain.policy</a> &gt; <span class="el_source">AccountStatusPolicy.java</span></div><h1>AccountStatusPolicy.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.domain.policy;
+
+import com.ktbms.iam.domain.enums.AccountStatus;
+
+import java.util.Set;
+
+/**
+ * Centralised account status gating logic (BR-14, ADR-002).
+ * Used by AccountStatusFilter and service layer.
+ */
+public final class AccountStatusPolicy {
+
+    /** Statuses that must NOT be allowed to authenticate or access protected endpoints. */
+<span class="fc" id="L14">    public static final Set&lt;AccountStatus&gt; BLOCKED_STATUSES = Set.of(</span>
+        AccountStatus.LOCKED,
+        AccountStatus.SUSPENDED,
+        AccountStatus.DEACTIVATED,
+        AccountStatus.ANONYMIZED
+    );
+
+    private AccountStatusPolicy() {}
+
+    /**
+     * Returns true when the status allows login/access.
+     * IAM-TC-008: all four blocked statuses must return false.
+     */
+    public static boolean isAccessAllowed(AccountStatus status) {
+<span class="fc bfc" id="L28" title="All 2 branches covered.">        return !BLOCKED_STATUSES.contains(status);</span>
+    }
+
+    /**
+     * Returns true when unlock is legal for the given status.
+     * IAM-TC-013: ANONYMIZED accounts must not be unlocked (IAM-011).
+     */
+    public static boolean canUnlock(AccountStatus status) {
+<span class="pc bpc" id="L36" title="1 of 2 branches missed.">        return status == AccountStatus.LOCKED;</span>
+    }
+
+    /**
+     * Returns true when anonymization is irreversible (terminal state).
+     * ADR-004: once anonymized, account cannot be reactivated.
+     */
+    public static boolean isTerminal(AccountStatus status) {
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        return status == AccountStatus.ANONYMIZED;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

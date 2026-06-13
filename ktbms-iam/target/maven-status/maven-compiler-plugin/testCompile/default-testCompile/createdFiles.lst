@@ -1,0 +1,14 @@
+com\ktbms\iam\anonymization\AnonymizationRequestTest.class
+com\ktbms\iam\BaseIamTestFixture.class
+com\ktbms\iam\admin\UnlockAccountTest.class
+com\ktbms\iam\admin\LockAccountTest.class
+com\ktbms\iam\anonymization\AnonymizationProcessorTest.class
+com\ktbms\iam\auth\LoginTest.class
+com\ktbms\iam\integration\AuthWorkflowIntegrationTest.class
+com\ktbms\iam\security\SecurityEndpointTest.class
+com\ktbms\iam\profile\UpdateProfileTest.class
+com\ktbms\iam\security\RateLimitGuardTest.class
+com\ktbms\iam\profile\ViewProfileTest.class
+com\ktbms\iam\auth\AccountStatusTest.class
+com\ktbms\iam\auth\RegisterAccountTest.class
+com\ktbms\iam\domain\PasswordPolicyTest.class

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RateLimitFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.security</a> &gt; <span class="el_source">RateLimitFilter.java</span></div><h1>RateLimitFilter.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.security;
+
+import io.github.bucket4j.Bandwidth;
+import io.github.bucket4j.Bucket;
+import io.github.bucket4j.Refill;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.lang.NonNull;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Basic in-memory rate limiting filter for Auth endpoints.
+ * In a real distributed system, we would use Redis-based Bucket4j.
+ */
+@Component
+<span class="fc" id="L25">public class RateLimitFilter extends OncePerRequestFilter {</span>
+
+<span class="fc" id="L27">    private final Map&lt;String, Bucket&gt; cache = new ConcurrentHashMap&lt;&gt;();</span>
+
+    @Override
+    protected void doFilterInternal(
+        @NonNull HttpServletRequest request,
+        @NonNull HttpServletResponse response,
+        @NonNull FilterChain filterChain
+    ) throws ServletException, IOException {
+
+<span class="fc" id="L36">        String path = request.getRequestURI();</span>
+        
+<span class="fc bfc" id="L38" title="All 4 branches covered.">        if (path.startsWith(&quot;/api/v1/auth/login&quot;) || path.startsWith(&quot;/api/v1/auth/register&quot;)) {</span>
+<span class="fc" id="L39">            String ip = request.getRemoteAddr();</span>
+<span class="fc" id="L40">            Bucket bucket = resolveBucket(ip);</span>
+            
+<span class="fc bfc" id="L42" title="All 2 branches covered.">            if (!bucket.tryConsume(1)) {</span>
+<span class="fc" id="L43">                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());</span>
+<span class="fc" id="L44">                response.getWriter().write(&quot;{\&quot;error\&quot;: \&quot;Too many requests. Please try again later.\&quot;}&quot;);</span>
+<span class="fc" id="L45">                return;</span>
+            }
+        }
+        
+<span class="fc" id="L49">        filterChain.doFilter(request, response);</span>
+<span class="fc" id="L50">    }</span>
+
+    private Bucket resolveBucket(String ip) {
+<span class="fc" id="L53">        return cache.computeIfAbsent(ip, this::newBucket);</span>
+    }
+
+    private Bucket newBucket(String ip) {
+        // 10 tokens max, refilling 10 tokens every 1 minute
+<span class="fc" id="L58">        Bandwidth limit = Bandwidth.classic(10, Refill.greedy(10, Duration.ofMinutes(1)));</span>
+<span class="fc" id="L59">        return Bucket.builder()</span>
+<span class="fc" id="L60">            .addLimit(limit)</span>
+<span class="fc" id="L61">            .build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

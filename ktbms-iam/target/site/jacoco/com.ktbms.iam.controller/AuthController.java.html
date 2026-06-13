@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.controller</a> &gt; <span class="el_source">AuthController.java</span></div><h1>AuthController.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.controller;
+
+import com.ktbms.iam.dto.request.LoginRequest;
+import com.ktbms.iam.dto.request.RefreshTokenRequest;
+import com.ktbms.iam.dto.request.RegisterRequest;
+import com.ktbms.iam.dto.response.AuthResponse;
+import com.ktbms.iam.service.AuthService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Authentication endpoints.
+ * UC-AUTH-01: POST /api/v1/auth/register
+ * UC-AUTH-02: POST /api/v1/auth/login
+ *             POST /api/v1/auth/refresh
+ *             POST /api/v1/auth/logout
+ */
+@RestController
+@RequestMapping(&quot;/api/v1/auth&quot;)
+<span class="fc" id="L26">@RequiredArgsConstructor</span>
+public class AuthController {
+
+    private final AuthService authService;
+
+    /**
+     * UC-AUTH-01: Register account.
+     * 201 CREATED on success.
+     */
+    @PostMapping(&quot;/register&quot;)
+    public ResponseEntity&lt;AuthResponse&gt; register(@RequestBody @Valid RegisterRequest req) {
+<span class="fc" id="L37">        AuthResponse response = authService.register(req);</span>
+<span class="fc" id="L38">        return ResponseEntity.status(HttpStatus.CREATED).body(response);</span>
+    }
+
+    /**
+     * UC-AUTH-02: Login.
+     * 200 OK with JWT + refresh token.
+     */
+    @PostMapping(&quot;/login&quot;)
+    public ResponseEntity&lt;AuthResponse&gt; login(@RequestBody LoginRequest req) {
+<span class="fc" id="L47">        return ResponseEntity.ok(authService.login(req));</span>
+    }
+
+    /**
+     * Refresh access token using a valid refresh token.
+     * 200 OK with new JWT + new refresh token (rotation).
+     */
+    @PostMapping(&quot;/refresh&quot;)
+    public ResponseEntity&lt;AuthResponse&gt; refresh(@RequestBody @Valid RefreshTokenRequest req) {
+<span class="nc" id="L56">        return ResponseEntity.ok(authService.refresh(req.refreshToken(), req.deviceInfo()));</span>
+    }
+
+    /**
+     * Logout: revoke the current session.
+     * Requires authenticated session (JWT in Authorization header).
+     * sessionId passed as path variable for explicit revocation.
+     */
+    @PostMapping(&quot;/logout/{sessionId}&quot;)
+    public ResponseEntity&lt;Map&lt;String, String&gt;&gt; logout(
+        @PathVariable UUID sessionId,
+        @RequestAttribute(&quot;_iam_user&quot;) com.ktbms.iam.domain.entity.User currentUser
+    ) {
+<span class="nc" id="L69">        authService.logout(sessionId, currentUser.getId());</span>
+<span class="nc" id="L70">        return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Logged out successfully.&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KTBMS Identity & Access Management</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div id="app" class="app-container">
+        <!-- Background Elements -->
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        
+        <!-- Navigation -->
+        <nav class="glass-nav">
+            <div class="nav-brand">
+                <span class="logo-icon">KT</span>
+                <span class="logo-text">KTBMS IAM</span>
+            </div>
+            <div class="nav-menu" id="navMenu">
+                <!-- Injected via JS based on auth state -->
+            </div>
+        </nav>
+
+        <!-- Main Content Area -->
+        <main id="mainContent" class="main-content">
+            <!-- View gets injected here -->
+        </main>
+        
+        <!-- Toast Notifications -->
+        <div id="toastContainer" class="toast-container"></div>
+    </div>
+
+    <!-- Templates -->
+    <template id="tmpl-login">
+        <div class="glass-card auth-card slide-up">
+            <div class="card-header">
+                <h2>Welcome Back</h2>
+                <p>Sign in to your KTBMS account</p>
+            </div>
+            <form id="loginForm" class="auth-form">
+                <div class="input-group">
+                    <label for="emailOrPhone">Email or Phone</label>
+                    <input type="text" id="emailOrPhone" name="emailOrPhone" required placeholder="Enter your email or phone" autocomplete="username">
+                </div>
+                <div class="input-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" required placeholder="••••••••" autocomplete="current-password">
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+            </form>
+            <div class="card-footer">
+                <p>Don't have an account? <a href="#" data-link="register">Create one</a></p>
+            </div>
+        </div>
+    </template>
+
+    <template id="tmpl-register">
+        <div class="glass-card auth-card slide-up">
+            <div class="card-header">
+                <h2>Create Account</h2>
+                <p>Join the KTBMS platform</p>
+            </div>
+            <form id="registerForm" class="auth-form">
+                <div class="input-group">
+                    <label for="displayName">Full Name</label>
+                    <input type="text" id="displayName" name="displayName" required placeholder="John Doe">
+                </div>
+                <div class="input-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email" required placeholder="john@example.com" autocomplete="email">
+                </div>
+                <div class="input-group">
+                    <label for="regPassword">Password</label>
+                    <input type="password" id="regPassword" name="password" required placeholder="••••••••" autocomplete="new-password">
+                </div>
+                <div class="input-group">
+                    <label for="requestedRole">Role</label>
+                    <select id="requestedRole" name="requestedRole" required class="glass-select">
+                        <option value="" disabled selected>Select a role...</option>
+                        <option value="PARENT">Parent</option>
+                        <option value="STUDENT">Student</option>
+                        <option value="TOUR_GUIDE">Tour Guide</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">Sign Up</button>
+            </form>
+            <div class="card-footer">
+                <p>Already have an account? <a href="#" data-link="login">Sign in</a></p>
+            </div>
+        </div>
+    </template>
+
+    <template id="tmpl-dashboard">
+        <div class="dashboard-container slide-up">
+            <header class="dashboard-header">
+                <h1>My Profile</h1>
+                <p>Manage your identity and account settings</p>
+            </header>
+            
+            <div class="dashboard-grid">
+                <!-- Profile Info Card -->
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>Personal Information</h3>
+                    </div>
+                    <div class="profile-info" id="profileInfo">
+                        <div class="info-row">
+                            <span class="info-label">Name</span>
+                            <span class="info-value" id="dispName">Loading...</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Email</span>
+                            <span class="info-value" id="dispEmail">Loading...</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Phone</span>
+                            <span class="info-value" id="dispPhone">-</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Roles</span>
+                            <span class="info-value"><span class="badge" id="dispRoles">Loading...</span></span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Account Status</span>
+                            <span class="info-value"><span class="badge badge-success" id="dispStatus">Loading...</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Settings Card -->
+                <div class="glass-card">
+                    <div class="card-header">
+                        <h3>Security & Privacy</h3>
+                    </div>
+                    <div class="settings-actions">
+                        <p class="settings-desc">Update your profile or request account anonymization if you wish to leave the platform.</p>
+                        <button class="btn btn-outline mb-3" onclick="app.updateProfilePrompt()">Update Profile</button>
+                        <button class="btn btn-danger" onclick="app.requestAnonymization()">Request Anonymization</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <script src="/js/app.js"></script>
+</body>
+</html>

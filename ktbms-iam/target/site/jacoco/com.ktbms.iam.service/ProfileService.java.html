@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProfileService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.service</a> &gt; <span class="el_source">ProfileService.java</span></div><h1>ProfileService.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.service;
+
+import com.ktbms.iam.domain.entity.User;
+import com.ktbms.iam.dto.request.UpdateProfileRequest;
+import com.ktbms.iam.dto.response.ProfileResponse;
+import com.ktbms.iam.exception.IamException;
+import com.ktbms.iam.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.ktbms.iam.service.AuthService.sha256;
+import static com.ktbms.iam.service.AuthService.normalizeEmail;
+import static com.ktbms.iam.service.AuthService.normalizePhone;
+
+/**
+ * Profile service.
+ * UC-AUTH-05: View own profile (BR-65: sensitive fields masked).
+ * UC-AUTH-06: Update own profile (only allowed fields; role/status not editable).
+ */
+<span class="fc" id="L27">@Slf4j</span>
+@Service
+<span class="fc" id="L29">@RequiredArgsConstructor</span>
+public class ProfileService {
+
+    private final UserRepository  userRepository;
+    private final AuditLogService auditLogService;
+    private final com.ktbms.iam.security.AesEncryptionService aesEncryptionService;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // UC-AUTH-05  View Own Profile
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Return own profile with PII masked (BR-65).
+     * Access is logged when policy requires.
+     *
+     * @throws IamException IAM-003 if user not found (should not happen for authenticated user)
+     */
+    @Transactional(readOnly = true)
+    public ProfileResponse getOwnProfile(UUID actorUserId) {
+<span class="fc" id="L48">        User user = userRepository.findById(actorUserId)</span>
+<span class="fc" id="L49">            .orElseThrow(IamException::accountNotFound);</span>
+
+        // Audit profile access (BR-65)
+<span class="fc" id="L52">        auditLogService.log(</span>
+            AuditLogService.EVT_PROFILE_VIEWED,
+            actorUserId, actorUserId,
+<span class="fc" id="L55">            null, null, Map.of()</span>
+        );
+
+<span class="fc" id="L58">        return toProfileResponse(user);</span>
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // UC-AUTH-06  Update Own Profile
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Update allowed profile fields.
+     * Disallowed fields (role, status, auth_provider) are silently ignored.
+     *
+     * @throws IamException IAM-001 if new email/phone already taken by another account
+     */
+    @Transactional
+    public ProfileResponse updateOwnProfile(UUID actorUserId, UpdateProfileRequest req) {
+<span class="fc" id="L73">        User user = userRepository.findById(actorUserId)</span>
+<span class="fc" id="L74">            .orElseThrow(IamException::accountNotFound);</span>
+
+<span class="fc" id="L76">        String newEmailHash      = null;</span>
+<span class="fc" id="L77">        String newEmailEncrypted = null;</span>
+<span class="fc" id="L78">        String newPhoneHash      = null;</span>
+<span class="fc" id="L79">        String newPhoneEncrypted = null;</span>
+
+        // Validate new email uniqueness
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (StringUtils.hasText(req.email())) {</span>
+<span class="fc" id="L83">            newEmailHash = sha256(normalizeEmail(req.email()));</span>
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">            if (!newEmailHash.equals(user.getEmailHash())</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">                &amp;&amp; userRepository.existsByEmailHash(newEmailHash)) {</span>
+<span class="fc" id="L86">                throw IamException.duplicateIdentifier();</span>
+            }
+<span class="nc" id="L88">            newEmailEncrypted = aesEncryptionService.encrypt(req.email());</span>
+        }
+
+        // Validate new phone uniqueness
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        if (StringUtils.hasText(req.phone())) {</span>
+<span class="nc" id="L93">            newPhoneHash = sha256(normalizePhone(req.phone()));</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">            if (!newPhoneHash.equals(user.getPhoneHash())</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">                &amp;&amp; userRepository.existsByPhoneHash(newPhoneHash)) {</span>
+<span class="nc" id="L96">                throw IamException.duplicateIdentifier();</span>
+            }
+<span class="nc" id="L98">            newPhoneEncrypted = aesEncryptionService.encrypt(req.phone());</span>
+        }
+
+<span class="fc" id="L101">        userRepository.updateAllowedProfileFields(</span>
+            actorUserId,
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">            StringUtils.hasText(req.displayName()) ? req.displayName() : null,</span>
+            newEmailEncrypted,
+            newEmailHash,
+            newPhoneEncrypted,
+            newPhoneHash,
+<span class="fc" id="L108">            java.time.Instant.now()</span>
+        );
+
+        // Reload updated record
+<span class="fc" id="L112">        User updated = userRepository.findById(actorUserId)</span>
+<span class="fc" id="L113">            .orElseThrow(IamException::accountNotFound);</span>
+
+<span class="fc" id="L115">        auditLogService.log(</span>
+            AuditLogService.EVT_PROFILE_UPDATED,
+            actorUserId, actorUserId,
+            null, null,
+<span class="fc" id="L119">            Map.of(&quot;updatedFields&quot;, resolveUpdatedFields(req))</span>
+        );
+
+<span class="fc" id="L122">        return toProfileResponse(updated);</span>
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Private helpers
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private ProfileResponse toProfileResponse(User user) {
+<span class="fc" id="L130">        List&lt;String&gt; roles = user.getRoles().stream()</span>
+<span class="fc" id="L131">            .map(ur -&gt; ur.getRole().getCode())</span>
+<span class="fc" id="L132">            .toList();</span>
+
+<span class="fc" id="L134">        return new ProfileResponse(</span>
+<span class="fc" id="L135">            user.getId(),</span>
+<span class="fc" id="L136">            user.getDisplayName(),</span>
+<span class="fc" id="L137">            maskEmail(aesEncryptionService.decrypt(user.getEmailEncrypted())),</span>
+<span class="fc" id="L138">            maskPhone(aesEncryptionService.decrypt(user.getPhoneEncrypted())),</span>
+<span class="fc" id="L139">            user.getStatus().name(),</span>
+<span class="fc" id="L140">            user.getAuthProvider().name(),</span>
+            roles,
+<span class="fc" id="L142">            user.getCreatedAt(),</span>
+<span class="fc" id="L143">            user.getUpdatedAt()</span>
+        );
+    }
+
+    /** Mask email: show first 2 chars + domain partially. BR-65. */
+    static String maskEmail(String email) {
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">        if (!StringUtils.hasText(email)) return null;</span>
+<span class="fc" id="L150">        int at = email.indexOf('@');</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        if (at &lt;= 2) return &quot;**@**&quot;;</span>
+<span class="fc" id="L152">        return email.substring(0, 2) + &quot;***&quot; + email.substring(at);</span>
+    }
+
+    /** Mask phone: show first 3 + last 2 digits only. BR-65. */
+    static String maskPhone(String phone) {
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (!StringUtils.hasText(phone)) return null;</span>
+<span class="fc" id="L158">        String digits = phone.replaceAll(&quot;\\D&quot;, &quot;&quot;);</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        if (digits.length() &lt; 5) return &quot;***&quot;;</span>
+<span class="fc" id="L160">        return digits.substring(0, 3) + &quot;****&quot; + digits.substring(digits.length() - 2);</span>
+    }
+
+    private List&lt;String&gt; resolveUpdatedFields(UpdateProfileRequest req) {
+<span class="fc" id="L164">        List&lt;String&gt; fields = new java.util.ArrayList&lt;&gt;();</span>
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        if (StringUtils.hasText(req.displayName())) fields.add(&quot;displayName&quot;);</span>
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        if (StringUtils.hasText(req.email()))       fields.add(&quot;email&quot;);</span>
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">        if (StringUtils.hasText(req.phone()))       fields.add(&quot;phone&quot;);</span>
+<span class="fc" id="L168">        return fields;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

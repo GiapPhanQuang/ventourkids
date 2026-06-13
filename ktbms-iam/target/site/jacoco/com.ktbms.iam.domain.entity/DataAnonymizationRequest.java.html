@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DataAnonymizationRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.domain.entity</a> &gt; <span class="el_source">DataAnonymizationRequest.java</span></div><h1>DataAnonymizationRequest.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.domain.entity;
+
+import com.ktbms.iam.domain.enums.AnonymizationRequestStatus;
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * UC-AUTH-07: Data anonymization request entity.
+ * ADR-004: parent scope vs school roster scope enforced at service layer.
+ */
+@Entity
+@Table(
+    name = &quot;data_anonymization_requests&quot;,
+    indexes = {
+        @Index(name = &quot;idx_anon_req_target_status&quot;, columnList = &quot;target_user_id, status&quot;)
+    }
+)
+@Getter
+<span class="pc" id="L24">@Setter</span>
+<span class="pc bpc" id="L25" title="1 of 2 branches missed.">@Builder</span>
+<span class="fc" id="L26">@NoArgsConstructor</span>
+<span class="fc" id="L27">@AllArgsConstructor</span>
+public class DataAnonymizationRequest {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+<span class="fc" id="L32">    private UUID id;</span>
+
+    @Column(name = &quot;requester_user_id&quot;, nullable = false)
+<span class="nc" id="L35">    private UUID requesterUserId;</span>
+
+    @Column(name = &quot;target_user_id&quot;, nullable = false)
+<span class="fc" id="L38">    private UUID targetUserId;</span>
+
+    /**
+     * Scope of anonymization: PARENT_ACCOUNT | OWN_ACCOUNT | SCHOOL_ROSTER.
+     * BR-83: Parent request does NOT automatically anonymize school-managed student roster.
+     */
+    @Column(nullable = false)
+<span class="fc" id="L45">    private String scope;</span>
+
+<span class="nc" id="L47">    private String reason;</span>
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+<span class="fc" id="L52">    private AnonymizationRequestStatus status = AnonymizationRequestStatus.REQUESTED;</span>
+
+    @Column(name = &quot;legal_hold_checked_at&quot;)
+<span class="nc" id="L55">    private Instant legalHoldCheckedAt;</span>
+
+    @Column(name = &quot;resolved_by&quot;)
+<span class="nc" id="L58">    private UUID resolvedBy;</span>
+
+    @Column(name = &quot;resolved_at&quot;)
+<span class="nc" id="L61">    private Instant resolvedAt;</span>
+
+    @CreationTimestamp
+    @Column(name = &quot;created_at&quot;, updatable = false)
+<span class="nc" id="L65">    private Instant createdAt;</span>
+
+    @UpdateTimestamp
+    @Column(name = &quot;updated_at&quot;)
+<span class="nc" id="L69">    private Instant updatedAt;</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

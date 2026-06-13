@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>User.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.domain.entity</a> &gt; <span class="el_source">User.java</span></div><h1>User.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.domain.entity;
+
+import com.ktbms.iam.domain.enums.AccountStatus;
+import com.ktbms.iam.domain.enums.AuthProvider;
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Core IAM User entity.
+ * PII fields are stored encrypted/hashed (BR-65, ADR-001).
+ * No hard delete allowed (BR-13, ADR-004).
+ */
+@Entity
+@Table(
+    name = &quot;users&quot;,
+    indexes = {
+        @Index(name = &quot;idx_users_status&quot;, columnList = &quot;status&quot;)
+    }
+)
+@Getter
+<span class="nc" id="L28">@Setter</span>
+<span class="pc bpc" id="L29" title="1 of 8 branches missed.">@Builder</span>
+<span class="fc" id="L30">@NoArgsConstructor</span>
+<span class="fc" id="L31">@AllArgsConstructor</span>
+public class User {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+<span class="fc" id="L36">    private UUID id;</span>
+
+    /** SHA-256 hash of normalized email for uniqueness lookup. */
+    @Column(name = &quot;email_hash&quot;, unique = true)
+<span class="fc" id="L40">    private String emailHash;</span>
+
+    /** AES-256 encrypted email — only decrypted when explicitly needed. */
+    @Column(name = &quot;email_encrypted&quot;)
+<span class="fc" id="L44">    private String emailEncrypted;</span>
+
+    /** SHA-256 hash of normalized phone number. */
+    @Column(name = &quot;phone_hash&quot;, unique = true)
+<span class="nc" id="L48">    private String phoneHash;</span>
+
+    /** AES-256 encrypted phone number. */
+    @Column(name = &quot;phone_encrypted&quot;)
+<span class="fc" id="L52">    private String phoneEncrypted;</span>
+
+    /**
+     * Argon2id / bcrypt hashed password.
+     * NEVER store plaintext (ADR-001, Security &amp; Privacy).
+     */
+    @Column(name = &quot;password_hash&quot;)
+<span class="fc" id="L59">    private String passwordHash;</span>
+
+    @Column(name = &quot;display_name&quot;)
+<span class="fc" id="L62">    private String displayName;</span>
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+<span class="fc" id="L67">    private AccountStatus status = AccountStatus.PENDING_VERIFICATION;</span>
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = &quot;auth_provider&quot;, nullable = false)
+    @Builder.Default
+<span class="fc" id="L72">    private AuthProvider authProvider = AuthProvider.LOCAL;</span>
+
+    /** Timestamp when anonymization was completed (UC-AUTH-07). */
+    @Column(name = &quot;anonymized_at&quot;)
+<span class="nc" id="L76">    private Instant anonymizedAt;</span>
+
+    /**
+     * Non-identifying reference kept after anonymization (BR-71).
+     * Allows audit history to reference the user without exposing PII.
+     */
+    @Column(name = &quot;anonymized_ref&quot;)
+<span class="nc" id="L83">    private String anonymizedRef;</span>
+
+    @CreationTimestamp
+    @Column(name = &quot;created_at&quot;, updatable = false)
+<span class="fc" id="L87">    private Instant createdAt;</span>
+
+    @UpdateTimestamp
+    @Column(name = &quot;updated_at&quot;)
+<span class="fc" id="L91">    private Instant updatedAt;</span>
+
+    @Column(name = &quot;created_by&quot;)
+<span class="nc" id="L94">    private String createdBy;</span>
+
+    @OneToMany(mappedBy = &quot;user&quot;, cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+<span class="nc" id="L98">    private List&lt;UserSession&gt; sessions = new ArrayList&lt;&gt;();</span>
+
+    @OneToMany(mappedBy = &quot;user&quot;, cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+<span class="fc" id="L102">    private List&lt;UserRole&gt; roles = new ArrayList&lt;&gt;();</span>
+
+    /** Helper: check if account allows login (BR-14, ADR-002). */
+    public boolean isLoginAllowed() {
+<span class="nc bnc" id="L106" title="All 4 branches missed.">        return status == AccountStatus.ACTIVE || status == AccountStatus.PENDING_VERIFICATION;</span>
+    }
+
+    /** Helper: check if account is in a terminal state. */
+    public boolean isAnonymized() {
+<span class="nc bnc" id="L111" title="All 2 branches missed.">        return status == AccountStatus.ANONYMIZED;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

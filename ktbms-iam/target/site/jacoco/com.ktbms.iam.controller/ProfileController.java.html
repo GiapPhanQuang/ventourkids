@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProfileController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.controller</a> &gt; <span class="el_source">ProfileController.java</span></div><h1>ProfileController.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.controller;
+
+import com.ktbms.iam.domain.entity.User;
+import com.ktbms.iam.dto.request.UpdateProfileRequest;
+import com.ktbms.iam.dto.response.ProfileResponse;
+import com.ktbms.iam.service.ProfileService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * Profile endpoints for authenticated users.
+ * UC-AUTH-05: GET  /api/v1/me/profile
+ * UC-AUTH-06: PATCH /api/v1/me/profile
+ */
+@RestController
+@RequestMapping(&quot;/api/v1/me&quot;)
+<span class="fc" id="L18">@RequiredArgsConstructor</span>
+public class ProfileController {
+
+    private final ProfileService profileService;
+
+    /**
+     * UC-AUTH-05: View own profile.
+     * Returns masked PII fields (BR-65).
+     */
+    @GetMapping(&quot;/profile&quot;)
+    public ResponseEntity&lt;ProfileResponse&gt; getProfile(
+        @RequestAttribute(&quot;_iam_user&quot;) User currentUser
+    ) {
+<span class="fc" id="L31">        return ResponseEntity.ok(profileService.getOwnProfile(currentUser.getId()));</span>
+    }
+
+    /**
+     * UC-AUTH-06: Update allowed profile fields.
+     * Role, status, auth_provider are not editable here.
+     */
+    @PatchMapping(&quot;/profile&quot;)
+    public ResponseEntity&lt;ProfileResponse&gt; updateProfile(
+        @RequestAttribute(&quot;_iam_user&quot;) User currentUser,
+        @RequestBody UpdateProfileRequest req
+    ) {
+<span class="nc" id="L43">        return ResponseEntity.ok(profileService.updateOwnProfile(currentUser.getId(), req));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

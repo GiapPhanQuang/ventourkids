@@ -1,0 +1,14 @@
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\admin\LockAccountTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\admin\UnlockAccountTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\anonymization\AnonymizationProcessorTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\anonymization\AnonymizationRequestTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\auth\AccountStatusTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\auth\LoginTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\auth\RegisterAccountTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\BaseIamTestFixture.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\domain\PasswordPolicyTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\integration\AuthWorkflowIntegrationTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\profile\UpdateProfileTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\profile\ViewProfileTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\security\RateLimitGuardTest.java
+D:\auth_seb_490\su26-sep490_g70\05-Development\ktbms-iam\src\test\java\com\ktbms\iam\security\SecurityEndpointTest.java

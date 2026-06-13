@@ -1,0 +1,347 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.service</a> &gt; <span class="el_source">AuthService.java</span></div><h1>AuthService.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.service;
+
+import com.ktbms.iam.domain.entity.*;
+import com.ktbms.iam.domain.enums.AccountStatus;
+import com.ktbms.iam.domain.enums.AuthProvider;
+import com.ktbms.iam.domain.policy.AccountStatusPolicy;
+import com.ktbms.iam.domain.policy.PasswordPolicy;
+import com.ktbms.iam.dto.request.LoginRequest;
+import com.ktbms.iam.dto.request.RegisterRequest;
+import com.ktbms.iam.dto.response.AuthResponse;
+import com.ktbms.iam.exception.IamException;
+import com.ktbms.iam.repository.RoleRepository;
+import com.ktbms.iam.repository.UserRepository;
+import com.ktbms.iam.repository.UserSessionRepository;
+import com.ktbms.iam.security.JwtUtil;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.*;
+
+/**
+ * Core authentication service.
+ * UC-AUTH-01: register, UC-AUTH-02: login, refresh, logout.
+ * ADR-001: JWT access + hashed refresh token pair.
+ * ADR-003: audit log written in the same transaction.
+ */
+<span class="fc" id="L34">@Slf4j</span>
+@Service
+<span class="fc" id="L36">@RequiredArgsConstructor</span>
+public class AuthService {
+
+    private final UserRepository       userRepository;
+    private final UserSessionRepository sessionRepository;
+    private final RoleRepository       roleRepository;
+    private final PasswordEncoder      passwordEncoder;
+    private final PasswordPolicy       passwordPolicy;
+    private final JwtUtil              jwtUtil;
+    private final AuditLogService      auditLogService;
+    private final com.ktbms.iam.security.AesEncryptionService aesEncryptionService;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // UC-AUTH-01  Register Account
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Register a new account.
+     *
+     * @throws IamException IAM-001 if identifier already registered
+     * @throws IamException IAM-006 if password policy not met
+     * @throws IamException IAM-004 if invitation token required but invalid
+     */
+    @Transactional
+    public AuthResponse register(RegisterRequest req) {
+<span class="fc" id="L61">        boolean isOAuth = StringUtils.hasText(req.oauthProvider());</span>
+
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        if (!isOAuth) {</span>
+            // LOCAL registration: validate identifier uniqueness and password
+<span class="pc bpc" id="L65" title="3 of 4 branches missed.">            if (!StringUtils.hasText(req.email()) &amp;&amp; !StringUtils.hasText(req.phone())) {</span>
+<span class="nc" id="L66">                throw new IamException(&quot;IAM-VAL&quot;, &quot;Email or phone is required.&quot;, </span>
+                    org.springframework.http.HttpStatus.BAD_REQUEST);
+            }
+
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">            if (StringUtils.hasText(req.email())) {</span>
+<span class="fc" id="L71">                String emailHash = sha256(normalizeEmail(req.email()));</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">                if (userRepository.existsByEmailHash(emailHash)) {</span>
+<span class="fc" id="L73">                    throw IamException.duplicateIdentifier();</span>
+                }
+            }
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            if (StringUtils.hasText(req.phone())) {</span>
+<span class="fc" id="L77">                String phoneHash = sha256(normalizePhone(req.phone()));</span>
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">                if (userRepository.existsByPhoneHash(phoneHash)) {</span>
+<span class="nc" id="L79">                    throw IamException.duplicateIdentifier();</span>
+                }
+            }
+
+<span class="fc" id="L83">            passwordPolicy.validate(req.password());</span>
+        }
+
+        // Resolve role (PARENT is default open-registration role; others need invitation)
+<span class="fc" id="L87">        Role role = resolveRole(req.requestedRole(), req.invitationToken());</span>
+
+        // Build user entity
+<span class="fc" id="L90">        User user = buildUser(req, role, isOAuth);</span>
+<span class="fc" id="L91">        userRepository.save(user);</span>
+
+        // Assign role
+<span class="fc" id="L94">        UserRole userRole = UserRole.builder()</span>
+<span class="fc" id="L95">            .user(user)</span>
+<span class="fc" id="L96">            .role(role)</span>
+<span class="fc" id="L97">            .build();</span>
+<span class="fc" id="L98">        user.getRoles().add(userRole);</span>
+<span class="fc" id="L99">        userRepository.save(user);</span>
+
+        // Audit: ADR-003 — same transaction
+<span class="fc" id="L102">        auditLogService.log(</span>
+            AuditLogService.EVT_ACCOUNT_REGISTERED,
+<span class="fc" id="L104">            user.getId(), user.getId(),</span>
+            &quot;self-registration&quot;,
+            null,
+<span class="fc" id="L107">            Map.of(&quot;role&quot;, role.getCode(), &quot;provider&quot;, user.getAuthProvider().name())</span>
+        );
+
+<span class="fc" id="L110">        return buildAuthResponse(user, role);</span>
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // UC-AUTH-02  Login
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Authenticate user and return JWT + refresh token.
+     *
+     * @throws IamException IAM-002 on invalid credentials
+     * @throws IamException IAM-014 when account is blocked (BR-14)
+     */
+    @Transactional
+    public AuthResponse login(LoginRequest req) {
+<span class="fc" id="L125">        User user = findByLoginIdentifier(req.emailOrPhone());</span>
+
+        // BR-14 / ADR-002: block if status is locked/suspended/etc.
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (!AccountStatusPolicy.isAccessAllowed(user.getStatus())) {</span>
+<span class="fc" id="L129">            auditLogService.log(</span>
+<span class="fc" id="L130">                AuditLogService.EVT_LOGIN_FAILED, null, user.getId(),</span>
+                &quot;blocked_status&quot;, null,
+<span class="fc" id="L132">                Map.of(&quot;status&quot;, user.getStatus().name())</span>
+            );
+<span class="fc" id="L134">            throw IamException.accountBlocked(user.getStatus().name().toLowerCase());</span>
+        }
+
+        // Validate password
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {</span>
+<span class="fc" id="L139">            auditLogService.log(</span>
+<span class="fc" id="L140">                AuditLogService.EVT_LOGIN_FAILED, null, user.getId(),</span>
+<span class="fc" id="L141">                &quot;bad_credentials&quot;, null, Map.of()</span>
+            );
+<span class="fc" id="L143">            throw IamException.invalidCredentials();</span>
+        }
+
+        // Create session
+<span class="fc" id="L147">        String rawRefreshToken = jwtUtil.generateRawRefreshToken();</span>
+<span class="fc" id="L148">        UserSession session = UserSession.builder()</span>
+<span class="fc" id="L149">            .user(user)</span>
+<span class="fc" id="L150">            .refreshTokenHash(jwtUtil.hashRefreshToken(rawRefreshToken))</span>
+<span class="fc" id="L151">            .deviceInfo(req.deviceInfo())</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">            .ipHash(req.ipAddress() != null ? sha256(req.ipAddress()) : null)</span>
+<span class="fc" id="L153">            .expiresAt(jwtUtil.refreshTokenExpiry())</span>
+<span class="fc" id="L154">            .build();</span>
+<span class="fc" id="L155">        sessionRepository.save(session);</span>
+
+        // Audit
+<span class="fc" id="L158">        auditLogService.log(</span>
+<span class="fc" id="L159">            AuditLogService.EVT_LOGIN_SUCCESS, user.getId(), user.getId(),</span>
+            null, null,
+<span class="fc" id="L161">            Map.of(&quot;sessionId&quot;, session.getId().toString())</span>
+        );
+
+<span class="fc" id="L164">        List&lt;String&gt; roles = extractRoleCodes(user);</span>
+<span class="fc" id="L165">        String accessToken = jwtUtil.generateAccessToken(user.getId(), roles);</span>
+
+<span class="fc" id="L167">        return new AuthResponse(</span>
+<span class="fc" id="L168">            user.getId(),</span>
+            accessToken,
+            rawRefreshToken,
+<span class="fc" id="L171">            Instant.now().plusMillis(900_000),</span>
+            roles,
+<span class="fc" id="L173">            user.getStatus().name()</span>
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Refresh Token
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Rotate refresh token: invalidate old session, create new one.
+     * ADR-001: refresh token rotation on each use.
+     *
+     * @throws IamException IAM-007 on invalid/expired refresh token
+     */
+    @Transactional
+    public AuthResponse refresh(String rawRefreshToken, String deviceInfo) {
+<span class="nc" id="L189">        String tokenHash = jwtUtil.hashRefreshToken(rawRefreshToken);</span>
+
+<span class="nc" id="L191">        UserSession oldSession = sessionRepository</span>
+<span class="nc" id="L192">            .findByRefreshTokenHashAndRevokedAtIsNullAndExpiresAtAfter(</span>
+<span class="nc" id="L193">                tokenHash, Instant.now())</span>
+<span class="nc" id="L194">            .orElseThrow(IamException::invalidRefreshToken);</span>
+
+<span class="nc" id="L196">        User user = oldSession.getUser();</span>
+
+<span class="nc bnc" id="L198" title="All 2 branches missed.">        if (!AccountStatusPolicy.isAccessAllowed(user.getStatus())) {</span>
+<span class="nc" id="L199">            throw IamException.accountBlocked(user.getStatus().name().toLowerCase());</span>
+        }
+
+        // Revoke old session (rotation)
+<span class="nc" id="L203">        oldSession.setRevokedAt(Instant.now());</span>
+<span class="nc" id="L204">        oldSession.setRevokedReason(&quot;token_rotated&quot;);</span>
+<span class="nc" id="L205">        sessionRepository.save(oldSession);</span>
+
+        // Create new session
+<span class="nc" id="L208">        String newRawToken = jwtUtil.generateRawRefreshToken();</span>
+<span class="nc" id="L209">        UserSession newSession = UserSession.builder()</span>
+<span class="nc" id="L210">            .user(user)</span>
+<span class="nc" id="L211">            .refreshTokenHash(jwtUtil.hashRefreshToken(newRawToken))</span>
+<span class="nc" id="L212">            .deviceInfo(deviceInfo)</span>
+<span class="nc" id="L213">            .expiresAt(jwtUtil.refreshTokenExpiry())</span>
+<span class="nc" id="L214">            .build();</span>
+<span class="nc" id="L215">        sessionRepository.save(newSession);</span>
+
+<span class="nc" id="L217">        auditLogService.log(</span>
+<span class="nc" id="L218">            AuditLogService.EVT_TOKEN_REFRESHED, user.getId(), user.getId(),</span>
+            null, null,
+<span class="nc" id="L220">            Map.of(&quot;newSessionId&quot;, newSession.getId().toString())</span>
+        );
+
+<span class="nc" id="L223">        List&lt;String&gt; roles = extractRoleCodes(user);</span>
+<span class="nc" id="L224">        return new AuthResponse(</span>
+<span class="nc" id="L225">            user.getId(),</span>
+<span class="nc" id="L226">            jwtUtil.generateAccessToken(user.getId(), roles),</span>
+            newRawToken,
+<span class="nc" id="L228">            Instant.now().plusMillis(900_000),</span>
+            roles,
+<span class="nc" id="L230">            user.getStatus().name()</span>
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Logout
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Revoke the specific session identified by sessionId. */
+    @Transactional
+    public void logout(UUID sessionId, UUID userId) {
+<span class="nc" id="L241">        sessionRepository.findById(sessionId).ifPresent(session -&gt; {</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">            if (session.getUser().getId().equals(userId)) {</span>
+<span class="nc" id="L243">                session.setRevokedAt(Instant.now());</span>
+<span class="nc" id="L244">                session.setRevokedReason(&quot;user_logout&quot;);</span>
+<span class="nc" id="L245">                sessionRepository.save(session);</span>
+            }
+<span class="nc" id="L247">        });</span>
+<span class="nc" id="L248">        auditLogService.log(</span>
+            AuditLogService.EVT_LOGOUT, userId, userId,
+<span class="nc" id="L250">            &quot;user_logout&quot;, null, Map.of(&quot;sessionId&quot;, sessionId.toString())</span>
+        );
+<span class="nc" id="L252">    }</span>
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Private helpers
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private User findByLoginIdentifier(String identifier) {
+<span class="pc bpc" id="L259" title="1 of 2 branches missed.">        if (!StringUtils.hasText(identifier)) {</span>
+<span class="nc" id="L260">            throw IamException.invalidCredentials();</span>
+        }
+        // Try email hash first
+<span class="fc" id="L263">        String emailHash = sha256(normalizeEmail(identifier));</span>
+<span class="fc" id="L264">        Optional&lt;User&gt; byEmail = userRepository.findByEmailHash(emailHash);</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        if (byEmail.isPresent()) return byEmail.get();</span>
+
+        // Try phone hash
+<span class="fc" id="L268">        String phoneHash = sha256(normalizePhone(identifier));</span>
+<span class="pc" id="L269">        return userRepository.findByPhoneHash(phoneHash)</span>
+<span class="nc" id="L270">            .orElseThrow(IamException::invalidCredentials);</span>
+    }
+
+    private Role resolveRole(String requestedRole, String invitationToken) {
+        // PARENT is openly registerable; all other roles require invitation
+<span class="fc" id="L275">        boolean isOpenRole = &quot;PARENT&quot;.equalsIgnoreCase(requestedRole);</span>
+<span class="pc bpc" id="L276" title="1 of 4 branches missed.">        if (!isOpenRole &amp;&amp; !StringUtils.hasText(invitationToken)) {</span>
+<span class="fc" id="L277">            throw IamException.invalidInvitationToken();</span>
+        }
+<span class="fc" id="L279">        return roleRepository.findByCode(requestedRole.toUpperCase())</span>
+<span class="pc" id="L280">            .orElseThrow(() -&gt; new IamException(&quot;IAM-VAL&quot;,</span>
+                &quot;Unknown role: &quot; + requestedRole,
+                org.springframework.http.HttpStatus.BAD_REQUEST));
+    }
+
+    private User buildUser(RegisterRequest req, Role role, boolean isOAuth) {
+<span class="fc" id="L286">        User.UserBuilder builder = User.builder()</span>
+<span class="fc" id="L287">            .displayName(req.displayName())</span>
+<span class="fc" id="L288">            .status(AccountStatus.PENDING_VERIFICATION)</span>
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">            .authProvider(isOAuth</span>
+<span class="nc" id="L290">                ? AuthProvider.valueOf(req.oauthProvider().toUpperCase())</span>
+<span class="fc" id="L291">                : AuthProvider.LOCAL);</span>
+
+<span class="pc bpc" id="L293" title="1 of 2 branches missed.">        if (!isOAuth) {</span>
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">            if (StringUtils.hasText(req.email())) {</span>
+<span class="fc" id="L295">                builder.emailHash(sha256(normalizeEmail(req.email())));</span>
+<span class="fc" id="L296">                builder.emailEncrypted(aesEncryptionService.encrypt(req.email()));</span>
+            }
+<span class="fc bfc" id="L298" title="All 2 branches covered.">            if (StringUtils.hasText(req.phone())) {</span>
+<span class="fc" id="L299">                builder.phoneHash(sha256(normalizePhone(req.phone())));</span>
+<span class="fc" id="L300">                builder.phoneEncrypted(aesEncryptionService.encrypt(req.phone()));</span>
+            }
+<span class="fc" id="L302">            builder.passwordHash(passwordEncoder.encode(req.password()));</span>
+        }
+
+<span class="fc" id="L305">        return builder.build();</span>
+    }
+
+    private AuthResponse buildAuthResponse(User user, Role role) {
+<span class="fc" id="L309">        List&lt;String&gt; roles = List.of(role.getCode());</span>
+<span class="fc" id="L310">        return new AuthResponse(</span>
+<span class="fc" id="L311">            user.getId(),</span>
+<span class="fc" id="L312">            jwtUtil.generateAccessToken(user.getId(), roles),</span>
+            null, // No refresh token on registration — user must login
+<span class="fc" id="L314">            Instant.now().plusMillis(900_000),</span>
+            roles,
+<span class="fc" id="L316">            user.getStatus().name()</span>
+        );
+    }
+
+    private List&lt;String&gt; extractRoleCodes(User user) {
+<span class="fc" id="L321">        return user.getRoles().stream()</span>
+<span class="fc" id="L322">            .map(ur -&gt; ur.getRole().getCode())</span>
+<span class="fc" id="L323">            .toList();</span>
+    }
+
+    /** SHA-256 hex digest for hashing PII identifiers. */
+    public static String sha256(String input) {
+        try {
+<span class="fc" id="L329">            MessageDigest digest = MessageDigest.getInstance(&quot;SHA-256&quot;);</span>
+<span class="fc" id="L330">            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));</span>
+<span class="fc" id="L331">            StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L332" title="All 2 branches covered.">            for (byte b : hash) sb.append(String.format(&quot;%02x&quot;, b));</span>
+<span class="fc" id="L333">            return sb.toString();</span>
+<span class="nc" id="L334">        } catch (Exception e) {</span>
+<span class="nc" id="L335">            throw new IllegalStateException(&quot;SHA-256 unavailable&quot;, e);</span>
+        }
+    }
+
+    public static String normalizeEmail(String email) {
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">        return email == null ? &quot;&quot; : email.trim().toLowerCase();</span>
+    }
+
+    public static String normalizePhone(String phone) {
+<span class="pc bpc" id="L344" title="1 of 2 branches missed.">        return phone == null ? &quot;&quot; : phone.trim().replaceAll(&quot;\\s+&quot;, &quot;&quot;);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

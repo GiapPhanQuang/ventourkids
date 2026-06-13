@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IamException.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.exception</a> &gt; <span class="el_source">IamException.java</span></div><h1>IamException.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.exception;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * Base exception for all IAM domain errors.
+ * Each instance carries an IAM error code (e.g. &quot;IAM-001&quot;) for message lookup.
+ */
+public class IamException extends RuntimeException {
+
+    private final String errorCode;
+    private final HttpStatus httpStatus;
+
+    public IamException(String errorCode, String message, HttpStatus httpStatus) {
+<span class="fc" id="L15">        super(message);</span>
+<span class="fc" id="L16">        this.errorCode  = errorCode;</span>
+<span class="fc" id="L17">        this.httpStatus = httpStatus;</span>
+<span class="fc" id="L18">    }</span>
+
+<span class="fc" id="L20">    public String getErrorCode()   { return errorCode; }</span>
+<span class="fc" id="L21">    public HttpStatus getHttpStatus() { return httpStatus; }</span>
+
+    // ─── Common factory methods ──────────────────────────────────────────────
+
+    /** IAM-001: email/phone already registered (UC-AUTH-01 E1). */
+    public static IamException duplicateIdentifier() {
+<span class="fc" id="L27">        return new IamException(&quot;IAM-001&quot;,</span>
+            &quot;Email or phone number is already registered.&quot;, HttpStatus.CONFLICT);
+    }
+
+    /** IAM-002: invalid credentials (UC-AUTH-02 E1 → MSG05). */
+    public static IamException invalidCredentials() {
+<span class="fc" id="L33">        return new IamException(&quot;IAM-002&quot;,</span>
+            &quot;Username or password is incorrect.&quot;, HttpStatus.UNAUTHORIZED);
+    }
+
+    /** IAM-003: account not found. */
+    public static IamException accountNotFound() {
+<span class="fc" id="L39">        return new IamException(&quot;IAM-003&quot;,</span>
+            &quot;Account not found.&quot;, HttpStatus.NOT_FOUND);
+    }
+
+    /** IAM-004: invitation token invalid or expired (UC-AUTH-01 E3). */
+    public static IamException invalidInvitationToken() {
+<span class="fc" id="L45">        return new IamException(&quot;IAM-004&quot;,</span>
+            &quot;Invitation token is invalid or expired.&quot;, HttpStatus.BAD_REQUEST);
+    }
+
+    /** IAM-005: external OAuth provider unavailable (UC-AUTH-01 E4). */
+    public static IamException oauthProviderUnavailable(String provider) {
+<span class="nc" id="L51">        return new IamException(&quot;IAM-005&quot;,</span>
+            &quot;Authentication provider '&quot; + provider + &quot;' is currently unavailable.&quot;,
+            HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    /** IAM-006: password does not meet policy (UC-AUTH-01 E2). */
+    public static IamException passwordPolicyViolation(String detail) {
+<span class="nc" id="L58">        return new IamException(&quot;IAM-006&quot;, detail, HttpStatus.UNPROCESSABLE_ENTITY);</span>
+    }
+
+    /** IAM-007: refresh token invalid or expired. */
+    public static IamException invalidRefreshToken() {
+<span class="nc" id="L63">        return new IamException(&quot;IAM-007&quot;,</span>
+            &quot;Refresh token is invalid or expired.&quot;, HttpStatus.UNAUTHORIZED);
+    }
+
+    /** IAM-008: admin cannot lock own account (UC-AUTH-03 AF2). */
+    public static IamException cannotLockOwnAccount() {
+<span class="fc" id="L69">        return new IamException(&quot;IAM-008&quot;,</span>
+            &quot;An admin cannot lock their own account.&quot;, HttpStatus.FORBIDDEN);
+    }
+
+    /** IAM-009: account is already locked. */
+    public static IamException alreadyLocked() {
+<span class="nc" id="L75">        return new IamException(&quot;IAM-009&quot;,</span>
+            &quot;Account is already locked.&quot;, HttpStatus.CONFLICT);
+    }
+
+    /** IAM-010: unauthorized — insufficient role for target account type. */
+    public static IamException insufficientPermission() {
+<span class="nc" id="L81">        return new IamException(&quot;IAM-010&quot;,</span>
+            &quot;Insufficient permission for this operation.&quot;, HttpStatus.FORBIDDEN);
+    }
+
+    /** IAM-011: cannot unlock an anonymized account (UC-AUTH-04 E2). */
+    public static IamException cannotUnlockAnonymized() {
+<span class="fc" id="L87">        return new IamException(&quot;IAM-011&quot;,</span>
+            &quot;Account is anonymized and cannot be reactivated.&quot;, HttpStatus.CONFLICT);
+    }
+
+    /** IAM-012: session expired during access (UC-AUTH-05 E1). */
+    public static IamException sessionExpired() {
+<span class="nc" id="L93">        return new IamException(&quot;IAM-012&quot;,</span>
+            &quot;Session expired. Please log in again.&quot;, HttpStatus.UNAUTHORIZED);
+    }
+
+    /** IAM-013: profile field is not editable (UC-AUTH-06 E2). */
+    public static IamException fieldNotEditable(String field) {
+<span class="nc" id="L99">        return new IamException(&quot;IAM-013&quot;,</span>
+            &quot;Field '&quot; + field + &quot;' is not editable.&quot;, HttpStatus.FORBIDDEN);
+    }
+
+    /** IAM-014: account is locked/blocked (BR-14 → ADR-002). */
+    public static IamException accountBlocked(String status) {
+<span class="fc" id="L105">        return new IamException(&quot;IAM-014&quot;,</span>
+            &quot;Account is &quot; + status + &quot;. Access denied.&quot;, HttpStatus.FORBIDDEN);
+    }
+
+    /** IAM-015: duplicate anonymization request (UC-AUTH-07 E1). */
+    public static IamException duplicateAnonymizationRequest() {
+<span class="fc" id="L111">        return new IamException(&quot;IAM-015&quot;,</span>
+            &quot;A pending anonymization request already exists for this account.&quot;,
+            HttpStatus.CONFLICT);
+    }
+
+    /** IAM-016: legal hold — cannot anonymize (BR-71). */
+    public static IamException legalHoldActive() {
+<span class="nc" id="L118">        return new IamException(&quot;IAM-016&quot;,</span>
+            &quot;Account is under legal hold. Anonymization is blocked.&quot;,
+            HttpStatus.CONFLICT);
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

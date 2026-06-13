@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserSession.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">KTBMS IAM Module</a> &gt; <a href="index.source.html" class="el_package">com.ktbms.iam.domain.entity</a> &gt; <span class="el_source">UserSession.java</span></div><h1>UserSession.java</h1><pre class="source lang-java linenums">package com.ktbms.iam.domain.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.CreationTimestamp;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Persisted refresh session. ADR-001: refresh token stored as hash only.
+ * Sessions are revoked on lock/anonymize (ADR-002).
+ */
+@Entity
+@Table(
+    name = &quot;user_sessions&quot;,
+    indexes = {
+        @Index(name = &quot;idx_user_sessions_user_revoked&quot;, columnList = &quot;user_id, revoked_at&quot;)
+    }
+)
+@Getter
+<span class="nc" id="L22">@Setter</span>
+<span class="pc" id="L23">@Builder</span>
+<span class="fc" id="L24">@NoArgsConstructor</span>
+<span class="fc" id="L25">@AllArgsConstructor</span>
+public class UserSession {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+<span class="fc" id="L30">    private UUID id;</span>
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = &quot;user_id&quot;, nullable = false)
+<span class="nc" id="L34">    private User user;</span>
+
+    /**
+     * SHA-256(refreshToken + pepper). Never store the raw refresh token.
+     * ADR-001: plaintext refresh token MUST NOT be persisted.
+     */
+    @Column(name = &quot;refresh_token_hash&quot;, nullable = false)
+<span class="nc" id="L41">    private String refreshTokenHash;</span>
+
+    @Column(name = &quot;device_info&quot;)
+<span class="nc" id="L44">    private String deviceInfo;</span>
+
+    /** Hashed IP to enable abuse detection without storing raw IP. */
+    @Column(name = &quot;ip_hash&quot;)
+<span class="nc" id="L48">    private String ipHash;</span>
+
+    @Column(name = &quot;expires_at&quot;, nullable = false)
+<span class="nc" id="L51">    private Instant expiresAt;</span>
+
+    /** Populated when session is revoked (lock, logout, anonymize). */
+    @Column(name = &quot;revoked_at&quot;)
+<span class="nc" id="L55">    private Instant revokedAt;</span>
+
+    @Column(name = &quot;revoked_reason&quot;)
+<span class="nc" id="L58">    private String revokedReason;</span>
+
+    @CreationTimestamp
+    @Column(name = &quot;created_at&quot;, updatable = false)
+<span class="nc" id="L62">    private Instant createdAt;</span>
+
+    /** Helper: session is still usable. */
+    public boolean isValid() {
+<span class="nc bnc" id="L66" title="All 4 branches missed.">        return revokedAt == null &amp;&amp; Instant.now().isBefore(expiresAt);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
