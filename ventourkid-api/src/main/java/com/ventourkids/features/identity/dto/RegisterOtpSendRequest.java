@@ -5,14 +5,14 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record RegisterOtpSendRequest(
-        @NotBlank(message = "Phone number is required")
+        @NotBlank(message = "{validation.phone.required}")
         String phoneNumber,
 
-        @NotBlank(message = "Full name is required")
-        @Size(max = 120, message = "Full name must be at most 120 characters")
+        @NotBlank(message = "{validation.fullName.required}")
+        @Size(max = 120, message = "{validation.fullName.max}")
         String fullName,
 
-        @NotBlank(message = "Password is required")
+        @NotBlank(message = "{validation.password.required}")
         String password,
 
         @Schema(hidden = true)

@@ -3,7 +3,7 @@ package com.ventourkids.features.identity.dto;
 import jakarta.validation.constraints.NotBlank;
 
 public record RefreshTokenRequest(
-        @NotBlank(message = "Refresh token is required")
+        @NotBlank(message = "{validation.refreshToken.required}")
         String refreshToken
 ) {
 }

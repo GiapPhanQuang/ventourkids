@@ -5,6 +5,9 @@ spring:
       - optional:file:../../.env[.properties]
   application:
     name: ventourkid-api
+  messages:
+    basename: messages
+    encoding: UTF-8
   datasource:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}

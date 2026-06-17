@@ -3,10 +3,10 @@ package com.ventourkids.features.identity.dto;
 import jakarta.validation.constraints.NotBlank;
 
 public record LoginRequest(
-        @NotBlank(message = "Phone number is required")
+        @NotBlank(message = "{validation.phone.required}")
         String phoneNumber,
 
-        @NotBlank(message = "Password is required")
+        @NotBlank(message = "{validation.password.required}")
         String password,
 
         String deviceId
