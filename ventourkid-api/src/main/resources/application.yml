@@ -1,3 +1,50 @@
 spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
   application:
-    name: ventourkid-backend
+    name: ventourkid-api
+  datasource:
+    url: ${POSTGRES_URL}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  data:
+    redis.repositories.enabled: false
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD}
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+security:
+  jwt:
+    access-secret: ${JWT_ACCESS_SECRET}
+    refresh-secret: ${JWT_REFRESH_SECRET}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS}
+    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS}
+
+auth:
+  rate-limit:
+    window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS}
+    register: ${AUTH_RATE_LIMIT_REGISTER}
+    login: ${AUTH_RATE_LIMIT_LOGIN}
+    refresh: ${AUTH_RATE_LIMIT_REFRESH}
+
+firebase:
+  project-id: ${FIREBASE_PROJECT_ID}
+  service-account-base64: ${FIREBASE_SERVICE_ACCOUNT_BASE64}
+  service-account-path: ${FIREBASE_SERVICE_ACCOUNT_PATH}
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED}
+    path: /swagger-ui.html
+  api-docs:
+    enabled: ${SWAGGER_ENABLED}
+    path: /v3/api-docs
