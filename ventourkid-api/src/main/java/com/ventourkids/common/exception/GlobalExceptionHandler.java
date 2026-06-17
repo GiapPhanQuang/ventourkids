@@ -1,0 +1,75 @@
+package com.ventourkids.common.exception;
+
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.ConstraintViolation;
+import org.springframework.context.MessageSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.Locale;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    private final MessageSource messageSource;
+
+    public GlobalExceptionHandler(MessageSource messageSource) {
+        this.messageSource = messageSource;
+    }
+
+    @ExceptionHandler(AppException.class)
+    public ResponseEntity<ErrorResponse> handleAppException(AppException exception, Locale locale) {
+        String message = resolve(exception.getCode(), exception.getMessage(), locale);
+        return ResponseEntity
+                .status(exception.getStatus())
+                .body(ErrorResponse.of(exception.getCode(), message));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException exception, Locale locale) {
+        FieldError fieldError = exception.getBindingResult().getFieldErrors().stream().findFirst().orElse(null);
+        String message = fieldError == null
+                ? resolve("VALIDATION_FAILED", "Validation failed", locale)
+                : resolve(fieldError.getDefaultMessage(), fieldError.getDefaultMessage(), locale);
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of("VALIDATION_FAILED", message));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException exception, Locale locale) {
+        String message = exception.getConstraintViolations().stream()
+                .findFirst()
+                .map(ConstraintViolation::getMessage)
+                .map(value -> resolve(value, value, locale))
+                .orElseGet(() -> resolve("VALIDATION_FAILED", "Validation failed", locale));
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of("VALIDATION_FAILED", message));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale) {
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ErrorResponse.of("INTERNAL_ERROR", resolve("INTERNAL_ERROR", "Unexpected server error", locale)));
+    }
+
+    private String resolve(String keyOrMessage, String fallback, Locale locale) {
+        if (keyOrMessage == null || keyOrMessage.isBlank()) {
+            return fallback;
+        }
+        String key = unwrapMessageKey(keyOrMessage);
+        return messageSource.getMessage(key, null, fallback, locale);
+    }
+
+    private String unwrapMessageKey(String value) {
+        if (value.startsWith("{") && value.endsWith("}") && value.length() > 2) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
+    }
+}
