@@ -1,0 +1,64 @@
+spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  application:
+    name: ventourkid-api
+  messages:
+    basename: messages
+    encoding: UTF-8
+  datasource:
+    url: ${POSTGRES_URL}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  data:
+    redis.repositories.enabled: false
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD}
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+security:
+  jwt:
+    access-secret: ${JWT_ACCESS_SECRET}
+    refresh-secret: ${JWT_REFRESH_SECRET}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS}
+    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS}
+
+auth:
+  otp:
+    ttl-seconds: ${OTP_TTL_SECONDS}
+    resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS}
+    max-attempts: ${OTP_MAX_ATTEMPTS}
+    length: ${OTP_LENGTH}
+  rate-limit:
+    window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS}
+    register: ${AUTH_RATE_LIMIT_REGISTER}
+    login: ${AUTH_RATE_LIMIT_LOGIN}
+    refresh: ${AUTH_RATE_LIMIT_REFRESH}
+
+sms:
+  otp-template: ${SMS_OTP_TEMPLATE:VK %s}
+  gateway:
+    url: ${SMS_GATEWAY_URL:}
+    token: ${SMS_GATEWAY_TOKEN:}
+    timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED}
+    path: /swagger-ui.html
+  api-docs:
+    enabled: ${SWAGGER_ENABLED}
+    path: /v3/api-docs
