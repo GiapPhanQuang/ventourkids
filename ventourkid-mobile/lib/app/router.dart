@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/presentation/forgot_password_page.dart';
 import '../features/auth/presentation/login_page.dart';
+import '../features/auth/presentation/register_parent_page.dart';
 import '../features/home/presentation/home_page.dart';
 import '../features/profile/presentation/profile_page.dart';
 import '../features/tour/presentation/tours_page.dart';
@@ -15,13 +17,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) async {
       final token = await secureStorageService.getAccessToken();
       final isAuthenticated = token != null && token.isNotEmpty;
-      final isLoggingIn = state.uri.path == '/login';
+      final isAuthRoute = {
+        '/login',
+        '/register-parent',
+        '/forgot-password',
+      }.contains(state.uri.path);
 
-      if (!isAuthenticated && !isLoggingIn) {
+      if (!isAuthenticated && !isAuthRoute) {
         return '/login';
       }
 
-      if (isAuthenticated && isLoggingIn) {
+      if (isAuthenticated && isAuthRoute) {
         return '/home';
       }
 
@@ -29,6 +35,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
+      GoRoute(
+        path: '/register-parent',
+        builder: (context, state) => const RegisterParentPage(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordPage(),
+      ),
       GoRoute(path: '/home', builder: (context, state) => const HomePage()),
       GoRoute(
         path: '/profile',

@@ -26,7 +26,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('VentourKid'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('VENTOURKIDS'), findsOneWidget);
+    expect(find.text('Chào mừng trở lại'), findsOneWidget);
   });
 }
