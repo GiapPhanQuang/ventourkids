@@ -1,6 +1,7 @@
 package com.ventourkids.features.identity.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.validation.PasswordValidator;
 import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.identity.dto.AccountResponse;
@@ -26,9 +27,6 @@ import java.util.regex.Pattern;
 
 @Service
 public class AuthService {
-    private static final Pattern PASSWORD_PATTERN = Pattern.compile(
-            "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,}$"
-    );
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
             "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
             Pattern.CASE_INSENSITIVE
@@ -36,6 +34,7 @@ public class AuthService {
 
     private final AccountRepository accountRepository;
     private final PhoneNumberValidator phoneNumberValidator;
+    private final PasswordValidator passwordValidator;
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final SmsClient smsClient;
@@ -48,6 +47,7 @@ public class AuthService {
     public AuthService(
             AccountRepository accountRepository,
             PhoneNumberValidator phoneNumberValidator,
+            PasswordValidator passwordValidator,
             PasswordEncoder passwordEncoder,
             OtpService otpService,
             SmsClient smsClient,
@@ -59,6 +59,7 @@ public class AuthService {
     ) {
         this.accountRepository = accountRepository;
         this.phoneNumberValidator = phoneNumberValidator;
+        this.passwordValidator = passwordValidator;
         this.passwordEncoder = passwordEncoder;
         this.otpService = otpService;
         this.smsClient = smsClient;
@@ -95,7 +96,7 @@ public class AuthService {
         String phoneNumber = phoneNumberValidator.requireE164(request.phoneNumber());
         String fullName = normalizeFullName(request.fullName());
         String email = normalizeOptionalEmail(request.email());
-        validatePassword(request.password());
+        passwordValidator.validate(request.password());
         ensurePhoneAvailable(phoneNumber);
         ensureEmailAvailable(email);
 
@@ -174,16 +175,6 @@ public class AuthService {
             throw new AppException("VALIDATION_FAILED", "Full name must be at most 120 characters", HttpStatus.BAD_REQUEST);
         }
         return value;
-    }
-
-    private void validatePassword(String password) {
-        if (password == null || !PASSWORD_PATTERN.matcher(password).matches()) {
-            throw new AppException(
-                    "VALIDATION_FAILED",
-                    "Password must contain uppercase, lowercase, number, special character and at least 8 characters",
-                    HttpStatus.BAD_REQUEST
-            );
-        }
     }
 
     private String normalizeOptionalEmail(String email) {

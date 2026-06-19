@@ -1,5 +1,6 @@
 package com.ventourkids.features.identity.service;
 
+import com.ventourkids.common.validation.PasswordValidator;
 import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.identity.dto.AuthRequestContext;
@@ -51,6 +52,7 @@ class AuthServiceTest {
         authService = new AuthService(
                 accountRepository,
                 new PhoneNumberValidator(),
+                new PasswordValidator(),
                 passwordEncoder,
                 otpService,
                 smsClient,
