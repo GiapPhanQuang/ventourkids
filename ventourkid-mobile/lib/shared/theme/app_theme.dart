@@ -9,7 +9,11 @@ class AppTheme {
   static const surfaceLight = Color(0xFFF7FAFC);
   static const surfaceLowest = Color(0xFFFFFFFF);
   static const surfaceLow = Color(0xFFF5F3F4);
+  static const surfaceContainer = Color(0xFFF0EDEE);
+  static const surfaceContainerHigh = Color(0xFFEAE7E9);
   static const surfaceVariant = Color(0xFFE4E2E3);
+  static const secondaryContainer = Color(0xFFD3E4FF);
+  static const errorContainer = Color(0xFFFFDAD6);
   static const outline = Color(0xFF74777D);
   static const outlineVariant = Color(0xFFC4C6CC);
   static const onSurface = Color(0xFF1B1B1D);

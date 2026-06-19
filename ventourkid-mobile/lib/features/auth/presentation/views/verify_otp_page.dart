@@ -5,11 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/providers.dart';
-import '../../../core/network/api_exception.dart';
-import '../../../shared/theme/app_theme.dart';
-import '../data/auth_api_service.dart';
-import 'widgets/auth_scaffold.dart';
+import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
+import '../../domain/entities/register_draft.dart';
+import '../widgets/auth_scaffold.dart';
 
 class VerifyOtpPage extends ConsumerStatefulWidget {
   const VerifyOtpPage({super.key, this.draft, this.phoneNumber});
@@ -31,9 +30,7 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
   Timer? _timer;
   int _secondsLeft = 59;
   bool _submitted = false;
-  bool _isVerifying = false;
-  bool _isResending = false;
-  String? _formError;
+  String? _validationError;
 
   @override
   void initState() {
@@ -88,20 +85,19 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
     final phoneNumber = widget.draft?.phoneNumber ?? widget.phoneNumber;
     if (phoneNumber == null || phoneNumber.trim().isEmpty) {
       setState(() {
-        _formError = 'Thiếu số điện thoại. Vui lòng đăng ký lại.';
+        _validationError = 'Thiếu số điện thoại. Vui lòng đăng ký lại.';
       });
       return;
     }
 
-    setState(() {
-      _isResending = true;
-      _formError = null;
-    });
-    try {
-      await ref
-          .read(authApiServiceProvider)
-          .sendRegisterOtp(phoneNumber: phoneNumber.trim());
+    setState(() => _validationError = null);
+    final viewModel = ref.read(authViewModelProvider.notifier);
+    viewModel.clearError();
+    final success = await viewModel.sendRegisterOtp(
+      phoneNumber: phoneNumber.trim(),
+    );
 
+    if (mounted && success) {
       setState(() {
         _secondsLeft = 59;
         _submitted = false;
@@ -111,27 +107,15 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
       });
       _focusNodes.first.requestFocus();
       _startTimer();
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _formError =
-            ApiException.maybeFrom(error)?.message ??
-            'Không thể gửi lại OTP. Vui lòng thử lại.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isResending = false);
-      }
     }
   }
 
   void _onOtpChanged(int index, String value) {
     setState(() {
       _submitted = false;
-      _formError = null;
+      _validationError = null;
     });
+    ref.read(authViewModelProvider.notifier).clearError();
     if (value.isNotEmpty && index < _otpLength - 1) {
       _focusNodes[index + 1].requestFocus();
     }
@@ -143,26 +127,23 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
   Future<void> _verify() async {
     setState(() {
       _submitted = true;
-      _formError = null;
+      _validationError = null;
     });
+    final viewModel = ref.read(authViewModelProvider.notifier);
+    viewModel.clearError();
     if (!_isOtpComplete) {
       return;
     }
     final draft = widget.draft;
     if (draft == null) {
       setState(() {
-        _formError = 'Thiếu thông tin đăng ký. Vui lòng đăng ký lại.';
+        _validationError = 'Thiếu thông tin đăng ký. Vui lòng đăng ký lại.';
       });
       return;
     }
 
-    setState(() => _isVerifying = true);
-    try {
-      await ref.read(authApiServiceProvider).register(draft, _otp);
-
-      if (!mounted) {
-        return;
-      }
+    final success = await viewModel.register(draft, _otp);
+    if (mounted && success) {
       await showDialog<void>(
         context: context,
         builder: (context) {
@@ -220,25 +201,14 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
       if (mounted) {
         context.go('/login');
       }
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _formError =
-            ApiException.maybeFrom(error)?.message ??
-            'Không thể xác minh OTP. Vui lòng thử lại.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isVerifying = false);
-      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final authState = ref.watch(authViewModelProvider);
+    final errorMessage = _validationError ?? authState.errorMessage;
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -324,10 +294,10 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
                               ),
                             ),
                           ],
-                          if (_formError != null) ...[
+                          if (errorMessage != null) ...[
                             const SizedBox(height: 8),
                             Text(
-                              _formError!,
+                              errorMessage,
                               textAlign: TextAlign.center,
                               style: textTheme.bodySmall?.copyWith(
                                 color: AppTheme.accentRed,
@@ -356,12 +326,12 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
                                     ],
                                   )
                                 : TextButton.icon(
-                                    onPressed: _isResending
+                                    onPressed: authState.isSendingRegisterOtp
                                         ? null
                                         : _resendCode,
                                     icon: const Icon(Icons.refresh, size: 18),
                                     label: Text(
-                                      _isResending
+                                      authState.isSendingRegisterOtp
                                           ? 'Đang gửi lại...'
                                           : 'Gửi lại mã ngay',
                                     ),
@@ -371,7 +341,7 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
                           AuthActionButton(
                             label: 'Xác minh mã',
                             onPressed: _verify,
-                            isLoading: _isVerifying,
+                            isLoading: authState.isRegistering,
                             trailing: const Icon(Icons.arrow_forward, size: 18),
                           ),
                         ],

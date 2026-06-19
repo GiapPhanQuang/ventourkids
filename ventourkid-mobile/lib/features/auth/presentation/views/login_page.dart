@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/providers.dart';
-import '../../../core/network/api_exception.dart';
-import '../../../shared/theme/app_theme.dart';
-import 'widgets/auth_scaffold.dart';
+import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
+import '../widgets/auth_scaffold.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -19,9 +18,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _passwordController = TextEditingController();
   bool _rememberMe = false;
   bool _obscurePassword = true;
-  bool _isLoading = false;
   bool _submitted = false;
-  String? _formError;
   final Set<String> _touchedFields = {};
 
   @override
@@ -72,53 +69,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool get _isFormValid => _accountError() == null && _passwordError() == null;
 
   Future<void> _signIn() async {
-    setState(() {
-      _submitted = true;
-      _formError = null;
-    });
+    setState(() => _submitted = true);
+    ref.read(authViewModelProvider.notifier).clearError();
     if (!_isFormValid) {
       return;
     }
 
-    setState(() => _isLoading = true);
-    try {
-      final tokens = await ref
-          .read(authApiServiceProvider)
-          .login(
-            identifier: _accountController.text.trim(),
-            password: _passwordController.text,
-            deviceId: 'ventourkid-mobile',
-          );
-      final secureStorage = ref.read(secureStorageServiceProvider);
-      await secureStorage.saveAccessToken(tokens.accessToken);
-      await secureStorage.saveRefreshToken(tokens.refreshToken);
+    final success = await ref
+        .read(authViewModelProvider.notifier)
+        .login(
+          identifier: _accountController.text.trim(),
+          password: _passwordController.text,
+          deviceId: 'ventourkid-mobile',
+        );
 
-      if (mounted) {
-        context.go('/home');
-      }
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _formError =
-            ApiException.maybeFrom(error)?.message ??
-            'Không thể đăng nhập. Vui lòng thử lại.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+    if (mounted && success) {
+      context.go('/home');
     }
   }
 
   void _touch(String field) {
+    ref.read(authViewModelProvider.notifier).clearError();
     setState(() => _touchedFields.add(field));
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final authState = ref.watch(authViewModelProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -228,9 +206,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          if (_formError != null) ...[
+                          if (authState.errorMessage != null) ...[
                             Text(
-                              _formError!,
+                              authState.errorMessage!,
                               style: textTheme.bodySmall?.copyWith(
                                 color: AppTheme.accentRed,
                               ),
@@ -241,7 +219,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             label: 'Đăng nhập',
                             onPressed: _signIn,
                             pill: true,
-                            isLoading: _isLoading,
+                            isLoading: authState.isLoggingIn,
                           ),
                           const SizedBox(height: 16),
                           Center(

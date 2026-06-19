@@ -1,24 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/auth/presentation/forgot_password_page.dart';
-import '../features/auth/data/auth_api_service.dart';
-import '../features/auth/presentation/login_page.dart';
-import '../features/auth/presentation/register_parent_page.dart';
-import '../features/auth/presentation/verify_otp_page.dart';
-import '../features/home/presentation/home_page.dart';
-import '../features/profile/presentation/profile_page.dart';
-import '../features/tour/presentation/tours_page.dart';
+import '../features/auth/domain/entities/register_draft.dart';
+import '../features/auth/presentation/views/forgot_password_page.dart';
+import '../features/auth/presentation/views/login_page.dart';
+import '../features/auth/presentation/views/register_parent_page.dart';
+import '../features/auth/presentation/views/verify_otp_page.dart';
+import '../features/parent/presentation/views/parent_dashboard_page.dart';
+import '../features/profile/presentation/views/profile_page.dart';
+import '../features/tour/presentation/views/tours_page.dart';
 import 'providers.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final secureStorageService = ref.watch(secureStorageServiceProvider);
+  final routeGuards = ref.watch(routeGuardsProvider);
 
   return GoRouter(
     initialLocation: '/home',
     redirect: (context, state) async {
-      final token = await secureStorageService.getAccessToken();
-      final isAuthenticated = token != null && token.isNotEmpty;
+      final isAuthenticated = await routeGuards.isAuthenticated;
       final isAuthRoute = {
         '/login',
         '/register-parent',
@@ -56,7 +55,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(path: '/home', builder: (context, state) => const HomePage()),
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const ParentDashboardPage(),
+      ),
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfilePage(),

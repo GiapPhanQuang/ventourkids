@@ -3,11 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/providers.dart';
-import '../../../core/network/api_exception.dart';
-import '../data/auth_api_service.dart';
-import '../../../shared/theme/app_theme.dart';
-import 'widgets/auth_scaffold.dart';
+import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
+import '../../domain/entities/register_draft.dart';
+import '../widgets/auth_scaffold.dart';
 
 class RegisterParentPage extends ConsumerStatefulWidget {
   const RegisterParentPage({super.key});
@@ -25,9 +24,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
   bool _acceptTerms = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
-  bool _isSendingOtp = false;
   bool _submitted = false;
-  String? _formError;
   final Set<String> _touchedFields = {};
 
   @override
@@ -125,14 +122,13 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
       _acceptTerms;
 
   void _touch(String field) {
+    ref.read(authViewModelProvider.notifier).clearError();
     setState(() => _touchedFields.add(field));
   }
 
   Future<void> _submit() async {
-    setState(() {
-      _submitted = true;
-      _formError = null;
-    });
+    setState(() => _submitted = true);
+    ref.read(authViewModelProvider.notifier).clearError();
     if (!_isFormValid) {
       return;
     }
@@ -146,34 +142,19 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
       password: _passwordController.text,
     );
 
-    setState(() => _isSendingOtp = true);
-    try {
-      await ref
-          .read(authApiServiceProvider)
-          .sendRegisterOtp(phoneNumber: draft.phoneNumber);
+    final success = await ref
+        .read(authViewModelProvider.notifier)
+        .sendRegisterOtp(phoneNumber: draft.phoneNumber);
 
-      if (mounted) {
-        context.go('/verify-otp', extra: draft);
-      }
-    } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _formError =
-            ApiException.maybeFrom(error)?.message ??
-            'Không thể gửi mã OTP. Vui lòng thử lại.';
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isSendingOtp = false);
-      }
+    if (mounted && success) {
+      context.go('/verify-otp', extra: draft);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final authState = ref.watch(authViewModelProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -370,9 +351,9 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                       ),
                     ],
                     const SizedBox(height: 24),
-                    if (_formError != null) ...[
+                    if (authState.errorMessage != null) ...[
                       Text(
-                        _formError!,
+                        authState.errorMessage!,
                         style: textTheme.bodySmall?.copyWith(
                           color: AppTheme.accentRed,
                         ),
@@ -382,7 +363,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                     AuthActionButton(
                       label: 'Tạo tài khoản',
                       onPressed: _submit,
-                      isLoading: _isSendingOtp,
+                      isLoading: authState.isSendingRegisterOtp,
                     ),
                     const SizedBox(height: 16),
                     Center(

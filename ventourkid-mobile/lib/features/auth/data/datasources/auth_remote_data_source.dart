@@ -1,12 +1,27 @@
 import 'package:dio/dio.dart';
 
-import '../../../core/network/dio_client.dart';
+import '../../../../core/network/dio_client.dart';
+import '../../domain/entities/register_draft.dart';
+import '../models/auth_tokens_model.dart';
 
-class AuthApiService {
-  const AuthApiService(this._dioClient);
+abstract interface class AuthRemoteDataSource {
+  Future<void> sendRegisterOtp({required String phoneNumber});
+
+  Future<void> register(RegisterDraft draft, String otpCode);
+
+  Future<AuthTokensModel> login({
+    required String identifier,
+    required String password,
+    String? deviceId,
+  });
+}
+
+class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
+  const AuthRemoteDataSourceImpl(this._dioClient);
 
   final DioClient _dioClient;
 
+  @override
   Future<void> sendRegisterOtp({required String phoneNumber}) async {
     await _dioClient.dio.post<void>(
       '/v1/auth/register/otp/send',
@@ -14,6 +29,7 @@ class AuthApiService {
     );
   }
 
+  @override
   Future<void> register(RegisterDraft draft, String otpCode) async {
     await _dioClient.dio.post<void>(
       '/v1/auth/register',
@@ -28,7 +44,8 @@ class AuthApiService {
     );
   }
 
-  Future<AuthTokens> login({
+  @override
+  Future<AuthTokensModel> login({
     required String identifier,
     required String password,
     String? deviceId,
@@ -52,45 +69,6 @@ class AuthApiService {
       );
     }
 
-    return AuthTokens.fromJson(data);
-  }
-}
-
-class RegisterDraft {
-  const RegisterDraft({
-    required this.phoneNumber,
-    required this.fullName,
-    required this.password,
-    this.email,
-  });
-
-  final String phoneNumber;
-  final String fullName;
-  final String password;
-  final String? email;
-}
-
-class AuthTokens {
-  const AuthTokens({
-    required this.accessToken,
-    required this.refreshToken,
-    required this.tokenType,
-    required this.expiresIn,
-  });
-
-  final String accessToken;
-  final String refreshToken;
-  final String tokenType;
-  final int expiresIn;
-
-  factory AuthTokens.fromJson(Map<String, dynamic> json) {
-    return AuthTokens(
-      accessToken: json['accessToken']?.toString() ?? '',
-      refreshToken: json['refreshToken']?.toString() ?? '',
-      tokenType: json['tokenType']?.toString() ?? 'Bearer',
-      expiresIn: json['expiresIn'] is int
-          ? json['expiresIn'] as int
-          : int.tryParse(json['expiresIn']?.toString() ?? '') ?? 0,
-    );
+    return AuthTokensModel.fromJson(data);
   }
 }
