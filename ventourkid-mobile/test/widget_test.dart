@@ -27,6 +27,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('VENTOURKIDS'), findsOneWidget);
-    expect(find.text('Chào mừng trở lại'), findsOneWidget);
+    expect(
+      find.text('Email hoặc số điện thoại', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Chưa có tài khoản? Đăng ký phụ huynh'), findsOneWidget);
   });
 }

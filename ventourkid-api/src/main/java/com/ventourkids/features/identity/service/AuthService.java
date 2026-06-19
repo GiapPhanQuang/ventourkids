@@ -29,6 +29,10 @@ public class AuthService {
     private static final Pattern PASSWORD_PATTERN = Pattern.compile(
             "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,}$"
     );
+    private static final Pattern EMAIL_PATTERN = Pattern.compile(
+            "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+            Pattern.CASE_INSENSITIVE
+    );
 
     private final AccountRepository accountRepository;
     private final PhoneNumberValidator phoneNumberValidator;
@@ -68,8 +72,6 @@ public class AuthService {
     public void sendRegisterOtp(RegisterOtpSendRequest request, AuthRequestContext context) {
         rejectRole(request.role());
         String phoneNumber = phoneNumberValidator.requireE164(request.phoneNumber());
-        String fullName = normalizeFullName(request.fullName());
-        validatePassword(request.password());
         ensurePhoneAvailable(phoneNumber);
 
         rateLimitService.check(
@@ -78,7 +80,7 @@ public class AuthService {
                 authProperties.rateLimit().windowSeconds()
         );
 
-        String otp = otpService.createRegisterOtp(phoneNumber, fullName);
+        String otp = otpService.createRegisterOtp(phoneNumber);
         try {
             smsClient.sendOtp(phoneNumber, otp);
         } catch (RuntimeException exception) {
@@ -92,8 +94,10 @@ public class AuthService {
         rejectRole(request.role());
         String phoneNumber = phoneNumberValidator.requireE164(request.phoneNumber());
         String fullName = normalizeFullName(request.fullName());
+        String email = normalizeOptionalEmail(request.email());
         validatePassword(request.password());
         ensurePhoneAvailable(phoneNumber);
+        ensureEmailAvailable(email);
 
         if (!otpService.hasPendingRegistration(phoneNumber)) {
             throw new AppException("AUTH_OTP_EXPIRED", "OTP expired", HttpStatus.BAD_REQUEST);
@@ -102,6 +106,7 @@ public class AuthService {
 
         Account account = new Account();
         account.setPhoneNumber(phoneNumber);
+        account.setEmail(email);
         account.setFullName(fullName);
         account.setPasswordHash(passwordEncoder.encode(request.password()));
         account.setRole(AccountRole.PARENT);
@@ -113,14 +118,14 @@ public class AuthService {
 
     @Transactional
     public AuthTokensResponse login(LoginRequest request, AuthRequestContext context) {
-        String phoneNumber = phoneNumberValidator.requireE164(request.phoneNumber());
+        LoginIdentifier loginIdentifier = normalizeLoginIdentifier(request.identifier());
         rateLimitService.check(
-                "rate:auth:login:" + context.ipAddress() + ":" + phoneNumber,
+                "rate:auth:login:" + context.ipAddress() + ":" + loginIdentifier.value(),
                 authProperties.rateLimit().login(),
                 authProperties.rateLimit().windowSeconds()
         );
 
-        Account account = accountRepository.findByPhoneNumber(phoneNumber)
+        Account account = findByLoginIdentifier(loginIdentifier)
                 .orElseThrow(this::badCredentials);
         if (!passwordEncoder.matches(request.password(), account.getPasswordHash())) {
             throw badCredentials();
@@ -154,6 +159,12 @@ public class AuthService {
         }
     }
 
+    private void ensureEmailAvailable(String email) {
+        if (StringUtils.hasText(email) && accountRepository.existsByEmailIgnoreCase(email)) {
+            throw new AppException("AUTH_EMAIL_EXISTS", "Email already registered", HttpStatus.CONFLICT);
+        }
+    }
+
     private String normalizeFullName(String fullName) {
         String value = fullName == null ? "" : fullName.trim();
         if (!StringUtils.hasText(value)) {
@@ -175,6 +186,35 @@ public class AuthService {
         }
     }
 
+    private String normalizeOptionalEmail(String email) {
+        String value = email == null ? "" : email.trim();
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        if (value.length() > 254 || !EMAIL_PATTERN.matcher(value).matches()) {
+            throw new AppException("VALIDATION_FAILED", "Email is invalid", HttpStatus.BAD_REQUEST);
+        }
+        return value.toLowerCase();
+    }
+
+    private LoginIdentifier normalizeLoginIdentifier(String identifier) {
+        String value = identifier == null ? "" : identifier.trim();
+        if (!StringUtils.hasText(value)) {
+            throw new AppException("VALIDATION_FAILED", "Phone number or email is required", HttpStatus.BAD_REQUEST);
+        }
+        if (value.contains("@")) {
+            return new LoginIdentifier(LoginIdentifierType.EMAIL, normalizeOptionalEmail(value));
+        }
+        return new LoginIdentifier(LoginIdentifierType.PHONE, phoneNumberValidator.requireE164(value));
+    }
+
+    private java.util.Optional<Account> findByLoginIdentifier(LoginIdentifier identifier) {
+        if (identifier.type() == LoginIdentifierType.EMAIL) {
+            return accountRepository.findByEmailIgnoreCase(identifier.value());
+        }
+        return accountRepository.findByPhoneNumber(identifier.value());
+    }
+
     private void rejectRole(String role) {
         if (StringUtils.hasText(role)) {
             throw new AppException("AUTH_ROLE_NOT_ALLOWED", "Public register cannot assign role", HttpStatus.BAD_REQUEST);
@@ -184,7 +224,7 @@ public class AuthService {
     private AppException badCredentials() {
         return new AppException(
                 "AUTH_BAD_CREDENTIALS",
-                "Incorrect phone number or password",
+                "Incorrect phone/email or password",
                 HttpStatus.UNAUTHORIZED
         );
     }
@@ -193,9 +233,18 @@ public class AuthService {
         return new AccountResponse(
                 account.getId(),
                 account.getPhoneNumber(),
+                account.getEmail(),
                 account.getFullName(),
                 account.getRole(),
                 account.getStatus()
         );
+    }
+
+    private enum LoginIdentifierType {
+        PHONE,
+        EMAIL
+    }
+
+    private record LoginIdentifier(LoginIdentifierType type, String value) {
     }
 }

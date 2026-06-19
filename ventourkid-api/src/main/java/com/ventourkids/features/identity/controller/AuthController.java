@@ -32,7 +32,7 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(summary = "Send register OTP by SMS gateway")
+    @Operation(summary = "Send register OTP by phone number")
     @PostMapping("/register/otp/send")
     public ApiResponse<Void> sendRegisterOtp(
             @Valid @RequestBody RegisterOtpSendRequest request,
@@ -49,7 +49,7 @@ public class AuthController {
         return ApiResponse.success("Account registered successfully", authService.register(request));
     }
 
-    @Operation(summary = "Login with phone number and password")
+    @Operation(summary = "Login with phone number/email and password")
     @PostMapping("/login")
     public ApiResponse<AuthTokensResponse> login(
             @Valid @RequestBody LoginRequest request,

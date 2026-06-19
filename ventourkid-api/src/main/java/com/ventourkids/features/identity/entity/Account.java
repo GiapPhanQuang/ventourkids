@@ -21,6 +21,9 @@ public class Account {
     @Column(name = "phone_number", nullable = false, unique = true, length = 32)
     private String phoneNumber;
 
+    @Column(name = "email", unique = true, length = 254)
+    private String email;
+
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
@@ -70,6 +73,14 @@ public class Account {
 
     public void setPhoneNumber(String phoneNumber) {
         this.phoneNumber = phoneNumber;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public String getPasswordHash() {

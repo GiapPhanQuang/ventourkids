@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_text_field.dart';
 import 'widgets/auth_scaffold.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
@@ -14,11 +13,10 @@ class ForgotPasswordPage extends StatefulWidget {
 }
 
 class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
-  final _accountController = TextEditingController(text: '090 123 4567');
-  final _otpControllers = List.generate(
-    6,
-    (index) => TextEditingController(text: index < 3 ? '${index + 1}' : ''),
-  );
+  final _accountController = TextEditingController();
+  final _otpControllers = List.generate(6, (_) => TextEditingController());
+  bool _accountTouched = false;
+  bool _otpSubmitted = false;
 
   @override
   void dispose() {
@@ -29,118 +27,175 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     super.dispose();
   }
 
+  String? _accountError() {
+    final value = _accountController.text.trim();
+    if (value.isEmpty) {
+      return 'Vui lòng nhập email hoặc số điện thoại.';
+    }
+
+    final phone = value.replaceAll(RegExp(r'[\s.-]'), '');
+    final isPhone = RegExp(r'^(0|\+84)[0-9]{9,10}$').hasMatch(phone);
+    final isEmail = RegExp(
+      r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+      caseSensitive: false,
+    ).hasMatch(value);
+
+    if (!isPhone && !isEmail) {
+      return 'Email hoặc số điện thoại chưa đúng định dạng.';
+    }
+
+    return null;
+  }
+
+  bool get _isOtpComplete {
+    final otp = _otpControllers.map((controller) => controller.text).join();
+    return RegExp(r'^\d{6}$').hasMatch(otp);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      title: 'Khôi phục mật khẩu',
-      subtitle: 'Nhận mã xác minh để đặt lại mật khẩu tài khoản phụ huynh.',
-      children: [
-        AuthCard(
-          children: [
-            const AuthSectionTitle(
-              title: 'Gửi mã xác minh',
-              subtitle: 'Nhập email hoặc số điện thoại đã đăng ký.',
-            ),
-            const SizedBox(height: 24),
-            AppTextField(
-              label: 'Email hoặc số điện thoại',
-              hintText: '090 123 4567',
-              controller: _accountController,
-              keyboardType: TextInputType.emailAddress,
-              prefixIcon: const Icon(Icons.alternate_email),
-            ),
-            const SizedBox(height: 16),
-            AppButton(label: 'Gửi mã xác minh', onPressed: () {}),
-            const SizedBox(height: 12),
-            Center(
-              child: TextButton(
-                onPressed: () => context.go('/login'),
-                child: const Text('Quay lại đăng nhập'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        AuthCard(
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEAF2FC),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.password_outlined,
-                    color: Color(0xFF2B6CB0),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Nhập mã xác minh 6 chữ số',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppTheme.navy,
-                      fontWeight: FontWeight.w700,
+    final textTheme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      backgroundColor: AppTheme.surface,
+      body: Column(
+        children: [
+          AuthTopBar(
+            title: 'Khôi phục mật khẩu',
+            onBack: () => context.go('/login'),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+              child: AuthViewport(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AuthField(
+                      label: 'Email hoặc số điện thoại',
+                      controller: _accountController,
+                      placeholder: 'Nhập email hoặc SĐT',
+                      icon: Icons.person,
+                      keyboardType: TextInputType.emailAddress,
+                      errorText: _accountTouched ? _accountError() : null,
+                      onChanged: (_) {
+                        setState(() => _accountTouched = true);
+                      },
                     ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                for (
-                  var index = 0;
-                  index < _otpControllers.length;
-                  index++
-                ) ...[
-                  Expanded(child: _OtpBox(controller: _otpControllers[index])),
-                  if (index < _otpControllers.length - 1)
-                    const SizedBox(width: 8),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(
-                  Icons.schedule_outlined,
-                  color: AppTheme.accentOrange,
-                  size: 18,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Gửi lại mã sau 00:59',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppTheme.accentOrange,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: () {},
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                side: const BorderSide(color: Color(0xFF2B6CB0)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                    const SizedBox(height: 24),
+                    AuthActionButton(
+                      label: 'Gửi mã xác minh',
+                      onPressed: () {
+                        setState(() => _accountTouched = true);
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    AuthActionButton(
+                      label: 'Quay lại đăng nhập',
+                      onPressed: () => context.go('/login'),
+                      filled: false,
+                    ),
+                    Container(
+                      margin: const EdgeInsets.only(top: 40),
+                      padding: const EdgeInsets.only(top: 24),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: AppTheme.surfaceVariant),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Nhập mã xác minh 6 chữ số',
+                            style: textTheme.titleLarge?.copyWith(
+                              color: AppTheme.navy,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Mã xác minh đã được gửi đến thiết bị của bạn.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppTheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          Row(
+                            children: [
+                              for (
+                                var index = 0;
+                                index < _otpControllers.length;
+                                index++
+                              ) ...[
+                                Expanded(
+                                  child: _OtpBox(
+                                    controller: _otpControllers[index],
+                                  ),
+                                ),
+                                if (index < _otpControllers.length - 1)
+                                  const SizedBox(width: 8),
+                              ],
+                            ],
+                          ),
+                          if (_otpSubmitted && !_isOtpComplete) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Vui lòng nhập đủ 6 chữ số xác minh.',
+                              textAlign: TextAlign.center,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: AppTheme.accentRed,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          Center(
+                            child: RichText(
+                              text: TextSpan(
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppTheme.onSurfaceVariant,
+                                ),
+                                children: const [
+                                  TextSpan(text: 'Gửi lại mã sau '),
+                                  TextSpan(
+                                    text: '00:59',
+                                    style: TextStyle(
+                                      color: AppTheme.accentOrange,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          AuthActionButton(
+                            label: 'Xác minh mã',
+                            onPressed: () {
+                              setState(() => _otpSubmitted = true);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 40),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () {},
+                        icon: const Icon(Icons.support_agent, size: 18),
+                        label: const Text('Cần trợ giúp? Liên hệ Hỗ trợ'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppTheme.secondary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: const Text('Xác minh mã'),
             ),
-            const SizedBox(height: 16),
-            const TrustNote(
-              text:
-                  'Mã xác minh đã được gửi đến thiết bị của bạn. Sau khi xác minh, hệ thống sẽ chuyển sang bước tạo mật khẩu mới.',
-            ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -153,17 +208,34 @@ class _OtpBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 52,
+      height: 48,
       child: TextField(
         controller: controller,
         textAlign: TextAlign.center,
         maxLength: 1,
         keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(1),
+        ],
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
           color: AppTheme.navy,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
         ),
-        decoration: const InputDecoration(counterText: ''),
+        decoration: InputDecoration(
+          counterText: '',
+          filled: true,
+          fillColor: AppTheme.surfaceLowest,
+          contentPadding: EdgeInsets.zero,
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: AppTheme.outlineVariant),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: AppTheme.secondary, width: 2),
+          ),
+        ),
       ),
     );
   }

@@ -4,8 +4,17 @@ import 'package:google_fonts/google_fonts.dart';
 class AppTheme {
   static const _seedColor = Color(0xFF2B6CB0);
   static const navy = Color(0xFF0D1B2A);
+  static const secondary = Color(0xFF1960A3);
   static const surface = Color(0xFFFBF9FA);
   static const surfaceLight = Color(0xFFF7FAFC);
+  static const surfaceLowest = Color(0xFFFFFFFF);
+  static const surfaceLow = Color(0xFFF5F3F4);
+  static const surfaceVariant = Color(0xFFE4E2E3);
+  static const outline = Color(0xFF74777D);
+  static const outlineVariant = Color(0xFFC4C6CC);
+  static const onSurface = Color(0xFF1B1B1D);
+  static const onSurfaceVariant = Color(0xFF44474C);
+  static const onPrimaryContainer = Color(0xFF778598);
   static const accentGreen = Color(0xFF38A169);
   static const accentOrange = Color(0xFFED8936);
   static const accentRed = Color(0xFFE53E3E);

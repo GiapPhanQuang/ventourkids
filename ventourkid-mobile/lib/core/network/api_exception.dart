@@ -21,6 +21,16 @@ class ApiException implements Exception {
     );
   }
 
+  static ApiException? maybeFrom(Object error) {
+    if (error is ApiException) {
+      return error;
+    }
+    if (error is DioException && error.error is ApiException) {
+      return error.error! as ApiException;
+    }
+    return null;
+  }
+
   static String _messageFor(DioException error, int? statusCode) {
     if (statusCode == 401) {
       return 'Your session has expired. Please sign in again.';

@@ -1,27 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/providers.dart';
+import '../../../core/network/api_exception.dart';
+import '../data/auth_api_service.dart';
 import '../../../shared/theme/app_theme.dart';
-import '../../../shared/widgets/app_button.dart';
-import '../../../shared/widgets/app_text_field.dart';
 import 'widgets/auth_scaffold.dart';
 
-class RegisterParentPage extends StatefulWidget {
+class RegisterParentPage extends ConsumerStatefulWidget {
   const RegisterParentPage({super.key});
 
   @override
-  State<RegisterParentPage> createState() => _RegisterParentPageState();
+  ConsumerState<RegisterParentPage> createState() => _RegisterParentPageState();
 }
 
-class _RegisterParentPageState extends State<RegisterParentPage> {
-  final _nameController = TextEditingController(text: 'Nguyễn Minh Anh');
-  final _phoneController = TextEditingController(text: '090 123 4567');
-  final _emailController = TextEditingController(text: 'phuhuynh@email.com');
-  final _passwordController = TextEditingController(text: 'Ventour123');
-  final _confirmPasswordController = TextEditingController(text: 'Ventour123');
-  bool _acceptTerms = true;
+class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  bool _acceptTerms = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _isSendingOtp = false;
+  bool _submitted = false;
+  String? _formError;
+  final Set<String> _touchedFields = {};
 
   @override
   void dispose() {
@@ -33,251 +40,364 @@ class _RegisterParentPageState extends State<RegisterParentPage> {
     super.dispose();
   }
 
+  bool get _hasMinLength => _passwordController.text.length >= 8;
+  bool get _hasLetterAndNumber =>
+      RegExp(r'[A-Za-zÀ-ỹ]').hasMatch(_passwordController.text) &&
+      RegExp(r'\d').hasMatch(_passwordController.text);
+  bool get _hasSpecialChar => RegExp(
+    r'[!@#$%^&*(),.?":{}|<>_\-+=/\\[\];`~]',
+  ).hasMatch(_passwordController.text);
+  bool get _isPasswordStrong =>
+      _hasMinLength && _hasLetterAndNumber && _hasSpecialChar;
+
+  String? _nameError() {
+    final value = _nameController.text.trim();
+    if (value.isEmpty) {
+      return 'Vui lòng nhập họ và tên phụ huynh.';
+    }
+    if (value.length < 3) {
+      return 'Họ và tên cần có ít nhất 3 ký tự.';
+    }
+    return null;
+  }
+
+  String? _phoneError() {
+    final value = _phoneController.text.trim().replaceAll(
+      RegExp(r'[\s.-]'),
+      '',
+    );
+    if (value.isEmpty) {
+      return 'Vui lòng nhập số điện thoại.';
+    }
+    if (!RegExp(r'^(0|\+84)[0-9]{9,10}$').hasMatch(value)) {
+      return 'Số điện thoại chưa đúng định dạng.';
+    }
+    return null;
+  }
+
+  String? _emailError() {
+    final value = _emailController.text.trim();
+    if (value.isEmpty) {
+      return null;
+    }
+    if (!RegExp(
+      r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+      caseSensitive: false,
+    ).hasMatch(value)) {
+      return 'Email chưa đúng định dạng.';
+    }
+    return null;
+  }
+
+  String? _passwordError() {
+    if (_passwordController.text.isEmpty) {
+      return 'Vui lòng nhập mật khẩu.';
+    }
+    if (!_isPasswordStrong) {
+      return 'Mật khẩu chưa đáp ứng đủ yêu cầu.';
+    }
+    return null;
+  }
+
+  String? _confirmPasswordError() {
+    if (_confirmPasswordController.text.isEmpty) {
+      return 'Vui lòng xác nhận mật khẩu.';
+    }
+    if (_confirmPasswordController.text != _passwordController.text) {
+      return 'Mật khẩu xác nhận chưa khớp.';
+    }
+    return null;
+  }
+
+  String? _visibleError(String field, String? Function() validator) {
+    if (!_submitted && !_touchedFields.contains(field)) {
+      return null;
+    }
+    return validator();
+  }
+
+  bool get _isFormValid =>
+      _nameError() == null &&
+      _phoneError() == null &&
+      _emailError() == null &&
+      _passwordError() == null &&
+      _confirmPasswordError() == null &&
+      _acceptTerms;
+
+  void _touch(String field) {
+    setState(() => _touchedFields.add(field));
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _submitted = true;
+      _formError = null;
+    });
+    if (!_isFormValid) {
+      return;
+    }
+
+    final draft = RegisterDraft(
+      phoneNumber: _phoneController.text.trim(),
+      fullName: _nameController.text.trim(),
+      email: _emailController.text.trim().isEmpty
+          ? null
+          : _emailController.text.trim(),
+      password: _passwordController.text,
+    );
+
+    setState(() => _isSendingOtp = true);
+    try {
+      await ref
+          .read(authApiServiceProvider)
+          .sendRegisterOtp(phoneNumber: draft.phoneNumber);
+
+      if (mounted) {
+        context.go('/verify-otp', extra: draft);
+      }
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _formError =
+            ApiException.maybeFrom(error)?.message ??
+            'Không thể gửi mã OTP. Vui lòng thử lại.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isSendingOtp = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      title: 'Đăng ký tài khoản Phụ huynh',
-      subtitle: 'Tạo tài khoản phụ huynh để theo dõi hành trình của con.',
-      children: [
-        const _RegisterProgress(),
-        const SizedBox(height: 16),
-        AuthCard(
-          children: [
-            const AuthSectionTitle(
-              title: 'Thông tin tài khoản',
-              subtitle: 'Thông tin này dùng để xác minh và bảo vệ tài khoản.',
-            ),
-            const SizedBox(height: 24),
-            AppTextField(
-              label: 'Họ và tên phụ huynh',
-              hintText: 'Nguyễn Minh Anh',
-              controller: _nameController,
-              prefixIcon: const Icon(Icons.person_outline),
-            ),
-            const SizedBox(height: 16),
-            AppTextField(
-              label: 'Số điện thoại',
-              hintText: '090 123 4567',
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              prefixIcon: const Icon(Icons.phone_outlined),
-              helperText: 'Số điện thoại hợp lệ',
-              helperStyle: const TextStyle(
-                color: AppTheme.accentGreen,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 16),
-            AppTextField(
-              label: 'Email',
-              hintText: 'phuhuynh@email.com',
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              prefixIcon: const Icon(Icons.mail_outline),
-            ),
-            const SizedBox(height: 16),
-            AppTextField(
-              label: 'Mật khẩu',
-              controller: _passwordController,
-              obscureText: _obscurePassword,
-              prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(
-                tooltip: _obscurePassword ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
-                onPressed: () {
-                  setState(() => _obscurePassword = !_obscurePassword);
-                },
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                RequirementChip(label: 'Tối thiểu 8 ký tự', isMet: true),
-                RequirementChip(label: 'Có chữ và số', isMet: true),
-                RequirementChip(label: 'Có ký tự đặc biệt', isMet: false),
-              ],
-            ),
-            const SizedBox(height: 16),
-            AppTextField(
-              label: 'Xác nhận mật khẩu',
-              controller: _confirmPasswordController,
-              obscureText: _obscureConfirmPassword,
-              prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(
-                tooltip: _obscureConfirmPassword
-                    ? 'Hiện mật khẩu'
-                    : 'Ẩn mật khẩu',
-                onPressed: () {
-                  setState(() {
-                    _obscureConfirmPassword = !_obscureConfirmPassword;
-                  });
-                },
-                icon: Icon(
-                  _obscureConfirmPassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Checkbox(
-                  value: _acceptTerms,
-                  activeColor: AppTheme.accentGreen,
-                  onChanged: (value) {
-                    setState(() => _acceptTerms = value ?? false);
-                  },
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: RichText(
-                      text: TextSpan(
-                        style: Theme.of(context).textTheme.bodyMedium,
-                        children: const [
-                          TextSpan(text: 'Tôi đồng ý với '),
-                          TextSpan(
-                            text: 'Điều khoản sử dụng',
-                            style: TextStyle(
-                              color: Color(0xFF2B6CB0),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          TextSpan(text: ' và '),
-                          TextSpan(
-                            text: 'Chính sách quyền riêng tư',
-                            style: TextStyle(
-                              color: Color(0xFF2B6CB0),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+    final textTheme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      backgroundColor: AppTheme.surfaceLight,
+      body: Column(
+        children: [
+          const AuthHeader(
+            subtitle: 'Tạo tài khoản phụ huynh để theo dõi hành trình của con',
+          ),
+          const AuthStepper(currentStep: 1),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+              child: AuthViewport(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AuthField(
+                      label: 'Họ và tên phụ huynh',
+                      controller: _nameController,
+                      placeholder: 'Nguyễn Minh Anh',
+                      icon: Icons.person,
+                      isRequired: true,
+                      textInputAction: TextInputAction.next,
+                      errorText: _visibleError('name', _nameError),
+                      onChanged: (_) => _touch('name'),
+                    ),
+                    const SizedBox(height: 16),
+                    AuthField(
+                      label: 'Số điện thoại',
+                      controller: _phoneController,
+                      placeholder: '090 123 4567',
+                      icon: Icons.phone,
+                      isRequired: true,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s]')),
+                      ],
+                      helperText:
+                          _phoneError() == null &&
+                              _phoneController.text.isNotEmpty
+                          ? 'Số điện thoại hợp lệ'
+                          : null,
+                      errorText: _visibleError('phone', _phoneError),
+                      onChanged: (_) => _touch('phone'),
+                    ),
+                    const SizedBox(height: 16),
+                    AuthField(
+                      label: 'Email',
+                      controller: _emailController,
+                      placeholder: 'phuhuynh@email.com',
+                      icon: Icons.email,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      errorText: _visibleError('email', _emailError),
+                      onChanged: (_) => _touch('email'),
+                    ),
+                    const SizedBox(height: 16),
+                    AuthField(
+                      label: 'Mật khẩu',
+                      controller: _passwordController,
+                      placeholder: '••••••••',
+                      icon: Icons.lock,
+                      isRequired: true,
+                      obscureText: _obscurePassword,
+                      textInputAction: TextInputAction.next,
+                      errorText: _visibleError('password', _passwordError),
+                      onChanged: (_) {
+                        _touch('password');
+                        if (_confirmPasswordController.text.isNotEmpty) {
+                          _touchedFields.add('confirmPassword');
+                        }
+                      },
+                      suffix: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Hiện mật khẩu'
+                            : 'Ẩn mật khẩu',
+                        onPressed: () {
+                          setState(() => _obscurePassword = !_obscurePassword);
+                        },
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                          color: AppTheme.outline,
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    AuthField(
+                      label: 'Xác nhận mật khẩu',
+                      controller: _confirmPasswordController,
+                      placeholder: '••••••••',
+                      icon: Icons.lock,
+                      isRequired: true,
+                      obscureText: _obscureConfirmPassword,
+                      textInputAction: TextInputAction.done,
+                      errorText: _visibleError(
+                        'confirmPassword',
+                        _confirmPasswordError,
+                      ),
+                      onChanged: (_) => _touch('confirmPassword'),
+                      suffix: IconButton(
+                        tooltip: _obscureConfirmPassword
+                            ? 'Hiện mật khẩu'
+                            : 'Ẩn mật khẩu',
+                        onPressed: () {
+                          setState(
+                            () => _obscureConfirmPassword =
+                                !_obscureConfirmPassword,
+                          );
+                        },
+                        icon: Icon(
+                          _obscureConfirmPassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                          color: AppTheme.outline,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: [
+                        RequirementChip(
+                          label: 'Tối thiểu 8 ký tự',
+                          isMet: _hasMinLength,
+                        ),
+                        RequirementChip(
+                          label: 'Có chữ và số',
+                          isMet: _hasLetterAndNumber,
+                        ),
+                        RequirementChip(
+                          label: 'Có ký tự đặc biệt',
+                          isMet: _hasSpecialChar,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Checkbox(
+                          value: _acceptTerms,
+                          side: const BorderSide(
+                            color: AppTheme.outlineVariant,
+                          ),
+                          activeColor: AppTheme.secondary,
+                          onChanged: (value) {
+                            setState(() => _acceptTerms = value ?? false);
+                          },
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: RichText(
+                              text: TextSpan(
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppTheme.onSurfaceVariant,
+                                ),
+                                children: const [
+                                  TextSpan(text: 'Tôi đồng ý với '),
+                                  TextSpan(
+                                    text: 'Điều khoản sử dụng',
+                                    style: TextStyle(
+                                      color: AppTheme.secondary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  TextSpan(text: ' và '),
+                                  TextSpan(
+                                    text: 'Chính sách quyền riêng tư',
+                                    style: TextStyle(
+                                      color: AppTheme.secondary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  TextSpan(text: '.'),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_submitted && !_acceptTerms) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Vui lòng đồng ý điều khoản trước khi tạo tài khoản.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppTheme.accentRed,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    if (_formError != null) ...[
+                      Text(
+                        _formError!,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppTheme.accentRed,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    AuthActionButton(
+                      label: 'Tạo tài khoản',
+                      onPressed: _submit,
+                      isLoading: _isSendingOtp,
+                    ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => context.go('/login'),
+                        child: const Text('Đã có tài khoản? Đăng nhập'),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            AppButton(
-              label: 'Tạo tài khoản',
-              onPressed: _acceptTerms ? () {} : null,
-            ),
-            const SizedBox(height: 16),
-            Center(
-              child: TextButton(
-                onPressed: () => context.go('/login'),
-                child: const Text('Đã có tài khoản? Đăng nhập'),
               ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _RegisterProgress extends StatelessWidget {
-  const _RegisterProgress();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE4E2E3)),
-      ),
-      child: Row(
-        children: const [
-          Expanded(
-            child: _ProgressStep(
-              icon: Icons.person_add_alt_1_outlined,
-              label: 'Tài khoản',
-              isActive: true,
-            ),
-          ),
-          _ProgressLine(),
-          Expanded(
-            child: _ProgressStep(
-              icon: Icons.verified_outlined,
-              label: 'Xác minh',
-              isActive: false,
-            ),
-          ),
-          _ProgressLine(),
-          Expanded(
-            child: _ProgressStep(
-              icon: Icons.child_care_outlined,
-              label: 'Liên kết trẻ',
-              isActive: false,
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProgressStep extends StatelessWidget {
-  const _ProgressStep({
-    required this.icon,
-    required this.label,
-    required this.isActive,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool isActive;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isActive ? const Color(0xFF2B6CB0) : const Color(0xFF74777D);
-
-    return Column(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: isActive ? const Color(0xFFEAF2FC) : const Color(0xFFF0EDEE),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: color, size: 20),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: color,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProgressLine extends StatelessWidget {
-  const _ProgressLine();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 20,
-      height: 1,
-      margin: const EdgeInsets.only(bottom: 28),
-      color: const Color(0xFFC4C6CC),
     );
   }
 }

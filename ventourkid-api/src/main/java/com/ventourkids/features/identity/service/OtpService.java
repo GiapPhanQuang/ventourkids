@@ -26,7 +26,7 @@ public class OtpService {
         this.properties = properties;
     }
 
-    public String createRegisterOtp(String phoneNumber, String fullName) {
+    public String createRegisterOtp(String phoneNumber) {
         if (Boolean.TRUE.equals(redisTemplate.hasKey(COOLDOWN_PREFIX + phoneNumber))) {
             throw new AppException(
                     "AUTH_OTP_RESEND_TOO_SOON",
@@ -39,7 +39,7 @@ public class OtpService {
         Duration otpTtl = Duration.ofSeconds(properties.otp().ttlSeconds());
         redisTemplate.opsForValue().set(OTP_PREFIX + phoneNumber, hashOtp(phoneNumber, otp), otpTtl);
         redisTemplate.delete(ATTEMPT_PREFIX + phoneNumber);
-        redisTemplate.opsForValue().set(PENDING_PREFIX + phoneNumber, fullName, otpTtl);
+        redisTemplate.opsForValue().set(PENDING_PREFIX + phoneNumber, "pending", otpTtl);
         redisTemplate.opsForValue().set(
                 COOLDOWN_PREFIX + phoneNumber,
                 "locked",
