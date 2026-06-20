@@ -2,6 +2,9 @@ package com.ventourkids.common.exception;
 
 import org.springframework.http.HttpStatus;
 
+/**
+ * A custom exception class for handling application-specific errors.
+ */
 public class AppException extends RuntimeException {
     private final String code;
     private final HttpStatus status;

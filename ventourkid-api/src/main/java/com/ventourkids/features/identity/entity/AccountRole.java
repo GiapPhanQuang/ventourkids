@@ -1,5 +1,8 @@
 package com.ventourkids.features.identity.entity;
 
+/**
+ * Represents the role of an account in the system.
+ */
 public enum AccountRole {
     PARENT,
     ADMIN,

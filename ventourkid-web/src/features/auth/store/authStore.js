@@ -1,21 +1,28 @@
 import { create } from 'zustand'
 
-import { clearTokens, getAccessToken, setAuthTokens } from '../../../core/storage/tokenStorage'
+import { clearUser, getUser, setUser as persistUser } from '../../../core/storage/userStorage'
 import { createUserFromAccessToken } from '../accessControl'
 
-const initialAccessToken = getAccessToken()
-const initialUser = initialAccessToken ? createUserFromAccessToken(initialAccessToken) : null
+const initialUser = getUser()
 
 export const useAuthStore = create((set) => ({
   user: initialUser,
   isAuthenticated: Boolean(initialUser),
-  setUser: (user) => set({ user, isAuthenticated: Boolean(user) }),
-  setSession: ({ accessToken, refreshToken, user, rememberMe }) => {
-    setAuthTokens({ accessToken, refreshToken, rememberMe })
-    set({ user, isAuthenticated: true })
+  setUser: (user) => {
+    persistUser(user, true)
+    set({ user, isAuthenticated: Boolean(user) })
+  },
+  setSession: ({ accessToken, user, rememberMe }) => {
+    // Nếu có token nhưng chưa có user (phòng hờ login.jsx chưa update)
+    const finalUser = user || (accessToken ? createUserFromAccessToken(accessToken) : null)
+    
+    if (finalUser) {
+      persistUser(finalUser, rememberMe)
+      set({ user: finalUser, isAuthenticated: true })
+    }
   },
   logout: () => {
-    clearTokens()
+    clearUser()
     set({ user: null, isAuthenticated: false })
   },
 }))
