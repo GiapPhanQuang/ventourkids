@@ -8,6 +8,7 @@ import LoginPage from '../features/auth/pages/LoginPage'
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
 import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
+import LandingPage from '../features/marketing/pages/LandingPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import ToursPage from '../features/tour/pages/ToursPage'
@@ -32,7 +33,7 @@ const adminOnly = (element, permission) => (
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Navigate to="/dashboard" replace />,
+    element: <LandingPage />,
   },
   {
     path: '/login',

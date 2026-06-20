@@ -1,107 +1,41 @@
 import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  CircularProgress,
-  FormControlLabel,
-  IconButton,
-  InputAdornment,
-  Link as MuiLink,
-  Paper,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
-import DataUsageOutlinedIcon from '@mui/icons-material/DataUsageOutlined'
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
-import PersonOutlineIcon from '@mui/icons-material/PersonOutlineOutlined'
-import RouteOutlinedIcon from '@mui/icons-material/RouteOutlined'
-import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined'
-import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
-import SmartphoneOutlinedIcon from '@mui/icons-material/SmartphoneOutlined'
-import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
-import VisibilityIcon from '@mui/icons-material/Visibility'
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
+  Apple,
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Heart,
+  X,
+} from 'lucide-react'
+import { motion } from 'motion/react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-import { login } from '../api/authApi'
-import { ROLE_LABELS, WEB_PORTAL_ROLES } from '../accessControl'
 import { useAuthStore } from '../store/authStore'
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1, 'Vui lòng nhập email hoặc số điện thoại.').superRefine((value, context) => {
-    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-    const validPhone = /^\+[1-9]\d{7,14}$/.test(value)
-    if (!validEmail && !validPhone) {
-      context.addIssue({ code: 'custom', message: 'Nhập email hợp lệ hoặc số điện thoại theo định dạng +84…' })
-    }
-  }),
-  password: z.string().min(1, 'Vui lòng nhập mật khẩu.'),
-  rememberMe: z.boolean(),
+  username: z.string().min(2, 'Enter your username.'),
+  password: z.string().min(6, 'Password must be at least 6 characters.'),
+  remember: z.boolean().optional(),
 })
 
-const capabilities = [
-  { icon: RouteOutlinedIcon, title: 'Điều phối tour', description: 'Quản lý lộ trình, phương tiện và nhân sự hiệu quả.' },
-  { icon: SecurityOutlinedIcon, title: 'Theo dõi an toàn', description: 'Giám sát vị trí và điểm danh theo thời gian thực.' },
-  { icon: DataUsageOutlinedIcon, title: 'Dữ liệu được bảo vệ', description: 'Kiểm soát truy cập theo vai trò và ghi nhận hoạt động.' },
+const heroImage =
+  'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=1400&q=90'
+
+const socialProviders = [
+  { label: 'Continue with Apple', icon: Apple },
+  { label: 'Continue with Google', icon: null, text: 'G', className: 'text-[#4285f4]' },
+  { label: 'Continue with X', icon: X },
 ]
-
-function BrandPanel() {
-  return (
-    <Box
-      component="aside"
-      sx={{
-        bgcolor: '#0D1B2A', color: '#FFFFFF', display: { xs: 'none', lg: 'flex' },
-        flexDirection: 'column', justifyContent: 'space-between', overflow: 'hidden',
-        p: { lg: 6, xl: 8 }, position: 'relative', width: '55%',
-        '&::before': {
-          backgroundImage: 'radial-gradient(rgba(255,255,255,.12) 1px, transparent 1px)',
-          backgroundSize: '24px 24px', content: '""', inset: 0, opacity: 0.35, position: 'absolute',
-        },
-      }}
-    >
-      <Box sx={{ position: 'relative', zIndex: 1 }}>
-        <Stack direction="row" spacing={1.25} alignItems="center">
-          <ShieldOutlinedIcon sx={{ color: '#D3E4FF', fontSize: 34 }} />
-          <Typography fontWeight={800} variant="h4">VentourKids</Typography>
-        </Stack>
-        <Typography sx={{ maxWidth: 600, mt: 5 }} variant="h3">
-          Hệ thống quản lý chuyến tham quan học đường an toàn
-        </Typography>
-      </Box>
-
-      <Paper sx={{ bgcolor: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)', color: '#FFFFFF', maxWidth: 480, p: 3, position: 'relative', zIndex: 1 }}>
-        <Stack spacing={2.5}>
-          {capabilities.map((item) => {
-            const Icon = item.icon
-            return (
-              <Stack direction="row" spacing={2} key={item.title}>
-                <Box sx={{ bgcolor: 'rgba(255,255,255,.1)', borderRadius: '50%', display: 'grid', flex: '0 0 auto', height: 48, placeItems: 'center', width: 48 }}>
-                  <Icon sx={{ color: '#D3E4FF' }} />
-                </Box>
-                <Box>
-                  <Typography fontWeight={700} variant="h6">{item.title}</Typography>
-                  <Typography sx={{ color: '#BAC8DC', mt: 0.25 }} variant="body2">{item.description}</Typography>
-                </Box>
-              </Stack>
-            )
-          })}
-        </Stack>
-      </Paper>
-    </Box>
-  )
-}
 
 function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
-  const [serverError, setServerError] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
   const setSession = useAuthStore((state) => state.setSession)
@@ -111,148 +45,232 @@ function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
-    defaultValues: { identifier: '', password: '', rememberMe: false },
+    defaultValues: {
+      username: 'eli_trekker',
+      password: 'password',
+      remember: true,
+    },
   })
 
-  const onSubmit = async (values) => {
-    setServerError('')
-    try {
-      const session = await login(values)
-      if (!WEB_PORTAL_ROLES.includes(session.user.role)) {
-        setServerError(`Tài khoản ${ROLE_LABELS[session.user.role] || ''} sử dụng ứng dụng VentourKids trên thiết bị di động.`)
-        return
-      }
-
-      setSession({ ...session, rememberMe: values.rememberMe })
-      toast.success('Đăng nhập thành công.')
-      navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
-    } catch (error) {
-      const code = error?.details?.code
-      const fallback = code === 'AUTH_ACCOUNT_INACTIVE'
-        ? 'Tài khoản không hoạt động. Vui lòng liên hệ quản trị viên.'
-        : code === 'AUTH_RATE_LIMITED'
-          ? 'Có quá nhiều lần đăng nhập. Vui lòng thử lại sau.'
-          : 'Email/số điện thoại hoặc mật khẩu không đúng.'
-      setServerError(error?.message || fallback)
-    }
+  const onSubmit = (values) => {
+    setSession({
+      accessToken: 'development-access-token',
+      refreshToken: values.remember ? 'development-refresh-token' : undefined,
+      user: {
+        email: `${values.username}@ventourkids.local`,
+        name: values.username,
+      },
+    })
+    toast.success('Signed in for local development.')
+    navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
   }
 
   return (
-    <Box sx={{ bgcolor: '#F7FAFC', display: 'flex', minHeight: '100vh' }}>
-      <BrandPanel />
-      <Box
-        component="main"
-        sx={{
-          alignItems: 'center', display: 'flex', flex: 1, flexDirection: 'column',
-          justifyContent: 'center', minWidth: 0, p: { xs: 2, sm: 4, lg: 6 },
-        }}
-      >
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ color: '#0D1B2A', display: { lg: 'none' }, mb: 3 }}>
-          <ShieldOutlinedIcon color="primary" sx={{ fontSize: 32 }} />
-          <Typography fontWeight={800} variant="h4">VentourKids</Typography>
-        </Stack>
+    <main className="min-h-screen overflow-hidden bg-white font-sans text-black">
+      <div className="grid min-h-screen lg:grid-cols-[51.8%_48.2%]">
+        <motion.section
+          className="flex min-h-screen items-center justify-center px-6 py-10"
+          initial={{ opacity: 0, x: -24 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.65, ease: 'easeOut' }}
+        >
+          <div className="w-full max-w-[352px]">
+            <div className="text-center">
+              <h1 className="font-serif text-[34px] font-normal leading-none tracking-[-0.02em]">
+                VentourKids
+              </h1>
+              <p className="mt-3 text-[13px] tracking-[0.28em] text-neutral-700">
+                Explore More. Experience Life.
+              </p>
+            </div>
 
-        <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', boxShadow: '0 12px 32px rgba(13,27,42,.10)', maxWidth: 440, p: { xs: 3, sm: 4 }, width: '100%' }}>
-          <Box sx={{ mb: 3, textAlign: 'center' }}>
-            <Typography variant="h5">Đăng nhập cổng quản lý</Typography>
-            <Typography color="text.secondary" sx={{ mt: 1 }}>
-              Truy cập không gian làm việc theo vai trò và quyền được cấp.
-            </Typography>
-          </Box>
-
-          <Stack component="form" noValidate onSubmit={handleSubmit(onSubmit)} spacing={2.25}>
-            {serverError ? <Alert severity="error">{serverError}</Alert> : null}
-            <TextField
-              autoComplete="username"
-              autoFocus
-              error={Boolean(errors.identifier)}
-              fullWidth
-              helperText={errors.identifier?.message}
-              label="Email hoặc số điện thoại"
-              placeholder="name@school.edu.vn hoặc +849…"
-              {...register('identifier')}
-              InputProps={{
-                startAdornment: <InputAdornment position="start"><PersonOutlineIcon /></InputAdornment>,
-              }}
-            />
-            <TextField
-              autoComplete="current-password"
-              error={Boolean(errors.password)}
-              fullWidth
-              helperText={errors.password?.message}
-              label="Mật khẩu"
-              type={showPassword ? 'text' : 'password'}
-              {...register('password')}
-              InputProps={{
-                startAdornment: <InputAdornment position="start"><LockOutlinedIcon /></InputAdornment>,
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                      edge="end"
-                      onClick={() => setShowPassword((value) => !value)}
-                    >
-                      {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-            />
-
-            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-              <FormControlLabel
-                control={<Checkbox size="small" {...register('rememberMe')} />}
-                label={<Typography color="text.secondary" variant="body2">Ghi nhớ đăng nhập</Typography>}
-                sx={{ mr: 0 }}
-              />
-              <MuiLink
-                component="button"
+            <div className="mt-8 grid grid-cols-2 gap-2">
+              <motion.button
+                className="h-11 rounded-md border border-black text-sm font-medium"
                 type="button"
-                onClick={() => toast.info('Vui lòng liên hệ quản trị viên để đặt lại mật khẩu.')}
-                underline="hover"
-                variant="body2"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
               >
-                Quên mật khẩu?
-              </MuiLink>
-            </Stack>
+                Sign Up
+              </motion.button>
+              <motion.button
+                className="h-11 rounded-md bg-black text-sm font-medium text-white"
+                type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                Log In
+              </motion.button>
+            </div>
 
-            <Button
-              disabled={isSubmitting}
-              endIcon={isSubmitting ? null : <ArrowForwardIcon />}
-              fullWidth
-              size="large"
-              type="submit"
-              variant="contained"
-              sx={{ minHeight: 48 }}
+            <form className="mt-12" onSubmit={handleSubmit(onSubmit)}>
+              <div>
+                <h2 className="text-[31px] font-semibold leading-tight">Journey Begins</h2>
+                <p className="mt-4 text-[13px] text-neutral-700">Log In with Open account</p>
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-3">
+                {socialProviders.map((provider) => {
+                  const Icon = provider.icon
+
+                  return (
+                    <motion.button
+                      aria-label={provider.label}
+                      className="grid h-11 place-items-center rounded-md border border-cyan-200 text-[25px] font-semibold"
+                      key={provider.label}
+                      type="button"
+                      whileHover={{ y: -3 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      {Icon ? <Icon size={24} fill={provider.icon === Apple ? 'currentColor' : 'none'} /> : (
+                        <span className={provider.className}>{provider.text}</span>
+                      )}
+                    </motion.button>
+                  )
+                })}
+              </div>
+
+              <div className="my-7 flex items-center gap-4">
+                <span className="h-px flex-1 bg-cyan-100" />
+                <span className="text-sm font-medium">or</span>
+                <span className="h-px flex-1 bg-cyan-100" />
+              </div>
+
+              <div className="space-y-5">
+                <div>
+                  <label className="relative block">
+                    <span className="absolute -top-2.5 left-4 bg-white px-2 text-xs text-neutral-500">
+                      Username
+                    </span>
+                    <input
+                      className="h-[56px] w-full rounded-md border border-cyan-200 bg-white px-5 text-[15px] font-semibold outline-none transition focus:border-cyan-300 focus:ring-4 focus:ring-cyan-50"
+                      {...register('username')}
+                    />
+                  </label>
+                  {errors.username && (
+                    <p className="mt-1 text-xs text-red-500">{errors.username.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="relative block">
+                    <span className="absolute -top-2.5 left-4 bg-white px-2 text-xs text-neutral-500">
+                      Password
+                    </span>
+                    <input
+                      className="h-[56px] w-full rounded-md border border-cyan-200 bg-white px-5 pr-12 text-[15px] font-semibold outline-none transition focus:border-cyan-300 focus:ring-4 focus:ring-cyan-50"
+                      type={showPassword ? 'text' : 'password'}
+                      {...register('password')}
+                    />
+                    <button
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-4 top-1/2 -translate-y-1/2"
+                      onClick={() => setShowPassword((value) => !value)}
+                      type="button"
+                    >
+                      {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                    </button>
+                  </label>
+                  {errors.password && (
+                    <p className="mt-1 text-xs text-red-500">{errors.password.message}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between text-xs text-neutral-600">
+                <label className="flex items-center gap-2">
+                  <input
+                    className="size-3 accent-black"
+                    type="checkbox"
+                    {...register('remember')}
+                  />
+                  Remember me
+                </label>
+                <a className="font-medium text-black" href="/login">
+                  Forgot Password?
+                </a>
+              </div>
+
+              <motion.button
+                className="mt-8 h-[56px] w-full rounded-md bg-black text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-70"
+                disabled={isSubmitting}
+                type="submit"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                Log In
+              </motion.button>
+            </form>
+          </div>
+        </motion.section>
+
+        <motion.section
+          className="relative hidden min-h-screen overflow-hidden bg-white lg:block"
+          initial={{ opacity: 0, x: 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.65, ease: 'easeOut', delay: 0.08 }}
+        >
+          <div
+            className="absolute inset-0 overflow-hidden"
+            style={{
+              clipPath:
+                'polygon(21% 0, 100% 0, 100% 96%, 94% 96%, 92% 100%, 0 100%, 0 8%, 8% 8%, 10% 4%, 19% 4%)',
+            }}
+          >
+            <img
+              alt="Mountain lake travel destination"
+              className="size-full object-cover"
+              src={heroImage}
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/5 via-black/0 to-black/45" />
+          </div>
+
+          <motion.article
+            className="absolute right-[9%] top-[7%] w-[195px] rounded-2xl bg-white/95 p-4 pr-11 shadow-[0_16px_40px_rgba(0,0,0,0.18)] backdrop-blur-md"
+            whileHover={{ y: -6 }}
+          >
+            <button className="absolute -right-3 top-3 grid size-9 place-items-center rounded-full bg-white text-red-500 shadow-md">
+              <Heart size={16} fill="currentColor" />
+            </button>
+            <h3 className="text-[18px] font-semibold leading-tight">Wander, Explore, Experience.</h3>
+            <p className="mt-2 text-[9px] leading-4 text-neutral-500">
+              Discover new places, embrace adventures, & create unforgettable travel memories worldwide.
+            </p>
+            <button className="absolute bottom-5 right-3 grid size-6 place-items-center rounded-full bg-white shadow">
+              <ChevronRight size={14} />
+            </button>
+          </motion.article>
+
+          <div className="absolute bottom-[10%] right-[7%] text-right text-white">
+            <h2 className="text-[27px] font-medium leading-tight drop-shadow-md">
+              Escape the Ordinary,
+              <br />
+              Embrace the Journey!
+            </h2>
+            <div className="mt-3 rounded-full border border-white/70 bg-white/20 px-10 py-1.5 text-[11px] backdrop-blur-sm">
+              Experience the world your way!
+            </div>
+          </div>
+
+          <div className="absolute bottom-[8%] left-[9%] flex gap-5">
+            <motion.button
+              className="grid size-8 place-items-center rounded-full bg-white text-black"
+              type="button"
+              whileHover={{ scale: 1.08 }}
             >
-              {isSubmitting ? <CircularProgress color="inherit" size={24} /> : 'Đăng nhập'}
-            </Button>
-          </Stack>
-
-          <Stack alignItems="center" spacing={0.5} sx={{ borderTop: '1px solid', borderColor: 'divider', mt: 3, pt: 2, textAlign: 'center' }}>
-            <VerifiedUserOutlinedIcon color="success" fontSize="small" />
-            <Typography color="text.secondary" variant="caption">
-              Phiên đăng nhập được bảo vệ và ghi nhận theo chính sách bảo mật.
-            </Typography>
-          </Stack>
-        </Paper>
-
-        <Stack alignItems="center" spacing={1.25} sx={{ maxWidth: 440, mt: 3, textAlign: 'center', width: '100%' }}>
-          <Typography color="text.secondary" variant="body2">
-            Cần hỗ trợ truy cập? <MuiLink href="mailto:support@ventourkids.vn">Liên hệ quản trị viên hệ thống</MuiLink>
-          </Typography>
-          <Stack direction="row" spacing={1.5} alignItems="center">
-            <MuiLink component={RouterLink} to="/privacy-policy" underline="hover" variant="caption">Chính sách bảo mật</MuiLink>
-            <Typography color="text.disabled">•</Typography>
-            <MuiLink component={RouterLink} to="/terms-of-service" underline="hover" variant="caption">Điều khoản sử dụng</MuiLink>
-          </Stack>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ bgcolor: '#EAE7E9', borderRadius: 1, px: 1.5, py: 1 }}>
-            <SmartphoneOutlinedIcon color="action" fontSize="small" />
-            <Typography color="text.secondary" variant="caption">Phụ huynh và Hướng dẫn viên sử dụng ứng dụng di động.</Typography>
-          </Stack>
-        </Stack>
-      </Box>
-    </Box>
+              <ArrowLeft size={16} />
+            </motion.button>
+            <motion.button
+              className="grid size-8 place-items-center rounded-full bg-white text-black"
+              type="button"
+              whileHover={{ scale: 1.08 }}
+            >
+              <ArrowRight size={16} />
+            </motion.button>
+          </div>
+        </motion.section>
+      </div>
+    </main>
   )
 }
 
