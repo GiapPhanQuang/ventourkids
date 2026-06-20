@@ -1,7 +1,9 @@
 package com.ventourkids.features.identity.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-
+/**
+ * Configuration properties for authentication settings.
+ */
 @ConfigurationProperties(prefix = "auth")
 public record AuthProperties(
         Otp otp,

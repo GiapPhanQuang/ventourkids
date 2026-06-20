@@ -14,6 +14,10 @@ import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
 
+/**
+ * Implementation of SmsClient that sends OTP SMS messages via an external SMS
+ * gateway.
+ */
 @Component
 public class GatewaySmsClient implements SmsClient {
     private static final Logger log = LoggerFactory.getLogger(GatewaySmsClient.class);
@@ -21,6 +25,13 @@ public class GatewaySmsClient implements SmsClient {
     private final SmsProperties properties;
     private final RestClient restClient;
 
+    /**
+     * Constructs a new GatewaySmsClient with the specified properties and
+     * RestClient builder.
+     *
+     * @param properties        the SMS properties containing gateway configuration
+     * @param restClientBuilder the RestClient builder for making HTTP requests
+     */
     public GatewaySmsClient(SmsProperties properties, RestClient.Builder restClientBuilder) {
         this.properties = properties;
         this.restClient = restClientBuilder
@@ -28,6 +39,14 @@ public class GatewaySmsClient implements SmsClient {
                 .build();
     }
 
+    /**
+     * Sends an OTP SMS message to the specified phone number.
+     *
+     * @param phoneNumber the recipient's phone number
+     * @param otpCode     the OTP code to be sent
+     * @throws AppException if the SMS gateway is not configured or if the request
+     *                      fails
+     */
     @Override
     public void sendOtp(String phoneNumber, String otpCode) {
         SmsProperties.Gateway gateway = properties.gateway();
@@ -57,6 +76,12 @@ public class GatewaySmsClient implements SmsClient {
         }
     }
 
+    /**
+     * Creates a SimpleClientHttpRequestFactory with the specified timeout.
+     *
+     * @param timeoutSeconds the timeout in seconds for the HTTP request
+     * @return a configured SimpleClientHttpRequestFactory
+     */
     private SimpleClientHttpRequestFactory requestFactory(int timeoutSeconds) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         Duration timeout = Duration.ofSeconds(timeoutSeconds);
@@ -65,10 +90,23 @@ public class GatewaySmsClient implements SmsClient {
         return requestFactory;
     }
 
+    /**
+     * Creates an AppException for SMS failure with the specified message.
+     *
+     * @param message the error message
+     * @return an AppException indicating SMS failure
+     */
     private AppException smsFailure(String message) {
         return new AppException("AUTH_OTP_SEND_FAILED", message, HttpStatus.BAD_GATEWAY);
     }
 
+    /**
+     * Masks the phone number for logging purposes, showing only the first 3 and
+     * last 3 digits.
+     *
+     * @param phoneNumber the phone number to be masked
+     * @return the masked phone number
+     */
     private String maskPhone(String phoneNumber) {
         if (!StringUtils.hasText(phoneNumber) || phoneNumber.length() < 5) {
             return "***";
@@ -77,6 +115,13 @@ public class GatewaySmsClient implements SmsClient {
                 + phoneNumber.substring(phoneNumber.length() - 3);
     }
 
+    /**
+     * Builds the OTP message using the configured template and the provided OTP
+     * code.
+     *
+     * @param otpCode the OTP code to be included in the message
+     * @return the formatted OTP message
+     */
     private String buildOtpMessage(String otpCode) {
         String template = properties.resolvedOtpTemplate();
         if (template.contains("%s")) {
@@ -85,9 +130,21 @@ public class GatewaySmsClient implements SmsClient {
         return template + " " + otpCode;
     }
 
+    /**
+     * Represents the request payload for sending an SMS via the gateway.
+     *
+     * @param to      the recipient's phone number
+     * @param message the message content to be sent
+     */
     private record GatewaySmsRequest(String to, String message) {
     }
 
+    /**
+     * Represents the response from the SMS gateway after sending an SMS.
+     *
+     * @param success indicates whether the SMS was sent successfully
+     * @param message provides additional information about the result
+     */
     private record GatewaySmsResponse(boolean success, String message) {
     }
 }

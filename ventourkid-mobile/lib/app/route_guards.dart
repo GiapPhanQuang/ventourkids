@@ -1,12 +1,9 @@
-import '../core/storage/secure_storage_service.dart';
+import '../features/auth/domain/repositories/auth_repository.dart';
 
 class RouteGuards {
-  const RouteGuards(this._secureStorageService);
+  const RouteGuards(this._authRepository);
 
-  final SecureStorageService _secureStorageService;
+  final AuthRepository _authRepository;
 
-  Future<bool> get isAuthenticated async {
-    final token = await _secureStorageService.getAccessToken();
-    return token != null && token.isNotEmpty;
-  }
+  Future<bool> get isAuthenticated => _authRepository.isAuthenticated();
 }

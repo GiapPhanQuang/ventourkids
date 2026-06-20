@@ -9,9 +9,11 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
 import java.util.Locale;
-
+/**
+ * A global exception handler that intercepts exceptions thrown by controllers and provides
+ * standardized error responses.
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private final MessageSource messageSource;
@@ -19,7 +21,12 @@ public class GlobalExceptionHandler {
     public GlobalExceptionHandler(MessageSource messageSource) {
         this.messageSource = messageSource;
     }
-
+    /**
+     * Handles AppException and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
     @ExceptionHandler(AppException.class)
     public ResponseEntity<ErrorResponse> handleAppException(AppException exception, Locale locale) {
         String message = resolve(exception.getCode(), exception.getMessage(), locale);
@@ -27,7 +34,12 @@ public class GlobalExceptionHandler {
                 .status(exception.getStatus())
                 .body(ErrorResponse.of(exception.getCode(), message));
     }
-
+    /**
+     * Handles validation errors and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException exception, Locale locale) {
         FieldError fieldError = exception.getBindingResult().getFieldErrors().stream().findFirst().orElse(null);
@@ -39,6 +51,12 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("VALIDATION_FAILED", message));
     }
 
+    /**
+     * Handles constraint violation exceptions and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException exception, Locale locale) {
         String message = exception.getConstraintViolations().stream()
@@ -51,6 +69,12 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("VALIDATION_FAILED", message));
     }
 
+    /**
+     * Handles unknown exceptions and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale) {
         return ResponseEntity

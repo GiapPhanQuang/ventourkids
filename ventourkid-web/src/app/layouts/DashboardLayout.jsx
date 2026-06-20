@@ -1,9 +1,10 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   AppBar,
   Avatar,
+  Badge,
   Box,
-  Button,
   Divider,
   Drawer,
   IconButton,
@@ -11,64 +12,215 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Stack,
   Toolbar,
+  Tooltip,
   Typography,
 } from '@mui/material'
+import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined'
+import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined'
+import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
+import ChatBubbleOutlineOutlinedIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
-import ExploreOutlinedIcon from '@mui/icons-material/ExploreOutlined'
+import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
+import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
+import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
+import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
+import LogoutIcon from '@mui/icons-material/Logout'
+import MenuIcon from '@mui/icons-material/Menu'
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
-import MenuIcon from '@mui/icons-material/Menu'
-import LogoutIcon from '@mui/icons-material/Logout'
-import { useState } from 'react'
+import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined'
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
+import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
+import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 
 const drawerWidth = 260
 
-const sidebarItems = [
-  { label: 'Dashboard', path: '/dashboard', icon: <DashboardOutlinedIcon /> },
-  { label: 'Tours', path: '/tours', icon: <ExploreOutlinedIcon /> },
-  { label: 'Tracking', path: '/tracking', icon: <LocationOnOutlinedIcon /> },
-  { label: 'Notifications', path: '/notifications', icon: <NotificationsNoneOutlinedIcon /> },
-  { label: 'Profile', path: '/profile', icon: <PersonOutlineOutlinedIcon /> },
+const schoolNavSections = [
+  {
+    label: 'Tổng quan',
+    items: [
+      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_SCHOOL_VIEW },
+      { label: 'Lịch trình', path: '/schedule', icon: CalendarMonthOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
+    ],
+  },
+  {
+    label: 'Quản lý tour',
+    items: [
+      { label: 'Yêu cầu tham quan', path: '/tour-requests', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
+      { label: 'Tour & đặt chỗ', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
+      { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+    ],
+  },
+  {
+    label: 'Dữ liệu',
+    items: [
+      { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
+      { label: 'Hồ sơ & chấp thuận', path: '/documents', icon: FolderSharedOutlinedIcon, permission: PERMISSIONS.DOCUMENT_REVIEW },
+      { label: 'Giáo viên & giám sát', path: '/teachers', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.TEACHER_VIEW },
+    ],
+  },
+  {
+    label: 'Hệ thống',
+    items: [
+      { label: 'Tin nhắn', path: '/messages', icon: ChatBubbleOutlineOutlinedIcon, permission: PERMISSIONS.MESSAGE_VIEW },
+      { label: 'Hồ sơ trường', path: '/profile', icon: AccountBalanceOutlinedIcon },
+    ],
+  },
 ]
 
-function SidebarContent({ onNavigate }) {
+const adminNavSections = [
+  {
+    label: 'Tổng quan',
+    items: [
+      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_ADMIN_VIEW },
+      { label: 'Phê duyệt', path: '/management/approvals', icon: RuleOutlinedIcon, permission: PERMISSIONS.APPROVAL_VIEW },
+    ],
+  },
+  {
+    label: 'Quản trị',
+    items: [
+      { label: 'Trường học', path: '/management/schools', icon: SchoolOutlinedIcon, permission: PERMISSIONS.SCHOOL_MANAGE },
+      { label: 'Người dùng', path: '/management/users', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.USER_MANAGE },
+      { label: 'Vai trò & quyền', path: '/management/roles', icon: AdminPanelSettingsOutlinedIcon, permission: PERMISSIONS.ROLE_MANAGE },
+    ],
+  },
+  {
+    label: 'Vận hành',
+    items: [
+      { label: 'Tất cả tour', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
+      { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
+    ],
+  },
+]
+
+const staffNavSections = [
+  {
+    label: 'Không gian làm việc',
+    items: [
+      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
+      { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
+      { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
+    ],
+  },
+]
+
+const rolePresentation = {
+  [USER_ROLES.ADMIN]: {
+    workspace: 'System Administration',
+    contextTitle: 'VentourKids Administration',
+    contextSubtitle: 'Quản trị nền tảng, truy cập và hoạt động hệ thống',
+    fallbackName: 'Quản trị viên',
+    roleLabel: 'Administrator',
+  },
+  [USER_ROLES.SCHOOL_REPRESENTATIVE]: {
+    workspace: 'School Management',
+    contextTitle: 'Trường Tiểu học Nguyễn Du',
+    contextSubtitle: 'Không gian điều phối tour của nhà trường',
+    fallbackName: 'Minh Thư',
+    roleLabel: 'Đại diện nhà trường',
+  },
+}
+
+const fallbackPresentation = {
+  workspace: 'VentourKids Portal',
+  contextTitle: 'VentourKids',
+  contextSubtitle: 'Tài khoản chưa được gán không gian làm việc',
+  fallbackName: 'Người dùng',
+  roleLabel: 'Chưa xác định vai trò',
+}
+
+for (const role of [USER_ROLES.SALES_STAFF, USER_ROLES.TEACHER, USER_ROLES.TOUR_MANAGER, USER_ROLES.TOUR_OPERATOR_STAFF]) {
+  rolePresentation[role] = {
+    workspace: 'Operations Portal',
+    contextTitle: 'VentourKids Operations',
+    contextSubtitle: 'Không gian làm việc theo vai trò và nhiệm vụ được giao',
+    fallbackName: ROLE_LABELS[role],
+    roleLabel: ROLE_LABELS[role],
+  }
+}
+
+function getVisibleSections(user) {
+  const role = getUserRole(user)
+  const source = role === USER_ROLES.ADMIN
+    ? adminNavSections
+    : role === USER_ROLES.SCHOOL_REPRESENTATIVE ? schoolNavSections : staffNavSections
+  return source
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => hasAnyPermission(user, item.permission ? [item.permission] : [])),
+    }))
+    .filter((section) => section.items.length)
+}
+
+function getInitials(name) {
+  return name.split(' ').filter(Boolean).slice(-2).map((part) => part[0]).join('').toUpperCase()
+}
+
+function SidebarContent({ onNavigate, user }) {
+  const role = getUserRole(user)
+  const presentation = rolePresentation[role] ?? fallbackPresentation
+  const displayName = user?.name || presentation.fallbackName
+  const navSections = getVisibleSections(user)
+
   return (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ px: 3, py: 2.5 }}>
-        <Typography variant="h6">VentourKid</Typography>
-        <Typography color="text.secondary" variant="body2">
-          Management
-        </Typography>
+    <Box sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Box sx={{ px: 3, py: 2.25 }}>
+        <Typography fontWeight={800} letterSpacing="-0.5px" variant="h5">VentourKids</Typography>
+        <Typography sx={{ color: '#90A4BC', mt: 0.25 }} variant="caption">{presentation.workspace}</Typography>
       </Box>
-      <Divider />
-      <List sx={{ flex: 1, px: 1.5, py: 2 }}>
-        {sidebarItems.map((item) => (
-          <ListItemButton
-            key={item.path}
-            component={NavLink}
-            to={item.path}
-            onClick={onNavigate}
-            sx={{
-              borderRadius: 2,
-              mb: 0.5,
-              '&.active': {
-                bgcolor: 'primary.main',
-                color: 'primary.contrastText',
-                '& .MuiListItemIcon-root': {
-                  color: 'primary.contrastText',
-                },
-              },
-            }}
-          >
-            <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
-            <ListItemText primary={item.label} />
-          </ListItemButton>
+      <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />
+      <Box sx={{ flex: 1, overflowY: 'auto', py: 1.5 }}>
+        {navSections.map((section) => (
+          <Box key={section.label} sx={{ mb: 1.25 }}>
+            <Typography
+              sx={{ color: '#778598', display: 'block', fontSize: 10, fontWeight: 700, letterSpacing: 1.1, px: 3, py: 1, textTransform: 'uppercase' }}
+            >
+              {section.label}
+            </Typography>
+            <List disablePadding sx={{ px: 1.25 }}>
+              {section.items.map((item) => {
+                const Icon = item.icon
+                return (
+                  <ListItemButton
+                    key={item.path}
+                    component={NavLink}
+                    to={item.path}
+                    onClick={onNavigate}
+                    sx={{
+                      borderLeft: '3px solid transparent',
+                      borderRadius: 1,
+                      color: '#BAC8DC',
+                      mb: 0.25,
+                      minHeight: 42,
+                      px: 1.75,
+                      '&:hover': { bgcolor: 'rgba(144,205,244,.08)', color: '#FFFFFF' },
+                      '&.active': { bgcolor: '#1B3A4B', borderLeftColor: '#4299E1', color: '#FFFFFF' },
+                    }}
+                  >
+                    <ListItemIcon sx={{ color: 'inherit', minWidth: 38 }}><Icon fontSize="small" /></ListItemIcon>
+                    <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13, fontWeight: 600 }} />
+                  </ListItemButton>
+                )
+              })}
+            </List>
+          </Box>
         ))}
-      </List>
+      </Box>
+      <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />
+      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ p: 2 }}>
+        <Avatar sx={{ bgcolor: '#2B6CB0', height: 38, width: 38 }}>{getInitials(displayName)}</Avatar>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography fontWeight={700} noWrap variant="body2">{displayName}</Typography>
+          <Typography noWrap sx={{ color: '#90A4BC' }} variant="caption">{presentation.roleLabel}</Typography>
+        </Box>
+      </Stack>
     </Box>
   )
 }
@@ -76,7 +228,14 @@ function SidebarContent({ onNavigate }) {
 function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const logout = useAuthStore((state) => state.logout)
+  const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
+  const role = getUserRole(user)
+  const presentation = rolePresentation[role] ?? fallbackPresentation
+  const displayName = user?.name || presentation.fallbackName
+  const contextTitle = role === USER_ROLES.SCHOOL_REPRESENTATIVE
+    ? user?.schoolName || presentation.contextTitle
+    : presentation.contextTitle
 
   const handleLogout = () => {
     logout()
@@ -84,7 +243,7 @@ function DashboardLayout() {
   }
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
+    <Box sx={{ bgcolor: 'background.default', display: 'flex', minHeight: '100vh' }}>
       <AppBar
         color="inherit"
         elevation={0}
@@ -92,60 +251,73 @@ function DashboardLayout() {
         sx={{
           borderBottom: '1px solid',
           borderColor: 'divider',
-          width: { md: `calc(100% - ${drawerWidth}px)` },
-          ml: { md: `${drawerWidth}px` },
+          ml: { lg: `${drawerWidth}px` },
+          width: { lg: `calc(100% - ${drawerWidth}px)` },
+          zIndex: (theme) => theme.zIndex.drawer - 1,
         }}
       >
-        <Toolbar sx={{ gap: 2 }}>
+        <Toolbar sx={{ minHeight: { xs: 64, md: 72 }, px: { xs: 2, md: 3 } }}>
           <IconButton
+            aria-label="Mở menu điều hướng"
             edge="start"
             onClick={() => setMobileOpen(true)}
-            sx={{ display: { md: 'none' } }}
+            sx={{ display: { lg: 'none' }, mr: 1 }}
           >
             <MenuIcon />
           </IconButton>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="subtitle1" fontWeight={700}>
-              Operations Console
-            </Typography>
-            <Typography color="text.secondary" variant="body2">
-              Tour, tracking, and notification workspace
-            </Typography>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography fontWeight={700} noWrap variant="subtitle1">{contextTitle}</Typography>
+            <Typography color="text.secondary" noWrap variant="caption">{presentation.contextSubtitle}</Typography>
           </Box>
-          <Avatar sx={{ width: 34, height: 34 }}>VK</Avatar>
-          <Button color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
-            Logout
-          </Button>
+          <Tooltip title="Thông báo">
+            <IconButton aria-label="Thông báo, có 5 thông báo chưa đọc" onClick={() => navigate('/notifications')}>
+              <Badge badgeContent={5} color="error"><NotificationsNoneOutlinedIcon /></Badge>
+            </IconButton>
+          </Tooltip>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 1.5 }}>
+            <Avatar sx={{ bgcolor: 'primary.main', height: 36, width: 36 }}>{getInitials(displayName)}</Avatar>
+            <Box sx={{ display: { xs: 'none', md: 'block' } }}>
+              <Typography fontWeight={700} lineHeight={1.2} variant="body2">{displayName}</Typography>
+              <Typography color="text.secondary" variant="caption">{presentation.roleLabel}</Typography>
+            </Box>
+          </Stack>
+          <Tooltip title="Đăng xuất">
+            <IconButton aria-label="Đăng xuất" onClick={handleLogout} sx={{ ml: 0.75 }}>
+              <LogoutIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
         </Toolbar>
       </AppBar>
 
-      <Box component="nav" sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}>
+      <Box component="nav" sx={{ flexShrink: { lg: 0 }, width: { lg: drawerWidth } }}>
         <Drawer
+          ModalProps={{ keepMounted: true }}
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
-          ModalProps={{ keepMounted: true }}
           sx={{
-            display: { xs: 'block', md: 'none' },
+            display: { xs: 'block', lg: 'none' },
             '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
           }}
         >
-          <SidebarContent onNavigate={() => setMobileOpen(false)} />
+          <SidebarContent onNavigate={() => setMobileOpen(false)} user={user} />
         </Drawer>
         <Drawer
           open
           variant="permanent"
           sx={{
-            display: { xs: 'none', md: 'block' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
+            display: { xs: 'none', lg: 'block' },
+            '& .MuiDrawer-paper': { border: 0, boxSizing: 'border-box', width: drawerWidth },
           }}
         >
-          <SidebarContent />
+          <SidebarContent user={user} />
         </Drawer>
       </Box>
 
-      <Box component="main" sx={{ flexGrow: 1, minWidth: 0, p: { xs: 2, md: 3 } }}>
-        <Toolbar />
-        <Outlet />
+      <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Toolbar sx={{ minHeight: { xs: 64, md: 72 } }} />
+        <Box sx={{ maxWidth: 1600, mx: 'auto', p: { xs: 2, md: 3 } }}>
+          <Outlet />
+        </Box>
       </Box>
     </Box>
   )

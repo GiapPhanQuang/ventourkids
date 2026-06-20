@@ -14,17 +14,44 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import jakarta.servlet.http.Cookie;
 
+/**
+ * Filter for JWT authentication. This filter intercepts incoming HTTP requests,
+ * extracts the JWT token from the Authorization header or cookies, validates
+ * it,
+ * and sets the authentication in the security context if valid.
+ */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtBlacklistService jwtBlacklistService;
 
+    /**
+     * Constructs a new JwtAuthenticationFilter with the specified JWT token
+     * provider and blacklist service.
+     *
+     * @param jwtTokenProvider    the JWT token provider for parsing and validating
+     *                            tokens
+     * @param jwtBlacklistService the service for checking if a token is blacklisted
+     */
     public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, JwtBlacklistService jwtBlacklistService) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.jwtBlacklistService = jwtBlacklistService;
     }
 
+    /**
+     * Filters incoming HTTP requests to perform JWT authentication. If a valid
+     * JWT token is found in the Authorization header or cookies, the authentication
+     * is set in the security context.
+     *
+     * @param request     the HTTP servlet request
+     * @param response    the HTTP servlet response
+     * @param filterChain the filter chain to pass the request and response to the
+     *                    next filter
+     * @throws ServletException if an error occurs during filtering
+     * @throws IOException      if an I/O error occurs during filtering
+     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -37,8 +64,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             claims.getSubject(),
                             null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + role))
-                    );
+                            List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             } catch (RuntimeException ignored) {
@@ -48,10 +74,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    /**
+     * Resolves the bearer token from the Authorization header or cookies in the
+     * HTTP request. If the Authorization header is present and starts with "Bearer
+     * ",
+     * the token is extracted from the header. If not, the method checks for a
+     * cookie
+     * named "accessToken" and returns its value if found.
+     *
+     * @param request the HTTP servlet request
+     * @return the resolved bearer token, or null if not found
+     */
     private String resolveBearerToken(HttpServletRequest request) {
         String authorization = request.getHeader("Authorization");
         if (StringUtils.hasText(authorization) && authorization.startsWith("Bearer ")) {
             return authorization.substring(7);
+        }
+
+        // Read from cookies if header is missing
+        if (request.getCookies() != null) {
+            for (Cookie cookie : request.getCookies()) {
+                if ("accessToken".equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
         }
         return null;
     }

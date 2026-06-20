@@ -12,6 +12,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Represents an account entity in the system.
+ */
 @Entity
 @Table(name = "accounts")
 public class Account {
@@ -20,6 +23,9 @@ public class Account {
 
     @Column(name = "phone_number", nullable = false, unique = true, length = 32)
     private String phoneNumber;
+
+    @Column(name = "email", unique = true, length = 254)
+    private String email;
 
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
@@ -70,6 +76,14 @@ public class Account {
 
     public void setPhoneNumber(String phoneNumber) {
         this.phoneNumber = phoneNumber;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public String getPasswordHash() {

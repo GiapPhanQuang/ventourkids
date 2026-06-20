@@ -1,0 +1,82 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ventourkid_mobile/core/error/app_failure.dart';
+import 'package:ventourkid_mobile/features/auth/domain/entities/register_draft.dart';
+import 'package:ventourkid_mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:ventourkid_mobile/features/auth/presentation/viewmodels/auth_view_model.dart';
+
+void main() {
+  group('AuthViewModel', () {
+    test('phát state loading và idle khi đăng nhập thành công', () async {
+      final repository = _FakeAuthRepository();
+      final viewModel = AuthViewModel(repository);
+      addTearDown(viewModel.dispose);
+
+      final loginFuture = viewModel.login(
+        identifier: 'parent@example.com',
+        password: 'password1!',
+      );
+
+      expect(viewModel.state.isLoggingIn, isTrue);
+      repository.completeLogin();
+      expect(await loginFuture, isTrue);
+      expect(viewModel.state.isLoading, isFalse);
+      expect(viewModel.state.errorMessage, isNull);
+    });
+
+    test('phát error state khi repository đăng nhập thất bại', () async {
+      final viewModel = AuthViewModel(
+        _FakeAuthRepository(loginError: const AppFailure('Sai thông tin')),
+      );
+      addTearDown(viewModel.dispose);
+
+      final success = await viewModel.login(
+        identifier: 'parent@example.com',
+        password: 'wrong',
+      );
+
+      expect(success, isFalse);
+      expect(viewModel.state.isLoading, isFalse);
+      expect(viewModel.state.errorMessage, 'Sai thông tin');
+    });
+  });
+}
+
+class _FakeAuthRepository implements AuthRepository {
+  _FakeAuthRepository({this.loginError});
+
+  final AppFailure? loginError;
+  final Completer<void> _loginCompleter = Completer<void>();
+
+  void completeLogin() {
+    if (!_loginCompleter.isCompleted) {
+      _loginCompleter.complete();
+    }
+  }
+
+  @override
+  Future<bool> isAuthenticated() async => false;
+
+  @override
+  Future<void> login({
+    required String identifier,
+    required String password,
+    String? deviceId,
+  }) {
+    final error = loginError;
+    if (error != null) {
+      return Future<void>.error(error);
+    }
+    return _loginCompleter.future;
+  }
+
+  @override
+  Future<void> logout() async {}
+
+  @override
+  Future<void> register(RegisterDraft draft, String otpCode) async {}
+
+  @override
+  Future<void> sendRegisterOtp({required String phoneNumber}) async {}
+}

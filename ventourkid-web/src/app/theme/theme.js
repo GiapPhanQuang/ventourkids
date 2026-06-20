@@ -4,28 +4,33 @@ export const theme = createTheme({
   palette: {
     mode: 'light',
     primary: {
-      main: '#2563eb',
-      dark: '#1d4ed8',
-      light: '#60a5fa',
+      main: '#2B6CB0',
+      dark: '#0D1B2A',
+      light: '#90CDF4',
     },
     secondary: {
-      main: '#0f766e',
+      main: '#319795',
     },
+    success: { main: '#38A169' },
+    warning: { main: '#ED8936' },
+    error: { main: '#E53E3E' },
+    info: { main: '#4299E1' },
     background: {
-      default: '#f6f8fb',
-      paper: '#ffffff',
+      default: '#F7FAFC',
+      paper: '#FFFFFF',
     },
     text: {
-      primary: '#111827',
-      secondary: '#667085',
+      primary: '#1A202C',
+      secondary: '#4A5568',
     },
+    divider: '#E2E8F0',
   },
   shape: {
     borderRadius: 8,
   },
   typography: {
     fontFamily:
-      'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      'Roboto, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     h4: {
       fontWeight: 700,
       letterSpacing: 0,

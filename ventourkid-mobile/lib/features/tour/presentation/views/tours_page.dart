@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../shared/widgets/app_empty_view.dart';
+import '../../../../shared/widgets/app_empty_view.dart';
 
 class ToursPage extends StatelessWidget {
   const ToursPage({super.key});
@@ -10,8 +10,8 @@ class ToursPage extends StatelessWidget {
     return const Scaffold(
       appBar: _ToursAppBar(),
       body: AppEmptyView(
-        title: 'No tours loaded',
-        description: 'Tour data will appear after API integration.',
+        title: 'Chưa có chuyến đi',
+        description: 'Dữ liệu chuyến đi sẽ hiển thị sau khi tích hợp API.',
       ),
     );
   }
@@ -25,6 +25,6 @@ class _ToursAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppBar(title: const Text('Tours'));
+    return AppBar(title: const Text('Chuyến đi'));
   }
 }

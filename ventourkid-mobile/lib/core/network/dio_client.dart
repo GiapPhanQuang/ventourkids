@@ -1,12 +1,12 @@
 import 'package:dio/dio.dart';
 
 import '../config/app_config.dart';
-import '../storage/secure_storage_service.dart';
+import '../storage/token_storage.dart';
 import 'api_exception.dart';
 
 class DioClient {
-  DioClient({required SecureStorageService secureStorageService})
-    : _secureStorageService = secureStorageService {
+  DioClient({required TokenStorage tokenStorage})
+    : _tokenStorage = tokenStorage {
     dio = Dio(
       BaseOptions(
         baseUrl: AppConfig.apiBaseUrl,
@@ -20,7 +20,7 @@ class DioClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final accessToken = await _secureStorageService.getAccessToken();
+          final accessToken = await _tokenStorage.getAccessToken();
 
           if (accessToken != null && accessToken.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $accessToken';
@@ -44,7 +44,7 @@ class DioClient {
     );
   }
 
-  final SecureStorageService _secureStorageService;
+  final TokenStorage _tokenStorage;
 
   late final Dio dio;
 }
