@@ -48,6 +48,10 @@ auth:
     login: ${AUTH_RATE_LIMIT_LOGIN}
     refresh: ${AUTH_RATE_LIMIT_REFRESH}
 
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
   gateway:

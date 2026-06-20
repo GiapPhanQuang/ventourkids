@@ -1,31 +1,37 @@
 const ACCESS_TOKEN_KEY = 'ventourkid.accessToken'
 const REFRESH_TOKEN_KEY = 'ventourkid.refreshToken'
 
-const getStorage = () => {
-  if (typeof window === 'undefined') {
-    return null
-  }
+const getLocalStorage = () => (typeof window === 'undefined' ? null : window.localStorage)
+const getSessionStorage = () => (typeof window === 'undefined' ? null : window.sessionStorage)
 
-  return window.localStorage
+const readToken = (key) =>
+  getLocalStorage()?.getItem(key) || getSessionStorage()?.getItem(key) || null
+
+export const getAccessToken = () => readToken(ACCESS_TOKEN_KEY)
+export const getRefreshToken = () => readToken(REFRESH_TOKEN_KEY)
+
+export function setAuthTokens({ accessToken, refreshToken, rememberMe = false }) {
+  const target = rememberMe ? getLocalStorage() : getSessionStorage()
+  const other = rememberMe ? getSessionStorage() : getLocalStorage()
+
+  other?.removeItem(ACCESS_TOKEN_KEY)
+  other?.removeItem(REFRESH_TOKEN_KEY)
+
+  if (accessToken) target?.setItem(ACCESS_TOKEN_KEY, accessToken)
+  if (refreshToken) target?.setItem(REFRESH_TOKEN_KEY, refreshToken)
 }
-
-export const getAccessToken = () => getStorage()?.getItem(ACCESS_TOKEN_KEY) || null
 
 export const setAccessToken = (token) => {
-  if (token) {
-    getStorage()?.setItem(ACCESS_TOKEN_KEY, token)
-  }
+  if (token) getLocalStorage()?.setItem(ACCESS_TOKEN_KEY, token)
 }
 
-export const getRefreshToken = () => getStorage()?.getItem(REFRESH_TOKEN_KEY) || null
-
 export const setRefreshToken = (token) => {
-  if (token) {
-    getStorage()?.setItem(REFRESH_TOKEN_KEY, token)
-  }
+  if (token) getLocalStorage()?.setItem(REFRESH_TOKEN_KEY, token)
 }
 
 export const clearTokens = () => {
-  getStorage()?.removeItem(ACCESS_TOKEN_KEY)
-  getStorage()?.removeItem(REFRESH_TOKEN_KEY)
+  for (const storage of [getLocalStorage(), getSessionStorage()]) {
+    storage?.removeItem(ACCESS_TOKEN_KEY)
+    storage?.removeItem(REFRESH_TOKEN_KEY)
+  }
 }

@@ -1,35 +1,37 @@
-import { Grid, Paper, Typography } from '@mui/material'
-import dayjs from 'dayjs'
+import { Alert } from '@mui/material'
 
-import AppPageHeader from '../../../shared/components/AppPageHeader'
-
-const metrics = [
-  { label: 'Active tours', value: '12' },
-  { label: 'Children on trip', value: '328' },
-  { label: 'Open incidents', value: '3' },
-  { label: 'Pending approvals', value: '18' },
-]
+import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES, WEB_PORTAL_ROLES } from '../../auth/accessControl'
+import { useAuthStore } from '../../auth/store/authStore'
+import ModulePlaceholderPage from '../../../shared/components/ModulePlaceholderPage'
+import AdminDashboardPage from './AdminDashboardPage'
+import SchoolDashboardPage from './SchoolDashboardPage'
 
 function DashboardPage() {
-  return (
-    <>
-      <AppPageHeader
-        title="Dashboard"
-        description={`Overview for ${dayjs().format('DD MMM YYYY')}`}
+  const user = useAuthStore((state) => state.user)
+  const role = getUserRole(user)
+
+  if (role === USER_ROLES.ADMIN && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_ADMIN_VIEW])) {
+    return <AdminDashboardPage />
+  }
+  if (
+    role === USER_ROLES.SCHOOL_REPRESENTATIVE
+    && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_SCHOOL_VIEW])
+  ) {
+    return <SchoolDashboardPage />
+  }
+  if (WEB_PORTAL_ROLES.includes(role) && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_STAFF_VIEW])) {
+    return (
+      <ModulePlaceholderPage
+        title={`Không gian ${ROLE_LABELS[role]}`}
+        description="Tài khoản đã đăng nhập thành công. Dashboard nghiệp vụ cho vai trò này đang được hoàn thiện."
       />
-      <Grid container spacing={2}>
-        {metrics.map((metric) => (
-          <Grid key={metric.label} size={{ xs: 12, sm: 6, md: 3 }}>
-            <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', p: 2.5 }}>
-              <Typography color="text.secondary">{metric.label}</Typography>
-              <Typography variant="h4" sx={{ mt: 1 }}>
-                {metric.value}
-              </Typography>
-            </Paper>
-          </Grid>
-        ))}
-      </Grid>
-    </>
+    )
+  }
+
+  return (
+    <Alert severity="warning">
+      Tài khoản chưa được gán dashboard phù hợp. Vui lòng liên hệ quản trị viên.
+    </Alert>
   )
 }
 
