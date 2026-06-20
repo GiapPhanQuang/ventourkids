@@ -12,6 +12,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Represents a refresh session entity in the system.
+ */
 @Entity
 @Table(name = "refresh_sessions")
 public class RefreshSession {

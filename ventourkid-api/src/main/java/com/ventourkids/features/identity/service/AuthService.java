@@ -25,12 +25,14 @@ import org.springframework.util.StringUtils;
 
 import java.util.regex.Pattern;
 
+/**
+ * Service for handling authentication-related operations.
+ */
 @Service
 public class AuthService {
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
             "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
-            Pattern.CASE_INSENSITIVE
-    );
+            Pattern.CASE_INSENSITIVE);
 
     private final AccountRepository accountRepository;
     private final PhoneNumberValidator phoneNumberValidator;
@@ -55,8 +57,7 @@ public class AuthService {
             AuthProperties authProperties,
             JwtTokenProvider jwtTokenProvider,
             RefreshTokenService refreshTokenService,
-            JwtBlacklistService jwtBlacklistService
-    ) {
+            JwtBlacklistService jwtBlacklistService) {
         this.accountRepository = accountRepository;
         this.phoneNumberValidator = phoneNumberValidator;
         this.passwordValidator = passwordValidator;
@@ -70,6 +71,12 @@ public class AuthService {
         this.jwtBlacklistService = jwtBlacklistService;
     }
 
+    /**
+     * Send register OTP by phone number.
+     *
+     * @param request the request containing the phone number
+     * @param context the authentication request context
+     */
     public void sendRegisterOtp(RegisterOtpSendRequest request, AuthRequestContext context) {
         rejectRole(request.role());
         String phoneNumber = phoneNumberValidator.requireE164(request.phoneNumber());
@@ -78,8 +85,7 @@ public class AuthService {
         rateLimitService.check(
                 "rate:auth:register:" + context.ipAddress() + ":" + phoneNumber,
                 authProperties.rateLimit().register(),
-                authProperties.rateLimit().windowSeconds()
-        );
+                authProperties.rateLimit().windowSeconds());
 
         String otp = otpService.createRegisterOtp(phoneNumber);
         try {
@@ -90,6 +96,12 @@ public class AuthService {
         }
     }
 
+    /**
+     * Register a new account after OTP verification.
+     *
+     * @param request the request containing account registration details
+     * @return the registered account response
+     */
     @Transactional
     public AccountResponse register(RegisterRequest request) {
         rejectRole(request.role());
@@ -117,14 +129,20 @@ public class AuthService {
         return toAccountResponse(saved);
     }
 
+    /**
+     * Authenticate a user and generate authentication tokens.
+     *
+     * @param request the login request
+     * @param context the authentication request context
+     * @return the authentication tokens response
+     */
     @Transactional
     public AuthTokensResponse login(LoginRequest request, AuthRequestContext context) {
         LoginIdentifier loginIdentifier = normalizeLoginIdentifier(request.identifier());
         rateLimitService.check(
                 "rate:auth:login:" + context.ipAddress() + ":" + loginIdentifier.value(),
                 authProperties.rateLimit().login(),
-                authProperties.rateLimit().windowSeconds()
-        );
+                authProperties.rateLimit().windowSeconds());
 
         Account account = findByLoginIdentifier(loginIdentifier)
                 .orElseThrow(this::badCredentials);
@@ -140,43 +158,91 @@ public class AuthService {
                 account,
                 request.deviceId(),
                 context.ipAddress(),
-                context.userAgent()
-        );
+                context.userAgent());
         return new AuthTokensResponse(accessToken, refreshToken, "Bearer", jwtTokenProvider.getAccessTtlSeconds());
     }
 
+    /**
+     * Refresh the access token using the refresh token.
+     *
+     * @param refreshToken   the refresh token
+     * @param oldAccessToken the old access token (optional)
+     * @return the new authentication tokens response
+     */
     @Transactional
     public AuthTokensResponse refresh(String refreshToken, String oldAccessToken) {
         RefreshTokenService.RotatedRefreshToken rotated = refreshTokenService.rotate(refreshToken);
         String accessToken = jwtTokenProvider.generateAccessToken(rotated.account());
         jwtTokenProvider.extractJti(oldAccessToken == null ? "" : oldAccessToken)
                 .ifPresent(jti -> jwtBlacklistService.blacklist(jti, jwtTokenProvider.getAccessTtlSeconds()));
-        return new AuthTokensResponse(accessToken, rotated.refreshToken(), "Bearer", jwtTokenProvider.getAccessTtlSeconds());
+        return new AuthTokensResponse(accessToken, rotated.refreshToken(), "Bearer",
+                jwtTokenProvider.getAccessTtlSeconds());
     }
 
+    /**
+     * Logout the user by blacklisting the access token and revoking the refresh
+     * token.
+     *
+     * @param accessToken  the access token to be blacklisted
+     * @param refreshToken the refresh token to be revoked
+     */
+    @Transactional
+    public void logout(String accessToken, String refreshToken) {
+        if (StringUtils.hasText(accessToken)) {
+            jwtTokenProvider.extractJti(accessToken)
+                    .ifPresent(jti -> jwtBlacklistService.blacklist(jti, jwtTokenProvider.getAccessTtlSeconds()));
+        }
+        if (StringUtils.hasText(refreshToken)) {
+            refreshTokenService.revoke(refreshToken);
+        }
+    }
+
+    /**
+     * Ensure that the provided phone number is not already registered.
+     *
+     * @param phoneNumber the phone number to check
+     */
     private void ensurePhoneAvailable(String phoneNumber) {
         if (accountRepository.existsByPhoneNumber(phoneNumber)) {
             throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
         }
     }
 
+    /**
+     * Ensure that the provided email is not already registered.
+     *
+     * @param email the email to check
+     */
     private void ensureEmailAvailable(String email) {
         if (StringUtils.hasText(email) && accountRepository.existsByEmailIgnoreCase(email)) {
             throw new AppException("AUTH_EMAIL_EXISTS", "Email already registered", HttpStatus.CONFLICT);
         }
     }
 
+    /**
+     * Normalize and validate the full name.
+     *
+     * @param fullName the full name to normalize
+     * @return the normalized full name
+     */
     private String normalizeFullName(String fullName) {
         String value = fullName == null ? "" : fullName.trim();
         if (!StringUtils.hasText(value)) {
             throw new AppException("VALIDATION_FAILED", "Full name is required", HttpStatus.BAD_REQUEST);
         }
         if (value.length() > 120) {
-            throw new AppException("VALIDATION_FAILED", "Full name must be at most 120 characters", HttpStatus.BAD_REQUEST);
+            throw new AppException("VALIDATION_FAILED", "Full name must be at most 120 characters",
+                    HttpStatus.BAD_REQUEST);
         }
         return value;
     }
 
+    /**
+     * Normalize and validate the optional email.
+     *
+     * @param email the email to normalize
+     * @return the normalized email or null if not provided
+     */
     private String normalizeOptionalEmail(String email) {
         String value = email == null ? "" : email.trim();
         if (!StringUtils.hasText(value)) {
@@ -188,6 +254,12 @@ public class AuthService {
         return value.toLowerCase();
     }
 
+    /**
+     * Normalize the login identifier (phone number or email).
+     *
+     * @param identifier the login identifier to normalize
+     * @return a LoginIdentifier object containing the type and normalized value
+     */
     private LoginIdentifier normalizeLoginIdentifier(String identifier) {
         String value = identifier == null ? "" : identifier.trim();
         if (!StringUtils.hasText(value)) {
@@ -199,6 +271,12 @@ public class AuthService {
         return new LoginIdentifier(LoginIdentifierType.PHONE, phoneNumberValidator.requireE164(value));
     }
 
+    /**
+     * Find an account by the provided login identifier (phone number or email).
+     *
+     * @param identifier the login identifier
+     * @return an Optional containing the found account, or empty if not found
+     */
     private java.util.Optional<Account> findByLoginIdentifier(LoginIdentifier identifier) {
         if (identifier.type() == LoginIdentifierType.EMAIL) {
             return accountRepository.findByEmailIgnoreCase(identifier.value());
@@ -206,20 +284,37 @@ public class AuthService {
         return accountRepository.findByPhoneNumber(identifier.value());
     }
 
+    /**
+     * Reject the role if it is provided, as public registration cannot assign
+     * roles.
+     *
+     * @param role the role to check
+     */
     private void rejectRole(String role) {
         if (StringUtils.hasText(role)) {
-            throw new AppException("AUTH_ROLE_NOT_ALLOWED", "Public register cannot assign role", HttpStatus.BAD_REQUEST);
+            throw new AppException("AUTH_ROLE_NOT_ALLOWED", "Public register cannot assign role",
+                    HttpStatus.BAD_REQUEST);
         }
     }
 
+    /**
+     * Create an AppException for bad credentials.
+     *
+     * @return an AppException indicating incorrect phone/email or password
+     */
     private AppException badCredentials() {
         return new AppException(
                 "AUTH_BAD_CREDENTIALS",
                 "Incorrect phone/email or password",
-                HttpStatus.UNAUTHORIZED
-        );
+                HttpStatus.UNAUTHORIZED);
     }
 
+    /**
+     * Convert an Account entity to an AccountResponse DTO.
+     *
+     * @param account the account entity to convert
+     * @return the corresponding AccountResponse DTO
+     */
     private AccountResponse toAccountResponse(Account account) {
         return new AccountResponse(
                 account.getId(),
@@ -227,15 +322,20 @@ public class AuthService {
                 account.getEmail(),
                 account.getFullName(),
                 account.getRole(),
-                account.getStatus()
-        );
+                account.getStatus());
     }
 
+    /**
+     * Enum representing the type of login identifier (phone or email).
+     */
     private enum LoginIdentifierType {
         PHONE,
         EMAIL
     }
 
+    /**
+     * Record representing a login identifier with its type and value.
+     */
     private record LoginIdentifier(LoginIdentifierType type, String value) {
     }
 }

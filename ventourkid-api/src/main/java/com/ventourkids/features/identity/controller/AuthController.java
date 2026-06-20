@@ -12,6 +12,8 @@ import com.ventourkids.features.identity.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.ResponseCookie;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +24,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.util.StringUtils;
 
+/**
+ * Controller for handling authentication-related endpoints.
+ */
 @Tag(name = "Authentication", description = "Register OTP, register, login and refresh APIs")
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -32,16 +37,29 @@ public class AuthController {
         this.authService = authService;
     }
 
+    /**
+     * Send register OTP by phone number.
+     *
+     * @param request        the request containing the phone number
+     * @param servletRequest the HTTP servlet request
+     * @return a success response indicating that the OTP was sent
+     */
     @Operation(summary = "Send register OTP by phone number")
     @PostMapping("/register/otp/send")
     public ApiResponse<Void> sendRegisterOtp(
             @Valid @RequestBody RegisterOtpSendRequest request,
-            HttpServletRequest servletRequest
-    ) {
+            HttpServletRequest servletRequest) {
         authService.sendRegisterOtp(request, requestContext(servletRequest));
         return ApiResponse.success("OTP sent successfully");
     }
 
+    /**
+     * Verify the register OTP.
+     *
+     * @param request        the request containing the OTP and phone number
+     * @param servletRequest the HTTP servlet request
+     * @return a success response indicating that the OTP was verified
+     */
     @Operation(summary = "Register account after OTP verification")
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
@@ -49,27 +67,134 @@ public class AuthController {
         return ApiResponse.success("Account registered successfully", authService.register(request));
     }
 
+    /**
+     * Login with phone number/email and password.
+     *
+     * @param request        the login request containing credentials
+     * @param servletRequest the HTTP servlet request
+     * @param response       the HTTP servlet response
+     * @return a success response containing authentication tokens
+     */
     @Operation(summary = "Login with phone number/email and password")
     @PostMapping("/login")
     public ApiResponse<AuthTokensResponse> login(
             @Valid @RequestBody LoginRequest request,
-            HttpServletRequest servletRequest
-    ) {
-        return ApiResponse.success("Login successfully", authService.login(request, requestContext(servletRequest)));
+            HttpServletRequest servletRequest,
+            HttpServletResponse response) {
+        AuthTokensResponse tokens = authService.login(request, requestContext(servletRequest));
+        setTokenCookies(response, tokens);
+        return ApiResponse.success("Login successfully", tokens);
     }
 
+    /**
+     * Refresh the access token using the refresh token.
+     *
+     * @param request        the request containing the refresh token (optional)
+     * @param authorization  the Authorization header containing the access token
+     *                       (optional)
+     * @param servletRequest the HTTP servlet request
+     * @param response       the HTTP servlet response
+     * @return a success response containing new authentication tokens
+     */
     @Operation(summary = "Refresh access token")
     @PostMapping("/refresh")
     public ApiResponse<AuthTokensResponse> refresh(
-            @Valid @RequestBody RefreshTokenRequest request,
-            @RequestHeader(value = "Authorization", required = false) String authorization
-    ) {
-        return ApiResponse.success(
-                "Token refreshed successfully",
-                authService.refresh(request.refreshToken(), bearerToken(authorization))
-        );
+            @RequestBody(required = false) RefreshTokenRequest request,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            HttpServletRequest servletRequest,
+            HttpServletResponse response) {
+        String refreshToken = (request != null && StringUtils.hasText(request.refreshToken()))
+                ? request.refreshToken()
+                : extractCookie(servletRequest, "refreshToken");
+
+        if (!StringUtils.hasText(refreshToken)) {
+            throw new com.ventourkids.common.exception.AppException("AUTH_REFRESH_MISSING", "Refresh token is missing",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        String accessToken = bearerToken(authorization);
+        if (accessToken == null)
+            accessToken = extractCookie(servletRequest, "accessToken");
+
+        AuthTokensResponse tokens = authService.refresh(refreshToken, accessToken);
+        setTokenCookies(response, tokens);
+        return ApiResponse.success("Token refreshed successfully", tokens);
     }
 
+    /**
+     * Logout and clear cookies.
+     *
+     * @param request        the request containing the refresh token (optional)
+     * @param servletRequest the HTTP servlet request
+     * @param authorization  the Authorization header containing the access token
+     *                       (optional)
+     * @param response       the HTTP servlet response
+     * @return a success response indicating that the user has been logged out
+     */
+    @Operation(summary = "Logout and clear cookies")
+    @PostMapping("/logout")
+    public ApiResponse<Void> logout(
+            @RequestBody(required = false) com.ventourkids.features.identity.dto.LogoutRequest request,
+            HttpServletRequest servletRequest,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            HttpServletResponse response) {
+        String accessToken = bearerToken(authorization);
+        if (accessToken == null)
+            accessToken = extractCookie(servletRequest, "accessToken");
+
+        String refreshToken = request != null ? request.refreshToken() : extractCookie(servletRequest, "refreshToken");
+
+        authService.logout(accessToken, refreshToken);
+
+        ResponseCookie accessCookie = ResponseCookie.from("accessToken", "")
+                .httpOnly(true).secure(false).path("/").maxAge(0).sameSite("Strict").build();
+        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", "")
+                .httpOnly(true).secure(false).path("/").maxAge(0).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, accessCookie.toString());
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        return ApiResponse.success("Logged out successfully");
+    }
+
+    /**
+     * Set the access and refresh token cookies in the HTTP response.
+     *
+     * @param response the HTTP servlet response
+     * @param tokens   the authentication tokens to be set as cookies
+     */
+    private void setTokenCookies(HttpServletResponse response, AuthTokensResponse tokens) {
+        ResponseCookie accessCookie = ResponseCookie.from("accessToken", tokens.accessToken())
+                .httpOnly(true).secure(false).path("/").maxAge(900).sameSite("Strict").build();
+        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", tokens.refreshToken())
+                .httpOnly(true).secure(false).path("/").maxAge(2592000).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, accessCookie.toString());
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, refreshCookie.toString());
+    }
+
+    /**
+     * Extract the value of a cookie from the HTTP request.
+     *
+     * @param request the HTTP servlet request
+     * @param name    the name of the cookie to extract
+     * @return the value of the cookie, or null if not found
+     */
+    private String extractCookie(HttpServletRequest request, String name) {
+        if (request.getCookies() != null) {
+            for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
+                if (name.equals(cookie.getName())) {
+                    return cookie.getValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Create an AuthRequestContext from the HTTP request, extracting the IP address
+     * and User-Agent.
+     *
+     * @param request the HTTP servlet request
+     * @return an AuthRequestContext containing the IP address and User-Agent
+     */
     private AuthRequestContext requestContext(HttpServletRequest request) {
         String forwardedFor = request.getHeader("X-Forwarded-For");
         String ipAddress = StringUtils.hasText(forwardedFor)
@@ -78,6 +203,12 @@ public class AuthController {
         return new AuthRequestContext(ipAddress, request.getHeader("User-Agent"));
     }
 
+    /**
+     * Extract the bearer token from the Authorization header.
+     *
+     * @param authorization the Authorization header value
+     * @return the bearer token, or null if not present
+     */
     private String bearerToken(String authorization) {
         if (StringUtils.hasText(authorization) && authorization.startsWith("Bearer ")) {
             return authorization.substring(7);

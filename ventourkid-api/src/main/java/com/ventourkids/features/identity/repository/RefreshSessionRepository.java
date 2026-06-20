@@ -7,8 +7,23 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Repository interface for managing RefreshSession entities.
+ */
 public interface RefreshSessionRepository extends JpaRepository<RefreshSession, UUID> {
+    /**
+     * Finds a refresh session by its hashed refresh token.
+     *
+     * @param refreshTokenHash the hashed refresh token to search for
+     * @return an Optional containing the found refresh session, or empty if not
+     *         found
+     */
     Optional<RefreshSession> findByRefreshTokenHash(String refreshTokenHash);
 
+    /**
+     * Deletes all refresh sessions associated with the specified account.
+     *
+     * @param account the account whose refresh sessions should be deleted
+     */
     void deleteByAccount(Account account);
 }

@@ -2,12 +2,17 @@ package com.ventourkids.common.api;
 
 import java.time.Instant;
 
+/**
+ * A generic API response wrapper that encapsulates the response structure for
+ * API endpoints.
+ *
+ * @param <T> The type of the data being returned in the response.
+ */
 public record ApiResponse<T>(
         boolean success,
         String message,
         T data,
-        Instant timestamp
-) {
+        Instant timestamp) {
     public static <T> ApiResponse<T> success(String message, T data) {
         return new ApiResponse<>(true, message, data, Instant.now());
     }
