@@ -13,6 +13,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import jakarta.servlet.http.Cookie;
 
@@ -61,10 +62,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Claims claims = jwtTokenProvider.parse(token);
                 if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
                     String role = String.valueOf(claims.get("roles"));
+                    List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                    List<?> permissions = claims.get("permissions", List.class);
+                    if (permissions != null) {
+                        permissions.stream()
+                                .map(String::valueOf)
+                                .map(SimpleGrantedAuthority::new)
+                                .forEach(authorities::add);
+                    }
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             claims.getSubject(),
                             null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                            authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             } catch (RuntimeException ignored) {

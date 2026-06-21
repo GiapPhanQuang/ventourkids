@@ -26,18 +26,10 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
     );
   }
 
-  Future<bool> login({
-    required String identifier,
-    required String password,
-    String? deviceId,
-  }) {
+  Future<bool> login({required String identifier, required String password}) {
     return _execute(
       AuthOperation.login,
-      () => _repository.login(
-        identifier: identifier,
-        password: password,
-        deviceId: deviceId,
-      ),
+      () => _repository.login(identifier: identifier, password: password),
       fallbackMessage: 'Không thể đăng nhập. Vui lòng thử lại.',
     );
   }

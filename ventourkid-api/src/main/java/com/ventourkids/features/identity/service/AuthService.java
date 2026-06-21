@@ -6,14 +6,19 @@ import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.identity.dto.AccountResponse;
 import com.ventourkids.features.identity.dto.AuthRequestContext;
+import com.ventourkids.features.identity.dto.AuthSessionResponse;
 import com.ventourkids.features.identity.dto.AuthTokensResponse;
 import com.ventourkids.features.identity.dto.LoginRequest;
 import com.ventourkids.features.identity.dto.RegisterOtpSendRequest;
 import com.ventourkids.features.identity.dto.RegisterRequest;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
+import com.ventourkids.features.identity.entity.AccountRoleAssignment;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.features.identity.repository.AccountPermissionRepository;
+import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
@@ -23,6 +28,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.List;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -35,6 +42,9 @@ public class AuthService {
             Pattern.CASE_INSENSITIVE);
 
     private final AccountRepository accountRepository;
+    private final AccountPermissionRepository accountPermissionRepository;
+    private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+    private final RoleRepository roleRepository;
     private final PhoneNumberValidator phoneNumberValidator;
     private final PasswordValidator passwordValidator;
     private final PasswordEncoder passwordEncoder;
@@ -48,6 +58,9 @@ public class AuthService {
 
     public AuthService(
             AccountRepository accountRepository,
+            AccountPermissionRepository accountPermissionRepository,
+            AccountRoleAssignmentRepository accountRoleAssignmentRepository,
+            RoleRepository roleRepository,
             PhoneNumberValidator phoneNumberValidator,
             PasswordValidator passwordValidator,
             PasswordEncoder passwordEncoder,
@@ -59,6 +72,9 @@ public class AuthService {
             RefreshTokenService refreshTokenService,
             JwtBlacklistService jwtBlacklistService) {
         this.accountRepository = accountRepository;
+        this.accountPermissionRepository = accountPermissionRepository;
+        this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
+        this.roleRepository = roleRepository;
         this.phoneNumberValidator = phoneNumberValidator;
         this.passwordValidator = passwordValidator;
         this.passwordEncoder = passwordEncoder;
@@ -125,6 +141,7 @@ public class AuthService {
         account.setRole(AccountRole.PARENT);
         account.setStatus(AccountStatus.ACTIVE);
         Account saved = accountRepository.save(account);
+        assignSystemRole(saved, AccountRole.PARENT);
         otpService.clearRegisterOtp(phoneNumber);
         return toAccountResponse(saved);
     }
@@ -153,7 +170,7 @@ public class AuthService {
             throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
         }
 
-        String accessToken = jwtTokenProvider.generateAccessToken(account);
+        String accessToken = generateAccessToken(account);
         String refreshToken = refreshTokenService.create(
                 account,
                 request.deviceId(),
@@ -172,7 +189,7 @@ public class AuthService {
     @Transactional
     public AuthTokensResponse refresh(String refreshToken, String oldAccessToken) {
         RefreshTokenService.RotatedRefreshToken rotated = refreshTokenService.rotate(refreshToken);
-        String accessToken = jwtTokenProvider.generateAccessToken(rotated.account());
+        String accessToken = generateAccessToken(rotated.account());
         jwtTokenProvider.extractJti(oldAccessToken == null ? "" : oldAccessToken)
                 .ifPresent(jti -> jwtBlacklistService.blacklist(jti, jwtTokenProvider.getAccessTtlSeconds()));
         return new AuthTokensResponse(accessToken, rotated.refreshToken(), "Bearer",
@@ -195,6 +212,51 @@ public class AuthService {
         if (StringUtils.hasText(refreshToken)) {
             refreshTokenService.revoke(refreshToken);
         }
+    }
+
+    /**
+     * Returns the current account and permissions after server-side authentication.
+     *
+     * @param accountId the authenticated account identifier from the JWT subject
+     * @return the current authenticated session
+     */
+    @Transactional(readOnly = true)
+    public AuthSessionResponse getSession(UUID accountId) {
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new AppException("AUTH_SESSION_INVALID", "Session account not found",
+                        HttpStatus.UNAUTHORIZED));
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
+        }
+        return new AuthSessionResponse(
+                account.getId(),
+                account.getPhoneNumber(),
+                account.getEmail(),
+                account.getFullName(),
+                account.getRole(),
+                resolvePermissions(account.getId()));
+    }
+
+    /**
+     * Generates an access token from the permissions currently stored in the RBAC
+     * tables. Permission changes therefore take effect on the next token issue.
+     */
+    private String generateAccessToken(Account account) {
+        return jwtTokenProvider.generateAccessToken(account, resolvePermissions(account.getId()));
+    }
+
+    private List<String> resolvePermissions(UUID accountId) {
+        return accountPermissionRepository.findPermissionCodesByAccountId(accountId);
+    }
+
+    private void assignSystemRole(Account account, AccountRole accountRole) {
+        var role = roleRepository.findByCode(accountRole.name())
+                .orElseThrow(() -> new AppException("AUTH_ROLE_CONFIG_MISSING", "System role is not configured",
+                        HttpStatus.INTERNAL_SERVER_ERROR));
+        AccountRoleAssignment assignment = new AccountRoleAssignment();
+        assignment.setAccount(account);
+        assignment.setRole(role);
+        accountRoleAssignmentRepository.save(assignment);
     }
 
     /**

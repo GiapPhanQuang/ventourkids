@@ -1,6 +1,4 @@
 import { axiosClient } from '../../../core/network/axiosClient'
-import { createUserFromAccessToken } from '../accessControl'
-
 const DEVICE_ID_KEY = 'ventourkid.deviceId'
 
 function getDeviceId() {
@@ -17,13 +15,32 @@ export async function login({ identifier, password }) {
     identifier: identifier.trim(),
     password,
     deviceId: getDeviceId(),
-  })
+  }, { skipAuthRefresh: true })
   const tokens = response.data?.data
-  const user = createUserFromAccessToken(tokens?.accessToken, identifier.trim())
 
-  if (!tokens?.accessToken || !tokens?.refreshToken || !user) {
+  if (!tokens?.accessToken || !tokens?.refreshToken) {
     throw new Error('Phản hồi đăng nhập không hợp lệ.')
   }
 
-  return { ...tokens, user }
+  return { ...tokens, user: await getSession() }
+}
+
+export async function getSession() {
+  const response = await axiosClient.get('/v1/auth/session')
+  const session = response.data?.data
+  if (!session?.accountId || !session?.role || !Array.isArray(session.permissions)) {
+    throw new Error('Phản hồi phiên đăng nhập không hợp lệ.')
+  }
+  return {
+    id: session.accountId,
+    phoneNumber: session.phoneNumber,
+    email: session.email,
+    name: session.fullName,
+    role: session.role,
+    permissions: session.permissions,
+  }
+}
+
+export async function logout() {
+  await axiosClient.post('/v1/auth/logout', null, { skipAuthRefresh: true })
 }

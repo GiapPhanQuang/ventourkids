@@ -10,6 +10,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,10 +35,11 @@ public class JwtTokenProvider {
     /**
      * Generates a JWT access token for the specified account.
      *
-     * @param account the account for which to generate the access token
+     * @param account     the account for which to generate the access token
+     * @param permissions the effective permission codes to embed in the token
      * @return the generated JWT access token
      */
-    public String generateAccessToken(Account account) {
+    public String generateAccessToken(Account account, List<String> permissions) {
         Instant now = Instant.now();
         Instant expiresAt = now.plusSeconds(properties.accessTtlSeconds());
         return Jwts.builder()
@@ -45,6 +47,7 @@ public class JwtTokenProvider {
                 .id(UUID.randomUUID().toString())
                 .claim("phoneNumber", account.getPhoneNumber())
                 .claim("roles", account.getRole().name())
+                .claim("permissions", List.copyOf(permissions))
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(accessKey)

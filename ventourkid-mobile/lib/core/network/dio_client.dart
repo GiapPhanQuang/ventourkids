@@ -16,6 +16,7 @@ class DioClient {
         headers: const {'Content-Type': 'application/json'},
       ),
     );
+    _refreshDio = Dio(dio.options.copyWith());
 
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -28,7 +29,24 @@ class DioClient {
 
           handler.next(options);
         },
-        onError: (error, handler) {
+        onError: (error, handler) async {
+          final request = error.requestOptions;
+          if (error.response?.statusCode == 401 &&
+              request.extra['authRetry'] != true &&
+              request.extra['skipAuthRefresh'] != true) {
+            request.extra['authRetry'] = true;
+            if (await refreshSession()) {
+              final accessToken = await _tokenStorage.getAccessToken();
+              request.headers['Authorization'] = 'Bearer $accessToken';
+              try {
+                handler.resolve(await dio.fetch<dynamic>(request));
+                return;
+              } on DioException catch (retryError) {
+                error = retryError;
+              }
+            }
+          }
+
           final apiException = ApiException.fromDioException(error);
           handler.reject(
             DioException(
@@ -47,4 +65,53 @@ class DioClient {
   final TokenStorage _tokenStorage;
 
   late final Dio dio;
+  late final Dio _refreshDio;
+  Future<bool>? _refreshRequest;
+
+  /// Rotates tokens once even when several requests fail at the same time.
+  Future<bool> refreshSession() {
+    final inFlight = _refreshRequest;
+    if (inFlight != null) {
+      return inFlight;
+    }
+
+    final request = _performRefresh();
+    _refreshRequest = request;
+    request.whenComplete(() {
+      if (identical(_refreshRequest, request)) {
+        _refreshRequest = null;
+      }
+    });
+    return request;
+  }
+
+  Future<bool> _performRefresh() async {
+    final refreshToken = await _tokenStorage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      await _tokenStorage.clearTokens();
+      return false;
+    }
+
+    try {
+      final response = await _refreshDio.post<Map<String, dynamic>>(
+        '/v1/auth/refresh',
+        data: {'refreshToken': refreshToken},
+      );
+      final data = response.data?['data'];
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Invalid refresh response');
+      }
+      final accessToken = data['accessToken']?.toString() ?? '';
+      final rotatedRefreshToken = data['refreshToken']?.toString() ?? '';
+      if (accessToken.isEmpty || rotatedRefreshToken.isEmpty) {
+        throw const FormatException('Refresh response contains empty tokens');
+      }
+      await _tokenStorage.saveAccessToken(accessToken);
+      await _tokenStorage.saveRefreshToken(rotatedRefreshToken);
+      return true;
+    } on Object {
+      await _tokenStorage.clearTokens();
+      return false;
+    }
+  }
 }

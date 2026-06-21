@@ -31,7 +31,7 @@ import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-import { login } from '../api/authApi'
+import { login, logout as revokeSession } from '../api/authApi'
 import { ROLE_LABELS, WEB_PORTAL_ROLES } from '../accessControl'
 import { useAuthStore } from '../store/authStore'
 
@@ -119,6 +119,11 @@ function LoginPage() {
     try {
       const session = await login(values)
       if (!WEB_PORTAL_ROLES.includes(session.user.role)) {
+        try {
+          await revokeSession()
+        } catch {
+          // The local session is never accepted for roles outside the web portal.
+        }
         setServerError(`Tài khoản ${ROLE_LABELS[session.user.role] || ''} sử dụng ứng dụng VentourKids trên thiết bị di động.`)
         return
       }

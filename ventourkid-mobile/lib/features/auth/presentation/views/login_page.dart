@@ -80,7 +80,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         .login(
           identifier: _accountController.text.trim(),
           password: _passwordController.text,
-          deviceId: 'ventourkid-mobile',
         );
 
     if (mounted && success) {

@@ -47,30 +47,6 @@ export const PERMISSIONS = Object.freeze({
   MESSAGE_VIEW: 'MESSAGE_VIEW',
 })
 
-const permissionsByRole = {
-  [USER_ROLES.ADMIN]: ['*'],
-  [USER_ROLES.SCHOOL_REPRESENTATIVE]: [
-    PERMISSIONS.DASHBOARD_SCHOOL_VIEW, PERMISSIONS.TOUR_VIEW, PERMISSIONS.TRACKING_VIEW,
-    PERMISSIONS.TOUR_REQUEST_VIEW, PERMISSIONS.ROSTER_VIEW, PERMISSIONS.DOCUMENT_REVIEW,
-    PERMISSIONS.TEACHER_VIEW, PERMISSIONS.MESSAGE_VIEW,
-  ],
-  [USER_ROLES.SALES_STAFF]: [
-    PERMISSIONS.DASHBOARD_STAFF_VIEW, PERMISSIONS.TOUR_VIEW, PERMISSIONS.TOUR_REQUEST_VIEW,
-  ],
-  [USER_ROLES.TOUR_MANAGER]: [
-    PERMISSIONS.DASHBOARD_STAFF_VIEW, PERMISSIONS.TOUR_VIEW, PERMISSIONS.TRACKING_VIEW,
-    PERMISSIONS.APPROVAL_VIEW,
-  ],
-  [USER_ROLES.TOUR_OPERATOR_STAFF]: [
-    PERMISSIONS.DASHBOARD_STAFF_VIEW, PERMISSIONS.TOUR_VIEW, PERMISSIONS.TRACKING_VIEW,
-    PERMISSIONS.ROSTER_VIEW,
-  ],
-  [USER_ROLES.TEACHER]: [
-    PERMISSIONS.DASHBOARD_STAFF_VIEW, PERMISSIONS.TOUR_VIEW, PERMISSIONS.TRACKING_VIEW,
-    PERMISSIONS.ROSTER_VIEW, PERMISSIONS.DOCUMENT_REVIEW,
-  ],
-}
-
 export function getUserRole(user) {
   const role = user?.role ?? user?.roles?.[0]
   return typeof role === 'string' ? role : role?.code ?? null
@@ -82,10 +58,6 @@ export function getUserPermissions(user) {
   )
 }
 
-export function getDefaultPermissions(role) {
-  return permissionsByRole[role] ?? []
-}
-
 export function hasAnyPermission(user, requiredPermissions = []) {
   if (!requiredPermissions.length) return true
   const permissions = getUserPermissions(user)
@@ -95,30 +67,4 @@ export function hasAnyPermission(user, requiredPermissions = []) {
 export function canAccess(user, { roles = [], permissions = [] } = {}) {
   const roleAllowed = !roles.length || roles.includes(getUserRole(user))
   return roleAllowed && hasAnyPermission(user, permissions)
-}
-
-export function decodeAccessToken(accessToken) {
-  try {
-    const encoded = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const padded = encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')
-    const bytes = Uint8Array.from(atob(padded), (character) => character.charCodeAt(0))
-    return JSON.parse(new TextDecoder().decode(bytes))
-  } catch {
-    return null
-  }
-}
-
-export function createUserFromAccessToken(accessToken, identifier) {
-  const claims = decodeAccessToken(accessToken)
-  const role = Array.isArray(claims?.roles) ? claims.roles[0] : claims?.roles
-  if (!claims?.sub || !role) return null
-
-  return {
-    id: claims.sub,
-    identifier,
-    phoneNumber: claims.phoneNumber,
-    role,
-    name: ROLE_LABELS[role] ?? 'Người dùng VentourKids',
-    permissions: getDefaultPermissions(role),
-  }
 }

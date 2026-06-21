@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/dio_client.dart';
+import '../core/device/device_id_provider.dart';
 import '../core/storage/secure_token_storage.dart';
 import '../core/storage/token_storage.dart';
 import '../features/auth/data/datasources/auth_remote_data_source.dart';
@@ -19,6 +20,10 @@ final tokenStorageProvider = Provider<TokenStorage>((ref) {
   return SecureTokenStorage();
 });
 
+final deviceIdProvider = Provider<DeviceIdProvider>((ref) {
+  return PersistentDeviceIdProvider();
+});
+
 final dioClientProvider = Provider<DioClient>((ref) {
   return DioClient(tokenStorage: ref.watch(tokenStorageProvider));
 });
@@ -31,6 +36,7 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepositoryImpl(
     remoteDataSource: ref.watch(authRemoteDataSourceProvider),
     tokenStorage: ref.watch(tokenStorageProvider),
+    deviceIdProvider: ref.watch(deviceIdProvider),
   );
 });
 

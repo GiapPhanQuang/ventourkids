@@ -5,11 +5,7 @@ abstract interface class AuthRepository {
 
   Future<void> register(RegisterDraft draft, String otpCode);
 
-  Future<void> login({
-    required String identifier,
-    required String password,
-    String? deviceId,
-  });
+  Future<void> login({required String identifier, required String password});
 
   Future<void> logout();
 

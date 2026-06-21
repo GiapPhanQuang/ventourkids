@@ -1,28 +1,38 @@
 import { create } from 'zustand'
 
-import { clearUser, getUser, setUser as persistUser } from '../../../core/storage/userStorage'
-import { createUserFromAccessToken } from '../accessControl'
+import { clearUser, getUser, isUserRemembered, setUser as persistUser } from '../../../core/storage/userStorage'
+import { getSession, logout as revokeSession } from '../api/authApi'
 
 const initialUser = getUser()
 
 export const useAuthStore = create((set) => ({
   user: initialUser,
   isAuthenticated: Boolean(initialUser),
+  isInitialized: false,
   setUser: (user) => {
     persistUser(user, true)
     set({ user, isAuthenticated: Boolean(user) })
   },
-  setSession: ({ accessToken, user, rememberMe }) => {
-    // Nếu có token nhưng chưa có user (phòng hờ login.jsx chưa update)
-    const finalUser = user || (accessToken ? createUserFromAccessToken(accessToken) : null)
-    
-    if (finalUser) {
-      persistUser(finalUser, rememberMe)
-      set({ user: finalUser, isAuthenticated: true })
+  setSession: ({ user, rememberMe }) => {
+    persistUser(user, rememberMe)
+    set({ user, isAuthenticated: Boolean(user), isInitialized: true })
+  },
+  initialize: async () => {
+    try {
+      const user = await getSession()
+      persistUser(user, isUserRemembered())
+      set({ user, isAuthenticated: true, isInitialized: true })
+    } catch {
+      clearUser()
+      set({ user: null, isAuthenticated: false, isInitialized: true })
     }
   },
-  logout: () => {
-    clearUser()
-    set({ user: null, isAuthenticated: false })
+  logout: async () => {
+    try {
+      await revokeSession()
+    } finally {
+      clearUser()
+      set({ user: null, isAuthenticated: false, isInitialized: true })
+    }
   },
 }))

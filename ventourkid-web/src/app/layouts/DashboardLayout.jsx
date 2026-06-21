@@ -237,9 +237,12 @@ function DashboardLayout() {
     ? user?.schoolName || presentation.contextTitle
     : presentation.contextTitle
 
-  const handleLogout = () => {
-    logout()
-    navigate('/login', { replace: true })
+  const handleLogout = async () => {
+    try {
+      await logout()
+    } finally {
+      navigate('/login', { replace: true })
+    }
   }
 
   return (

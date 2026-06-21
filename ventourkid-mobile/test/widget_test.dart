@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ventourkid_mobile/app/app.dart';
 import 'package:ventourkid_mobile/app/providers.dart';
 import 'package:ventourkid_mobile/core/storage/token_storage.dart';
+import 'package:ventourkid_mobile/features/auth/domain/entities/register_draft.dart';
+import 'package:ventourkid_mobile/features/auth/domain/repositories/auth_repository.dart';
 
 class FakeTokenStorage implements TokenStorage {
   FakeTokenStorage({this.accessToken, this.refreshToken});
@@ -34,6 +36,30 @@ class FakeTokenStorage implements TokenStorage {
   }
 }
 
+class FakeAuthRepository implements AuthRepository {
+  FakeAuthRepository({required this.authenticated});
+
+  final bool authenticated;
+
+  @override
+  Future<bool> isAuthenticated() async => authenticated;
+
+  @override
+  Future<void> login({
+    required String identifier,
+    required String password,
+  }) async {}
+
+  @override
+  Future<void> logout() async {}
+
+  @override
+  Future<void> register(RegisterDraft draft, String otpCode) async {}
+
+  @override
+  Future<void> sendRegisterOtp({required String phoneNumber}) async {}
+}
+
 void main() {
   testWidgets('shows login page when no token exists', (
     WidgetTester tester,
@@ -60,11 +86,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          tokenStorageProvider.overrideWithValue(
-            FakeTokenStorage(
-              accessToken: 'access-token',
-              refreshToken: 'refresh-token',
-            ),
+          authRepositoryProvider.overrideWithValue(
+            FakeAuthRepository(authenticated: true),
           ),
         ],
         child: const VentourKidApp(),

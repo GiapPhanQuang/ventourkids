@@ -3,6 +3,7 @@ package com.ventourkids.features.identity.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.identity.dto.AccountResponse;
 import com.ventourkids.features.identity.dto.AuthRequestContext;
+import com.ventourkids.features.identity.dto.AuthSessionResponse;
 import com.ventourkids.features.identity.dto.AuthTokensResponse;
 import com.ventourkids.features.identity.dto.LoginRequest;
 import com.ventourkids.features.identity.dto.RefreshTokenRequest;
@@ -13,16 +14,20 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.ResponseCookie;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.security.core.Authentication;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.util.StringUtils;
+
+import java.util.UUID;
 
 /**
  * Controller for handling authentication-related endpoints.
@@ -56,8 +61,7 @@ public class AuthController {
     /**
      * Verify the register OTP.
      *
-     * @param request        the request containing the OTP and phone number
-     * @param servletRequest the HTTP servlet request
+     * @param request the request containing the OTP and phone number
      * @return a success response indicating that the OTP was verified
      */
     @Operation(summary = "Register account after OTP verification")
@@ -84,6 +88,20 @@ public class AuthController {
         AuthTokensResponse tokens = authService.login(request, requestContext(servletRequest));
         setTokenCookies(response, tokens);
         return ApiResponse.success("Login successfully", tokens);
+    }
+
+    /**
+     * Returns the server-validated account and effective permissions for the
+     * current access token.
+     *
+     * @param authentication the authentication created by the JWT filter
+     * @return the current session details
+     */
+    @Operation(summary = "Get current authenticated session")
+    @GetMapping("/session")
+    public ApiResponse<AuthSessionResponse> session(Authentication authentication) {
+        UUID accountId = UUID.fromString(authentication.getName());
+        return ApiResponse.success("Session retrieved successfully", authService.getSession(accountId));
     }
 
     /**

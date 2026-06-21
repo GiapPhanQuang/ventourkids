@@ -59,11 +59,7 @@ class _FakeAuthRepository implements AuthRepository {
   Future<bool> isAuthenticated() async => false;
 
   @override
-  Future<void> login({
-    required String identifier,
-    required String password,
-    String? deviceId,
-  }) {
+  Future<void> login({required String identifier, required String password}) {
     final error = loginError;
     if (error != null) {
       return Future<void>.error(error);
