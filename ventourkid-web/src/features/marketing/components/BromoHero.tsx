@@ -1,6 +1,6 @@
 import { ArrowUpRight, Compass } from 'lucide-react'
-import { motion } from 'motion/react'
-import type { ReactNode } from 'react'
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
+import { useRef, type ReactNode } from 'react'
 
 const heroVideo = '/videos/home-banner.mp4'
 
@@ -78,6 +78,12 @@ const softScaleMotion = {
   },
 }
 
+const scrollSpring = {
+  damping: 30,
+  mass: 0.25,
+  stiffness: 110,
+}
+
 function HeroLogo() {
   return (
     <motion.a
@@ -122,12 +128,25 @@ function HeroButton({
 }
 
 function BromoHero() {
+  const heroRef = useRef<HTMLElement>(null)
+  const reduceMotion = useReducedMotion()
+  const { scrollYProgress } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  })
+  const smoothProgress = useSpring(scrollYProgress, scrollSpring)
+  const mediaY = useTransform(smoothProgress, [0, 1], [0, 128])
+  const mediaScale = useTransform(smoothProgress, [0, 1], [1, 1.08])
+  const contentY = useTransform(smoothProgress, [0, 1], [0, -54])
+  const contentOpacity = useTransform(smoothProgress, [0, 0.92], [1, 0.58])
+
   return (
     <motion.section
       animate="show"
       className="relative h-[100svh] min-h-[560px] overflow-hidden rounded-b-[24px] bg-neutral-950 text-white sm:min-h-[680px] lg:min-h-[720px] lg:h-screen"
       id="home"
       initial="hidden"
+      ref={heroRef}
       variants={heroMotion}
     >
       <motion.video
@@ -138,6 +157,7 @@ function BromoHero() {
         muted
         playsInline
         preload="auto"
+        style={reduceMotion ? undefined : { scale: mediaScale, y: mediaY }}
         variants={videoMotion}
       >
         <source src={heroVideo} type="video/mp4" />
@@ -180,6 +200,7 @@ function BromoHero() {
 
       <motion.div
         className="relative z-10 mx-auto mt-[clamp(42px,8svh,86px)] flex max-w-[1100px] flex-col items-center px-5 text-center"
+        style={reduceMotion ? undefined : { opacity: contentOpacity, y: contentY }}
         variants={riseMotion}
       >
         <motion.span

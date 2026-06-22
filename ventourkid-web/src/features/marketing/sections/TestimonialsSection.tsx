@@ -1,12 +1,32 @@
 import { Star } from 'lucide-react'
-import { motion } from 'motion/react'
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
+import { useRef } from 'react'
 
 import SectionLabel from '../components/SectionLabel'
 import { fadeUp, testimonials } from '../data/landingData'
 
+const rowSpring = {
+  damping: 30,
+  mass: 0.28,
+  stiffness: 95,
+}
+
 function TestimonialsSection() {
+  const sectionRef = useRef<HTMLElement>(null)
+  const reduceMotion = useReducedMotion()
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start end', 'end start'],
+  })
+  const smoothProgress = useSpring(scrollYProgress, rowSpring)
+  const rowX = useTransform(smoothProgress, [0, 1], [-76, 44])
+
   return (
-    <motion.section {...fadeUp} className="flex min-h-screen flex-col justify-center overflow-hidden py-20 lg:py-24">
+    <motion.section
+      {...fadeUp}
+      className="flex min-h-screen flex-col justify-center overflow-hidden py-20 lg:py-24"
+      ref={sectionRef}
+    >
       <div>
         <SectionLabel>Captured Memories</SectionLabel>
         <div className="mx-auto max-w-[980px] px-5 text-center">
@@ -16,7 +36,10 @@ function TestimonialsSection() {
           </p>
         </div>
         <div className="mt-20 overflow-x-auto px-5 pb-4">
-          <div className="flex min-w-max justify-center gap-5">
+          <motion.div
+            className="flex min-w-max justify-center gap-5"
+            style={reduceMotion ? undefined : { x: rowX }}
+          >
             {testimonials.map((card) => (
               <motion.article
                 className={`w-[280px] overflow-hidden rounded-[16px] bg-white shadow-[0_22px_42px_rgba(0,0,0,0.08)] ${card.rotate}`}
@@ -35,7 +58,7 @@ function TestimonialsSection() {
                 </div>
               </motion.article>
             ))}
-          </div>
+          </motion.div>
         </div>
       </div>
     </motion.section>

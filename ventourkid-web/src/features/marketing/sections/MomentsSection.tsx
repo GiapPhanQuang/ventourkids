@@ -1,12 +1,47 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
-import { motion } from 'motion/react'
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
+import { useRef } from 'react'
 
 import SectionLabel from '../components/SectionLabel'
 import { fadeUp, moments } from '../data/landingData'
 
+const rowSpring = {
+  damping: 30,
+  mass: 0.28,
+  stiffness: 95,
+}
+
 function MomentsSection() {
+  const sectionRef = useRef<HTMLElement>(null)
+  const galleryRef = useRef<HTMLDivElement>(null)
+  const reduceMotion = useReducedMotion()
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start end', 'end start'],
+  })
+  const smoothProgress = useSpring(scrollYProgress, rowSpring)
+  const rowX = useTransform(smoothProgress, [0, 1], [42, -88])
+
+  const scrollGallery = (direction: -1 | 1) => {
+    const gallery = galleryRef.current
+
+    if (!gallery) {
+      return
+    }
+
+    gallery.scrollBy({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      left: direction * Math.min(gallery.clientWidth * 0.78, 560),
+    })
+  }
+
   return (
-    <motion.section {...fadeUp} className="flex min-h-screen flex-col justify-center overflow-hidden py-20 lg:py-24" id="gallery">
+    <motion.section
+      {...fadeUp}
+      className="flex min-h-screen flex-col justify-center overflow-hidden py-20 lg:py-24"
+      id="gallery"
+      ref={sectionRef}
+    >
       <div>
         <SectionLabel>Pure Adventure</SectionLabel>
         <div className="mx-auto max-w-[940px] px-5 text-center">
@@ -17,8 +52,11 @@ function MomentsSection() {
             Experience breathtaking sunrises, explore volcanic landscapes, and create memories at one of Indonesia's most iconic destinations.
           </p>
         </div>
-        <div className="mt-16 overflow-x-auto px-4 pb-3">
-          <div className="flex min-w-max items-end justify-center gap-4">
+        <div className="mt-16 overflow-x-auto px-4 pb-3" ref={galleryRef}>
+          <motion.div
+            className="flex min-w-max items-end justify-center gap-4"
+            style={reduceMotion ? undefined : { x: rowX }}
+          >
             {moments.map((moment, index) => (
               <motion.article
                 className={`${moment.wide ? 'w-[310px]' : 'w-[270px]'} overflow-hidden rounded-[18px] bg-white shadow-sm`}
@@ -41,18 +79,30 @@ function MomentsSection() {
                 )}
               </motion.article>
             ))}
-          </div>
+          </motion.div>
         </div>
         <div className="mx-auto mt-10 flex max-w-[560px] items-center justify-center gap-8 px-5">
-          <button className="grid size-12 shrink-0 place-items-center rounded-full border border-neutral-200">
+          <motion.button
+            aria-label="Scroll gallery left"
+            className="grid size-12 shrink-0 place-items-center rounded-full border border-neutral-200"
+            onClick={() => scrollGallery(-1)}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.96 }}
+          >
             <ArrowLeft size={18} />
-          </button>
+          </motion.button>
           <div className="h-1 w-full max-w-[400px] rounded-full bg-neutral-100">
             <div className="h-1 w-[40%] rounded-full bg-neutral-950" />
           </div>
-          <button className="grid size-12 shrink-0 place-items-center rounded-full border border-neutral-200">
+          <motion.button
+            aria-label="Scroll gallery right"
+            className="grid size-12 shrink-0 place-items-center rounded-full border border-neutral-200"
+            onClick={() => scrollGallery(1)}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.96 }}
+          >
             <ArrowRight size={18} />
-          </button>
+          </motion.button>
         </div>
       </div>
     </motion.section>

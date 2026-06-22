@@ -1,12 +1,34 @@
 import { ArrowRight } from 'lucide-react'
-import { motion } from 'motion/react'
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
+import { useRef } from 'react'
 
 import SectionLabel from '../components/SectionLabel'
 import { fadeUp, packageCards, volcanoImage } from '../data/landingData'
 
+const imageSpring = {
+  damping: 32,
+  mass: 0.28,
+  stiffness: 100,
+}
+
 function PackagesSection() {
+  const sectionRef = useRef<HTMLElement>(null)
+  const reduceMotion = useReducedMotion()
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start end', 'end start'],
+  })
+  const smoothProgress = useSpring(scrollYProgress, imageSpring)
+  const imageY = useTransform(smoothProgress, [0, 1], [-42, 42])
+  const imageScale = useTransform(smoothProgress, [0, 1], [1.08, 1.02])
+
   return (
-    <motion.section {...fadeUp} className="flex min-h-screen items-center py-20 lg:py-24" id="packages">
+    <motion.section
+      {...fadeUp}
+      className="flex min-h-screen items-center py-20 lg:py-24"
+      id="packages"
+      ref={sectionRef}
+    >
       <div className="mx-auto w-full max-w-[1120px] px-5">
         <SectionLabel>Bromo Tours</SectionLabel>
         <div className="mx-auto max-w-[980px] text-center">
@@ -21,7 +43,12 @@ function PackagesSection() {
         </div>
         <div className="mt-12 grid gap-5 lg:grid-cols-[1.35fr_1fr_1fr]">
           <motion.article className="relative min-h-[420px] overflow-hidden rounded-[22px] lg:row-span-2 lg:min-h-[560px]" whileHover={{ y: -8 }}>
-            <img alt="Bromo landscape" className="absolute inset-0 size-full object-cover" src={volcanoImage} />
+            <motion.img
+              alt="Bromo landscape"
+              className="absolute inset-0 size-full object-cover"
+              src={volcanoImage}
+              style={reduceMotion ? undefined : { scale: imageScale, y: imageY }}
+            />
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
             <h3 className="absolute bottom-10 left-8 max-w-[360px] text-[clamp(34px,4vw,46px)] font-light leading-tight text-white">
               Discover the Untamed Beauty of Bromo
