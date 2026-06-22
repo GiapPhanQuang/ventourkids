@@ -7,24 +7,14 @@ class AppTextField extends StatelessWidget {
     this.controller,
     this.keyboardType,
     this.obscureText = false,
-    this.hintText,
-    this.prefixIcon,
     this.suffixIcon,
-    this.helperText,
-    this.helperStyle,
-    this.errorText,
   });
 
   final String label;
   final TextEditingController? controller;
   final TextInputType? keyboardType;
   final bool obscureText;
-  final String? hintText;
-  final Widget? prefixIcon;
   final Widget? suffixIcon;
-  final String? helperText;
-  final TextStyle? helperStyle;
-  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -32,15 +22,7 @@ class AppTextField extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       obscureText: obscureText,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hintText,
-        prefixIcon: prefixIcon,
-        suffixIcon: suffixIcon,
-        helperText: helperText,
-        helperStyle: helperStyle,
-        errorText: errorText,
-      ),
+      decoration: InputDecoration(labelText: label, suffixIcon: suffixIcon),
     );
   }
 }

@@ -1,3 +1,6 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
 :root {
   color: #1a202c;
   background: #f7fafc;
@@ -20,6 +23,83 @@ body,
 body {
   margin: 0;
   min-width: 320px;
+}
+
+html.landing-page-html,
+body.landing-page-body {
+  overflow-x: clip;
+}
+
+html.landing-page-html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 18px;
+}
+
+html.landing-page-html body,
+html.landing-page-html #root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body.landing-page-body {
+  overscroll-behavior-y: none;
+}
+
+body.landing-page-body::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.landing-gallery-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.landing-gallery-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.landing-page-html {
+    scroll-behavior: auto;
+  }
+}
+
+.bromo-hero-frame {
+  --bromo-hero-edge: 1.25rem;
+  padding-left: var(--bromo-hero-edge);
+  padding-right: var(--bromo-hero-edge);
+}
+
+.bromo-hero-left {
+  --bromo-hero-edge: 1.25rem;
+  left: 50%;
+}
+
+.bromo-hero-right {
+  --bromo-hero-edge: 1.25rem;
+  right: var(--bromo-hero-edge);
+}
+
+@media (min-width: 768px) {
+  .bromo-hero-frame,
+  .bromo-hero-left,
+  .bromo-hero-right {
+    --bromo-hero-edge: clamp(2.75rem, 5vw, 5.75rem);
+  }
+
+  .bromo-hero-frame {
+    padding-left: var(--bromo-hero-edge);
+    padding-right: var(--bromo-hero-edge);
+  }
+
+  .bromo-hero-left {
+    left: var(--bromo-hero-edge);
+  }
+
+  .bromo-hero-right {
+    right: var(--bromo-hero-edge);
+  }
 }
 
 a {
