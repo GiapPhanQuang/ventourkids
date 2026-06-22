@@ -25,8 +25,8 @@ export async function login({ identifier, password }) {
   return { ...tokens, user: await getSession() }
 }
 
-export async function getSession() {
-  const response = await axiosClient.get('/v1/auth/session')
+export async function getSession({ skipAuthRefresh = false } = {}) {
+  const response = await axiosClient.get('/v1/auth/session', { skipAuthRefresh })
   const session = response.data?.data
   if (!session?.accountId || !session?.role || !Array.isArray(session.permissions)) {
     throw new Error('Phản hồi phiên đăng nhập không hợp lệ.')
