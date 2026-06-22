@@ -2,6 +2,7 @@ package com.ventourkids.features.identity.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.util.HashUtils;
+import com.ventourkids.common.validation.PasswordValidator;
 import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.identity.dto.AccountResponse;
@@ -34,9 +35,6 @@ import java.util.regex.Pattern;
 public class AuthService {
     private static final String CURRENT_TERMS_VERSION = "2026-06-22-v1";
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    private static final Pattern PASSWORD_PATTERN = Pattern.compile(
-            "^(?=.{8,30}$)(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[-!@#$%^&*()+?]).*$"
-    );
 
     private final AccountRepository accountRepository;
     private final PhoneNumberValidator phoneNumberValidator;
@@ -112,7 +110,7 @@ public class AuthService {
         String phoneNumber = phoneNumberValidator.requireE164(request.phoneNumber());
         String fullName = normalizeFullName(request.fullName());
         String email = normalizeRequiredEmail(request.email());
-        validatePassword(request.password());
+        passwordValidator.validate(request.password());
         validateTermsAccepted(request.termsAccepted());
         ensurePhoneAvailable(phoneNumber);
         ensureEmailAvailable(email);
@@ -247,16 +245,6 @@ public class AuthService {
             throw new AppException("VALIDATION_FAILED", "Email is required", HttpStatus.BAD_REQUEST);
         }
         return value;
-    }
-
-    private void validatePassword(String password) {
-        if (password == null || !PASSWORD_PATTERN.matcher(password).matches()) {
-            throw new AppException(
-                    "VALIDATION_FAILED",
-                    "Password must be 8-30 characters and contain uppercase, lowercase, number and allowed special character",
-                    HttpStatus.BAD_REQUEST
-            );
-        }
     }
 
     private void validateTermsAccepted(boolean termsAccepted) {

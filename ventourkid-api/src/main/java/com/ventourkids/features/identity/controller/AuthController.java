@@ -13,7 +13,6 @@ import com.ventourkids.features.identity.dto.RegisterRequest;
 import com.ventourkids.features.identity.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -164,24 +163,6 @@ public class AuthController {
     }
 
     /**
-     * Extract the value of a cookie from the HTTP request.
-     *
-     * @param request the HTTP servlet request
-     * @param name    the name of the cookie to extract
-     * @return the value of the cookie, or null if not found
-     */
-    private String extractCookie(HttpServletRequest request, String name) {
-        if (request.getCookies() != null) {
-            for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
-                if (name.equals(cookie.getName())) {
-                    return cookie.getValue();
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
      * Create an AuthRequestContext from the HTTP request, extracting the IP address
      * and User-Agent.
      *
@@ -200,7 +181,7 @@ public class AuthController {
         if (request.getCookies() == null) {
             return null;
         }
-        for (Cookie cookie : request.getCookies()) {
+        for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
             if (name.equals(cookie.getName())) {
                 return cookie.getValue();
             }

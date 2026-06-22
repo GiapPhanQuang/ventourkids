@@ -19,9 +19,8 @@ import jakarta.validation.constraints.Size;
  * @param role        an optional role associated with the registration request
  */
 public record RegisterRequest(
-                @NotBlank(message = "{validation.phone.required}") String phoneNumber,
-
-                @NotBlank(message = "{validation.fullName.required}") @Size(max = 120, message = "{validation.fullName.max}") String fullName,
+        @NotBlank(message = "{validation.phone.required}")
+        String phoneNumber,
 
         @NotBlank(message = "{validation.fullName.required}")
         @Size(max = 120, message = "{validation.fullName.max}")
@@ -32,7 +31,8 @@ public record RegisterRequest(
         @Size(max = 254, message = "{validation.email.max}")
         String email,
 
-                @NotBlank(message = "{validation.password.required}") String password,
+        @NotBlank(message = "{validation.password.required}")
+        String password,
 
         @NotBlank(message = "{validation.otp.required}")
         @Pattern(regexp = "\\d{6}", message = "{validation.otp.format}")
@@ -41,5 +41,7 @@ public record RegisterRequest(
         @AssertTrue(message = "{validation.terms.accepted}")
         boolean termsAccepted,
 
-                @Schema(hidden = true) String role) {
+        @Schema(hidden = true)
+        String role
+) {
 }
