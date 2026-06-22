@@ -1,13 +1,13 @@
 class RegisterDraft {
   const RegisterDraft({
-    required this.phoneNumber,
+    required this.identifier,
     required this.fullName,
     required this.password,
-    this.email,
+    required this.termsAccepted,
   });
 
-  final String phoneNumber;
+  final String identifier;
   final String fullName;
   final String password;
-  final String? email;
+  final bool termsAccepted;
 }

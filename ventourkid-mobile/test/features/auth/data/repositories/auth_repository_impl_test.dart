@@ -103,7 +103,7 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   Future<void> register(RegisterDraft draft, String otpCode) async {}
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) async {}
+  Future<void> sendRegisterOtp({required String identifier}) async {}
 
   @override
   Future<void> validateSession() async {

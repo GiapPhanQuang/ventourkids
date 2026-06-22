@@ -8,13 +8,16 @@ import com.ventourkids.features.identity.dto.AuthTokensResponse;
 import com.ventourkids.features.identity.dto.AuthSessionResponse;
 import com.ventourkids.features.identity.dto.LoginRequest;
 import com.ventourkids.features.identity.dto.RegisterOtpSendRequest;
+import com.ventourkids.features.identity.dto.RegisterRequest;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
+import com.ventourkids.features.identity.entity.Role;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
+import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
@@ -27,6 +30,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,8 +40,11 @@ import static org.mockito.Mockito.when;
 class AuthServiceTest {
     private AccountRepository accountRepository;
     private AccountPermissionRepository accountPermissionRepository;
+    private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+    private RoleRepository roleRepository;
     private PasswordEncoder passwordEncoder;
     private OtpService otpService;
+    private EmailClient emailClient;
     private SmsClient smsClient;
     private RateLimitService rateLimitService;
     private JwtTokenProvider jwtTokenProvider;
@@ -46,8 +55,11 @@ class AuthServiceTest {
     void setUp() {
         accountRepository = mock(AccountRepository.class);
         accountPermissionRepository = mock(AccountPermissionRepository.class);
+        accountRoleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
+        roleRepository = mock(RoleRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         otpService = mock(OtpService.class);
+        emailClient = mock(EmailClient.class);
         smsClient = mock(SmsClient.class);
         rateLimitService = mock(RateLimitService.class);
         jwtTokenProvider = mock(JwtTokenProvider.class);
@@ -60,12 +72,13 @@ class AuthServiceTest {
         authService = new AuthService(
                 accountRepository,
                 accountPermissionRepository,
-                mock(AccountRoleAssignmentRepository.class),
-                mock(RoleRepository.class),
+                accountRoleAssignmentRepository,
+                roleRepository,
                 new PhoneNumberValidator(),
                 new PasswordValidator(),
                 passwordEncoder,
                 otpService,
+                emailClient,
                 smsClient,
                 rateLimitService,
                 properties,
@@ -86,6 +99,75 @@ class AuthServiceTest {
 
         verify(otpService).createRegisterOtp("+84901234567");
         verify(smsClient).sendOtp("+84901234567", "123456");
+    }
+
+    @Test
+    void sendsRegisterOtpUsingEmailWhenUserChoosesEmail() {
+        when(otpService.createRegisterOtp("parent@example.com")).thenReturn("123456");
+
+        authService.sendRegisterOtp(
+                new RegisterOtpSendRequest(" Parent@Example.com ", null),
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        verify(otpService).createRegisterOtp("parent@example.com");
+        verify(emailClient).sendOtp("parent@example.com", "123456");
+    }
+
+    @Test
+    void registersEmailOnlyAccountAfterEmailOtpVerification() {
+        Role parentRole = new Role();
+        parentRole.setId(UUID.randomUUID());
+        parentRole.setCode("PARENT");
+        parentRole.setName("Parent");
+        when(otpService.hasPendingRegistration("parent@example.com")).thenReturn(true);
+        when(passwordEncoder.encode("P@ssw0rd123")).thenReturn("hash");
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+
+        authService.register(new RegisterRequest(
+                " Parent@Example.com ",
+                "Parent User",
+                "P@ssw0rd123",
+                "123456",
+                true,
+                null));
+
+        var accountCaptor = org.mockito.ArgumentCaptor.forClass(Account.class);
+        verify(accountRepository).save(accountCaptor.capture());
+        Account saved = accountCaptor.getValue();
+        assertEquals("parent@example.com", saved.getEmail());
+        assertNull(saved.getPhoneNumber());
+        assertNotNull(saved.getTermsAcceptedAt());
+        verify(otpService).verifyRegisterOtp("parent@example.com", "123456");
+        verify(accountRoleAssignmentRepository).save(any());
+    }
+
+    @Test
+    void registersPhoneOnlyAccountAfterSmsOtpVerification() {
+        Role parentRole = new Role();
+        parentRole.setId(UUID.randomUUID());
+        parentRole.setCode("PARENT");
+        parentRole.setName("Parent");
+        when(otpService.hasPendingRegistration("+84901234567")).thenReturn(true);
+        when(passwordEncoder.encode("P@ssw0rd123")).thenReturn("hash");
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+
+        authService.register(new RegisterRequest(
+                "0901234567",
+                "Parent User",
+                "P@ssw0rd123",
+                "123456",
+                true,
+                null));
+
+        var accountCaptor = org.mockito.ArgumentCaptor.forClass(Account.class);
+        verify(accountRepository).save(accountCaptor.capture());
+        Account saved = accountCaptor.getValue();
+        assertEquals("+84901234567", saved.getPhoneNumber());
+        assertNull(saved.getEmail());
+        verify(otpService).verifyRegisterOtp("+84901234567", "123456");
     }
 
     @Test

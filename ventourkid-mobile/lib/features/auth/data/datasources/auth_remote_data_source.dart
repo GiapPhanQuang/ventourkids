@@ -5,7 +5,7 @@ import '../../domain/entities/register_draft.dart';
 import '../models/auth_tokens_model.dart';
 
 abstract interface class AuthRemoteDataSource {
-  Future<void> sendRegisterOtp({required String phoneNumber});
+  Future<void> sendRegisterOtp({required String identifier});
 
   Future<void> register(RegisterDraft draft, String otpCode);
 
@@ -26,10 +26,10 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   final DioClient _dioClient;
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) async {
+  Future<void> sendRegisterOtp({required String identifier}) async {
     await _dioClient.dio.post<void>(
       '/v1/auth/register/otp/send',
-      data: {'phoneNumber': phoneNumber},
+      data: {'identifier': identifier},
     );
   }
 
@@ -38,12 +38,11 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     await _dioClient.dio.post<void>(
       '/v1/auth/register',
       data: {
-        'phoneNumber': draft.phoneNumber,
+        'identifier': draft.identifier,
         'fullName': draft.fullName,
-        if (draft.email != null && draft.email!.isNotEmpty)
-          'email': draft.email,
         'password': draft.password,
         'otpCode': otpCode,
+        'termsAccepted': draft.termsAccepted,
       },
     );
   }

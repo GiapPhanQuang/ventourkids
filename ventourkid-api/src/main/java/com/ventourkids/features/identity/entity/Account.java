@@ -21,7 +21,7 @@ public class Account {
     @Id
     private UUID id;
 
-    @Column(name = "phone_number", nullable = false, unique = true, length = 20)
+    @Column(name = "phone_number", unique = true, length = 20)
     private String phoneNumber;
 
     @Column(length = 50)

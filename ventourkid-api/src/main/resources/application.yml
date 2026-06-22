@@ -49,6 +49,8 @@ auth:
     refresh: ${AUTH_RATE_LIMIT_REFRESH}
 
 app:
+  auth:
+    cookie-secure: ${AUTH_COOKIE_SECURE:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 
@@ -58,6 +60,16 @@ sms:
     url: ${SMS_GATEWAY_URL:}
     token: ${SMS_GATEWAY_TOKEN:}
     timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
+
+email:
+  otp:
+    from: ${EMAIL_OTP_FROM:no-reply@ventourkids.com}
+    from-name: ${EMAIL_OTP_FROM_NAME:VentourKids}
+    subject: ${EMAIL_OTP_SUBJECT:VentourKids verification code}
+    text-template: ${EMAIL_OTP_TEXT_TEMPLATE:Your VentourKids verification code is %s.}
+  sendgrid:
+    api-key: ${EMAIL_SENDGRID_API_KEY:}
+    data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
 
 springdoc:
   swagger-ui:

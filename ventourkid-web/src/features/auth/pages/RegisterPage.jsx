@@ -105,6 +105,7 @@ const termsSections = [
 
 function RegisterPage() {
   const [form, setForm] = useState(initialForm)
+  const [registrationChannel, setRegistrationChannel] = useState('phone')
   const [step, setStep] = useState('details')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -117,8 +118,12 @@ function RegisterPage() {
   }))
   const isPasswordValid = evaluatedPasswordRules.every((rule) => rule.isMet)
   const isPhoneValid = isVietnamPhoneNumber(form.phoneNumber)
-  const shouldShowPhoneError = form.phoneNumber.trim().length > 0 && !isPhoneValid
-  const canSubmitDetails = isPasswordValid && form.termsAccepted && isPhoneValid
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+  const identifier = registrationChannel === 'phone' ? form.phoneNumber : form.email
+  const isIdentifierValid = registrationChannel === 'phone' ? isPhoneValid : isEmailValid
+  const shouldShowPhoneError = registrationChannel === 'phone' && form.phoneNumber.trim().length > 0 && !isPhoneValid
+  const shouldShowEmailError = registrationChannel === 'email' && form.email.trim().length > 0 && !isEmailValid
+  const canSubmitDetails = isPasswordValid && form.termsAccepted && isIdentifierValid
 
   const updateField = (field) => (event) => {
     setForm((value) => ({ ...value, [field]: event.target.value }))
@@ -130,8 +135,8 @@ function RegisterPage() {
 
   const submitDetails = async (event) => {
     event.preventDefault()
-    if (!isPhoneValid) {
-      toast.error(VIETNAM_PHONE_MESSAGE)
+    if (!isIdentifierValid) {
+      toast.error(registrationChannel === 'phone' ? VIETNAM_PHONE_MESSAGE : 'Enter a valid email address.')
       return
     }
     if (!isPasswordValid) {
@@ -144,9 +149,9 @@ function RegisterPage() {
     }
     setIsSubmitting(true)
     try {
-      await sendRegisterOtp({ email: form.email })
+      await sendRegisterOtp({ identifier })
       setStep('otp')
-      toast.success('Verification code sent to your email.')
+      toast.success(`Verification code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`)
     } catch (error) {
       toast.error(error.message || 'Unable to send verification code.')
     } finally {
@@ -162,7 +167,7 @@ function RegisterPage() {
     }
     setIsSubmitting(true)
     try {
-      await registerParent(form)
+      await registerParent({ ...form, identifier })
       toast.success('Account registered successfully.')
       navigate('/login', { replace: true })
     } catch (error) {
@@ -186,7 +191,9 @@ function RegisterPage() {
 
         <h1 className="text-[34px] font-semibold leading-tight">Create parent account</h1>
         <p className="mt-3 text-sm text-neutral-600">
-          {step === 'details' ? 'Enter your details to receive a 6-digit email code.' : 'Enter the 6-digit code sent to your email.'}
+          {step === 'details'
+            ? 'Choose email or phone to receive your 6-digit code.'
+            : `Enter the 6-digit code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`}
         </p>
 
         {step === 'details' ? (
@@ -198,29 +205,50 @@ function RegisterPage() {
               required
               value={form.fullName}
             />
-            <input
-              aria-invalid={shouldShowPhoneError}
-              autoComplete="tel"
-              className={`h-12 w-full rounded-md border px-4 outline-none focus:border-black ${
-                shouldShowPhoneError ? 'border-red-400' : 'border-neutral-300'
-              }`}
-              inputMode="tel"
-              onChange={updateField('phoneNumber')}
-              placeholder="Phone number"
-              required
-              value={form.phoneNumber}
-            />
-            {shouldShowPhoneError ? (
-              <p className="-mt-3 text-sm text-red-600">{VIETNAM_PHONE_MESSAGE}</p>
-            ) : null}
-            <input
-              className="h-12 w-full rounded-md border border-neutral-300 px-4 outline-none focus:border-black"
-              onChange={updateField('email')}
-              placeholder="Email"
-              required
-              type="email"
-              value={form.email}
-            />
+            <div className="grid grid-cols-2 rounded-md border border-neutral-300 p-1">
+              {['phone', 'email'].map((channel) => (
+                <button
+                  className={`h-10 rounded ${registrationChannel === channel ? 'bg-black text-white' : 'text-neutral-700'}`}
+                  key={channel}
+                  onClick={() => setRegistrationChannel(channel)}
+                  type="button"
+                >
+                  {channel === 'phone' ? 'Phone / SMS' : 'Email'}
+                </button>
+              ))}
+            </div>
+            {registrationChannel === 'phone' ? (
+              <>
+                <input
+                  aria-invalid={shouldShowPhoneError}
+                  autoComplete="tel"
+                  className={`h-12 w-full rounded-md border px-4 outline-none focus:border-black ${
+                    shouldShowPhoneError ? 'border-red-400' : 'border-neutral-300'
+                  }`}
+                  inputMode="tel"
+                  onChange={updateField('phoneNumber')}
+                  placeholder="Phone number"
+                  required
+                  value={form.phoneNumber}
+                />
+                {shouldShowPhoneError ? <p className="-mt-3 text-sm text-red-600">{VIETNAM_PHONE_MESSAGE}</p> : null}
+              </>
+            ) : (
+              <>
+                <input
+                  aria-invalid={shouldShowEmailError}
+                  className={`h-12 w-full rounded-md border px-4 outline-none focus:border-black ${
+                    shouldShowEmailError ? 'border-red-400' : 'border-neutral-300'
+                  }`}
+                  onChange={updateField('email')}
+                  placeholder="Email"
+                  required
+                  type="email"
+                  value={form.email}
+                />
+                {shouldShowEmailError ? <p className="-mt-3 text-sm text-red-600">Enter a valid email address.</p> : null}
+              </>
+            )}
             <label className="relative block">
               <input
                 className="h-12 w-full rounded-md border border-neutral-300 px-4 pr-12 outline-none focus:border-black"

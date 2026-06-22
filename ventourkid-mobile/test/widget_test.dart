@@ -57,7 +57,7 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> register(RegisterDraft draft, String otpCode) async {}
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) async {}
+  Future<void> sendRegisterOtp({required String identifier}) async {}
 }
 
 void main() {

@@ -41,6 +41,28 @@ export async function getSession() {
   }
 }
 
+export async function sendRegisterOtp({ identifier }) {
+  await axiosClient.post('/v1/auth/register/otp/send', {
+    identifier: identifier.trim(),
+  }, { skipAuthRefresh: true })
+}
+
+export async function registerParent({ identifier, fullName, password, otpCode, termsAccepted }) {
+  const response = await axiosClient.post('/v1/auth/register', {
+    identifier: identifier.trim(),
+    fullName: fullName.trim(),
+    password,
+    otpCode: otpCode.trim(),
+    termsAccepted,
+  }, { skipAuthRefresh: true })
+  return response.data?.data
+}
+
+export async function getOwnProfile() {
+  const response = await axiosClient.get('/v1/me/profile')
+  return response.data?.data
+}
+
 export async function logout() {
   await axiosClient.post('/v1/auth/logout', null, { skipAuthRefresh: true })
 }

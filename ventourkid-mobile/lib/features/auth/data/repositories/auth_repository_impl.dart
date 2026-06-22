@@ -20,9 +20,9 @@ class AuthRepositoryImpl implements AuthRepository {
   final DeviceIdProvider _deviceIdProvider;
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) {
+  Future<void> sendRegisterOtp({required String identifier}) {
     return _guard(
-      () => _remoteDataSource.sendRegisterOtp(phoneNumber: phoneNumber),
+      () => _remoteDataSource.sendRegisterOtp(identifier: identifier),
       fallbackMessage: 'Không thể gửi mã OTP. Vui lòng thử lại.',
     );
   }

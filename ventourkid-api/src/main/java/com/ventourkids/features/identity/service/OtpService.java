@@ -38,14 +38,14 @@ public class OtpService {
     }
 
     /**
-     * Creates a new OTP for the given phone number and stores it in Redis.
+     * Creates a new OTP for a normalized email address or phone number.
      *
-     * @param phoneNumber the phone number for which to create the OTP
+     * @param identifier the normalized identifier for which to create the OTP
      * @return the generated OTP
      * @throws AppException if the resend cooldown is active
      */
-    public String createRegisterOtp(String phoneNumber) {
-        if (Boolean.TRUE.equals(redisTemplate.hasKey(COOLDOWN_PREFIX + phoneNumber))) {
+    public String createRegisterOtp(String identifier) {
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(COOLDOWN_PREFIX + identifier))) {
             throw new AppException(
                     "AUTH_OTP_RESEND_TOO_SOON",
                     "OTP resend cooldown is active",
@@ -54,35 +54,35 @@ public class OtpService {
 
         String otp = generateOtp(properties.otp().length());
         Duration otpTtl = Duration.ofSeconds(properties.otp().ttlSeconds());
-        redisTemplate.opsForValue().set(OTP_PREFIX + phoneNumber, hashOtp(phoneNumber, otp), otpTtl);
-        redisTemplate.delete(ATTEMPT_PREFIX + phoneNumber);
-        redisTemplate.opsForValue().set(PENDING_PREFIX + phoneNumber, "pending", otpTtl);
+        redisTemplate.opsForValue().set(OTP_PREFIX + identifier, hashOtp(identifier, otp), otpTtl);
+        redisTemplate.delete(ATTEMPT_PREFIX + identifier);
+        redisTemplate.opsForValue().set(PENDING_PREFIX + identifier, "pending", otpTtl);
         redisTemplate.opsForValue().set(
-                COOLDOWN_PREFIX + phoneNumber,
+                COOLDOWN_PREFIX + identifier,
                 "locked",
                 Duration.ofSeconds(properties.otp().resendCooldownSeconds()));
         return otp;
     }
 
     /**
-     * Verifies the provided OTP for the given phone number.
+     * Verifies the provided OTP for the normalized registration identifier.
      *
-     * @param phoneNumber the phone number associated with the OTP
+     * @param identifier the normalized identifier associated with the OTP
      * @param otpCode     the OTP code to verify
      * @throws AppException if the OTP is expired, incorrect, or too many attempts
      *                      have been made
      */
-    public void verifyRegisterOtp(String phoneNumber, String otpCode) {
-        String storedHash = redisTemplate.opsForValue().get(OTP_PREFIX + phoneNumber);
+    public void verifyRegisterOtp(String identifier, String otpCode) {
+        String storedHash = redisTemplate.opsForValue().get(OTP_PREFIX + identifier);
         if (storedHash == null) {
             throw new AppException("AUTH_OTP_EXPIRED", "OTP expired", HttpStatus.BAD_REQUEST);
         }
 
-        if (!storedHash.equals(hashOtp(phoneNumber, otpCode))) {
-            Long attempts = redisTemplate.opsForValue().increment(ATTEMPT_PREFIX + phoneNumber);
-            redisTemplate.expire(ATTEMPT_PREFIX + phoneNumber, Duration.ofSeconds(properties.otp().ttlSeconds()));
+        if (!storedHash.equals(hashOtp(identifier, otpCode))) {
+            Long attempts = redisTemplate.opsForValue().increment(ATTEMPT_PREFIX + identifier);
+            redisTemplate.expire(ATTEMPT_PREFIX + identifier, Duration.ofSeconds(properties.otp().ttlSeconds()));
             if (attempts != null && attempts >= properties.otp().maxAttempts()) {
-                clearRegisterOtp(phoneNumber);
+                clearRegisterOtp(identifier);
                 throw new AppException("AUTH_OTP_LOCKED", "Too many OTP attempts", HttpStatus.TOO_MANY_REQUESTS);
             }
             throw new AppException("AUTH_OTP_INVALID", "OTP is incorrect", HttpStatus.BAD_REQUEST);
@@ -91,36 +91,35 @@ public class OtpService {
 
     /**
      * Clears the OTP, attempt count, and pending registration status for the given
-     * phone number.
+     * identifier.
      *
-     * @param phoneNumber the phone number for which to clear the OTP and related
+     * @param identifier the identifier for which to clear the OTP and related
      *                    data
      */
-    public void clearRegisterOtp(String phoneNumber) {
-        redisTemplate.delete(OTP_PREFIX + phoneNumber);
-        redisTemplate.delete(ATTEMPT_PREFIX + phoneNumber);
-        redisTemplate.delete(PENDING_PREFIX + phoneNumber);
+    public void clearRegisterOtp(String identifier) {
+        redisTemplate.delete(OTP_PREFIX + identifier);
+        redisTemplate.delete(ATTEMPT_PREFIX + identifier);
+        redisTemplate.delete(PENDING_PREFIX + identifier);
     }
 
     /**
-     * Clears the pending registration status for the given phone number after an
-     * SMS failure.
+     * Clears pending registration state after an email or SMS delivery failure.
      *
-     * @param phoneNumber the phone number for which to clear the pending
+     * @param identifier the identifier for which to clear the pending
      *                    registration status
      */
-    public void clearPendingAfterSmsFailure(String phoneNumber) {
-        clearRegisterOtp(phoneNumber);
+    public void clearPendingAfterDeliveryFailure(String identifier) {
+        clearRegisterOtp(identifier);
     }
 
     /**
-     * Checks if there is a pending registration for the given phone number.
+     * Checks if there is a pending registration for the identifier.
      *
-     * @param phoneNumber the phone number to check for pending registration
+     * @param identifier the identifier to check for pending registration
      * @return true if there is a pending registration, false otherwise
      */
-    public boolean hasPendingRegistration(String phoneNumber) {
-        return Boolean.TRUE.equals(redisTemplate.hasKey(PENDING_PREFIX + phoneNumber));
+    public boolean hasPendingRegistration(String identifier) {
+        return Boolean.TRUE.equals(redisTemplate.hasKey(PENDING_PREFIX + identifier));
     }
 
     /**
@@ -136,13 +135,13 @@ public class OtpService {
     }
 
     /**
-     * Hashes the OTP using SHA-256 along with the phone number.
+     * Hashes the OTP using SHA-256 along with the normalized identifier.
      *
-     * @param phoneNumber the phone number associated with the OTP
+     * @param identifier the normalized identifier associated with the OTP
      * @param otpCode     the OTP code to hash
      * @return the hashed OTP as a string
      */
-    private String hashOtp(String phoneNumber, String otpCode) {
-        return HashUtils.sha256(phoneNumber + ":" + otpCode);
+    private String hashOtp(String identifier, String otpCode) {
+        return HashUtils.sha256(identifier + ":" + otpCode);
     }
 }

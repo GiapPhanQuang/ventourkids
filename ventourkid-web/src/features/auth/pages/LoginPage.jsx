@@ -244,7 +244,7 @@ function LoginPage() {
 
         <Stack alignItems="center" spacing={1.25} sx={{ maxWidth: 440, mt: 3, textAlign: 'center', width: '100%' }}>
           <Typography color="text.secondary" variant="body2">
-            Cần hỗ trợ truy cập? <MuiLink href="mailto:support@ventourkids.vn">Liên hệ quản trị viên hệ thống</MuiLink>
+            Chưa có tài khoản? <MuiLink component={RouterLink} to="/register">Đăng ký</MuiLink>
           </Typography>
           <Stack direction="row" spacing={1.5} alignItems="center">
             <MuiLink component={RouterLink} to="/privacy-policy" underline="hover" variant="caption">Chính sách bảo mật</MuiLink>

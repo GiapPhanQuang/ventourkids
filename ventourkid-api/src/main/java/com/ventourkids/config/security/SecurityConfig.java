@@ -1,6 +1,8 @@
 package com.ventourkids.config.security;
 
+import com.ventourkids.security.AccountStatusFilter;
 import com.ventourkids.security.jwt.JwtAuthenticationFilter;
+import com.ventourkids.security.permission.AccountPermission;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,7 +43,8 @@ public class SecurityConfig {
          */
         @Bean
         public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                        JwtAuthenticationFilter jwtAuthenticationFilter)
+                        JwtAuthenticationFilter jwtAuthenticationFilter,
+                        AccountStatusFilter accountStatusFilter)
                         throws Exception {
                 return http
                                 .csrf(AbstractHttpConfigurer::disable)
@@ -64,8 +67,21 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/refresh",
                                                                 "/api/v1/auth/logout")
                                                 .permitAll()
+                                                .requestMatchers("/api/v1/admin/accounts/**")
+                                                .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/me/profile")
+                                                .hasAuthority(AccountPermission.PROFILE_READ.authority())
+                                                .requestMatchers(HttpMethod.PATCH, "/api/v1/me/profile")
+                                                .hasAuthority(AccountPermission.PROFILE_UPDATE.authority())
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/privacy/anonymization-requests/*/approve")
+                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_APPROVE.authority())
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/privacy/anonymization-requests")
+                                                .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                                .addFilterAfter(accountStatusFilter, JwtAuthenticationFilter.class)
                                 .build();
         }
 
@@ -85,7 +101,7 @@ public class SecurityConfig {
                                 .toList());
                 configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
                 configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
-                configuration.setExposedHeaders(List.of("Authorization"));
+                configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
                 configuration.setAllowCredentials(true);
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -8,6 +8,8 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/register_draft.dart';
 import '../widgets/auth_scaffold.dart';
 
+enum _RegistrationChannel { phone, email }
+
 class RegisterParentPage extends ConsumerStatefulWidget {
   const RegisterParentPage({super.key});
 
@@ -25,6 +27,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _submitted = false;
+  _RegistrationChannel _channel = _RegistrationChannel.phone;
   final Set<String> _touchedFields = {};
 
   @override
@@ -75,7 +78,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
   String? _emailError() {
     final value = _emailController.text.trim();
     if (value.isEmpty) {
-      return null;
+      return 'Vui lòng nhập email.';
     }
     if (!RegExp(
       r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
@@ -115,8 +118,9 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
 
   bool get _isFormValid =>
       _nameError() == null &&
-      _phoneError() == null &&
-      _emailError() == null &&
+      (_channel == _RegistrationChannel.phone
+          ? _phoneError() == null
+          : _emailError() == null) &&
       _passwordError() == null &&
       _confirmPasswordError() == null &&
       _acceptTerms;
@@ -133,18 +137,19 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
       return;
     }
 
+    final identifier = _channel == _RegistrationChannel.phone
+        ? _phoneController.text.trim()
+        : _emailController.text.trim();
     final draft = RegisterDraft(
-      phoneNumber: _phoneController.text.trim(),
+      identifier: identifier,
       fullName: _nameController.text.trim(),
-      email: _emailController.text.trim().isEmpty
-          ? null
-          : _emailController.text.trim(),
       password: _passwordController.text,
+      termsAccepted: _acceptTerms,
     );
 
     final success = await ref
         .read(authViewModelProvider.notifier)
-        .sendRegisterOtp(phoneNumber: draft.phoneNumber);
+        .sendRegisterOtp(identifier: draft.identifier);
 
     if (mounted && success) {
       context.go('/verify-otp', extra: draft);
@@ -182,36 +187,58 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                       onChanged: (_) => _touch('name'),
                     ),
                     const SizedBox(height: 16),
-                    AuthField(
-                      label: 'Số điện thoại',
-                      controller: _phoneController,
-                      placeholder: '090 123 4567',
-                      icon: Icons.phone,
-                      isRequired: true,
-                      keyboardType: TextInputType.phone,
-                      textInputAction: TextInputAction.next,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9+\s]')),
+                    SegmentedButton<_RegistrationChannel>(
+                      segments: const [
+                        ButtonSegment(
+                          value: _RegistrationChannel.phone,
+                          icon: Icon(Icons.sms_outlined),
+                          label: Text('Số điện thoại'),
+                        ),
+                        ButtonSegment(
+                          value: _RegistrationChannel.email,
+                          icon: Icon(Icons.email_outlined),
+                          label: Text('Email'),
+                        ),
                       ],
-                      helperText:
-                          _phoneError() == null &&
-                              _phoneController.text.isNotEmpty
-                          ? 'Số điện thoại hợp lệ'
-                          : null,
-                      errorText: _visibleError('phone', _phoneError),
-                      onChanged: (_) => _touch('phone'),
+                      selected: {_channel},
+                      onSelectionChanged: (selection) {
+                        setState(() {
+                          _channel = selection.first;
+                          _submitted = false;
+                        });
+                        ref.read(authViewModelProvider.notifier).clearError();
+                      },
                     ),
                     const SizedBox(height: 16),
-                    AuthField(
-                      label: 'Email',
-                      controller: _emailController,
-                      placeholder: 'phuhuynh@email.com',
-                      icon: Icons.email,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      errorText: _visibleError('email', _emailError),
-                      onChanged: (_) => _touch('email'),
-                    ),
+                    if (_channel == _RegistrationChannel.phone)
+                      AuthField(
+                        label: 'Số điện thoại nhận OTP',
+                        controller: _phoneController,
+                        placeholder: '090 123 4567',
+                        icon: Icons.phone,
+                        isRequired: true,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'[0-9+\s]'),
+                          ),
+                        ],
+                        errorText: _visibleError('phone', _phoneError),
+                        onChanged: (_) => _touch('phone'),
+                      )
+                    else
+                      AuthField(
+                        label: 'Email nhận OTP',
+                        controller: _emailController,
+                        placeholder: 'phuhuynh@email.com',
+                        icon: Icons.email,
+                        isRequired: true,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        errorText: _visibleError('email', _emailError),
+                        onChanged: (_) => _touch('email'),
+                      ),
                     const SizedBox(height: 16),
                     AuthField(
                       label: 'Mật khẩu',

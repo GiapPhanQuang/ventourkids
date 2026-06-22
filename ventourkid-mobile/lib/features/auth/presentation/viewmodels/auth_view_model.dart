@@ -10,10 +10,10 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
 
   final AuthRepository _repository;
 
-  Future<bool> sendRegisterOtp({required String phoneNumber}) {
+  Future<bool> sendRegisterOtp({required String identifier}) {
     return _execute(
       AuthOperation.sendRegisterOtp,
-      () => _repository.sendRegisterOtp(phoneNumber: phoneNumber),
+      () => _repository.sendRegisterOtp(identifier: identifier),
       fallbackMessage: 'Không thể gửi mã OTP. Vui lòng thử lại.',
     );
   }

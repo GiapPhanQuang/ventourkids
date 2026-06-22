@@ -6,13 +6,13 @@ import jakarta.validation.constraints.NotBlank;
 /**
  * Represents a request to send an OTP (One-Time Password) for user
  * registration,
- * containing the user's phone number and an optional role.
+ * containing the email address or phone number chosen by the user.
  *
- * @param phoneNumber the user's phone number to which the OTP will be sent
+ * @param identifier  the email address or phone number to which the OTP is sent
  * @param role        an optional role associated with the registration request
  */
 public record RegisterOtpSendRequest(
-                @NotBlank(message = "{validation.phone.required}") String phoneNumber,
+                @NotBlank(message = "{validation.loginIdentifier.required}") String identifier,
 
                 @Schema(hidden = true) String role) {
 }

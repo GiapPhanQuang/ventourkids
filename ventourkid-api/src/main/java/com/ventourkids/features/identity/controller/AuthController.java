@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,19 +38,23 @@ import java.util.UUID;
 @RequestMapping("/api/v1/auth")
 public class AuthController {
     private final AuthService authService;
+    private final boolean cookieSecure;
 
-    public AuthController(AuthService authService) {
+    public AuthController(
+            AuthService authService,
+            @Value("${app.auth.cookie-secure:true}") boolean cookieSecure) {
         this.authService = authService;
+        this.cookieSecure = cookieSecure;
     }
 
     /**
-     * Send register OTP by phone number.
+     * Send a registration OTP by email or SMS based on the identifier.
      *
-     * @param request        the request containing the phone number
+     * @param request        the request containing an email address or phone number
      * @param servletRequest the HTTP servlet request
      * @return a success response indicating that the OTP was sent
      */
-    @Operation(summary = "Send register OTP by phone number")
+    @Operation(summary = "Send register OTP by email or phone number")
     @PostMapping("/register/otp/send")
     public ApiResponse<Void> sendRegisterOtp(
             @Valid @RequestBody RegisterOtpSendRequest request,
@@ -61,7 +66,7 @@ public class AuthController {
     /**
      * Verify the register OTP.
      *
-     * @param request the request containing the OTP and phone number
+     * @param request the request containing the OTP and verified identifier
      * @return a success response indicating that the OTP was verified
      */
     @Operation(summary = "Register account after OTP verification")
@@ -134,7 +139,7 @@ public class AuthController {
         if (accessToken == null)
             accessToken = extractCookie(servletRequest, "accessToken");
 
-        AuthTokensResponse tokens = authService.refresh(refreshToken, accessToken);
+        AuthTokensResponse tokens = authService.refresh(refreshToken, accessToken, requestContext(servletRequest));
         setTokenCookies(response, tokens);
         return ApiResponse.success("Token refreshed successfully", tokens);
     }
@@ -165,9 +170,9 @@ public class AuthController {
         authService.logout(accessToken, refreshToken);
 
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", "")
-                .httpOnly(true).secure(false).path("/").maxAge(0).sameSite("Strict").build();
+                .httpOnly(true).secure(cookieSecure).path("/").maxAge(0).sameSite("Strict").build();
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", "")
-                .httpOnly(true).secure(false).path("/").maxAge(0).sameSite("Strict").build();
+                .httpOnly(true).secure(cookieSecure).path("/").maxAge(0).sameSite("Strict").build();
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, refreshCookie.toString());
         return ApiResponse.success("Logged out successfully");
@@ -181,9 +186,9 @@ public class AuthController {
      */
     private void setTokenCookies(HttpServletResponse response, AuthTokensResponse tokens) {
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", tokens.accessToken())
-                .httpOnly(true).secure(false).path("/").maxAge(900).sameSite("Strict").build();
+                .httpOnly(true).secure(cookieSecure).path("/").maxAge(tokens.expiresIn()).sameSite("Strict").build();
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", tokens.refreshToken())
-                .httpOnly(true).secure(false).path("/").maxAge(2592000).sameSite("Strict").build();
+                .httpOnly(true).secure(cookieSecure).path("/").maxAge(2_592_000).sameSite("Strict").build();
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, refreshCookie.toString());
     }
