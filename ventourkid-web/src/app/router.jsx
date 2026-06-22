@@ -2,7 +2,9 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 
 import DashboardLayout from './layouts/DashboardLayout'
 import ProtectedRoute from '../features/auth/components/ProtectedRoute'
+import AuthCallbackPage from '../features/auth/pages/AuthCallbackPage'
 import LoginPage from '../features/auth/pages/LoginPage'
+import RegisterPage from '../features/auth/pages/RegisterPage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
 import LandingPage from '../features/marketing/pages/LandingPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
@@ -16,8 +18,20 @@ export const router = createBrowserRouter([
     element: <LandingPage />,
   },
   {
+    path: '/home',
+    element: <LandingPage />,
+  },
+  {
     path: '/login',
     element: <LoginPage />,
+  },
+  {
+    path: '/auth/callback',
+    element: <AuthCallbackPage />,
+  },
+  {
+    path: '/register',
+    element: <RegisterPage />,
   },
   {
     element: <ProtectedRoute />,

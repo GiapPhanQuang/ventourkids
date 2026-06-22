@@ -21,6 +21,14 @@ class SecureStorageService {
     return _storage.write(key: _refreshTokenKey, value: token);
   }
 
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    await saveAccessToken(accessToken);
+    await saveRefreshToken(refreshToken);
+  }
+
   Future<String?> getRefreshToken() {
     return _storage.read(key: _refreshTokenKey);
   }

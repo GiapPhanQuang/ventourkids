@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 import { env } from '../config/env'
-import { clearTokens, getAccessToken } from '../storage/tokenStorage'
+import { clearAuthState } from '../storage/authStorage'
 
 const HTTP_STATUS_MESSAGES = {
   401: 'Your session has expired. Please sign in again.',
@@ -12,25 +12,36 @@ const HTTP_STATUS_MESSAGES = {
 export const axiosClient = axios.create({
   baseURL: env.apiBaseUrl,
   timeout: 15000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 })
 
-axiosClient.interceptors.request.use((config) => {
-  const accessToken = getAccessToken()
-
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`
-  }
-
-  return config
-})
-
 axiosClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const status = error.response?.status
+    const originalRequest = error.config
+    const requestUrl = originalRequest?.url || ''
+
+    if (
+      status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !requestUrl.includes('/v1/auth/login') &&
+      !requestUrl.includes('/v1/auth/refresh') &&
+      !requestUrl.includes('/v1/auth/logout')
+    ) {
+      originalRequest._retry = true
+      try {
+        await axiosClient.post('/v1/auth/refresh')
+        return axiosClient(originalRequest)
+      } catch {
+        clearAuthState()
+      }
+    }
+
     const message =
       error.response?.data?.message ||
       HTTP_STATUS_MESSAGES[status] ||
@@ -39,7 +50,7 @@ axiosClient.interceptors.response.use(
         : 'Network error. Please check your connection.')
 
     if (status === 401) {
-      clearTokens()
+      clearAuthState()
 
       if (window.location.pathname !== '/login') {
         window.location.assign('/login')

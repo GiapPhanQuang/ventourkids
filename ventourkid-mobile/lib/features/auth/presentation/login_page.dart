@@ -14,23 +14,54 @@ class LoginPage extends ConsumerStatefulWidget {
 }
 
 class _LoginPageState extends ConsumerState<LoginPage> {
-  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _isLoading = false;
+  bool _showPassword = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _signIn() async {
-    await ref
-        .read(secureStorageServiceProvider)
-        .saveAccessToken('development-access-token');
+    final identifier = _identifierController.text.trim();
+    final password = _passwordController.text;
+    if (identifier.isEmpty || password.isEmpty) {
+      setState(() => _errorMessage = 'Enter your phone/email and password.');
+      return;
+    }
 
-    if (mounted) {
-      context.go('/home');
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final tokens = await ref.read(authApiProvider).login(
+            identifier: identifier,
+            password: password,
+            deviceId: 'mobile-flutter',
+          );
+      await ref.read(secureStorageServiceProvider).saveTokens(
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+          );
+
+      if (mounted) {
+        context.go('/home');
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = error.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -57,18 +88,44 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ),
                   const SizedBox(height: 32),
                   AppTextField(
-                    label: 'Email',
-                    controller: _emailController,
+                    label: 'Phone or email',
+                    controller: _identifierController,
                     keyboardType: TextInputType.emailAddress,
                   ),
                   const SizedBox(height: 16),
                   AppTextField(
                     label: 'Password',
                     controller: _passwordController,
-                    obscureText: true,
+                    obscureText: !_showPassword,
+                    suffixIcon: IconButton(
+                      tooltip: _showPassword ? 'Hide password' : 'Show password',
+                      icon: Icon(
+                        _showPassword ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () {
+                        setState(() => _showPassword = !_showPassword);
+                      },
+                    ),
                   ),
                   const SizedBox(height: 24),
-                  AppButton(label: 'Sign in', onPressed: _signIn),
+                  if (_errorMessage != null) ...[
+                    Text(
+                      _errorMessage!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  AppButton(
+                    label: 'Sign in',
+                    isLoading: _isLoading,
+                    onPressed: _isLoading ? null : _signIn,
+                  ),
+                  TextButton(
+                    onPressed: _isLoading ? null : () => context.go('/register'),
+                    child: const Text('Create parent account'),
+                  ),
                 ],
               ),
             ),

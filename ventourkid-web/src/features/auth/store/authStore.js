@@ -1,27 +1,28 @@
 import { create } from 'zustand'
 
-import {
-  clearTokens,
-  getAccessToken,
-  setAccessToken,
-  setRefreshToken,
-} from '../../../core/storage/tokenStorage'
+import { clearAuthState, getStoredUser, setStoredUser } from '../../../core/storage/authStorage'
+import { logout as logoutRequest } from '../api/authApi'
+import { signOutSupabase } from '../api/supabaseAuth'
+
+const initialUser = getStoredUser()
 
 export const useAuthStore = create((set) => ({
-  user: null,
-  isAuthenticated: Boolean(getAccessToken()),
-  setUser: (user) => set({ user, isAuthenticated: Boolean(user) || Boolean(getAccessToken()) }),
-  setSession: ({ accessToken, refreshToken, user }) => {
-    setAccessToken(accessToken)
-
-    if (refreshToken) {
-      setRefreshToken(refreshToken)
-    }
-
-    set({ user, isAuthenticated: true })
+  user: initialUser,
+  isAuthenticated: Boolean(initialUser),
+  setSession: ({ user }) => {
+    setStoredUser(user)
+    set({ user, isAuthenticated: Boolean(user) })
   },
-  logout: () => {
-    clearTokens()
-    set({ user: null, isAuthenticated: false })
+  setUser: (user) => {
+    setStoredUser(user)
+    set({ user, isAuthenticated: Boolean(user) })
+  },
+  logout: async () => {
+    try {
+      await Promise.allSettled([logoutRequest(), signOutSupabase()])
+    } finally {
+      clearAuthState()
+      set({ user: null, isAuthenticated: false })
+    }
   },
 }))

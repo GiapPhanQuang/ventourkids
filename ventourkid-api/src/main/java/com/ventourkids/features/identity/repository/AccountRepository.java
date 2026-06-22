@@ -9,5 +9,9 @@ import java.util.UUID;
 public interface AccountRepository extends JpaRepository<Account, UUID> {
     boolean existsByPhoneNumber(String phoneNumber);
 
+    boolean existsByEmailIgnoreCase(String email);
+
     Optional<Account> findByPhoneNumber(String phoneNumber);
+
+    Optional<Account> findByEmailIgnoreCase(String email);
 }

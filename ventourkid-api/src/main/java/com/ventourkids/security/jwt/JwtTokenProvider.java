@@ -1,6 +1,7 @@
 package com.ventourkids.security.jwt;
 
 import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.security.permission.RolePermissionService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -16,10 +17,12 @@ import java.util.UUID;
 @Component
 public class JwtTokenProvider {
     private final JwtProperties properties;
+    private final RolePermissionService rolePermissionService;
     private final SecretKey accessKey;
 
-    public JwtTokenProvider(JwtProperties properties) {
+    public JwtTokenProvider(JwtProperties properties, RolePermissionService rolePermissionService) {
         this.properties = properties;
+        this.rolePermissionService = rolePermissionService;
         this.accessKey = Keys.hmacShaKeyFor(properties.accessSecret().getBytes(StandardCharsets.UTF_8));
     }
 
@@ -31,6 +34,7 @@ public class JwtTokenProvider {
                 .id(UUID.randomUUID().toString())
                 .claim("phoneNumber", account.getPhoneNumber())
                 .claim("roles", account.getRole().name())
+                .claim("permissions", rolePermissionService.permissionCodesFor(account.getRole()))
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(accessKey)

@@ -8,7 +8,13 @@ class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    await ref.read(secureStorageServiceProvider).clearTokens();
+    final storage = ref.read(secureStorageServiceProvider);
+    final refreshToken = await storage.getRefreshToken();
+    try {
+      await ref.read(authApiProvider).logout(refreshToken: refreshToken);
+    } finally {
+      await storage.clearTokens();
+    }
 
     if (context.mounted) {
       context.go('/login');
@@ -17,20 +23,36 @@ class ProfilePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final profileFuture = ref.watch(authApiProvider).getOwnProfile();
+
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                child: const Text('VK'),
-              ),
-              title: const Text('VentourKid User'),
-              subtitle: const Text('Local development session'),
-            ),
+          FutureBuilder<Map<String, dynamic>>(
+            future: profileFuture,
+            builder: (context, snapshot) {
+              final profile = snapshot.data;
+              return Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    child: const Text('VK'),
+                  ),
+                  title: Text(
+                    profile?['fullName']?.toString() ?? 'VentourKid User',
+                  ),
+                  subtitle: Text(
+                    [
+                      profile?['email']?.toString(),
+                      profile?['phoneNumber']?.toString(),
+                      profile?['role']?.toString(),
+                    ].whereType<String>().join(' · '),
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 16),
           FilledButton.tonal(

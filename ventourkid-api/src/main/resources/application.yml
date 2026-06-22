@@ -29,6 +29,9 @@ spring:
         jdbc:
           time_zone: UTC
 
+server:
+  forward-headers-strategy: framework
+
 security:
   jwt:
     access-secret: ${JWT_ACCESS_SECRET}
@@ -48,12 +51,28 @@ auth:
     login: ${AUTH_RATE_LIMIT_LOGIN}
     refresh: ${AUTH_RATE_LIMIT_REFRESH}
 
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  auth:
+    cookie-secure: ${AUTH_COOKIE_SECURE:true}
+
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
   gateway:
     url: ${SMS_GATEWAY_URL:}
     token: ${SMS_GATEWAY_TOKEN:}
     timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
+
+email:
+  otp:
+    from: ${OTP_MAIL_FROM:no-reply@ventourkids.com}
+    from-name: ${OTP_MAIL_FROM_NAME:VentourKids}
+    subject: ${OTP_MAIL_SUBJECT:VentourKids verification code}
+    text-template: ${OTP_MAIL_TEXT_TEMPLATE:Your VentourKids verification code is %s.}
+  sendgrid:
+    api-key: ${SENDGRID_API_KEY:}
+    data-residency: ${SENDGRID_DATA_RESIDENCY:}
 
 springdoc:
   swagger-ui:

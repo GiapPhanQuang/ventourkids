@@ -2,6 +2,9 @@ package com.ventourkids.features.identity.entity;
 
 public enum AccountStatus {
     ACTIVE,
-    INACTIVE,
-    LOCKED
+    LOCKED,
+    SUSPENDED,
+    DEACTIVATED,
+    ANONYMIZED,
+    PENDING_SCHOOL_REVIEW
 }

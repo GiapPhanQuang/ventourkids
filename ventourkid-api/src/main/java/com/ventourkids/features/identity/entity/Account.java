@@ -18,21 +18,27 @@ public class Account {
     @Id
     private UUID id;
 
-    @Column(name = "phone_number", nullable = false, unique = true, length = 32)
+    @Column(name = "phone_number", nullable = false, unique = true, length = 20)
     private String phoneNumber;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(length = 50)
+    private String username;
+
+    @Column(name = "email", unique = true, length = 254)
+    private String email;
+
+    @Column(name = "password_hash")
     private String passwordHash;
 
-    @Column(name = "full_name", nullable = false, length = 120)
+    @Column(name = "full_name")
     private String fullName;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 64)
     private AccountRole role = AccountRole.PARENT;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 64)
     private AccountStatus status = AccountStatus.ACTIVE;
 
     @Column(name = "created_at", nullable = false)
@@ -40,6 +46,12 @@ public class Account {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
+    @Column(name = "terms_version", length = 40)
+    private String termsVersion;
 
     @PrePersist
     void prePersist() {
@@ -70,6 +82,22 @@ public class Account {
 
     public void setPhoneNumber(String phoneNumber) {
         this.phoneNumber = phoneNumber;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public String getPasswordHash() {
@@ -110,5 +138,21 @@ public class Account {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public Instant getTermsAcceptedAt() {
+        return termsAcceptedAt;
+    }
+
+    public void setTermsAcceptedAt(Instant termsAcceptedAt) {
+        this.termsAcceptedAt = termsAcceptedAt;
+    }
+
+    public String getTermsVersion() {
+        return termsVersion;
+    }
+
+    public void setTermsVersion(String termsVersion) {
+        this.termsVersion = termsVersion;
     }
 }

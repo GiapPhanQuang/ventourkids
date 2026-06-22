@@ -22,10 +22,10 @@ public class RefreshSession {
     @JoinColumn(name = "account_id", nullable = false)
     private Account account;
 
-    @Column(name = "refresh_token_hash", nullable = false, unique = true, length = 128)
+    @Column(name = "refresh_token_hash", nullable = false, unique = true)
     private String refreshTokenHash;
 
-    @Column(name = "device_id", length = 120)
+    @Column(name = "device_id")
     private String deviceId;
 
     @Column(name = "ip_address", length = 64)

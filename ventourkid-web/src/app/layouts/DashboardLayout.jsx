@@ -78,8 +78,8 @@ function DashboardLayout() {
   const logout = useAuthStore((state) => state.logout)
   const navigate = useNavigate()
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     navigate('/login', { replace: true })
   }
 
