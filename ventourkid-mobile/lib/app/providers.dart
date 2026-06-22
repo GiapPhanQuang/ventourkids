@@ -1,66 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/dio_client.dart';
-import '../core/storage/secure_token_storage.dart';
-import '../core/storage/token_storage.dart';
-import '../features/auth/data/datasources/auth_remote_data_source.dart';
-import '../features/auth/data/repositories/auth_repository_impl.dart';
-import '../features/auth/domain/repositories/auth_repository.dart';
-import '../features/auth/presentation/viewmodels/auth_view_model.dart';
-import '../features/auth/presentation/viewmodels/auth_view_state.dart';
-import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
-import '../features/parent/data/repositories/parent_dashboard_repository_impl.dart';
-import '../features/parent/domain/repositories/parent_dashboard_repository.dart';
-import '../features/parent/presentation/viewmodels/parent_dashboard_view_model.dart';
-import '../features/parent/presentation/viewmodels/parent_dashboard_view_state.dart';
-import 'route_guards.dart';
+import '../core/storage/secure_storage_service.dart';
+import '../features/auth/data/auth_api.dart';
 
-final tokenStorageProvider = Provider<TokenStorage>((ref) {
-  return SecureTokenStorage();
+final secureStorageServiceProvider = Provider<SecureStorageService>((ref) {
+  return SecureStorageService();
 });
 
 final dioClientProvider = Provider<DioClient>((ref) {
-  return DioClient(tokenStorage: ref.watch(tokenStorageProvider));
-});
-
-final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
-  return AuthRemoteDataSourceImpl(ref.watch(dioClientProvider));
-});
-
-final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepositoryImpl(
-    remoteDataSource: ref.watch(authRemoteDataSourceProvider),
-    tokenStorage: ref.watch(tokenStorageProvider),
+  return DioClient(
+    secureStorageService: ref.watch(secureStorageServiceProvider),
   );
 });
 
-final authViewModelProvider =
-    StateNotifierProvider<AuthViewModel, AuthViewState>((ref) {
-      return AuthViewModel(ref.watch(authRepositoryProvider));
-    });
-
-final routeGuardsProvider = Provider<RouteGuards>((ref) {
-  return RouteGuards(ref.watch(authRepositoryProvider));
+final authApiProvider = Provider<AuthApi>((ref) {
+  return AuthApi(ref.watch(dioClientProvider));
 });
-
-final parentDashboardLocalDataSourceProvider =
-    Provider<ParentDashboardLocalDataSource>((ref) {
-      return const ParentDashboardLocalDataSourceImpl();
-    });
-
-final parentDashboardRepositoryProvider = Provider<ParentDashboardRepository>((
-  ref,
-) {
-  return ParentDashboardRepositoryImpl(
-    ref.watch(parentDashboardLocalDataSourceProvider),
-  );
-});
-
-final parentDashboardViewModelProvider =
-    StateNotifierProvider<ParentDashboardViewModel, ParentDashboardViewState>((
-      ref,
-    ) {
-      return ParentDashboardViewModel(
-        ref.watch(parentDashboardRepositoryProvider),
-      )..load();
-    });

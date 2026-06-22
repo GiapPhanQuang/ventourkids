@@ -1,10 +1,12 @@
 package com.ventourkids.security.jwt;
 
+import com.ventourkids.security.permission.RolePermissionService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Cookie;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,45 +15,24 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.List;
-import jakarta.servlet.http.Cookie;
+import java.util.Collection;
 
-/**
- * Filter for JWT authentication. This filter intercepts incoming HTTP requests,
- * extracts the JWT token from the Authorization header or cookies, validates
- * it,
- * and sets the authentication in the security context if valid.
- */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtBlacklistService jwtBlacklistService;
+    private final RolePermissionService rolePermissionService;
 
-    /**
-     * Constructs a new JwtAuthenticationFilter with the specified JWT token
-     * provider and blacklist service.
-     *
-     * @param jwtTokenProvider    the JWT token provider for parsing and validating
-     *                            tokens
-     * @param jwtBlacklistService the service for checking if a token is blacklisted
-     */
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, JwtBlacklistService jwtBlacklistService) {
+    public JwtAuthenticationFilter(
+            JwtTokenProvider jwtTokenProvider,
+            JwtBlacklistService jwtBlacklistService,
+            RolePermissionService rolePermissionService
+    ) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.jwtBlacklistService = jwtBlacklistService;
+        this.rolePermissionService = rolePermissionService;
     }
 
-    /**
-     * Filters incoming HTTP requests to perform JWT authentication. If a valid
-     * JWT token is found in the Authorization header or cookies, the authentication
-     * is set in the security context.
-     *
-     * @param request     the HTTP servlet request
-     * @param response    the HTTP servlet response
-     * @param filterChain the filter chain to pass the request and response to the
-     *                    next filter
-     * @throws ServletException if an error occurs during filtering
-     * @throws IOException      if an I/O error occurs during filtering
-     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -61,10 +42,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Claims claims = jwtTokenProvider.parse(token);
                 if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
                     String role = String.valueOf(claims.get("roles"));
+                    Collection<SimpleGrantedAuthority> authorities = rolePermissionService.authoritiesFor(role);
+                    if (authorities.isEmpty()) {
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             claims.getSubject(),
                             null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                            authorities
+                    );
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             } catch (RuntimeException ignored) {
@@ -90,8 +77,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (StringUtils.hasText(authorization) && authorization.startsWith("Bearer ")) {
             return authorization.substring(7);
         }
-
-        // Read from cookies if header is missing
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {
                 if ("accessToken".equals(cookie.getName())) {

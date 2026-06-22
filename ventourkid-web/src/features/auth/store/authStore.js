@@ -1,28 +1,28 @@
 import { create } from 'zustand'
 
-import { clearUser, getUser, setUser as persistUser } from '../../../core/storage/userStorage'
-import { createUserFromAccessToken } from '../accessControl'
+import { clearAuthState, getStoredUser, setStoredUser } from '../../../core/storage/authStorage'
+import { logout as logoutRequest } from '../api/authApi'
+import { signOutSupabase } from '../api/supabaseAuth'
 
-const initialUser = getUser()
+const initialUser = getStoredUser()
 
 export const useAuthStore = create((set) => ({
   user: initialUser,
   isAuthenticated: Boolean(initialUser),
-  setUser: (user) => {
-    persistUser(user, true)
+  setSession: ({ user }) => {
+    setStoredUser(user)
     set({ user, isAuthenticated: Boolean(user) })
   },
-  setSession: ({ accessToken, user, rememberMe }) => {
-    // Nếu có token nhưng chưa có user (phòng hờ login.jsx chưa update)
-    const finalUser = user || (accessToken ? createUserFromAccessToken(accessToken) : null)
-    
-    if (finalUser) {
-      persistUser(finalUser, rememberMe)
-      set({ user: finalUser, isAuthenticated: true })
-    }
+  setUser: (user) => {
+    setStoredUser(user)
+    set({ user, isAuthenticated: Boolean(user) })
   },
-  logout: () => {
-    clearUser()
-    set({ user: null, isAuthenticated: false })
+  logout: async () => {
+    try {
+      await Promise.allSettled([logoutRequest(), signOutSupabase()])
+    } finally {
+      clearAuthState()
+      set({ user: null, isAuthenticated: false })
+    }
   },
 }))

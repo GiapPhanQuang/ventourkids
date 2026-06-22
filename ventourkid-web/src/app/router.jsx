@@ -1,12 +1,12 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 
 import DashboardLayout from './layouts/DashboardLayout'
-import ProtectedRoute from '../features/auth/components/ProtectedRoute'
-import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
+import AccessRoute from '../features/auth/components/AccessRoute'
+import ProtectedRoute from '../features/auth/components/ProtectedRoute'
+import AuthCallbackPage from '../features/auth/pages/AuthCallbackPage'
 import LoginPage from '../features/auth/pages/LoginPage'
-import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
-import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
+import RegisterPage from '../features/auth/pages/RegisterPage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
 import LandingPage from '../features/marketing/pages/LandingPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
@@ -36,16 +36,20 @@ export const router = createBrowserRouter([
     element: <LandingPage />,
   },
   {
+    path: '/home',
+    element: <LandingPage />,
+  },
+  {
     path: '/login',
     element: <LoginPage />,
   },
   {
-    path: '/privacy-policy',
-    element: <PrivacyPolicyPage />,
+    path: '/auth/callback',
+    element: <AuthCallbackPage />,
   },
   {
-    path: '/terms-of-service',
-    element: <TermsOfServicePage />,
+    path: '/register',
+    element: <RegisterPage />,
   },
   {
     element: <ProtectedRoute />,

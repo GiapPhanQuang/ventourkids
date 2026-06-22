@@ -118,8 +118,8 @@ export const bookingSteps = [
 ]
 
 export const fadeUp = {
-  initial: { opacity: 0, y: 34 },
+  initial: { opacity: 0, y: 46 },
   whileInView: { opacity: 1, y: 0 },
-  viewport: { once: true, margin: '-80px' },
-  transition: { duration: 0.7, ease: 'easeOut' },
+  viewport: { once: true, amount: 0.22, margin: '-10% 0px -10% 0px' },
+  transition: { duration: 0.95, ease: [0.16, 1, 0.3, 1] },
 }

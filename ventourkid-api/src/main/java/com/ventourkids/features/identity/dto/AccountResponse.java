@@ -16,10 +16,11 @@ import java.util.UUID;
  * @param status      the status of the account (e.g., ACTIVE, INACTIVE)
  */
 public record AccountResponse(
-                UUID accountId,
-                String phoneNumber,
-                String email,
-                String fullName,
-                AccountRole role,
-                AccountStatus status) {
+        UUID accountId,
+        String phoneNumber,
+        String email,
+        String fullName,
+        AccountRole role,
+        AccountStatus status
+) {
 }

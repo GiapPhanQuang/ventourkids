@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 import { env } from '../config/env'
-import { clearUser } from '../storage/userStorage'
+import { clearAuthState } from '../storage/authStorage'
 
 const HTTP_STATUS_MESSAGES = {
   401: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
@@ -12,19 +12,37 @@ const HTTP_STATUS_MESSAGES = {
 export const axiosClient = axios.create({
   baseURL: env.apiBaseUrl,
   timeout: 15000,
-  withCredentials: true, // Cho phép tự động gửi HttpOnly Cookie lên API
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
     'Accept-Language': 'vi',
   },
 })
 
-// Không cần Request Interceptor gắn Token nữa vì Cookie tự động được đính kèm!
-
 axiosClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     const status = error.response?.status
+    const originalRequest = error.config
+    const requestUrl = originalRequest?.url || ''
+
+    if (
+      status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !requestUrl.includes('/v1/auth/login') &&
+      !requestUrl.includes('/v1/auth/refresh') &&
+      !requestUrl.includes('/v1/auth/logout')
+    ) {
+      originalRequest._retry = true
+      try {
+        await axiosClient.post('/v1/auth/refresh')
+        return axiosClient(originalRequest)
+      } catch {
+        clearAuthState()
+      }
+    }
+
     const message =
       error.response?.data?.message ||
       HTTP_STATUS_MESSAGES[status] ||
@@ -33,7 +51,7 @@ axiosClient.interceptors.response.use(
         : 'Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng.')
 
     if (status === 401) {
-      clearUser()
+      clearAuthState()
 
       if (window.location.pathname !== '/login') {
         window.location.assign('/login')

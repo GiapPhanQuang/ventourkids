@@ -8,12 +8,12 @@ import { fadeUp, heroImage } from '../data/landingData'
 function FooterSection() {
   return (
     <motion.footer {...fadeUp} className="mb-4 w-full bg-white pb-16" id="contact">
-      <div className="relative left-1/2 min-h-screen w-screen -translate-x-1/2 overflow-hidden">
+      <div className="relative min-h-screen w-full overflow-hidden">
         <img alt="Bromo magic" className="absolute inset-0 size-full object-cover" src={heroImage} />
         <div className="absolute inset-0 bg-black/40" />
         <div className="relative z-10 flex min-h-screen flex-col items-center justify-center px-6 text-center text-white">
-          <h2 className="max-w-[720px] text-[clamp(42px,6vw,72px)] font-semibold leading-tight">Experience the Magic of Mount Bromo Today</h2>
-          <p className="mt-5 max-w-[520px] text-base leading-7 text-white/90">
+          <h2 className="max-w-[980px] text-[clamp(46px,8vw,86px)] font-semibold leading-none tracking-tight">Experience the Magic of Mount Bromo Today</h2>
+          <p className="mt-6 max-w-[620px] text-lg leading-8 text-white/90">
             Discover breathtaking views, volcanic landscapes, and unforgettable moments in one of Indonesia's most iconic destinations.
           </p>
           <div className="mt-8">

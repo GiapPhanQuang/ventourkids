@@ -1,14 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/auth/domain/entities/register_draft.dart';
-import '../features/auth/presentation/views/forgot_password_page.dart';
-import '../features/auth/presentation/views/login_page.dart';
-import '../features/auth/presentation/views/register_parent_page.dart';
-import '../features/auth/presentation/views/verify_otp_page.dart';
-import '../features/parent/presentation/views/parent_dashboard_page.dart';
-import '../features/profile/presentation/views/profile_page.dart';
-import '../features/tour/presentation/views/tours_page.dart';
+import '../features/auth/presentation/login_page.dart';
+import '../features/auth/presentation/register_page.dart';
+import '../features/home/presentation/home_page.dart';
+import '../features/profile/presentation/profile_page.dart';
+import '../features/tour/presentation/tours_page.dart';
 import 'providers.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -17,19 +14,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/home',
     redirect: (context, state) async {
-      final isAuthenticated = await routeGuards.isAuthenticated;
-      final isAuthRoute = {
-        '/login',
-        '/register-parent',
-        '/forgot-password',
-        '/verify-otp',
-      }.contains(state.uri.path);
+      final token = await secureStorageService.getAccessToken();
+      final isAuthenticated = token != null && token.isNotEmpty;
+      final isLoggingIn = state.uri.path == '/login';
+      final isRegistering = state.uri.path == '/register';
 
-      if (!isAuthenticated && !isAuthRoute) {
+      if (!isAuthenticated && !isLoggingIn && !isRegistering) {
         return '/login';
       }
 
-      if (isAuthenticated && isAuthRoute) {
+      if (isAuthenticated && (isLoggingIn || isRegistering)) {
         return '/home';
       }
 
@@ -38,27 +32,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(
-        path: '/register-parent',
-        builder: (context, state) => const RegisterParentPage(),
+        path: '/register',
+        builder: (context, state) => const RegisterPage(),
       ),
-      GoRoute(
-        path: '/forgot-password',
-        builder: (context, state) => const ForgotPasswordPage(),
-      ),
-      GoRoute(
-        path: '/verify-otp',
-        builder: (context, state) {
-          final extra = state.extra;
-          return VerifyOtpPage(
-            draft: extra is RegisterDraft ? extra : null,
-            phoneNumber: state.uri.queryParameters['phone'],
-          );
-        },
-      ),
-      GoRoute(
-        path: '/home',
-        builder: (context, state) => const ParentDashboardPage(),
-      ),
+      GoRoute(path: '/home', builder: (context, state) => const HomePage()),
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfilePage(),
