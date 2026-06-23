@@ -1,4 +1,4 @@
-package com.example.ventourkid_mobile
+package com.ventourkids.app
 
 import io.flutter.embedding.android.FlutterActivity
 
