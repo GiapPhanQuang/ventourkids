@@ -100,6 +100,19 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   }
 
   @override
+  Future<AuthTokensModel> googleLogin({
+    required String googleToken,
+    String? deviceId,
+  }) async {
+    return const AuthTokensModel(
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      tokenType: 'Bearer',
+      expiresIn: 900,
+    );
+  }
+
+  @override
   Future<void> register(RegisterDraft draft, String otpCode) async {}
 
   @override

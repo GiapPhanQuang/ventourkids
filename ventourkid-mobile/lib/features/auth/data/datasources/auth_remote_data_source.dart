@@ -15,6 +15,11 @@ abstract interface class AuthRemoteDataSource {
     String? deviceId,
   });
 
+  Future<AuthTokensModel> googleLogin({
+    required String googleToken,
+    String? deviceId,
+  });
+
   Future<void> validateSession();
 
   Future<void> logout({required String? refreshToken});
@@ -69,6 +74,32 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         requestOptions: response.requestOptions,
         response: response,
         message: 'Invalid login response',
+      );
+    }
+
+    return AuthTokensModel.fromJson(data);
+  }
+
+  @override
+  Future<AuthTokensModel> googleLogin({
+    required String googleToken,
+    String? deviceId,
+  }) async {
+    final response = await _dioClient.dio.post<Map<String, dynamic>>(
+      '/v1/auth/google-login',
+      data: {
+        'googleToken': googleToken,
+        if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
+      },
+    );
+
+    final body = response.data;
+    final data = body == null ? null : body['data'];
+    if (data is! Map<String, dynamic>) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: 'Invalid google login response',
       );
     }
 

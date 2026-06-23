@@ -34,6 +34,14 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
     );
   }
 
+  Future<bool> googleLogin({required String googleToken}) {
+    return _execute(
+      AuthOperation.login,
+      () => _repository.googleLogin(googleToken: googleToken),
+      fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.',
+    );
+  }
+
   Future<bool> logout() {
     return _execute(
       AuthOperation.logout,

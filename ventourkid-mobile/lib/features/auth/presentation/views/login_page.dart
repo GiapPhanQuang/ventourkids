@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../../../../core/config/app_config.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
@@ -84,6 +87,44 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     if (mounted && success) {
       context.go('/home');
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    ref.read(authViewModelProvider.notifier).clearError();
+    try {
+      await GoogleSignIn.instance.initialize(
+        serverClientId: AppConfig.googleClientId,
+      );
+
+      final googleUser = await GoogleSignIn.instance.authenticate();
+
+      final List<String> scopes = [
+        'https://www.googleapis.com/auth/userinfo.email',
+        'https://www.googleapis.com/auth/userinfo.profile',
+        'openid',
+      ];
+
+      GoogleSignInClientAuthorization? googleAuthorization = 
+          await googleUser.authorizationClient.authorizationForScopes(scopes);
+
+      googleAuthorization ??= await googleUser.authorizationClient.authorizeScopes(scopes);
+
+      final accessToken = googleAuthorization.accessToken;
+
+      final success = await ref
+          .read(authViewModelProvider.notifier)
+          .googleLogin(googleToken: accessToken);
+
+      if (mounted && success) {
+        context.go('/home');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Đăng nhập Google thất bại: $e')),
+        );
+      }
     }
   }
 
@@ -234,13 +275,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           const SizedBox(height: 16),
                           AuthSocialButton(
                             label: 'Tiếp tục với Google',
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Chức năng đang được phát triển.'),
-                                ),
-                              );
-                            },
+                            onPressed: _signInWithGoogle,
                             leading: Container(
                               width: 20,
                               height: 20,

@@ -50,6 +50,19 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<void> googleLogin({required String googleToken}) {
+    return _guard(() async {
+      final deviceId = await _deviceIdProvider.getDeviceId();
+      final tokens = await _remoteDataSource.googleLogin(
+        googleToken: googleToken,
+        deviceId: deviceId,
+      );
+      await _tokenStorage.saveAccessToken(tokens.accessToken);
+      await _tokenStorage.saveRefreshToken(tokens.refreshToken);
+    }, fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.');
+  }
+
+  @override
   Future<void> logout() async {
     final refreshToken = await _tokenStorage.getRefreshToken();
     try {

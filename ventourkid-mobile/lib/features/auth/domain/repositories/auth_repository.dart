@@ -7,6 +7,8 @@ abstract interface class AuthRepository {
 
   Future<void> login({required String identifier, required String password});
 
+  Future<void> googleLogin({required String googleToken});
+
   Future<void> logout();
 
   Future<bool> isAuthenticated();
