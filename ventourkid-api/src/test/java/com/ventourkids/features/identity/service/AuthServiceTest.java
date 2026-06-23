@@ -21,6 +21,7 @@ import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
+import com.ventourkids.security.jwt.GoogleTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -84,7 +85,8 @@ class AuthServiceTest {
                 properties,
                 jwtTokenProvider,
                 refreshTokenService,
-                mock(JwtBlacklistService.class)
+                mock(JwtBlacklistService.class),
+                mock(GoogleTokenProvider.class)
         );
     }
 

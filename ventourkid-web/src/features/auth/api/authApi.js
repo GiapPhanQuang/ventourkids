@@ -25,6 +25,20 @@ export async function login({ identifier, password }) {
   return { ...tokens, user: await getSession() }
 }
 
+export async function googleLogin({ googleToken }) {
+  const response = await axiosClient.post('/v1/auth/google-login', {
+    googleToken,
+    deviceId: getDeviceId(),
+  }, { skipAuthRefresh: true })
+  const tokens = response.data?.data
+
+  if (!tokens?.accessToken || !tokens?.refreshToken) {
+    throw new Error('Phản hồi đăng nhập không hợp lệ.')
+  }
+
+  return { ...tokens, user: await getSession() }
+}
+
 export async function getSession({ skipAuthRefresh = false } = {}) {
   const response = await axiosClient.get('/v1/auth/session', { skipAuthRefresh })
   const session = response.data?.data

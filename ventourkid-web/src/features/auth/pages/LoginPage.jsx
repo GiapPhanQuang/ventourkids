@@ -31,8 +31,8 @@ import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-import { login, logout as revokeSession } from '../api/authApi'
-import { signInWithSupabaseOAuth } from '../api/supabaseAuth'
+import { login, googleLogin, logout as revokeSession } from '../api/authApi'
+import { useGoogleLogin } from '@react-oauth/google'
 import { ROLE_LABELS, WEB_PORTAL_ROLES } from '../accessControl'
 import { useAuthStore } from '../store/authStore'
 
@@ -113,6 +113,31 @@ function LoginPage() {
   } = useForm({
     resolver: zodResolver(loginSchema),
     defaultValues: { identifier: '', password: '', rememberMe: false },
+  })
+
+  const googleAuth = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      setServerError('')
+      try {
+        const session = await googleLogin({ googleToken: tokenResponse.access_token })
+        if (!WEB_PORTAL_ROLES.includes(session.user.role)) {
+          try {
+            await revokeSession()
+          } catch {}
+          setServerError(`Tài khoản ${ROLE_LABELS[session.user.role] || ''} sử dụng ứng dụng VentourKids trên thiết bị di động.`)
+          return
+        }
+
+        setSession({ ...session, rememberMe: true })
+        toast.success('Đăng nhập thành công.')
+        navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
+      } catch (error) {
+        setServerError(error?.message || 'Đăng nhập Google thất bại.')
+      }
+    },
+    onError: () => {
+      setServerError('Không thể kết nối đến Google.')
+    }
   })
 
   const onSubmit = async (values) => {
@@ -245,13 +270,7 @@ function LoginPage() {
               fullWidth
               size="large"
               variant="outlined"
-              onClick={async () => {
-                try {
-                  await signInWithSupabaseOAuth('google')
-                } catch (error) {
-                  toast.error('Không thể khởi tạo đăng nhập Google.')
-                }
-              }}
+              onClick={() => googleAuth()}
               sx={{ color: 'text.primary', borderColor: 'divider', minHeight: 48, '&:hover': { borderColor: 'primary.main', bgcolor: 'transparent' } }}
               startIcon={
                 <Box

@@ -9,6 +9,7 @@ import com.ventourkids.features.identity.dto.LoginRequest;
 import com.ventourkids.features.identity.dto.RefreshTokenRequest;
 import com.ventourkids.features.identity.dto.RegisterOtpSendRequest;
 import com.ventourkids.features.identity.dto.RegisterRequest;
+import com.ventourkids.features.identity.dto.GoogleLoginRequest;
 import com.ventourkids.features.identity.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -91,6 +92,17 @@ public class AuthController {
             HttpServletRequest servletRequest,
             HttpServletResponse response) {
         AuthTokensResponse tokens = authService.login(request, requestContext(servletRequest));
+        setTokenCookies(response, tokens);
+        return ApiResponse.success("Login successfully", tokens);
+    }
+
+    @Operation(summary = "Login with Google token")
+    @PostMapping("/google-login")
+    public ApiResponse<AuthTokensResponse> googleLogin(
+            @Valid @RequestBody GoogleLoginRequest request,
+            HttpServletRequest servletRequest,
+            HttpServletResponse response) {
+        AuthTokensResponse tokens = authService.googleLogin(request.googleToken(), request.deviceId(), requestContext(servletRequest));
         setTokenCookies(response, tokens);
         return ApiResponse.success("Login successfully", tokens);
     }

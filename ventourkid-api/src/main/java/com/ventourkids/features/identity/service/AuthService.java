@@ -15,6 +15,7 @@ import com.ventourkids.features.identity.dto.RegisterRequest;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountRoleAssignment;
+import com.ventourkids.features.identity.entity.AccountRoleId;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
@@ -24,6 +25,7 @@ import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
+import com.ventourkids.security.jwt.GoogleTokenProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -60,6 +62,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final JwtBlacklistService jwtBlacklistService;
+    private final GoogleTokenProvider googleTokenProvider;
 
     public AuthService(
             AccountRepository accountRepository,
@@ -76,7 +79,8 @@ public class AuthService {
             AuthProperties authProperties,
             JwtTokenProvider jwtTokenProvider,
             RefreshTokenService refreshTokenService,
-            JwtBlacklistService jwtBlacklistService) {
+            JwtBlacklistService jwtBlacklistService,
+            GoogleTokenProvider googleTokenProvider) {
         this.accountRepository = accountRepository;
         this.accountPermissionRepository = accountPermissionRepository;
         this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
@@ -92,6 +96,7 @@ public class AuthService {
         this.jwtTokenProvider = jwtTokenProvider;
         this.refreshTokenService = refreshTokenService;
         this.jwtBlacklistService = jwtBlacklistService;
+        this.googleTokenProvider = googleTokenProvider;
     }
 
     /**
@@ -194,6 +199,46 @@ public class AuthService {
         return new AuthTokensResponse(accessToken, refreshToken, "Bearer", jwtTokenProvider.getAccessTtlSeconds());
     }
 
+    @Transactional
+    public AuthTokensResponse googleLogin(String googleToken, String deviceId, AuthRequestContext context) {
+        java.util.Map<String, Object> claims = googleTokenProvider.verifyAndGetPayload(googleToken);
+        String email = (String) claims.get("email");
+        if (!StringUtils.hasText(email)) {
+            throw new AppException("AUTH_INVALID_TOKEN", "Supabase token does not contain email", HttpStatus.BAD_REQUEST);
+        }
+
+        Account account = accountRepository.findByEmailIgnoreCase(email)
+                .orElseGet(() -> {
+                    Account newAccount = new Account();
+                    newAccount.setEmail(email.toLowerCase());
+                    String name = (String) claims.get("name");
+                    if (!StringUtils.hasText(name)) {
+                        // try to extract from user_metadata if available
+                        java.util.Map<?, ?> userMetadata = (java.util.Map<?, ?>) claims.get("user_metadata");
+                        if (userMetadata != null && userMetadata.get("full_name") != null) {
+                            name = userMetadata.get("full_name").toString();
+                        }
+                    }
+                    newAccount.setFullName(StringUtils.hasText(name) ? name : "VentourKids User");
+                    newAccount.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+                    newAccount.setRole(AccountRole.PARENT);
+                    newAccount.setStatus(AccountStatus.ACTIVE);
+                    newAccount.setTermsAcceptedAt(Instant.now());
+                    newAccount.setTermsVersion(CURRENT_TERMS_VERSION);
+                    Account saved = accountRepository.save(newAccount);
+                    assignSystemRole(saved, AccountRole.PARENT);
+                    return saved;
+                });
+
+        String accessToken = generateAccessToken(account);
+        String refreshToken = refreshTokenService.create(
+                account,
+                deviceId,
+                context.ipAddress(),
+                context.userAgent());
+        return new AuthTokensResponse(accessToken, refreshToken, "Bearer", jwtTokenProvider.getAccessTtlSeconds());
+    }
+
     /**
      * Refresh the access token using the refresh token.
      *
@@ -279,6 +324,7 @@ public class AuthService {
         AccountRoleAssignment assignment = new AccountRoleAssignment();
         assignment.setAccount(account);
         assignment.setRole(role);
+        assignment.setId(new AccountRoleId(account.getId(), role.getId()));
         accountRoleAssignmentRepository.save(assignment);
     }
 
