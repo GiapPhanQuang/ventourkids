@@ -234,6 +234,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           const SizedBox(height: 16),
                           AuthSocialButton(
                             label: 'Tiếp tục với Google',
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Chức năng đang được phát triển.'),
+                                ),
+                              );
+                            },
                             leading: Container(
                               width: 20,
                               height: 20,

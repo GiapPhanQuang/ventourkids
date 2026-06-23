@@ -32,6 +32,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { login, logout as revokeSession } from '../api/authApi'
+import { signInWithSupabaseOAuth } from '../api/supabaseAuth'
 import { ROLE_LABELS, WEB_PORTAL_ROLES } from '../accessControl'
 import { useAuthStore } from '../store/authStore'
 
@@ -231,6 +232,37 @@ function LoginPage() {
               sx={{ minHeight: 48 }}
             >
               {isSubmitting ? <CircularProgress color="inherit" size={24} /> : 'Đăng nhập'}
+            </Button>
+
+            <Box sx={{ position: 'relative', my: 2 }}>
+              <Box sx={{ borderBottom: '1px solid', borderColor: 'divider', position: 'absolute', top: '50%', width: '100%', zIndex: 0 }} />
+              <Typography variant="body2" sx={{ bgcolor: 'background.paper', color: 'text.secondary', display: 'inline-block', px: 1, position: 'relative', zIndex: 1, textAlign: 'center', width: '100%' }}>
+                <Box component="span" sx={{ bgcolor: 'background.paper', px: 1 }}>HOẶC</Box>
+              </Typography>
+            </Box>
+
+            <Button
+              fullWidth
+              size="large"
+              variant="outlined"
+              onClick={async () => {
+                try {
+                  await signInWithSupabaseOAuth('google')
+                } catch (error) {
+                  toast.error('Không thể khởi tạo đăng nhập Google.')
+                }
+              }}
+              sx={{ color: 'text.primary', borderColor: 'divider', minHeight: 48, '&:hover': { borderColor: 'primary.main', bgcolor: 'transparent' } }}
+              startIcon={
+                <Box
+                  component="img"
+                  src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
+                  alt="Google"
+                  sx={{ width: 20, height: 20 }}
+                />
+              }
+            >
+              Tiếp tục với Google
             </Button>
           </Stack>
 
