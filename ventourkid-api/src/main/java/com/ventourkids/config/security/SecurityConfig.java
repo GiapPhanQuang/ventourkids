@@ -103,6 +103,8 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
+                                                .requestMatchers("/api/v1/tracking/raw/**").hasRole("ADMIN")
+                                                .requestMatchers("/api/v1/tracking/**").authenticated()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                                 .addFilterAfter(accountStatusFilter, JwtAuthenticationFilter.class)
