@@ -29,6 +29,7 @@ public class AccountAdminController {
             @PathVariable UUID accountId,
             @Valid @RequestBody AccountStatusChangeRequest request
     ) {
+        if (true) throw new UnsupportedOperationException("Not implemented - Red Phase stub");
         return ApiResponse.success(
                 "Account locked successfully",
                 accountManagementService.lockAccount(actorId(authentication), accountId, request.reason())
@@ -41,6 +42,7 @@ public class AccountAdminController {
             @PathVariable UUID accountId,
             @Valid @RequestBody AccountStatusChangeRequest request
     ) {
+        if (true) throw new UnsupportedOperationException("Not implemented - Red Phase stub");
         return ApiResponse.success(
                 "Account unlocked successfully",
                 accountManagementService.unlockAccount(actorId(authentication), accountId, request.reason())
