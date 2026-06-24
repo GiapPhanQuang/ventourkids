@@ -14,6 +14,7 @@ import ProfilePage from '../features/profile/pages/ProfilePage'
 import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
+import TrackingTestDashboard from '../features/tracking/pages/TrackingTestDashboard'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -77,6 +78,10 @@ export const router = createBrowserRouter([
           {
             path: '/tracking',
             element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
+          },
+          {
+            path: '/tracking-test',
+            element: <TrackingTestDashboard />,
           },
           {
             path: '/students',

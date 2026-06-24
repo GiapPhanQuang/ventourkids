@@ -965,6 +965,14 @@ class _ParentDrawer extends StatelessWidget {
               title: const Text('Chuyến đi'),
               onTap: onTrips,
             ),
+            ListTile(
+              leading: const Icon(Icons.bug_report_outlined),
+              title: const Text('Dev: Tracking Test'),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.go('/tracking-test');
+              },
+            ),
             const Spacer(),
             const Divider(height: 1),
             ListTile(

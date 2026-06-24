@@ -9,6 +9,7 @@ import '../features/auth/presentation/views/verify_otp_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
+import '../features/tracking/presentation/views/tracking_test_screen.dart';
 import 'providers.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -62,6 +63,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const ProfilePage(),
       ),
       GoRoute(path: '/tours', builder: (context, state) => const ToursPage()),
+      GoRoute(
+        path: '/tracking-test',
+        builder: (context, state) => const TrackingTestScreen(),
+      ),
     ],
   );
 });
