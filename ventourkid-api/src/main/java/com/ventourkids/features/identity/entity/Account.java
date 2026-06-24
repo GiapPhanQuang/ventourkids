@@ -24,9 +24,6 @@ public class Account {
     @Column(name = "phone_number", unique = true, length = 20)
     private String phoneNumber;
 
-    @Column(length = 50)
-    private String username;
-
     @Column(name = "email", unique = true, length = 254)
     private String email;
 
@@ -35,10 +32,6 @@ public class Account {
 
     @Column(name = "full_name")
     private String fullName;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 64)
-    private AccountRole role = AccountRole.PARENT;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 64)
@@ -91,14 +84,6 @@ public class Account {
         return email;
     }
 
-    public String getUsername() {
-        return username;
-    }
-
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
     public void setEmail(String email) {
         this.email = email;
     }
@@ -117,14 +102,6 @@ public class Account {
 
     public void setFullName(String fullName) {
         this.fullName = fullName;
-    }
-
-    public AccountRole getRole() {
-        return role;
-    }
-
-    public void setRole(AccountRole role) {
-        this.role = role;
     }
 
     public AccountStatus getStatus() {

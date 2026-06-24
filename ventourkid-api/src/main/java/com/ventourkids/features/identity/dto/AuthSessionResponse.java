@@ -12,7 +12,7 @@ import java.util.UUID;
  * @param phoneNumber the normalized account phone number
  * @param email       the optional normalized email address
  * @param fullName    the account display name
- * @param role        the primary account role
+ * @param roles       the account roles
  * @param permissions permission codes currently granted by the server
  */
 public record AuthSessionResponse(
@@ -20,6 +20,6 @@ public record AuthSessionResponse(
         String phoneNumber,
         String email,
         String fullName,
-        AccountRole role,
+        List<AccountRole> roles,
         List<String> permissions) {
 }

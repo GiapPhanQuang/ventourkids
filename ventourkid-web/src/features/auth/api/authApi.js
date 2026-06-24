@@ -42,7 +42,8 @@ export async function googleLogin({ googleToken }) {
 export async function getSession({ skipAuthRefresh = false } = {}) {
   const response = await axiosClient.get('/v1/auth/session', { skipAuthRefresh })
   const session = response.data?.data
-  if (!session?.accountId || !session?.role || !Array.isArray(session.permissions)) {
+  const role = session?.role ?? session?.roles?.[0]
+  if (!session?.accountId || !role || !Array.isArray(session.permissions)) {
     throw new Error('Phản hồi phiên đăng nhập không hợp lệ.')
   }
   return {
@@ -50,7 +51,8 @@ export async function getSession({ skipAuthRefresh = false } = {}) {
     phoneNumber: session.phoneNumber,
     email: session.email,
     name: session.fullName,
-    role: session.role,
+    role,
+    roles: session.roles ?? [role],
     permissions: session.permissions,
   }
 }

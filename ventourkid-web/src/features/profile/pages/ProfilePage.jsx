@@ -37,7 +37,7 @@ function ProfilePage() {
           <Typography variant="h6">{profile?.fullName || user?.name || 'VentourKid User'}</Typography>
           <Typography color="text.secondary">{profile?.email || user?.email || 'No email loaded'}</Typography>
           <Typography color="text.secondary">{profile?.phoneNumber || user?.phoneNumber || 'No phone loaded'}</Typography>
-          <Typography color="text.secondary">{profile?.role || user?.role || 'No role loaded'}</Typography>
+          <Typography color="text.secondary">{profile?.role || profile?.roles?.[0] || user?.role || 'No role loaded'}</Typography>
         </Stack>
       </Paper>
     </>
