@@ -36,17 +36,18 @@ public class JwtTokenProvider {
      * Generates a JWT access token for the specified account.
      *
      * @param account     the account for which to generate the access token
+     * @param roles       the role codes assigned to the account
      * @param permissions the effective permission codes to embed in the token
      * @return the generated JWT access token
      */
-    public String generateAccessToken(Account account, List<String> permissions) {
+    public String generateAccessToken(Account account, List<String> roles, List<String> permissions) {
         Instant now = Instant.now();
         Instant expiresAt = now.plusSeconds(properties.accessTtlSeconds());
         return Jwts.builder()
                 .subject(account.getId().toString())
                 .id(UUID.randomUUID().toString())
                 .claim("phoneNumber", account.getPhoneNumber())
-                .claim("roles", account.getRole().name())
+                .claim("roles", List.copyOf(roles))
                 .claim("permissions", List.copyOf(permissions))
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))

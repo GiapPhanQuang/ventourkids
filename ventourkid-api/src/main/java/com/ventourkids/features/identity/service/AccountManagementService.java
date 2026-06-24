@@ -3,13 +3,16 @@ package com.ventourkids.features.identity.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.dto.AccountResponse;
 import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -17,15 +20,18 @@ public class AccountManagementService {
     private final AccountRepository accountRepository;
     private final RefreshTokenService refreshTokenService;
     private final AuditEventService auditEventService;
+    private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
 
     public AccountManagementService(
             AccountRepository accountRepository,
             RefreshTokenService refreshTokenService,
-            AuditEventService auditEventService
+            AuditEventService auditEventService,
+            AccountRoleAssignmentRepository accountRoleAssignmentRepository
     ) {
         this.accountRepository = accountRepository;
         this.refreshTokenService = refreshTokenService;
         this.auditEventService = auditEventService;
+        this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
     }
 
     @Transactional
@@ -77,8 +83,21 @@ public class AccountManagementService {
                 account.getPhoneNumber(),
                 account.getEmail(),
                 account.getFullName(),
-                account.getRole(),
+                resolveRoles(account.getId()),
                 account.getStatus()
         );
+    }
+
+    private List<AccountRole> resolveRoles(UUID accountId) {
+        return accountRoleAssignmentRepository.findRoleCodesByAccountId(accountId).stream()
+                .map(code -> {
+                    try {
+                        return AccountRole.valueOf(code);
+                    } catch (IllegalArgumentException e) {
+                        return null;
+                    }
+                })
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 }

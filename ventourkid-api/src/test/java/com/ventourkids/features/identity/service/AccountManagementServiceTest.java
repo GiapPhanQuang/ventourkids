@@ -2,12 +2,13 @@ package com.ventourkids.features.identity.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.Account;
-import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,6 +23,7 @@ class AccountManagementServiceTest {
     private AccountRepository accountRepository;
     private RefreshTokenService refreshTokenService;
     private AuditEventService auditEventService;
+    private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
     private AccountManagementService service;
 
     @BeforeEach
@@ -29,7 +31,8 @@ class AccountManagementServiceTest {
         accountRepository = mock(AccountRepository.class);
         refreshTokenService = mock(RefreshTokenService.class);
         auditEventService = mock(AuditEventService.class);
-        service = new AccountManagementService(accountRepository, refreshTokenService, auditEventService);
+        accountRoleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
+        service = new AccountManagementService(accountRepository, refreshTokenService, auditEventService, accountRoleAssignmentRepository);
     }
 
     @Test
@@ -37,6 +40,7 @@ class AccountManagementServiceTest {
         UUID actorId = UUID.randomUUID();
         Account target = account(AccountStatus.ACTIVE);
         when(accountRepository.findById(target.getId())).thenReturn(Optional.of(target));
+        when(accountRoleAssignmentRepository.findRoleCodesByAccountId(target.getId())).thenReturn(List.of("PARENT"));
 
         service.lockAccount(actorId, target.getId(), "policy violation");
 
@@ -67,7 +71,6 @@ class AccountManagementServiceTest {
         account.setEmail("parent@example.com");
         account.setFullName("Parent User");
         account.setPasswordHash("hash");
-        account.setRole(AccountRole.PARENT);
         account.setStatus(status);
         return account;
     }

@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -207,10 +208,13 @@ class AuthServiceTest {
         when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
         when(accountPermissionRepository.findPermissionCodesByAccountId(account.getId()))
                 .thenReturn(List.of("TOUR_VIEW"));
+        when(accountRoleAssignmentRepository.findRoleCodesByAccountId(account.getId()))
+                .thenReturn(List.of("PARENT"));
 
         AuthSessionResponse response = authService.getSession(account.getId());
 
         assertEquals(account.getId(), response.accountId());
+        assertEquals(List.of(AccountRole.PARENT), response.roles());
         assertEquals(List.of("TOUR_VIEW"), response.permissions());
     }
 
@@ -218,7 +222,9 @@ class AuthServiceTest {
         when(passwordEncoder.matches("P@ssw0rd123", account.getPasswordHash())).thenReturn(true);
         when(accountPermissionRepository.findPermissionCodesByAccountId(account.getId()))
                 .thenReturn(List.of("TOUR_VIEW"));
-        when(jwtTokenProvider.generateAccessToken(account, List.of("TOUR_VIEW"))).thenReturn("access-token");
+        when(accountRoleAssignmentRepository.findRoleCodesByAccountId(account.getId()))
+                .thenReturn(List.of("PARENT"));
+        when(jwtTokenProvider.generateAccessToken(eq(account), eq(List.of("PARENT")), eq(List.of("TOUR_VIEW")))).thenReturn("access-token");
         when(jwtTokenProvider.getAccessTtlSeconds()).thenReturn(900L);
         when(refreshTokenService.create(account, "mobile", "127.0.0.1", "test"))
                 .thenReturn("refresh-token");
@@ -231,7 +237,6 @@ class AuthServiceTest {
         account.setEmail("parent@example.com");
         account.setFullName("Parent User");
         account.setPasswordHash("hash");
-        account.setRole(AccountRole.PARENT);
         account.setStatus(AccountStatus.ACTIVE);
         return account;
     }

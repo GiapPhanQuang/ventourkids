@@ -156,7 +156,6 @@ public class AuthService {
         }
         account.setFullName(fullName);
         account.setPasswordHash(passwordEncoder.encode(request.password()));
-        account.setRole(AccountRole.PARENT);
         account.setStatus(AccountStatus.ACTIVE);
         account.setTermsAcceptedAt(Instant.now());
         account.setTermsVersion(CURRENT_TERMS_VERSION);
@@ -221,7 +220,6 @@ public class AuthService {
                     }
                     newAccount.setFullName(StringUtils.hasText(name) ? name : "VentourKids User");
                     newAccount.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
-                    newAccount.setRole(AccountRole.PARENT);
                     newAccount.setStatus(AccountStatus.ACTIVE);
                     newAccount.setTermsAcceptedAt(Instant.now());
                     newAccount.setTermsVersion(CURRENT_TERMS_VERSION);
@@ -301,7 +299,7 @@ public class AuthService {
                 account.getPhoneNumber(),
                 account.getEmail(),
                 account.getFullName(),
-                account.getRole(),
+                resolveRoles(account.getId()),
                 resolvePermissions(account.getId()));
     }
 
@@ -310,11 +308,25 @@ public class AuthService {
      * tables. Permission changes therefore take effect on the next token issue.
      */
     private String generateAccessToken(Account account) {
-        return jwtTokenProvider.generateAccessToken(account, resolvePermissions(account.getId()));
+        List<String> roles = accountRoleAssignmentRepository.findRoleCodesByAccountId(account.getId());
+        return jwtTokenProvider.generateAccessToken(account, roles, resolvePermissions(account.getId()));
     }
 
     private List<String> resolvePermissions(UUID accountId) {
         return accountPermissionRepository.findPermissionCodesByAccountId(accountId);
+    }
+
+    private List<AccountRole> resolveRoles(UUID accountId) {
+        return accountRoleAssignmentRepository.findRoleCodesByAccountId(accountId).stream()
+                .map(code -> {
+                    try {
+                        return AccountRole.valueOf(code);
+                    } catch (IllegalArgumentException e) {
+                        return null;
+                    }
+                })
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 
     private void assignSystemRole(Account account, AccountRole accountRole) {
@@ -465,7 +477,7 @@ public class AuthService {
                 account.getPhoneNumber(),
                 account.getEmail(),
                 account.getFullName(),
-                account.getRole(),
+                resolveRoles(account.getId()),
                 account.getStatus());
     }
 
