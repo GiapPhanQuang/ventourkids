@@ -69,7 +69,7 @@ class _TrackAsiaMapPanelState extends State<TrackAsiaMapPanel> {
             options: MapOptions(
               initialCenter: point,
               initialZoom: 12.0,
-              onTap: (_, __) => setState(() => _showPopup = false),
+              onTap: (_, _) => setState(() => _showPopup = false),
             ),
             children: [
               TileLayer(
