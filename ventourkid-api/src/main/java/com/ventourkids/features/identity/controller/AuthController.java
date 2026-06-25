@@ -91,7 +91,6 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest servletRequest,
             HttpServletResponse response) {
-        if (true) throw new UnsupportedOperationException("Not implemented - Red Phase stub");
         AuthTokensResponse tokens = authService.login(request, requestContext(servletRequest));
         setTokenCookies(response, tokens);
         return ApiResponse.success("Login successfully", tokens);
@@ -118,7 +117,6 @@ public class AuthController {
     @Operation(summary = "Get current authenticated session")
     @GetMapping("/session")
     public ApiResponse<AuthSessionResponse> session(Authentication authentication) {
-        if (true) throw new UnsupportedOperationException("Not implemented - Red Phase stub");
         UUID accountId = UUID.fromString(authentication.getName());
         return ApiResponse.success("Session retrieved successfully", authService.getSession(accountId));
     }
@@ -140,7 +138,6 @@ public class AuthController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             HttpServletRequest servletRequest,
             HttpServletResponse response) {
-        if (true) throw new UnsupportedOperationException("Not implemented - Red Phase stub");
         String refreshToken = (request != null && StringUtils.hasText(request.refreshToken()))
                 ? request.refreshToken()
                 : extractCookie(servletRequest, "refreshToken");

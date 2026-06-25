@@ -31,6 +31,10 @@ export const env = {
     import.meta.env.WEB_SUPABASE_PUBLISHABLE_KEY ||
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
     '',
+  trackAsiaApiKey:
+    runtimeEnv.TRACKASIA_API_KEY ||
+    import.meta.env.VITE_TRACKASIA_API_KEY ||
+    '',
 }
 
 if (!env.apiBaseUrl) {

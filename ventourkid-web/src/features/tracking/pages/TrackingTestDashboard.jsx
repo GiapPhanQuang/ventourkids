@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { trackingApi } from '../api/trackingApi'
 import { axiosClient } from '../../../core/network/axiosClient'
+import TrackAsiaMapPanel from '../components/TrackAsiaMapPanel'
 
 const Card = ({ title, children }) => (
   <div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '16px', marginBottom: '16px' }}>
@@ -122,6 +123,7 @@ const VehicleViewer = () => {
       <InputField label="Tour ID" value={tourId} onChange={setTourId} />
       <button onClick={handleLoad} style={{ padding: '8px 16px', marginTop: '8px', backgroundColor: '#0056b3', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Load Vehicle Location</button>
       <ResponseDisplay loading={loading} response={res} error={err} />
+      {res && res.trackerId && <TrackAsiaMapPanel locations={[res]} />}
     </Card>
   )
 }
@@ -149,6 +151,7 @@ const TargetViewer = () => {
       <InputField label="Target ID" value={targetId} onChange={setTargetId} />
       <button onClick={handleLoad} style={{ padding: '8px 16px', marginTop: '8px', backgroundColor: '#0056b3', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Load Target Location</button>
       <ResponseDisplay loading={loading} response={res} error={err} />
+      {res && res.trackerId && <TrackAsiaMapPanel locations={[res]} />}
     </Card>
   )
 }
