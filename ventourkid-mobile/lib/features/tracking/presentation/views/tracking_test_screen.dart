@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'dart:convert';
 import '../../../../app/providers.dart';
 import '../../data/datasources/tracking_remote_data_source.dart';
+import '../widgets/trackasia_map_panel.dart';
 
 final trackingRemoteDataSourceProvider = Provider<TrackingRemoteDataSource>((ref) {
   return TrackingRemoteDataSource(ref.watch(dioClientProvider));
@@ -33,14 +34,21 @@ class _TrackingTestScreenState extends ConsumerState<TrackingTestScreen> {
   final _targetIdCtrl = TextEditingController(text: 'TARGET_DEMO_456');
   final _rawTrackerCtrl = TextEditingController(text: 'RAW_TRACKER_789');
 
-  void _setResponse(Response? res, DioException? err) {
+  Map<String, dynamic>? _vehicleRes;
+  Map<String, dynamic>? _targetRes;
+
+  void _setResponse(Response? res, DioException? err, {bool isVehicle = false, bool isTarget = false}) {
     if (err != null) {
       setState(() {
         _response = 'Error: ${err.response?.statusCode} - ${err.message}\nData: ${err.response?.data}';
+        if (isVehicle) _vehicleRes = null;
+        if (isTarget) _targetRes = null;
       });
     } else if (res != null) {
       setState(() {
         _response = 'Status: ${res.statusCode}\nData: ${const JsonEncoder.withIndent('  ').convert(res.data)}';
+        if (isVehicle) _vehicleRes = res.data;
+        if (isTarget) _targetRes = res.data;
       });
     }
   }
@@ -68,9 +76,9 @@ class _TrackingTestScreenState extends ConsumerState<TrackingTestScreen> {
     try {
       final ds = ref.read(trackingRemoteDataSourceProvider);
       final res = await ds.getVehicleLocation(_tourIdCtrl.text);
-      _setResponse(res, null);
+      _setResponse(res, null, isVehicle: true);
     } on DioException catch (e) {
-      _setResponse(null, e);
+      _setResponse(null, e, isVehicle: true);
     }
   }
 
@@ -78,9 +86,9 @@ class _TrackingTestScreenState extends ConsumerState<TrackingTestScreen> {
     try {
       final ds = ref.read(trackingRemoteDataSourceProvider);
       final res = await ds.getTargetLocation(_targetIdCtrl.text);
-      _setResponse(res, null);
+      _setResponse(res, null, isTarget: true);
     } on DioException catch (e) {
-      _setResponse(null, e);
+      _setResponse(null, e, isTarget: true);
     }
   }
   
@@ -144,6 +152,11 @@ class _TrackingTestScreenState extends ConsumerState<TrackingTestScreen> {
                   TextField(controller: _tourIdCtrl, decoration: const InputDecoration(labelText: 'Tour ID')),
                   const SizedBox(height: 8),
                   ElevatedButton(onPressed: _loadVehicle, child: const Text('Load Vehicle Location')),
+                  if (_vehicleRes != null && _vehicleRes!['trackerId'] != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: TrackAsiaMapPanel(locationData: _vehicleRes!),
+                    ),
                 ],
               )
             ),
@@ -154,6 +167,11 @@ class _TrackingTestScreenState extends ConsumerState<TrackingTestScreen> {
                   TextField(controller: _targetIdCtrl, decoration: const InputDecoration(labelText: 'Target ID')),
                   const SizedBox(height: 8),
                   ElevatedButton(onPressed: _loadTarget, child: const Text('Load Target Location')),
+                  if (_targetRes != null && _targetRes!['trackerId'] != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: TrackAsiaMapPanel(locationData: _targetRes!),
+                    ),
                 ],
               )
             ),
