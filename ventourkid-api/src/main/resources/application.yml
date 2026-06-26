@@ -22,8 +22,6 @@ spring:
 supabase:
   url: ${SUPABASE_URL}
   secret-key: ${SUPABASE_SECRET_KEY}
-  flyway:
-    enabled: true
   jpa:
     hibernate:
       ddl-auto: validate
