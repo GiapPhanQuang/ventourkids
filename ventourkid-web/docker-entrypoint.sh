@@ -1,50 +1,39 @@
 #!/bin/sh
-# This script is executed by the official Nginx docker-entrypoint.sh
-# It dynamically creates env-config.js at runtime based on environment variables.
+set -eu
 
-ENV_FILE="/usr/share/nginx/html/env-config.js"
+ENV_CONFIG_FILE=/usr/share/nginx/html/env-config.js
 
-echo "Creating runtime environment configuration in ${ENV_FILE}..."
+js_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
 
-# Resolve values sequentially
-RESOLVED_APP_ENV="${APP_ENV:-${WEB_APP_ENV:-local}}"
-RESOLVED_API_BASE_URL="${API_BASE_URL:-${WEB_API_BASE_URL:-/api}}"
-RESOLVED_SUPABASE_URL="${SUPABASE_URL:-${WEB_SUPABASE_URL:-${VITE_SUPABASE_URL}}}"
+write_env_var() {
+  name="$1"
+  value="$(js_escape "$2")"
+  printf '  %s: "%s",\n' "$name" "$value" >> "$ENV_CONFIG_FILE"
+}
 
-RESOLVED_SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY}"
-if [ -z "${RESOLVED_SUPABASE_ANON_KEY}" ]; then
-  RESOLVED_SUPABASE_ANON_KEY="${WEB_SUPABASE_ANON_KEY}"
-fi
-if [ -z "${RESOLVED_SUPABASE_ANON_KEY}" ]; then
-  RESOLVED_SUPABASE_ANON_KEY="${VITE_SUPABASE_ANON_KEY}"
-fi
-if [ -z "${RESOLVED_SUPABASE_ANON_KEY}" ]; then
-  RESOLVED_SUPABASE_ANON_KEY="${SUPABASE_PUBLISHABLE_KEY}"
-fi
-if [ -z "${RESOLVED_SUPABASE_ANON_KEY}" ]; then
-  RESOLVED_SUPABASE_ANON_KEY="${WEB_SUPABASE_PUBLISHABLE_KEY}"
-fi
-if [ -z "${RESOLVED_SUPABASE_ANON_KEY}" ]; then
-  RESOLVED_SUPABASE_ANON_KEY="${VITE_SUPABASE_PUBLISHABLE_KEY}"
-fi
-
-cat <<EOF > "${ENV_FILE}"
+cat > "$ENV_CONFIG_FILE" <<'EOF'
 window.__VENTOURKID_ENV__ = {
-  APP_ENV: "${RESOLVED_APP_ENV}",
-  WEB_APP_ENV: "${WEB_APP_ENV:-production}",
-  API_BASE_URL: "${RESOLVED_API_BASE_URL}",
-  WEB_API_BASE_URL: "${WEB_API_BASE_URL:-/api}",
-  SUPABASE_URL: "${RESOLVED_SUPABASE_URL}",
-  WEB_SUPABASE_URL: "${WEB_SUPABASE_URL:-}",
-  VITE_SUPABASE_URL: "${VITE_SUPABASE_URL:-}",
-  SUPABASE_ANON_KEY: "${RESOLVED_SUPABASE_ANON_KEY}",
-  WEB_SUPABASE_ANON_KEY: "${WEB_SUPABASE_ANON_KEY:-}",
-  VITE_SUPABASE_ANON_KEY: "${VITE_SUPABASE_ANON_KEY:-}",
-  SUPABASE_PUBLISHABLE_KEY: "${SUPABASE_PUBLISHABLE_KEY:-}",
-  WEB_SUPABASE_PUBLISHABLE_KEY: "${WEB_SUPABASE_PUBLISHABLE_KEY:-}",
-  VITE_SUPABASE_PUBLISHABLE_KEY: "${VITE_SUPABASE_PUBLISHABLE_KEY:-}"
-};
 EOF
 
-echo "Content of ${ENV_FILE}:"
-cat "${ENV_FILE}"
+write_env_var APP_ENV "${APP_ENV:-${WEB_APP_ENV:-local}}"
+write_env_var WEB_APP_ENV "${WEB_APP_ENV:-${APP_ENV:-local}}"
+write_env_var API_BASE_URL "${API_BASE_URL:-${WEB_API_BASE_URL:-/api}}"
+write_env_var WEB_API_BASE_URL "${WEB_API_BASE_URL:-${API_BASE_URL:-/api}}"
+write_env_var GOOGLE_CLIENT_ID "${GOOGLE_CLIENT_ID:-${VITE_GOOGLE_CLIENT_ID:-${WEB_GOOGLE_CLIENT_ID:-}}}"
+write_env_var WEB_GOOGLE_CLIENT_ID "${WEB_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID:-${VITE_GOOGLE_CLIENT_ID:-}}}"
+write_env_var VITE_GOOGLE_CLIENT_ID "${VITE_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID:-${WEB_GOOGLE_CLIENT_ID:-}}}"
+write_env_var SUPABASE_URL "${SUPABASE_URL:-}"
+write_env_var SUPABASE_ANON_KEY "${SUPABASE_ANON_KEY:-}"
+write_env_var SUPABASE_PUBLISHABLE_KEY "${SUPABASE_PUBLISHABLE_KEY:-}"
+write_env_var WEB_SUPABASE_URL "${WEB_SUPABASE_URL:-}"
+write_env_var WEB_SUPABASE_ANON_KEY "${WEB_SUPABASE_ANON_KEY:-}"
+write_env_var WEB_SUPABASE_PUBLISHABLE_KEY "${WEB_SUPABASE_PUBLISHABLE_KEY:-}"
+write_env_var VITE_SUPABASE_URL "${VITE_SUPABASE_URL:-}"
+write_env_var VITE_SUPABASE_ANON_KEY "${VITE_SUPABASE_ANON_KEY:-}"
+write_env_var VITE_SUPABASE_PUBLISHABLE_KEY "${VITE_SUPABASE_PUBLISHABLE_KEY:-}"
+
+cat >> "$ENV_CONFIG_FILE" <<'EOF'
+}
+EOF
