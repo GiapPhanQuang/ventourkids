@@ -236,7 +236,6 @@ public class AuthService {
                     newAccount.setFullName(StringUtils.hasText(name) ? name : "VentourKids User");
                     newAccount.setPasswordHash(null);
                     newAccount.setAuthProvider(AuthProvider.GOOGLE);
-                    newAccount.setRole(AccountRole.PARENT);
                     newAccount.setStatus(AccountStatus.ACTIVE);
                     newAccount.setTermsAcceptedAt(Instant.now());
                     newAccount.setTermsVersion(CURRENT_TERMS_VERSION);
