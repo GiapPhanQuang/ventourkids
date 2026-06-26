@@ -1,0 +1,18 @@
+package com.ventourkids.features.tracking.service;
+
+final class TrackingErrorCodes {
+    static final String TELEMETRY_VALIDATION_FAILED = "TRK_TELEMETRY_VALIDATION_FAILED";
+    static final String INVALID_DEVICE_CREDENTIAL = "TRK_INVALID_DEVICE_CREDENTIAL";
+    static final String TELEMETRY_DUPLICATE = "TRK_TELEMETRY_DUPLICATE";
+    static final String TELEMETRY_OUT_OF_ORDER = "TRK_TELEMETRY_OUT_OF_ORDER";
+    static final String REPLAY_DETECTED = "TRK_REPLAY_DETECTED";
+    static final String LOCATION_SCOPE_DENIED = "TRK_LOCATION_SCOPE_DENIED";
+    static final String SELECTED_TRACKER_REASON_REQUIRED = "TRK_SELECTED_TRACKER_REASON_REQUIRED";
+    static final String SELECTED_TRACKER_AUTHORIZATION_REQUIRED = "TRK_SELECTED_TRACKER_AUTHORIZATION_REQUIRED";
+    static final String DEVICE_ALREADY_ASSIGNED = "TRK_DEVICE_ALREADY_ASSIGNED";
+    static final String QR_DEVICE_CODE_INVALID = "TRK_QR_DEVICE_CODE_INVALID";
+    static final String AUDIT_REASON_REQUIRED = "TRK_AUDIT_REASON_REQUIRED";
+
+    private TrackingErrorCodes() {
+    }
+}

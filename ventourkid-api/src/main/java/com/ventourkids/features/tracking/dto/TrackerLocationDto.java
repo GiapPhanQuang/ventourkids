@@ -1,0 +1,20 @@
+package com.ventourkids.features.tracking.dto;
+
+import com.ventourkids.features.tracking.entity.TrackerState;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+public record TrackerLocationDto(
+        UUID assignmentId,
+        UUID deviceId,
+        BigDecimal latitude,
+        BigDecimal longitude,
+        BigDecimal accuracyMeters,
+        TrackerState state,
+        Integer batteryLevel,
+        String sourceType,
+        Instant recordedAt,
+        boolean rawDeviceMetadataVisible) {
+}
