@@ -24,29 +24,29 @@ function TestimonialsSection() {
   return (
     <motion.section
       {...fadeUp}
-      className="flex min-h-screen flex-col justify-center overflow-hidden py-20 lg:py-24"
+      className="flex flex-col justify-center overflow-hidden py-16 md:min-h-screen md:py-20 lg:py-24"
       ref={sectionRef}
     >
       <div>
         <SectionLabel>Captured Memories</SectionLabel>
         <div className="mx-auto max-w-[980px] px-5 text-center">
-          <h2 className="text-[clamp(46px,8vw,86px)] font-medium leading-none tracking-tight">Capture Your Mount Bromo Journey Forever</h2>
-          <p className="mx-auto mt-6 max-w-[720px] text-lg leading-8 text-neutral-500">
+          <h2 className="text-4xl font-medium leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">Capture Your Mount Bromo Journey Forever</h2>
+          <p className="mx-auto mt-5 max-w-[720px] text-base leading-7 text-neutral-500 sm:mt-6 sm:text-lg sm:leading-8">
             Relive every sunrise, trail, and volcanic moment with professional photo and video documentation crafted to preserve your adventure beautifully.
           </p>
         </div>
-        <div className="landing-gallery-scroll mt-20 overflow-x-auto px-5 pb-4">
+        <div className="landing-gallery-scroll mt-10 overflow-x-auto px-5 pb-4 sm:mt-16 lg:mt-20">
           <motion.div
-            className="flex min-w-max justify-center gap-5"
+            className="flex min-w-max justify-start gap-5 lg:justify-center"
             style={reduceMotion ? undefined : { x: rowX }}
           >
             {testimonials.map((card) => (
               <motion.article
-                className={`w-[280px] overflow-hidden rounded-[16px] bg-white shadow-[0_22px_42px_rgba(0,0,0,0.08)] ${card.rotate}`}
+                className={`w-[250px] overflow-hidden rounded-[16px] bg-white shadow-[0_22px_42px_rgba(0,0,0,0.08)] sm:w-[280px] ${card.rotate}`}
                 key={card.name}
                 whileHover={{ y: -10, rotate: 0 }}
               >
-                <img alt={card.name} className="h-[290px] w-full object-cover" src={card.image} />
+                <img alt={card.name} className="h-[250px] w-full object-cover sm:h-[290px]" src={card.image} />
                 <div className="p-5">
                   <div className="flex gap-1 text-amber-400">
                     {Array.from({ length: 5 }).map((_, index) => (

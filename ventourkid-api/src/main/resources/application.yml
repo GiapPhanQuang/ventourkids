@@ -31,6 +31,10 @@ supabase:
         jdbc:
           time_zone: UTC
 
+supabase:
+  url: ${SUPABASE_URL}
+  secret-key: ${SUPABASE_SECRET_KEY}
+
 security:
   jwt:
     access-secret: ${JWT_ACCESS_SECRET}
