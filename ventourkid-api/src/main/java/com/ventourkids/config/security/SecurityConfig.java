@@ -103,7 +103,10 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
-                                                .requestMatchers("/api/v1/tracking/raw/**").hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/device-telemetry")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
+                                                .hasAnyRole("ADMIN", "TOUR_MANAGER")
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
