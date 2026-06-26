@@ -1,7 +1,35 @@
-target
-.mvn
-*.log
+# Build artifacts
+target/
+
+# Maven wrapper (không cần vì dùng maven image)
+mvnw
+mvnw.cmd
+.mvn/
+
+# IDE / editor
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Env / secrets
 .env
+
 .env.*
-.idea
-.vscode
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docs (không cần trong image)
+*.md

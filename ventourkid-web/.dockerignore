@@ -1,7 +1,55 @@
-node_modules
-dist
-*.log
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Git
+.git/
+.gitignore
+
+# IDE / editor
+.idea/
+.vscode/
+*.iml
+
+# Env / secrets
 .env
 .env.*
-.idea
-.vscode
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Linting / Dev config (không cần trong image)
+eslint.config.js
+.eslintrc*
+.prettierrc*
+.stylelintrc*
+
+# Docs
+*.md
+
+# Test
+coverage/
+*.test.*
+*.spec.*
+__tests__/
+vitest.config.*
+cypress/
+
+# Storybook
+.storybook/
+storybook-static/
+
+# TypeScript build info
+*.tsbuildinfo
