@@ -25,29 +25,29 @@ function BookingSection() {
   return (
     <motion.section
       {...fadeUp}
-      className="flex min-h-screen items-center py-20 lg:py-24"
+      className="flex items-center py-16 md:min-h-screen md:py-20 lg:py-24"
       id="how-it-works"
       ref={sectionRef}
     >
       <div className="mx-auto w-full max-w-[1060px] px-5">
-        <h2 className="text-center text-[clamp(46px,8vw,86px)] font-medium leading-none tracking-tight">How to Book Your Tour</h2>
-        <div className="mx-auto mt-10 flex max-w-[940px] flex-wrap justify-center gap-5 text-base text-neutral-500 md:justify-between">
+        <h2 className="text-center text-4xl font-medium leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">How to Book Your Tour</h2>
+        <div className="mx-auto mt-8 flex max-w-[940px] flex-wrap justify-center gap-x-5 gap-y-3 text-sm text-neutral-500 sm:mt-10 sm:text-base md:justify-between">
           {['Exploration', 'Sunrise Explorer', 'Tour Guide', 'Adventure', 'Sunrise Viewing', 'Private Bromo'].map((item) => (
             <span className="inline-flex items-center gap-2" key={item}>
               <Sparkles size={16} /> {item}
             </span>
           ))}
         </div>
-        <div className="mt-14 grid items-center gap-8 md:grid-cols-[1fr_1fr]">
-          <div className="relative overflow-hidden rounded-[24px]">
+        <div className="mt-10 grid items-center gap-8 md:mt-14 md:grid-cols-[1fr_1fr]">
+          <div className="relative overflow-hidden rounded-[18px] sm:rounded-[24px]">
             <motion.img
               alt="Guide overlooking Bromo"
-              className="h-[500px] w-full object-cover"
+              className="h-[360px] w-full object-cover sm:h-[500px]"
               src={mountainImage}
               style={reduceMotion ? undefined : { scale: imageScale, y: imageY }}
             />
-            <div className="absolute bottom-0 left-5 right-5 flex items-center justify-between gap-4 rounded-t-[18px] bg-white/20 p-5 text-white backdrop-blur-md">
-              <p className="max-w-[280px] text-base leading-7">
+            <div className="absolute bottom-0 left-3 right-3 flex flex-col items-start gap-4 rounded-t-[16px] bg-white/20 p-4 text-white backdrop-blur-md sm:left-5 sm:right-5 sm:flex-row sm:items-center sm:justify-between sm:rounded-t-[18px] sm:p-5">
+              <p className="max-w-[280px] text-sm leading-6 sm:text-base sm:leading-7">
                 Plan your Mount Bromo adventure in minutes with our simple and secure
               </p>
               <MarketingPillButton>Book now</MarketingPillButton>
@@ -55,20 +55,20 @@ function BookingSection() {
           </div>
           <div>
             <p className="text-lg text-neutral-500">How it works</p>
-            <h3 className="mt-4 text-[36px] font-semibold leading-tight">Book Tour in 4 Easy Steps</h3>
+            <h3 className="mt-4 text-3xl font-semibold leading-tight sm:text-[36px]">Book Tour in 4 Easy Steps</h3>
             <div className="mt-8 space-y-5">
               {bookingSteps.map(([title, description], index) => (
                 <motion.div
-                  className={`flex gap-5 rounded-[18px] p-5 ${index === 0 ? 'bg-neutral-100' : 'bg-white'}`}
+                  className={`flex gap-4 rounded-[16px] p-4 sm:gap-5 sm:rounded-[18px] sm:p-5 ${index === 0 ? 'bg-neutral-100' : 'bg-white'}`}
                   key={title}
                   whileHover={{ y: -5 }}
                 >
-                  <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white text-xl shadow-sm">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-base shadow-sm sm:size-12 sm:text-xl">
                     {index + 1}
                   </span>
                   <div>
-                    <h4 className="text-xl font-semibold">{title}</h4>
-                    <p className="mt-2 text-base leading-7 text-neutral-500">{description}</p>
+                    <h4 className="text-lg font-semibold sm:text-xl">{title}</h4>
+                    <p className="mt-2 text-sm leading-6 text-neutral-500 sm:text-base sm:leading-7">{description}</p>
                   </div>
                 </motion.div>
               ))}

@@ -15,6 +15,7 @@ import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import TrackingTestDashboard from '../features/tracking/pages/TrackingTestDashboard'
+import LandingPage from '../shared/landing/pages/LandingPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -34,7 +35,11 @@ const adminOnly = (element, permission) => (
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Navigate to="/dashboard" replace />,
+    element: <Navigate to="/home" replace />,
+  },
+  {
+    path: '/home',
+    element: <LandingPage />,
   },
   {
     path: '/login',
