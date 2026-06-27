@@ -967,10 +967,11 @@ class _ParentDrawer extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.bug_report_outlined),
-              title: const Text('Dev: Tracking Test'),
+              title: const Text('Theo dõi hành trình'),
               onTap: () {
                 Navigator.of(context).pop();
-                context.go('/tracking-test');
+                // TODO: Thay thế bằng ID thật từ chuyến đi (Operation Plan ID)
+                context.go('/tracking/00000000-0000-0000-0000-000000000000');
               },
             ),
             const Spacer(),

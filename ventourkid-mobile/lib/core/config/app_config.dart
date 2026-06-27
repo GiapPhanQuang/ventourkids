@@ -14,4 +14,9 @@ class AppConfig {
     defaultValue:
         '356287825696-rjcnj6dam3n0r4sk5sor670hufg7n1cl.apps.googleusercontent.com',
   );
+
+  static const String trackasiaTileUrlTemplate = String.fromEnvironment(
+    'TRACKASIA_TILE_URL_TEMPLATE',
+    defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  );
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:ventourkid_mobile/core/config/app_config.dart';
 
 class TrackAsiaMapPanel extends StatefulWidget {
   final Map<String, dynamic> locationData;
@@ -58,7 +59,7 @@ class _TrackAsiaMapPanelState extends State<TrackAsiaMapPanel> {
     final point = LatLng(lat, lng);
     final markerColor = _getColorForState(state);
 
-    const tileUrl = String.fromEnvironment('TRACKASIA_TILE_URL_TEMPLATE');
+    const tileUrl = AppConfig.trackasiaTileUrlTemplate;
     if (tileUrl.isEmpty) {
       return const SizedBox(
         height: 300,
