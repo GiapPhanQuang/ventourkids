@@ -1,2 +1,0 @@
-ALTER TABLE accounts DROP CONSTRAINT IF EXISTS ck_accounts_role;
-ALTER TABLE accounts DROP COLUMN IF EXISTS role;

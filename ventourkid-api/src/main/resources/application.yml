@@ -74,6 +74,18 @@ email:
   sendgrid:
     api-key: ${EMAIL_SENDGRID_API_KEY:}
     data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
+aws:
+  access-key: ${AWS_ACCESS_KEY}
+  secret-key: ${AWS_SECRET_KEY}
+  region: ${AWS_REGION}
+  bucket-name: ${AWS_BUCKET_NAME}
+
+livekit:
+  api-key: ${LIVEKIT_API_KEY}
+  api-secret: ${LIVEKIT_API_SECRET}
+  server-url: ${LIVEKIT_SERVER_URL}
+
+
 
 springdoc:
   swagger-ui:

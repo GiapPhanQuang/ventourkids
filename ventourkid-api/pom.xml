@@ -122,6 +122,13 @@
 			<artifactId>spring-security-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- LiveKit Server SDK — Tạo Access Token và quản lý Room -->
+		<dependency>
+			<groupId>io.livekit</groupId>
+			<artifactId>livekit-server</artifactId>
+			<version>0.6.1</version>
+		</dependency>
 	</dependencies>
 
 	<build>
