@@ -1,4 +1,4 @@
-package com.ventourkids.features.identity.schoolregistration.dto;
+package com.ventourkids.features.schoolregistration.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

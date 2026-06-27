@@ -1,4 +1,4 @@
-package com.ventourkids.features.identity.schoolregistration.service;
+package com.ventourkids.features.schoolregistration.service;
 
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import org.springframework.web.multipart.MultipartFile;

@@ -1,12 +1,12 @@
-package com.ventourkids.features.identity.schoolregistration.service;
+package com.ventourkids.features.schoolregistration.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.entity.*;
 import com.ventourkids.features.identity.repository.*;
-import com.ventourkids.features.identity.schoolregistration.dto.RegistrationRequestResponse;
-import com.ventourkids.features.identity.schoolregistration.dto.SubmitSchoolRepresentativeRegistrationRequest;
-import com.ventourkids.features.identity.schoolregistration.dto.RegistrationStatusResponse;
+import com.ventourkids.features.schoolregistration.dto.RegistrationRequestResponse;
+import com.ventourkids.features.schoolregistration.dto.SubmitSchoolRepresentativeRegistrationRequest;
+import com.ventourkids.features.schoolregistration.dto.RegistrationStatusResponse;
 import com.ventourkids.features.identity.service.OtpService;
 import com.ventourkids.features.identity.service.RateLimitService;
 import com.ventourkids.integration.sms.SmsClient;

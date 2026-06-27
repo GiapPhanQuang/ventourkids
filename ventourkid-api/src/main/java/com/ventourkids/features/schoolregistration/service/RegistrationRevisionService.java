@@ -1,12 +1,12 @@
-package com.ventourkids.features.identity.schoolregistration.service;
+package com.ventourkids.features.schoolregistration.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.entity.*;
 import com.ventourkids.features.identity.repository.*;
-import com.ventourkids.features.identity.schoolregistration.dto.RevisionAccessResponse;
-import com.ventourkids.features.identity.schoolregistration.dto.ResubmitSchoolRepresentativeRegistrationRequest;
+import com.ventourkids.features.schoolregistration.dto.RevisionAccessResponse;
+import com.ventourkids.features.schoolregistration.dto.ResubmitSchoolRepresentativeRegistrationRequest;
 import org.springframework.web.multipart.MultipartFile;
 import com.ventourkids.features.identity.service.OtpService;
 import com.ventourkids.integration.sms.SmsClient;

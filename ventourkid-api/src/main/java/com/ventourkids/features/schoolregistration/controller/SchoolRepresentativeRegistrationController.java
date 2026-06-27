@@ -1,9 +1,9 @@
-package com.ventourkids.features.identity.schoolregistration.controller;
+package com.ventourkids.features.schoolregistration.controller;
 
-import com.ventourkids.features.identity.schoolregistration.dto.*;
+import com.ventourkids.features.schoolregistration.dto.*;
 import org.springframework.http.HttpStatus;
-import com.ventourkids.features.identity.schoolregistration.service.RegistrationRevisionService;
-import com.ventourkids.features.identity.schoolregistration.service.SchoolRepresentativeRegistrationService;
+import com.ventourkids.features.schoolregistration.service.RegistrationRevisionService;
+import com.ventourkids.features.schoolregistration.service.SchoolRepresentativeRegistrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;

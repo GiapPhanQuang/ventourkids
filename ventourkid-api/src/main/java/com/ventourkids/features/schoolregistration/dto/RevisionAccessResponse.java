@@ -1,4 +1,4 @@
-package com.ventourkids.features.identity.schoolregistration.dto;
+package com.ventourkids.features.schoolregistration.dto;
 
 import java.time.Instant;
 import java.util.UUID;

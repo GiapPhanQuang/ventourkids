@@ -16,6 +16,7 @@ import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -118,7 +119,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/management/approvals',
-            element: adminOnly(<ModulePlaceholderPage title="Hàng đợi phê duyệt" description="Xem xét các yêu cầu quản trị đang chờ xử lý." />, PERMISSIONS.APPROVAL_VIEW),
+            element: adminOnly(<AdminSchoolRegistrationPage />, PERMISSIONS.APPROVAL_VIEW),
           },
           {
             path: '/management/audit-logs',
