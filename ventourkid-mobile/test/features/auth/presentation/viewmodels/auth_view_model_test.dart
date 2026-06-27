@@ -78,4 +78,9 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> sendRegisterOtp({required String identifier}) async {}
+
+  @override
+  Future<String?> getUserRole() async {
+    return 'PARENT';
+  }
 }

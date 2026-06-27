@@ -14,6 +14,8 @@ import ProfilePage from '../features/profile/pages/ProfilePage'
 import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
+import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
+import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -114,6 +116,23 @@ export const router = createBrowserRouter([
             path: '/management/audit-logs',
             element: adminOnly(<ModulePlaceholderPage title="Audit log" description="Theo dõi các hành động nhạy cảm và thay đổi hệ thống." />, PERMISSIONS.AUDIT_LOG_VIEW),
           },
+          {
+            path: '/operations/live',
+            element: (
+              <AccessRoute permissions={[PERMISSIONS.LIVESTREAM_VIEW]}>
+                <LiveOperationsPage />
+              </AccessRoute>
+            ),
+          },
+          {
+            path: '/tours/:tourId/livestream',
+            element: (
+              <AccessRoute permissions={[PERMISSIONS.LIVESTREAM_VIEW]}>
+                <LivestreamViewerPage />
+              </AccessRoute>
+            ),
+          },
+
           { path: '/notifications', element: <NotificationsPage /> },
           { path: '/profile', element: <ProfilePage /> },
         ],
