@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Circle, Eye, EyeOff, UploadCloud, X, Building2, User, FileText, Smartphone } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Circle, Eye, EyeOff, UploadCloud, Building2, User, FileText, Smartphone } from 'lucide-react'
 import { motion, AnimatePresence } from 'motion/react'
 import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -7,7 +7,6 @@ import { submitSchoolRegistration, verifySchoolRegistrationPhone } from '../api/
 
 const heroVideo = '/videos/home-banner.mp4'
 const SPECIAL_CHARACTERS = '-!@#$%^&*()+?'
-const TERMS_VERSION = '2026-06-22-v1'
 
 const initialForm = {
   // Representative
@@ -84,7 +83,7 @@ function SchoolRegistrationPage() {
   const [stepIndex, setStepIndex] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [showTerms, setShowTerms] = useState(false)
+  const [, setShowTerms] = useState(false)
   const [requestId, setRequestId] = useState(null)
   
   const fileInputRef = useRef(null)

@@ -73,6 +73,7 @@ export default function AdminSchoolRegistrationPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchRegistrations()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, rowsPerPage, filters.status])

@@ -16,6 +16,17 @@ import { getProofDocument } from '../api/schoolRegistrationApprovalApi'
 import { toast } from 'sonner'
 import dayjs from 'dayjs'
 
+const DetailItem = ({ label, value }) => (
+  <Box sx={{ mb: 2 }}>
+    <Typography variant="body2" color="text.secondary">
+      {label}
+    </Typography>
+    <Typography variant="body1" sx={{ fontWeight: 500 }}>
+      {value || 'N/A'}
+    </Typography>
+  </Box>
+)
+
 export default function RegistrationDetailsModal({ open, registration, onClose }) {
   const [loadingDoc, setLoadingDoc] = useState(false)
 
@@ -33,17 +44,6 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
       setLoadingDoc(false)
     }
   }
-
-  const DetailItem = ({ label, value }) => (
-    <Box sx={{ mb: 2 }}>
-      <Typography variant="body2" color="text.secondary">
-        {label}
-      </Typography>
-      <Typography variant="body1" sx={{ fontWeight: 500 }}>
-        {value || 'N/A'}
-      </Typography>
-    </Box>
-  )
 
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A'
