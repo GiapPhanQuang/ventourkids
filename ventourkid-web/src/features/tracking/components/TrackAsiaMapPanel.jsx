@@ -1,91 +1,87 @@
-import React, { useMemo } from 'react'
-import Map, { Marker, Popup } from 'react-map-gl/maplibre'
+import { useEffect, useMemo, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { env } from '../../../core/config/env'
 
-const STATE_COLORS = {
-  ACTIVE: '#28a745',
-  STALE: '#ffc107',
-  OFFLINE: '#dc3545',
-  LOW_BATTERY: '#fd7e14',
-  REPLACED: '#6c757d',
-  UNASSIGNED: '#adb5bd',
-  LAST_KNOWN: '#17a2b8'
+function normalizeLocations(locationData, locations) {
+  if (Array.isArray(locations) && locations.length > 0) {
+    return locations
+  }
+  return locationData ? [locationData] : []
 }
 
-export default function TrackAsiaMapPanel({ locations = [] }) {
-  const [popupInfo, setPopupInfo] = React.useState(null)
+function coordinateOf(location) {
+  const latitude = Number(location?.latitude ?? location?.lat)
+  const longitude = Number(location?.longitude ?? location?.lng)
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null
+  }
+  return [longitude, latitude]
+}
 
-  const mapStyleUrl = useMemo(() => {
-    const key = env.trackAsiaApiKey || 'public_test_key'
-    return `https://tiles.trackasia.vn/osm/style.json?key=${key}`
-  }, [])
-
-  // Find center
-  const initialViewState = useMemo(() => {
-    if (locations.length > 0) {
-      return {
-        longitude: locations[0].lng || 106.660172,
-        latitude: locations[0].lat || 10.762622,
-        zoom: 12
-      }
-    }
-    return {
-      longitude: 106.660172,
-      latitude: 10.762622,
-      zoom: 10
-    }
-  }, [locations])
-
-  return (
-    <div style={{ height: '400px', width: '100%', position: 'relative', marginTop: '16px', borderRadius: '8px', overflow: 'hidden', border: '1px solid #ccc' }}>
-      <Map
-        mapLib={maplibregl}
-        initialViewState={initialViewState}
-        mapStyle={mapStyleUrl}
-        style={{ width: '100%', height: '100%' }}
-      >
-        {locations.map((loc, i) => {
-          if (!loc.lat || !loc.lng) return null;
-          const color = STATE_COLORS[loc.state] || '#000';
-          return (
-            <Marker
-              key={loc.trackerId || i}
-              longitude={loc.lng}
-              latitude={loc.lat}
-              anchor="bottom"
-              onClick={e => {
-                e.originalEvent.stopPropagation();
-                setPopupInfo(loc);
-              }}
-            >
-              <div style={{
-                width: '16px', height: '16px', borderRadius: '50%',
-                backgroundColor: color, border: '2px solid white',
-                boxShadow: '0 0 4px rgba(0,0,0,0.5)', cursor: 'pointer'
-              }} />
-            </Marker>
-          );
-        })}
-
-        {popupInfo && (
-          <Popup
-            anchor="top"
-            longitude={Number(popupInfo.lng)}
-            latitude={Number(popupInfo.lat)}
-            onClose={() => setPopupInfo(null)}
-          >
-            <div style={{ padding: '4px', fontSize: '12px' }}>
-              <strong>{popupInfo.trackerId || 'Unknown Tracker'}</strong><br/>
-              State: {popupInfo.state || 'UNKNOWN'}<br/>
-              Battery: {popupInfo.batteryLevel}%<br/>
-              Source: {popupInfo.sourceType}<br/>
-              Last Known: {popupInfo.lastKnownAt || 'N/A'}
-            </div>
-          </Popup>
-        )}
-      </Map>
-    </div>
+export default function TrackAsiaMapPanel({ locationData = null, locations = [] }) {
+  const mapContainerRef = useRef(null)
+  const mapRef = useRef(null)
+  const markersRef = useRef([])
+  const sanitizedLocations = useMemo(
+    () => normalizeLocations(locationData, locations),
+    [locationData, locations],
   )
+
+  useEffect(() => {
+    if (!env.trackAsiaStyleUrl || !mapContainerRef.current || mapRef.current) {
+      return undefined
+    }
+
+    const firstCoordinate = coordinateOf(sanitizedLocations[0]) || [106.660172, 10.762622]
+    mapRef.current = new maplibregl.Map({
+      container: mapContainerRef.current,
+      style: env.trackAsiaStyleUrl,
+      center: firstCoordinate,
+      zoom: 12,
+    })
+
+    return () => {
+      mapRef.current?.remove()
+      mapRef.current = null
+    }
+  }, [sanitizedLocations])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) {
+      return
+    }
+
+    markersRef.current.forEach((marker) => marker.remove())
+    markersRef.current = []
+
+    sanitizedLocations.forEach((location) => {
+      const coordinate = coordinateOf(location)
+      if (!coordinate) {
+        return
+      }
+
+      const marker = new maplibregl.Marker()
+        .setLngLat(coordinate)
+        .setPopup(
+          new maplibregl.Popup().setText(
+            `${location.state ?? 'UNKNOWN'} · ${location.lastKnownAt ?? ''}`,
+          ),
+        )
+        .addTo(map)
+      markersRef.current.push(marker)
+    })
+
+    const firstCoordinate = coordinateOf(sanitizedLocations[0])
+    if (firstCoordinate) {
+      map.flyTo({ center: firstCoordinate, zoom: 13 })
+    }
+  }, [sanitizedLocations])
+
+  if (!env.trackAsiaStyleUrl) {
+    return <div>TrackAsia style URL is not configured</div>
+  }
+
+  return <div ref={mapContainerRef} style={{ width: '100%', height: 400 }} />
 }

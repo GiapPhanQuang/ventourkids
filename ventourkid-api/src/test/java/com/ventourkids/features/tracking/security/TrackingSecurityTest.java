@@ -1,0 +1,43 @@
+package com.ventourkids.features.tracking.security;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.tracking.service.TrackingVisibilityService;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class TrackingSecurityTest {
+
+    private final TrackingVisibilityService service = new TrackingVisibilityService();
+
+    @Test
+    void parentCannotViewVehicleLocationOutsideLinkedChildTourScope() {
+        assertThatThrownBy(() -> service.assertParentVehicleScope(false))
+                .isInstanceOfSatisfying(AppException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(exception.getCode()).isEqualTo("TRK_LOCATION_SCOPE_DENIED");
+                });
+    }
+
+    @Test
+    void salesStaffCannotViewSelectedChildGps() {
+        assertThatThrownBy(() -> service.assertSalesStaffCannotViewSelectedChildGps("SALES_STAFF"))
+                .isInstanceOfSatisfying(AppException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(exception.getCode()).isEqualTo("TRK_LOCATION_SCOPE_DENIED");
+                });
+    }
+
+    @Test
+    void rawTelemetryRequiresExplicitPermissionAndAuditReason() {
+        assertThatThrownBy(() -> service.assertPreciseTelemetryAllowed(false, true))
+                .isInstanceOfSatisfying(AppException.class, exception ->
+                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+
+        assertThatThrownBy(() -> service.assertPreciseTelemetryAllowed(true, false))
+                .isInstanceOfSatisfying(AppException.class, exception ->
+                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+}

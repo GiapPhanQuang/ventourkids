@@ -15,7 +15,7 @@ public class DeviceCredentialService {
 
     public DeviceCredentialService(
             @Value("#{${tracking.device-credentials:{}}}") Map<String, String> credentialStore) {
-        this.credentialStore = Map.copyOf(credentialStore);
+        this.credentialStore = credentialStore == null ? Map.of() : Map.copyOf(credentialStore);
     }
 
     public String resolveActiveCredential(GpsDevice device) {

@@ -58,8 +58,13 @@ class _TrackAsiaMapPanelState extends State<TrackAsiaMapPanel> {
     final point = LatLng(lat, lng);
     final markerColor = _getColorForState(state);
 
-    const apiKey = String.fromEnvironment('TRACKASIA_API_KEY', defaultValue: 'public_test_key');
-    final tileUrl = 'https://tiles.trackasia.vn/raster/v1/osm/{z}/{x}/{y}.png?key=$apiKey';
+    const tileUrl = String.fromEnvironment('TRACKASIA_TILE_URL_TEMPLATE');
+    if (tileUrl.isEmpty) {
+      return const SizedBox(
+        height: 300,
+        child: Center(child: Text('TrackAsia tile URL is not configured')),
+      );
+    }
 
     return SizedBox(
       height: 300,

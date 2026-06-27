@@ -1,19 +1,25 @@
 import { axiosClient } from '../../../core/network/axiosClient'
 
 export const trackingApi = {
-  sendTelemetry: (payload) => {
-    return axiosClient.post('/v1/tracking/location', payload)
+  getVehicleLocation: (operationPlanId) => {
+    return axiosClient.get('/api/v1/tracking/locations', {
+      params: { operationPlanId },
+    })
   },
-  
-  getVehicleLocation: (tourId) => {
-    return axiosClient.get(`/v1/tracking/tours/${tourId}/vehicle`)
+
+  getTargetLocation: (assignmentId) => {
+    return axiosClient.get(`/api/v1/tracking/locations/${assignmentId}`)
   },
-  
-  getTargetLocation: (targetId) => {
-    return axiosClient.get(`/v1/tracking/target/${targetId}`)
+
+  getRouteEta: ({ originLat, originLng, destLat, destLng }) => {
+    return axiosClient.get('/api/v1/tracking/route', {
+      params: { originLat, originLng, destLat, destLng },
+    })
   },
-  
-  getRawLocation: (trackerId) => {
-    return axiosClient.get(`/v1/tracking/raw/${trackerId}`)
-  }
+
+  getRawLocation: () => {
+    return axiosClient.get('/api/v1/tracking/raw-telemetry', {
+      headers: { 'X-Audit-Reason': 'tracking-dashboard-access' },
+    })
+  },
 }

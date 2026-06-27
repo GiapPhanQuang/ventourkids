@@ -24,7 +24,7 @@ spring:
       password: ${REDIS_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     open-in-view: false
     properties:
       hibernate:
@@ -95,6 +95,12 @@ livekit:
   server-url: ${LIVEKIT_SERVER_URL}
 
 
+
+trackasia:
+  enabled: ${TRACKASIA_ENABLED:false}
+  base-url: ${TRACKASIA_BASE_URL:}
+  api-key: ${TRACKASIA_API_KEY:}
+  timeout-millis: ${TRACKASIA_TIMEOUT_MILLIS:5000}
 
 springdoc:
   swagger-ui:

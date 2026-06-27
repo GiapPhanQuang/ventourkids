@@ -1,24 +1,27 @@
 import 'package:dio/dio.dart';
+
 import '../../../../core/network/dio_client.dart';
 
 class TrackingRemoteDataSource {
-  final DioClient _dioClient;
-
   TrackingRemoteDataSource(this._dioClient);
 
-  Future<Response> sendTelemetry(Map<String, dynamic> payload) async {
-    return _dioClient.dio.post('/v1/tracking/location', data: payload);
+  final DioClient _dioClient;
+
+  Future<Response<dynamic>> getVehicleLocation(String operationPlanId) {
+    return _dioClient.dio.get(
+      '/api/v1/tracking/locations',
+      queryParameters: {'operationPlanId': operationPlanId},
+    );
   }
 
-  Future<Response> getVehicleLocation(String tourId) async {
-    return _dioClient.dio.get('/v1/tracking/tours/$tourId/vehicle');
+  Future<Response<dynamic>> getTargetLocation(String assignmentId) {
+    return _dioClient.dio.get('/api/v1/tracking/locations/$assignmentId');
   }
 
-  Future<Response> getTargetLocation(String targetId) async {
-    return _dioClient.dio.get('/v1/tracking/target/$targetId');
-  }
-
-  Future<Response> getRawLocation(String trackerId) async {
-    return _dioClient.dio.get('/v1/tracking/raw/$trackerId');
+  Future<Response<dynamic>> getRawLocation() {
+    return _dioClient.dio.get(
+      '/api/v1/tracking/raw-telemetry',
+      options: Options(headers: {'X-Audit-Reason': 'tracking-dashboard-access'}),
+    );
   }
 }
