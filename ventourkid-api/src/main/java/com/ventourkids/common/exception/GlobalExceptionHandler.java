@@ -83,6 +83,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles max upload size exceeded exception and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(org.springframework.web.multipart.MaxUploadSizeExceededException exception, Locale locale) {
+        return ResponseEntity
+                .status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ErrorResponse.of("PAYLOAD_TOO_LARGE", resolve("PAYLOAD_TOO_LARGE", "File size exceeds the maximum permitted limit", locale)));
+    }
+
+    /**
      * Handles unknown exceptions and returns a structured error response.
      * @param exception
      * @param locale

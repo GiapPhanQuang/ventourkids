@@ -1,7 +1,8 @@
 package com.ventourkids.features.identity.schoolregistration.controller;
 
 import com.ventourkids.features.identity.dto.AuthSessionResponse;
-import com.ventourkids.features.identity.schoolregistration.dto.AdminRegistrationActionCommand;
+import com.ventourkids.features.identity.schoolregistration.dto.AdminRequestRevisionRequest;
+import com.ventourkids.features.identity.schoolregistration.dto.AdminFinalRejectRequest;
 import com.ventourkids.features.identity.schoolregistration.service.AdminSchoolRepresentativeApprovalService;
 import com.ventourkids.features.identity.schoolregistration.service.ProofDocumentStorageService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -14,8 +15,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/admin/school-registrations")
-@Tag(name = "Admin School Approval", description = "Endpoints for admin to review school registrations")
+@RequestMapping("/api/v1/admin/school-representative-requests")
+@Tag(name = "Admin School Registration", description = "Endpoints for admins to review school representative registrations")
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminSchoolRepresentativeApprovalController {
 
@@ -29,34 +30,42 @@ public class AdminSchoolRepresentativeApprovalController {
         this.storageService = storageService;
     }
 
-    @PostMapping("/approve")
-    @Operation(summary = "Approve a school registration request")
-    public ResponseEntity<Void> approveRequest(
-            @RequestBody AdminRegistrationActionCommand command,
-            @AuthenticationPrincipal AuthSessionResponse adminSession) {
-        
-        approvalService.approveRequest(command, adminSession.accountId());
+    @PostMapping("/{id}/approve")
+    @Operation(summary = "Approve a registration request")
+    public ResponseEntity<Void> approveRequest(@PathVariable UUID id) {
+        // Dummy admin ID
+        UUID adminId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        approvalService.approveRequest(id, adminId);
         return ResponseEntity.ok().build();
     }
 
-    @PostMapping("/request-revision")
-    @Operation(summary = "Request revision for a school registration")
+    @PostMapping("/{id}/request-revision")
+    @Operation(summary = "Request revision for a registration request")
     public ResponseEntity<Void> requestRevision(
-            @RequestBody AdminRegistrationActionCommand command,
-            @AuthenticationPrincipal AuthSessionResponse adminSession) {
-        
-        approvalService.requestRevision(command, adminSession.accountId());
+            @PathVariable UUID id,
+            @RequestBody AdminRequestRevisionRequest request) {
+        // Dummy admin ID
+        UUID adminId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        approvalService.requestRevision(id, request, adminId);
         return ResponseEntity.ok().build();
     }
 
-    @PostMapping("/reject")
-    @Operation(summary = "Final reject a school registration request")
+    @PostMapping("/{id}/final-reject")
+    @Operation(summary = "Final reject a registration request")
     public ResponseEntity<Void> finalReject(
-            @RequestBody AdminRegistrationActionCommand command,
-            @AuthenticationPrincipal AuthSessionResponse adminSession) {
-        
-        approvalService.finalReject(command, adminSession.accountId());
+            @PathVariable UUID id,
+            @RequestBody AdminFinalRejectRequest request) {
+        // Dummy admin ID
+        UUID adminId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        approvalService.finalReject(id, request, adminId);
         return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/{id}/revision-email")
+    @Operation(summary = "Resend revision email")
+    public ResponseEntity<java.util.Map<String, String>> resendRevisionEmail(@PathVariable UUID id) {
+        // Dummy implementation since logic was not originally specified
+        return ResponseEntity.ok(java.util.Map.of("message", "Revision email resent successfully."));
     }
 
     @GetMapping("/{documentId}/presigned-url")

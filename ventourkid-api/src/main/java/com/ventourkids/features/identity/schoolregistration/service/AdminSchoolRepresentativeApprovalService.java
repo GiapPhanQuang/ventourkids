@@ -3,7 +3,8 @@ package com.ventourkids.features.identity.schoolregistration.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.*;
 import com.ventourkids.features.identity.repository.*;
-import com.ventourkids.features.identity.schoolregistration.dto.AdminRegistrationActionCommand;
+import com.ventourkids.features.identity.schoolregistration.dto.AdminRequestRevisionRequest;
+import com.ventourkids.features.identity.schoolregistration.dto.AdminFinalRejectRequest;
 import com.ventourkids.integration.email.EmailClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -38,8 +39,8 @@ public class AdminSchoolRepresentativeApprovalService {
     }
 
     @Transactional
-    public void approveRequest(AdminRegistrationActionCommand command, UUID adminId) {
-        SchoolRepresentativeRegistrationRequest request = getRequestForApproval(command.requestId());
+    public void approveRequest(UUID requestId, UUID adminId) {
+        SchoolRepresentativeRegistrationRequest request = getRequestForApproval(requestId);
 
         // Update Request
         request.setStatus(RegistrationRequestStatus.APPROVED);
@@ -71,8 +72,8 @@ public class AdminSchoolRepresentativeApprovalService {
     }
 
     @Transactional
-    public void requestRevision(AdminRegistrationActionCommand command, UUID adminId) {
-        SchoolRepresentativeRegistrationRequest request = getRequestForApproval(command.requestId());
+    public void requestRevision(UUID requestId, AdminRequestRevisionRequest command, UUID adminId) {
+        SchoolRepresentativeRegistrationRequest request = getRequestForApproval(requestId);
 
         request.setStatus(RegistrationRequestStatus.REVISION_REQUIRED);
         request.setRevisionReason(command.reason());
@@ -95,8 +96,8 @@ public class AdminSchoolRepresentativeApprovalService {
     }
 
     @Transactional
-    public void finalReject(AdminRegistrationActionCommand command, UUID adminId) {
-        SchoolRepresentativeRegistrationRequest request = getRequestForApproval(command.requestId());
+    public void finalReject(UUID requestId, AdminFinalRejectRequest command, UUID adminId) {
+        SchoolRepresentativeRegistrationRequest request = getRequestForApproval(requestId);
 
         request.setStatus(RegistrationRequestStatus.FINAL_REJECTED);
         request.setFinalRejectionReason(command.reason());

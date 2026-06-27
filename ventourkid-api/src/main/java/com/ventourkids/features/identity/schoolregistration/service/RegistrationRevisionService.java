@@ -6,7 +6,8 @@ import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.entity.*;
 import com.ventourkids.features.identity.repository.*;
 import com.ventourkids.features.identity.schoolregistration.dto.RevisionAccessResponse;
-import com.ventourkids.features.identity.schoolregistration.dto.SubmitRegistrationCommand;
+import com.ventourkids.features.identity.schoolregistration.dto.ResubmitSchoolRepresentativeRegistrationRequest;
+import org.springframework.web.multipart.MultipartFile;
 import com.ventourkids.features.identity.service.OtpService;
 import com.ventourkids.integration.sms.SmsClient;
 import org.springframework.http.HttpStatus;
@@ -115,8 +116,8 @@ public class RegistrationRevisionService {
     }
 
     @Transactional
-    public void resubmitRevision(UUID sessionId, String token, SubmitRegistrationCommand command) {
-        RegistrationRevisionSession session = sessionRepository.findById(sessionId)
+    public void resubmitRevision(UUID requestId, String token, ResubmitSchoolRepresentativeRegistrationRequest command, MultipartFile proofDocument) {
+        RegistrationRevisionSession session = sessionRepository.findByRequestId(requestId)
                 .orElseThrow(() -> new AppException("SESSION_NOT_FOUND", "Invalid session", HttpStatus.UNAUTHORIZED));
 
         if (session.getConsumedAt() != null || session.getTokenExpiresAt().isBefore(Instant.now())) {
@@ -139,18 +140,21 @@ public class RegistrationRevisionService {
         // Update School
         School school = request.getSchool();
         school.setName(command.schoolName());
-        school.setAddressLine(command.schoolAddress());
+        school.setAddressLine(command.schoolAddressLine());
         school.setPhone(command.schoolPhone());
         school.setEmail(command.schoolEmail());
-        school.setWebsiteUrl(command.schoolWebsite());
+        school.setWebsiteUrl(command.schoolWebsiteUrl());
         schoolRepository.save(school);
 
         // Update Profile
         SchoolRepresentativeProfile profile = request.getProfile();
-        profile.setFullName(command.repFullName());
-        profile.setPositionTitle(command.repPositionTitle());
-        profile.setDepartment(command.repDepartment());
-        profile.setContactEmail(command.repEmail());
+        profile.setFullName(command.fullName());
+        profile.setPositionTitle(command.positionTitle());
+        profile.setDepartment(command.department());
+        // For contact email/phone, we use what was submitted if changed
+        if (command.newPhone() != null && !command.newPhone().isBlank()) {
+            profile.setContactPhone(command.newPhone());
+        }
         profileRepository.save(profile);
 
         // Deduplication
@@ -159,8 +163,8 @@ public class RegistrationRevisionService {
         request.setDuplicateReviewRequired(isDuplicate);
 
         // Update Document if provided
-        if (command.proofDocument() != null && !command.proofDocument().isEmpty()) {
-            DocumentMetadata newDoc = storageService.uploadDocument(command.proofDocument());
+        if (proofDocument != null && !proofDocument.isEmpty()) {
+            DocumentMetadata newDoc = storageService.uploadDocument(proofDocument);
             request.setProofDocument(newDoc);
         }
 

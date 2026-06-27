@@ -15,6 +15,8 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
+
 @Service
 public class AwsS3ProofDocumentStorageService implements ProofDocumentStorageService {
 
@@ -22,12 +24,16 @@ public class AwsS3ProofDocumentStorageService implements ProofDocumentStorageSer
     private final S3Presigner s3Presigner;
     private final DocumentMetadataRepository documentMetadataRepository;
     
-    private final String bucketName = "ventourkid-proof-documents"; // Should come from config
+    private final String bucketName;
 
-    public AwsS3ProofDocumentStorageService(S3Client s3Client, S3Presigner s3Presigner, DocumentMetadataRepository documentMetadataRepository) {
+    public AwsS3ProofDocumentStorageService(S3Client s3Client, 
+                                            S3Presigner s3Presigner, 
+                                            DocumentMetadataRepository documentMetadataRepository,
+                                            @Value("${aws.s3.bucket:ventourkids-330201062977-ap-southeast-1-an}") String bucketName) {
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
         this.documentMetadataRepository = documentMetadataRepository;
+        this.bucketName = bucketName;
     }
 
     @Override

@@ -6,6 +6,7 @@ import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
+import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
 import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
@@ -47,6 +48,10 @@ export const router = createBrowserRouter([
   {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path: '/register/school',
+    element: <SchoolRegistrationPage />,
   },
   {
     path: '/privacy-policy',

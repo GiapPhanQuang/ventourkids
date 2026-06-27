@@ -5,13 +5,15 @@ import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.entity.*;
 import com.ventourkids.features.identity.repository.*;
 import com.ventourkids.features.identity.schoolregistration.dto.RegistrationRequestResponse;
-import com.ventourkids.features.identity.schoolregistration.dto.SubmitRegistrationCommand;
+import com.ventourkids.features.identity.schoolregistration.dto.SubmitSchoolRepresentativeRegistrationRequest;
+import com.ventourkids.features.identity.schoolregistration.dto.RegistrationStatusResponse;
 import com.ventourkids.features.identity.service.OtpService;
 import com.ventourkids.features.identity.service.RateLimitService;
 import com.ventourkids.integration.sms.SmsClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -58,8 +60,8 @@ public class SchoolRepresentativeRegistrationService {
     }
 
     @Transactional
-    public RegistrationRequestResponse submitRequest(SubmitRegistrationCommand command, String clientIp) {
-        String normalizedPhone = phoneNumberValidator.requireE164(command.repPhone());
+    public RegistrationRequestResponse submitRequest(SubmitSchoolRepresentativeRegistrationRequest command, MultipartFile proofDocument, String clientIp) {
+        String normalizedPhone = phoneNumberValidator.requireE164(command.phone());
 
         // 1. Rate Limit Checks
         rateLimitService.check("submit_registration_ip:" + clientIp, 5, 3600);
@@ -71,14 +73,14 @@ public class SchoolRepresentativeRegistrationService {
         }
 
         // 2. Upload Document
-        DocumentMetadata document = storageService.uploadDocument(command.proofDocument());
+        DocumentMetadata document = storageService.uploadDocument(proofDocument);
 
         // 3. Save Account
         Account account = new Account();
-        account.setEmail(command.repEmail());
+        account.setEmail(command.email());
         account.setPhoneNumber(normalizedPhone);
-        account.setFullName(command.repFullName());
-        account.setPasswordHash(passwordEncoder.encode(command.loginPassword()));
+        account.setFullName(command.fullName());
+        account.setPasswordHash(passwordEncoder.encode(command.password()));
         account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.PHONE_VERIFICATION_PENDING);
         accountRepository.save(account);
@@ -86,10 +88,10 @@ public class SchoolRepresentativeRegistrationService {
         // 4. Save School
         School school = new School();
         school.setName(command.schoolName());
-        school.setAddressLine(command.schoolAddress());
+        school.setAddressLine(command.schoolAddressLine());
         school.setPhone(command.schoolPhone());
         school.setEmail(command.schoolEmail());
-        school.setWebsiteUrl(command.schoolWebsite());
+        school.setWebsiteUrl(command.schoolWebsiteUrl());
         school.setStatus(SchoolStatus.PENDING_VERIFICATION);
         schoolRepository.save(school);
 
@@ -97,10 +99,10 @@ public class SchoolRepresentativeRegistrationService {
         SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
         profile.setAccount(account);
         profile.setSchool(school);
-        profile.setFullName(command.repFullName());
-        profile.setPositionTitle(command.repPositionTitle());
-        profile.setDepartment(command.repDepartment());
-        profile.setContactEmail(command.repEmail());
+        profile.setFullName(command.fullName());
+        profile.setPositionTitle(command.positionTitle());
+        profile.setDepartment(command.department());
+        profile.setContactEmail(command.email());
         profile.setContactPhone(normalizedPhone);
         profileRepository.save(profile);
 
@@ -164,5 +166,12 @@ public class SchoolRepresentativeRegistrationService {
         otpService.clearRegisterOtp(normalizedPhone);
 
         return new RegistrationRequestResponse(request.getId(), request.getStatus(), "Phone verified, awaiting admin approval");
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public RegistrationStatusResponse getStatusByRequestId(UUID requestId) {
+        SchoolRepresentativeRegistrationRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new AppException("REQUEST_NOT_FOUND", "Registration request not found", HttpStatus.NOT_FOUND));
+        return new RegistrationStatusResponse(request.getId(), request.getStatus());
     }
 }
