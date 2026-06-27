@@ -14,6 +14,7 @@ import ProfilePage from '../features/profile/pages/ProfilePage'
 import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
+import LandingPage from '../shared/landing/pages/LandingPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 
@@ -35,7 +36,11 @@ const adminOnly = (element, permission) => (
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Navigate to="/dashboard" replace />,
+    element: <Navigate to="/home" replace />,
+  },
+  {
+    path: '/home',
+    element: <LandingPage />,
   },
   {
     path: '/login',

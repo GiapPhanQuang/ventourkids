@@ -38,34 +38,34 @@ function MomentsSection() {
   return (
     <motion.section
       {...fadeUp}
-      className="flex min-h-screen flex-col justify-center overflow-hidden py-20 lg:py-24"
+      className="flex flex-col justify-center overflow-hidden py-16 md:min-h-screen md:py-20 lg:py-24"
       id="gallery"
       ref={sectionRef}
     >
       <div>
         <SectionLabel>Pure Adventure</SectionLabel>
         <div className="mx-auto max-w-[940px] px-5 text-center">
-          <h2 className="text-[clamp(46px,8vw,86px)] font-medium leading-none tracking-tight text-neutral-950">
+          <h2 className="text-4xl font-medium leading-tight tracking-normal text-neutral-950 sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">
             Unforgettable <span className="text-neutral-500">Moments</span> in the Heart of Mount Bromo
           </h2>
-          <p className="mx-auto mt-6 max-w-[680px] text-lg leading-8 text-neutral-500">
+          <p className="mx-auto mt-5 max-w-[680px] text-base leading-7 text-neutral-500 sm:mt-6 sm:text-lg sm:leading-8">
             Experience breathtaking sunrises, explore volcanic landscapes, and create memories at one of Indonesia's most iconic destinations.
           </p>
         </div>
-        <div className="landing-gallery-scroll mt-16 overflow-x-auto px-4 pb-3" ref={galleryRef}>
+        <div className="landing-gallery-scroll mt-10 overflow-x-auto px-4 pb-3 sm:mt-16" ref={galleryRef}>
           <motion.div
-            className="flex min-w-max items-end justify-center gap-4"
+            className="flex min-w-max items-end justify-start gap-4 lg:justify-center"
             style={reduceMotion ? undefined : { x: rowX }}
           >
             {moments.map((moment, index) => (
               <motion.article
-                className={`${moment.wide ? 'w-[310px]' : 'w-[270px]'} overflow-hidden rounded-[18px] bg-white shadow-sm`}
+                className={`${moment.wide ? 'w-[280px] sm:w-[310px]' : 'w-[240px] sm:w-[270px]'} overflow-hidden rounded-[18px] bg-white shadow-sm`}
                 key={moment.title}
                 whileHover={{ y: -8 }}
               >
                 <img
                   alt={moment.title}
-                  className={`${index % 2 === 0 ? 'h-[350px]' : 'h-[290px]'} w-full object-cover`}
+                  className={`${index % 2 === 0 ? 'h-[280px] sm:h-[350px]' : 'h-[240px] sm:h-[290px]'} w-full object-cover`}
                   src={moment.image}
                 />
                 {moment.wide && (
@@ -81,10 +81,10 @@ function MomentsSection() {
             ))}
           </motion.div>
         </div>
-        <div className="mx-auto mt-10 flex max-w-[560px] items-center justify-center gap-8 px-5">
+        <div className="mx-auto mt-8 flex max-w-[560px] items-center justify-center gap-4 px-5 sm:mt-10 sm:gap-8">
           <motion.button
             aria-label="Scroll gallery left"
-            className="grid size-12 shrink-0 place-items-center rounded-full border border-neutral-200"
+            className="grid size-11 shrink-0 place-items-center rounded-full border border-neutral-200 sm:size-12"
             onClick={() => scrollGallery(-1)}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.96 }}
@@ -96,7 +96,7 @@ function MomentsSection() {
           </div>
           <motion.button
             aria-label="Scroll gallery right"
-            className="grid size-12 shrink-0 place-items-center rounded-full border border-neutral-200"
+            className="grid size-11 shrink-0 place-items-center rounded-full border border-neutral-200 sm:size-12"
             onClick={() => scrollGallery(1)}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.96 }}

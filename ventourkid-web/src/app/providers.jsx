@@ -5,6 +5,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { Toaster } from 'sonner'
 
 import { GoogleOAuthProvider } from '@react-oauth/google'
+import { env } from '../core/config/env'
 import { theme } from './theme/theme'
 
 const queryClient = new QueryClient({
@@ -21,7 +22,7 @@ export function AppProviders({ children }) {
     <QueryClientProvider client={queryClient}>
       <LocalizationProvider dateAdapter={AdapterDayjs}>
         <ThemeProvider theme={theme}>
-          <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID || 'dummy-client-id'}>
+          <GoogleOAuthProvider clientId={env.googleClientId}>
             <CssBaseline />
             {children}
             <Toaster richColors position="top-right" />

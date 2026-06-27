@@ -17,6 +17,7 @@ import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountRoleAssignment;
 import com.ventourkids.features.identity.entity.AccountRoleId;
 import com.ventourkids.features.identity.entity.AccountStatus;
+import com.ventourkids.features.identity.entity.AuthProvider;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
@@ -156,6 +157,7 @@ public class AuthService {
         }
         account.setFullName(fullName);
         account.setPasswordHash(passwordEncoder.encode(request.password()));
+        account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.ACTIVE);
         account.setTermsAcceptedAt(Instant.now());
         account.setTermsVersion(CURRENT_TERMS_VERSION);
@@ -182,6 +184,9 @@ public class AuthService {
 
         Account account = findByLoginIdentifier(loginIdentifier)
                 .orElseThrow(this::badCredentials);
+        if (account.getAuthProvider() != AuthProvider.LOCAL || !StringUtils.hasText(account.getPasswordHash())) {
+            throw badCredentials();
+        }
         if (!passwordEncoder.matches(request.password(), account.getPasswordHash())) {
             throw badCredentials();
         }
@@ -201,15 +206,25 @@ public class AuthService {
     @Transactional
     public AuthTokensResponse googleLogin(String googleToken, String deviceId, AuthRequestContext context) {
         java.util.Map<String, Object> claims = googleTokenProvider.verifyAndGetPayload(googleToken);
-        String email = (String) claims.get("email");
+        Object emailClaim = claims.get("email");
+        String email = normalizeOptionalEmail(emailClaim == null ? null : emailClaim.toString());
         if (!StringUtils.hasText(email)) {
-            throw new AppException("AUTH_INVALID_TOKEN", "Supabase token does not contain email", HttpStatus.BAD_REQUEST);
+            throw new AppException("AUTH_INVALID_TOKEN", "Google token does not contain email", HttpStatus.BAD_REQUEST);
         }
+        ensureProviderEmailVerified(claims);
 
         Account account = accountRepository.findByEmailIgnoreCase(email)
+                .map(existing -> {
+                    if (existing.getAuthProvider() != AuthProvider.GOOGLE) {
+                        throw new AppException("AUTH_PROVIDER_MISMATCH",
+                                "Account was registered with a different sign-in provider",
+                                HttpStatus.CONFLICT);
+                    }
+                    return existing;
+                })
                 .orElseGet(() -> {
                     Account newAccount = new Account();
-                    newAccount.setEmail(email.toLowerCase());
+                    newAccount.setEmail(email);
                     String name = (String) claims.get("name");
                     if (!StringUtils.hasText(name)) {
                         // try to extract from user_metadata if available
@@ -219,7 +234,8 @@ public class AuthService {
                         }
                     }
                     newAccount.setFullName(StringUtils.hasText(name) ? name : "VentourKids User");
-                    newAccount.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+                    newAccount.setPasswordHash(null);
+                    newAccount.setAuthProvider(AuthProvider.GOOGLE);
                     newAccount.setStatus(AccountStatus.ACTIVE);
                     newAccount.setTermsAcceptedAt(Instant.now());
                     newAccount.setTermsVersion(CURRENT_TERMS_VERSION);
@@ -227,6 +243,9 @@ public class AuthService {
                     assignSystemRole(saved, AccountRole.PARENT);
                     return saved;
                 });
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
+        }
 
         String accessToken = generateAccessToken(account);
         String refreshToken = refreshTokenService.create(
@@ -408,6 +427,19 @@ public class AuthService {
             throw new AppException("VALIDATION_FAILED", "Email is invalid", HttpStatus.BAD_REQUEST);
         }
         return value.toLowerCase();
+    }
+
+    private void ensureProviderEmailVerified(java.util.Map<String, Object> claims) {
+        Object emailVerified = claims.get("email_verified");
+        if (emailVerified == null) {
+            return;
+        }
+        if (!Boolean.parseBoolean(emailVerified.toString())) {
+            throw new AppException(
+                    "AUTH_PROVIDER_EMAIL_UNVERIFIED",
+                    "Provider email is not verified",
+                    HttpStatus.UNAUTHORIZED);
+        }
     }
 
     /**
