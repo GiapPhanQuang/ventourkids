@@ -35,6 +35,10 @@ export const env = {
     runtimeEnv.TRACKASIA_API_KEY ||
     import.meta.env.VITE_TRACKASIA_API_KEY ||
     '',
+  trackAsiaStyleUrl:
+    runtimeEnv.TRACKASIA_STYLE_URL ||
+    import.meta.env.VITE_TRACKASIA_STYLE_URL ||
+    '',
 }
 
 if (!env.apiBaseUrl) {

@@ -25,7 +25,7 @@ public class TelemetryController {
     public ResponseEntity<ApiResponse<TelemetryIngestionResponse>> ingest(@Valid @RequestBody RestTelemetryRequest request) {
         TelemetryIngestionResponse response = telemetryService.ingestFromRest(request);
         return ResponseEntity
-                .status(HttpStatus.ACCEPTED)
+                .status(HttpStatus.OK)
                 .body(ApiResponse.success("Telemetry accepted", response));
     }
 }

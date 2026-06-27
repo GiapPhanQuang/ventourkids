@@ -52,7 +52,7 @@ class TelemetryControllerTest {
         mockMvc.perform(post("/api/v1/tracking/device-telemetry")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(TelemetryTestFactory.validRequest())))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.trackerState").value("ACTIVE"));
     }
