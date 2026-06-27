@@ -6,6 +6,7 @@ import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
+import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
 import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
@@ -15,6 +16,7 @@ import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -47,6 +49,10 @@ export const router = createBrowserRouter([
   {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path: '/register/school',
+    element: <SchoolRegistrationPage />,
   },
   {
     path: '/privacy-policy',
@@ -113,7 +119,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/management/approvals',
-            element: adminOnly(<ModulePlaceholderPage title="Hàng đợi phê duyệt" description="Xem xét các yêu cầu quản trị đang chờ xử lý." />, PERMISSIONS.APPROVAL_VIEW),
+            element: adminOnly(<AdminSchoolRegistrationPage />, PERMISSIONS.APPROVAL_VIEW),
           },
           {
             path: '/management/audit-logs',

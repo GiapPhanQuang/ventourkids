@@ -66,7 +66,14 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/login",
                                                                 "/api/v1/auth/google-login",
                                                                 "/api/v1/auth/refresh",
-                                                                "/api/v1/auth/logout")
+                                                                "/api/v1/auth/logout",
+                                                                "/api/v1/auth/school-representative-requests",
+                                                                "/api/v1/auth/school-representative-requests/phone-verification",
+                                                                "/api/v1/auth/school-representative-requests/revision/otp/request",
+                                                                "/api/v1/auth/school-representative-requests/revision/otp/verify")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.GET,
+                                                                "/api/v1/auth/school-representative-requests/*/status")
                                                 .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
