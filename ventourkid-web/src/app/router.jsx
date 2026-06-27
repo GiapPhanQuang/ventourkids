@@ -15,6 +15,7 @@ import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -85,7 +86,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/students',
-            element: schoolOnly(<ModulePlaceholderPage title="Danh sách học sinh" description="Quản lý roster và trạng thái liên kết phụ huynh." />, PERMISSIONS.ROSTER_VIEW),
+            element: schoolOnly(<StudentRosterPage />, PERMISSIONS.ROSTER_VIEW),
           },
           {
             path: '/documents',

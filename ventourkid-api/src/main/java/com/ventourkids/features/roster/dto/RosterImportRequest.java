@@ -1,0 +1,20 @@
+package com.ventourkids.features.roster.dto;
+
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.UUID;
+
+/**
+ * Command object passed from the controller to the roster import service.
+ *
+ * @param bookingId        booking identifier receiving the roster
+ * @param schoolId         owning school identifier
+ * @param academicYear     academic year used for class membership
+ * @param uploadedByUserId account identifier of the uploader when available
+ * @param file             uploaded roster spreadsheet
+ */
+public record RosterImportRequest(
+        UUID bookingId,
+        UUID uploadedByUserId,
+        MultipartFile file) {
+}
