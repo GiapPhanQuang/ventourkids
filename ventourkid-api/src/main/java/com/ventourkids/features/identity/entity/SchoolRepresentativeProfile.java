@@ -46,6 +46,9 @@ public class SchoolRepresentativeProfile {
     @Column(name = "contact_phone", length = 20)
     private String contactPhone;
 
+    @Column(name = "participation_reason", length = 1000)
+    private String participationReason;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -137,5 +140,13 @@ public class SchoolRepresentativeProfile {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getParticipationReason() {
+        return participationReason;
+    }
+
+    public void setParticipationReason(String participationReason) {
+        this.participationReason = participationReason;
     }
 }

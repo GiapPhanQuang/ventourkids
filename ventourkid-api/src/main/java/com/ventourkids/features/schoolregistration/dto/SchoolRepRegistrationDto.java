@@ -12,5 +12,12 @@ public record SchoolRepRegistrationDto(
         String email,
         String phone,
         RegistrationRequestStatus status,
-        Instant submittedAt
+        Instant submittedAt,
+        String positionTitle,
+        String department,
+        String reason,
+        String schoolAddress,
+        String schoolPhone,
+        String schoolEmail,
+        String websiteUrl
 ) {}

@@ -17,6 +17,7 @@ import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
+import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -111,7 +112,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/management/users',
-            element: adminOnly(<ModulePlaceholderPage title="Quản lý người dùng" description="Quản lý tài khoản và trạng thái truy cập hệ thống." />, PERMISSIONS.USER_MANAGE),
+            element: adminOnly(<UserManagementPage />, PERMISSIONS.USER_MANAGE),
           },
           {
             path: '/management/roles',

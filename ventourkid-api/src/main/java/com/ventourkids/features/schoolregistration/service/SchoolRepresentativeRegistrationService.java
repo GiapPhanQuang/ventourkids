@@ -102,6 +102,7 @@ public class SchoolRepresentativeRegistrationService {
         profile.setFullName(command.fullName());
         profile.setPositionTitle(command.positionTitle());
         profile.setDepartment(command.department());
+        profile.setParticipationReason(command.reason());
         profile.setContactEmail(command.email());
         profile.setContactPhone(normalizedPhone);
         profileRepository.save(profile);

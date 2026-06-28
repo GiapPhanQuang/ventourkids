@@ -40,7 +40,14 @@ public class AdminSchoolRepresentativeApprovalServiceImpl implements AdminSchool
                         req.getAccount() != null ? req.getAccount().getEmail() : null,
                         req.getAccount() != null ? req.getAccount().getPhoneNumber() : null,
                         req.getStatus(),
-                        req.getCreatedAt()
+                        req.getCreatedAt(),
+                        req.getProfile() != null ? req.getProfile().getPositionTitle() : null,
+                        req.getProfile() != null ? req.getProfile().getDepartment() : null,
+                        req.getProfile() != null ? req.getProfile().getParticipationReason() : null,
+                        req.getSchool() != null ? req.getSchool().getAddressLine() : null,
+                        req.getSchool() != null ? req.getSchool().getPhone() : null,
+                        req.getSchool() != null ? req.getSchool().getEmail() : null,
+                        req.getSchool() != null ? req.getSchool().getWebsiteUrl() : null
                 ));
     }
 

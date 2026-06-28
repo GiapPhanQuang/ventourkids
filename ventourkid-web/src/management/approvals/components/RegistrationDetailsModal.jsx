@@ -68,9 +68,9 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
             <DetailItem label="Họ và tên" value={registration.fullName} />
             <DetailItem label="Email đăng nhập" value={registration.email} />
             <DetailItem label="Số điện thoại" value={registration.phone} />
-            <DetailItem label="Chức vụ" value={registration.jobTitle} />
+            <DetailItem label="Chức vụ" value={registration.positionTitle} />
             <DetailItem label="Phòng ban" value={registration.department} />
-            <DetailItem label="Lý do tham gia" value={registration.reasonForJoining} />
+            <DetailItem label="Lý do tham gia" value={registration.reason} />
           </Grid>
 
           {/* Cột 2: Thông tin trường học */}
@@ -80,10 +80,10 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
             </Typography>
             <DetailItem label="Tên trường" value={registration.schoolName} />
             <DetailItem label="Địa chỉ" value={registration.schoolAddress} />
-            <DetailItem label="Số ĐT trường" value={registration.schoolPhoneNumber} />
+            <DetailItem label="Số ĐT trường" value={registration.schoolPhone} />
             <DetailItem label="Email trường" value={registration.schoolEmail} />
-            <DetailItem label="Website" value={registration.schoolWebsite} />
-            <DetailItem label="Ngày tạo hồ sơ" value={formatDate(registration.createdAt)} />
+            <DetailItem label="Website" value={registration.websiteUrl} />
+            <DetailItem label="Ngày tạo hồ sơ" value={formatDate(registration.submittedAt)} />
           </Grid>
 
           {/* Cột 3: Trạng thái & Tài liệu */}

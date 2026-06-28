@@ -73,7 +73,8 @@ class AdminSchoolRepresentativeApprovalControllerTest {
         UUID requestId = UUID.randomUUID();
         SchoolRepRegistrationDto dto = new SchoolRepRegistrationDto(
                 requestId, "John Doe", "Test School", "test@test.com", "123",
-                RegistrationRequestStatus.PENDING_ADMIN_APPROVAL, Instant.now());
+                RegistrationRequestStatus.PENDING_ADMIN_APPROVAL, Instant.now(),
+                "Principal", "Admin", null, "123 Main St", "123456789", "school@test.com", "www.test.com");
                 
         when(service.getRegistrations(any(), any())).thenReturn(new PageImpl<>(List.of(dto)));
 
