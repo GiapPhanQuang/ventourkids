@@ -96,6 +96,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles malformed JSON requests (e.g. invalid enum values) and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(org.springframework.http.converter.HttpMessageNotReadableException exception, Locale locale) {
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of("VALIDATION_FAILED", resolve("VALIDATION_FAILED", "Malformed JSON request or invalid values", locale)));
+    }
+
+    /**
      * Handles unknown exceptions and returns a structured error response.
      * @param exception
      * @param locale
