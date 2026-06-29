@@ -5,7 +5,7 @@ import '../../domain/entities/register_draft.dart';
 import '../models/auth_tokens_model.dart';
 
 abstract interface class AuthRemoteDataSource {
-  Future<void> sendRegisterOtp({required String phoneNumber});
+  Future<void> sendRegisterOtp({required String identifier});
 
   Future<void> register(RegisterDraft draft, String otpCode);
 
@@ -14,6 +14,15 @@ abstract interface class AuthRemoteDataSource {
     required String password,
     String? deviceId,
   });
+
+  Future<AuthTokensModel> googleLogin({
+    required String googleToken,
+    String? deviceId,
+  });
+
+  Future<void> validateSession();
+
+  Future<void> logout({required String? refreshToken});
 }
 
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
@@ -22,10 +31,10 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   final DioClient _dioClient;
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) async {
+  Future<void> sendRegisterOtp({required String identifier}) async {
     await _dioClient.dio.post<void>(
       '/v1/auth/register/otp/send',
-      data: {'phoneNumber': phoneNumber},
+      data: {'identifier': identifier},
     );
   }
 
@@ -34,12 +43,11 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     await _dioClient.dio.post<void>(
       '/v1/auth/register',
       data: {
-        'phoneNumber': draft.phoneNumber,
+        'identifier': draft.identifier,
         'fullName': draft.fullName,
-        if (draft.email != null && draft.email!.isNotEmpty)
-          'email': draft.email,
         'password': draft.password,
         'otpCode': otpCode,
+        'termsAccepted': draft.termsAccepted,
       },
     );
   }
@@ -70,5 +78,45 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     }
 
     return AuthTokensModel.fromJson(data);
+  }
+
+  @override
+  Future<AuthTokensModel> googleLogin({
+    required String googleToken,
+    String? deviceId,
+  }) async {
+    final response = await _dioClient.dio.post<Map<String, dynamic>>(
+      '/v1/auth/google-login',
+      data: {
+        'googleToken': googleToken,
+        if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
+      },
+    );
+
+    final body = response.data;
+    final data = body == null ? null : body['data'];
+    if (data is! Map<String, dynamic>) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: 'Invalid google login response',
+      );
+    }
+
+    return AuthTokensModel.fromJson(data);
+  }
+
+  @override
+  Future<void> validateSession() async {
+    await _dioClient.dio.get<void>('/v1/auth/session');
+  }
+
+  @override
+  Future<void> logout({required String? refreshToken}) async {
+    await _dioClient.dio.post<void>(
+      '/v1/auth/logout',
+      data: refreshToken == null ? null : {'refreshToken': refreshToken},
+      options: Options(extra: const {'skipAuthRefresh': true}),
+    );
   }
 }

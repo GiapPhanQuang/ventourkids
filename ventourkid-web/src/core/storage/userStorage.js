@@ -30,3 +30,5 @@ export const clearUser = () => {
     storage?.removeItem(USER_KEY)
   }
 }
+
+export const isUserRemembered = () => Boolean(getLocalStorage()?.getItem(USER_KEY))

@@ -11,10 +11,10 @@ import '../../domain/entities/register_draft.dart';
 import '../widgets/auth_scaffold.dart';
 
 class VerifyOtpPage extends ConsumerStatefulWidget {
-  const VerifyOtpPage({super.key, this.draft, this.phoneNumber});
+  const VerifyOtpPage({super.key, this.draft, this.identifier});
 
   final RegisterDraft? draft;
-  final String? phoneNumber;
+  final String? identifier;
 
   @override
   ConsumerState<VerifyOtpPage> createState() => _VerifyOtpPageState();
@@ -55,11 +55,18 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
   bool get _isOtpComplete => RegExp(r'^\d{6}$').hasMatch(_otp);
   String get _timerText => '00:${_secondsLeft.toString().padLeft(2, '0')}';
 
-  String get _phoneLabel {
-    final value =
-        widget.draft?.phoneNumber.trim() ?? widget.phoneNumber?.trim();
+  String get _identifierLabel {
+    final value = widget.draft?.identifier.trim() ?? widget.identifier?.trim();
     if (value == null || value.isEmpty) {
-      return 'số điện thoại của bạn';
+      return 'email hoặc số điện thoại của bạn';
+    }
+    if (value.contains('@')) {
+      final parts = value.split('@');
+      final local = parts.first;
+      final visible = local.length <= 2
+          ? local.substring(0, 1)
+          : local.substring(0, 2);
+      return '$visible***@${parts.last}';
     }
 
     final digits = value.replaceAll(RegExp(r'\D'), '');
@@ -82,10 +89,11 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
   }
 
   Future<void> _resendCode() async {
-    final phoneNumber = widget.draft?.phoneNumber ?? widget.phoneNumber;
-    if (phoneNumber == null || phoneNumber.trim().isEmpty) {
+    final identifier = widget.draft?.identifier ?? widget.identifier;
+    if (identifier == null || identifier.trim().isEmpty) {
       setState(() {
-        _validationError = 'Thiếu số điện thoại. Vui lòng đăng ký lại.';
+        _validationError =
+            'Thiếu email hoặc số điện thoại. Vui lòng đăng ký lại.';
       });
       return;
     }
@@ -94,7 +102,7 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
     final viewModel = ref.read(authViewModelProvider.notifier);
     viewModel.clearError();
     final success = await viewModel.sendRegisterOtp(
-      phoneNumber: phoneNumber.trim(),
+      identifier: identifier.trim(),
     );
 
     if (mounted && success) {
@@ -250,10 +258,10 @@ class _VerifyOtpPageState extends ConsumerState<VerifyOtpPage> {
                               children: [
                                 const TextSpan(
                                   text:
-                                      'Nhập mã xác minh 6 chữ số đã được gửi đến số điện thoại ',
+                                      'Nhập mã xác minh 6 chữ số đã được gửi đến ',
                                 ),
                                 TextSpan(
-                                  text: _phoneLabel,
+                                  text: _identifierLabel,
                                   style: const TextStyle(
                                     color: AppTheme.onSurface,
                                     fontWeight: FontWeight.w700,

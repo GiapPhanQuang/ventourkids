@@ -59,11 +59,7 @@ class _FakeAuthRepository implements AuthRepository {
   Future<bool> isAuthenticated() async => false;
 
   @override
-  Future<void> login({
-    required String identifier,
-    required String password,
-    String? deviceId,
-  }) {
+  Future<void> login({required String identifier, required String password}) {
     final error = loginError;
     if (error != null) {
       return Future<void>.error(error);
@@ -72,11 +68,19 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> googleLogin({required String googleToken}) async {}
+
+  @override
   Future<void> logout() async {}
 
   @override
   Future<void> register(RegisterDraft draft, String otpCode) async {}
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) async {}
+  Future<void> sendRegisterOtp({required String identifier}) async {}
+
+  @override
+  Future<String?> getUserRole() async {
+    return 'PARENT';
+  }
 }

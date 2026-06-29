@@ -37,8 +37,15 @@ public class OtpService {
         this.properties = properties;
     }
 
-    public String createRegisterOtp(String recipient) {
-        if (Boolean.TRUE.equals(redisTemplate.hasKey(COOLDOWN_PREFIX + recipient))) {
+    /**
+     * Creates a new OTP for a normalized email address or phone number.
+     *
+     * @param identifier the normalized identifier for which to create the OTP
+     * @return the generated OTP
+     * @throws AppException if the resend cooldown is active
+     */
+    public String createRegisterOtp(String identifier) {
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(COOLDOWN_PREFIX + identifier))) {
             throw new AppException(
                     "AUTH_OTP_RESEND_TOO_SOON",
                     "OTP resend cooldown is active",
@@ -47,45 +54,72 @@ public class OtpService {
 
         String otp = generateOtp(properties.otp().length());
         Duration otpTtl = Duration.ofSeconds(properties.otp().ttlSeconds());
-        redisTemplate.opsForValue().set(OTP_PREFIX + recipient, hashOtp(recipient, otp), otpTtl);
-        redisTemplate.delete(ATTEMPT_PREFIX + recipient);
-        redisTemplate.opsForValue().set(PENDING_PREFIX + recipient, "pending", otpTtl);
+        redisTemplate.opsForValue().set(OTP_PREFIX + identifier, hashOtp(identifier, otp), otpTtl);
+        redisTemplate.delete(ATTEMPT_PREFIX + identifier);
+        redisTemplate.opsForValue().set(PENDING_PREFIX + identifier, "pending", otpTtl);
         redisTemplate.opsForValue().set(
-                COOLDOWN_PREFIX + recipient,
+                COOLDOWN_PREFIX + identifier,
                 "locked",
                 Duration.ofSeconds(properties.otp().resendCooldownSeconds()));
         return otp;
     }
 
-    public void verifyRegisterOtp(String recipient, String otpCode) {
-        String storedHash = redisTemplate.opsForValue().get(OTP_PREFIX + recipient);
+    /**
+     * Verifies the provided OTP for the normalized registration identifier.
+     *
+     * @param identifier the normalized identifier associated with the OTP
+     * @param otpCode     the OTP code to verify
+     * @throws AppException if the OTP is expired, incorrect, or too many attempts
+     *                      have been made
+     */
+    public void verifyRegisterOtp(String identifier, String otpCode) {
+        String storedHash = redisTemplate.opsForValue().get(OTP_PREFIX + identifier);
         if (storedHash == null) {
             throw new AppException("AUTH_OTP_EXPIRED", "OTP expired", HttpStatus.BAD_REQUEST);
         }
 
-        if (!storedHash.equals(hashOtp(recipient, otpCode))) {
-            Long attempts = redisTemplate.opsForValue().increment(ATTEMPT_PREFIX + recipient);
-            redisTemplate.expire(ATTEMPT_PREFIX + recipient, Duration.ofSeconds(properties.otp().ttlSeconds()));
+        if (!storedHash.equals(hashOtp(identifier, otpCode))) {
+            Long attempts = redisTemplate.opsForValue().increment(ATTEMPT_PREFIX + identifier);
+            redisTemplate.expire(ATTEMPT_PREFIX + identifier, Duration.ofSeconds(properties.otp().ttlSeconds()));
             if (attempts != null && attempts >= properties.otp().maxAttempts()) {
-                clearRegisterOtp(recipient);
+                clearRegisterOtp(identifier);
                 throw new AppException("AUTH_OTP_LOCKED", "Too many OTP attempts", HttpStatus.TOO_MANY_REQUESTS);
             }
             throw new AppException("AUTH_OTP_INVALID", "OTP is incorrect", HttpStatus.BAD_REQUEST);
         }
     }
 
-    public void clearRegisterOtp(String recipient) {
-        redisTemplate.delete(OTP_PREFIX + recipient);
-        redisTemplate.delete(ATTEMPT_PREFIX + recipient);
-        redisTemplate.delete(PENDING_PREFIX + recipient);
+    /**
+     * Clears the OTP, attempt count, and pending registration status for the given
+     * identifier.
+     *
+     * @param identifier the identifier for which to clear the OTP and related
+     *                    data
+     */
+    public void clearRegisterOtp(String identifier) {
+        redisTemplate.delete(OTP_PREFIX + identifier);
+        redisTemplate.delete(ATTEMPT_PREFIX + identifier);
+        redisTemplate.delete(PENDING_PREFIX + identifier);
     }
 
-    public void clearPendingAfterDeliveryFailure(String recipient) {
-        clearRegisterOtp(recipient);
+    /**
+     * Clears pending registration state after an email or SMS delivery failure.
+     *
+     * @param identifier the identifier for which to clear the pending
+     *                    registration status
+     */
+    public void clearPendingAfterDeliveryFailure(String identifier) {
+        clearRegisterOtp(identifier);
     }
 
-    public boolean hasPendingRegistration(String recipient) {
-        return Boolean.TRUE.equals(redisTemplate.hasKey(PENDING_PREFIX + recipient));
+    /**
+     * Checks if there is a pending registration for the identifier.
+     *
+     * @param identifier the identifier to check for pending registration
+     * @return true if there is a pending registration, false otherwise
+     */
+    public boolean hasPendingRegistration(String identifier) {
+        return Boolean.TRUE.equals(redisTemplate.hasKey(PENDING_PREFIX + identifier));
     }
 
     /**
@@ -100,7 +134,14 @@ public class OtpService {
         return String.valueOf(floor + secureRandom.nextInt(bound - floor));
     }
 
-    private String hashOtp(String recipient, String otpCode) {
-        return HashUtils.sha256(recipient + ":" + otpCode);
+    /**
+     * Hashes the OTP using SHA-256 along with the normalized identifier.
+     *
+     * @param identifier the normalized identifier associated with the OTP
+     * @param otpCode     the OTP code to hash
+     * @return the hashed OTP as a string
+     */
+    private String hashOtp(String identifier, String otpCode) {
+        return HashUtils.sha256(identifier + ":" + otpCode);
     }
 }

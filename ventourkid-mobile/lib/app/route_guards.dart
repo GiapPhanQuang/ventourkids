@@ -6,4 +6,6 @@ class RouteGuards {
   final AuthRepository _authRepository;
 
   Future<bool> get isAuthenticated => _authRepository.isAuthenticated();
+
+  Future<String?> get userRole => _authRepository.getUserRole();
 }

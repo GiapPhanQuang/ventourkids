@@ -4,7 +4,8 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { Toaster } from 'sonner'
 
-import AuthSessionBridge from '../features/auth/components/AuthSessionBridge'
+import { GoogleOAuthProvider } from '@react-oauth/google'
+import { env } from '../core/config/env'
 import { theme } from './theme/theme'
 
 const queryClient = new QueryClient({
@@ -21,10 +22,11 @@ export function AppProviders({ children }) {
     <QueryClientProvider client={queryClient}>
       <LocalizationProvider dateAdapter={AdapterDayjs}>
         <ThemeProvider theme={theme}>
-          <CssBaseline />
-          <AuthSessionBridge />
-          {children}
-          <Toaster richColors position="top-right" />
+          <GoogleOAuthProvider clientId={env.googleClientId}>
+            <CssBaseline />
+            {children}
+            <Toaster richColors position="top-right" />
+          </GoogleOAuthProvider>
         </ThemeProvider>
       </LocalizationProvider>
     </QueryClientProvider>

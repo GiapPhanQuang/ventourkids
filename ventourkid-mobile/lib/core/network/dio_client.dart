@@ -16,6 +16,7 @@ class DioClient {
         headers: const {'Content-Type': 'application/json'},
       ),
     );
+    _refreshDio = Dio(dio.options.copyWith());
 
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -29,10 +30,20 @@ class DioClient {
           handler.next(options);
         },
         onError: (error, handler) async {
-          if (_shouldRefresh(error)) {
-            final refreshed = await _tryRefresh(error, handler);
-            if (refreshed) {
-              return;
+          final request = error.requestOptions;
+          if (error.response?.statusCode == 401 &&
+              request.extra['authRetry'] != true &&
+              request.extra['skipAuthRefresh'] != true) {
+            request.extra['authRetry'] = true;
+            if (await refreshSession()) {
+              final accessToken = await _tokenStorage.getAccessToken();
+              request.headers['Authorization'] = 'Bearer $accessToken';
+              try {
+                handler.resolve(await dio.fetch<dynamic>(request));
+                return;
+              } on DioException catch (retryError) {
+                error = retryError;
+              }
             }
           }
 
@@ -54,56 +65,52 @@ class DioClient {
   final TokenStorage _tokenStorage;
 
   late final Dio dio;
+  late final Dio _refreshDio;
+  Future<bool>? _refreshRequest;
 
-  bool _shouldRefresh(DioException error) {
-    if (error.response?.statusCode != 401) {
-      return false;
+  /// Rotates tokens once even when several requests fail at the same time.
+  Future<bool> refreshSession() {
+    final inFlight = _refreshRequest;
+    if (inFlight != null) {
+      return inFlight;
     }
-    final path = error.requestOptions.path;
-    return !path.contains('/v1/auth/login') &&
-        !path.contains('/v1/auth/refresh') &&
-        !path.contains('/v1/auth/logout');
+
+    final request = _performRefresh();
+    _refreshRequest = request;
+    request.whenComplete(() {
+      if (identical(_refreshRequest, request)) {
+        _refreshRequest = null;
+      }
+    });
+    return request;
   }
 
-  Future<bool> _tryRefresh(
-    DioException error,
-    ErrorInterceptorHandler handler,
-  ) async {
-    final refreshToken = await _secureStorageService.getRefreshToken();
+  Future<bool> _performRefresh() async {
+    final refreshToken = await _tokenStorage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
-      await _secureStorageService.clearTokens();
+      await _tokenStorage.clearTokens();
       return false;
     }
 
     try {
-      final refreshResponse = await dio.post<Map<String, dynamic>>(
+      final response = await _refreshDio.post<Map<String, dynamic>>(
         '/v1/auth/refresh',
         data: {'refreshToken': refreshToken},
       );
-      final data = refreshResponse.data?['data'];
+      final data = response.data?['data'];
       if (data is! Map<String, dynamic>) {
-        await _secureStorageService.clearTokens();
-        return false;
+        throw const FormatException('Invalid refresh response');
       }
-
       final accessToken = data['accessToken']?.toString() ?? '';
-      final newRefreshToken = data['refreshToken']?.toString() ?? '';
-      if (accessToken.isEmpty || newRefreshToken.isEmpty) {
-        await _secureStorageService.clearTokens();
-        return false;
+      final rotatedRefreshToken = data['refreshToken']?.toString() ?? '';
+      if (accessToken.isEmpty || rotatedRefreshToken.isEmpty) {
+        throw const FormatException('Refresh response contains empty tokens');
       }
-
-      await _secureStorageService.saveTokens(
-        accessToken: accessToken,
-        refreshToken: newRefreshToken,
-      );
-
-      final retryOptions = error.requestOptions;
-      retryOptions.headers['Authorization'] = 'Bearer $accessToken';
-      handler.resolve(await dio.fetch<dynamic>(retryOptions));
+      await _tokenStorage.saveAccessToken(accessToken);
+      await _tokenStorage.saveRefreshToken(rotatedRefreshToken);
       return true;
     } on Object {
-      await _secureStorageService.clearTokens();
+      await _tokenStorage.clearTokens();
       return false;
     }
   }
