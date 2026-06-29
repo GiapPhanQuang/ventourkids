@@ -1,4 +1,4 @@
-package com.ventourkids.features.identity.dto;
+package com.ventourkids.management.account.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

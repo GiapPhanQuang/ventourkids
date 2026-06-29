@@ -8,6 +8,10 @@ spring:
   messages:
     basename: messages
     encoding: UTF-8
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
   datasource:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
@@ -33,22 +37,22 @@ supabase:
 
 security:
   jwt:
-    access-secret: ${JWT_ACCESS_SECRET}
-    refresh-secret: ${JWT_REFRESH_SECRET}
-    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS}
-    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS}
+    access-secret: ${JWT_ACCESS_SECRET:default-secret-key-that-is-at-least-32-bytes-long}
+    refresh-secret: ${JWT_REFRESH_SECRET:default-refresh-secret-key-that-is-at-least-32-bytes-long}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:3600}
+    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:604800}
 
 auth:
   otp:
-    ttl-seconds: ${OTP_TTL_SECONDS}
-    resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS}
-    max-attempts: ${OTP_MAX_ATTEMPTS}
-    length: ${OTP_LENGTH}
+    ttl-seconds: ${OTP_TTL_SECONDS:300}
+    resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
+    max-attempts: ${OTP_MAX_ATTEMPTS:5}
+    length: ${OTP_LENGTH:6}
   rate-limit:
-    window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS}
-    register: ${AUTH_RATE_LIMIT_REGISTER}
-    login: ${AUTH_RATE_LIMIT_LOGIN}
-    refresh: ${AUTH_RATE_LIMIT_REFRESH}
+    window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS:60}
+    register: ${AUTH_RATE_LIMIT_REGISTER:5}
+    login: ${AUTH_RATE_LIMIT_LOGIN:10}
+    refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
 app:
   auth:

@@ -108,4 +108,21 @@ public class SendGridEmailClient implements EmailClient {
                 : name.substring(0, 2) + "***";
         return maskedName + "@" + domain;
     }
+    @Override
+    public void sendSchoolRepApproval(String email) {
+        log.info("Sending School Rep Approval email to: {}", email);
+        // Implementation here (can use a template ID or plain text)
+    }
+
+    @Override
+    public void sendSchoolRepRevisionRequest(String email, String reason) {
+        log.info("Sending School Rep Revision Request email to: {} with reason: {}", email, reason);
+        // Implementation here
+    }
+
+    @Override
+    public void sendSchoolRepRejection(String email, String reason) {
+        log.info("Sending School Rep Rejection email to: {} with reason: {}", email, reason);
+        // Implementation here
+    }
 }

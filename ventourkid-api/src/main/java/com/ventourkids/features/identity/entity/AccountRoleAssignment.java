@@ -19,7 +19,7 @@ import java.time.Instant;
 @Table(name = "account_roles")
 public class AccountRoleAssignment {
     @EmbeddedId
-    private AccountRoleId id;
+    private AccountRoleId id = new AccountRoleId();
 
     @MapsId("accountId")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
