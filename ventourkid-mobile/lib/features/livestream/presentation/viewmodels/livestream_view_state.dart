@@ -8,6 +8,8 @@ class LivestreamViewState with _$LivestreamViewState {
     @Default(false) bool isLoading,
     @Default(false) bool isLive,
     String? token,
+    String? wsUrl,
+    String? sessionId,
     String? errorMessage,
   }) = _LivestreamViewState;
 }

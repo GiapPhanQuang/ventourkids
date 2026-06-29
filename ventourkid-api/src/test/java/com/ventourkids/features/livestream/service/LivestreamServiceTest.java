@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.livestream.config.LiveKitConfig;
 import com.ventourkids.features.livestream.dto.LivestreamTokenResponse;
 import com.ventourkids.features.livestream.dto.SendInteractionRequest;
+import com.ventourkids.features.livestream.dto.StartLivestreamRequest;
 import com.ventourkids.features.livestream.entity.InteractionType;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
 import com.ventourkids.features.livestream.entity.LivestreamStatus;
@@ -120,7 +121,7 @@ class LivestreamServiceTest {
         @DisplayName("TC-001-HAPPY: Guide khởi tạo stream thành công → response chứa token JWT")
         void shouldReturnTokenWhenStartedSuccessfully() {
             // Arrange — Không có stream đang live
-            when(sessionRepository.existsByTourIdAndStatus(TOUR_ID, LivestreamStatus.LIVE))
+            when(sessionRepository.existsByTourIdAndGuideIdAndStatus(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
                     .thenReturn(false);
 
             // Mock RestTemplate cho createRoom và startEgress (LiveKit Twirp REST calls)
@@ -138,7 +139,8 @@ class LivestreamServiceTest {
             when(sessionRepository.save(any())).thenReturn(saved);
 
             // Act
-            LivestreamTokenResponse response = livestreamService.startLivestream(TOUR_ID, GUIDE_ID);
+            StartLivestreamRequest request = new StartLivestreamRequest(TOUR_ID, "Test Title", "Test Desc", null);
+            LivestreamTokenResponse response = livestreamService.startLivestream(request, GUIDE_ID);
 
             // Assert — Oracle Source: ADR-LIV-001 "token phân tách quyền PUBLISH"
             assertThat(response).isNotNull();
@@ -147,11 +149,13 @@ class LivestreamServiceTest {
             assertThat(response.token().split("\\.")).hasSize(3);         // JWT = 3 phần: header.payload.sig
             assertThat(response.wsUrl()).isEqualTo("ws://localhost:7880");
 
-            // Verify DB được lưu đúng state
+            // Verify DB được lưu đúng state — bao gồm title và description
             verify(sessionRepository).save(argThat(s ->
                     s.getStatus() == LivestreamStatus.LIVE &&
                     TOUR_ID.equals(s.getTourId()) &&
-                    GUIDE_ID.equals(s.getGuideId())
+                    GUIDE_ID.equals(s.getGuideId()) &&
+                    "Test Title".equals(s.getTitle()) &&
+                    "Test Desc".equals(s.getDescription())
             ));
         }
 
@@ -164,11 +168,12 @@ class LivestreamServiceTest {
         @DisplayName("TC-001-ERR01: Tour đã có stream active → LIV-003 Conflict")
         void shouldThrowConflictWhenStreamAlreadyRunning() {
             // Arrange
-            when(sessionRepository.existsByTourIdAndStatus(TOUR_ID, LivestreamStatus.LIVE))
+            when(sessionRepository.existsByTourIdAndGuideIdAndStatus(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
                     .thenReturn(true);
 
             // Act & Assert
-            assertThatThrownBy(() -> livestreamService.startLivestream(TOUR_ID, GUIDE_ID))
+            StartLivestreamRequest request = new StartLivestreamRequest(TOUR_ID, "Test Title", "Test Desc", null);
+            assertThatThrownBy(() -> livestreamService.startLivestream(request, GUIDE_ID))
                     .isInstanceOf(AppException.class)
                     .hasMessageContaining("Livestream already running")
                     .extracting("code")
@@ -198,7 +203,7 @@ class LivestreamServiceTest {
         void shouldReturnSubscribeTokenForViewer() {
             // Arrange
             LivestreamSession liveSession = makeLiveSession();
-            when(sessionRepository.findByTourIdAndStatus(TOUR_ID, LivestreamStatus.LIVE))
+            when(sessionRepository.findFirstByTourIdAndStatusOrderByStartedAtDesc(TOUR_ID, LivestreamStatus.LIVE))
                     .thenReturn(Optional.of(liveSession));
 
             // Act
@@ -223,7 +228,7 @@ class LivestreamServiceTest {
         @DisplayName("TC-002-ERR01: Không có stream đang live → LIV-004 Not Found")
         void shouldThrowNotFoundWhenNoActiveStream() {
             // Arrange
-            when(sessionRepository.findByTourIdAndStatus(TOUR_ID, LivestreamStatus.LIVE))
+            when(sessionRepository.findFirstByTourIdAndStatusOrderByStartedAtDesc(TOUR_ID, LivestreamStatus.LIVE))
                     .thenReturn(Optional.empty());
 
             // Act & Assert
@@ -297,25 +302,22 @@ class LivestreamServiceTest {
     class StopLivestreamSecurityTests {
 
         /**
-         * Security test: Guide khác không thể dừng stream của người khác → LIV-006 Forbidden.
-         *
-         * <p>OWASP A01:2021 — Broken Access Control</p>
+         * Security test: Guide khác không thể dừng stream của người khác → LIV-004 Not Found.
          */
         @Test
-        @DisplayName("SEC-001: Guide khác cố dừng stream → LIV-006 Forbidden")
+        @DisplayName("SEC-001: Guide khác cố dừng stream → LIV-004 Not Found")
         void shouldForbidOtherGuideFromStopping() {
             // Arrange
             UUID anotherGuideId = UUID.randomUUID();
-            LivestreamSession session = makeLiveSession(); // guideId = GUIDE_ID
-
-            when(sessionRepository.findByTourIdAndStatus(TOUR_ID, LivestreamStatus.LIVE))
-                    .thenReturn(Optional.of(session));
+            // Since the query includes guideId, it will return empty if it's not their stream
+            when(sessionRepository.findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(TOUR_ID, anotherGuideId, LivestreamStatus.LIVE))
+                    .thenReturn(Optional.empty());
 
             // Act & Assert
             assertThatThrownBy(() -> livestreamService.stopLivestream(TOUR_ID, anotherGuideId))
                     .isInstanceOf(AppException.class)
                     .extracting("code")
-                    .isEqualTo("LIV-006");
+                    .isEqualTo("LIV-004");
 
             // Không xóa phòng và không lưu DB
             verifyNoInteractions(restTemplate);

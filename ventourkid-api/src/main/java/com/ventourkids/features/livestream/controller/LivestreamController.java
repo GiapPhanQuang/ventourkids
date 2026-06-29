@@ -16,6 +16,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -70,10 +72,10 @@ public class LivestreamController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<LivestreamTokenResponse> startLivestream(
             @Valid @RequestBody StartLivestreamRequest request,
-            @AuthenticationPrincipal UserDetails userDetails) {
+            Principal principal) {
 
-        UUID guideId = UUID.fromString(userDetails.getUsername());
-        LivestreamTokenResponse response = livestreamService.startLivestream(request.tourId(), guideId);
+        UUID guideId = UUID.fromString(principal.getName());
+        LivestreamTokenResponse response = livestreamService.startLivestream(request, guideId);
         return ApiResponse.success("Livestream started successfully", response);
     }
 
@@ -99,9 +101,9 @@ public class LivestreamController {
     @PostMapping("/{tourId}/stop")
     public ApiResponse<Void> stopLivestream(
             @Parameter(description = "UUID của tour") @PathVariable UUID tourId,
-            @AuthenticationPrincipal UserDetails userDetails) {
+            Principal principal) {
 
-        UUID guideId = UUID.fromString(userDetails.getUsername());
+        UUID guideId = UUID.fromString(principal.getName());
         livestreamService.stopLivestream(tourId, guideId);
         return ApiResponse.success("Livestream stopped successfully");
     }
@@ -128,11 +130,26 @@ public class LivestreamController {
     @GetMapping("/{tourId}/watch")
     public ApiResponse<LivestreamTokenResponse> watchLivestream(
             @Parameter(description = "UUID của tour") @PathVariable UUID tourId,
-            @AuthenticationPrincipal UserDetails userDetails) {
+            Principal principal) {
 
-        UUID userId = UUID.fromString(userDetails.getUsername());
+        UUID userId = UUID.fromString(principal.getName());
         LivestreamTokenResponse response = livestreamService.getViewerToken(tourId, userId);
         return ApiResponse.success("Viewer token generated", response);
+    }
+
+    /**
+     * Lấy danh sách các phiên Livestream đang phát.
+     *
+     * <p>Dành cho trang Live Operations của Admin/Tour Manager.</p>
+     *
+     * @return Danh sách các phiên đang LIVE.
+     */
+    @Operation(summary = "Lấy danh sách Livestream đang phát",
+               description = "Trả về danh sách các session có trạng thái LIVE.")
+    @GetMapping("/active")
+    public ApiResponse<List<LivestreamSessionResponse>> getActiveLivestreamSessions() {
+        List<LivestreamSessionResponse> activeSessions = livestreamService.getActiveSessions();
+        return ApiResponse.success("Active sessions retrieved", activeSessions);
     }
 
     /**
@@ -150,7 +167,7 @@ public class LivestreamController {
     @GetMapping("/{tourId}/session")
     public ApiResponse<LivestreamSessionResponse> getSessionInfo(
             @Parameter(description = "UUID của tour") @PathVariable UUID tourId,
-            @AuthenticationPrincipal UserDetails userDetails) {
+            Principal principal) {
 
         LivestreamSessionResponse response = livestreamService.getSessionInfo(tourId);
         return ApiResponse.success("Session info retrieved", response);
@@ -172,9 +189,9 @@ public class LivestreamController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<LivestreamInteractionResponse> sendInteraction(
             @Valid @RequestBody SendInteractionRequest request,
-            @AuthenticationPrincipal UserDetails userDetails) {
+            Principal principal) {
 
-        UUID userId = UUID.fromString(userDetails.getUsername());
+        UUID userId = UUID.fromString(principal.getName());
         LivestreamInteractionResponse response = livestreamService.sendInteraction(request, userId);
         return ApiResponse.success("Interaction sent", response);
     }
@@ -196,7 +213,7 @@ public class LivestreamController {
     public ApiResponse<Page<LivestreamInteractionResponse>> getInteractions(
             @Parameter(description = "UUID của phiên livestream") @PathVariable UUID sessionId,
             @PageableDefault(size = 50, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
-            @AuthenticationPrincipal UserDetails userDetails) {
+            Principal principal) {
 
         Page<LivestreamInteractionResponse> page = livestreamService.getInteractions(sessionId, pageable);
         return ApiResponse.success("Interactions retrieved", page);

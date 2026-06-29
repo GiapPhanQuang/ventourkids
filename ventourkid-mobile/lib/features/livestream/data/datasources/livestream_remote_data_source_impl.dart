@@ -8,17 +8,46 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
   final DioClient _dio;
 
   @override
-  Future<LivestreamTokenModel> startLivestream({required String tourId}) async {
-    final response = await _dio.dio.post('/v1/livestreams/start', data: {
-      'tourId': tourId,
-    });
-    return LivestreamTokenModel.fromJson(response.data);
+  Future<LivestreamTokenModel> startLivestream({
+    required String tourId,
+    required String title,
+    String? description,
+    String? thumbnailUrl,
+  }) async {
+    final response = await _dio.dio.post(
+      '/v1/livestreams/start',
+      data: {
+        'tourId': tourId,
+        'title': title,
+        if (description != null) 'description': description,
+        if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+      },
+    );
+    return LivestreamTokenModel.fromJson(response.data['data']);
   }
 
   @override
   Future<void> stopLivestream({required String tourId}) async {
-    await _dio.dio.post('/v1/livestreams/stop', data: {
-      'tourId': tourId,
-    });
+    await _dio.dio.post('/v1/livestreams/$tourId/stop');
+  }
+
+  @override
+  Future<void> sendInteraction({
+    required String sessionId,
+    required String type,
+    required String payload,
+    String? senderName,
+    String? senderRole,
+  }) async {
+    await _dio.dio.post(
+      '/v1/livestreams/interactions',
+      data: {
+        'sessionId': sessionId,
+        'type': type,
+        'payload': payload,
+        if (senderName != null) 'senderName': senderName,
+        if (senderRole != null) 'senderRole': senderRole,
+      },
+    );
   }
 }

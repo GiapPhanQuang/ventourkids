@@ -19,7 +19,7 @@ import {
  *
  * @param {string} tourId
  */
-export function useLivestreamViewer(tourId) {
+export function useLivestreamViewer(tourId, user, role) {
   const queryClient = useQueryClient()
 
   // Lấy subscriber token để connect LiveKit
@@ -28,14 +28,18 @@ export function useLivestreamViewer(tourId) {
     queryFn: () => getViewerToken(tourId),
     enabled: !!tourId,
     retry: 1,
-    staleTime: 5 * 60_000,  // token valid 5 phút
+    staleTime: 0,
+    gcTime: 0,
   })
+
+  // Extract sessionId from the resolved token data
+  const sessionId = tokenQuery.data?.sessionId
 
   // Poll interactions mỗi 3 giây per spec §9 API Binding Map
   const interactionsQuery = useQuery({
-    queryKey: ['livestream', 'interactions', tourId],
+    queryKey: ['livestream', 'interactions', sessionId],
     queryFn: async () => {
-      const data = await getLivestreamInteractions(tourId)
+      const data = await getLivestreamInteractions(sessionId)
       // Map ra format dùng trong ChatPanel
       return (data ?? []).map((item) => ({
         id: item.id,
@@ -46,21 +50,23 @@ export function useLivestreamViewer(tourId) {
         timeLabel: dayjs(item.createdAt).format('HH:mm'),
       }))
     },
-    enabled: !!tourId,
-    refetchInterval: 3_000,
-    staleTime: 2_000,
+    enabled: !!sessionId,
+    refetchInterval: false,
+    staleTime: Infinity,
     placeholderData: [],
   })
 
   const sendChatMutation = useMutation({
-    mutationFn: (text) => sendInteraction(tourId, 'CHAT', text),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['livestream', 'interactions', tourId] })
+    mutationFn: (text) => {
+      const senderName = user?.fullName || user?.name || 'Ẩn danh'
+      const senderRole = role || 'PARENT'
+      return sendInteraction(sessionId, 'CHAT', text, senderName, senderRole)
     },
+    // Không cần invalidateQueries vì đã dùng DataChannel để update UI real-time
   })
 
   const sendReactionMutation = useMutation({
-    mutationFn: (reactionKey) => sendInteraction(tourId, 'REACTION', reactionKey),
+    mutationFn: (reactionKey) => sendInteraction(sessionId, 'REACTION', reactionKey),
   })
 
   const stopStreamMutation = useMutation({

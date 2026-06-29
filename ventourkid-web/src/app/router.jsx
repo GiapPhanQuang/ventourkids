@@ -83,7 +83,11 @@ export const router = createBrowserRouter([
           },
           {
             path: '/tracking',
-            element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
+            element: (
+              <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW, PERMISSIONS.LIVESTREAM_VIEW]}>
+                <TrackingPage />
+              </AccessRoute>
+            ),
           },
           {
             path: '/students',
@@ -131,11 +135,7 @@ export const router = createBrowserRouter([
           },
           {
             path: '/tours/:tourId/livestream',
-            element: (
-              <AccessRoute permissions={[PERMISSIONS.LIVESTREAM_VIEW]}>
-                <LivestreamViewerPage />
-              </AccessRoute>
-            ),
+            element: <LivestreamViewerPage />
           },
 
           { path: '/notifications', element: <NotificationsPage /> },

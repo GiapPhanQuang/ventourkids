@@ -3,9 +3,16 @@ import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 class GuideStreamSummaryPage extends StatelessWidget {
-  const GuideStreamSummaryPage({super.key, required this.durationSeconds});
+  const GuideStreamSummaryPage({
+    super.key, 
+    required this.durationSeconds,
+    required this.title,
+    required this.maxViewers,
+  });
 
   final int durationSeconds;
+  final String title;
+  final int maxViewers;
 
   String _formatDuration(int seconds) {
     final h = seconds ~/ 3600;
@@ -46,6 +53,12 @@ class GuideStreamSummaryPage extends StatelessWidget {
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 18, color: Colors.blueAccent, fontWeight: FontWeight.w600),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
             const Text(
               'Cảm ơn bạn đã phát sóng chuyến đi.',
               style: TextStyle(fontSize: 16, color: Colors.grey),
@@ -53,7 +66,7 @@ class GuideStreamSummaryPage extends StatelessWidget {
             const SizedBox(height: 48),
             _buildStatCard('Thời lượng', _formatDuration(durationSeconds), Iconsax.timer),
             const SizedBox(height: 16),
-            _buildStatCard('Người xem tối đa', '12', Iconsax.people), // Mock data
+            _buildStatCard('Người xem tối đa', '$maxViewers', Iconsax.people),
             const Spacer(),
             SizedBox(
               width: double.infinity,

@@ -1,5 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:livekit_client/livekit_client.dart';
 
 import '../features/auth/domain/entities/register_draft.dart';
 import '../features/auth/presentation/views/forgot_password_page.dart';
@@ -72,22 +74,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/livestream/setup',
         builder: (context, state) {
-          final tourId = state.extra as String? ?? 'mock-tour-id';
+          final tourId = state.extra as String? ?? '00000000-0000-0000-0000-000000000000';
           return GuideLiveSetupPage(tourId: tourId);
         },
       ),
       GoRoute(
         path: '/livestream/active',
         builder: (context, state) {
-          final tourId = state.extra as String? ?? 'mock-tour-id';
-          return GuideActiveStreamPage(tourId: tourId);
+          if (state.extra is Map<String, dynamic>) {
+            final extra = state.extra as Map<String, dynamic>;
+            return GuideActiveStreamPage(
+              tourId: extra['tourId'] as String,
+              title: extra['title'] as String? ?? 'Livestream',
+              preInitVideoTrack: extra['videoTrack'] as LocalVideoTrack?,
+              preInitAudioTrack: extra['audioTrack'] as LocalAudioTrack?,
+            );
+          }
+          final tourId = state.extra as String? ?? '00000000-0000-0000-0000-000000000000';
+          return GuideActiveStreamPage(tourId: tourId, title: 'Livestream');
         },
       ),
       GoRoute(
         path: '/livestream/summary',
         builder: (context, state) {
-          final duration = state.extra as int? ?? 0;
-          return GuideStreamSummaryPage(durationSeconds: duration);
+          int duration = 0;
+          String title = 'Livestream';
+          int maxViewers = 0;
+          
+          if (state.extra is Map<String, dynamic>) {
+            final extra = state.extra as Map<String, dynamic>;
+            duration = extra['durationSeconds'] as int? ?? 0;
+            title = extra['title'] as String? ?? 'Livestream';
+            maxViewers = extra['maxViewers'] as int? ?? 0;
+          } else if (state.extra is int) {
+            duration = state.extra as int;
+          }
+          
+          return GuideStreamSummaryPage(
+            durationSeconds: duration,
+            title: title,
+            maxViewers: maxViewers,
+          );
         },
       ),
       GoRoute(

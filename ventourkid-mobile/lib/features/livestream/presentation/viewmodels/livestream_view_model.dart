@@ -9,11 +9,22 @@ class LivestreamViewModel extends StateNotifier<LivestreamViewState> {
 
   final LivestreamRepository _repository;
 
-  Future<bool> startLivestream(String tourId) async {
+  Future<bool> startLivestream(String tourId, String title, String? description, String? thumbnailUrl) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      final token = await _repository.startLivestream(tourId: tourId);
-      state = state.copyWith(isLoading: false, token: token, isLive: true);
+      final model = await _repository.startLivestream(
+        tourId: tourId,
+        title: title,
+        description: description,
+        thumbnailUrl: thumbnailUrl,
+      );
+      state = state.copyWith(
+        isLoading: false,
+        token: model.token,
+        wsUrl: model.wsUrl,
+        sessionId: model.sessionId,
+        isLive: true,
+      );
       return true;
     } on AppFailure catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.message);
@@ -28,7 +39,7 @@ class LivestreamViewModel extends StateNotifier<LivestreamViewState> {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       await _repository.stopLivestream(tourId: tourId);
-      state = state.copyWith(isLoading: false, isLive: false, token: null);
+      state = state.copyWith(isLoading: false, isLive: false, token: null, wsUrl: null);
       return true;
     } on AppFailure catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.message);
@@ -36,6 +47,22 @@ class LivestreamViewModel extends StateNotifier<LivestreamViewState> {
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
       return false;
+    }
+  }
+
+  Future<void> sendInteraction(String type, String payload, {String? senderName, String? senderRole}) async {
+    if (state.sessionId == null) return;
+    try {
+      await _repository.sendInteraction(
+        sessionId: state.sessionId!,
+        type: type,
+        payload: payload,
+        senderName: senderName,
+        senderRole: senderRole,
+      );
+    } catch (e) {
+      // Ignore network errors for chat to not interrupt stream
+      print('Error sending interaction: $e');
     }
   }
 }

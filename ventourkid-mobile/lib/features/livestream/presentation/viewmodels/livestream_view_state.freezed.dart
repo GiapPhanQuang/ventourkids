@@ -20,6 +20,8 @@ mixin _$LivestreamViewState {
   bool get isLoading => throw _privateConstructorUsedError;
   bool get isLive => throw _privateConstructorUsedError;
   String? get token => throw _privateConstructorUsedError;
+  String? get wsUrl => throw _privateConstructorUsedError;
+  String? get sessionId => throw _privateConstructorUsedError;
   String? get errorMessage => throw _privateConstructorUsedError;
 
   /// Create a copy of LivestreamViewState
@@ -36,7 +38,14 @@ abstract class $LivestreamViewStateCopyWith<$Res> {
     $Res Function(LivestreamViewState) then,
   ) = _$LivestreamViewStateCopyWithImpl<$Res, LivestreamViewState>;
   @useResult
-  $Res call({bool isLoading, bool isLive, String? token, String? errorMessage});
+  $Res call({
+    bool isLoading,
+    bool isLive,
+    String? token,
+    String? wsUrl,
+    String? sessionId,
+    String? errorMessage,
+  });
 }
 
 /// @nodoc
@@ -57,6 +66,8 @@ class _$LivestreamViewStateCopyWithImpl<$Res, $Val extends LivestreamViewState>
     Object? isLoading = null,
     Object? isLive = null,
     Object? token = freezed,
+    Object? wsUrl = freezed,
+    Object? sessionId = freezed,
     Object? errorMessage = freezed,
   }) {
     return _then(
@@ -72,6 +83,14 @@ class _$LivestreamViewStateCopyWithImpl<$Res, $Val extends LivestreamViewState>
             token: freezed == token
                 ? _value.token
                 : token // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            wsUrl: freezed == wsUrl
+                ? _value.wsUrl
+                : wsUrl // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            sessionId: freezed == sessionId
+                ? _value.sessionId
+                : sessionId // ignore: cast_nullable_to_non_nullable
                       as String?,
             errorMessage: freezed == errorMessage
                 ? _value.errorMessage
@@ -92,7 +111,14 @@ abstract class _$$LivestreamViewStateImplCopyWith<$Res>
   ) = __$$LivestreamViewStateImplCopyWithImpl<$Res>;
   @override
   @useResult
-  $Res call({bool isLoading, bool isLive, String? token, String? errorMessage});
+  $Res call({
+    bool isLoading,
+    bool isLive,
+    String? token,
+    String? wsUrl,
+    String? sessionId,
+    String? errorMessage,
+  });
 }
 
 /// @nodoc
@@ -112,6 +138,8 @@ class __$$LivestreamViewStateImplCopyWithImpl<$Res>
     Object? isLoading = null,
     Object? isLive = null,
     Object? token = freezed,
+    Object? wsUrl = freezed,
+    Object? sessionId = freezed,
     Object? errorMessage = freezed,
   }) {
     return _then(
@@ -127,6 +155,14 @@ class __$$LivestreamViewStateImplCopyWithImpl<$Res>
         token: freezed == token
             ? _value.token
             : token // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        wsUrl: freezed == wsUrl
+            ? _value.wsUrl
+            : wsUrl // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        sessionId: freezed == sessionId
+            ? _value.sessionId
+            : sessionId // ignore: cast_nullable_to_non_nullable
                   as String?,
         errorMessage: freezed == errorMessage
             ? _value.errorMessage
@@ -144,6 +180,8 @@ class _$LivestreamViewStateImpl implements _LivestreamViewState {
     this.isLoading = false,
     this.isLive = false,
     this.token,
+    this.wsUrl,
+    this.sessionId,
     this.errorMessage,
   });
 
@@ -156,11 +194,15 @@ class _$LivestreamViewStateImpl implements _LivestreamViewState {
   @override
   final String? token;
   @override
+  final String? wsUrl;
+  @override
+  final String? sessionId;
+  @override
   final String? errorMessage;
 
   @override
   String toString() {
-    return 'LivestreamViewState(isLoading: $isLoading, isLive: $isLive, token: $token, errorMessage: $errorMessage)';
+    return 'LivestreamViewState(isLoading: $isLoading, isLive: $isLive, token: $token, wsUrl: $wsUrl, sessionId: $sessionId, errorMessage: $errorMessage)';
   }
 
   @override
@@ -172,13 +214,23 @@ class _$LivestreamViewStateImpl implements _LivestreamViewState {
                 other.isLoading == isLoading) &&
             (identical(other.isLive, isLive) || other.isLive == isLive) &&
             (identical(other.token, token) || other.token == token) &&
+            (identical(other.wsUrl, wsUrl) || other.wsUrl == wsUrl) &&
+            (identical(other.sessionId, sessionId) ||
+                other.sessionId == sessionId) &&
             (identical(other.errorMessage, errorMessage) ||
                 other.errorMessage == errorMessage));
   }
 
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, isLoading, isLive, token, errorMessage);
+  int get hashCode => Object.hash(
+    runtimeType,
+    isLoading,
+    isLive,
+    token,
+    wsUrl,
+    sessionId,
+    errorMessage,
+  );
 
   /// Create a copy of LivestreamViewState
   /// with the given fields replaced by the non-null parameter values.
@@ -197,6 +249,8 @@ abstract class _LivestreamViewState implements LivestreamViewState {
     final bool isLoading,
     final bool isLive,
     final String? token,
+    final String? wsUrl,
+    final String? sessionId,
     final String? errorMessage,
   }) = _$LivestreamViewStateImpl;
 
@@ -206,6 +260,10 @@ abstract class _LivestreamViewState implements LivestreamViewState {
   bool get isLive;
   @override
   String? get token;
+  @override
+  String? get wsUrl;
+  @override
+  String? get sessionId;
   @override
   String? get errorMessage;
 

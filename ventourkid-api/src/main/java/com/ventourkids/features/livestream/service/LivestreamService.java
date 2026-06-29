@@ -6,6 +6,7 @@ import com.ventourkids.features.livestream.dto.LivestreamInteractionResponse;
 import com.ventourkids.features.livestream.dto.LivestreamSessionResponse;
 import com.ventourkids.features.livestream.dto.LivestreamTokenResponse;
 import com.ventourkids.features.livestream.dto.SendInteractionRequest;
+import com.ventourkids.features.livestream.dto.StartLivestreamRequest;
 import com.ventourkids.features.livestream.entity.InteractionType;
 import com.ventourkids.features.livestream.entity.LivestreamInteraction;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
@@ -35,6 +36,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -129,13 +131,25 @@ public class LivestreamService {
      * @throws AppException {@code LIV-003 409} nếu đã có stream đang phát cho tour này.
      * @throws AppException {@code LIV-005 500} nếu LiveKit Server không phản hồi.
      */
-    public LivestreamTokenResponse startLivestream(UUID tourId, UUID guideId) {
-        // Kiểm tra conflict: tour đang có stream active
-        if (sessionRepository.existsByTourIdAndStatus(tourId, LivestreamStatus.LIVE)) {
-            throw new AppException("LIV-003", "Livestream already running for this tour", HttpStatus.CONFLICT);
+    public LivestreamTokenResponse startLivestream(StartLivestreamRequest request, UUID guideId) {
+        UUID tourId = request.tourId();
+        // Kiểm tra conflict: guide này đã có stream active cho tour này chưa
+        Optional<LivestreamSession> activeOpt = sessionRepository.findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(tourId, guideId, LivestreamStatus.LIVE);
+        if (activeOpt.isPresent()) {
+            LivestreamSession activeSession = activeOpt.get();
+            if (isLiveKitRoomActive(activeSession.getLivekitRoomId())) {
+                log.info("[LivestreamService] Room {} is still active on LiveKit. Resuming session.", activeSession.getLivekitRoomId());
+                String token = buildToken(guideId.toString(), activeSession.getLivekitRoomId(), true, false);
+                return new LivestreamTokenResponse(activeSession.getId(), token, livekitServerUrl);
+            } else {
+                log.info("[LivestreamService] Room {} is dead. Cleaning up zombie session.", activeSession.getLivekitRoomId());
+                activeSession.setStatus(LivestreamStatus.ENDED);
+                activeSession.setEndedAt(Instant.now());
+                sessionRepository.save(activeSession);
+            }
         }
 
-        String roomName = tourId.toString();
+        String roomName = java.util.UUID.randomUUID().toString();
 
         // 1. Tạo phòng trên LiveKit Server qua Twirp REST API
         createLiveKitRoom(roomName);
@@ -152,12 +166,16 @@ public class LivestreamService {
         session.setEgressId(egressId);
         session.setStatus(LivestreamStatus.LIVE);
         session.setStartedAt(Instant.now());
-        LivestreamSession saved = sessionRepository.save(session);
+        session.setViewerCount(0);
+        session.setTitle(request.title());
+        session.setDescription(request.description());
+        session.setThumbnailUrl(request.thumbnailUrl());
+        session = sessionRepository.save(session);
 
         // 4. Sinh Access Token JWT với quyền PUBLISH (Guide)
         String token = buildToken(guideId.toString(), roomName, true, false);
 
-        return new LivestreamTokenResponse(saved.getId(), token, livekitServerUrl);
+        return new LivestreamTokenResponse(session.getId(), token, livekitServerUrl);
     }
 
     /**
@@ -174,7 +192,7 @@ public class LivestreamService {
     @Transactional(readOnly = true)
     public LivestreamTokenResponse getViewerToken(UUID tourId, UUID userId) {
         LivestreamSession session = sessionRepository
-                .findByTourIdAndStatus(tourId, LivestreamStatus.LIVE)
+                .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
                 .orElseThrow(() -> new AppException(
                         "LIV-004", "No active livestream found for this tour", HttpStatus.NOT_FOUND));
 
@@ -196,15 +214,11 @@ public class LivestreamService {
      */
     public void stopLivestream(UUID tourId, UUID guideId) {
         LivestreamSession session = sessionRepository
-                .findByTourIdAndStatus(tourId, LivestreamStatus.LIVE)
+                .findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(tourId, guideId, LivestreamStatus.LIVE)
                 .orElseThrow(() -> new AppException(
-                        "LIV-004", "No active livestream found for this tour", HttpStatus.NOT_FOUND));
+                        "LIV-004", "No active livestream found for your account in this tour", HttpStatus.NOT_FOUND));
 
-        // Kiểm tra chỉ Guide tạo phiên mới có quyền dừng
-        if (!session.getGuideId().equals(guideId)) {
-            throw new AppException(
-                    "LIV-006", "You are not the owner of this livestream session", HttpStatus.FORBIDDEN);
-        }
+        // Không cần check session.getGuideId().equals(guideId) nữa vì repository query đã bao gồm guideId
 
         // Đóng phòng trên LiveKit — trigger Egress finalization
         try {
@@ -240,6 +254,31 @@ public class LivestreamService {
     }
 
     /**
+     * Lấy danh sách các phiên livestream đang phát.
+     *
+     * @return Danh sách các phiên đang LIVE.
+     */
+    @Transactional(readOnly = true)
+    public List<LivestreamSessionResponse> getActiveSessions() {
+        return sessionRepository.findAllByStatus(LivestreamStatus.LIVE)
+                .stream()
+                .map(session -> new LivestreamSessionResponse(
+                        session.getId(),
+                        session.getTourId(),
+                        session.getGuideId(),
+                        session.getTitle(),
+                        session.getDescription(),
+                        session.getStatus(),
+                        session.getViewerCount(),
+                        session.getS3Url(),
+                        session.getThumbnailUrl(),
+                        session.getStartedAt(),
+                        session.getEndedAt()
+                ))
+                .toList();
+    }
+
+    /**
      * Lưu một tương tác (chat hoặc reaction) vào phiên livestream.
      *
      * @param request Thông tin tương tác cần lưu.
@@ -259,6 +298,10 @@ public class LivestreamService {
         LivestreamInteraction interaction = new LivestreamInteraction();
         interaction.setSession(session);
         interaction.setUserId(userId);
+        
+        interaction.setSenderName(request.senderName() != null ? request.senderName() : "Ẩn danh");
+        interaction.setSenderRole(request.senderRole() != null ? request.senderRole() : "PARENT");
+
         interaction.setType(InteractionType.valueOf(request.type().name()));
         interaction.setPayload(request.payload());
         LivestreamInteraction saved = interactionRepository.save(interaction);
@@ -288,7 +331,7 @@ public class LivestreamService {
     @Transactional(readOnly = true)
     public LivestreamSessionResponse getSessionInfo(UUID tourId) {
         LivestreamSession session = sessionRepository
-                .findByTourIdAndStatus(tourId, LivestreamStatus.LIVE)
+                .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
                 .orElseThrow(() -> new AppException(
                         "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
         return mapSession(session);
@@ -415,6 +458,24 @@ public class LivestreamService {
         return ResponseEntity.status(raw.getStatusCode()).body(responseBody);
     }
 
+    /**
+     * Kiểm tra xem phòng trên LiveKit còn hoạt động không.
+     */
+    private boolean isLiveKitRoomActive(String roomName) {
+        String url = livekitServerUrl.replaceFirst("ws(s)?://", "http$1://") + "/twirp/livekit.RoomService/ListRooms";
+        Map<String, Object> body = Map.of("names", List.of(roomName));
+        try {
+            ResponseEntity<Map<String, Object>> response = callLiveKitApi(url, body);
+            if (response.getBody() != null && response.getBody().containsKey("rooms")) {
+                List<?> rooms = (List<?>) response.getBody().get("rooms");
+                return rooms != null && !rooms.isEmpty();
+            }
+        } catch (Exception e) {
+            log.warn("[LivestreamService] Failed to check room status for '{}': {}", roomName, e.getMessage());
+        }
+        return false;
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // PRIVATE — JWT Token Building (JJWT)
     // ─────────────────────────────────────────────────────────────────────────
@@ -538,9 +599,12 @@ public class LivestreamService {
                 session.getId(),
                 session.getTourId(),
                 session.getGuideId(),
+                session.getTitle(),
+                session.getDescription(),
                 session.getStatus(),
                 session.getViewerCount(),
                 session.getS3Url(),
+                session.getThumbnailUrl(),
                 session.getStartedAt(),
                 session.getEndedAt()
         );
@@ -557,6 +621,8 @@ public class LivestreamService {
                 interaction.getId(),
                 interaction.getSession().getId(),
                 interaction.getUserId(),
+                interaction.getSenderName() != null ? interaction.getSenderName() : "Ẩn danh",
+                interaction.getSenderRole() != null ? interaction.getSenderRole() : "PARENT",
                 interaction.getType(),
                 interaction.getPayload(),
                 interaction.getCreatedAt()

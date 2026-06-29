@@ -25,5 +25,9 @@ public record SendInteractionRequest(
 
         @NotBlank(message = "payload must not be blank")
         @Size(max = 500, message = "payload must not exceed 500 characters")
-        String payload
+        String payload,
+        
+        String senderName,
+        
+        String senderRole
 ) {}

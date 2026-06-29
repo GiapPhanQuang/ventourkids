@@ -21,7 +21,9 @@ LivestreamTokenModel _$LivestreamTokenModelFromJson(Map<String, dynamic> json) {
 
 /// @nodoc
 mixin _$LivestreamTokenModel {
+  String get sessionId => throw _privateConstructorUsedError;
   String get token => throw _privateConstructorUsedError;
+  String get wsUrl => throw _privateConstructorUsedError;
 
   /// Serializes this LivestreamTokenModel to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -40,7 +42,7 @@ abstract class $LivestreamTokenModelCopyWith<$Res> {
     $Res Function(LivestreamTokenModel) then,
   ) = _$LivestreamTokenModelCopyWithImpl<$Res, LivestreamTokenModel>;
   @useResult
-  $Res call({String token});
+  $Res call({String sessionId, String token, String wsUrl});
 }
 
 /// @nodoc
@@ -60,12 +62,24 @@ class _$LivestreamTokenModelCopyWithImpl<
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? token = null}) {
+  $Res call({
+    Object? sessionId = null,
+    Object? token = null,
+    Object? wsUrl = null,
+  }) {
     return _then(
       _value.copyWith(
+            sessionId: null == sessionId
+                ? _value.sessionId
+                : sessionId // ignore: cast_nullable_to_non_nullable
+                      as String,
             token: null == token
                 ? _value.token
                 : token // ignore: cast_nullable_to_non_nullable
+                      as String,
+            wsUrl: null == wsUrl
+                ? _value.wsUrl
+                : wsUrl // ignore: cast_nullable_to_non_nullable
                       as String,
           )
           as $Val,
@@ -82,7 +96,7 @@ abstract class _$$LivestreamTokenModelImplCopyWith<$Res>
   ) = __$$LivestreamTokenModelImplCopyWithImpl<$Res>;
   @override
   @useResult
-  $Res call({String token});
+  $Res call({String sessionId, String token, String wsUrl});
 }
 
 /// @nodoc
@@ -98,12 +112,24 @@ class __$$LivestreamTokenModelImplCopyWithImpl<$Res>
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? token = null}) {
+  $Res call({
+    Object? sessionId = null,
+    Object? token = null,
+    Object? wsUrl = null,
+  }) {
     return _then(
       _$LivestreamTokenModelImpl(
+        sessionId: null == sessionId
+            ? _value.sessionId
+            : sessionId // ignore: cast_nullable_to_non_nullable
+                  as String,
         token: null == token
             ? _value.token
             : token // ignore: cast_nullable_to_non_nullable
+                  as String,
+        wsUrl: null == wsUrl
+            ? _value.wsUrl
+            : wsUrl // ignore: cast_nullable_to_non_nullable
                   as String,
       ),
     );
@@ -113,17 +139,25 @@ class __$$LivestreamTokenModelImplCopyWithImpl<$Res>
 /// @nodoc
 @JsonSerializable()
 class _$LivestreamTokenModelImpl implements _LivestreamTokenModel {
-  const _$LivestreamTokenModelImpl({required this.token});
+  const _$LivestreamTokenModelImpl({
+    required this.sessionId,
+    required this.token,
+    required this.wsUrl,
+  });
 
   factory _$LivestreamTokenModelImpl.fromJson(Map<String, dynamic> json) =>
       _$$LivestreamTokenModelImplFromJson(json);
 
   @override
+  final String sessionId;
+  @override
   final String token;
+  @override
+  final String wsUrl;
 
   @override
   String toString() {
-    return 'LivestreamTokenModel(token: $token)';
+    return 'LivestreamTokenModel(sessionId: $sessionId, token: $token, wsUrl: $wsUrl)';
   }
 
   @override
@@ -131,12 +165,15 @@ class _$LivestreamTokenModelImpl implements _LivestreamTokenModel {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is _$LivestreamTokenModelImpl &&
-            (identical(other.token, token) || other.token == token));
+            (identical(other.sessionId, sessionId) ||
+                other.sessionId == sessionId) &&
+            (identical(other.token, token) || other.token == token) &&
+            (identical(other.wsUrl, wsUrl) || other.wsUrl == wsUrl));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(runtimeType, token);
+  int get hashCode => Object.hash(runtimeType, sessionId, token, wsUrl);
 
   /// Create a copy of LivestreamTokenModel
   /// with the given fields replaced by the non-null parameter values.
@@ -157,14 +194,21 @@ class _$LivestreamTokenModelImpl implements _LivestreamTokenModel {
 }
 
 abstract class _LivestreamTokenModel implements LivestreamTokenModel {
-  const factory _LivestreamTokenModel({required final String token}) =
-      _$LivestreamTokenModelImpl;
+  const factory _LivestreamTokenModel({
+    required final String sessionId,
+    required final String token,
+    required final String wsUrl,
+  }) = _$LivestreamTokenModelImpl;
 
   factory _LivestreamTokenModel.fromJson(Map<String, dynamic> json) =
       _$LivestreamTokenModelImpl.fromJson;
 
   @override
+  String get sessionId;
+  @override
   String get token;
+  @override
+  String get wsUrl;
 
   /// Create a copy of LivestreamTokenModel
   /// with the given fields replaced by the non-null parameter values.

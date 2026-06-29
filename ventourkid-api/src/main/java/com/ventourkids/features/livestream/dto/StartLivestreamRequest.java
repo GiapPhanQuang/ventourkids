@@ -1,6 +1,8 @@
 package com.ventourkids.features.livestream.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
@@ -14,5 +16,13 @@ import java.util.UUID;
  */
 public record StartLivestreamRequest(
         @NotNull(message = "tourId is required")
-        UUID tourId
+        UUID tourId,
+
+        @NotBlank(message = "title is required")
+        @Size(max = 255)
+        String title,
+
+        String description,
+
+        String thumbnailUrl
 ) {}

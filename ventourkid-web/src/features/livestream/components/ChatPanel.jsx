@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { Avatar, Box, IconButton, InputAdornment, OutlinedInput, Stack, Typography, keyframes } from '@mui/material'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 
@@ -22,20 +22,40 @@ const floatUp = keyframes`
  * Guide = Left (#EDF2F7), Viewer = Right (#BEE3F8)
  * Spec: KTBMS-MEDIA-UI-001 §7.3
  */
+const ROLE_LABELS = {
+  ADMIN: 'QUẢN TRỊ VIÊN',
+  TOUR_MANAGER: 'QUẢN LÝ TOUR',
+  TOUR_GUIDE: 'HƯỚNG DẪN VIÊN',
+  SALES_STAFF: 'NHÂN VIÊN SALE',
+  TOUR_OPERATOR_STAFF: 'ĐIỀU HÀNH TOUR',
+  TEACHER: 'GIÁO VIÊN',
+}
+
 function ChatBubble({ message }) {
-  const isGuide = message.senderRole === 'TOUR_GUIDE'
+  const isSpecialRole = message.senderRole && message.senderRole !== 'PARENT'
+  const roleLabel = ROLE_LABELS[message.senderRole] || message.senderRole
+  const isMine = message.isMine === true
+  
+  const isGuideOrAdmin = message.senderRole === 'TOUR_GUIDE' || message.senderRole === 'ADMIN'
+  const showBadge = isSpecialRole && !isGuideOrAdmin
+  const displayName = message.senderRole === 'ADMIN' ? 'Quản trị viên' : message.senderRole === 'TOUR_GUIDE' ? 'Hướng dẫn viên' : message.senderName
+  
+  let nameColor = 'text.secondary'
+  if (message.senderRole === 'TOUR_GUIDE') nameColor = '#E53E3E'
+  else if (message.senderRole === 'ADMIN') nameColor = '#D69E2E'
+
   return (
     <Box
       sx={{
         display: 'flex',
-        flexDirection: isGuide ? 'row' : 'row-reverse',
+        flexDirection: isMine ? 'row-reverse' : 'row',
         gap: 1,
         mb: 1.5,
       }}
     >
       <Avatar
         sx={{
-          bgcolor: isGuide ? '#2B6CB0' : '#38A169',
+          bgcolor: isSpecialRole ? '#2B6CB0' : '#38A169',
           flexShrink: 0,
           fontSize: 12,
           height: 30,
@@ -47,19 +67,39 @@ function ChatBubble({ message }) {
       <Box sx={{ maxWidth: '75%' }}>
         <Typography
           sx={{
-            color: 'text.secondary',
+            color: nameColor,
             fontSize: 10,
-            fontWeight: 600,
+            fontWeight: 700,
             mb: 0.25,
-            textAlign: isGuide ? 'left' : 'right',
+            textAlign: isMine ? 'right' : 'left',
           }}
         >
-          {message.senderName}
+          {displayName}
+          {showBadge && (
+            <Box
+              component="span"
+              sx={{
+                bgcolor: '#3182CE',
+                borderRadius: 1,
+                color: 'white',
+                display: 'inline-block',
+                fontSize: 9,
+                fontWeight: 700,
+                ml: 1,
+                px: 0.75,
+                py: 0.25,
+              }}
+            >
+              {roleLabel}
+            </Box>
+          )}
         </Typography>
         <Box
           sx={{
-            bgcolor: isGuide ? '#EDF2F7' : '#BEE3F8',
-            borderRadius: isGuide ? '4px 16px 16px 16px' : '16px 4px 16px 16px',
+            bgcolor: isSpecialRole ? '#EDF2F7' : '#BEE3F8',
+            border: 'none',
+            borderRadius: isMine ? '16px 4px 16px 16px' : '4px 16px 16px 16px',
+            boxShadow: 'none',
             px: 1.5,
             py: 1,
           }}
@@ -73,7 +113,7 @@ function ChatBubble({ message }) {
             color: 'text.disabled',
             fontSize: 10,
             mt: 0.25,
-            textAlign: isGuide ? 'left' : 'right',
+            textAlign: isMine ? 'right' : 'left',
           }}
         >
           {message.timeLabel}
@@ -115,21 +155,25 @@ function FloatingReaction({ emoji, id }) {
  * @param {boolean}  canSend           - Có thể gửi không
  * @param {boolean}  showReactions     - Hiển thị reaction buttons
  */
-export default function ChatPanel({
+export default forwardRef(function ChatPanel({
   messages = [],
   onSendChat,
   onSendReaction,
   canSend = true,
   showReactions = true,
-}) {
+}, ref) {
   const [input, setInput] = useState('')
   const [floatingReactions, setFloatingReactions] = useState([])
-  const bottomRef = useRef(null)
 
-  // Auto scroll xuống cuối khi có message mới
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length])
+  useImperativeHandle(ref, () => ({
+    triggerReaction: (emoji) => {
+      const id = Date.now() + Math.random()
+      setFloatingReactions((prev) => [...prev, { id, emoji }])
+      setTimeout(() => {
+        setFloatingReactions((prev) => prev.filter((r) => r.id !== id))
+      }, 1300)
+    }
+  }))
 
   function handleSend() {
     const text = input.trim()
@@ -178,6 +222,8 @@ export default function ChatPanel({
           flex: 1,
           minHeight: 0,
           overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column-reverse',
           p: 2,
           '&::-webkit-scrollbar': { width: 4 },
           '&::-webkit-scrollbar-thumb': { bgcolor: 'divider', borderRadius: 2 },
@@ -192,7 +238,6 @@ export default function ChatPanel({
         ) : (
           messages.map((msg) => <ChatBubble key={msg.id} message={msg} />)
         )}
-        <Box ref={bottomRef} />
       </Box>
 
       {/* Reaction buttons */}
@@ -268,4 +313,4 @@ export default function ChatPanel({
       )}
     </Box>
   )
-}
+})

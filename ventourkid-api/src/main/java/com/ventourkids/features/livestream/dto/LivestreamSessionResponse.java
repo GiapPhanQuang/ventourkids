@@ -23,9 +23,12 @@ public record LivestreamSessionResponse(
         UUID id,
         UUID tourId,
         UUID guideId,
+        String title,
+        String description,
         LivestreamStatus status,
         int viewerCount,
         String s3Url,
+        String thumbnailUrl,
         Instant startedAt,
         Instant endedAt
 ) {}

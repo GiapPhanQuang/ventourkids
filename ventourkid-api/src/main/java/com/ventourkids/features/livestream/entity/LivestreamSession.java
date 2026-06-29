@@ -46,12 +46,21 @@ public class LivestreamSession {
     @Column(name = "livekit_room_id", nullable = false, unique = true)
     private String livekitRoomId;
 
+    @Column(name = "title")
+    private String title;
+
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
     /**
      * ID của LiveKit Egress Job — dùng để dừng hoặc theo dõi trạng thái recording.
      * Null nếu Egress chưa được khởi động.
      */
     @Column(name = "egress_id")
     private String egressId;
+
+    @Column(name = "thumbnail_url", columnDefinition = "TEXT")
+    private String thumbnailUrl;
 
     /**
      * Trạng thái hiện tại của phiên livestream.
@@ -127,16 +136,38 @@ public class LivestreamSession {
     public void setGuideId(UUID guideId) { this.guideId = guideId; }
 
     /** @return Room name trên LiveKit. */
-    public String getLivekitRoomId() { return livekitRoomId; }
+    public String getLivekitRoomId() {
+        return livekitRoomId;
+    }
 
-    /** @param livekitRoomId Room name trên LiveKit. */
-    public void setLivekitRoomId(String livekitRoomId) { this.livekitRoomId = livekitRoomId; }
+    public void setLivekitRoomId(String livekitRoomId) {
+        this.livekitRoomId = livekitRoomId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
 
     /** @return LiveKit Egress Job ID hoặc null. */
     public String getEgressId() { return egressId; }
 
     /** @param egressId LiveKit Egress Job ID. */
     public void setEgressId(String egressId) { this.egressId = egressId; }
+
+    public String getThumbnailUrl() { return thumbnailUrl; }
+    public void setThumbnailUrl(String thumbnailUrl) { this.thumbnailUrl = thumbnailUrl; }
 
     /** @return Trạng thái hiện tại của phiên. */
     public LivestreamStatus getStatus() { return status; }

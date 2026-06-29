@@ -8,7 +8,7 @@ const BASE_URL = '/api/v1/livestreams'
  */
 export async function getActiveLivestreamSessions() {
   const { data } = await axios.get(`${BASE_URL}/active`)
-  return data
+  return data.data
 }
 
 /**
@@ -17,38 +17,40 @@ export async function getActiveLivestreamSessions() {
  */
 export async function getViewerToken(tourId) {
   const { data } = await axios.get(`${BASE_URL}/${tourId}/watch`)
-  return data // { token: 'eyJ...' }
+  return data.data // { sessionId, token, wsUrl }
 }
 
 /**
  * Admin/Manager dừng một stream đang chạy
  */
 export async function stopLivestream(tourId) {
-  const { data } = await axios.post(`${BASE_URL}/stop`, { tourId })
+  const { data } = await axios.post(`${BASE_URL}/${tourId}/stop`)
   return data
 }
 
 /**
  * Lấy danh sách chat và reaction của một session
  */
-export async function getLivestreamInteractions(tourId) {
-  const { data } = await axios.get(`${BASE_URL}/${tourId}/interactions`)
-  return data
+export async function getLivestreamInteractions(sessionId) {
+  const { data } = await axios.get(`${BASE_URL}/sessions/${sessionId}/interactions`)
+  return data.data.content // Spring Boot Page object has 'content' array
 }
 
 /**
  * Gửi chat hoặc reaction
- * @param {string} tourId
+ * @param {string} sessionId
  * @param {'CHAT'|'REACTION'} type
  * @param {string} payload - Nội dung chat hoặc loại reaction (heart, wow, clap...)
  */
-export async function sendInteraction(tourId, type, payload) {
+export async function sendInteraction(sessionId, type, payload, senderName, senderRole) {
   const { data } = await axios.post(`${BASE_URL}/interactions`, {
-    tourId,
+    sessionId,
     type,
     payload,
+    senderName,
+    senderRole,
   })
-  return data
+  return data.data
 }
 
 /**

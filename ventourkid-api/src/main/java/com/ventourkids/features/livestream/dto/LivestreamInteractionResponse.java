@@ -19,6 +19,8 @@ public record LivestreamInteractionResponse(
         UUID id,
         UUID sessionId,
         UUID userId,
+        String senderName,
+        String senderRole,
         InteractionType type,
         String payload,
         Instant createdAt

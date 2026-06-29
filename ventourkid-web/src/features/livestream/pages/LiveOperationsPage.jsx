@@ -5,36 +5,7 @@ import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined'
 import { useLivestreamSessions } from '../hooks/useLivestreamSessions'
 import LivestreamRow from '../components/LivestreamRow'
 
-// ─── Mock data khi chưa có API ──────────────────────────────────────────────
-const MOCK_SESSIONS = [
-  {
-    id: 'sess-001',
-    tourId: 'tour-abc-001',
-    tourName: 'Science Museum Discovery',
-    guideName: 'Trần Văn B',
-    startedAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
-    viewerCount: 42,
-    status: 'LIVE',
-  },
-  {
-    id: 'sess-002',
-    tourId: 'tour-abc-002',
-    tourName: 'Adventure Park Exploration',
-    guideName: 'Lê Thị C',
-    startedAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-    viewerCount: 18,
-    status: 'LIVE',
-  },
-  {
-    id: 'sess-003',
-    tourId: 'tour-abc-003',
-    tourName: 'Hà Nội Heritage Walk',
-    guideName: 'Nguyễn Văn A',
-    startedAt: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
-    viewerCount: 7,
-    status: 'LIVE',
-  },
-]
+// Removed mock data
 
 /**
  * LiveOperationsPage — W-LS-01
@@ -46,9 +17,7 @@ const MOCK_SESSIONS = [
 export default function LiveOperationsPage() {
   const { data, isLoading, isError, refetch, isFetching } = useLivestreamSessions()
 
-  // Sử dụng mock khi API chưa sẵn sàng (error hoặc empty với mock enabled)
-  const useMock = isError || (Array.isArray(data) && data.length === 0 && !isLoading)
-  const sessions = useMock ? MOCK_SESSIONS : (data ?? [])
+  const sessions = Array.isArray(data) ? data : (data?.data ?? [])
 
   const totalViewers = sessions.reduce((acc, s) => acc + (s.viewerCount ?? 0), 0)
 
@@ -181,14 +150,7 @@ export default function LiveOperationsPage() {
               '& .MuiChip-label': { px: 1 },
             }}
           />
-          {useMock && (
-            <Chip
-              label="Demo data"
-              size="small"
-              sx={{ fontSize: 10, ml: 'auto', opacity: 0.7 }}
-              variant="outlined"
-            />
-          )}
+
         </Stack>
 
         <Divider />

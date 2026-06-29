@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
-class GuideDashboardPage extends StatelessWidget {
+import '../../../../app/providers.dart';
+
+class GuideDashboardPage extends ConsumerWidget {
   const GuideDashboardPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -24,6 +27,10 @@ class GuideDashboardPage extends StatelessWidget {
           IconButton(
             icon: const Icon(Iconsax.profile_circle),
             onPressed: () {},
+          ),
+          IconButton(
+            icon: const Icon(Iconsax.logout),
+            onPressed: () => _logout(context, ref),
           ),
         ],
       ),
@@ -206,5 +213,19 @@ class GuideDashboardPage extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    final success = await ref.read(authViewModelProvider.notifier).logout();
+    if (context.mounted && success) {
+      context.go('/login');
+      return;
+    }
+    if (context.mounted) {
+      final message = ref.read(authViewModelProvider).errorMessage;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message ?? 'Không thể đăng xuất.')));
+    }
   }
 }

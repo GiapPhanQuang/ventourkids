@@ -14,7 +14,7 @@ import StreamDuration from './StreamDuration'
  */
 export default function LivestreamRow({ session }) {
   const navigate = useNavigate()
-  const { tourId, tourName, guideName, startedAt, viewerCount = 0, status = 'LIVE' } = session
+  const { tourId, tourName, guideName, startedAt, viewerCount = 0, status = 'LIVE', thumbnailUrl } = session
 
   return (
     <Paper
@@ -35,9 +35,32 @@ export default function LivestreamRow({ session }) {
         direction={{ xs: 'column', sm: 'row' }}
         sx={{ alignItems: { sm: 'center' }, p: 2, gap: 2 }}
       >
-        {/* Left: Badge + Info */}
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flex: 1, minWidth: 0 }}>
-          <LiveBadge size="sm" />
+        {/* Left: Thumbnail + Badge + Info */}
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flex: 1, minWidth: 0 }}>
+          {thumbnailUrl ? (
+            <Box
+              sx={{
+                width: 80,
+                height: 50,
+                borderRadius: 1,
+                backgroundImage: `url(data:image/jpeg;base64,${thumbnailUrl})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                flexShrink: 0,
+                position: 'relative',
+              }}
+            >
+              <Box sx={{ position: 'absolute', top: 4, left: 4 }}>
+                <LiveBadge size="sm" />
+              </Box>
+            </Box>
+          ) : (
+            <Box sx={{ width: 80, height: 50, borderRadius: 1, bgcolor: 'grey.200', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+              <Box sx={{ position: 'absolute', top: 4, left: 4 }}>
+                <LiveBadge size="sm" />
+              </Box>
+            </Box>
+          )}
           <Box sx={{ minWidth: 0 }}>
             <Typography
               noWrap

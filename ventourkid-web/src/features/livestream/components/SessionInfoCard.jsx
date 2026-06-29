@@ -72,7 +72,7 @@ export default function SessionInfoCard({
         }}
       >
         <Typography sx={{ color: '#FFFFFF', flex: 1, fontSize: 13, fontWeight: 700 }}>
-          Thông tin phiên
+          {session.title || 'Thông tin phiên'}
         </Typography>
         {status === 'LIVE' ? (
           <LiveBadge size="sm" />
@@ -84,6 +84,17 @@ export default function SessionInfoCard({
           />
         )}
       </Box>
+
+      {session.description && (
+        <>
+          <Divider />
+          <Box sx={{ px: 2, py: 1.5, bgcolor: '#f8fafc' }}>
+            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
+              {session.description}
+            </Typography>
+          </Box>
+        </>
+      )}
 
       <Divider />
 

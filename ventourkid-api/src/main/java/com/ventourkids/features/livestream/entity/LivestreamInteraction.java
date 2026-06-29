@@ -38,6 +38,12 @@ public class LivestreamInteraction {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    @Column(name = "sender_name")
+    private String senderName;
+
+    @Column(name = "sender_role", length = 50)
+    private String senderRole;
+
     /**
      * Loại tương tác: {@link InteractionType#CHAT} hoặc {@link InteractionType#REACTION}.
      */
@@ -81,6 +87,12 @@ public class LivestreamInteraction {
 
     /** @param userId UUID của Viewer. */
     public void setUserId(UUID userId) { this.userId = userId; }
+
+    public String getSenderName() { return senderName; }
+    public void setSenderName(String senderName) { this.senderName = senderName; }
+
+    public String getSenderRole() { return senderRole; }
+    public void setSenderRole(String senderRole) { this.senderRole = senderRole; }
 
     /** @return Loại tương tác (CHAT hoặc REACTION). */
     public InteractionType getType() { return type; }
