@@ -34,9 +34,11 @@ import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined
 import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined'
+import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
+import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
 
 const drawerWidth = 260
 
@@ -62,6 +64,12 @@ const schoolNavSections = [
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Hồ sơ & chấp thuận', path: '/documents', icon: FolderSharedOutlinedIcon, permission: PERMISSIONS.DOCUMENT_REVIEW },
       { label: 'Giáo viên & giám sát', path: '/teachers', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.TEACHER_VIEW },
+    ],
+  },
+  {
+    label: 'Hỗ trợ',
+    items: [
+      { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
     ],
   },
   {
@@ -97,6 +105,12 @@ const adminNavSections = [
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
     ],
   },
+  {
+    label: 'Hỗ trợ',
+    items: [
+      { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
+    ],
+  },
 ]
 
 const staffNavSections = [
@@ -107,6 +121,12 @@ const staffNavSections = [
       { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
+    ],
+  },
+  {
+    label: 'Hỗ trợ',
+    items: [
+      { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
     ],
   },
 ]
@@ -168,6 +188,7 @@ function SidebarContent({ onNavigate, user }) {
   const presentation = rolePresentation[role] ?? fallbackPresentation
   const displayName = user?.name || presentation.fallbackName
   const navSections = getVisibleSections(user)
+  const openChat = useAiChatBubbleStore((state) => state.openChat)
 
   return (
     <Box sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -187,9 +208,35 @@ function SidebarContent({ onNavigate, user }) {
             <List disablePadding sx={{ px: 1.25 }}>
               {section.items.map((item) => {
                 const Icon = item.icon
+                const itemKey = item.path || item.label
+
+                if (item.openAiChat) {
+                  return (
+                    <ListItemButton
+                      key={itemKey}
+                      onClick={() => {
+                        openChat()
+                        onNavigate?.()
+                      }}
+                      sx={{
+                        borderLeft: '3px solid transparent',
+                        borderRadius: 1,
+                        color: '#BAC8DC',
+                        mb: 0.25,
+                        minHeight: 42,
+                        px: 1.75,
+                        '&:hover': { bgcolor: 'rgba(144,205,244,.08)', color: '#FFFFFF' },
+                      }}
+                    >
+                      <ListItemIcon sx={{ color: 'inherit', minWidth: 38 }}><Icon fontSize="small" /></ListItemIcon>
+                      <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13, fontWeight: 600 }} />
+                    </ListItemButton>
+                  )
+                }
+
                 return (
                   <ListItemButton
-                    key={item.path}
+                    key={itemKey}
                     component={NavLink}
                     to={item.path}
                     onClick={onNavigate}
