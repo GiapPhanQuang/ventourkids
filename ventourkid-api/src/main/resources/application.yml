@@ -96,3 +96,22 @@ springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED}
     path: /v3/api-docs
+
+ai:
+  knowledge-base:
+    classpath-location: classpath:ai/VentourKids_AI_Knowledge_Base.md
+    exclude-placeholders: true
+  retrieval:
+    top-k: ${AI_RETRIEVAL_TOP_K:3}
+    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.55}
+    max-question-length: 500
+  cache:
+    enabled: ${AI_CACHE_ENABLED:true}
+    file-path: ${AI_CACHE_FILE_PATH:./data/ai-knowledge-vectors.json}
+
+openai:
+  api-key: ${OPENAI_API_KEY:}
+  base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+  embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+  chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}

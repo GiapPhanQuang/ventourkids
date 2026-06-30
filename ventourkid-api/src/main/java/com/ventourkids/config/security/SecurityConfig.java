@@ -71,7 +71,8 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/school-representative-requests",
                                                                 "/api/v1/auth/school-representative-requests/phone-verification",
                                                                 "/api/v1/auth/school-representative-requests/revision/otp/request",
-                                                                "/api/v1/auth/school-representative-requests/revision/otp/verify")
+                                                                "/api/v1/auth/school-representative-requests/revision/otp/verify",
+                                                                "/api/v1/ai/query")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/v1/auth/school-representative-requests/*/status")

@@ -1,7 +1,9 @@
 package com.ventourkids;
 
+import com.ventourkids.features.aiassistant.config.AiProperties;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.integration.email.EmailProperties;
+import com.ventourkids.integration.openai.OpenAiProperties;
 import com.ventourkids.integration.sms.SmsProperties;
 import com.ventourkids.security.jwt.JwtProperties;
 import org.springframework.boot.SpringApplication;
@@ -10,8 +12,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 
 @SpringBootApplication
 @EnableConfigurationProperties({
+        AiProperties.class,
         AuthProperties.class,
         EmailProperties.class,
+        OpenAiProperties.class,
         JwtProperties.class,
         SmsProperties.class
 })
