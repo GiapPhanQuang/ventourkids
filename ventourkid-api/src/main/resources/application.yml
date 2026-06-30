@@ -91,10 +91,10 @@ livekit:
 
 springdoc:
   swagger-ui:
-    enabled: ${SWAGGER_ENABLED}
+    enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html
   api-docs:
-    enabled: ${SWAGGER_ENABLED}
+    enabled: ${SWAGGER_ENABLED:true}
     path: /v3/api-docs
 
 ai:
