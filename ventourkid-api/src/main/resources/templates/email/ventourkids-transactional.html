@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title th:text="${brandName} + ' - Mã xác thực'">VentourKids - Mã xác thực</title>
+</head>
+<body style="margin:0;background:#e9eddd;color:#0e4c4a;font-family:Arial,Helvetica,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;" th:text="${preheader}">
+    Mã xác thực của bạn để tiếp tục sử dụng VentourKids.
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#e9eddd;">
+    <tr>
+      <td align="center" style="padding:0 16px 28px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;background:#f8faf4;border-collapse:separate;border-spacing:0;">
+          <tr>
+            <td style="background:#0c5757;padding:0;border-radius:0 0 42px 42px;color:#ffffff;overflow:hidden;">
+              <img th:if="${heroImageUrl != ''}" src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&amp;fit=crop&amp;w=1200&amp;q=80" th:src="${heroImageUrl}" alt="VentourKids tour" style="display:block;width:100%;max-height:250px;object-fit:cover;border:0;">
+              <div style="padding:28px 32px 34px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <td>
+                      <img th:if="${logoUrl != ''}" src="https://dummyimage.com/296x72/0c5757/ffffff.png?text=VentourKids" th:src="${logoUrl}" th:alt="${brandName} + ' logo'" style="display:block;max-width:148px;height:auto;border:0;">
+                      <div th:if="${logoUrl == ''}" th:text="${brandName}" style="font-size:21px;font-weight:700;color:#ffffff;">VentourKids</div>
+                    </td>
+                    <td align="right" th:text="${heroEyebrow}" style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#cbe7df;">Tour an toàn</td>
+                  </tr>
+                </table>
+                <h1 th:text="${heroTitle}" style="margin:34px 0 0;font-size:36px;line-height:1.12;font-weight:700;color:#ffffff;">Xác thực hành trình của bạn</h1>
+                <p th:text="${heroSubtitle}" style="margin:14px 0 0;font-size:15px;line-height:1.65;color:#d9eee9;">
+                  Dùng mã bên dưới để tiếp tục đăng ký hoặc đăng nhập VentourKids.
+                </p>
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:24px;">
+                  <tr>
+                    <td th:text="${codeLabel}" style="background:#d98531;border-radius:6px;padding:13px 18px;font-size:14px;font-weight:700;color:#ffffff;">Mã xác thực</td>
+                    <td style="width:14px;"></td>
+                    <td style="background:#073f40;border:4px solid #e9eddd;border-radius:999px;width:118px;height:118px;text-align:center;color:#ffffff;">
+                      <div th:text="${codeKicker}" style="font-size:12px;line-height:1.2;color:#cbe7df;">OTP</div>
+                      <div th:text="${codeValue}" style="font-size:28px;line-height:1.1;font-weight:800;letter-spacing:3px;color:#f4a259;">123456</div>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:28px 36px 18px;">
+              <p th:text="${securityReminder}" style="margin:0;font-size:15px;line-height:1.65;color:#145554;">
+                Không chia sẻ mã OTP cho bất kỳ ai.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px 8px;">
+              <div th:text="${sectionKicker}" style="font-size:12px;letter-spacing:4px;text-transform:uppercase;color:#2d6f6d;font-weight:700;">VentourKids hỗ trợ</div>
+              <h2 th:text="${sectionTitle}" style="margin:8px 0 0;font-size:32px;line-height:1.12;color:#0e4c4a;font-weight:700;">Tour học đường rõ ràng</h2>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px 8px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td th:each="card, stat : ${cards}" width="32%" valign="top" style="padding:14px 12px;background:#ffffff;border:1px solid #d8dec9;border-radius:8px;">
+                    <img th:if="${card.imageUrl != ''}" src="https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&amp;fit=crop&amp;w=480&amp;q=80" th:src="${card.imageUrl}" th:alt="${card.imageAlt}" style="display:block;width:100%;height:104px;object-fit:cover;border-radius:8px 8px 0 0;border:0;">
+                    <div th:text="${card.number}" style="margin-top:12px;font-size:22px;font-weight:800;color:#d98531;">01</div>
+                    <div th:text="${card.title}" style="margin-top:8px;font-size:15px;font-weight:700;color:#0e4c4a;">Phụ huynh</div>
+                    <div th:text="${card.description}" style="margin-top:6px;font-size:13px;line-height:1.45;color:#426865;">Theo dõi thông báo tour.</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 32px 0;">
+              <h3 th:text="${featureTitle}" style="margin:0;font-size:26px;line-height:1.2;color:#0e4c4a;">An toàn trong từng chặng</h3>
+              <p th:text="${featureBody}" style="margin:10px 0 18px;font-size:14px;line-height:1.65;color:#426865;">
+                VentourKids kết nối điểm danh, thông báo và theo dõi trạng thái tour.
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td th:each="image : ${featureImages}" width="49%" valign="top" style="padding:0 0 12px;">
+                    <img th:if="${image.url != ''}" src="https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&amp;fit=crop&amp;w=760&amp;q=80" th:src="${image.url}" th:alt="${image.alt}" style="display:block;width:100%;height:148px;object-fit:cover;border-radius:8px;border:0;">
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px 32px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#0c5757;border-radius:8px;">
+                <tr>
+                  <td style="padding:24px;color:#ffffff;">
+                    <div th:text="${securityKicker}" style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#bfe0d9;">Bảo mật tài khoản</div>
+                    <h3 th:text="${securityTitle}" style="margin:8px 0 0;font-size:26px;line-height:1.2;color:#ffffff;">Nếu không phải bạn yêu cầu mã này</h3>
+                    <p th:text="${securityBody}" style="margin:10px 0 0;font-size:14px;line-height:1.6;color:#d9eee9;">
+                      Bạn có thể bỏ qua email này.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 30px;">
+              <p th:text="${footerNote}" style="margin:0;font-size:13px;line-height:1.6;color:#426865;">
+                Bạn nhận email này vì có yêu cầu xác thực tài khoản VentourKids.
+              </p>
+            </td>
+          </tr>
+        </table>
+        <p style="max-width:640px;margin:16px 0 0;font-size:12px;line-height:1.5;color:#6c735f;">
+          © 2026 <span th:text="${brandName}">VentourKids</span>. Nền tảng hỗ trợ quản lý và giám sát tour trẻ em.
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
