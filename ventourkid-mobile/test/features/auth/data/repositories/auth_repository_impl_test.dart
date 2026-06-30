@@ -163,6 +163,11 @@ class _FakeTokenStorage implements TokenStorage {
   }
 
   @override
+  Future<String?> getUserRole() async {
+    return 'PARENT'; // Default mock role
+  }
+
+  @override
   Future<String?> getAccessToken() async => accessToken;
 
   @override

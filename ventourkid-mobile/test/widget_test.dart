@@ -34,6 +34,9 @@ class FakeTokenStorage implements TokenStorage {
     accessToken = null;
     refreshToken = null;
   }
+
+  @override
+  Future<String?> getUserRole() async => 'PARENT';
 }
 
 class FakeAuthRepository implements AuthRepository {
@@ -61,6 +64,9 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> sendRegisterOtp({required String identifier}) async {}
+
+  @override
+  Future<String?> getUserRole() async => 'PARENT';
 }
 
 void main() {

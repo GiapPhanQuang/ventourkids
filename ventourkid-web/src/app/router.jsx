@@ -17,6 +17,8 @@ import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
+import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
@@ -138,6 +140,18 @@ export const router = createBrowserRouter([
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },
               { path: '/profile', element: <ProfilePage /> },
+              {
+                path: '/operations/live',
+                element: (
+                  <AccessRoute permissions={[PERMISSIONS.LIVESTREAM_VIEW]}>
+                    <LiveOperationsPage />
+                  </AccessRoute>
+                ),
+              },
+              {
+                path: '/tours/:tourId/livestream',
+                element: <LivestreamViewerPage />,
+              },
             ],
           },
         ],

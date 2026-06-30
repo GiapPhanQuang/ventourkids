@@ -9,6 +9,13 @@ import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/presentation/viewmodels/auth_view_model.dart';
 import '../features/auth/presentation/viewmodels/auth_view_state.dart';
+import '../features/livestream/data/datasources/livestream_remote_data_source.dart';
+import '../features/livestream/data/datasources/livestream_remote_data_source_impl.dart';
+import '../features/livestream/data/repositories/livestream_repository_impl.dart';
+import '../features/livestream/domain/repositories/livestream_repository.dart';
+import '../features/livestream/presentation/viewmodels/livestream_view_model.dart';
+import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
+
 import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
 import '../features/parent/data/repositories/parent_dashboard_repository_impl.dart';
 import '../features/parent/domain/repositories/parent_dashboard_repository.dart';
@@ -69,4 +76,20 @@ final parentDashboardViewModelProvider =
       return ParentDashboardViewModel(
         ref.watch(parentDashboardRepositoryProvider),
       )..load();
+    });
+
+final livestreamRemoteDataSourceProvider =
+    Provider<LivestreamRemoteDataSource>((ref) {
+      return LivestreamRemoteDataSourceImpl(ref.watch(dioClientProvider));
+    });
+
+final livestreamRepositoryProvider = Provider<LivestreamRepository>((ref) {
+  return LivestreamRepositoryImpl(
+    remoteDataSource: ref.watch(livestreamRemoteDataSourceProvider),
+  );
+});
+
+final livestreamViewModelProvider =
+    StateNotifierProvider<LivestreamViewModel, LivestreamViewState>((ref) {
+      return LivestreamViewModel(ref.watch(livestreamRepositoryProvider));
     });
