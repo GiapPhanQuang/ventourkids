@@ -35,6 +35,9 @@ import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined'
 import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined'
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
+import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
@@ -114,6 +117,29 @@ const staffNavSections = [
   },
 ]
 
+const parentNavSections = [
+  {
+    label: 'Không gian làm việc',
+    items: [
+      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon },
+    ],
+  },
+  {
+    label: 'Tiện ích nhanh',
+    items: [
+      { label: 'Bản đồ theo dõi', path: '/tracking', icon: MapOutlinedIcon },
+      { label: 'Xem trực tiếp', path: '/operations/live', icon: VideocamOutlinedIcon },
+      { label: 'Trợ lý Ventour', path: '#', icon: AutoAwesomeOutlinedIcon },
+    ],
+  },
+  {
+    label: 'Tài khoản',
+    items: [
+      { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
+    ],
+  },
+]
+
 
 const rolePresentation = {
   [USER_ROLES.ADMIN]: {
@@ -129,6 +155,13 @@ const rolePresentation = {
     contextSubtitle: 'Không gian điều phối tour của nhà trường',
     fallbackName: 'Minh Thư',
     roleLabel: 'Đại diện nhà trường',
+  },
+  [USER_ROLES.PARENT]: {
+    workspace: 'Parent Portal',
+    contextTitle: 'Phụ huynh',
+    contextSubtitle: 'Theo dõi hành trình và các thông báo mới nhất',
+    fallbackName: 'Phụ huynh',
+    roleLabel: 'Phụ huynh',
   },
 }
 
@@ -154,7 +187,11 @@ function getVisibleSections(user) {
   const role = getUserRole(user)
   const source = role === USER_ROLES.ADMIN
     ? adminNavSections
-    : role === USER_ROLES.SCHOOL_REPRESENTATIVE ? schoolNavSections : staffNavSections
+    : role === USER_ROLES.SCHOOL_REPRESENTATIVE 
+      ? schoolNavSections 
+      : role === USER_ROLES.PARENT 
+        ? parentNavSections 
+        : staffNavSections
   return source
     .map((section) => ({
       ...section,

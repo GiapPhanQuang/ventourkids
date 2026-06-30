@@ -94,7 +94,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(org.springframework.web.multipart.MaxUploadSizeExceededException exception, Locale locale) {
         return ResponseEntity
                 .status(HttpStatus.PAYLOAD_TOO_LARGE)
-                .body(ErrorResponse.of("PAYLOAD_TOO_LARGE", resolve("PAYLOAD_TOO_LARGE", "File size exceeds the maximum permitted limit", locale)));
+                .body(ErrorResponse.of("PAYLOAD_TOO_LARGE", resolve("PAYLOAD_TOO_LARGE", "File size exceeds the maximum permitted limit", locale), HttpStatus.PAYLOAD_TOO_LARGE));
     }
 
     /**
@@ -107,7 +107,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(org.springframework.http.converter.HttpMessageNotReadableException exception, Locale locale) {
         return ResponseEntity
                 .badRequest()
-                .body(ErrorResponse.of("VALIDATION_FAILED", resolve("VALIDATION_FAILED", "Malformed JSON request or invalid values", locale)));
+                .body(ErrorResponse.of("VALIDATION_FAILED", resolve("VALIDATION_FAILED", "Malformed JSON request or invalid values", locale), HttpStatus.BAD_REQUEST));
     }
 
     /**
