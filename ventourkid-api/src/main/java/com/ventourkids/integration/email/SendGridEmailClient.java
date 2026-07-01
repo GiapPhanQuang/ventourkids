@@ -7,6 +7,7 @@ import com.sendgrid.SendGrid;
 import com.sendgrid.helpers.mail.Mail;
 import com.sendgrid.helpers.mail.objects.Content;
 import com.sendgrid.helpers.mail.objects.Email;
+import com.sendgrid.helpers.mail.objects.Personalization;
 import com.ventourkids.common.exception.AppException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,9 +22,11 @@ public class SendGridEmailClient implements EmailClient {
     private static final Logger log = LoggerFactory.getLogger(SendGridEmailClient.class);
 
     private final EmailProperties properties;
+    private final OtpEmailTemplate otpEmailTemplate;
 
-    public SendGridEmailClient(EmailProperties properties) {
+    public SendGridEmailClient(EmailProperties properties, OtpEmailTemplate otpEmailTemplate) {
         this.properties = properties;
+        this.otpEmailTemplate = otpEmailTemplate;
     }
 
     @Override
@@ -70,8 +73,20 @@ public class SendGridEmailClient implements EmailClient {
     private Mail buildMail(String email, String otpCode) {
         Email from = new Email(properties.otp().resolvedFrom(), properties.otp().resolvedFromName());
         Email to = new Email(email);
-        Content content = new Content("text/plain", buildOtpMessage(otpCode));
-        return new Mail(from, properties.otp().resolvedSubject(), to, content);
+        OtpEmailTemplate.RenderedEmail rendered = otpEmailTemplate.render(otpCode, properties.otp());
+
+        Mail mail = new Mail();
+        mail.setFrom(from);
+        mail.setSubject(properties.otp().resolvedSubject());
+
+        Personalization personalization = new Personalization();
+        personalization.addTo(to);
+        mail.addPersonalization(personalization);
+
+        mail.addContent(new Content("text/plain", rendered.plainText()));
+        mail.addContent(new Content("text/html", rendered.html()));
+        log.info("Prepared OTP email with HTML template image URLs");
+        return mail;
     }
 
     private AppException sendGridFailure(Response response) {
@@ -86,14 +101,6 @@ public class SendGridEmailClient implements EmailClient {
             );
         }
         return new AppException("AUTH_OTP_SEND_FAILED", "Email provider request failed", HttpStatus.BAD_GATEWAY);
-    }
-
-    private String buildOtpMessage(String otpCode) {
-        String template = properties.otp().resolvedTextTemplate();
-        if (template.contains("%s")) {
-            return template.formatted(otpCode);
-        }
-        return template + " " + otpCode;
     }
 
     private String maskEmail(String email) {
