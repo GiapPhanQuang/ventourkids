@@ -5,6 +5,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import ModulePlaceholderPage from '../../../shared/components/ModulePlaceholderPage'
 import AdminDashboardPage from './AdminDashboardPage'
 import SchoolDashboardPage from './SchoolDashboardPage'
+import ParentDashboardPage from './ParentDashboardPage'
 
 function DashboardPage() {
   const user = useAuthStore((state) => state.user)
@@ -18,6 +19,9 @@ function DashboardPage() {
     && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_SCHOOL_VIEW])
   ) {
     return <SchoolDashboardPage />
+  }
+  if (role === USER_ROLES.PARENT) {
+    return <ParentDashboardPage />
   }
   if (WEB_PORTAL_ROLES.includes(role) && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_STAFF_VIEW])) {
     return (

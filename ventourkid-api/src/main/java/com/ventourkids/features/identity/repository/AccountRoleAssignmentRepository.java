@@ -15,4 +15,6 @@ import java.util.UUID;
 public interface AccountRoleAssignmentRepository extends JpaRepository<AccountRoleAssignment, AccountRoleId> {
     @Query("SELECT DISTINCT ara.role.code FROM AccountRoleAssignment ara WHERE ara.account.id = :accountId ORDER BY ara.role.code")
     List<String> findRoleCodesByAccountId(@Param("accountId") UUID accountId);
+
+    void deleteByAccount_Id(UUID accountId);
 }

@@ -31,8 +31,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleAppException(AppException exception, Locale locale) {
         String message = resolve(exception.getCode(), exception.getMessage(), locale);
         return ResponseEntity
-                .status(exception.getStatus())
-                .body(ErrorResponse.of(exception.getCode(), message));
+                .status(responseStatus(exception.getStatus()))
+                .body(ErrorResponse.of(exception.getCode(), message, exception.getStatus()));
     }
     /**
      * Handles validation errors and returns a structured error response.
@@ -48,7 +48,7 @@ public class GlobalExceptionHandler {
                 : resolve(fieldError.getDefaultMessage(), fieldError.getDefaultMessage(), locale);
         return ResponseEntity
                 .badRequest()
-                .body(ErrorResponse.of("VALIDATION_FAILED", message));
+                .body(ErrorResponse.of("VALIDATION_FAILED", message, HttpStatus.BAD_REQUEST));
     }
 
     /**
@@ -66,7 +66,7 @@ public class GlobalExceptionHandler {
                 .orElseGet(() -> resolve("VALIDATION_FAILED", "Validation failed", locale));
         return ResponseEntity
                 .badRequest()
-                .body(ErrorResponse.of("VALIDATION_FAILED", message));
+                .body(ErrorResponse.of("VALIDATION_FAILED", message, HttpStatus.BAD_REQUEST));
     }
 
     /**
@@ -78,8 +78,36 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(io.jsonwebtoken.JwtException.class)
     public ResponseEntity<ErrorResponse> handleJwtException(io.jsonwebtoken.JwtException exception, Locale locale) {
         return ResponseEntity
-                .status(HttpStatus.UNAUTHORIZED)
-                .body(ErrorResponse.of("AUTH_INVALID_TOKEN", resolve("AUTH_INVALID_TOKEN", "Invalid authentication token", locale)));
+                .ok(ErrorResponse.of(
+                        "AUTH_INVALID_TOKEN",
+                        resolve("AUTH_INVALID_TOKEN", "Invalid authentication token", locale),
+                        HttpStatus.UNAUTHORIZED));
+    }
+
+    /**
+     * Handles max upload size exceeded exception and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(org.springframework.web.multipart.MaxUploadSizeExceededException exception, Locale locale) {
+        return ResponseEntity
+                .status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ErrorResponse.of("PAYLOAD_TOO_LARGE", resolve("PAYLOAD_TOO_LARGE", "File size exceeds the maximum permitted limit", locale), HttpStatus.PAYLOAD_TOO_LARGE));
+    }
+
+    /**
+     * Handles malformed JSON requests (e.g. invalid enum values) and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(org.springframework.http.converter.HttpMessageNotReadableException exception, Locale locale) {
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of("VALIDATION_FAILED", resolve("VALIDATION_FAILED", "Malformed JSON request or invalid values", locale), HttpStatus.BAD_REQUEST));
     }
 
     /**
@@ -92,8 +120,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale) {
         exception.printStackTrace(); // Added for debugging
         return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ErrorResponse.of("INTERNAL_ERROR", resolve("INTERNAL_ERROR", "Unexpected server error", locale)));
+                .ok(ErrorResponse.of(
+                        "INTERNAL_ERROR",
+                        resolve("INTERNAL_ERROR", "Unexpected server error", locale),
+                        HttpStatus.INTERNAL_SERVER_ERROR));
+    }
+
+    private HttpStatus responseStatus(HttpStatus status) {
+        if (status == HttpStatus.UNAUTHORIZED
+                || status == HttpStatus.FORBIDDEN
+                || status == HttpStatus.INTERNAL_SERVER_ERROR) {
+            return HttpStatus.OK;
+        }
+        return status;
     }
 
     private String resolve(String keyOrMessage, String fallback, Locale locale) {
