@@ -12,7 +12,7 @@ public record TrackerLocationDto(
         BigDecimal latitude,
         BigDecimal longitude,
         BigDecimal accuracyMeters,
-        TrackerState state,
+        TrackerState trackerState,
         Integer batteryLevel,
         String sourceType,
         Instant recordedAt,
