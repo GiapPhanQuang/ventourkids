@@ -16,7 +16,6 @@ import ProfilePage from '../features/profile/pages/ProfilePage'
 import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
-import TrackingTestDashboard from '../features/tracking/pages/TrackingTestDashboard'
 import LandingPage from '../shared/landing/pages/LandingPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
@@ -102,10 +101,7 @@ export const router = createBrowserRouter([
                 path: '/tracking',
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
               },
-              {
-                path: '/tracking-test',
-                element: <TrackingTestDashboard />,
-              },
+
               {
                 path: '/students',
                 element: schoolOnly(<ModulePlaceholderPage title="Danh sách học sinh" description="Quản lý roster và trạng thái liên kết phụ huynh." />, PERMISSIONS.ROSTER_VIEW),
