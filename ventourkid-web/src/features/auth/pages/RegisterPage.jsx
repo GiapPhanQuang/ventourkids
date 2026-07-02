@@ -263,6 +263,18 @@ function RegisterPage() {
               ? 'Choose email or phone to receive your 6-digit code.'
               : `Enter the 6-digit code sent to your ${registrationChannel === 'phone' ? 'phone' : 'email'}.`}
           </p>
+          {step === 'details' && (
+            <p className="mt-2 text-xs text-white/50">
+              Đại diện trường học?{' '}
+              <button 
+                type="button" 
+                onClick={() => navigate('/register/school')}
+                className="font-medium text-white underline hover:text-white/80"
+              >
+                Đăng ký tại đây
+              </button>
+            </p>
+          )}
         </div>
 
         {/* Step indicator */}

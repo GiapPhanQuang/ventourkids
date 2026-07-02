@@ -34,9 +34,15 @@ import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined
 import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined'
+import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined'
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
+import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
+import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
+import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
 
 const drawerWidth = 260
 
@@ -62,6 +68,12 @@ const schoolNavSections = [
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Hồ sơ & chấp thuận', path: '/documents', icon: FolderSharedOutlinedIcon, permission: PERMISSIONS.DOCUMENT_REVIEW },
       { label: 'Giáo viên & giám sát', path: '/teachers', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.TEACHER_VIEW },
+    ],
+  },
+  {
+    label: 'Hỗ trợ',
+    items: [
+      { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
     ],
   },
   {
@@ -94,7 +106,14 @@ const adminNavSections = [
     items: [
       { label: 'Tất cả tour', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
+    ],
+  },
+  {
+    label: 'Hỗ trợ',
+    items: [
+      { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
     ],
   },
 ]
@@ -106,10 +125,41 @@ const staffNavSections = [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
       { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
+    ],
+  },
+  {
+    label: 'Hỗ trợ',
+    items: [
+      { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
+    ],
+  },
+]
+
+const parentNavSections = [
+  {
+    label: 'Không gian làm việc',
+    items: [
+      { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon },
+    ],
+  },
+  {
+    label: 'Tiện ích nhanh',
+    items: [
+      { label: 'Bản đồ theo dõi', path: '/tracking', icon: MapOutlinedIcon },
+      { label: 'Xem trực tiếp', path: '/operations/live', icon: VideocamOutlinedIcon },
+      { label: 'Trợ lý Ventour', path: '#', icon: AutoAwesomeOutlinedIcon },
+    ],
+  },
+  {
+    label: 'Tài khoản',
+    items: [
       { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
     ],
   },
 ]
+
 
 const rolePresentation = {
   [USER_ROLES.ADMIN]: {
@@ -125,6 +175,13 @@ const rolePresentation = {
     contextSubtitle: 'Không gian điều phối tour của nhà trường',
     fallbackName: 'Minh Thư',
     roleLabel: 'Đại diện nhà trường',
+  },
+  [USER_ROLES.PARENT]: {
+    workspace: 'Parent Portal',
+    contextTitle: 'Phụ huynh',
+    contextSubtitle: 'Theo dõi hành trình và các thông báo mới nhất',
+    fallbackName: 'Phụ huynh',
+    roleLabel: 'Phụ huynh',
   },
 }
 
@@ -150,7 +207,11 @@ function getVisibleSections(user) {
   const role = getUserRole(user)
   const source = role === USER_ROLES.ADMIN
     ? adminNavSections
-    : role === USER_ROLES.SCHOOL_REPRESENTATIVE ? schoolNavSections : staffNavSections
+    : role === USER_ROLES.SCHOOL_REPRESENTATIVE 
+      ? schoolNavSections 
+      : role === USER_ROLES.PARENT 
+        ? parentNavSections 
+        : staffNavSections
   return source
     .map((section) => ({
       ...section,
@@ -168,6 +229,7 @@ function SidebarContent({ onNavigate, user }) {
   const presentation = rolePresentation[role] ?? fallbackPresentation
   const displayName = user?.name || presentation.fallbackName
   const navSections = getVisibleSections(user)
+  const openChat = useAiChatBubbleStore((state) => state.openChat)
 
   return (
     <Box sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -187,9 +249,35 @@ function SidebarContent({ onNavigate, user }) {
             <List disablePadding sx={{ px: 1.25 }}>
               {section.items.map((item) => {
                 const Icon = item.icon
+                const itemKey = item.path || item.label
+
+                if (item.openAiChat) {
+                  return (
+                    <ListItemButton
+                      key={itemKey}
+                      onClick={() => {
+                        openChat()
+                        onNavigate?.()
+                      }}
+                      sx={{
+                        borderLeft: '3px solid transparent',
+                        borderRadius: 1,
+                        color: '#BAC8DC',
+                        mb: 0.25,
+                        minHeight: 42,
+                        px: 1.75,
+                        '&:hover': { bgcolor: 'rgba(144,205,244,.08)', color: '#FFFFFF' },
+                      }}
+                    >
+                      <ListItemIcon sx={{ color: 'inherit', minWidth: 38 }}><Icon fontSize="small" /></ListItemIcon>
+                      <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13, fontWeight: 600 }} />
+                    </ListItemButton>
+                  )
+                }
+
                 return (
                   <ListItemButton
-                    key={item.path}
+                    key={itemKey}
                     component={NavLink}
                     to={item.path}
                     onClick={onNavigate}

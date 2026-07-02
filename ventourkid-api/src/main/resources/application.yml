@@ -12,6 +12,10 @@ spring:
   messages:
     basename: messages
     encoding: UTF-8
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
   datasource:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
@@ -24,7 +28,7 @@ spring:
       password: ${REDIS_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: update
     open-in-view: false
     properties:
       hibernate:
@@ -37,22 +41,22 @@ supabase:
 
 security:
   jwt:
-    access-secret: ${JWT_ACCESS_SECRET}
-    refresh-secret: ${JWT_REFRESH_SECRET}
-    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS}
-    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS}
+    access-secret: ${JWT_ACCESS_SECRET:default-secret-key-that-is-at-least-32-bytes-long}
+    refresh-secret: ${JWT_REFRESH_SECRET:default-refresh-secret-key-that-is-at-least-32-bytes-long}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:3600}
+    refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:604800}
 
 auth:
   otp:
-    ttl-seconds: ${OTP_TTL_SECONDS}
-    resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS}
-    max-attempts: ${OTP_MAX_ATTEMPTS}
-    length: ${OTP_LENGTH}
+    ttl-seconds: ${OTP_TTL_SECONDS:300}
+    resend-cooldown-seconds: ${OTP_RESEND_COOLDOWN_SECONDS:60}
+    max-attempts: ${OTP_MAX_ATTEMPTS:5}
+    length: ${OTP_LENGTH:6}
   rate-limit:
-    window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS}
-    register: ${AUTH_RATE_LIMIT_REGISTER}
-    login: ${AUTH_RATE_LIMIT_LOGIN}
-    refresh: ${AUTH_RATE_LIMIT_REFRESH}
+    window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS:60}
+    register: ${AUTH_RATE_LIMIT_REGISTER:5}
+    login: ${AUTH_RATE_LIMIT_LOGIN:10}
+    refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
 app:
   auth:
@@ -71,16 +75,54 @@ email:
   otp:
     from: ${EMAIL_OTP_FROM:no-reply@ventourkids.com}
     from-name: ${EMAIL_OTP_FROM_NAME:VentourKids}
-    subject: ${EMAIL_OTP_SUBJECT:VentourKids verification code}
-    text-template: ${EMAIL_OTP_TEXT_TEMPLATE:Your VentourKids verification code is %s.}
+    subject: ${EMAIL_OTP_SUBJECT:Mã xác thực VentourKids}
+    text-template: ${EMAIL_OTP_TEXT_TEMPLATE:Mã xác thực VentourKids của bạn là %s.}
+    logo-url: ${EMAIL_OTP_LOGO_URL:}
+    hero-image-url: '${EMAIL_OTP_HERO_IMAGE_URL:https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80}'
+    parent-image-url: '${EMAIL_OTP_PARENT_IMAGE_URL:https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=480&q=80}'
+    school-image-url: '${EMAIL_OTP_SCHOOL_IMAGE_URL:https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=480&q=80}'
+    operations-image-url: '${EMAIL_OTP_OPERATIONS_IMAGE_URL:https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=480&q=80}'
+    safety-image-url: '${EMAIL_OTP_SAFETY_IMAGE_URL:https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=760&q=80}'
+    tracking-image-url: '${EMAIL_OTP_TRACKING_IMAGE_URL:https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&w=760&q=80}'
   sendgrid:
     api-key: ${EMAIL_SENDGRID_API_KEY:}
     data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
+aws:
+  access-key: ${AWS_ACCESS_KEY}
+  secret-key: ${AWS_SECRET_KEY}
+  region: ${AWS_REGION}
+  bucket-name: ${AWS_BUCKET_NAME}
+
+livekit:
+  api-key: ${LIVEKIT_API_KEY}
+  api-secret: ${LIVEKIT_API_SECRET}
+  server-url: ${LIVEKIT_SERVER_URL}
+
+
 
 springdoc:
   swagger-ui:
-    enabled: ${SWAGGER_ENABLED}
+    enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html
   api-docs:
-    enabled: ${SWAGGER_ENABLED}
+    enabled: ${SWAGGER_ENABLED:true}
     path: /v3/api-docs
+
+ai:
+  knowledge-base:
+    classpath-location: classpath:ai/VentourKids_AI_Knowledge_Base.md
+    exclude-placeholders: true
+  retrieval:
+    top-k: ${AI_RETRIEVAL_TOP_K:3}
+    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.55}
+    max-question-length: 500
+  cache:
+    enabled: ${AI_CACHE_ENABLED:true}
+    file-path: ${AI_CACHE_FILE_PATH:./data/ai-knowledge-vectors.json}
+
+openai:
+  api-key: ${OPENAI_API_KEY:}
+  base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+  embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+  chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}

@@ -1,5 +1,6 @@
 package com.ventourkids.security;
 
+import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import jakarta.servlet.FilterChain;
@@ -8,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -17,9 +19,11 @@ import java.util.UUID;
 @Component
 public class AccountStatusFilter extends OncePerRequestFilter {
     private final AccountRepository accountRepository;
+    private final CustomErrorResponseWriter errorResponseWriter;
 
-    public AccountStatusFilter(AccountRepository accountRepository) {
+    public AccountStatusFilter(AccountRepository accountRepository, CustomErrorResponseWriter errorResponseWriter) {
         this.accountRepository = accountRepository;
+        this.errorResponseWriter = errorResponseWriter;
     }
 
     @Override
@@ -43,12 +47,14 @@ public class AccountStatusFilter extends OncePerRequestFilter {
                     .orElse(false);
             if (!active) {
                 SecurityContextHolder.clearContext();
-                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Account is not active");
+                errorResponseWriter.write(response, HttpStatus.FORBIDDEN, "AUTH_ACCOUNT_INACTIVE",
+                        "Account is not active");
                 return;
             }
         } catch (IllegalArgumentException exception) {
             SecurityContextHolder.clearContext();
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid authentication subject");
+            errorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, "AUTH_INVALID_SUBJECT",
+                    "Invalid authentication subject");
             return;
         }
 

@@ -67,7 +67,9 @@ function LoginPage() {
         if (!WEB_PORTAL_ROLES.includes(session.user.role)) {
           try {
             await revokeSession()
-          } catch {}
+          } catch {
+            // ignore error
+          }
           setServerError(`Tài khoản ${ROLE_LABELS[session.user.role] || ''} sử dụng ứng dụng VentourKids trên thiết bị di động.`)
           return
         }
