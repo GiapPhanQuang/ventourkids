@@ -27,6 +27,8 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
@@ -99,6 +101,7 @@ const adminNavSections = [
       { label: 'Trường học', path: '/management/schools', icon: SchoolOutlinedIcon, permission: PERMISSIONS.SCHOOL_MANAGE },
       { label: 'Người dùng', path: '/management/users', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.USER_MANAGE },
       { label: 'Vai trò & quyền', path: '/management/roles', icon: AdminPanelSettingsOutlinedIcon, permission: PERMISSIONS.ROLE_MANAGE },
+      { label: 'Phiên đăng nhập', path: '/management/sessions', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.SESSION_MANAGE },
     ],
   },
   {
@@ -108,6 +111,8 @@ const adminNavSections = [
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
+      { label: 'System policies', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
+      { label: 'Data retention', path: '/management/retention-policies', icon: StorageOutlinedIcon, permission: PERMISSIONS.DATA_RETENTION_MANAGE },
     ],
   },
   {

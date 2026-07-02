@@ -21,6 +21,12 @@ import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
+import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
+import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
+import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
+import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
+import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
+import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
 const schoolOnly = (element, permission) => (
@@ -119,7 +125,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/schools',
-                element: adminOnly(<ModulePlaceholderPage title="Quản lý trường học" description="Quản lý hồ sơ và trạng thái các trường trên nền tảng." />, PERMISSIONS.SCHOOL_MANAGE),
+                element: adminOnly(<RegisteredSchoolsPage />, PERMISSIONS.SCHOOL_MANAGE),
               },
               {
                 path: '/management/users',
@@ -127,7 +133,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/roles',
-                element: adminOnly(<ModulePlaceholderPage title="Vai trò & quyền" description="Cấu hình role và permission của nền tảng." />, PERMISSIONS.ROLE_MANAGE),
+                element: adminOnly(<RolePermissionManagementPage />, PERMISSIONS.ROLE_MANAGE),
               },
               {
                 path: '/management/approvals',
@@ -135,7 +141,19 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/audit-logs',
-                element: adminOnly(<ModulePlaceholderPage title="Audit log" description="Theo dõi các hành động nhạy cảm và thay đổi hệ thống." />, PERMISSIONS.AUDIT_LOG_VIEW),
+                element: adminOnly(<AuditLogListPage />, PERMISSIONS.AUDIT_LOG_VIEW),
+              },
+              {
+                path: '/management/sessions',
+                element: adminOnly(<SessionManagementPage />, PERMISSIONS.SESSION_MANAGE),
+              },
+              {
+                path: '/management/system-policies',
+                element: adminOnly(<SystemPoliciesPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
+              },
+              {
+                path: '/management/retention-policies',
+                element: adminOnly(<DataRetentionPoliciesPage />, PERMISSIONS.DATA_RETENTION_MANAGE),
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },
