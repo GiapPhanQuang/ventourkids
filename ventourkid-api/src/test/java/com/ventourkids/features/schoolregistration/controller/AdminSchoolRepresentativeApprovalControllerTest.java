@@ -1,6 +1,7 @@
 package com.ventourkids.features.schoolregistration.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.identity.entity.RegistrationRequestStatus;
 import com.ventourkids.features.schoolregistration.dto.AdminFinalRejectRequest;
 import com.ventourkids.features.schoolregistration.dto.AdminRequestRevisionRequest;
@@ -50,6 +51,9 @@ class AdminSchoolRepresentativeApprovalControllerTest {
 
     @MockBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
+
+    @MockBean
+    private CustomErrorResponseWriter customErrorResponseWriter;
 
     @Autowired
     private ObjectMapper objectMapper;

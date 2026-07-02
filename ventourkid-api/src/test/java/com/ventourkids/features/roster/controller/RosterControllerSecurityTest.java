@@ -4,6 +4,7 @@ import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.RosterImportService;
+import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +48,9 @@ class RosterControllerSecurityTest {
 
     @MockBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
+
+    @MockBean
+    private CustomErrorResponseWriter customErrorResponseWriter;
 
     @Test
     @WithMockUser(username = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11", roles = "SCHOOL_REP")

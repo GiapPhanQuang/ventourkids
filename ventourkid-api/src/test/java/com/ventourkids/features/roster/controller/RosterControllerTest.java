@@ -3,6 +3,7 @@ package com.ventourkids.features.roster.controller;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.roster.service.RosterImportService;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.security.jwt.JwtBlacklistService;
@@ -48,6 +49,9 @@ class RosterControllerTest {
 
     @MockBean
     private JwtBlacklistService jwtBlacklistService;
+
+    @MockBean
+    private CustomErrorResponseWriter customErrorResponseWriter;
 
     @BeforeEach
     void setUp() {

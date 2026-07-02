@@ -3,6 +3,8 @@ package com.ventourkids.features.schoolregistration.service;
 import com.ventourkids.features.identity.entity.*;
 import com.ventourkids.features.schoolregistration.dto.RegistrationRequestFilterDto;
 import com.ventourkids.features.schoolregistration.dto.SchoolRepRegistrationDto;
+import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeRegistrationRequestRepository;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.common.exception.AppException;
@@ -32,6 +34,12 @@ class AdminSchoolRepresentativeApprovalServiceTest {
 
     @Mock
     private SchoolRepresentativeRegistrationRequestRepository repository;
+
+    @Mock
+    private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+
+    @Mock
+    private RoleRepository roleRepository;
 
     @Mock
     private AwsS3ProofDocumentStorageService storageService;
@@ -71,7 +79,12 @@ class AdminSchoolRepresentativeApprovalServiceTest {
 
     @Test
     void approveRegistration_success_changesStatusAndSendsEmail() {
+        Role schoolRepRole = new Role();
+        schoolRepRole.setId(UUID.randomUUID());
+        schoolRepRole.setCode(AccountRole.SCHOOL_REPRESENTATIVE.name());
         when(repository.findById(requestId)).thenReturn(Optional.of(request));
+        when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(Optional.of(schoolRepRole));
+        when(accountRoleAssignmentRepository.existsById(any(AccountRoleId.class))).thenReturn(false);
 
         service.approveRegistration(requestId, adminId);
 
@@ -81,7 +94,33 @@ class AdminSchoolRepresentativeApprovalServiceTest {
         assertThat(request.getReviewedAt()).isNotNull();
 
         verify(repository).save(request);
+        verify(accountRoleAssignmentRepository).save(any(AccountRoleAssignment.class));
         verify(emailClient).sendSchoolRepApproval(account.getEmail());
+    }
+
+    @Test
+    void approveRegistration_skipsRoleInsertWhenAlreadyAssigned() {
+        Role schoolRepRole = new Role();
+        schoolRepRole.setId(UUID.randomUUID());
+        schoolRepRole.setCode(AccountRole.SCHOOL_REPRESENTATIVE.name());
+        when(repository.findById(requestId)).thenReturn(Optional.of(request));
+        when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(Optional.of(schoolRepRole));
+        when(accountRoleAssignmentRepository.existsById(any(AccountRoleId.class))).thenReturn(true);
+
+        service.approveRegistration(requestId, adminId);
+
+        verify(accountRoleAssignmentRepository, never()).save(any(AccountRoleAssignment.class));
+        verify(repository).save(request);
+    }
+
+    @Test
+    void approveRegistration_fails_whenSchoolRepresentativeRoleMissing() {
+        when(repository.findById(requestId)).thenReturn(Optional.of(request));
+        when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.approveRegistration(requestId, adminId))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("School representative role is not configured");
     }
 
     @Test

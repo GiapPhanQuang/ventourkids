@@ -1,8 +1,10 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.roster.dto.RosterImportResponse;
+import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.roster.entity.RosterAuditEvent;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
+import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.event.RosterImportedEvent;
 import com.ventourkids.features.roster.repository.RosterAuditEventRepository;
 import org.slf4j.Logger;
@@ -46,5 +48,18 @@ public class RosterAuditService {
         LOGGER.info("Roster import completed batchId={} bookingId={} schoolId={} status={} totalRows={} successRows={} failedRows={}",
                 batch.getId(), batch.getBookingId(), batch.getSchoolId(), response.status(), response.totalRows(),
                 response.successCount(), response.failedCount());
+    }
+
+    /**
+     * Records a denied import attempt before a batch exists.
+     *
+     * @param booking booking that was targeted
+     * @param actorAccountId account attempting the import
+     */
+    public void recordDenied(Booking booking, java.util.UUID actorAccountId) {
+        auditEventRepository.save(new RosterAuditEvent(null, booking.getId(), booking.getSchoolId(), actorAccountId,
+                RosterImportStatus.REJECTED, 0, 0, 0));
+        LOGGER.warn("Roster import denied bookingId={} schoolId={} actorAccountId={}",
+                booking.getId(), booking.getSchoolId(), actorAccountId);
     }
 }

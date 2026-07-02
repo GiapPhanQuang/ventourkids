@@ -43,6 +43,7 @@ public class RosterImportService {
     private final StudentClassMembershipService membershipService;
     private final BookingRosterService bookingRosterService;
     private final RosterAuditService auditService;
+    private final RosterAuthorizationService authorizationService;
 
     /**
      * Creates a roster import service.
@@ -59,6 +60,7 @@ public class RosterImportService {
      * @param membershipService           membership service
      * @param bookingRosterService        booking roster service
      * @param auditService                audit service
+     * @param authorizationService        booking ownership authorization service
      */
     public RosterImportService(FileUploadSecurityValidator fileUploadSecurityValidator,
                                RosterFileParser rosterFileParser,
@@ -71,7 +73,8 @@ public class RosterImportService {
                                StudentUpsertService studentUpsertService,
                                StudentClassMembershipService membershipService,
                                BookingRosterService bookingRosterService,
-                               RosterAuditService auditService) {
+                               RosterAuditService auditService,
+                               RosterAuthorizationService authorizationService) {
         this.fileUploadSecurityValidator = fileUploadSecurityValidator;
         this.rosterFileParser = rosterFileParser;
         this.identityService = identityService;
@@ -84,6 +87,7 @@ public class RosterImportService {
         this.membershipService = membershipService;
         this.bookingRosterService = bookingRosterService;
         this.auditService = auditService;
+        this.authorizationService = authorizationService;
     }
 
     /**
@@ -92,12 +96,20 @@ public class RosterImportService {
      * @param request import request
      * @return PII-safe import response
      */
-    @Transactional
+    @Transactional(noRollbackFor = RosterImportException.class)
     public RosterImportResponse importRoster(RosterImportRequest request) {
         fileUploadSecurityValidator.validate(request.file());
         Booking booking = bookingRepository.findById(request.bookingId())
                 .orElseThrow(() -> new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
                         "Booking is not available for roster import", HttpStatus.FORBIDDEN));
+        if (!authorizationService.canImportRosterForBooking(request.uploadedByUserId(), request.authorities(), booking)) {
+            auditService.recordDenied(booking, request.uploadedByUserId());
+            RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
+                    0, 0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "bookingId", RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS,
+                    "Booking is not available for roster import")));
+            throw new RosterImportException("Booking is not available for roster import", HttpStatus.FORBIDDEN, response);
+        }
         UUID schoolId = booking.getSchoolId();
         String academicYear = booking.getAcademicYear();
         byte[] fileBytes = readFileBytes(request);
@@ -109,12 +121,24 @@ public class RosterImportService {
                 fileUploadSecurityValidator.safeFilename(request.file().getOriginalFilename()),
                 fileHash);
 
-        List<RosterRow> rows = rosterFileParser.parse(request.file());
+        List<RosterRow> rows;
+        try {
+            rows = rosterFileParser.parse(request.file());
+        } catch (AppException exception) {
+            RosterImportBatch completed = batchService.complete(batch, RosterImportStatus.FAILED,
+                    0, 0, 0, 0, exception.getCode());
+            RosterImportResponse response = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
+                    0, 0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "file", rosterErrorCode(exception), exception.getMessage())));
+            auditService.record(completed, response);
+            throw new RosterImportException(exception.getMessage(), exception.getStatus(), response);
+        }
         List<RosterRowError> errors = new ArrayList<>();
         Set<Integer> failedRowNumbers = new HashSet<>();
         Set<String> seenKeys = new HashSet<>();
         Map<String, ClassImportSummary> classSummary = new LinkedHashMap<>();
         Map<String, Boolean> createdClassKeys = new HashMap<>();
+        List<BookingRosterService.BookingRosterLink> rosterLinks = new ArrayList<>();
         int successRows = 0;
 
         for (RosterRow row : rows) {
@@ -142,7 +166,8 @@ public class RosterImportService {
                 failedRowNumbers.add(row.rowNumber());
                 continue;
             }
-            bookingRosterService.createLink(booking, student, schoolClass, batch, row.rowNumber());
+            rosterLinks.add(new BookingRosterService.BookingRosterLink(
+                    booking, student, schoolClass, batch, row.rowNumber(), row.notes()));
             if (membershipResult.createdMembership()) {
                 schoolClass.incrementStudentCount();
                 schoolClassService.save(schoolClass);
@@ -158,6 +183,7 @@ public class RosterImportService {
             successRows++;
         }
 
+        bookingRosterService.createLinks(rosterLinks);
         int failedRows = failedRowNumbers.size();
         RosterImportStatus status = resolveStatus(rows.size(), successRows);
         String failureCode = status == RosterImportStatus.FAILED ? RosterErrorCode.ROSTER_ALL_ROWS_INVALID.name() : null;
@@ -177,6 +203,14 @@ public class RosterImportService {
             throw new RosterImportException("All roster rows are invalid", HttpStatus.BAD_REQUEST, response);
         }
         return response;
+    }
+
+    private RosterErrorCode rosterErrorCode(AppException exception) {
+        try {
+            return RosterErrorCode.valueOf(exception.getCode());
+        } catch (IllegalArgumentException ignored) {
+            return RosterErrorCode.ROSTER_TEMPLATE_MISMATCH;
+        }
     }
 
     private byte[] readFileBytes(RosterImportRequest request) {

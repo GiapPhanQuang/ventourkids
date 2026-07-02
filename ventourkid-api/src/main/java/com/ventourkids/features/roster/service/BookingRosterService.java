@@ -8,7 +8,7 @@ import com.ventourkids.features.roster.entity.Student;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.UUID;
+import java.util.List;
 
 /**
  * Creates booking roster links after student and class records are ready.
@@ -36,8 +36,32 @@ public class BookingRosterService {
      * @param rowNumber     original spreadsheet row number
      */
     public void createLink(Booking booking, Student student, SchoolClass schoolClass, RosterImportBatch importBatch,
-                           int rowNumber) {
+                           int rowNumber, String notes) {
         bookingRosterStudentRepository.save(new BookingRosterStudent(
-                booking, student, schoolClass, importBatch, rowNumber));
+                booking, student, schoolClass, importBatch, rowNumber, notes));
+    }
+
+    /**
+     * Creates booking roster links in one repository call.
+     *
+     * @param links links to persist
+     */
+    public void createLinks(List<BookingRosterLink> links) {
+        if (links == null || links.isEmpty()) {
+            return;
+        }
+        bookingRosterStudentRepository.saveAll(links.stream()
+                .map(link -> new BookingRosterStudent(link.booking(), link.student(), link.schoolClass(),
+                        link.importBatch(), link.rowNumber(), link.notes()))
+                .toList());
+    }
+
+    public record BookingRosterLink(
+            Booking booking,
+            Student student,
+            SchoolClass schoolClass,
+            RosterImportBatch importBatch,
+            int rowNumber,
+            String notes) {
     }
 }

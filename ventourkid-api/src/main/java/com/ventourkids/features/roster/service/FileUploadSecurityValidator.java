@@ -35,7 +35,7 @@ public class FileUploadSecurityValidator {
         String filename = safeFilename(file.getOriginalFilename()).toLowerCase(Locale.ROOT);
         if (file.getSize() > MAX_BYTES) {
             throw new AppException(RosterErrorCode.ROSTER_FILE_SIZE_EXCEEDED.name(),
-                    "Roster file size exceeds the 5MB limit", HttpStatus.PAYLOAD_TOO_LARGE);
+                    "Roster file size exceeds the 50MB limit", HttpStatus.PAYLOAD_TOO_LARGE);
         }
         if (filename.endsWith(".xlsm")) {
             throw badRequest(RosterErrorCode.ROSTER_UPLOAD_SECURITY_REJECTED, "Roster file is not allowed");

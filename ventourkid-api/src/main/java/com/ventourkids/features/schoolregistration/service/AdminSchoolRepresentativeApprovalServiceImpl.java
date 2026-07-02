@@ -1,9 +1,15 @@
 package com.ventourkids.features.schoolregistration.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.entity.AccountRole;
+import com.ventourkids.features.identity.entity.AccountRoleAssignment;
+import com.ventourkids.features.identity.entity.AccountRoleId;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.RegistrationRequestStatus;
+import com.ventourkids.features.identity.entity.Role;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeRegistrationRequest;
+import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeRegistrationRequestRepository;
 import com.ventourkids.features.schoolregistration.dto.RegistrationRequestFilterDto;
 import com.ventourkids.features.schoolregistration.dto.SchoolRepRegistrationDto;
@@ -26,6 +32,8 @@ import java.util.UUID;
 public class AdminSchoolRepresentativeApprovalServiceImpl implements AdminSchoolRepresentativeApprovalService {
 
     private final SchoolRepresentativeRegistrationRequestRepository repository;
+    private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+    private final RoleRepository roleRepository;
     private final AwsS3ProofDocumentStorageService storageService;
     private final EmailClient emailClient;
 
@@ -72,6 +80,7 @@ public class AdminSchoolRepresentativeApprovalServiceImpl implements AdminSchool
         request.getAccount().setStatus(AccountStatus.ACTIVE);
         request.setReviewedByAccountId(adminId);
         request.setReviewedAt(Instant.now());
+        assignSchoolRepresentativeRole(request);
 
         repository.save(request);
         
@@ -122,5 +131,25 @@ public class AdminSchoolRepresentativeApprovalServiceImpl implements AdminSchool
             throw new AppException("IAM-006", "Invalid account status", HttpStatus.BAD_REQUEST);
         }
         return request;
+    }
+
+    private void assignSchoolRepresentativeRole(SchoolRepresentativeRegistrationRequest request) {
+        if (request.getAccount() == null || request.getAccount().getId() == null) {
+            throw new AppException("IAM-005", "Account not found", HttpStatus.NOT_FOUND);
+        }
+
+        Role role = roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())
+                .orElseThrow(() -> new AppException("IAM_ROLE_CONFIG_MISSING",
+                        "School representative role is not configured", HttpStatus.INTERNAL_SERVER_ERROR));
+        AccountRoleId roleId = new AccountRoleId(request.getAccount().getId(), role.getId());
+        if (accountRoleAssignmentRepository.existsById(roleId)) {
+            return;
+        }
+
+        AccountRoleAssignment assignment = new AccountRoleAssignment();
+        assignment.setId(roleId);
+        assignment.setAccount(request.getAccount());
+        assignment.setRole(role);
+        accountRoleAssignmentRepository.save(assignment);
     }
 }

@@ -19,7 +19,7 @@ public class RosterAuditEvent {
     @Id
     private UUID id;
 
-    @Column(name = "batch_id", nullable = false)
+    @Column(name = "batch_id")
     private UUID batchId;
 
     @Column(name = "booking_id", nullable = false)

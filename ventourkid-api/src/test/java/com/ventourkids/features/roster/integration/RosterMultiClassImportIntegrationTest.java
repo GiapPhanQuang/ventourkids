@@ -17,6 +17,7 @@ import com.ventourkids.features.roster.service.RosterFileParser;
 import com.ventourkids.features.roster.service.RosterImportBatchService;
 import com.ventourkids.features.roster.service.RosterImportService;
 import com.ventourkids.features.roster.service.RosterRowValidator;
+import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.SchoolClassService;
 import com.ventourkids.features.roster.service.StudentClassMembershipService;
 import com.ventourkids.features.roster.service.StudentIdentityService;
@@ -54,6 +55,7 @@ class RosterMultiClassImportIntegrationTest {
     @Mock private StudentClassMembershipService membershipService;
     @Mock private BookingRosterService bookingRosterService;
     @Mock private RosterAuditService auditService;
+    @Mock private RosterAuthorizationService authorizationService;
 
     private RosterImportService service;
 
@@ -71,8 +73,10 @@ class RosterMultiClassImportIntegrationTest {
                 studentUpsertService,
                 membershipService,
                 bookingRosterService,
-                auditService
+                auditService,
+                authorizationService
         );
+        when(authorizationService.canImportRosterForBooking(any(), any(), any())).thenReturn(true);
     }
 
     @Test

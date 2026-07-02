@@ -7,5 +7,6 @@ public enum RosterImportStatus {
     STARTED,
     SUCCESS,
     PARTIAL_SUCCESS,
-    FAILED
+    FAILED,
+    REJECTED
 }

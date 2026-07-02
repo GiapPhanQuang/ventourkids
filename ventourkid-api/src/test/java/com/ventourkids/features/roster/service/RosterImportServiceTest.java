@@ -5,6 +5,7 @@ import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
 import com.ventourkids.features.roster.dto.RosterErrorCode;
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
@@ -43,13 +44,15 @@ class RosterImportServiceTest {
     private final StudentClassMembershipService membershipService = mock(StudentClassMembershipService.class);
     private final BookingRosterService bookingRosterService = mock(BookingRosterService.class);
     private final RosterAuditService auditService = mock(RosterAuditService.class);
+    private final RosterAuthorizationService authorizationService = mock(RosterAuthorizationService.class);
     private RosterImportService service;
 
     @BeforeEach
     void setUp() {
         service = new RosterImportService(fileValidator, parser, identityService, bookingRepository, batchService, rowValidator,
                 duplicateDetector, schoolClassService, studentUpsertService, membershipService, bookingRosterService,
-                auditService);
+                auditService, authorizationService);
+        when(authorizationService.canImportRosterForBooking(any(), any(), any())).thenReturn(true);
     }
 
     @Test
@@ -83,7 +86,7 @@ class RosterImportServiceTest {
         assertThat(response.status()).isEqualTo(RosterImportStatus.SUCCESS);
         assertThat(response.successCount()).isEqualTo(1);
         assertThat(response.createdClasses()).isEqualTo(1);
-        verify(bookingRosterService).createLink(any(), any(), any(), any(), anyInt());
+        verify(bookingRosterService).createLinks(any());
     }
 
     @Test
@@ -146,6 +149,46 @@ class RosterImportServiceTest {
 
         assertThat(exception.getResponse().status()).isEqualTo(RosterImportStatus.FAILED);
         assertThat(exception.getResponse().failedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void unauthorizedBookingCompletesAsRejectedAndAuditsDeniedAttempt() {
+        UUID bookingId = UUID.randomUUID();
+        UUID schoolId = UUID.randomUUID();
+        Booking booking = new Booking(bookingId, schoolId, "2026-2027");
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(authorizationService.canImportRosterForBooking(any(), any(), any())).thenReturn(false);
+
+        RosterImportException exception = catchThrowableOfType(
+                () -> service.importRoster(request(bookingId, schoolId)), RosterImportException.class);
+
+        assertThat(exception.getResponse().status()).isEqualTo(RosterImportStatus.REJECTED);
+        verify(auditService).recordDenied(any(), any());
+    }
+
+    @Test
+    void parserFailureCompletesBatchAndAuditsFailure() {
+        UUID bookingId = UUID.randomUUID();
+        UUID schoolId = UUID.randomUUID();
+        Booking booking = new Booking(bookingId, schoolId, "2026-2027");
+        RosterImportBatch batch = new RosterImportBatch(booking, schoolId, UUID.randomUUID(), "roster.csv", "hash");
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        when(batchService.createStartedBatch(any(), any(), any(), any(), any())).thenReturn(batch);
+        when(parser.parse(any())).thenThrow(new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
+                "Roster template header is missing required columns", org.springframework.http.HttpStatus.BAD_REQUEST));
+        when(batchService.complete(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), any()))
+                .thenAnswer(invocation -> {
+                    batch.complete(invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3),
+                            invocation.getArgument(4), invocation.getArgument(5), invocation.getArgument(6));
+                    return batch;
+                });
+
+        RosterImportException exception = catchThrowableOfType(
+                () -> service.importRoster(request(bookingId, schoolId)), RosterImportException.class);
+
+        assertThat(exception.getResponse().status()).isEqualTo(RosterImportStatus.FAILED);
+        verify(batchService).complete(any(), any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
+        verify(auditService).record(any(), any());
     }
 
     private RosterImportRequest request(UUID bookingId, UUID schoolId) {

@@ -19,7 +19,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * REST API for importing student rosters into a booking.
@@ -67,7 +69,7 @@ public class RosterController {
         }
         try {
             RosterImportResponse response = rosterImportService.importRoster(new RosterImportRequest(
-                    bookingId, actorId(currentAuthentication), file));
+                    bookingId, actorId(currentAuthentication), authorities(currentAuthentication), file));
             HttpStatus status = response.status().name().equals("SUCCESS") ? HttpStatus.CREATED : HttpStatus.OK;
             return ResponseEntity.status(status).body(ApiResponse.success("Roster import completed", response));
         } catch (RosterImportException exception) {
@@ -89,5 +91,11 @@ public class RosterController {
         } catch (Exception exception) {
             return null;
         }
+    }
+
+    private Set<String> authorities(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(authority -> authority.getAuthority())
+                .collect(Collectors.toSet());
     }
 }

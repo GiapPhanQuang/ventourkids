@@ -43,8 +43,7 @@ public class StudentUpsertService {
         existing = existing.or(() -> studentRepository.findBySchoolIdAndIdentityHash(schoolId, identityHash));
         if (existing.isPresent()) {
             Student student = existing.get();
-            student.refreshDetails(row.fullName().trim(), blankToNull(row.gender()), blankToNull(row.parentName()),
-                    blankToNull(row.parentPhone()));
+            student.refreshNonSensitiveDetails(row.fullName().trim(), blankToNull(row.gender()), blankToNull(row.parentName()));
             return studentRepository.save(student);
         }
         return studentRepository.save(new Student(

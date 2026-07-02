@@ -1,7 +1,9 @@
 package com.ventourkids.features.roster.entity;
 
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.roster.service.AesStringConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -40,6 +42,10 @@ public class BookingRosterStudent {
     @Column(name = "row_number", nullable = false)
     private int rowNumber;
 
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "notes_encrypted")
+    private String notesEncrypted;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -59,13 +65,14 @@ public class BookingRosterStudent {
      * @param rowNumber     spreadsheet row number
      */
     public BookingRosterStudent(Booking booking, Student student, SchoolClass schoolClass, RosterImportBatch importBatch,
-                                int rowNumber) {
+                                int rowNumber, String notes) {
         this.id = UUID.randomUUID();
         this.booking = booking;
         this.student = student;
         this.schoolClass = schoolClass;
         this.importBatch = importBatch;
         this.rowNumber = rowNumber;
+        this.notesEncrypted = notes == null || notes.isBlank() ? null : notes.trim();
     }
 
     public UUID getId() {

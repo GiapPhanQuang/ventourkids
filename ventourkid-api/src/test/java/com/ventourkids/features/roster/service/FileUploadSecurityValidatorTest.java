@@ -27,9 +27,9 @@ class FileUploadSecurityValidatorTest {
     }
 
     @Test
-    void rejectsOversizedFile() {
+    void rejectsFilesLargerThan50Mb() {
         MockMultipartFile file = new MockMultipartFile("file", "roster.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[(5 * 1024 * 1024) + 1]);
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[(50 * 1024 * 1024) + 1]);
 
         assertThatThrownBy(() -> validator.validate(file)).isInstanceOf(AppException.class);
     }

@@ -112,6 +112,20 @@ public class Student {
         this.updatedAt = Instant.now();
     }
 
+    /**
+     * Refreshes non-sensitive profile details without overwriting existing encrypted contact data.
+     *
+     * @param fullName   latest full name
+     * @param gender     latest gender label
+     * @param parentName latest parent name
+     */
+    public void refreshNonSensitiveDetails(String fullName, String gender, String parentName) {
+        this.fullName = fullName;
+        this.gender = gender;
+        this.parentName = parentName;
+        this.updatedAt = Instant.now();
+    }
+
     public UUID getId() {
         return id;
     }
