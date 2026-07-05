@@ -12,8 +12,7 @@ import jakarta.validation.constraints.NotBlank;
  *                   login
  */
 public record LoginRequest(
-        @NotBlank(message = "{validation.loginIdentifier.required}")
-        String identifier,
+                @NotBlank(message = "{validation.loginIdentifier.required}") String identifier,
 
                 @NotBlank(message = "{validation.password.required}") String password,
 

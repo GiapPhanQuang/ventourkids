@@ -4,7 +4,6 @@ import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.RefreshSession;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,5 +20,10 @@ public interface RefreshSessionRepository extends JpaRepository<RefreshSession, 
      */
     Optional<RefreshSession> findByRefreshTokenHash(String refreshTokenHash);
 
-    List<RefreshSession> findByAccount(Account account);
+    /**
+     * Deletes all refresh sessions associated with the specified account.
+     *
+     * @param account the account whose refresh sessions should be deleted
+     */
+    void deleteByAccount(Account account);
 }

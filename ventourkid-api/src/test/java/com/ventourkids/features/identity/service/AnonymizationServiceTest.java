@@ -1,7 +1,6 @@
 package com.ventourkids.features.identity.service;
 
 import com.ventourkids.features.identity.entity.Account;
-import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AnonymizationRequestStatus;
 import com.ventourkids.features.identity.entity.DataAnonymizationRequest;
@@ -87,7 +86,6 @@ class AnonymizationServiceTest {
         account.setEmail("parent@example.com");
         account.setFullName("Parent User");
         account.setPasswordHash("hash");
-        account.setRole(AccountRole.PARENT);
         account.setStatus(AccountStatus.ACTIVE);
         return account;
     }

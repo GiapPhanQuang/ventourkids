@@ -70,6 +70,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles JWT exceptions and returns a structured error response.
+     * @param exception
+     * @param locale
+     * @return
+     */
+    @ExceptionHandler(io.jsonwebtoken.JwtException.class)
+    public ResponseEntity<ErrorResponse> handleJwtException(io.jsonwebtoken.JwtException exception, Locale locale) {
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponse.of("AUTH_INVALID_TOKEN", resolve("AUTH_INVALID_TOKEN", "Invalid authentication token", locale)));
+    }
+
+    /**
      * Handles unknown exceptions and returns a structured error response.
      * @param exception
      * @param locale
@@ -77,6 +90,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale) {
+        exception.printStackTrace(); // Added for debugging
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of("INTERNAL_ERROR", resolve("INTERNAL_ERROR", "Unexpected server error", locale)));

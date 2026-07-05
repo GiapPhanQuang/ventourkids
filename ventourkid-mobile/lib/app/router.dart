@@ -1,11 +1,20 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:livekit_client/livekit_client.dart';
 
-import '../features/auth/presentation/login_page.dart';
-import '../features/auth/presentation/register_page.dart';
-import '../features/home/presentation/home_page.dart';
-import '../features/profile/presentation/profile_page.dart';
-import '../features/tour/presentation/tours_page.dart';
+import '../features/auth/domain/entities/register_draft.dart';
+import '../features/auth/presentation/views/forgot_password_page.dart';
+import '../features/auth/presentation/views/login_page.dart';
+import '../features/auth/presentation/views/register_parent_page.dart';
+import '../features/auth/presentation/views/verify_otp_page.dart';
+import '../features/guide/presentation/views/guide_dashboard_page.dart';
+import '../features/livestream/presentation/views/guide_active_stream_page.dart';
+import '../features/livestream/presentation/views/guide_live_setup_page.dart';
+import '../features/livestream/presentation/views/guide_stream_summary_page.dart';
+import '../features/parent/presentation/views/parent_dashboard_page.dart';
+import '../features/profile/presentation/views/profile_page.dart';
+import '../features/tour/presentation/views/tours_page.dart';
 import 'providers.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -14,28 +23,100 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/home',
     redirect: (context, state) async {
-      final token = await secureStorageService.getAccessToken();
-      final isAuthenticated = token != null && token.isNotEmpty;
-      final isLoggingIn = state.uri.path == '/login';
-      final isRegistering = state.uri.path == '/register';
+      final isAuthenticated = await routeGuards.isAuthenticated;
+      final isAuthRoute = {
+        '/login',
+        '/register-parent',
+        '/forgot-password',
+        '/verify-otp',
+      }.contains(state.uri.path);
 
-      if (!isAuthenticated && !isLoggingIn && !isRegistering) {
+      if (!isAuthenticated && !isAuthRoute) {
         return '/login';
       }
-
-      if (isAuthenticated && (isLoggingIn || isRegistering)) {
-        return '/home';
+      if (isAuthenticated && (isAuthRoute || state.uri.path == '/home')) {
+        final role = await routeGuards.userRole;
+        if (role == 'TOUR_GUIDE') {
+          return '/guide/dashboard';
+        }
+        return '/parent/dashboard';
       }
-
       return null;
     },
     routes: [
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(
-        path: '/register',
-        builder: (context, state) => const RegisterPage(),
+        path: '/register-parent',
+        builder: (context, state) => const RegisterParentPage(),
       ),
-      GoRoute(path: '/home', builder: (context, state) => const HomePage()),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordPage(),
+      ),
+      GoRoute(
+        path: '/verify-otp',
+        builder: (context, state) {
+          final extra = state.extra;
+          return VerifyOtpPage(
+            draft: extra is RegisterDraft ? extra : null,
+            identifier: state.uri.queryParameters['identifier'],
+          );
+        },
+      ),
+      GoRoute(
+        path: '/parent/dashboard',
+        builder: (context, state) => const ParentDashboardPage(),
+      ),
+      GoRoute(
+        path: '/guide/dashboard',
+        builder: (context, state) => const GuideDashboardPage(),
+      ),
+      GoRoute(
+        path: '/livestream/setup',
+        builder: (context, state) {
+          final tourId = state.extra as String? ?? '00000000-0000-0000-0000-000000000000';
+          return GuideLiveSetupPage(tourId: tourId);
+        },
+      ),
+      GoRoute(
+        path: '/livestream/active',
+        builder: (context, state) {
+          if (state.extra is Map<String, dynamic>) {
+            final extra = state.extra as Map<String, dynamic>;
+            return GuideActiveStreamPage(
+              tourId: extra['tourId'] as String,
+              title: extra['title'] as String? ?? 'Livestream',
+              preInitVideoTrack: extra['videoTrack'] as LocalVideoTrack?,
+              preInitAudioTrack: extra['audioTrack'] as LocalAudioTrack?,
+            );
+          }
+          final tourId = state.extra as String? ?? '00000000-0000-0000-0000-000000000000';
+          return GuideActiveStreamPage(tourId: tourId, title: 'Livestream');
+        },
+      ),
+      GoRoute(
+        path: '/livestream/summary',
+        builder: (context, state) {
+          int duration = 0;
+          String title = 'Livestream';
+          int maxViewers = 0;
+          
+          if (state.extra is Map<String, dynamic>) {
+            final extra = state.extra as Map<String, dynamic>;
+            duration = extra['durationSeconds'] as int? ?? 0;
+            title = extra['title'] as String? ?? 'Livestream';
+            maxViewers = extra['maxViewers'] as int? ?? 0;
+          } else if (state.extra is int) {
+            duration = state.extra as int;
+          }
+          
+          return GuideStreamSummaryPage(
+            durationSeconds: duration,
+            title: title,
+            maxViewers: maxViewers,
+          );
+        },
+      ),
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfilePage(),

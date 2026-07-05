@@ -1,19 +1,95 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/network/dio_client.dart';
-import '../core/storage/secure_storage_service.dart';
-import '../features/auth/data/auth_api.dart';
+import '../core/device/device_id_provider.dart';
+import '../core/storage/secure_token_storage.dart';
+import '../core/storage/token_storage.dart';
+import '../features/auth/data/datasources/auth_remote_data_source.dart';
+import '../features/auth/data/repositories/auth_repository_impl.dart';
+import '../features/auth/domain/repositories/auth_repository.dart';
+import '../features/auth/presentation/viewmodels/auth_view_model.dart';
+import '../features/auth/presentation/viewmodels/auth_view_state.dart';
+import '../features/livestream/data/datasources/livestream_remote_data_source.dart';
+import '../features/livestream/data/datasources/livestream_remote_data_source_impl.dart';
+import '../features/livestream/data/repositories/livestream_repository_impl.dart';
+import '../features/livestream/domain/repositories/livestream_repository.dart';
+import '../features/livestream/presentation/viewmodels/livestream_view_model.dart';
+import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
 
-final secureStorageServiceProvider = Provider<SecureStorageService>((ref) {
-  return SecureStorageService();
+import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
+import '../features/parent/data/repositories/parent_dashboard_repository_impl.dart';
+import '../features/parent/domain/repositories/parent_dashboard_repository.dart';
+import '../features/parent/presentation/viewmodels/parent_dashboard_view_model.dart';
+import '../features/parent/presentation/viewmodels/parent_dashboard_view_state.dart';
+import 'route_guards.dart';
+
+final tokenStorageProvider = Provider<TokenStorage>((ref) {
+  return SecureTokenStorage();
+});
+
+final deviceIdProvider = Provider<DeviceIdProvider>((ref) {
+  return PersistentDeviceIdProvider();
 });
 
 final dioClientProvider = Provider<DioClient>((ref) {
-  return DioClient(
-    secureStorageService: ref.watch(secureStorageServiceProvider),
+  return DioClient(tokenStorage: ref.watch(tokenStorageProvider));
+});
+
+final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
+  return AuthRemoteDataSourceImpl(ref.watch(dioClientProvider));
+});
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepositoryImpl(
+    remoteDataSource: ref.watch(authRemoteDataSourceProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+    deviceIdProvider: ref.watch(deviceIdProvider),
   );
 });
 
-final authApiProvider = Provider<AuthApi>((ref) {
-  return AuthApi(ref.watch(dioClientProvider));
+final authViewModelProvider =
+    StateNotifierProvider<AuthViewModel, AuthViewState>((ref) {
+      return AuthViewModel(ref.watch(authRepositoryProvider));
+    });
+
+final routeGuardsProvider = Provider<RouteGuards>((ref) {
+  return RouteGuards(ref.watch(authRepositoryProvider));
 });
+
+final parentDashboardLocalDataSourceProvider =
+    Provider<ParentDashboardLocalDataSource>((ref) {
+      return const ParentDashboardLocalDataSourceImpl();
+    });
+
+final parentDashboardRepositoryProvider = Provider<ParentDashboardRepository>((
+  ref,
+) {
+  return ParentDashboardRepositoryImpl(
+    ref.watch(parentDashboardLocalDataSourceProvider),
+  );
+});
+
+final parentDashboardViewModelProvider =
+    StateNotifierProvider<ParentDashboardViewModel, ParentDashboardViewState>((
+      ref,
+    ) {
+      return ParentDashboardViewModel(
+        ref.watch(parentDashboardRepositoryProvider),
+      )..load();
+    });
+
+final livestreamRemoteDataSourceProvider =
+    Provider<LivestreamRemoteDataSource>((ref) {
+      return LivestreamRemoteDataSourceImpl(ref.watch(dioClientProvider));
+    });
+
+final livestreamRepositoryProvider = Provider<LivestreamRepository>((ref) {
+  return LivestreamRepositoryImpl(
+    remoteDataSource: ref.watch(livestreamRemoteDataSourceProvider),
+  );
+});
+
+final livestreamViewModelProvider =
+    StateNotifierProvider<LivestreamViewModel, LivestreamViewState>((ref) {
+      return LivestreamViewModel(ref.watch(livestreamRepositoryProvider));
+    });

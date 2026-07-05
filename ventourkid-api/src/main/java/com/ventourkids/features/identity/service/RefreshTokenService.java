@@ -5,10 +5,10 @@ import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.security.jwt.JwtTokenProvider;
-import org.springframework.http.HttpStatus;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -23,9 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Service for managing refresh tokens and sessions.
- */
+/** Manages opaque, single-use refresh tokens in Redis. */
 @Service
 public class RefreshTokenService {
     private static final String TOKEN_PREFIX = "auth:refresh:token:";
@@ -47,32 +45,15 @@ public class RefreshTokenService {
     private final JwtTokenProvider jwtTokenProvider;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    /**
-     * Constructs a new RefreshTokenService with the specified dependencies.
-     *
-     * @param refreshSessionRepository the repository for managing refresh sessions
-     * @param jwtTokenProvider         the JWT token provider for generating and
-     *                                 validating tokens
-     */
     public RefreshTokenService(
             StringRedisTemplate redisTemplate,
             AccountRepository accountRepository,
-            JwtTokenProvider jwtTokenProvider
-    ) {
+            JwtTokenProvider jwtTokenProvider) {
         this.redisTemplate = redisTemplate;
         this.accountRepository = accountRepository;
         this.jwtTokenProvider = jwtTokenProvider;
     }
 
-    /**
-     * Creates a new refresh session for the specified account and device.
-     *
-     * @param account   the account for which to create the refresh session
-     * @param deviceId  the device ID associated with the session
-     * @param ipAddress the IP address of the client
-     * @param userAgent the user agent of the client
-     * @return the generated refresh token
-     */
     @Transactional
     public String create(Account account, String deviceId, String ipAddress, String userAgent) {
         String token = generateOpaqueToken();
@@ -80,18 +61,12 @@ public class RefreshTokenService {
         return token;
     }
 
-    /**
-     * Rotates the refresh token by revoking the old session and creating a new one.
-     *
-     * @param refreshToken the current refresh token to be rotated
-     * @return a RotatedRefreshToken containing the account and new refresh token
-     * @throws AppException if the refresh token is invalid, expired, or reused
-     */
     @Transactional
     public RotatedRefreshToken rotate(String refreshToken) {
         if (!StringUtils.hasText(refreshToken)) {
             throw invalidRefreshToken();
         }
+
         String oldTokenHash = HashUtils.sha256(refreshToken);
         String oldTokenKey = tokenKey(oldTokenHash);
         Map<String, String> oldSession = hashOps().entries(oldTokenKey);
@@ -117,8 +92,7 @@ public class RefreshTokenService {
                 oldSession.get(FIELD_DEVICE_ID),
                 oldSession.get(FIELD_IP_ADDRESS),
                 oldSession.get(FIELD_USER_AGENT),
-                oldTokenHash
-        );
+                oldTokenHash);
         return new RotatedRefreshToken(account, newToken);
     }
 
@@ -150,8 +124,7 @@ public class RefreshTokenService {
             String deviceId,
             String ipAddress,
             String userAgent,
-            String rotatedFromTokenHash
-    ) {
+            String rotatedFromTokenHash) {
         Instant now = Instant.now();
         long ttlSeconds = jwtTokenProvider.getRefreshTtlSeconds();
         String tokenHash = HashUtils.sha256(token);
@@ -209,8 +182,7 @@ public class RefreshTokenService {
         return new AppException(
                 "AUTH_REFRESH_INVALID",
                 "Refresh token invalid or expired",
-                HttpStatus.UNAUTHORIZED
-        );
+                HttpStatus.UNAUTHORIZED);
     }
 
     private HashOperations<String, String, String> hashOps() {
@@ -241,12 +213,6 @@ public class RefreshTokenService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    /**
-     * A record representing a rotated refresh token.
-     *
-     * @param account      the account associated with the rotated token
-     * @param refreshToken the new refresh token
-     */
     public record RotatedRefreshToken(Account account, String refreshToken) {
     }
 }

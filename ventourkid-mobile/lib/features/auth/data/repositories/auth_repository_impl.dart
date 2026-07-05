@@ -1,3 +1,4 @@
+import '../../../../core/device/device_id_provider.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/storage/token_storage.dart';
@@ -9,16 +10,19 @@ class AuthRepositoryImpl implements AuthRepository {
   const AuthRepositoryImpl({
     required AuthRemoteDataSource remoteDataSource,
     required TokenStorage tokenStorage,
+    required DeviceIdProvider deviceIdProvider,
   }) : _remoteDataSource = remoteDataSource,
-       _tokenStorage = tokenStorage;
+       _tokenStorage = tokenStorage,
+       _deviceIdProvider = deviceIdProvider;
 
   final AuthRemoteDataSource _remoteDataSource;
   final TokenStorage _tokenStorage;
+  final DeviceIdProvider _deviceIdProvider;
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) {
+  Future<void> sendRegisterOtp({required String identifier}) {
     return _guard(
-      () => _remoteDataSource.sendRegisterOtp(phoneNumber: phoneNumber),
+      () => _remoteDataSource.sendRegisterOtp(identifier: identifier),
       fallbackMessage: 'Không thể gửi mã OTP. Vui lòng thử lại.',
     );
   }
@@ -32,12 +36,9 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<void> login({
-    required String identifier,
-    required String password,
-    String? deviceId,
-  }) {
+  Future<void> login({required String identifier, required String password}) {
     return _guard(() async {
+      final deviceId = await _deviceIdProvider.getDeviceId();
       final tokens = await _remoteDataSource.login(
         identifier: identifier,
         password: password,
@@ -49,21 +50,53 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<void> logout() {
-    return _guard(
-      _tokenStorage.clearTokens,
-      fallbackMessage: 'Không thể đăng xuất. Vui lòng thử lại.',
-    );
+  Future<void> googleLogin({required String googleToken}) {
+    return _guard(() async {
+      final deviceId = await _deviceIdProvider.getDeviceId();
+      final tokens = await _remoteDataSource.googleLogin(
+        googleToken: googleToken,
+        deviceId: deviceId,
+      );
+      await _tokenStorage.saveAccessToken(tokens.accessToken);
+      await _tokenStorage.saveRefreshToken(tokens.refreshToken);
+    }, fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.');
+  }
+
+  @override
+  Future<void> logout() async {
+    final refreshToken = await _tokenStorage.getRefreshToken();
+    try {
+      await _remoteDataSource.logout(refreshToken: refreshToken);
+    } on Object {
+      // Local logout must still complete when the server is temporarily offline.
+    } finally {
+      await _tokenStorage.clearTokens();
+    }
   }
 
   @override
   Future<bool> isAuthenticated() async {
     try {
       final token = await _tokenStorage.getAccessToken();
-      return token != null && token.isNotEmpty;
-    } on Object {
+      final refreshToken = await _tokenStorage.getRefreshToken();
+      if ((token == null || token.isEmpty) &&
+          (refreshToken == null || refreshToken.isEmpty)) {
+        return false;
+      }
+      await _remoteDataSource.validateSession();
+      return true;
+    } on Object catch (error) {
+      final statusCode = ApiException.maybeFrom(error)?.statusCode;
+      if (statusCode == 401 || statusCode == 403) {
+        await _tokenStorage.clearTokens();
+      }
       return false;
     }
+  }
+
+  @override
+  Future<String?> getUserRole() async {
+    return _tokenStorage.getUserRole();
   }
 
   Future<T> _guard<T>(

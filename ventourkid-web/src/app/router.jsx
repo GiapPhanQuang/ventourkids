@@ -1,19 +1,22 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 
 import DashboardLayout from './layouts/DashboardLayout'
-import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
-import AccessRoute from '../features/auth/components/AccessRoute'
 import ProtectedRoute from '../features/auth/components/ProtectedRoute'
-import AuthCallbackPage from '../features/auth/pages/AuthCallbackPage'
+import AccessRoute from '../features/auth/components/AccessRoute'
+import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
+import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
+import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
-import LandingPage from '../features/marketing/pages/LandingPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
+import LandingPage from '../shared/landing/pages/LandingPage'
+import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
+import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -33,7 +36,7 @@ const adminOnly = (element, permission) => (
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <LandingPage />,
+    element: <Navigate to="/home" replace />,
   },
   {
     path: '/home',
@@ -44,12 +47,16 @@ export const router = createBrowserRouter([
     element: <LoginPage />,
   },
   {
-    path: '/auth/callback',
-    element: <AuthCallbackPage />,
-  },
-  {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path: '/privacy-policy',
+    element: <PrivacyPolicyPage />,
+  },
+  {
+    path: '/terms-of-service',
+    element: <TermsOfServicePage />,
   },
   {
     element: <ProtectedRoute />,
@@ -76,7 +83,11 @@ export const router = createBrowserRouter([
           },
           {
             path: '/tracking',
-            element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
+            element: (
+              <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW, PERMISSIONS.LIVESTREAM_VIEW]}>
+                <TrackingPage />
+              </AccessRoute>
+            ),
           },
           {
             path: '/students',
@@ -114,6 +125,19 @@ export const router = createBrowserRouter([
             path: '/management/audit-logs',
             element: adminOnly(<ModulePlaceholderPage title="Audit log" description="Theo dõi các hành động nhạy cảm và thay đổi hệ thống." />, PERMISSIONS.AUDIT_LOG_VIEW),
           },
+          {
+            path: '/operations/live',
+            element: (
+              <AccessRoute permissions={[PERMISSIONS.LIVESTREAM_VIEW]}>
+                <LiveOperationsPage />
+              </AccessRoute>
+            ),
+          },
+          {
+            path: '/tours/:tourId/livestream',
+            element: <LivestreamViewerPage />
+          },
+
           { path: '/notifications', element: <NotificationsPage /> },
           { path: '/profile', element: <ProfilePage /> },
         ],

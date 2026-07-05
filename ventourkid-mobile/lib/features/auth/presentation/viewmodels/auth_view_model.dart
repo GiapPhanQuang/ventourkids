@@ -10,10 +10,10 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
 
   final AuthRepository _repository;
 
-  Future<bool> sendRegisterOtp({required String phoneNumber}) {
+  Future<bool> sendRegisterOtp({required String identifier}) {
     return _execute(
       AuthOperation.sendRegisterOtp,
-      () => _repository.sendRegisterOtp(phoneNumber: phoneNumber),
+      () => _repository.sendRegisterOtp(identifier: identifier),
       fallbackMessage: 'Không thể gửi mã OTP. Vui lòng thử lại.',
     );
   }
@@ -26,19 +26,19 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
     );
   }
 
-  Future<bool> login({
-    required String identifier,
-    required String password,
-    String? deviceId,
-  }) {
+  Future<bool> login({required String identifier, required String password}) {
     return _execute(
       AuthOperation.login,
-      () => _repository.login(
-        identifier: identifier,
-        password: password,
-        deviceId: deviceId,
-      ),
+      () => _repository.login(identifier: identifier, password: password),
       fallbackMessage: 'Không thể đăng nhập. Vui lòng thử lại.',
+    );
+  }
+
+  Future<bool> googleLogin({required String googleToken}) {
+    return _execute(
+      AuthOperation.login,
+      () => _repository.googleLogin(googleToken: googleToken),
+      fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.',
     );
   }
 

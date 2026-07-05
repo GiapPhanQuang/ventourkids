@@ -403,16 +403,18 @@ class AuthSocialButton extends StatelessWidget {
   const AuthSocialButton({
     required this.label,
     required this.leading,
+    this.onPressed,
     super.key,
   });
 
   final String label;
   final Widget leading;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     return OutlinedButton(
-      onPressed: () {},
+      onPressed: onPressed ?? () {},
       style: OutlinedButton.styleFrom(
         foregroundColor: AppTheme.onSurface,
         backgroundColor: AppTheme.surfaceLowest,

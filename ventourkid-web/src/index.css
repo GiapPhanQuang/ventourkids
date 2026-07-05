@@ -22,6 +22,7 @@ body,
 
 body {
   margin: 0;
+  min-width: 320px;
 }
 
 html.landing-page-html,
@@ -72,7 +73,6 @@ body.landing-page-body::-webkit-scrollbar {
 
 .bromo-hero-left {
   --bromo-hero-edge: 1.25rem;
-  left: 50%;
 }
 
 .bromo-hero-right {
@@ -90,10 +90,6 @@ body.landing-page-body::-webkit-scrollbar {
   .bromo-hero-frame {
     padding-left: var(--bromo-hero-edge);
     padding-right: var(--bromo-hero-edge);
-  }
-
-  .bromo-hero-left {
-    left: var(--bromo-hero-edge);
   }
 
   .bromo-hero-right {

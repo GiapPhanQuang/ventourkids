@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ventourkid_mobile/core/error/app_failure.dart';
+import 'package:ventourkid_mobile/core/network/api_exception.dart';
+import 'package:ventourkid_mobile/core/device/device_id_provider.dart';
 import 'package:ventourkid_mobile/core/storage/token_storage.dart';
 import 'package:ventourkid_mobile/features/auth/data/datasources/auth_remote_data_source.dart';
 import 'package:ventourkid_mobile/features/auth/data/models/auth_tokens_model.dart';
@@ -10,35 +12,41 @@ void main() {
   group('AuthRepositoryImpl', () {
     test('lưu access token và refresh token sau khi đăng nhập', () async {
       final storage = _FakeTokenStorage();
+      final remoteDataSource = _FakeAuthRemoteDataSource();
       final repository = AuthRepositoryImpl(
-        remoteDataSource: _FakeAuthRemoteDataSource(),
+        remoteDataSource: remoteDataSource,
         tokenStorage: storage,
+        deviceIdProvider: _FakeDeviceIdProvider(),
       );
 
       await repository.login(
         identifier: 'parent@example.com',
         password: 'password1!',
-        deviceId: 'test-device',
       );
 
       expect(storage.accessToken, 'access-token');
       expect(storage.refreshToken, 'refresh-token');
+      expect(remoteDataSource.loginDeviceId, 'test-device');
       expect(await repository.isAuthenticated(), isTrue);
+      expect(remoteDataSource.sessionValidated, isTrue);
     });
 
     test('xóa phiên đăng nhập thông qua token storage', () async {
       final storage = _FakeTokenStorage()
         ..accessToken = 'access-token'
         ..refreshToken = 'refresh-token';
+      final remoteDataSource = _FakeAuthRemoteDataSource();
       final repository = AuthRepositoryImpl(
-        remoteDataSource: _FakeAuthRemoteDataSource(),
+        remoteDataSource: remoteDataSource,
         tokenStorage: storage,
+        deviceIdProvider: _FakeDeviceIdProvider(),
       );
 
       await repository.logout();
 
       expect(storage.accessToken, isNull);
       expect(storage.refreshToken, isNull);
+      expect(remoteDataSource.logoutRefreshToken, 'refresh-token');
       expect(await repository.isAuthenticated(), isFalse);
     });
 
@@ -46,6 +54,7 @@ void main() {
       final repository = AuthRepositoryImpl(
         remoteDataSource: _FailingAuthRemoteDataSource(),
         tokenStorage: _FakeTokenStorage(),
+        deviceIdProvider: _FakeDeviceIdProvider(),
       );
 
       await expectLater(
@@ -53,14 +62,46 @@ void main() {
         throwsA(isA<AppFailure>()),
       );
     });
+
+    test('giữ refresh token khi kiểm tra session gặp lỗi mạng', () async {
+      final storage = _FakeTokenStorage()
+        ..accessToken = 'access-token'
+        ..refreshToken = 'refresh-token';
+      final repository = AuthRepositoryImpl(
+        remoteDataSource: _FailingSessionDataSource(),
+        tokenStorage: storage,
+        deviceIdProvider: _FakeDeviceIdProvider(),
+      );
+
+      expect(await repository.isAuthenticated(), isFalse);
+      expect(storage.refreshToken, 'refresh-token');
+    });
   });
 }
 
 class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
+  String? loginDeviceId;
+  String? logoutRefreshToken;
+  bool sessionValidated = false;
+
   @override
   Future<AuthTokensModel> login({
     required String identifier,
     required String password,
+    String? deviceId,
+  }) async {
+    loginDeviceId = deviceId;
+    return const AuthTokensModel(
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      tokenType: 'Bearer',
+      expiresIn: 900,
+    );
+  }
+
+  @override
+  Future<AuthTokensModel> googleLogin({
+    required String googleToken,
     String? deviceId,
   }) async {
     return const AuthTokensModel(
@@ -75,7 +116,22 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   Future<void> register(RegisterDraft draft, String otpCode) async {}
 
   @override
-  Future<void> sendRegisterOtp({required String phoneNumber}) async {}
+  Future<void> sendRegisterOtp({required String identifier}) async {}
+
+  @override
+  Future<void> validateSession() async {
+    sessionValidated = true;
+  }
+
+  @override
+  Future<void> logout({required String? refreshToken}) async {
+    logoutRefreshToken = refreshToken;
+  }
+}
+
+class _FakeDeviceIdProvider implements DeviceIdProvider {
+  @override
+  Future<String> getDeviceId() async => 'test-device';
 }
 
 class _FailingAuthRemoteDataSource extends _FakeAuthRemoteDataSource {
@@ -89,6 +145,13 @@ class _FailingAuthRemoteDataSource extends _FakeAuthRemoteDataSource {
   }
 }
 
+class _FailingSessionDataSource extends _FakeAuthRemoteDataSource {
+  @override
+  Future<void> validateSession() {
+    throw const ApiException(message: 'Network error');
+  }
+}
+
 class _FakeTokenStorage implements TokenStorage {
   String? accessToken;
   String? refreshToken;
@@ -97,6 +160,11 @@ class _FakeTokenStorage implements TokenStorage {
   Future<void> clearTokens() async {
     accessToken = null;
     refreshToken = null;
+  }
+
+  @override
+  Future<String?> getUserRole() async {
+    return 'PARENT'; // Default mock role
   }
 
   @override
