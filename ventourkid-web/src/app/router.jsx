@@ -23,6 +23,20 @@ import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminScho
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
+import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
+import SalesBookingDetailPage from '../features/booking/pages/sales/BookingDetailPage'
+import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPage'
+import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
+import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
+import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
+import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
+import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
+import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
+import ProposalDecisionPage from '../features/booking/pages/schoolRep/ProposalDecisionPage'
+import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
+import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
+import ConfirmTourInstancePage from '../features/booking/pages/tourManager/ConfirmTourInstancePage'
+
 const schoolOnly = (element, permission) => (
   <AccessRoute
     roles={[USER_ROLES.SCHOOL_REPRESENTATIVE]}
@@ -37,6 +51,10 @@ const adminOnly = (element, permission) => (
     {element}
   </AccessRoute>
 )
+
+const salesOnly = (element) => <AccessRoute roles={[USER_ROLES.SALES_STAFF]}>{element}</AccessRoute>
+
+const tourManagerOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_MANAGER]}>{element}</AccessRoute>
 
 export const router = createBrowserRouter([
   {
@@ -87,12 +105,31 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/tour-requests',
-                element: schoolOnly(<ModulePlaceholderPage title="Yêu cầu tham quan" description="Tạo và theo dõi các yêu cầu tour của nhà trường." />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: schoolOnly(<BookingListPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
               },
               {
                 path: '/tour-requests/new',
-                element: schoolOnly(<ModulePlaceholderPage title="Tạo yêu cầu tham quan" description="Khởi tạo yêu cầu tour mới cho học sinh." />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: schoolOnly(<CreateBookingRequestPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
               },
+              // === Booking feature (MF02) — School Representative ===
+              // packageId route param optional — Tour Package Management module chưa có, cho phép
+              // tạo booking trực tiếp (nhập mã gói tour thủ công) qua /school-rep/bookings/new.
+              { path: '/school-rep/tours/:packageId/book', element: schoolOnly(<CreateBookingRequestPage />) },
+              { path: '/school-rep/bookings/new', element: schoolOnly(<CreateBookingRequestPage />) },
+              { path: '/school-rep/bookings', element: schoolOnly(<BookingListPage />) },
+              { path: '/school-rep/bookings/:id', element: schoolOnly(<SchoolRepBookingDetailPage />) },
+              { path: '/school-rep/bookings/:id/proposal', element: schoolOnly(<ProposalReviewPage />) },
+              { path: '/school-rep/bookings/:id/proposal/decide', element: schoolOnly(<ProposalDecisionPage />) },
+              // === Booking feature (MF02) — Sales Staff ===
+              { path: '/sales/bookings', element: salesOnly(<BookingQueuePage />) },
+              { path: '/sales/bookings/:id', element: salesOnly(<SalesBookingDetailPage />) },
+              { path: '/sales/bookings/:id/proposal/new', element: salesOnly(<CreateProposalPage />) },
+              { path: '/sales/bookings/:id/contract/upload', element: salesOnly(<UploadContractPage />) },
+              { path: '/sales/contracts/:contractId/submit', element: salesOnly(<SubmitApprovalPage />) },
+              // === Booking feature (MF02) — Tour Manager (chỉ phần UC-TM-07 Contract/Confirm) ===
+              { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
+              { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
+              { path: '/tour-manager/contracts/:id/confirm', element: tourManagerOnly(<ConfirmTourInstancePage />) },
               {
                 path: '/tours',
                 element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,

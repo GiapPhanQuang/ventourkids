@@ -123,6 +123,8 @@ const staffNavSections = [
     label: 'Không gian làm việc',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
+      { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, roles: [USER_ROLES.SALES_STAFF] },
+      { label: 'Duyệt hợp đồng', path: '/tour-manager/contracts', icon: RuleOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
@@ -215,7 +217,10 @@ function getVisibleSections(user) {
   return source
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => hasAnyPermission(user, item.permission ? [item.permission] : [])),
+      items: section.items.filter((item) => {
+        const roleAllowed = !item.roles || item.roles.includes(role)
+        return roleAllowed && hasAnyPermission(user, item.permission ? [item.permission] : [])
+      }),
     }))
     .filter((section) => section.items.length)
 }
