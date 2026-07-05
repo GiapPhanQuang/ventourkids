@@ -36,6 +36,14 @@ import ProposalDecisionPage from '../features/booking/pages/schoolRep/ProposalDe
 import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
 import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
 import ConfirmTourInstancePage from '../features/booking/pages/tourManager/ConfirmTourInstancePage'
+import DestinationListPage from '../features/destination/pages/DestinationListPage'
+import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
+import ActivityListPage from '../features/activity/pages/ActivityListPage'
+import ActivityDetailPage from '../features/activity/pages/ActivityDetailPage'
+import TourPackageListPage from '../features/tourpackage/pages/TourPackageListPage'
+import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDetailPage'
+import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
+import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -88,6 +96,13 @@ export const router = createBrowserRouter([
         path: '/terms-of-service',
         element: <TermsOfServicePage />,
       },
+      // === Tour Package public browsing (UC-PUB-02/03/04) ===
+      // Deliberately OUTSIDE ProtectedRoute/DashboardLayout and with no
+      // AccessRoute: BR-69 requires public content to work without login
+      // (KTBMS-TOURPACKAGE-EDS-003 §1). Path is /tour-packages, NOT the
+      // existing protected /tours route (different feature).
+      { path: '/tour-packages', element: <PublicTourPackageListPage /> },
+      { path: '/tour-packages/:id', element: <PublicTourPackageDetailPage /> },
       {
         path: '/ai-assistant',
         element: <AiAssistantLauncherPage redirectTo="/home" />,
@@ -173,6 +188,44 @@ export const router = createBrowserRouter([
               {
                 path: '/management/audit-logs',
                 element: adminOnly(<ModulePlaceholderPage title="Audit log" description="Theo dõi các hành động nhạy cảm và thay đổi hệ thống." />, PERMISSIONS.AUDIT_LOG_VIEW),
+              },
+              // === Catalog management (ADR-05: permission-only gating, no roles prop —
+              // any role the admin grants the permission to can use these screens) ===
+              {
+                path: '/management/destinations',
+                element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/destinations/new',
+                element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_MANAGE]}><DestinationDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/destinations/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/activities',
+                element: <AccessRoute permissions={[PERMISSIONS.ACTIVITY_VIEW]}><ActivityListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/activities/new',
+                element: <AccessRoute permissions={[PERMISSIONS.ACTIVITY_MANAGE]}><ActivityDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/activities/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.ACTIVITY_VIEW]}><ActivityDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-packages',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_VIEW]}><TourPackageListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-packages/new',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_MANAGE]}><TourPackageDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-packages/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_VIEW]}><TourPackageDetailPage /></AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },
