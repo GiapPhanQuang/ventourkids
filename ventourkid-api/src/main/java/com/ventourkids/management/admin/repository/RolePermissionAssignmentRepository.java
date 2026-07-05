@@ -1,12 +1,14 @@
-package com.ventourkids.features.identity.repository;
+package com.ventourkids.management.admin.repository;
 
 import com.ventourkids.features.identity.entity.RolePermissionAssignment;
 import com.ventourkids.features.identity.entity.RolePermissionId;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-/**
- * Repository for role-permission grants (table {@code role_permissions}), used by the
- * idempotent catalog permission seeder (ADR-05).
- */
+import java.util.List;
+import java.util.UUID;
+
 public interface RolePermissionAssignmentRepository extends JpaRepository<RolePermissionAssignment, RolePermissionId> {
+    List<RolePermissionAssignment> findByRole_IdOrderByPermission_Code(UUID roleId);
+
+    void deleteByRole_Id(UUID roleId);
 }

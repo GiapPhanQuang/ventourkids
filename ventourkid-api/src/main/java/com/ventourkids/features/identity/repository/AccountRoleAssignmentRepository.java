@@ -13,6 +13,8 @@ import java.util.UUID;
  * Repository for persisting role assignments made to accounts.
  */
 public interface AccountRoleAssignmentRepository extends JpaRepository<AccountRoleAssignment, AccountRoleId> {
+    long countByRole_Id(UUID roleId);
+
     @Query("SELECT DISTINCT ara.role.code FROM AccountRoleAssignment ara WHERE ara.account.id = :accountId ORDER BY ara.role.code")
     List<String> findRoleCodesByAccountId(@Param("accountId") UUID accountId);
 

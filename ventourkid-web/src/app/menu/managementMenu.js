@@ -15,6 +15,21 @@ export const managementMenu = [
     permission: 'AUDIT_LOG_VIEW',
   },
   {
+    label: 'Sessions',
+    path: '/management/sessions',
+    permission: 'SESSION_MANAGE',
+  },
+  {
+    label: 'System Policies',
+    path: '/management/system-policies',
+    permission: 'SYSTEM_POLICY_MANAGE',
+  },
+  {
+    label: 'Data Retention',
+    path: '/management/retention-policies',
+    permission: 'DATA_RETENTION_MANAGE',
+  },
+  {
     label: 'Đối tác điểm đến',
     path: '/management/destinations',
     permission: 'DESTINATION_VIEW',
