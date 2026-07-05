@@ -88,6 +88,18 @@ aws:
   secret-key: ${AWS_SECRET_KEY}
   region: ${AWS_REGION}
   bucket-name: ${AWS_BUCKET_NAME}
+  s3:
+    accessKey: ${AWS_ACCESS_KEY}
+    secretKey: ${AWS_SECRET_KEY}
+    region: ${AWS_REGION}
+    bucket: ${AWS_BUCKET_NAME}
+
+media:
+  insightface:
+    enabled: ${INSIGHTFACE_ENABLED:false}
+    base-url: ${INSIGHTFACE_BASE_URL:}
+    api-key: ${INSIGHTFACE_API_KEY:}
+    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.72}
 
 livekit:
   api-key: ${LIVEKIT_API_KEY}

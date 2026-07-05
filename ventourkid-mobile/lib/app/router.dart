@@ -12,6 +12,7 @@ import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
 import '../features/livestream/presentation/views/guide_stream_summary_page.dart';
+import '../features/media/presentation/views/media_timeline_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
@@ -120,6 +121,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfilePage(),
+      ),
+      GoRoute(
+        path: '/media/timeline',
+        builder: (context, state) {
+          final tourId = state.extra as String? ??
+              state.uri.queryParameters['tourId'] ??
+              '00000000-0000-0000-0000-000000000000';
+          return MediaTimelinePage(tourId: tourId);
+        },
       ),
       GoRoute(path: '/tours', builder: (context, state) => const ToursPage()),
     ],

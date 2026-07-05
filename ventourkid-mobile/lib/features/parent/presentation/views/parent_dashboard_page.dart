@@ -32,6 +32,10 @@ class ParentDashboardPage extends ConsumerWidget {
   }
 
   void _openQuickAction(BuildContext context, ParentQuickAction action) {
+    if (action.kind == ParentQuickActionKind.media) {
+      context.go('/media/timeline');
+      return;
+    }
     _showComingSoon(context, action.label);
   }
 
@@ -543,6 +547,7 @@ class _QuickAccessButton extends StatelessWidget {
   IconData get _icon => switch (action.kind) {
     ParentQuickActionKind.trackingMap => Icons.map_outlined,
     ParentQuickActionKind.livestream => Icons.videocam_outlined,
+    ParentQuickActionKind.media => Icons.photo_library_outlined,
     ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
   };
 

@@ -1,0 +1,64 @@
+import 'package:dio/dio.dart';
+
+import '../../../../core/network/dio_client.dart';
+import '../../domain/entities/tour_media_item.dart';
+
+abstract interface class MediaRemoteDataSource {
+  Future<List<TourMediaItem>> getTimeline({
+    required String tourId,
+    required String filter,
+    String? studentId,
+  });
+
+  Future<void> upload({
+    required String tourId,
+    required String path,
+    String? caption,
+  });
+}
+
+class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
+  MediaRemoteDataSourceImpl(this._dio);
+
+  final DioClient _dio;
+
+  @override
+  Future<List<TourMediaItem>> getTimeline({
+    required String tourId,
+    required String filter,
+    String? studentId,
+  }) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/media/tours/$tourId',
+      queryParameters: {
+        'filter': filter,
+        if (studentId != null && studentId.isNotEmpty) 'studentId': studentId,
+      },
+    );
+    final data = response.data?['data'];
+    final content = data is Map<String, dynamic> ? data['content'] : null;
+    if (content is! List) return const [];
+    return content
+        .whereType<Map<String, dynamic>>()
+        .map(TourMediaItem.fromJson)
+        .toList();
+  }
+
+  @override
+  Future<void> upload({
+    required String tourId,
+    required String path,
+    String? caption,
+  }) async {
+    final form = FormData.fromMap({
+      'tourId': tourId,
+      if (caption != null && caption.isNotEmpty) 'caption': caption,
+      'file': await MultipartFile.fromFile(path),
+    });
+    await _dio.dio.post(
+      '/v1/media/uploads',
+      data: form,
+      options: Options(contentType: 'multipart/form-data'),
+    );
+  }
+}

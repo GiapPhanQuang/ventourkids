@@ -28,6 +28,10 @@ class ParentDashboardLocalDataSourceImpl
         label: 'Xem trực tiếp',
       ),
       ParentQuickAction(
+        kind: ParentQuickActionKind.media,
+        label: 'Media',
+      ),
+      ParentQuickAction(
         kind: ParentQuickActionKind.aiAssistant,
         label: 'Trợ lý Ventour',
       ),

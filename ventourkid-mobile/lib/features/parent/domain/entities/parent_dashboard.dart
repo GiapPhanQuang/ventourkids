@@ -1,4 +1,4 @@
-enum ParentQuickActionKind { trackingMap, livestream, aiAssistant }
+enum ParentQuickActionKind { trackingMap, livestream, media, aiAssistant }
 
 enum ParentAlertKind { confirmed, warning, location }
 
