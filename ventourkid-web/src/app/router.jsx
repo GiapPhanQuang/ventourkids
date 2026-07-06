@@ -21,7 +21,35 @@ import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
+import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
+import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
+import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
+import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
+import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
+import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
+
+import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
+import SalesBookingDetailPage from '../features/booking/pages/sales/BookingDetailPage'
+import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPage'
+import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
+import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
+import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
+import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
+import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
+import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
+import ProposalDecisionPage from '../features/booking/pages/schoolRep/ProposalDecisionPage'
+import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
+import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
+import ConfirmTourInstancePage from '../features/booking/pages/tourManager/ConfirmTourInstancePage'
+import DestinationListPage from '../features/destination/pages/DestinationListPage'
+import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
+import ActivityListPage from '../features/activity/pages/ActivityListPage'
+import ActivityDetailPage from '../features/activity/pages/ActivityDetailPage'
+import TourPackageListPage from '../features/tourpackage/pages/TourPackageListPage'
+import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDetailPage'
+import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
+import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -37,6 +65,10 @@ const adminOnly = (element, permission) => (
     {element}
   </AccessRoute>
 )
+
+const salesOnly = (element) => <AccessRoute roles={[USER_ROLES.SALES_STAFF]}>{element}</AccessRoute>
+
+const tourManagerOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_MANAGER]}>{element}</AccessRoute>
 
 export const router = createBrowserRouter([
   {
@@ -70,6 +102,13 @@ export const router = createBrowserRouter([
         path: '/terms-of-service',
         element: <TermsOfServicePage />,
       },
+      // === Tour Package public browsing (UC-PUB-02/03/04) ===
+      // Deliberately OUTSIDE ProtectedRoute/DashboardLayout and with no
+      // AccessRoute: BR-69 requires public content to work without login
+      // (KTBMS-TOURPACKAGE-EDS-003 §1). Path is /tour-packages, NOT the
+      // existing protected /tours route (different feature).
+      { path: '/tour-packages', element: <PublicTourPackageListPage /> },
+      { path: '/tour-packages/:id', element: <PublicTourPackageDetailPage /> },
       {
         path: '/ai-assistant',
         element: <AiAssistantLauncherPage redirectTo="/home" />,
@@ -87,12 +126,31 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/tour-requests',
-                element: schoolOnly(<ModulePlaceholderPage title="Yêu cầu tham quan" description="Tạo và theo dõi các yêu cầu tour của nhà trường." />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: schoolOnly(<BookingListPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
               },
               {
                 path: '/tour-requests/new',
-                element: schoolOnly(<ModulePlaceholderPage title="Tạo yêu cầu tham quan" description="Khởi tạo yêu cầu tour mới cho học sinh." />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: schoolOnly(<CreateBookingRequestPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
               },
+              // === Booking feature (MF02) — School Representative ===
+              // packageId route param optional — Tour Package Management module chưa có, cho phép
+              // tạo booking trực tiếp (nhập mã gói tour thủ công) qua /school-rep/bookings/new.
+              { path: '/school-rep/tours/:packageId/book', element: schoolOnly(<CreateBookingRequestPage />) },
+              { path: '/school-rep/bookings/new', element: schoolOnly(<CreateBookingRequestPage />) },
+              { path: '/school-rep/bookings', element: schoolOnly(<BookingListPage />) },
+              { path: '/school-rep/bookings/:id', element: schoolOnly(<SchoolRepBookingDetailPage />) },
+              { path: '/school-rep/bookings/:id/proposal', element: schoolOnly(<ProposalReviewPage />) },
+              { path: '/school-rep/bookings/:id/proposal/decide', element: schoolOnly(<ProposalDecisionPage />) },
+              // === Booking feature (MF02) — Sales Staff ===
+              { path: '/sales/bookings', element: salesOnly(<BookingQueuePage />) },
+              { path: '/sales/bookings/:id', element: salesOnly(<SalesBookingDetailPage />) },
+              { path: '/sales/bookings/:id/proposal/new', element: salesOnly(<CreateProposalPage />) },
+              { path: '/sales/bookings/:id/contract/upload', element: salesOnly(<UploadContractPage />) },
+              { path: '/sales/contracts/:contractId/submit', element: salesOnly(<SubmitApprovalPage />) },
+              // === Booking feature (MF02) — Tour Manager (chỉ phần UC-TM-07 Contract/Confirm) ===
+              { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
+              { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
+              { path: '/tour-manager/contracts/:id/confirm', element: tourManagerOnly(<ConfirmTourInstancePage />) },
               {
                 path: '/tours',
                 element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,
@@ -120,7 +178,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/schools',
-                element: adminOnly(<ModulePlaceholderPage title="Quản lý trường học" description="Quản lý hồ sơ và trạng thái các trường trên nền tảng." />, PERMISSIONS.SCHOOL_MANAGE),
+                element: adminOnly(<RegisteredSchoolsPage />, PERMISSIONS.SCHOOL_MANAGE),
               },
               {
                 path: '/management/users',
@@ -128,7 +186,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/roles',
-                element: adminOnly(<ModulePlaceholderPage title="Vai trò & quyền" description="Cấu hình role và permission của nền tảng." />, PERMISSIONS.ROLE_MANAGE),
+                element: adminOnly(<RolePermissionManagementPage />, PERMISSIONS.ROLE_MANAGE),
               },
               {
                 path: '/management/approvals',
@@ -136,7 +194,57 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/audit-logs',
-                element: adminOnly(<ModulePlaceholderPage title="Audit log" description="Theo dõi các hành động nhạy cảm và thay đổi hệ thống." />, PERMISSIONS.AUDIT_LOG_VIEW),
+                element: adminOnly(<AuditLogListPage />, PERMISSIONS.AUDIT_LOG_VIEW),
+              },
+              {
+                path: '/management/sessions',
+                element: adminOnly(<SessionManagementPage />, PERMISSIONS.SESSION_MANAGE),
+              },
+              {
+                path: '/management/system-policies',
+                element: adminOnly(<SystemPoliciesPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
+              },
+              {
+                path: '/management/retention-policies',
+                element: adminOnly(<DataRetentionPoliciesPage />, PERMISSIONS.DATA_RETENTION_MANAGE),
+              },
+              // === Catalog management (ADR-05: permission-only gating, no roles prop —
+              // any role the admin grants the permission to can use these screens) ===
+              {
+                path: '/management/destinations',
+                element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/destinations/new',
+                element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_MANAGE]}><DestinationDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/destinations/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/activities',
+                element: <AccessRoute permissions={[PERMISSIONS.ACTIVITY_VIEW]}><ActivityListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/activities/new',
+                element: <AccessRoute permissions={[PERMISSIONS.ACTIVITY_MANAGE]}><ActivityDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/activities/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.ACTIVITY_VIEW]}><ActivityDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-packages',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_VIEW]}><TourPackageListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-packages/new',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_MANAGE]}><TourPackageDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-packages/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_VIEW]}><TourPackageDetailPage /></AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

@@ -44,6 +44,30 @@ public class AccountAuditEvent {
         this.actorAccountId = actorAccountId;
     }
 
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getActorAccountId() {
+        return actorAccountId;
+    }
+
+    public UUID getTargetAccountId() {
+        return targetAccountId;
+    }
+
+    public String getAction() {
+        return action;
+    }
+
+    public String getReason() {
+        return reason;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
     public void setTargetAccountId(UUID targetAccountId) {
         this.targetAccountId = targetAccountId;
     }
