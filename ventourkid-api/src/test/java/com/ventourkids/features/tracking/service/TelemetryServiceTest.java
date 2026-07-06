@@ -5,13 +5,17 @@ import com.ventourkids.features.tracking.dto.RestTelemetryRequest;
 import com.ventourkids.features.tracking.entity.DeviceCredentialStatus;
 import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TelemetryEvent;
+import com.ventourkids.features.tracking.entity.TelemetryIngestionLog;
 import com.ventourkids.features.tracking.entity.TrackerState;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TelemetryEventRepository;
+import com.ventourkids.features.tracking.repository.TelemetryIngestionLogRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import com.ventourkids.features.tracking.testutil.TelemetryTestFactory;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -27,6 +31,7 @@ class TelemetryServiceTest {
     private GpsDeviceRepository gpsDeviceRepository;
     private TrackerAssignmentRepository trackerAssignmentRepository;
     private TelemetryEventRepository telemetryEventRepository;
+    private TelemetryIngestionLogRepository telemetryIngestionLogRepository;
     private DeviceCredentialService deviceCredentialService;
     private TelemetryService telemetryService;
     private GpsDevice device;
@@ -36,13 +41,17 @@ class TelemetryServiceTest {
         gpsDeviceRepository = mock(GpsDeviceRepository.class);
         trackerAssignmentRepository = mock(TrackerAssignmentRepository.class);
         telemetryEventRepository = mock(TelemetryEventRepository.class);
+        telemetryIngestionLogRepository = mock(TelemetryIngestionLogRepository.class);
         deviceCredentialService = mock(DeviceCredentialService.class);
         telemetryService = new TelemetryService(
                 gpsDeviceRepository,
                 trackerAssignmentRepository,
                 telemetryEventRepository,
                 deviceCredentialService,
-                new TelemetrySignatureVerifier());
+                new TelemetrySignatureVerifier(),
+                telemetryIngestionLogRepository,
+                new com.ventourkids.features.tracking.config.TrackingIngestionProperties(),
+                new TrackingMetricsService(new SimpleMeterRegistry()));
 
         device = new GpsDevice();
         device.setDeviceCode(TelemetryTestFactory.DEFAULT_DEVICE_CODE);
@@ -61,6 +70,23 @@ class TelemetryServiceTest {
         verify(telemetryEventRepository).save(any(TelemetryEvent.class));
         assertThat(device.getTrackerState()).isEqualTo(TrackerState.ACTIVE);
         assertThat(device.getLastAuthenticatedAt()).isNotNull();
+    }
+
+    @Test
+    void ingestionLogStoresSanitizedPayloadWithoutRawSignatureOrNonce() {
+        RestTelemetryRequest request = TelemetryTestFactory.validRequest();
+
+        telemetryService.ingestFromRest(request);
+
+        ArgumentCaptor<TelemetryIngestionLog> captor = ArgumentCaptor.forClass(TelemetryIngestionLog.class);
+        verify(telemetryIngestionLogRepository).save(captor.capture());
+        assertThat(captor.getValue().getPayloadJson())
+                .contains("\"signaturePresent\":true")
+                .contains("\"noncePresent\":true")
+                .doesNotContain(request.signature())
+                .doesNotContain(request.nonce());
+        assertThat(captor.getValue().getSignatureHash()).isNotEqualTo(request.signature());
+        assertThat(captor.getValue().getNonceHash()).isNotEqualTo(request.nonce());
     }
 
     @Test
@@ -106,5 +132,36 @@ class TelemetryServiceTest {
                 .isInstanceOf(AppException.class)
                 .extracting("code")
                 .isEqualTo("TRK_TELEMETRY_OUT_OF_ORDER");
+    }
+
+    @Test
+    void rejectsInvalidCoordinate() {
+        RestTelemetryRequest unsigned = TelemetryTestFactory.validRequestWithCoordinates(new java.math.BigDecimal("91.0"), new java.math.BigDecimal("0.0"));
+        RestTelemetryRequest invalid = TelemetryTestFactory.withSignature(unsigned, TelemetryTestFactory.signatureFor(unsigned, TelemetryTestFactory.DEFAULT_CREDENTIAL));
+        
+        assertThatThrownBy(() -> telemetryService.ingestFromRest(invalid))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo("TRK_TELEMETRY_VALIDATION_FAILED");
+    }
+
+    @Test
+    void rejectsTimestampDrift() {
+        RestTelemetryRequest unsigned = TelemetryTestFactory.validRequestWithRecordedAt(Instant.now().minus(java.time.Duration.ofHours(1)));
+        RestTelemetryRequest invalid = TelemetryTestFactory.withSignature(unsigned, TelemetryTestFactory.signatureFor(unsigned, TelemetryTestFactory.DEFAULT_CREDENTIAL));
+
+        assertThatThrownBy(() -> telemetryService.ingestFromRest(invalid))
+                .isInstanceOf(AppException.class)
+                .extracting("code")
+                .isEqualTo("TRK_TELEMETRY_VALIDATION_FAILED");
+    }
+
+    @Test
+    void ingestSetsLowBatteryState() {
+        RestTelemetryRequest unsigned = TelemetryTestFactory.validRequestWithBattery(15);
+        RestTelemetryRequest request = TelemetryTestFactory.withSignature(unsigned, TelemetryTestFactory.signatureFor(unsigned, TelemetryTestFactory.DEFAULT_CREDENTIAL));
+        
+        telemetryService.ingestFromRest(request);
+        assertThat(device.getTrackerState()).isEqualTo(TrackerState.LOW_BATTERY);
     }
 }

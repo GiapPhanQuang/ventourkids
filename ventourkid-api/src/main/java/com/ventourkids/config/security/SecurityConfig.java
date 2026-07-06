@@ -111,6 +111,14 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
                                                 .hasAnyRole("ADMIN", "TOUR_MANAGER")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/devices",
+                                                                "/api/v1/tracking/assignments")
+                                                .hasAnyRole("ADMIN", "TOUR_MANAGER")
+                                                .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
+                                                .hasAnyRole("ADMIN")
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/devices/**")
+                                                .hasAnyRole("ADMIN", "TOUR_MANAGER")
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

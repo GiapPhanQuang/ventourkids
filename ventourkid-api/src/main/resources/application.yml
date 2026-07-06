@@ -5,6 +5,16 @@ spring:
       - optional:file:../../.env[.properties]
   application:
     name: ventourkid-api
+  mqtt:
+    tracking:
+      enabled: ${TRACKING_MQTT_ENABLED:false}
+      broker-url: ${TRACKING_MQTT_BROKER_URL:tcp://localhost:1883}
+      topic: ${TRACKING_MQTT_TOPIC:ventourkids/tracking/devices/+/telemetry}
+      client-id: ${TRACKING_MQTT_CLIENT_ID:ventourkids-api-tracking-ingestion}
+      username: ${TRACKING_MQTT_USERNAME:}
+      password: ${TRACKING_MQTT_PASSWORD:}
+      qos: ${TRACKING_MQTT_QOS:1}
+      completion-timeout-millis: ${TRACKING_MQTT_COMPLETION_TIMEOUT_MILLIS:5000}
   messages:
     basename: messages
     encoding: UTF-8
@@ -16,6 +26,8 @@ spring:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+  flyway:
+    enabled: false
   data:
     redis.repositories.enabled: false
     redis:
@@ -29,7 +41,7 @@ spring:
     properties:
       hibernate:
         jdbc:
-          time_zone: UTC
+          "[time_zone]": UTC
 
 supabase:
   url: ${SUPABASE_URL}

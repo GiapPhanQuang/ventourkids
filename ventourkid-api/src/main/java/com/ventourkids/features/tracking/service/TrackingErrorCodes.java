@@ -12,6 +12,8 @@ final class TrackingErrorCodes {
     static final String DEVICE_ALREADY_ASSIGNED = "TRK_DEVICE_ALREADY_ASSIGNED";
     static final String QR_DEVICE_CODE_INVALID = "TRK_QR_DEVICE_CODE_INVALID";
     static final String AUDIT_REASON_REQUIRED = "TRK_AUDIT_REASON_REQUIRED";
+    static final String DEVICE_ALREADY_REGISTERED = "TRK_DEVICE_ALREADY_REGISTERED";
+    static final String DEVICE_NOT_FOUND = "TRK_DEVICE_NOT_FOUND";
 
     private TrackingErrorCodes() {
     }

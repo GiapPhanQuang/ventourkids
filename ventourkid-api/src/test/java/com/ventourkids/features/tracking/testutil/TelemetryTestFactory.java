@@ -18,7 +18,7 @@ public final class TelemetryTestFactory {
     public static final String DEFAULT_CREDENTIAL = "test-hmac-credential";
     public static final BigDecimal DEFAULT_LAT = new BigDecimal("21.028511");
     public static final BigDecimal DEFAULT_LNG = new BigDecimal("105.804817");
-    public static final Instant DEFAULT_RECORDED_AT = Instant.parse("2026-06-25T10:30:00Z");
+    public static final Instant DEFAULT_RECORDED_AT = Instant.now();
 
     private TelemetryTestFactory() {
     }
@@ -56,7 +56,55 @@ public final class TelemetryTestFactory {
                 request.recordedAt());
     }
 
-    private static String signatureFor(RestTelemetryRequest request, String credential) {
+    public static RestTelemetryRequest validRequestWithCoordinates(BigDecimal lat, BigDecimal lng) {
+        return new RestTelemetryRequest(
+                DEFAULT_DEVICE_CODE,
+                DEFAULT_EVENT_ID,
+                DEFAULT_SEQUENCE_NO,
+                DEFAULT_NONCE,
+                "unsigned",
+                lat,
+                lng,
+                new BigDecimal("5.0"),
+                "GPS",
+                85,
+                90,
+                DEFAULT_RECORDED_AT);
+    }
+
+    public static RestTelemetryRequest validRequestWithRecordedAt(Instant recordedAt) {
+        return new RestTelemetryRequest(
+                DEFAULT_DEVICE_CODE,
+                DEFAULT_EVENT_ID,
+                DEFAULT_SEQUENCE_NO,
+                DEFAULT_NONCE,
+                "unsigned",
+                DEFAULT_LAT,
+                DEFAULT_LNG,
+                new BigDecimal("5.0"),
+                "GPS",
+                85,
+                90,
+                recordedAt);
+    }
+
+    public static RestTelemetryRequest validRequestWithBattery(int battery) {
+        return new RestTelemetryRequest(
+                DEFAULT_DEVICE_CODE,
+                DEFAULT_EVENT_ID,
+                DEFAULT_SEQUENCE_NO,
+                DEFAULT_NONCE,
+                "unsigned",
+                DEFAULT_LAT,
+                DEFAULT_LNG,
+                new BigDecimal("5.0"),
+                "GPS",
+                battery,
+                90,
+                DEFAULT_RECORDED_AT);
+    }
+
+    public static String signatureFor(RestTelemetryRequest request, String credential) {
         String canonical = String.join("|",
                 request.deviceCode(),
                 request.eventId().toString(),

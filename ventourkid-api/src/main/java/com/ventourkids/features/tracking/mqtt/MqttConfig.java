@@ -6,5 +6,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record MqttConfig(
         boolean enabled,
         String brokerUrl,
-        String topic) {
+        String topic,
+        String clientId,
+        String username,
+        String password,
+        Integer qos,
+        Long completionTimeoutMillis) {
 }
