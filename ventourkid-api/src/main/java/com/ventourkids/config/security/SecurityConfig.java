@@ -103,6 +103,9 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
+                                                // Actuator endpoints — accessible by Prometheus (no auth)
+                                                .requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/info")
+                                                .permitAll()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                                 .addFilterAfter(accountStatusFilter, JwtAuthenticationFilter.class)

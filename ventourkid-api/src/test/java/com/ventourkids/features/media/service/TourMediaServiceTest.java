@@ -3,22 +3,31 @@ package com.ventourkids.features.media.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.dto.InsightFaceRecognitionResponse;
+import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.FaceProcessingStatus;
 import com.ventourkids.features.media.entity.MediaAuditEvent;
+import com.ventourkids.features.media.dto.ModerateMediaRequest;
+import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
+import com.ventourkids.features.media.entity.MediaStatus;
 import com.ventourkids.features.media.entity.MediaType;
 import com.ventourkids.features.media.entity.TourMedia;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
 import com.ventourkids.features.media.repository.MediaAuditEventRepository;
 import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
+import com.ventourkids.integration.kafka.KafkaEventPublisher;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -36,6 +45,8 @@ class TourMediaServiceTest {
     private final MediaAuditEventRepository mediaAuditEventRepository = mock(MediaAuditEventRepository.class);
     private final MediaStorageService mediaStorageService = mock(MediaStorageService.class);
     private final InsightFaceClient insightFaceClient = mock(InsightFaceClient.class);
+    private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
+    private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
 
@@ -49,7 +60,9 @@ class TourMediaServiceTest {
                 insightFaceClient,
                 new MediaAccessPolicyService(),
                 new TourMediaMapper(),
-                new BigDecimal("0.72"));
+                new BigDecimal("0.72"),
+                kafkaEventPublisher,
+                new MediaMetrics(meterRegistry));
 
         when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {
             TourMedia media = invocation.getArgument(0);
@@ -125,5 +138,65 @@ class TourMediaServiceTest {
                 file))
                 .isInstanceOf(AppException.class)
                 .hasMessage("Unsupported media type");
+    }
+
+    @Test
+    void rejectModerationRequiresReason() {
+        assertThatThrownBy(() -> service.moderate(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                new ModerateMediaRequest("REJECT", " ")))
+                .isInstanceOf(AppException.class)
+                .hasMessage("Rejection reason is required");
+    }
+
+    @Test
+    void moderationRejectsAlreadyReviewedMedia() {
+        UUID mediaId = UUID.randomUUID();
+        TourMedia media = sampleMedia(mediaId);
+        media.setStatus(MediaStatus.APPROVED);
+        when(tourMediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+
+        assertThatThrownBy(() -> service.moderate(
+                UUID.randomUUID(),
+                mediaId,
+                new ModerateMediaRequest("APPROVE", null)))
+                .isInstanceOf(AppException.class)
+                .hasMessage("Only pending media can be moderated");
+    }
+
+    @Test
+    void hideByPolicyMarksMediaHiddenAndAuditsReason() {
+        UUID actorId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        TourMedia media = sampleMedia(mediaId);
+        when(tourMediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId()))
+                .thenReturn("https://cdn.example/media.jpg");
+
+        MediaItemResponse response = service.hideByPolicy(
+                actorId,
+                Set.of("MEDIA_MODERATE"),
+                mediaId,
+                new PolicyMediaActionRequest("Privacy request"));
+
+        assertThat(response.status()).isEqualTo(MediaStatus.HIDDEN);
+        assertThat(savedMedia.get().getStatus()).isEqualTo(MediaStatus.HIDDEN);
+        assertThat(savedMedia.get().getRejectionReason()).isEqualTo("Privacy request");
+        verify(mediaAuditEventRepository).save(any(MediaAuditEvent.class));
+        verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_HIDDEN"), any());
+    }
+
+    private TourMedia sampleMedia(UUID mediaId) {
+        TourMedia media = new TourMedia();
+        media.setId(mediaId);
+        media.setTourId(UUID.randomUUID());
+        media.setUploaderAccountId(UUID.randomUUID());
+        media.setUploaderRole("PARENT");
+        media.setDocumentMetadataId(UUID.randomUUID());
+        media.setMediaType(MediaType.IMAGE);
+        media.setStatus(MediaStatus.PENDING_REVIEW);
+        media.setFaceProcessingStatus(FaceProcessingStatus.COMPLETED);
+        return media;
     }
 }

@@ -5,6 +5,7 @@ import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
+import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
 import com.ventourkids.features.media.service.TourMediaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Tag(name = "Tour Media", description = "Upload, timeline, moderation, and InsightFace-based student photo classification")
@@ -53,6 +56,7 @@ public class TourMediaController {
         MediaUploadResponse response = tourMediaService.uploadAsAccompanyingParent(
                 actorId(authentication),
                 actorRole(authentication),
+                authorities(authentication),
                 tourId,
                 activityId,
                 checkpointId,
@@ -72,6 +76,7 @@ public class TourMediaController {
             Authentication authentication) {
         Page<MediaItemResponse> response = tourMediaService.getTourTimeline(
                 actorId(authentication),
+                authorities(authentication),
                 tourId,
                 filter,
                 studentId,
@@ -84,7 +89,7 @@ public class TourMediaController {
     public ApiResponse<MediaItemResponse> getMedia(
             @PathVariable UUID mediaId,
             Authentication authentication) {
-        MediaItemResponse response = tourMediaService.getMedia(actorId(authentication), mediaId);
+        MediaItemResponse response = tourMediaService.getMedia(actorId(authentication), authorities(authentication), mediaId);
         return ApiResponse.success("Media retrieved", response);
     }
 
@@ -94,7 +99,11 @@ public class TourMediaController {
             @RequestParam(required = false) UUID tourId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
             Authentication authentication) {
-        Page<MediaItemResponse> response = tourMediaService.getReviewQueue(actorId(authentication), tourId, pageable);
+        Page<MediaItemResponse> response = tourMediaService.getReviewQueue(
+                actorId(authentication),
+                authorities(authentication),
+                tourId,
+                pageable);
         return ApiResponse.success("Review queue retrieved", response);
     }
 
@@ -104,8 +113,40 @@ public class TourMediaController {
             @PathVariable UUID mediaId,
             @Valid @RequestBody ModerateMediaRequest request,
             Authentication authentication) {
-        MediaItemResponse response = tourMediaService.moderate(actorId(authentication), mediaId, request);
+        MediaItemResponse response = tourMediaService.moderate(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
         return ApiResponse.success("Media moderation saved", response);
+    }
+
+    @Operation(summary = "Hide media because of policy or privacy issue")
+    @PostMapping("/{mediaId}/hide")
+    public ApiResponse<MediaItemResponse> hideByPolicy(
+            @PathVariable UUID mediaId,
+            @Valid @RequestBody PolicyMediaActionRequest request,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.hideByPolicy(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
+        return ApiResponse.success("Media hidden by policy", response);
+    }
+
+    @Operation(summary = "Delete media because of retention or privacy policy")
+    @PostMapping("/{mediaId}/delete-by-policy")
+    public ApiResponse<MediaItemResponse> deleteByPolicy(
+            @PathVariable UUID mediaId,
+            @Valid @RequestBody PolicyMediaActionRequest request,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.deleteByPolicy(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
+        return ApiResponse.success("Media deleted by policy", response);
     }
 
     private UUID actorId(Authentication authentication) {
@@ -119,5 +160,11 @@ public class TourMediaController {
                 .findFirst()
                 .map(authority -> authority.replace("ROLE_", "").replace("[", "").replace("]", ""))
                 .orElse("PARENT");
+    }
+
+    private Set<String> authorities(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(Object::toString)
+                .collect(Collectors.toUnmodifiableSet());
     }
 }
