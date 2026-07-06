@@ -74,6 +74,17 @@ function PackagesSection() {
             </motion.article>
           ))}
         </div>
+        {/* UC-PUB-01/02 entry point — real published packages live at /tour-packages (BR-69, public). */}
+        <div className="mt-10 flex justify-center">
+          <motion.a
+            className="inline-flex items-center gap-3 rounded-full bg-neutral-950 px-6 py-3 text-sm font-medium text-white"
+            href="/tour-packages"
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            Xem tất cả gói tour <ArrowRight size={16} />
+          </motion.a>
+        </div>
       </div>
     </motion.section>
   )
