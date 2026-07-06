@@ -84,15 +84,16 @@ email:
     api-key: ${EMAIL_SENDGRID_API_KEY:}
     data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
 aws:
-  access-key: ${AWS_ACCESS_KEY}
-  secret-key: ${AWS_SECRET_KEY}
-  region: ${AWS_REGION}
-  bucket-name: ${AWS_BUCKET_NAME}
+  access-key: ${AWS_ACCESS_KEY:${aws.s3.accessKey:dummy}}
+  secret-key: ${AWS_SECRET_KEY:${aws.s3.secretKey:dummy}}
+  region: ${AWS_REGION:${aws.s3.region:ap-southeast-1}}
+  bucket-name: ${AWS_BUCKET_NAME:${aws.s3.bucket:ventourkids-local}}
 
 livekit:
-  api-key: ${LIVEKIT_API_KEY}
-  api-secret: ${LIVEKIT_API_SECRET}
-  server-url: ${LIVEKIT_SERVER_URL}
+  api-key: ${LIVEKIT_API_KEY:devkey}
+  api-secret: ${LIVEKIT_API_SECRET:secret}
+  server-url: ${LIVEKIT_SERVER_URL:ws://localhost:7880}
+
 
 springdoc:
   swagger-ui:
