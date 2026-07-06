@@ -2,8 +2,10 @@ package com.ventourkids.features.booking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.dto.ContractResponse;
+import com.ventourkids.features.booking.dto.CreateContractRequest;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.service.ContractService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -24,16 +26,25 @@ public class ContractController {
         this.actorResolver = actorResolver;
     }
 
-    @PostMapping(value = "/api/v1/booking-versions/{bookingVersionId}/contracts", consumes = "multipart/form-data")
+    @PostMapping("/api/v1/booking-versions/{bookingVersionId}/contracts")
     @PreAuthorize("hasRole('SALES_STAFF')")
-    public ResponseEntity<ApiResponse<ContractResponse>> upload(@PathVariable UUID bookingVersionId,
-            @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "contractTemplateId", required = false) UUID contractTemplateId,
-            Authentication authentication) {
+    public ResponseEntity<ApiResponse<ContractResponse>> createDraft(@PathVariable UUID bookingVersionId,
+            @Valid @RequestBody(required = false) CreateContractRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.upload(bookingVersionId, file, contractTemplateId,
-                actor.profileId(), actor.accountId());
-        return ResponseEntity.status(201).body(ApiResponse.success("Contract uploaded successfully", response));
+        CreateContractRequest body = req != null ? req : new CreateContractRequest();
+        ContractResponse response = contractService.createDraft(bookingVersionId, body.getContractTemplateId(),
+                body.getContent(), actor.profileId(), actor.accountId());
+        return ResponseEntity.status(201).body(ApiResponse.success("Contract draft created successfully", response));
+    }
+
+    @PatchMapping(value = "/api/v1/contracts/{id}/signed-file", consumes = "multipart/form-data")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<ContractResponse>> attachSignedFile(@PathVariable UUID id,
+            @RequestParam("file") MultipartFile file, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.attachSignedFile(id, file, actor.profileId(),
+                actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Signed contract file attached successfully", response));
     }
 
     @PatchMapping("/api/v1/contracts/{id}/submit")
@@ -42,6 +53,17 @@ public class ContractController {
         BookingActor actor = actorResolver.resolve(authentication);
         ContractResponse response = contractService.submit(id, actor.profileId(), actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Contract submitted for approval", response));
+    }
+
+    /** TEMPORARY (2026-07-06): skip Tour Manager approval — finalize signed contract, confirm booking,
+     * create OperationPlan stub. */
+    @PatchMapping("/api/v1/contracts/{id}/finalize")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<ContractResponse>> finalizeSignedContract(@PathVariable UUID id,
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.finalizeSignedContract(id, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Contract finalized and tour confirmed", response));
     }
 
     @PatchMapping("/api/v1/contracts/{id}/approve")
@@ -73,6 +95,14 @@ public class ContractController {
     public ResponseEntity<ApiResponse<ContractResponse>> findById(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
         ContractResponse response = contractService.findById(id, actor.profileId(), actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Contract retrieved successfully", response));
+    }
+
+    /** Active contract for a booking version (or null) — Sales/School-Rep "Contract" tab. */
+    @GetMapping("/api/v1/booking-versions/{bookingVersionId}/contract")
+    public ResponseEntity<ApiResponse<ContractResponse>> findActiveByBookingVersion(
+            @PathVariable UUID bookingVersionId) {
+        ContractResponse response = contractService.findActiveByBookingVersion(bookingVersionId);
         return ResponseEntity.ok(ApiResponse.success("Contract retrieved successfully", response));
     }
 

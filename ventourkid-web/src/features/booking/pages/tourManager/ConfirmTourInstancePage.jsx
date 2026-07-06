@@ -57,7 +57,7 @@ function ConfirmTourInstancePage() {
         title="Xác nhận Tour chính thức"
       />
       <Card className="max-w-2xl">
-        <p className="text-sm font-semibold text-neutral-900">Checklist xác nhận (BR-13)</p>
+        <p className="text-sm font-semibold text-neutral-900">Checklist xác nhận</p>
         <div className="mt-4 space-y-3">
           {CHECKS.map((c) => (
             <div key={c} className="flex items-center gap-2.5 rounded-lg bg-emerald-50/60 px-3.5 py-2.5 text-sm text-neutral-700">

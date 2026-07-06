@@ -37,6 +37,8 @@ import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined'
 import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined'
+import LocalActivityOutlinedIcon from '@mui/icons-material/LocalActivityOutlined'
+import CardTravelOutlinedIcon from '@mui/icons-material/CardTravelOutlined'
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
@@ -116,6 +118,14 @@ const adminNavSections = [
     ],
   },
   {
+    label: 'Danh mục tour',
+    items: [
+      { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
+      { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
+      { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
+    ],
+  },
+  {
     label: 'Hỗ trợ',
     items: [
       { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
@@ -133,6 +143,9 @@ const staffNavSections = [
       { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
+      { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
+      { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
       { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
     ],
   },

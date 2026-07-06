@@ -16,7 +16,6 @@ import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -57,20 +56,26 @@ public class BookingVersion {
     @Column(name = "number_of_trackers")
     private int numberOfTrackers;
 
+    @Column(name = "number_of_vehicles", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("0")
+    private int numberOfVehicles;
+
+    @Column(name = "vehicle_type", length = 100)
+    private String vehicleType;
+
     @Column(name = "price_per_student", nullable = false, precision = 14, scale = 2)
     private BigDecimal pricePerStudent;
+
+    /** Deposit as a percentage of (pricePerStudent × numberOfStudents). See depositAmount for the snapshot value. */
+    @Column(name = "deposit_percent", precision = 5, scale = 2)
+    private BigDecimal depositPercent;
 
     @Column(name = "deposit_amount", nullable = false, precision = 14, scale = 2)
     private BigDecimal depositAmount;
 
-    @Column(name = "payment_due_date", nullable = false)
-    private LocalDate paymentDueDate;
-
-    @Column(name = "proposal_valid_until", nullable = false)
-    private LocalDate proposalValidUntil;
-
-    @Column(name = "payment_terms", length = 2000)
-    private String paymentTerms;
+    /** Free-form extra info shown to the school (price inclusions/exclusions, terms, notes...). Was "paymentTerms". */
+    @Column(name = "other_info", length = 2000)
+    private String otherInfo;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
@@ -178,12 +183,36 @@ public class BookingVersion {
         this.numberOfTrackers = numberOfTrackers;
     }
 
+    public int getNumberOfVehicles() {
+        return numberOfVehicles;
+    }
+
+    public void setNumberOfVehicles(int numberOfVehicles) {
+        this.numberOfVehicles = numberOfVehicles;
+    }
+
+    public String getVehicleType() {
+        return vehicleType;
+    }
+
+    public void setVehicleType(String vehicleType) {
+        this.vehicleType = vehicleType;
+    }
+
     public BigDecimal getPricePerStudent() {
         return pricePerStudent;
     }
 
     public void setPricePerStudent(BigDecimal pricePerStudent) {
         this.pricePerStudent = pricePerStudent;
+    }
+
+    public BigDecimal getDepositPercent() {
+        return depositPercent;
+    }
+
+    public void setDepositPercent(BigDecimal depositPercent) {
+        this.depositPercent = depositPercent;
     }
 
     public BigDecimal getDepositAmount() {
@@ -194,28 +223,12 @@ public class BookingVersion {
         this.depositAmount = depositAmount;
     }
 
-    public LocalDate getPaymentDueDate() {
-        return paymentDueDate;
+    public String getOtherInfo() {
+        return otherInfo;
     }
 
-    public void setPaymentDueDate(LocalDate paymentDueDate) {
-        this.paymentDueDate = paymentDueDate;
-    }
-
-    public LocalDate getProposalValidUntil() {
-        return proposalValidUntil;
-    }
-
-    public void setProposalValidUntil(LocalDate proposalValidUntil) {
-        this.proposalValidUntil = proposalValidUntil;
-    }
-
-    public String getPaymentTerms() {
-        return paymentTerms;
-    }
-
-    public void setPaymentTerms(String paymentTerms) {
-        this.paymentTerms = paymentTerms;
+    public void setOtherInfo(String otherInfo) {
+        this.otherInfo = otherInfo;
     }
 
     public BookingVersionStatus getStatus() {

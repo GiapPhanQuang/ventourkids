@@ -46,6 +46,13 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     BookingStatus.ACCEPTED, Set.of("TOUR_MANAGER")),
             new TransitionRule(BookingStatus.CONTRACT_APPROVED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("TOUR_MANAGER")),
+            // TEMPORARY (2026-07-06, user decision): Tour Manager contract approval is skipped for now.
+            // After Sales Staff attaches the signed contract and finalizes, the booking goes straight
+            // ACCEPTED → CONFIRMED (an OperationPlan stub is then created). Same TOUR_CONFIRMED event,
+            // different from-state, so the normal CONTRACT_APPROVED→CONFIRMED (TOUR_MANAGER) rule above
+            // is untouched — re-enabling manager approval later just means removing this one rule.
+            new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CONFIRMED,
+                    BookingStatus.CONFIRMED, Set.of("SALES_STAFF")),
             new TransitionRule(BookingStatus.DRAFT, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")),
             new TransitionRule(BookingStatus.PENDING, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,

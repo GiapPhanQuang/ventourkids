@@ -15,9 +15,10 @@ public interface BookingVersionService {
     /** BR-110 — rejected version becomes VOID; booking returns to IN_CONSULTATION. */
     BookingVersionResponse reject(UUID versionId, String reason, UUID schoolRepProfileId, UUID actorAccountId);
 
-    /** BR-110 — scheduled job, voids SENT versions past proposalValidUntil. */
-    void expireOverdueProposals();
-
     /** Returns the SENT (active) version if any, otherwise the most recent version by versionNo. */
     BookingVersionResponse findActiveOrLatest(UUID bookingId, UUID actorProfileId, java.util.Set<String> actorRoles);
+
+    /** All versions of a booking (newest first) — sales reviews sent/superseded proposal versions. */
+    java.util.List<BookingVersionResponse> findAllVersions(UUID bookingId, UUID actorProfileId,
+            java.util.Set<String> actorRoles);
 }

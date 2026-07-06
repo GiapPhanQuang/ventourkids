@@ -44,7 +44,7 @@ function PendingContractsPage() {
       <PageHeader
         eyebrow="Tour Manager"
         title="Pending Contracts"
-        description="Danh sách hợp đồng đã upload, đang chờ Tour Manager duyệt (BR-12)."
+        description="Danh sách hợp đồng đã gửi, đang chờ duyệt."
       />
       <FilterBar placeholder="Tìm theo mã hợp đồng..." value={search} onChange={setSearch} />
       {rows.length === 0 ? (

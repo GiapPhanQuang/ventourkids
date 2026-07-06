@@ -26,15 +26,30 @@ function BookingListPage() {
   }, [])
 
   const rows = useMemo(() => {
-    return bookings.filter((b) => {
-      const matchesStatus = !statusFilter || b.status === statusFilter
-      const matchesSearch = !search || b.id.toLowerCase().includes(search.toLowerCase())
-      return matchesStatus && matchesSearch
-    })
+    return bookings
+      .filter((b) => {
+        const matchesStatus = !statusFilter || b.status === statusFilter
+        const matchesSearch =
+          !search ||
+          b.id.toLowerCase().includes(search.toLowerCase()) ||
+          (b.displayName || '').toLowerCase().includes(search.toLowerCase())
+        return matchesStatus && matchesSearch
+      })
+      // Sắp xếp nhất quán: mới tạo lên đầu (theo createdAt giảm dần).
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [bookings, statusFilter, search])
 
   const columns = [
-    { key: 'id', header: 'Mã booking', render: (b) => <span className="font-medium text-neutral-900">{b.id}</span> },
+    {
+      key: 'name',
+      header: 'Booking',
+      render: (b) => (
+        <div>
+          <span className="font-medium text-neutral-900">{b.displayName || 'Chưa có tên'}</span>
+          <span className="mt-0.5 block text-xs text-neutral-400">{b.id.slice(0, 8)}</span>
+        </div>
+      ),
+    },
     { key: 'students', header: 'Số HS', render: (b) => b.expectedStudentCount },
     { key: 'date', header: 'Ngày tour', render: (b) => b.desiredTourDate },
     { key: 'status', header: 'Trạng thái', render: (b) => <StatusPill status={b.status} /> },
@@ -54,7 +69,7 @@ function BookingListPage() {
           </Button>
         }
       />
-      <FilterBar placeholder="Tìm theo mã booking..." value={search} onChange={setSearch}>
+      <FilterBar placeholder="Tìm theo tên booking hoặc mã..." value={search} onChange={setSearch}>
         <FilterSelect label="Trạng thái" options={BOOKING_STATUS_OPTIONS} value={statusFilter} onChange={setStatusFilter} />
       </FilterBar>
       {rows.length > 0 ? (

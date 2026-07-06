@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -30,6 +31,15 @@ public class BookingVersionController {
         BookingVersionResponse response = bookingVersionService.findActiveOrLatest(bookingId, actor.profileId(),
                 actor.roles());
         return ResponseEntity.ok(ApiResponse.success("Proposal retrieved successfully", response));
+    }
+
+    @GetMapping("/api/v1/bookings/{bookingId}/versions")
+    public ResponseEntity<ApiResponse<List<BookingVersionResponse>>> findAllVersions(@PathVariable UUID bookingId,
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        List<BookingVersionResponse> response = bookingVersionService.findAllVersions(bookingId, actor.profileId(),
+                actor.roles());
+        return ResponseEntity.ok(ApiResponse.success("Proposal versions retrieved successfully", response));
     }
 
     @PostMapping("/api/v1/bookings/{bookingId}/versions")

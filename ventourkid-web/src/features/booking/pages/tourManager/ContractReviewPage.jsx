@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CheckCircle2, FileText, XCircle } from 'lucide-react'
+import { CheckCircle2, ExternalLink, FileText, XCircle } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -77,10 +77,29 @@ function ContractReviewPage() {
               </p>
             </div>
           </div>
-          <div className="flex h-[420px] flex-col items-center justify-center gap-2 bg-neutral-50/60 text-neutral-300">
-            <FileText size={48} strokeWidth={1.2} />
-            <p className="text-sm text-neutral-400">Xem trước PDF hợp đồng</p>
+          <div className="h-[420px] overflow-y-auto bg-neutral-50/60 p-5">
+            {contract.content ? (
+              <pre className="whitespace-pre-wrap text-sm text-neutral-700">{contract.content}</pre>
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-neutral-300">
+                <FileText size={48} strokeWidth={1.2} />
+                <p className="text-sm text-neutral-400">Chưa có nội dung hợp đồng</p>
+              </div>
+            )}
           </div>
+          {contract.signedFileUrl && (
+            <div className="border-t border-neutral-100 p-4">
+              <a
+                href={contract.signedFileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-neutral-900 underline underline-offset-2 hover:text-neutral-700"
+              >
+                Xem file đã ký (PDF) <ExternalLink size={13} />
+              </a>
+              <p className="mt-1 text-xs text-neutral-400">Đường dẫn có hiệu lực 15 phút kể từ khi tải trang này.</p>
+            </div>
+          )}
         </Card>
 
         <div className="space-y-4">
@@ -96,7 +115,6 @@ function ContractReviewPage() {
                 File hợp đồng hợp lệ, đầy đủ chữ ký
               </p>
             </div>
-            <p className="mt-3 text-xs text-neutral-400">Chỉ Tour Manager mới có quyền duyệt hợp đồng (BR-12).</p>
           </Card>
 
           {!rejecting ? (

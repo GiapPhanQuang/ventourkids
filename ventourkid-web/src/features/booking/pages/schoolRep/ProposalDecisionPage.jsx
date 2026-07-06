@@ -78,7 +78,7 @@ function ProposalDecisionPage() {
           >
             <CheckCircle2 size={22} className="text-emerald-500" />
             <span className="text-sm font-semibold text-neutral-900">Chấp nhận đề xuất</span>
-            <span className="text-xs text-neutral-500">Đề xuất sẽ bị khóa, không thể chỉnh sửa (BR-112)</span>
+            <span className="text-xs text-neutral-500">Đề xuất sẽ bị khóa, không thể chỉnh sửa</span>
           </button>
           <button
             type="button"
@@ -89,7 +89,7 @@ function ProposalDecisionPage() {
           >
             <XCircle size={22} className="text-red-500" />
             <span className="text-sm font-semibold text-neutral-900">Từ chối đề xuất</span>
-            <span className="text-xs text-neutral-500">Sales Staff sẽ nhận thông báo (BR-110)</span>
+            <span className="text-xs text-neutral-500">Sales Staff sẽ nhận thông báo</span>
           </button>
         </div>
 

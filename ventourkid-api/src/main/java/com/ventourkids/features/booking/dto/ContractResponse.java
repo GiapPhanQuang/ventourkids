@@ -10,7 +10,11 @@ public record ContractResponse(
         UUID bookingVersionId,
         UUID bookingId,
         ContractStatus status,
+        String content,
         UUID signedDocumentId,
+        /** Presigned S3 GET url, regenerated fresh on every read — null until a file is attached.
+         * Expires 15 minutes after this response is generated (see AwsS3ContractStorageService). */
+        String signedFileUrl,
         String rejectionReason,
         Instant submittedAt,
         Instant reviewedAt,

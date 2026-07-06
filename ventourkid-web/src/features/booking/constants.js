@@ -1,6 +1,3 @@
-// Booking.status — đủ 10 giá trị theo BR-117 (EDS-000 §Domain). KHÔNG bớt so với bản đầy đủ,
-// khác với ui_prototype vốn thiếu ACCEPTED/CONTRACT_APPROVED trong một số màn hình (đã ghi nhận gap).
-// Tone/màu hiển thị nằm trong shared/components/ui/StatusPill.jsx (STATUS_TONE dùng chung).
 export const BOOKING_STATUS_OPTIONS = [
   'DRAFT',
   'PENDING',
@@ -13,3 +10,19 @@ export const BOOKING_STATUS_OPTIONS = [
   'CANCELLED',
   'COMPLETED',
 ]
+
+// Nhãn tiếng Việt thân thiện cho từng trạng thái — dùng cho tab Lịch sử và hiển thị cho người dùng.
+export const BOOKING_STATUS_LABELS = {
+  DRAFT: 'Nháp',
+  PENDING: 'Chờ tiếp nhận',
+  IN_CONSULTATION: 'Đang tư vấn',
+  PROPOSAL_SENT: 'Đã gửi đề xuất',
+  ACCEPTED: 'Trường đã chấp nhận',
+  CONTRACT_UPLOADED: 'Đã gửi hợp đồng',
+  CONTRACT_APPROVED: 'Hợp đồng đã duyệt',
+  CONFIRMED: 'Đã xác nhận tour',
+  CANCELLED: 'Đã huỷ',
+  COMPLETED: 'Hoàn thành',
+}
+
+export const bookingStatusLabel = (status) => BOOKING_STATUS_LABELS[status] || status

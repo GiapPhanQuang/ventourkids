@@ -7,10 +7,13 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.entity.ContractStatus;
+import com.ventourkids.features.booking.entity.ContractTemplate;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.booking.repository.ContractTemplateRepository;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -41,24 +45,30 @@ class ContractServiceImplTest {
     private static final UUID TOUR_MANAGER_PROFILE_ID = UUID.randomUUID();
     private static final UUID ACTOR_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID DOCUMENT_ID = UUID.randomUUID();
+    private static final UUID TEMPLATE_ID = UUID.randomUUID();
 
     @Mock
     private BookingVersionRepository bookingVersionRepository;
     @Mock
     private ContractRepository contractRepository;
     @Mock
+    private ContractTemplateRepository contractTemplateRepository;
+    @Mock
     private BookingRepository bookingRepository;
     @Mock
     private ContractStorageService contractStorageService;
     @Mock
     private BookingStateMachine bookingStateMachine;
+    @Mock
+    private OperationPlanService operationPlanService;
 
     private ContractService contractService;
 
     @BeforeEach
     void setUp() {
-        contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository, bookingRepository,
-                contractStorageService, bookingStateMachine);
+        contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository,
+                contractTemplateRepository, bookingRepository, contractStorageService, bookingStateMachine,
+                operationPlanService);
     }
 
     private BookingVersion versionOf(Booking booking) {
@@ -79,9 +89,9 @@ class ContractServiceImplTest {
         return new MockMultipartFile("file", "hop-dong.pdf", "application/pdf", new byte[] {1, 2, 3});
     }
 
-    // === upload() — ADR-04 §4 ===
+    // === createDraft() — ADR-04 §4, no file required yet ===
     @Test
-    void upload_whenActiveContractExists_shouldThrow() {
+    void createDraft_whenActiveContractExists_shouldThrow() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
         when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
@@ -89,46 +99,142 @@ class ContractServiceImplTest {
                 List.of(ContractStatus.DRAFT, ContractStatus.SUBMITTED, ContractStatus.APPROVED)))
                 .thenReturn(true);
 
-        AppException ex = assertThrows(AppException.class, () ->
-                contractService.upload(BOOKING_VERSION_ID, pdfFile(), null, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+        AppException ex = assertThrows(AppException.class, () -> contractService.createDraft(BOOKING_VERSION_ID,
+                null, null, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
         assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_ALREADY_ACTIVE");
         verify(contractRepository, never()).save(any());
     }
 
     @Test
-    void upload_withNonPdfFile_shouldThrowInvalidFileType() {
+    void createDraft_withExplicitContent_shouldUseItDirectlyAndRequireNoFile() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
         when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
         when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, null, "Nội dung tuỳ chỉnh",
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
+        assertThat(response.content()).isEqualTo("Nội dung tuỳ chỉnh");
+        assertThat(response.signedDocumentId()).isNull();
+        verify(contractStorageService, never()).uploadSignedContract(any());
+    }
+
+    @Test
+    void createDraft_withoutContentOrTemplate_shouldAutoGenerateFromBookingAndVersion() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        booking.setTargetGrade("Khối 4");
+        BookingVersion version = versionOf(booking);
+        version.setNumberOfStudents(80);
+        version.setPricePerStudent(BigDecimal.valueOf(850000));
+        when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
+        when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, null, null,
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.content()).contains("Khối 4").contains("80").contains("850000");
+    }
+
+    @Test
+    void createDraft_withContractTemplateId_shouldCopyTemplateContent() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        BookingVersion version = versionOf(booking);
+        when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
+        when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
+        ContractTemplate template = new ContractTemplate();
+        template.setId(TEMPLATE_ID);
+        template.setContent("Mẫu hợp đồng chuẩn");
+        when(contractTemplateRepository.findById(TEMPLATE_ID)).thenReturn(Optional.of(template));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, TEMPLATE_ID, null,
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.content()).isEqualTo("Mẫu hợp đồng chuẩn");
+    }
+
+    // === attachSignedFile() — only while DRAFT, repeatable to redo a bad scan ===
+    @Test
+    void attachSignedFile_withNonPdfFile_shouldThrowInvalidFileType() {
+        Contract contract = new Contract();
+        contract.setId(CONTRACT_ID);
+        contract.setStatus(ContractStatus.DRAFT);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
 
         MultipartFile docx = new MockMultipartFile("file", "hop-dong.docx",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document", new byte[] {1});
 
         AppException ex = assertThrows(AppException.class, () ->
-                contractService.upload(BOOKING_VERSION_ID, docx, null, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+                contractService.attachSignedFile(CONTRACT_ID, docx, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
         assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_INVALID_FILE_TYPE");
         verify(contractStorageService, never()).uploadSignedContract(any());
     }
 
     @Test
-    void upload_withValidPdf_shouldCreateDraftContract() {
-        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
-        BookingVersion version = versionOf(booking);
-        when(bookingVersionRepository.findById(BOOKING_VERSION_ID)).thenReturn(Optional.of(version));
-        when(contractRepository.existsByBookingVersion_IdAndStatusIn(any(), any())).thenReturn(false);
+    void attachSignedFile_whenContractNotDraft_shouldThrow() {
+        Contract contract = new Contract();
+        contract.setId(CONTRACT_ID);
+        contract.setStatus(ContractStatus.SUBMITTED);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                contractService.attachSignedFile(CONTRACT_ID, pdfFile(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_NOT_DRAFT");
+        verify(contractStorageService, never()).uploadSignedContract(any());
+    }
+
+    @Test
+    void attachSignedFile_onDraftContract_shouldSetSignedDocumentIdAndStayDraft() {
+        Contract contract = new Contract();
+        contract.setId(CONTRACT_ID);
+        contract.setStatus(ContractStatus.DRAFT);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
         DocumentMetadata metadata = new DocumentMetadata();
         metadata.setId(DOCUMENT_ID);
         when(contractStorageService.uploadSignedContract(any())).thenReturn(metadata);
         when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        ContractResponse response = contractService.upload(BOOKING_VERSION_ID, pdfFile(), null,
-                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+        ContractResponse response = contractService.attachSignedFile(CONTRACT_ID, pdfFile(), SALES_STAFF_PROFILE_ID,
+                ACTOR_ACCOUNT_ID);
 
-        assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
         assertThat(response.signedDocumentId()).isEqualTo(DOCUMENT_ID);
+        assertThat(contract.getStatus()).isEqualTo(ContractStatus.DRAFT);
+    }
+
+    // === findActiveByBookingVersion() — Contract tab data ===
+    @Test
+    void findActiveByBookingVersion_shouldSkipRejectedAndReturnActive() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        BookingVersion version = versionOf(booking);
+        Contract rejected = new Contract();
+        rejected.setId(UUID.randomUUID());
+        rejected.setBookingVersion(version);
+        rejected.setStatus(ContractStatus.REJECTED);
+        Contract active = new Contract();
+        active.setId(CONTRACT_ID);
+        active.setBookingVersion(version);
+        active.setStatus(ContractStatus.DRAFT);
+        when(contractRepository.findByBookingVersion_Id(BOOKING_VERSION_ID))
+                .thenReturn(List.of(rejected, active));
+
+        ContractResponse response = contractService.findActiveByBookingVersion(BOOKING_VERSION_ID);
+
+        assertThat(response).isNotNull();
+        assertThat(response.id()).isEqualTo(CONTRACT_ID);
+    }
+
+    @Test
+    void findActiveByBookingVersion_whenNoContract_shouldReturnNull() {
+        when(contractRepository.findByBookingVersion_Id(BOOKING_VERSION_ID)).thenReturn(List.of());
+
+        assertThat(contractService.findActiveByBookingVersion(BOOKING_VERSION_ID)).isNull();
     }
 
     // === submit() — BR-11 ===
@@ -165,6 +271,43 @@ class ContractServiceImplTest {
         assertThat(contract.getSubmittedAt()).isNotNull();
         verify(bookingStateMachine).transition(booking, BookingTransitionEvent.CONTRACT_UPLOADED,
                 Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    // === finalizeSignedContract() — TEMP skip TM approval + operation plan ===
+    @Test
+    void finalizeSignedContract_shouldApproveConfirmAndCreateOperationPlan() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        BookingVersion version = versionOf(booking);
+        Contract contract = new Contract();
+        contract.setId(CONTRACT_ID);
+        contract.setBookingVersion(version);
+        contract.setStatus(ContractStatus.DRAFT);
+        contract.setSignedDocumentId(DOCUMENT_ID);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        contractService.finalizeSignedContract(CONTRACT_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(contract.getStatus()).isEqualTo(ContractStatus.APPROVED);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
+                Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+        verify(operationPlanService).createForConfirmedBooking(booking.getId(), BOOKING_VERSION_ID);
+    }
+
+    @Test
+    void finalizeSignedContract_whenNoSignedFile_shouldThrow() {
+        Contract contract = new Contract();
+        contract.setId(CONTRACT_ID);
+        contract.setStatus(ContractStatus.DRAFT);
+        contract.setSignedDocumentId(null);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                contractService.finalizeSignedContract(CONTRACT_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_MISSING_FILE");
+        verify(operationPlanService, never()).createForConfirmedBooking(any(), any());
     }
 
     // === approve() — BR-12 ===

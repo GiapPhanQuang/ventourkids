@@ -21,7 +21,7 @@ import java.time.Instant;
 public class TourPackageTag {
 
     @EmbeddedId
-    private TourPackageTagId id;
+    private TourPackageTagId id = new TourPackageTagId();
 
     @MapsId("tourPackageId")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -38,9 +38,6 @@ public class TourPackageTag {
 
     @PrePersist
     void prePersist() {
-        if (id == null && tourPackage != null && tag != null) {
-            id = new TourPackageTagId(tourPackage.getId(), tag.getId());
-        }
         if (updatedAt == null) {
             updatedAt = Instant.now();
         }

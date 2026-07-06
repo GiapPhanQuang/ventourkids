@@ -10,11 +10,10 @@ import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import Tabs from '../../../../shared/components/ui/Tabs'
 import { getActiveProposal, getBooking, getBookingHistory } from '../../api/bookingApi'
+import { bookingStatusLabel } from '../../constants'
 
 const TABS = ['Thông tin', 'Đề xuất', 'Lịch sử']
 
-// Khớp state machine đầy đủ (EDS-001 §6.1), không chỉ tập con literal đã thấy trong
-// ui_prototype (gap đã ghi nhận, EDS-003 §4.3).
 const HAS_PROPOSAL_STATUSES = new Set([
   'PROPOSAL_SENT',
   'ACCEPTED',
@@ -89,7 +88,11 @@ function BookingDetailPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-semibold text-neutral-900">Đề xuất phiên bản #{proposal.versionNo}</p>
-                  <p className="mt-1 text-xs text-neutral-400">Hiệu lực đến {proposal.proposalValidUntil}</p>
+                  <p className="mt-1 text-xs text-neutral-400">
+                    {proposal.pricePerStudent
+                      ? `${Number(proposal.pricePerStudent).toLocaleString('vi-VN')}đ / học sinh`
+                      : ''}
+                  </p>
                 </div>
                 {canReviewProposal ? (
                   <Button to={`/school-rep/bookings/${booking.id}/proposal`} variant="outline" size="sm">
@@ -117,16 +120,14 @@ function BookingDetailPage() {
               <div className="divide-y divide-neutral-100 text-sm">
                 {history.map((h) => (
                   <div key={h.id} className="flex items-center justify-between px-5 py-3.5">
-                    <span className="flex items-center gap-2 text-neutral-700">
-                      {h.fromStatus ? `${h.fromStatus} → ` : 'Tạo mới → '}
-                      <StatusPill status={h.toStatus} />
+                    <span className="text-neutral-700">
+                      {h.fromStatus
+                        ? `${bookingStatusLabel(h.fromStatus)} → ${bookingStatusLabel(h.toStatus)}`
+                        : `Tạo mới → ${bookingStatusLabel(h.toStatus)}`}
                     </span>
                     <span className="text-xs text-neutral-400">{new Date(h.occurredAt).toLocaleString('vi-VN')}</span>
                   </div>
                 ))}
-                <p className="px-5 py-3 text-xs text-neutral-400">
-                  Trạng thái booking chuyển tuần tự, không được bỏ bước (BR-117/BR-118).
-                </p>
               </div>
             )}
           </Card>

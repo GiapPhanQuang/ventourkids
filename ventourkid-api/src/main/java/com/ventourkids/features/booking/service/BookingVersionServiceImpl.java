@@ -4,36 +4,45 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.repository.ActivityRepository;
 import org.springframework.http.HttpStatus;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class BookingVersionServiceImpl implements BookingVersionService {
 
-    /** Sentinel actor id recorded on BookingStatusHistory for system-triggered transitions (BR-118). */
-    public static final UUID SYSTEM_ACTOR_ID = new UUID(0L, 0L);
-
     private final BookingRepository bookingRepository;
     private final BookingVersionRepository bookingVersionRepository;
+    private final BookingItineraryItemRepository bookingItineraryItemRepository;
+    private final ActivityRepository activityRepository;
     private final BookingStateMachine bookingStateMachine;
 
     public BookingVersionServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
+            BookingItineraryItemRepository bookingItineraryItemRepository,
+            ActivityRepository activityRepository,
             BookingStateMachine bookingStateMachine) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
+        this.bookingItineraryItemRepository = bookingItineraryItemRepository;
+        this.activityRepository = activityRepository;
         this.bookingStateMachine = bookingStateMachine;
     }
 
@@ -67,18 +76,39 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         version.setNumberOfStudents(req.getNumberOfStudents());
         version.setNumberOfTourGuides(req.getNumberOfTourGuides());
         version.setNumberOfTrackers(req.getNumberOfTrackers());
+        version.setNumberOfVehicles(req.getNumberOfVehicles());
+        version.setVehicleType(req.getVehicleType());
         version.setPricePerStudent(req.getPricePerStudent());
-        version.setDepositAmount(req.getDepositAmount());
-        version.setPaymentDueDate(req.getPaymentDueDate());
-        version.setProposalValidUntil(req.getProposalValidUntil());
-        version.setPaymentTerms(req.getPaymentTerms());
+        version.setDepositPercent(req.getDepositPercent());
+        version.setDepositAmount(computeDepositAmount(req));
+        version.setOtherInfo(req.getOtherInfo());
         version.setStatus(BookingVersionStatus.SENT);
+
+        // Itinerary activities selected for this proposal (booking_itinerary_items).
+        if (req.getItineraryItems() != null) {
+            for (CreateProposalRequest.ItineraryItem item : req.getItineraryItems()) {
+                BookingItineraryItem entity = new BookingItineraryItem();
+                entity.setBookingVersion(version);
+                entity.setActivityId(item.getActivityId());
+                // start_datetime is NOT NULL — default to now() when the proposal doesn't specify a
+                // per-activity time (Sales Staff can schedule precise times during operation planning).
+                entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : java.time.Instant.now());
+                version.getItineraryItems().add(entity);
+            }
+        }
 
         BookingVersion saved = bookingVersionRepository.save(version);
         bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
                 Set.of("SALES_STAFF"), actorAccountId, null);
         bookingRepository.save(booking);
         return toResponse(saved);
+    }
+
+    /** depositAmount = pricePerStudent × numberOfStudents × depositPercent/100 (2dp), computed server-side. */
+    private BigDecimal computeDepositAmount(CreateProposalRequest req) {
+        BigDecimal total = req.getPricePerStudent().multiply(BigDecimal.valueOf(req.getNumberOfStudents()));
+        return total.multiply(req.getDepositPercent())
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
     @Override
@@ -112,23 +142,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     @Override
-    @Scheduled(cron = "0 0 * * * *")
-    @Transactional
-    public void expireOverdueProposals() {
-        List<BookingVersion> overdue = bookingVersionRepository
-                .findByStatusAndProposalValidUntilBefore(BookingVersionStatus.SENT, LocalDate.now());
-
-        for (BookingVersion version : overdue) {
-            version.setStatus(BookingVersionStatus.VOID); // BR-110
-            bookingVersionRepository.save(version);
-
-            bookingStateMachine.transition(version.getBooking(), BookingTransitionEvent.PROPOSAL_EXPIRED,
-                    Set.of("SYSTEM"), SYSTEM_ACTOR_ID, "Proposal expired — past proposalValidUntil");
-            bookingRepository.save(version.getBooking());
-        }
-    }
-
-    @Override
+    @Transactional(readOnly = true)
     public BookingVersionResponse findActiveOrLatest(UUID bookingId, UUID actorProfileId, Set<String> actorRoles) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
@@ -152,6 +166,24 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         return toResponse(active);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingVersionResponse> findAllVersions(UUID bookingId, UUID actorProfileId, Set<String> actorRoles) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
+
+        boolean owns = actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")
+                || actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
+                || actorProfileId.equals(booking.getSalesStaffProfileId());
+        if (!owns) {
+            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this booking", HttpStatus.FORBIDDEN);
+        }
+
+        return bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(bookingId).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     private BookingVersion getOrThrow(UUID versionId) {
         return bookingVersionRepository.findById(versionId)
                 .orElseThrow(() -> new AppException("BKG_VERSION_NOT_FOUND", "Booking version not found",
@@ -167,16 +199,38 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     private BookingVersionResponse toResponse(BookingVersion version) {
+        List<BookingItineraryItem> items =
+                bookingItineraryItemRepository.findByBookingVersion_IdOrderByStartDatetimeAsc(version.getId());
+        // Resolve activity + destination names in one batch (cross-context read into catalog).
+        Map<UUID, Activity> activitiesById = items.isEmpty() ? Map.of()
+                : activityRepository.findAllById(items.stream().map(BookingItineraryItem::getActivityId).toList())
+                        .stream().collect(Collectors.toMap(Activity::getId, a -> a));
+        List<BookingVersionResponse.ItineraryItem> itineraryItems = items.stream()
+                .map(it -> {
+                    Activity activity = activitiesById.get(it.getActivityId());
+                    return new BookingVersionResponse.ItineraryItem(
+                            it.getActivityId(),
+                            activity != null ? activity.getName() : null,
+                            activity != null && activity.getDestination() != null ? activity.getDestination().getId() : null,
+                            activity != null && activity.getDestination() != null ? activity.getDestination().getName() : null,
+                            it.getStartDatetime());
+                })
+                .toList();
         return new BookingVersionResponse(
                 version.getId(),
                 version.getBooking() != null ? version.getBooking().getId() : null,
                 version.getVersionNo(),
                 version.getStatus(),
+                version.getNumberOfStudents(),
+                version.getNumberOfTourGuides(),
+                version.getNumberOfTrackers(),
+                version.getNumberOfVehicles(),
+                version.getVehicleType(),
                 version.getPricePerStudent(),
+                version.getDepositPercent(),
                 version.getDepositAmount(),
-                version.getPaymentDueDate(),
-                version.getProposalValidUntil(),
-                version.getPaymentTerms(),
+                version.getOtherInfo(),
+                itineraryItems,
                 version.getCreatedAt(),
                 version.getUpdatedAt());
     }

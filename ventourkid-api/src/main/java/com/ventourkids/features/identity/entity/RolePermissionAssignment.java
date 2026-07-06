@@ -19,7 +19,7 @@ import java.time.Instant;
 @Table(name = "role_permissions")
 public class RolePermissionAssignment {
     @EmbeddedId
-    private RolePermissionId id;
+    private RolePermissionId id = new RolePermissionId();
 
     @MapsId("roleId")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -36,9 +36,6 @@ public class RolePermissionAssignment {
 
     @PrePersist
     void prePersist() {
-        if (id == null && role != null && permission != null) {
-            id = new RolePermissionId(role.getId(), permission.getId());
-        }
         if (grantedAt == null) {
             grantedAt = Instant.now();
         }

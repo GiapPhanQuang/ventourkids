@@ -8,6 +8,8 @@ import java.util.UUID;
 
 public record BookingResponse(
         UUID id,
+        /** Human-friendly name = school name + up to 2 notable destinations (from the latest proposal). */
+        String displayName,
         BookingStatus status,
         UUID tourPackageId,
         UUID schoolRepresentativeProfileId,

@@ -4,7 +4,7 @@ import com.ventourkids.features.booking.entity.BookingVersionStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public record BookingVersionResponse(
@@ -12,11 +12,25 @@ public record BookingVersionResponse(
         UUID bookingId,
         int versionNo,
         BookingVersionStatus status,
+        int numberOfStudents,
+        int numberOfTourGuides,
+        int numberOfTrackers,
+        int numberOfVehicles,
+        String vehicleType,
         BigDecimal pricePerStudent,
+        BigDecimal depositPercent,
         BigDecimal depositAmount,
-        LocalDate paymentDueDate,
-        LocalDate proposalValidUntil,
-        String paymentTerms,
+        String otherInfo,
+        List<ItineraryItem> itineraryItems,
         Instant createdAt,
         Instant updatedAt) {
+
+    /** Resolved itinerary slot: activity + destination names for display. */
+    public record ItineraryItem(
+            UUID activityId,
+            String activityName,
+            UUID destinationId,
+            String destinationName,
+            Instant startDatetime) {
+    }
 }

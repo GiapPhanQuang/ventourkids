@@ -9,8 +9,6 @@ import PageHeader from '../../../../shared/components/ui/PageHeader'
 import { createBooking } from '../../api/bookingApi'
 import { createBookingRequestSchema } from '../../schemas/bookingSchemas'
 
-const GRADE_OPTIONS = ['Khối 1', 'Khối 2', 'Khối 3', 'Khối 4', 'Khối 5']
-
 const inputClass = (hasError) =>
   `w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${hasError ? 'border-red-400' : 'border-neutral-200'}`
 
@@ -89,16 +87,11 @@ function CreateBookingRequestPage() {
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Khối lớp mục tiêu</span>
-              <select className={inputClass(errors.targetGrade)} defaultValue="" {...register('targetGrade')}>
-                <option value="" disabled>
-                  Chọn khối lớp
-                </option>
-                {GRADE_OPTIONS.map((grade) => (
-                  <option key={grade} value={grade}>
-                    {grade}
-                  </option>
-                ))}
-              </select>
+              <input
+                placeholder="Ví dụ: Khối 3, Lớp 4A, Khối 6-7..."
+                className={inputClass(errors.targetGrade)}
+                {...register('targetGrade')}
+              />
               {errors.targetGrade && <p className="mt-1 text-xs text-red-500">{errors.targetGrade.message}</p>}
             </label>
             <label className="block sm:col-span-2">
@@ -111,9 +104,6 @@ function CreateBookingRequestPage() {
               />
             </label>
           </div>
-          <p className="mt-3 text-xs text-neutral-400">
-            Sau khi gửi, yêu cầu sẽ chuyển từ Draft sang Pending và được Sales Staff tiếp nhận tư vấn (BR-117).
-          </p>
           <div className="mt-5 flex gap-2">
             <Button type="submit" disabled={isSubmitting}>
               Gửi yêu cầu

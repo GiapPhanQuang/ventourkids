@@ -9,10 +9,13 @@ import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.entity.ContractStatus;
+import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingStatusHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.management.activity.repository.ActivityRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,13 +56,20 @@ class BookingServiceImplTest {
     private BookingStateMachine bookingStateMachine;
     @Mock
     private BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    @Mock
+    private BookingItineraryItemRepository bookingItineraryItemRepository;
+    @Mock
+    private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    @Mock
+    private ActivityRepository activityRepository;
 
     private BookingService bookingService;
 
     @BeforeEach
     void setUp() {
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
-                contractRepository, bookingStateMachine, bookingStatusHistoryRepository);
+                contractRepository, bookingStateMachine, bookingStatusHistoryRepository,
+                bookingItineraryItemRepository, schoolRepresentativeProfileRepository, activityRepository);
     }
 
     private CreateBookingRequest validCreateRequest() {
@@ -176,6 +186,18 @@ class BookingServiceImplTest {
                 bookingService.findById(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID, Set.of("SALES_STAFF")));
 
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+    }
+
+    @Test
+    void findById_withSalesStaffOnUnclaimedBooking_shouldReturnBooking() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(null);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID,
+                Set.of("SALES_STAFF"));
+
+        assertThat(response.id()).isEqualTo(BOOKING_ID);
     }
 
     @Test

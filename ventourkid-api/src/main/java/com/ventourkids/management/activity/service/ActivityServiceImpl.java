@@ -76,11 +76,13 @@ public class ActivityServiceImpl implements ActivityService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ActivityResponse findById(UUID id) {
         return toResponse(getOrThrow(id));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<ActivityResponse> findAll(ActivityStatus statusFilter, UUID destinationId, String keyword) {
         String normalizedKeyword = StringUtils.hasText(keyword) ? keyword.trim() : null;
 
