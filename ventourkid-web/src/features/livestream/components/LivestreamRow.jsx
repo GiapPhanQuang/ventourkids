@@ -1,4 +1,4 @@
-import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material'
+import { Box, Button, Paper, Stack, Typography } from '@mui/material'
 import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
@@ -14,7 +14,7 @@ import StreamDuration from './StreamDuration'
  */
 export default function LivestreamRow({ session }) {
   const navigate = useNavigate()
-  const { tourId, tourName, guideName, startedAt, viewerCount = 0, status = 'LIVE', thumbnailUrl } = session
+  const { tourId, tourName, guideName, startedAt, viewerCount = 0, thumbnailUrl } = session
 
   return (
     <Paper

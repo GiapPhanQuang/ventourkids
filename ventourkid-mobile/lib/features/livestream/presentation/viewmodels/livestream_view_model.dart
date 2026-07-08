@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_failure.dart';
@@ -62,7 +63,7 @@ class LivestreamViewModel extends StateNotifier<LivestreamViewState> {
       );
     } catch (e) {
       // Ignore network errors for chat to not interrupt stream
-      print('Error sending interaction: $e');
+      debugPrint('Error sending interaction: $e');
     }
   }
 }

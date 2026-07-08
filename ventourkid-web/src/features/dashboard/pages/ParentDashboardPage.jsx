@@ -20,7 +20,7 @@ import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
-import { useNavigate } from 'react-router-dom'
+
 import { useAuthStore } from '../../auth/store/authStore'
 
 const _previewData = {
@@ -94,7 +94,6 @@ function SectionHeader({ title, action }) {
 
 function ParentDashboardPage() {
   const user = useAuthStore((state) => state.user)
-  const navigate = useNavigate()
   const data = _previewData
 
   return (

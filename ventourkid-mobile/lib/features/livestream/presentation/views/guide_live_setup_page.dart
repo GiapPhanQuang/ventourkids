@@ -179,7 +179,7 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                     const SizedBox(height: 16),
                     const Text(
                       'Chuẩn bị phát sóng',
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
                     ),
                     const SizedBox(height: 8),
                     const Text(

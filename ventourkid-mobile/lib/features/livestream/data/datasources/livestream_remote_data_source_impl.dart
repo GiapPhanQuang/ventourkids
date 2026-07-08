@@ -19,8 +19,8 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
       data: {
         'tourId': tourId,
         'title': title,
-        if (description != null) 'description': description,
-        if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
+        '?description': description,
+        '?thumbnailUrl': thumbnailUrl,
       },
     );
     return LivestreamTokenModel.fromJson(response.data['data']);
@@ -45,8 +45,8 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
         'sessionId': sessionId,
         'type': type,
         'payload': payload,
-        if (senderName != null) 'senderName': senderName,
-        if (senderRole != null) 'senderRole': senderRole,
+        '?senderName': senderName,
+        '?senderRole': senderRole,
       },
     );
   }
