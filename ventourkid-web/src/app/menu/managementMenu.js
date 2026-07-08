@@ -29,4 +29,19 @@ export const managementMenu = [
     path: '/management/retention-policies',
     permission: 'DATA_RETENTION_MANAGE',
   },
+  {
+    label: 'Đối tác điểm đến',
+    path: '/management/destinations',
+    permission: 'DESTINATION_VIEW',
+  },
+  {
+    label: 'Hoạt động trải nghiệm',
+    path: '/management/activities',
+    permission: 'ACTIVITY_VIEW',
+  },
+  {
+    label: 'Gói tour',
+    path: '/management/tour-packages',
+    permission: 'TOURPACKAGE_VIEW',
+  },
 ]

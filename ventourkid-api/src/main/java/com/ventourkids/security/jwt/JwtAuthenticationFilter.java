@@ -61,9 +61,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtTokenProvider.parse(token);
                 if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
-                    String role = String.valueOf(claims.get("roles"));
                     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                    List<?> roles = claims.get("roles", List.class);
+                    if (roles != null) {
+                        roles.stream()
+                                .map(String::valueOf)
+                                .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                                .forEach(authorities::add);
+                    }
                     List<?> permissions = claims.get("permissions", List.class);
                     if (permissions != null) {
                         permissions.stream()

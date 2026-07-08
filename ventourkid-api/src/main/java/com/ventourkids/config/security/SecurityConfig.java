@@ -77,6 +77,10 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/v1/auth/school-representative-requests/*/status")
                                                 .permitAll()
+                                                // BR-69: public-facing tour package browsing must not
+                                                // require authentication (ADR-09, UC-PUB-02/03/04).
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/public/**")
+                                                .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
                                                 .requestMatchers("/api/v1/admin/dashboard")

@@ -1,0 +1,200 @@
+package com.ventourkids.management.tourcatalog.entity;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Reusable tour package (ADR-09, KTBMS-TOURPACKAGE-EDS-001 §5.3). Maps the ERD
+ * table {@code tour_packages}.
+ *
+ * <p>Deliberately has NO single "destination" field — destinations are derived
+ * through itinerary items → activity → destination (multi-destination by
+ * design). {@code createdByStaffProfileId}/{@code updatedByStaffProfileId} are
+ * raw UUIDs (cross-context reference to Identity, Booking/ADR-02 pattern).</p>
+ *
+ * <p>{@code durationDays}/{@code minCapacity}/{@code maxCapacity}/{@code basePrice}
+ * are gap fields — not in the ERD, confirmed independently by the UI prototype
+ * and SRS UC-OPS-15/UC-PUB-03/04 (Confidence: Trung bình, ADR-09 §Context).</p>
+ */
+@Entity
+@Table(name = "tour_packages")
+public class TourPackage {
+    @Id
+    private UUID id;
+
+    @Column(nullable = false, length = 200)
+    private String name;
+
+    @Column(name = "target_grade", length = 100)
+    private String targetGrade;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "duration_days")
+    private Integer durationDays;
+
+    @Column(name = "min_capacity")
+    private Integer minCapacity;
+
+    @Column(name = "max_capacity")
+    private Integer maxCapacity;
+
+    @Column(name = "base_price", precision = 14, scale = 2)
+    private BigDecimal basePrice;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private TourPackageStatus status = TourPackageStatus.DRAFT;
+
+    @Column(name = "created_by_staff_profile_id", nullable = false)
+    private UUID createdByStaffProfileId;
+
+    @Column(name = "updated_by_staff_profile_id")
+    private UUID updatedByStaffProfileId;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @OneToMany(mappedBy = "tourPackage", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<TourPackageItineraryItem> itineraryItems = new ArrayList<>();
+
+    @OneToMany(mappedBy = "tourPackage", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<TourPackageTag> tags = new ArrayList<>();
+
+    @PrePersist
+    void prePersist() {
+        Instant now = Instant.now();
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void preUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public String getTargetGrade() {
+        return targetGrade;
+    }
+
+    public void setTargetGrade(String targetGrade) {
+        this.targetGrade = targetGrade;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public Integer getDurationDays() {
+        return durationDays;
+    }
+
+    public void setDurationDays(Integer durationDays) {
+        this.durationDays = durationDays;
+    }
+
+    public Integer getMinCapacity() {
+        return minCapacity;
+    }
+
+    public void setMinCapacity(Integer minCapacity) {
+        this.minCapacity = minCapacity;
+    }
+
+    public Integer getMaxCapacity() {
+        return maxCapacity;
+    }
+
+    public void setMaxCapacity(Integer maxCapacity) {
+        this.maxCapacity = maxCapacity;
+    }
+
+    public BigDecimal getBasePrice() {
+        return basePrice;
+    }
+
+    public void setBasePrice(BigDecimal basePrice) {
+        this.basePrice = basePrice;
+    }
+
+    public TourPackageStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(TourPackageStatus status) {
+        this.status = status;
+    }
+
+    public UUID getCreatedByStaffProfileId() {
+        return createdByStaffProfileId;
+    }
+
+    public void setCreatedByStaffProfileId(UUID createdByStaffProfileId) {
+        this.createdByStaffProfileId = createdByStaffProfileId;
+    }
+
+    public UUID getUpdatedByStaffProfileId() {
+        return updatedByStaffProfileId;
+    }
+
+    public void setUpdatedByStaffProfileId(UUID updatedByStaffProfileId) {
+        this.updatedByStaffProfileId = updatedByStaffProfileId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public List<TourPackageItineraryItem> getItineraryItems() {
+        return itineraryItems;
+    }
+
+    public List<TourPackageTag> getTags() {
+        return tags;
+    }
+}

@@ -1,0 +1,193 @@
+package com.ventourkids.features.booking.service;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.booking.dto.BookingVersionResponse;
+import com.ventourkids.features.booking.dto.CreateProposalRequest;
+import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
+import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.management.activity.repository.ActivityRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class BookingVersionServiceImplTest {
+
+    private static final UUID BOOKING_ID = UUID.randomUUID();
+    private static final UUID VERSION_ID = UUID.randomUUID();
+    private static final UUID SALES_STAFF_PROFILE_ID = UUID.randomUUID();
+    private static final UUID SCHOOL_REP_PROFILE_ID = UUID.randomUUID();
+    private static final UUID ACTOR_ACCOUNT_ID = UUID.randomUUID();
+
+    @Mock
+    private BookingRepository bookingRepository;
+    @Mock
+    private BookingVersionRepository bookingVersionRepository;
+    @Mock
+    private BookingItineraryItemRepository bookingItineraryItemRepository;
+    @Mock
+    private ActivityRepository activityRepository;
+    @Mock
+    private BookingStateMachine bookingStateMachine;
+
+    private BookingVersionService bookingVersionService;
+
+    @BeforeEach
+    void setUp() {
+        bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
+                bookingItineraryItemRepository, activityRepository, bookingStateMachine);
+    }
+
+    private Booking bookingWithStatus(BookingStatus status) {
+        Booking booking = new Booking();
+        booking.setId(BOOKING_ID);
+        booking.setStatus(status);
+        return booking;
+    }
+
+    private CreateProposalRequest validRequest() {
+        CreateProposalRequest req = new CreateProposalRequest();
+        req.setNumberOfStudents(80);
+        req.setNumberOfVehicles(2);
+        req.setVehicleType("Xe 45 chỗ");
+        req.setPricePerStudent(new BigDecimal("850000"));
+        req.setDepositPercent(new BigDecimal("30"));
+        req.setOtherInfo("Giá bao gồm ăn trưa, không bao gồm bảo hiểm nâng cao");
+        return req;
+    }
+
+    // === createProposal() — BR-10 ===
+    @Test
+    void createProposal_whenActiveVersionExists_shouldThrow() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.of(new BookingVersion()));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_ALREADY_ACTIVE");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    // === createProposal() — BR-08 ===
+    @Test
+    void createProposal_whenBookingNotPendingOrInConsultation_shouldThrow() {
+        Booking booking = bookingWithStatus(BookingStatus.CONFIRMED);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_INVALID_STATUS_TRANSITION");
+    }
+
+    @Test
+    void createProposal_whenValid_shouldSaveWithIncrementedVersionNoAndTransitionBooking() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        BookingVersion previous = new BookingVersion();
+        previous.setVersionNo(1);
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID))
+                .thenReturn(List.of(previous));
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingVersionResponse response = bookingVersionService.createProposal(BOOKING_ID, validRequest(),
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.versionNo()).isEqualTo(2);
+        assertThat(response.status()).isEqualTo(BookingVersionStatus.SENT);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
+                java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    // === deposit computed from percent: 850000 × 80 × 30% = 20,400,000 ===
+    @Test
+    void createProposal_shouldComputeDepositAmountFromPercent() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingVersionResponse response = bookingVersionService.createProposal(BOOKING_ID, validRequest(),
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.depositAmount()).isEqualByComparingTo(new BigDecimal("20400000.00"));
+        assertThat(response.depositPercent()).isEqualByComparingTo(new BigDecimal("30"));
+    }
+
+    // === accept() — BR-112 ===
+    @Test
+    void accept_whenAlreadyAccepted_shouldThrowNotMutable() {
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.ACCEPTED);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.accept(VERSION_ID, SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_PROPOSAL_NOT_MUTABLE");
+    }
+
+    @Test
+    void accept_whenSent_shouldSetAcceptedAndTransitionBooking() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.accept(VERSION_ID, SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.ACCEPTED);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
+                java.util.Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    // === reject() — BR-110 ===
+    @Test
+    void reject_whenSent_shouldSetVoidAndTransitionBookingBack() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.reject(VERSION_ID, "Giá cao quá", SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.VOID);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_REJECTED,
+                java.util.Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID, "Giá cao quá");
+    }
+}
