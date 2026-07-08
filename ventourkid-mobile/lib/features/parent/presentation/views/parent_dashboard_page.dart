@@ -27,6 +27,10 @@ class ParentDashboardPage extends ConsumerWidget {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _showComingSoon(BuildContext context, String feature) {
+    _showMessage(context, '$feature đang được phát triển.');
+  }
+
   void _selectNavigation(
     BuildContext context,
     ParentDashboardData data,
@@ -66,6 +70,10 @@ class ParentDashboardPage extends ConsumerWidget {
         _showLivestream(context, data);
       case ParentQuickActionKind.postTourHistory:
         _showPostTourHistory(context, data);
+      case ParentQuickActionKind.media:
+        context.go('/media/timeline');
+      case ParentQuickActionKind.aiAssistant:
+        _showComingSoon(context, action.label);
     }
   }
 
@@ -893,6 +901,8 @@ class _QuickAccessButton extends StatelessWidget {
     ParentQuickActionKind.mediaUpload => Icons.upload_file_outlined,
     ParentQuickActionKind.livestream => Icons.videocam_outlined,
     ParentQuickActionKind.postTourHistory => Icons.history_outlined,
+    ParentQuickActionKind.media => Icons.photo_library_outlined,
+    ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
   };
 
   @override

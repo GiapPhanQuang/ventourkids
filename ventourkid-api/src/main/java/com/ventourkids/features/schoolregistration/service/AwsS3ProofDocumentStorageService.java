@@ -29,7 +29,7 @@ public class AwsS3ProofDocumentStorageService implements ProofDocumentStorageSer
     public AwsS3ProofDocumentStorageService(S3Client s3Client, 
                                             S3Presigner s3Presigner, 
                                             DocumentMetadataRepository documentMetadataRepository,
-                                            @Value("${aws.s3.bucket:ventourkids-330201062977-ap-southeast-1-an}") String bucketName) {
+                                            @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-330201062977-ap-southeast-1-an}}") String bucketName) {
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
         this.documentMetadataRepository = documentMetadataRepository;

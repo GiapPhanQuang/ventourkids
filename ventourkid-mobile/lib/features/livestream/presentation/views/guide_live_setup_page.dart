@@ -24,14 +24,14 @@ class GuideLiveSetupPage extends ConsumerStatefulWidget {
 class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
   bool _permissionsGranted = false;
   bool _isRequesting = true;
-  
+
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  
+
   LocalVideoTrack? _previewVideoTrack;
   LocalAudioTrack? _previewAudioTrack;
-  
+
   String? _thumbnailBase64;
   final ImagePicker _picker = ImagePicker();
 
@@ -51,28 +51,27 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
   Future<void> _requestPermissions() async {
     setState(() => _isRequesting = true);
     final statuses = await [Permission.camera, Permission.microphone].request();
-    
+
     if (statuses[Permission.camera] == PermissionStatus.permanentlyDenied ||
         statuses[Permission.microphone] == PermissionStatus.permanentlyDenied) {
       await openAppSettings();
     }
-    
-    final granted = statuses[Permission.camera] == PermissionStatus.granted &&
+
+    final granted =
+        statuses[Permission.camera] == PermissionStatus.granted &&
         statuses[Permission.microphone] == PermissionStatus.granted;
-        
+
     if (granted && _previewVideoTrack == null) {
       try {
         _previewVideoTrack = await LocalVideoTrack.createCameraTrack(
-          const CameraCaptureOptions(
-            params: VideoParametersPresets.h1080_169,
-          ),
+          const CameraCaptureOptions(params: VideoParametersPresets.h1080_169),
         );
         _previewAudioTrack = await LocalAudioTrack.create();
       } catch (e) {
         debugPrint('Cannot start camera preview: $e');
       }
     }
-        
+
     setState(() {
       _permissionsGranted = granted;
       _isRequesting = false;
@@ -83,21 +82,21 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     try {
       final XFile? image = await _picker.pickImage(source: source);
       if (image == null) return;
-      
+
       setState(() => _isRequesting = true);
-      
+
       final bytes = await File(image.path).readAsBytes();
       final decodedImage = img.decodeImage(bytes);
       if (decodedImage == null) {
         setState(() => _isRequesting = false);
         return;
       }
-      
+
       // Resize to max 640 width to keep size small
       final resizedImage = img.copyResize(decodedImage, width: 640);
       final compressedBytes = img.encodeJpg(resizedImage, quality: 60);
       final base64String = base64Encode(compressedBytes);
-      
+
       setState(() {
         _thumbnailBase64 = base64String;
         _isRequesting = false;
@@ -110,23 +109,28 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
 
   Future<void> _startStream() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     final success = await ref
         .read(livestreamViewModelProvider.notifier)
         .startLivestream(
           widget.tourId,
           _titleController.text.trim(),
-          _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
+          _descriptionController.text.trim().isEmpty
+              ? null
+              : _descriptionController.text.trim(),
           _thumbnailBase64,
         );
-        
+
     if (success && mounted) {
-      context.pushReplacement('/livestream/active', extra: {
-        'tourId': widget.tourId,
-        'title': _titleController.text.trim(),
-        'videoTrack': _previewVideoTrack,
-        'audioTrack': _previewAudioTrack,
-      });
+      context.pushReplacement(
+        '/livestream/active',
+        extra: {
+          'tourId': widget.tourId,
+          'title': _titleController.text.trim(),
+          'videoTrack': _previewVideoTrack,
+          'audioTrack': _previewAudioTrack,
+        },
+      );
     }
   }
 
@@ -137,7 +141,10 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('Chuẩn bị Livestream', style: TextStyle(color: Colors.white)),
+        title: const Text(
+          'Chuẩn bị Livestream',
+          style: TextStyle(color: Colors.white),
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
@@ -150,7 +157,7 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
             VideoTrackRenderer(_previewVideoTrack!)
           else
             Container(color: Colors.black),
-          
+
           SafeArea(
             child: Center(
               child: _isRequesting
@@ -175,11 +182,19 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                 child: Column(
                   children: [
                     if (_previewVideoTrack == null)
-                      const Icon(Iconsax.video_circle_copy, size: 80, color: Colors.blue),
+                      const Icon(
+                        Iconsax.video_circle_copy,
+                        size: 80,
+                        color: Colors.blue,
+                      ),
                     const SizedBox(height: 16),
                     const Text(
                       'Chuẩn bị phát sóng',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     const Text(
@@ -188,7 +203,7 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                       style: TextStyle(color: Colors.white70),
                     ),
                     const SizedBox(height: 32),
-                    
+
                     TextFormField(
                       controller: _titleController,
                       style: const TextStyle(color: Colors.white),
@@ -199,10 +214,14 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                         hintStyle: const TextStyle(color: Colors.white30),
                         filled: true,
                         fillColor: Colors.black54,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      validator: (value) => 
-                          value == null || value.trim().isEmpty ? 'Vui lòng nhập tiêu đề' : null,
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Vui lòng nhập tiêu đề'
+                          : null,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -213,14 +232,16 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                         labelStyle: const TextStyle(color: Colors.white70),
                         filled: true,
                         fillColor: Colors.black54,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       maxLines: 2,
                     ),
                     const SizedBox(height: 16),
                     _buildThumbnailPicker(),
                     const SizedBox(height: 32),
-                    
+
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -231,18 +252,24 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                       child: Row(
                         children: [
                           Icon(
-                            _permissionsGranted ? Iconsax.tick_circle_copy : Iconsax.warning_2_copy,
-                            color: _permissionsGranted ? Colors.green : Colors.orange,
+                            _permissionsGranted
+                                ? Iconsax.tick_circle_copy
+                                : Iconsax.warning_2_copy,
+                            color: _permissionsGranted
+                                ? Colors.green
+                                : Colors.orange,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              _permissionsGranted 
-                                ? 'Đã cấp quyền Camera & Micro' 
-                                : 'Chưa cấp đủ quyền!',
+                              _permissionsGranted
+                                  ? 'Đã cấp quyền Camera & Micro'
+                                  : 'Chưa cấp đủ quyền!',
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: _permissionsGranted ? Colors.green[800] : Colors.orange[800],
+                                color: _permissionsGranted
+                                    ? Colors.green[800]
+                                    : Colors.orange[800],
                               ),
                             ),
                           ),
@@ -264,13 +291,23 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
             width: double.infinity,
             height: 56,
             child: FilledButton(
-              onPressed: (_permissionsGranted && !state.isLoading) ? _startStream : null,
+              onPressed: (_permissionsGranted && !state.isLoading)
+                  ? _startStream
+                  : null,
               style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
-              child: state.isLoading 
-                ? const CircularProgressIndicator(color: Colors.white)
-                : const Text('Bắt Đầu Phát', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              child: state.isLoading
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text(
+                      'Bắt Đầu Phát',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
             ),
           ),
         ],
@@ -293,11 +330,16 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               child: OutlinedButton.icon(
                 onPressed: () => _pickImage(ImageSource.gallery),
                 icon: const Icon(Iconsax.gallery_copy, color: Colors.white),
-                label: const Text('Thư viện', style: TextStyle(color: Colors.white)),
+                label: const Text(
+                  'Thư viện',
+                  style: TextStyle(color: Colors.white),
+                ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.white30),
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
             ),
@@ -306,11 +348,16 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               child: OutlinedButton.icon(
                 onPressed: () => _pickImage(ImageSource.camera),
                 icon: const Icon(Iconsax.camera_copy, color: Colors.white),
-                label: const Text('Chụp ảnh', style: TextStyle(color: Colors.white)),
+                label: const Text(
+                  'Chụp ảnh',
+                  style: TextStyle(color: Colors.white),
+                ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.white30),
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
             ),
@@ -329,8 +376,11 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
           ),
           TextButton(
             onPressed: () => setState(() => _thumbnailBase64 = null),
-            child: const Text('Xóa ảnh', style: TextStyle(color: Colors.redAccent)),
-          )
+            child: const Text(
+              'Xóa ảnh',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
         ],
       ],
     );

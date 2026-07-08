@@ -181,7 +181,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/users',
-                element: adminOnly(<UserManagementPage />, PERMISSIONS.USER_MANAGE),
+                element: adminOnly(<UserManagementPage />, PERMISSIONS.ACCOUNT_MANAGE),
               },
               {
                 path: '/management/roles',

@@ -61,27 +61,60 @@ class GuideDashboardPage extends ConsumerWidget {
                 _buildActionCard(
                   title: 'Điểm danh',
                   icon: Iconsax.user_tick,
-                  color: AppTheme.accentGreen,
-                  onTap: () {},
+                  gradient: LinearGradient(
+                    colors: [Colors.blue.shade400, Colors.blue.shade700],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  onTap: () {
+                    context.push('/face-attendance');
+                  },
                 ),
                 _buildActionCard(
                   title: 'Phát sóng Livestream',
                   icon: Iconsax.video_play,
-                  color: AppTheme.accentRed,
+                  gradient: LinearGradient(
+                    colors: [Colors.red.shade400, Colors.pink.shade600],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                   onTap: () {
                     context.push('/livestream/setup');
                   },
                 ),
                 _buildActionCard(
+                  title: 'Ảnh chuyến đi',
+                  icon: Iconsax.gallery,
+                  gradient: LinearGradient(
+                    colors: [Colors.indigo.shade400, Colors.cyan.shade600],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  onTap: () {
+                    context.push('/media/timeline');
+                  },
+                ),
+                _buildActionCard(
                   title: 'Quản lý lịch trình',
                   icon: Iconsax.map,
-                  color: AppTheme.neutral950,
+                  gradient: LinearGradient(
+                    colors: [Colors.green.shade400, Colors.teal.shade600],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                   onTap: () {},
                 ),
                 _buildActionCard(
                   title: 'Báo cáo sự cố',
                   icon: Iconsax.warning_2,
-                  color: AppTheme.accentOrange,
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.orange.shade400,
+                      Colors.deepOrange.shade600,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                   onTap: () {},
                 ),
               ],
@@ -144,14 +177,13 @@ class GuideDashboardPage extends ConsumerWidget {
   Widget _buildActionCard({
     required String title,
     required IconData icon,
-    required Color color,
+    required Gradient gradient,
     required VoidCallback onTap,
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.neutral200),
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
             color: gradient.colors.last.withValues(alpha: 0.4),
@@ -178,7 +210,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     color: Colors.white.withValues(alpha: 0.25),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, size: 32, color: color),
+                  child: Icon(icon, size: 32, color: Colors.white),
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -187,7 +219,8 @@ class GuideDashboardPage extends ConsumerWidget {
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
-                    color: AppTheme.neutral950,
+                    color: Colors.white,
+                    letterSpacing: 0.5,
                   ),
                 ),
               ],

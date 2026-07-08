@@ -12,6 +12,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -28,6 +29,7 @@ import java.util.List;
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
         /**
          * Creates a security filter chain with the specified HTTP security and JWT
@@ -83,6 +85,8 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
+                                                .requestMatchers("/api/v1/admin/school-registrations/**")
+                                                .hasAuthority("APPROVAL_VIEW")
                                                 .requestMatchers("/api/v1/admin/dashboard")
                                                 .hasAuthority("DASHBOARD_ADMIN_VIEW")
                                                 .requestMatchers("/api/v1/admin/roles/**", "/api/v1/admin/permissions/**")
@@ -107,6 +111,15 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/livestreams/start",
+                                                                "/api/v1/livestreams/*/stop")
+                                                .hasAuthority("LIVESTREAM_MANAGE")
+                                                .requestMatchers("/api/v1/livestreams/**")
+                                                .hasAuthority("LIVESTREAM_VIEW")
+                                                // Actuator endpoints — accessible by Prometheus (no auth)
+                                                .requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/info")
+                                                .permitAll()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                                 .addFilterAfter(accountStatusFilter, JwtAuthenticationFilter.class)
@@ -121,14 +134,25 @@ public class SecurityConfig {
          */
         @Bean
         public CorsConfigurationSource corsConfigurationSource(
-                        @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins) {
+                        @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
+                        @Value("${app.cors.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}") String allowedOriginPatterns) {
                 CorsConfiguration configuration = new CorsConfiguration();
                 configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                                 .map(String::trim)
                                 .filter(origin -> !origin.isEmpty())
                                 .toList());
+                configuration.setAllowedOriginPatterns(Arrays.stream(allowedOriginPatterns.split(","))
+                                .map(String::trim)
+                                .filter(origin -> !origin.isEmpty())
+                                .toList());
                 configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-                configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
+                configuration.setAllowedHeaders(List.of(
+                                "Authorization",
+                                "Content-Type",
+                                "Accept",
+                                "Accept-Language",
+                                "Origin",
+                                "X-Requested-With"));
                 configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
                 configuration.setAllowCredentials(true);
 

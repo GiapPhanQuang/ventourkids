@@ -8,6 +8,8 @@ enum ParentQuickActionKind {
   mediaUpload,
   livestream,
   postTourHistory,
+  media,
+  aiAssistant,
 }
 
 enum ParentAlertKind { confirmed, warning, location }

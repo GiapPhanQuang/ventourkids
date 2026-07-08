@@ -101,7 +101,7 @@ const adminNavSections = [
     label: 'Quản trị',
     items: [
       { label: 'Trường học', path: '/management/schools', icon: SchoolOutlinedIcon, permission: PERMISSIONS.SCHOOL_MANAGE },
-      { label: 'Người dùng', path: '/management/users', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.USER_MANAGE },
+      { label: 'Người dùng', path: '/management/users', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ACCOUNT_MANAGE },
       { label: 'Vai trò & quyền', path: '/management/roles', icon: AdminPanelSettingsOutlinedIcon, permission: PERMISSIONS.ROLE_MANAGE },
       { label: 'Phiên đăng nhập', path: '/management/sessions', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.SESSION_MANAGE },
     ],

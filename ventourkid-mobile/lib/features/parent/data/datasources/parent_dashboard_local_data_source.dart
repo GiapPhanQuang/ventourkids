@@ -52,6 +52,14 @@ class ParentDashboardLocalDataSourceImpl
         kind: ParentQuickActionKind.postTourHistory,
         label: 'Sau tour',
       ),
+      ParentQuickAction(
+        kind: ParentQuickActionKind.media,
+        label: 'Ảnh chuyến đi',
+      ),
+      ParentQuickAction(
+        kind: ParentQuickActionKind.aiAssistant,
+        label: 'Trợ lý Ventour',
+      ),
     ],
     recentAlerts: [
       ParentAlert(
