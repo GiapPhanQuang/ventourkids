@@ -9,6 +9,8 @@ import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/presentation/viewmodels/auth_view_model.dart';
 import '../features/auth/presentation/viewmodels/auth_view_state.dart';
+import '../features/face_attendance/data/datasources/face_remote_data_source.dart';
+import '../features/face_attendance/data/services/mobile_face_embedding_service.dart';
 import '../features/livestream/data/datasources/livestream_remote_data_source.dart';
 import '../features/livestream/data/datasources/livestream_remote_data_source_impl.dart';
 import '../features/livestream/data/repositories/livestream_repository_impl.dart';
@@ -79,10 +81,11 @@ final parentDashboardViewModelProvider =
       )..load();
     });
 
-final livestreamRemoteDataSourceProvider =
-    Provider<LivestreamRemoteDataSource>((ref) {
-      return LivestreamRemoteDataSourceImpl(ref.watch(dioClientProvider));
-    });
+final livestreamRemoteDataSourceProvider = Provider<LivestreamRemoteDataSource>(
+  (ref) {
+    return LivestreamRemoteDataSourceImpl(ref.watch(dioClientProvider));
+  },
+);
 
 final livestreamRepositoryProvider = Provider<LivestreamRepository>((ref) {
   return LivestreamRepositoryImpl(
@@ -98,3 +101,15 @@ final livestreamViewModelProvider =
 final mediaRemoteDataSourceProvider = Provider<MediaRemoteDataSource>((ref) {
   return MediaRemoteDataSourceImpl(ref.watch(dioClientProvider));
 });
+
+final faceRemoteDataSourceProvider = Provider<FaceRemoteDataSource>((ref) {
+  return FaceRemoteDataSourceImpl(ref.watch(dioClientProvider));
+});
+
+final mobileFaceEmbeddingServiceProvider = Provider<MobileFaceEmbeddingService>(
+  (ref) {
+    final service = MobileFaceEmbeddingService();
+    ref.onDispose(service.dispose);
+    return service;
+  },
+);

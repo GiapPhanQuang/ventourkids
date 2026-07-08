@@ -65,6 +65,9 @@ public class S3MediaStorageService implements MediaStorageService {
     public String generatePresignedGetUrl(UUID documentMetadataId) {
         DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId)
                 .orElseThrow(() -> new IllegalArgumentException("Media file metadata not found"));
+        if ("URL".equalsIgnoreCase(metadata.getStorageProvider()) && metadata.getObjectKey().startsWith("http")) {
+            return metadata.getObjectKey();
+        }
         GetObjectPresignRequest request = GetObjectPresignRequest.builder()
                 .signatureDuration(Duration.ofMinutes(15))
                 .getObjectRequest(builder -> builder.bucket(metadata.getBucketName()).key(metadata.getObjectKey()))

@@ -46,4 +46,24 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
             @Param("statuses") Collection<MediaStatus> statuses,
             @Param("threshold") java.math.BigDecimal threshold,
             Pageable pageable);
+
+    @Query("""
+            select m
+            from TourMedia m
+            where m.tourId = :tourId
+              and m.status in :statuses
+              and exists (
+                  select 1
+                  from MediaFaceMatch f
+                  where f.media = m
+                    and lower(f.studentDisplayName) like concat('%', :studentName, '%')
+                    and f.confidence >= :threshold
+              )
+            """)
+    Page<TourMedia> findVisibleMediaForStudentName(
+            @Param("tourId") UUID tourId,
+            @Param("studentName") String studentName,
+            @Param("statuses") Collection<MediaStatus> statuses,
+            @Param("threshold") java.math.BigDecimal threshold,
+            Pageable pageable);
 }

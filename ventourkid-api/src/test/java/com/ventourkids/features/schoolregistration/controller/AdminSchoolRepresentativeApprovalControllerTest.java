@@ -51,6 +51,9 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     @MockBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
 
+    @MockBean
+    private com.ventourkids.common.exception.CustomErrorResponseWriter customErrorResponseWriter;
+
     @Autowired
     private ObjectMapper objectMapper;
     
@@ -68,7 +71,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void getRegistrations_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         SchoolRepRegistrationDto dto = new SchoolRepRegistrationDto(
@@ -85,7 +88,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void approveRegistration_success() throws Exception {
         UUID requestId = UUID.randomUUID();
 
@@ -98,7 +101,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void requestRevision_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         
@@ -115,7 +118,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void rejectRegistration_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         

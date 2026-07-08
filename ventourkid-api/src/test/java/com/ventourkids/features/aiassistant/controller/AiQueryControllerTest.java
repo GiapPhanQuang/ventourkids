@@ -41,6 +41,9 @@ class AiQueryControllerTest {
     @MockitoBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
 
+    @MockitoBean
+    private com.ventourkids.common.exception.CustomErrorResponseWriter customErrorResponseWriter;
+
     @Test
     void query_returnsAnswer() throws Exception {
         when(aiQueryService.answerQuestion("What is VentourKids?"))

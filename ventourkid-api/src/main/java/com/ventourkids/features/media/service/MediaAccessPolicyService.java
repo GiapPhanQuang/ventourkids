@@ -3,6 +3,7 @@ package com.ventourkids.features.media.service;
 import com.ventourkids.common.exception.AppException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.Collections;
 import java.util.Locale;
@@ -66,6 +67,18 @@ public class MediaAccessPolicyService {
         assertCanViewTourMedia(actorId, authorities, tourId);
         if (studentId == null) {
             throw new AppException("MED-006", "studentId is required for My Child media filter", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    public void assertCanViewChildMedia(
+            UUID actorId,
+            Set<String> authorities,
+            UUID tourId,
+            UUID studentId,
+            String studentName) {
+        assertCanViewTourMedia(actorId, authorities, tourId);
+        if (studentId == null && !StringUtils.hasText(studentName)) {
+            throw new AppException("MED-006", "studentId or studentName is required for My Child media filter", HttpStatus.BAD_REQUEST);
         }
     }
 

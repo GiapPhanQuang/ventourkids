@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.dto.InsightFaceRecognitionResponse;
 import com.ventourkids.features.media.dto.MediaItemResponse;
+import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.FaceProcessingStatus;
@@ -22,6 +23,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
@@ -163,6 +166,36 @@ class TourMediaServiceTest {
                 new ModerateMediaRequest("APPROVE", null)))
                 .isInstanceOf(AppException.class)
                 .hasMessage("Only pending media can be moderated");
+    }
+
+    @Test
+    void myChildTimelineCanSearchByStudentName() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(tourMediaRepository.findVisibleMediaForStudentName(
+                eq(tourId),
+                eq("nguyen"),
+                any(),
+                eq(new BigDecimal("0.72")),
+                eq(pageable)))
+                .thenReturn(Page.empty(pageable));
+
+        service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                null,
+                " Nguyen ",
+                pageable);
+
+        verify(tourMediaRepository).findVisibleMediaForStudentName(
+                eq(tourId),
+                eq("nguyen"),
+                any(),
+                eq(new BigDecimal("0.72")),
+                eq(pageable));
     }
 
     @Test

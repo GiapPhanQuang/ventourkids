@@ -29,7 +29,7 @@ class ParentDashboardLocalDataSourceImpl
       ),
       ParentQuickAction(
         kind: ParentQuickActionKind.media,
-        label: 'Media',
+        label: 'Ảnh chuyến đi',
       ),
       ParentQuickAction(
         kind: ParentQuickActionKind.aiAssistant,

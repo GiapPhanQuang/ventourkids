@@ -171,7 +171,7 @@ public class TourMediaService {
             MediaTimelineFilter filter,
             UUID studentId,
             Pageable pageable) {
-        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, pageable);
+        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, null, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -181,10 +181,12 @@ public class TourMediaService {
             UUID tourId,
             MediaTimelineFilter filter,
             UUID studentId,
+            String studentName,
             Pageable pageable) {
         accessPolicyService.assertCanViewTourMedia(actorId, authorities, tourId);
         MediaTimelineFilter effectiveFilter = filter == null ? MediaTimelineFilter.ALL : filter;
         List<MediaStatus> visibleStatuses = List.of(MediaStatus.APPROVED);
+        String normalizedStudentName = normalizeStudentName(studentName);
 
         Page<TourMedia> page = switch (effectiveFilter) {
             case PHOTOS -> tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
@@ -198,10 +200,18 @@ public class TourMediaService {
                     visibleStatuses,
                     pageable);
             case MY_CHILD -> {
-                accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId);
-                yield tourMediaRepository.findVisibleMediaForStudent(
+                accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
+                if (studentId != null) {
+                    yield tourMediaRepository.findVisibleMediaForStudent(
+                            tourId,
+                            studentId,
+                            visibleStatuses,
+                            matchThreshold,
+                            pageable);
+                }
+                yield tourMediaRepository.findVisibleMediaForStudentName(
                         tourId,
-                        studentId,
+                        normalizedStudentName,
                         visibleStatuses,
                         matchThreshold,
                         pageable);
@@ -413,6 +423,13 @@ public class TourMediaService {
             return MediaType.VIDEO;
         }
         throw new AppException("MED-005", "Unsupported media type", HttpStatus.BAD_REQUEST);
+    }
+
+    private String normalizeStudentName(String studentName) {
+        if (!StringUtils.hasText(studentName)) {
+            return null;
+        }
+        return studentName.trim().toLowerCase();
     }
 
     private byte[] readFile(MultipartFile file) {

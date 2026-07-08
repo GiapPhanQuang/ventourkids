@@ -61,9 +61,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtTokenProvider.parse(token);
                 if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
-                    String role = String.valueOf(claims.get("roles"));
                     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                    addRoleAuthorities(claims.get("roles"), authorities);
                     List<?> permissions = claims.get("permissions", List.class);
                     if (permissions != null) {
                         permissions.stream()
@@ -82,6 +81,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    private void addRoleAuthorities(Object rolesClaim, List<SimpleGrantedAuthority> authorities) {
+        if (rolesClaim instanceof List<?> roles) {
+            roles.stream()
+                    .map(String::valueOf)
+                    .filter(StringUtils::hasText)
+                    .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                    .forEach(authorities::add);
+            return;
+        }
+
+        String role = String.valueOf(rolesClaim);
+        if (StringUtils.hasText(role) && !"null".equals(role)) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+        }
     }
 
     /**
