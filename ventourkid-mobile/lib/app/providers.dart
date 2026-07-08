@@ -5,6 +5,7 @@ import '../core/device/device_id_provider.dart';
 import '../core/storage/secure_token_storage.dart';
 import '../core/storage/token_storage.dart';
 import '../features/auth/data/datasources/auth_remote_data_source.dart';
+import '../features/auth/data/datasources/google_sign_in_service.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/presentation/viewmodels/auth_view_model.dart';
@@ -37,6 +38,10 @@ final dioClientProvider = Provider<DioClient>((ref) {
 
 final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
   return AuthRemoteDataSourceImpl(ref.watch(dioClientProvider));
+});
+
+final googleSignInServiceProvider = Provider<GoogleSignInService>((ref) {
+  return GoogleSignInServiceImpl();
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -78,10 +83,11 @@ final parentDashboardViewModelProvider =
       )..load();
     });
 
-final livestreamRemoteDataSourceProvider =
-    Provider<LivestreamRemoteDataSource>((ref) {
-      return LivestreamRemoteDataSourceImpl(ref.watch(dioClientProvider));
-    });
+final livestreamRemoteDataSourceProvider = Provider<LivestreamRemoteDataSource>(
+  (ref) {
+    return LivestreamRemoteDataSourceImpl(ref.watch(dioClientProvider));
+  },
+);
 
 final livestreamRepositoryProvider = Provider<LivestreamRepository>((ref) {
   return LivestreamRepositoryImpl(

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../domain/entities/register_draft.dart';
 import '../models/auth_tokens_model.dart';
 
@@ -67,17 +68,10 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       },
     );
 
-    final body = response.data;
-    final data = body == null ? null : body['data'];
-    if (data is! Map<String, dynamic>) {
-      throw DioException(
-        requestOptions: response.requestOptions,
-        response: response,
-        message: 'Invalid login response',
-      );
-    }
-
-    return AuthTokensModel.fromJson(data);
+    return _tokensFromResponse(
+      response,
+      fallbackMessage: 'Invalid login response',
+    );
   }
 
   @override
@@ -93,17 +87,10 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       },
     );
 
-    final body = response.data;
-    final data = body == null ? null : body['data'];
-    if (data is! Map<String, dynamic>) {
-      throw DioException(
-        requestOptions: response.requestOptions,
-        response: response,
-        message: 'Invalid google login response',
-      );
-    }
-
-    return AuthTokensModel.fromJson(data);
+    return _tokensFromResponse(
+      response,
+      fallbackMessage: 'Invalid google login response',
+    );
   }
 
   @override
@@ -118,5 +105,30 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       data: refreshToken == null ? null : {'refreshToken': refreshToken},
       options: Options(extra: const {'skipAuthRefresh': true}),
     );
+  }
+
+  AuthTokensModel _tokensFromResponse(
+    Response<Map<String, dynamic>> response, {
+    required String fallbackMessage,
+  }) {
+    final body = response.data;
+    if (body != null && body['success'] == false) {
+      throw ApiException(
+        statusCode: int.tryParse(body['status']?.toString() ?? ''),
+        details: body,
+        message: body['message']?.toString() ?? fallbackMessage,
+      );
+    }
+
+    final data = body == null ? null : body['data'];
+    if (data is! Map<String, dynamic>) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: fallbackMessage,
+      );
+    }
+
+    return AuthTokensModel.fromJson(data);
   }
 }
