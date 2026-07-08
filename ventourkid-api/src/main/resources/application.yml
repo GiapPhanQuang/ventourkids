@@ -108,6 +108,7 @@ ai:
   knowledge-base:
     classpath-location: classpath:ai/VentourKids_AI_Knowledge_Base.md
     exclude-placeholders: true
+    upload-directory: ${AI_KNOWLEDGE_UPLOAD_DIR:./data/ai-knowledge}
   retrieval:
     top-k: ${AI_RETRIEVAL_TOP_K:3}
     similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.55}

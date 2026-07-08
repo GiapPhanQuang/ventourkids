@@ -10,32 +10,39 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Orchestrates RAG retrieval and grounded answer generation.
+ * Orchestrates FAQ instant answers, RAG retrieval and grounded answer generation.
  */
 @Service
 @RequiredArgsConstructor
 public class AiQueryService {
-    private static final String SYSTEM_PROMPT = """
-            You are the VentourKids AI Assistant.
-            Answer ONLY using the approved knowledge base context provided below.
-            Do not use outside knowledge.
-            Do not invent facts.
-            If the context does not contain enough information to answer the question, respond exactly with:
-            Sorry, I cannot find this information in the VentourKids knowledge base.
-            """;
-
     private final RagRetrievalService ragRetrievalService;
     private final OpenAiChatClient openAiChatClient;
+    private final AiPolicyService aiPolicyService;
+    private final AiChatbotConfigService chatbotConfigService;
+    private final AiFaqService faqService;
 
     public AiQueryResponse answerQuestion(String question) {
+        if (!aiPolicyService.isChatbotEnabled()) {
+            return ungroundedResponse(AiConstants.CHATBOT_DISABLED_MESSAGE);
+        }
+
+        Optional<String> instantAnswer = faqService.findInstantAnswer(question);
+        if (instantAnswer.isPresent()) {
+            return new AiQueryResponse(instantAnswer.get(), true, null, List.of());
+        }
+
+        String fallbackMessage = chatbotConfigService.getFallbackMessage();
+
         List<ScoredChunk> scoredChunks = ragRetrievalService.retrieve(question);
         if (scoredChunks.isEmpty()) {
-            return ungroundedResponse(AiConstants.FALLBACK_MESSAGE);
+            return ungroundedResponse(fallbackMessage);
         }
 
         String context = ragRetrievalService.buildContext(scoredChunks);
+        String systemPrompt = buildSystemPrompt(fallbackMessage);
         String userPrompt = """
                 Approved knowledge base context:
                 %s
@@ -44,21 +51,21 @@ public class AiQueryService {
                 %s
                 """.formatted(context, question.trim());
 
-        String answer = openAiChatClient.generate(SYSTEM_PROMPT, userPrompt);
+        String answer = openAiChatClient.generate(systemPrompt, userPrompt);
         if (!StringUtils.hasText(answer)) {
-            return ungroundedResponse(AiConstants.FALLBACK_MESSAGE);
+            return ungroundedResponse(fallbackMessage);
         }
 
         String trimmedAnswer = answer.trim();
-        if (AiConstants.FALLBACK_MESSAGE.equals(trimmedAnswer)) {
-            return ungroundedResponse(trimmedAnswer);
+        if (fallbackMessage.equals(trimmedAnswer) || AiConstants.FALLBACK_MESSAGE.equals(trimmedAnswer)) {
+            return ungroundedResponse(fallbackMessage);
         }
 
         return new AiQueryResponse(
                 trimmedAnswer,
                 true,
-                AiConstants.SOURCE_DISCLAIMER,
-                toSources(scoredChunks)
+                aiPolicyService.showSourceReference() ? AiConstants.SOURCE_DISCLAIMER : null,
+                aiPolicyService.showSourceReference() ? toSources(scoredChunks) : List.of()
         );
     }
 
@@ -66,7 +73,7 @@ public class AiQueryService {
         return new AiQueryResponse(
                 answer,
                 false,
-                AiConstants.UNGROUNDED_GUIDANCE,
+                null,
                 List.of()
         );
     }
@@ -78,5 +85,26 @@ public class AiQueryService {
                         scoredChunk.chunk().question()
                 ))
                 .toList();
+    }
+
+    private String buildSystemPrompt(String fallbackMessage) {
+        String languageInstruction = aiPolicyService.responseLanguage().equalsIgnoreCase("vi")
+                ? "Always answer in Vietnamese."
+                : "Always answer in the language configured by admin policy.";
+
+        String roleContextInstruction = aiPolicyService.roleBasedContextEnabled()
+                ? "Role-based context may be applied only when provided by backend authorization."
+                : "Do not rely on role-based private context. Treat all users and guests with the same public knowledge base.";
+
+        return """
+                You are the VentourKids AI Assistant.
+                Answer ONLY using the approved knowledge base context provided below.
+                Do not use outside knowledge.
+                Do not invent facts.
+                %s
+                %s
+                If the context does not contain enough information to answer the question, respond exactly with:
+                %s
+                """.formatted(languageInstruction, roleContextInstruction, fallbackMessage);
     }
 }

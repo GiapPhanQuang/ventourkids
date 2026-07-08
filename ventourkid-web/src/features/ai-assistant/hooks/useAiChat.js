@@ -37,9 +37,6 @@ export function useAiChat() {
         id: createMessageId(),
         role: 'assistant',
         content: response.answer,
-        grounded: response.grounded,
-        sourceDisclaimer: response.sourceDisclaimer,
-        sources: response.sources ?? [],
       }
       setMessages((current) => [...current, assistantMessage])
     } catch (error) {

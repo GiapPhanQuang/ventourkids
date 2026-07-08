@@ -1,15 +1,14 @@
 /**
- * @typedef {Object} AiSourceItem
- * @property {string} section
- * @property {string} question
+ * @typedef {Object} AiQueryResponse
+ * @property {string} answer
  */
 
 /**
- * @typedef {Object} AiQueryResponse
- * @property {string} answer
- * @property {boolean} grounded
- * @property {string} sourceDisclaimer
- * @property {AiSourceItem[]} sources
+ * @typedef {Object} AiChatbotPublicConfig
+ * @property {boolean} enabled
+ * @property {string} welcomeMessage
+ * @property {string} disclaimer
+ * @property {string[]} suggestedQuestions
  */
 
 /**
@@ -17,9 +16,6 @@
  * @property {string} id
  * @property {'user' | 'assistant'} role
  * @property {string} content
- * @property {boolean} [grounded]
- * @property {string} [sourceDisclaimer]
- * @property {AiSourceItem[]} [sources]
  */
 
 export const AI_QUESTION_MAX_LENGTH = 500

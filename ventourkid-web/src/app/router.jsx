@@ -27,6 +27,7 @@ import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPa
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
+import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
 import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
@@ -202,6 +203,10 @@ export const router = createBrowserRouter([
               {
                 path: '/management/system-policies',
                 element: adminOnly(<SystemPoliciesPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
+              },
+              {
+                path: '/management/ai-assistant',
+                element: adminOnly(<AiChatbotManagementPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
               },
               {
                 path: '/management/retention-policies',

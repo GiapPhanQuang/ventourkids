@@ -2,7 +2,9 @@ package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.aiassistant.config.AiProperties;
+import com.ventourkids.features.aiassistant.entity.AiKnowledgeDocument;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
+import com.ventourkids.features.aiassistant.repository.AiKnowledgeDocumentRepository;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpStatus;
@@ -13,6 +15,8 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,16 +46,27 @@ public class KnowledgeChunkingService {
 
     private final AiProperties aiProperties;
     private final ResourceLoader resourceLoader;
+    private final AiKnowledgeDocumentRepository knowledgeDocumentRepository;
 
-    public KnowledgeChunkingService(AiProperties aiProperties, ResourceLoader resourceLoader) {
+    public KnowledgeChunkingService(
+            AiProperties aiProperties,
+            ResourceLoader resourceLoader,
+            AiKnowledgeDocumentRepository knowledgeDocumentRepository) {
         this.aiProperties = aiProperties;
         this.resourceLoader = resourceLoader;
+        this.knowledgeDocumentRepository = knowledgeDocumentRepository;
     }
 
     /**
-     * Loads and parses approved chunks from the configured knowledge base resource.
+     * Loads and parses approved chunks from the default knowledge base and uploaded markdown files.
      */
     public List<KnowledgeChunk> loadApprovedChunks() {
+        List<KnowledgeChunk> chunks = new ArrayList<>(loadClasspathChunks());
+        chunks.addAll(loadUploadedDocumentChunks());
+        return chunks;
+    }
+
+    private List<KnowledgeChunk> loadClasspathChunks() {
         String location = aiProperties.knowledgeBase().classpathLocation();
         Resource resource = resourceLoader.getResource(location);
         if (!resource.exists()) {
@@ -67,11 +82,34 @@ public class KnowledgeChunkingService {
         }
     }
 
+    private List<KnowledgeChunk> loadUploadedDocumentChunks() {
+        List<KnowledgeChunk> chunks = new ArrayList<>();
+        for (AiKnowledgeDocument document : knowledgeDocumentRepository.findAllByActiveTrueOrderByCreatedAtDesc()) {
+            Path path = Path.of(document.getStoragePath());
+            if (!Files.exists(path)) {
+                continue;
+            }
+            try {
+                List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+                String sectionName = stripExtension(document.getOriginalFileName());
+                chunks.addAll(parseMarkdown(lines, sectionName));
+            } catch (IOException exception) {
+                throw new AppException("AI_KB_NOT_LOADED", "Failed to read uploaded knowledge document: "
+                        + document.getOriginalFileName(), HttpStatus.SERVICE_UNAVAILABLE);
+            }
+        }
+        return chunks;
+    }
+
     List<KnowledgeChunk> parseMarkdown(List<String> lines) {
+        return parseMarkdown(lines, null);
+    }
+
+    List<KnowledgeChunk> parseMarkdown(List<String> lines, String sectionOverride) {
         List<KnowledgeChunk> chunks = new ArrayList<>();
         Map<String, Integer> sectionCounters = new LinkedHashMap<>();
 
-        String currentSection = "General";
+        String currentSection = sectionOverride != null ? sectionOverride : "General";
         String pendingQuestion = null;
         StringBuilder answerBuilder = new StringBuilder();
 
@@ -81,7 +119,7 @@ public class KnowledgeChunkingService {
                 continue;
             }
 
-            if (line.startsWith("# ") && !line.startsWith("## ")) {
+            if (line.startsWith("# ") && !line.startsWith("## ") && sectionOverride == null) {
                 flushChunk(chunks, sectionCounters, currentSection, pendingQuestion, answerBuilder);
                 pendingQuestion = null;
                 answerBuilder.setLength(0);
@@ -151,5 +189,10 @@ public class KnowledgeChunkingService {
                 .replaceAll("[^a-z0-9]+", "-")
                 .replaceAll("^-|-$", "");
         return normalized.isBlank() ? "general" : normalized;
+    }
+
+    private String stripExtension(String fileName) {
+        int dotIndex = fileName.lastIndexOf('.');
+        return dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
     }
 }
