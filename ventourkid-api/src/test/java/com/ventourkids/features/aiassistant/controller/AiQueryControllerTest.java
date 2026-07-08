@@ -1,6 +1,6 @@
 package com.ventourkids.features.aiassistant.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+
 import com.ventourkids.features.aiassistant.service.AiQueryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,8 +26,6 @@ class AiQueryControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private ObjectMapper objectMapper;
 
     @MockitoBean
     private AiQueryService aiQueryService;
@@ -40,6 +38,9 @@ class AiQueryControllerTest {
 
     @MockitoBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
+
+    @MockitoBean
+    private com.ventourkids.common.exception.CustomErrorResponseWriter customErrorResponseWriter;
 
     @Test
     void query_returnsAnswer() throws Exception {

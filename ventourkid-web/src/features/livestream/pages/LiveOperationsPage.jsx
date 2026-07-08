@@ -15,7 +15,7 @@ import LivestreamRow from '../components/LivestreamRow'
  * Spec: KTBMS-MEDIA-UI-001 §6.1
  */
 export default function LiveOperationsPage() {
-  const { data, isLoading, isError, refetch, isFetching } = useLivestreamSessions()
+  const { data, isLoading, refetch, isFetching } = useLivestreamSessions()
 
   const sessions = Array.isArray(data) ? data : (data?.data ?? [])
 
@@ -74,6 +74,7 @@ export default function LiveOperationsPage() {
               borderRadius: 2,
               flex: 1,
               p: 2.5,
+              bgcolor: bg,
             }}
           >
             <Typography sx={{ color: 'text.secondary', fontSize: 12, fontWeight: 600, mb: 0.5, textTransform: 'uppercase', letterSpacing: 0.8 }}>

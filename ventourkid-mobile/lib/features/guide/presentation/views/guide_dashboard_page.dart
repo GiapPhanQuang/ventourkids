@@ -170,7 +170,7 @@ class GuideDashboardPage extends ConsumerWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: gradient.colors.last.withOpacity(0.4),
+            color: gradient.colors.last.withValues(alpha: 0.4),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
@@ -181,8 +181,8 @@ class GuideDashboardPage extends ConsumerWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
-          highlightColor: Colors.white.withOpacity(0.2),
-          splashColor: Colors.white.withOpacity(0.2),
+          highlightColor: Colors.white.withValues(alpha: 0.2),
+          splashColor: Colors.white.withValues(alpha: 0.2),
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
@@ -191,7 +191,7 @@ class GuideDashboardPage extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.25),
+                    color: Colors.white.withValues(alpha: 0.25),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(icon, size: 32, color: Colors.white),
