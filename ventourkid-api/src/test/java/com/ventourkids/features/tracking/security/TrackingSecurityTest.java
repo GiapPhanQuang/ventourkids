@@ -40,4 +40,18 @@ class TrackingSecurityTest {
                 .isInstanceOfSatisfying(AppException.class, exception ->
                         assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
+
+    @Test
+    void trackingScopeServiceDeniesUnauthorizedRolesAndMissingReasons() {
+        com.ventourkids.features.tracking.repository.TrackerAssignmentRepository repository =
+                org.mockito.Mockito.mock(com.ventourkids.features.tracking.repository.TrackerAssignmentRepository.class);
+        com.ventourkids.features.tracking.service.TrackingScopeService scopeService =
+                new com.ventourkids.features.tracking.service.TrackingScopeService(repository);
+
+        org.springframework.security.core.Authentication parent = com.ventourkids.features.tracking.testutil.TelemetryTestFactory.parentAuth(java.util.UUID.randomUUID());
+        org.springframework.security.core.Authentication guide = com.ventourkids.features.tracking.testutil.TelemetryTestFactory.authWithRole("TOUR_GUIDE");
+
+        assertThat(scopeService.canViewOperationPlanLocations(parent, java.util.UUID.randomUUID())).isTrue();
+        assertThat(scopeService.canViewRawTelemetry(guide, null, true)).isFalse();
+    }
 }

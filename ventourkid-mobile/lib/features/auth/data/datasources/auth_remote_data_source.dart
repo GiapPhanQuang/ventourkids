@@ -33,7 +33,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<void> sendRegisterOtp({required String identifier}) async {
     await _dioClient.dio.post<void>(
-      '/v1/auth/register/otp/send',
+      '/api/v1/auth/register/otp/send',
       data: {'identifier': identifier},
     );
   }
@@ -41,7 +41,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<void> register(RegisterDraft draft, String otpCode) async {
     await _dioClient.dio.post<void>(
-      '/v1/auth/register',
+      '/api/v1/auth/register',
       data: {
         'identifier': draft.identifier,
         'fullName': draft.fullName,
@@ -59,7 +59,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     String? deviceId,
   }) async {
     final response = await _dioClient.dio.post<Map<String, dynamic>>(
-      '/v1/auth/login',
+      '/api/v1/auth/login',
       data: {
         'identifier': identifier,
         'password': password,
@@ -86,7 +86,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     String? deviceId,
   }) async {
     final response = await _dioClient.dio.post<Map<String, dynamic>>(
-      '/v1/auth/google-login',
+      '/api/v1/auth/google-login',
       data: {
         'googleToken': googleToken,
         if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
@@ -108,13 +108,13 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
 
   @override
   Future<void> validateSession() async {
-    await _dioClient.dio.get<void>('/v1/auth/session');
+    await _dioClient.dio.get<void>('/api/v1/auth/session');
   }
 
   @override
   Future<void> logout({required String? refreshToken}) async {
     await _dioClient.dio.post<void>(
-      '/v1/auth/logout',
+      '/api/v1/auth/logout',
       data: refreshToken == null ? null : {'refreshToken': refreshToken},
       options: Options(extra: const {'skipAuthRefresh': true}),
     );

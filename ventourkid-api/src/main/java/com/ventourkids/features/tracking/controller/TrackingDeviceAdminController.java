@@ -1,8 +1,8 @@
 package com.ventourkids.features.tracking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
-import com.ventourkids.features.tracking.dto.DeviceCredentialRotationRequest;
 import com.ventourkids.features.tracking.dto.DeviceRegistrationRequest;
+import com.ventourkids.features.tracking.dto.DeviceProvisioningResponse;
 import com.ventourkids.features.tracking.dto.GpsDeviceDto;
 import com.ventourkids.features.tracking.dto.TrackerAssignmentDto;
 import com.ventourkids.features.tracking.dto.TrackerAssignmentRequest;
@@ -33,7 +33,7 @@ public class TrackingDeviceAdminController {
     }
 
     @PostMapping("/devices")
-    public ResponseEntity<ApiResponse<GpsDeviceDto>> registerDevice(
+    public ResponseEntity<ApiResponse<DeviceProvisioningResponse>> registerDevice(
             @Valid @RequestBody DeviceRegistrationRequest request) {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -46,10 +46,8 @@ public class TrackingDeviceAdminController {
     }
 
     @PatchMapping("/devices/{deviceCode}/credential")
-    public ApiResponse<GpsDeviceDto> rotateCredential(
-            @PathVariable String deviceCode,
-            @Valid @RequestBody DeviceCredentialRotationRequest request) {
-        return ApiResponse.success("GPS device credential rotated", deviceRegistryService.rotateCredential(deviceCode, request));
+    public ApiResponse<DeviceProvisioningResponse> rotateCredential(@PathVariable String deviceCode) {
+        return ApiResponse.success("GPS device credential rotated", deviceRegistryService.rotateCredential(deviceCode));
     }
 
     @PostMapping("/assignments")

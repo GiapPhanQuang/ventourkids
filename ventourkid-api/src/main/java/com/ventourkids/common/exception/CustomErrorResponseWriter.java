@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 @Component
+@org.springframework.web.bind.annotation.ControllerAdvice
 public class CustomErrorResponseWriter {
     private final ObjectMapper objectMapper;
 

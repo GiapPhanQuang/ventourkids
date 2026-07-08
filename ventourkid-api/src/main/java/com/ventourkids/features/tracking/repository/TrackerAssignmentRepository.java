@@ -19,4 +19,9 @@ public interface TrackerAssignmentRepository extends JpaRepository<TrackerAssign
     boolean existsByDeviceAndActiveTrue(GpsDevice device);
 
     List<TrackerAssignment> findByOperationPlanIdAndActiveTrue(UUID operationPlanId);
+
+    Optional<TrackerAssignment> findByTargetTypeAndTargetIdAndOperationPlanIdAndActiveTrue(
+            AssignmentTargetType targetType,
+            UUID targetId,
+            UUID operationPlanId);
 }

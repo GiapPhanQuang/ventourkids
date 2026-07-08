@@ -62,6 +62,10 @@ public class TrackerAssignment {
         return id;
     }
 
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
     public GpsDevice getDevice() {
         return device;
     }

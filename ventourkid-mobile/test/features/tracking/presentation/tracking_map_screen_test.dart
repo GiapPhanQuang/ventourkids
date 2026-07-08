@@ -83,6 +83,9 @@ class _FakeTokenStorage implements TokenStorage {
   Future<String?> getRefreshToken() async => null;
 
   @override
+  Future<String?> getUserRole() async => null;
+
+  @override
   Future<void> saveAccessToken(String token) async {}
 
   @override

@@ -3,30 +3,43 @@ package com.ventourkids.features.tracking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tracking.entity.DeviceCredentialStatus;
 import com.ventourkids.features.tracking.entity.GpsDevice;
-import org.springframework.beans.factory.annotation.Value;
+import com.ventourkids.features.tracking.entity.GpsDeviceCredential;
+import com.ventourkids.features.tracking.repository.GpsDeviceCredentialRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
-
 @Service
 public class DeviceCredentialService {
-    private final Map<String, String> credentialStore;
+    private final GpsDeviceCredentialRepository gpsDeviceCredentialRepository;
+    private final DeviceCredentialCryptoService credentialCryptoService;
 
-    public DeviceCredentialService(
-            @Value("#{${tracking.device-credentials:{}}}") Map<String, String> credentialStore) {
-        this.credentialStore = credentialStore == null ? Map.of() : Map.copyOf(credentialStore);
+    public DeviceCredentialService(GpsDeviceCredentialRepository gpsDeviceCredentialRepository,
+                                   DeviceCredentialCryptoService credentialCryptoService) {
+        this.gpsDeviceCredentialRepository = gpsDeviceCredentialRepository;
+        this.credentialCryptoService = credentialCryptoService;
     }
 
     public String resolveActiveCredential(GpsDevice device) {
-        if (device.getCredentialStatus() != DeviceCredentialStatus.ACTIVE) {
+        if (device == null
+                || device.getCredentialStatus() != DeviceCredentialStatus.ACTIVE
+                || device.getCredentialRef() == null
+                || device.getCredentialRef().isBlank()) {
             throw invalidCredential();
         }
-        String credential = credentialStore.get(device.getCredentialRef());
-        if (credential == null || credential.isBlank()) {
+        GpsDeviceCredential credential = gpsDeviceCredentialRepository
+                .findByCredentialRefAndStatus(device.getCredentialRef(), DeviceCredentialStatus.ACTIVE)
+                .orElseThrow(this::invalidCredential);
+        if (device.getId() != null
+                && credential.getDevice() != null
+                && credential.getDevice().getId() != null
+                && !device.getId().equals(credential.getDevice().getId())) {
             throw invalidCredential();
         }
-        return credential;
+        try {
+            return credentialCryptoService.decrypt(credential.getEncryptedSecret());
+        } catch (IllegalStateException exception) {
+            throw invalidCredential();
+        }
     }
 
     private AppException invalidCredential() {

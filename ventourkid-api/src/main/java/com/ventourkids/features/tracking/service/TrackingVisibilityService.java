@@ -9,17 +9,29 @@ import org.springframework.stereotype.Service;
 @Service
 public class TrackingVisibilityService {
     public TrackerLocationDto sanitize(TelemetryEvent event, String role, boolean rawAccessAllowed) {
+        return sanitize(event, null, role, rawAccessAllowed);
+    }
+
+    public TrackerLocationDto sanitize(TelemetryEvent event, com.ventourkids.features.tracking.entity.TrackerAssignment assignment, String role, boolean rawAccessAllowed) {
         boolean canSeeDevice = rawAccessAllowed || isInternalRole(role);
+        boolean canSeeTarget = canSeeDevice;
+        long age = Math.max(0, java.time.Instant.now().getEpochSecond() - event.getRecordedAt().getEpochSecond());
+        com.ventourkids.features.tracking.entity.AssignmentTargetType targetType = assignment != null ? assignment.getTargetType() : com.ventourkids.features.tracking.entity.AssignmentTargetType.VEHICLE;
+        java.util.UUID targetId = assignment != null ? assignment.getTargetId() : null;
         return new TrackerLocationDto(
                 event.getAssignmentId(),
+                targetType,
+                canSeeTarget ? targetId : null,
                 canSeeDevice ? event.getDevice().getId() : null,
                 event.getLatitude(),
                 event.getLongitude(),
                 event.getAccuracyMeters(),
                 event.getDevice().getTrackerState(),
                 event.getBatteryLevel(),
+                event.getSignalQuality(),
                 event.getSourceType().name(),
                 event.getRecordedAt(),
+                age,
                 canSeeDevice);
     }
 
@@ -37,7 +49,7 @@ public class TrackingVisibilityService {
     }
 
     public void assertSalesStaffCannotViewSelectedChildGps(String role) {
-        if ("SALES_STAFF".equalsIgnoreCase(role)) {
+        if ("SALES_STAFF".equalsIgnoreCase(role) || "ROLE_SALES_STAFF".equalsIgnoreCase(role)) {
             deny();
         }
     }
@@ -55,9 +67,13 @@ public class TrackingVisibilityService {
     }
 
     private boolean isInternalRole(String role) {
-        return "ADMIN".equalsIgnoreCase(role)
-                || "TOUR_MANAGER".equalsIgnoreCase(role)
-                || "TOUR_GUIDE".equalsIgnoreCase(role);
+        if (role == null) {
+            return false;
+        }
+        String cleanRole = role.startsWith("ROLE_") ? role.substring(5) : role;
+        return "ADMIN".equalsIgnoreCase(cleanRole)
+                || "TOUR_MANAGER".equalsIgnoreCase(cleanRole)
+                || "TOUR_GUIDE".equalsIgnoreCase(cleanRole);
     }
 
     private void deny() {

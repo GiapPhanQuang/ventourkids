@@ -22,16 +22,26 @@ import java.util.UUID;
 public class LocationSnapshotController {
     private final LocationSnapshotService locationSnapshotService;
     private final RouteEtaService routeEtaService;
+    private final com.ventourkids.features.tracking.service.TrackingScopeService trackingScopeService;
 
-    public LocationSnapshotController(LocationSnapshotService locationSnapshotService, RouteEtaService routeEtaService) {
+    public LocationSnapshotController(LocationSnapshotService locationSnapshotService,
+                                      RouteEtaService routeEtaService,
+                                      com.ventourkids.features.tracking.service.TrackingScopeService trackingScopeService) {
         this.locationSnapshotService = locationSnapshotService;
         this.routeEtaService = routeEtaService;
+        this.trackingScopeService = trackingScopeService;
     }
 
     @GetMapping("/locations")
     public ApiResponse<List<TrackerLocationDto>> locations(
             @RequestParam UUID operationPlanId,
             Authentication authentication) {
+        if (!trackingScopeService.canViewOperationPlanLocations(authentication, operationPlanId)) {
+            throw new com.ventourkids.common.exception.AppException(
+                    com.ventourkids.features.tracking.service.TrackingErrorCodes.LOCATION_SCOPE_DENIED,
+                    "Forbidden access to operation plan locations",
+                    org.springframework.http.HttpStatus.FORBIDDEN);
+        }
         return ApiResponse.success(
                 "Tracking locations",
                 locationSnapshotService.locationsForOperationPlan(operationPlanId, role(authentication)));
@@ -40,7 +50,14 @@ public class LocationSnapshotController {
     @GetMapping("/locations/{assignmentId}")
     public ApiResponse<TrackerLocationDto> location(
             @PathVariable UUID assignmentId,
+            @RequestParam(required = false) UUID operationPlanId,
             Authentication authentication) {
+        if (!trackingScopeService.canViewVehicleLocation(authentication, operationPlanId, assignmentId)) {
+            throw new com.ventourkids.common.exception.AppException(
+                    com.ventourkids.features.tracking.service.TrackingErrorCodes.LOCATION_SCOPE_DENIED,
+                    "Forbidden access to vehicle location",
+                    org.springframework.http.HttpStatus.FORBIDDEN);
+        }
         return ApiResponse.success(
                 "Tracking location",
                 locationSnapshotService.locationForAssignment(assignmentId, role(authentication)).orElse(null));

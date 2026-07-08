@@ -23,6 +23,7 @@ import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminScho
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
+import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
 import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
@@ -210,6 +211,10 @@ export const router = createBrowserRouter([
               },
               // === Catalog management (ADR-05: permission-only gating, no roles prop —
               // any role the admin grants the permission to can use these screens) ===
+              {
+                path: '/management/gps-devices',
+                element: adminOnly(<GpsDeviceManagementPage />, PERMISSIONS.TRACKING_VIEW),
+              },
               {
                 path: '/management/destinations',
                 element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationListPage /></AccessRoute>,

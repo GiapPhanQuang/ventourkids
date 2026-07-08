@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import maplibregl from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
+import trackasiagl from 'trackasia-gl'
+import 'trackasia-gl/dist/trackasia-gl.css'
 import { env } from '../../../core/config/env'
 import { getStateMeta } from '../utils/trackerState'
 
@@ -78,14 +78,14 @@ export default function TrackAsiaMapPanel({ locations = [], selectedId, onSelect
 
     const firstCoord = coordinateOf(validLocations[0]) ?? DEFAULT_CENTER
     try {
-      mapRef.current = new maplibregl.Map({
+      mapRef.current = new trackasiagl.Map({
         container: containerRef.current,
         style: env.trackAsiaStyleUrl,
         center: firstCoord,
         zoom: 13,
       })
-      mapRef.current.addControl(new maplibregl.NavigationControl(), 'top-right')
-      mapRef.current.addControl(new maplibregl.ScaleControl({ maxWidth: 100 }), 'bottom-left')
+      mapRef.current.addControl(new trackasiagl.NavigationControl(), 'top-right')
+      mapRef.current.addControl(new trackasiagl.ScaleControl({ maxWidth: 100 }), 'bottom-left')
       setMapInitError(null)
     } catch (err) {
       console.error('Failed to initialize TrackAsia Map:', err)
@@ -118,10 +118,10 @@ export default function TrackAsiaMapPanel({ locations = [], selectedId, onSelect
         })
       }
 
-      const popup = new maplibregl.Popup({ offset: 20, closeButton: false })
+      const popup = new trackasiagl.Popup({ offset: 20, closeButton: false })
         .setHTML(popupHtml(location))
 
-      const marker = new maplibregl.Marker({ element: el })
+      const marker = new trackasiagl.Marker({ element: el })
         .setLngLat(coord)
         .setPopup(popup)
         .addTo(map)
@@ -170,7 +170,7 @@ export default function TrackAsiaMapPanel({ locations = [], selectedId, onSelect
       }}>
         <strong style={{ fontSize: 16 }}>⚠️ Lỗi tải bản đồ (Map Error)</strong>
         <span style={{ color: '#6b7280' }}>
-          Môi trường trình duyệt của bạn không hỗ trợ khởi tạo bản đồ MapLibre (WebGL). Chi tiết lỗi: {mapInitError}
+          Môi trường trình duyệt của bạn không hỗ trợ khởi tạo bản đồ TrackAsia GL (WebGL). Chi tiết lỗi: {mapInitError}
         </span>
         <span style={{ fontSize: 12, color: '#9ca3af' }}>
           (Nếu đang chạy test headless, lỗi này là bình thường và các dữ liệu theo dõi khác vẫn hiển thị đúng)

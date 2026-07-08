@@ -16,18 +16,24 @@ import java.util.List;
 @RequestMapping("/api/v1/tracking")
 public class TrackingAdminController {
     private final PreciseTelemetryAccessService preciseTelemetryAccessService;
+    private final com.ventourkids.features.tracking.service.TrackingScopeService trackingScopeService;
 
-    public TrackingAdminController(PreciseTelemetryAccessService preciseTelemetryAccessService) {
+    public TrackingAdminController(PreciseTelemetryAccessService preciseTelemetryAccessService,
+                                   com.ventourkids.features.tracking.service.TrackingScopeService trackingScopeService) {
         this.preciseTelemetryAccessService = preciseTelemetryAccessService;
+        this.trackingScopeService = trackingScopeService;
     }
 
     @GetMapping("/raw-telemetry")
     public ApiResponse<List<PreciseTelemetryDto>> rawTelemetry(
+            @RequestHeader(name = "X-Tracking-Audit-Reason", required = false) String trackingAuditReason,
             @RequestHeader(name = "X-Audit-Reason", required = false) String auditReason,
             Authentication authentication) {
+        String reason = trackingAuditReason != null && !trackingAuditReason.isBlank() ? trackingAuditReason : auditReason;
+        boolean allowed = trackingScopeService.canViewRawTelemetry(authentication, null, reason != null && !reason.isBlank());
         return ApiResponse.success(
                 "Raw telemetry",
-                preciseTelemetryAccessService.latestPreciseTelemetry(true, auditReason, role(authentication)));
+                preciseTelemetryAccessService.latestPreciseTelemetry(allowed, reason, role(authentication)));
     }
 
     private String role(Authentication authentication) {

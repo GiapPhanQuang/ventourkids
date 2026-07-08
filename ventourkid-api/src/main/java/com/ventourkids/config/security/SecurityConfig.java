@@ -28,6 +28,7 @@ import java.util.List;
  */
 @Configuration
 @EnableWebSecurity
+@org.springframework.context.annotation.Import(com.ventourkids.common.exception.CustomErrorResponseWriter.class)
 public class SecurityConfig {
         /**
          * Creates a security filter chain with the specified HTTP security and JWT
