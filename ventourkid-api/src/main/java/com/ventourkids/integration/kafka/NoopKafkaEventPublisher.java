@@ -1,0 +1,54 @@
+package com.ventourkids.integration.kafka;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.stereotype.Component;
+
+/**
+ * No-op Kafka event publisher used when {@code spring.kafka.enabled=false}.
+ *
+ * <p>This ensures that services injecting {@link KafkaEventPublisher} do not
+ * need to check whether Kafka is available — they simply call publish methods
+ * and this stub silently drops the events with a TRACE log.
+ */
+@Component
+@ConditionalOnMissingBean(KafkaEventPublisher.class)
+public class NoopKafkaEventPublisher extends KafkaEventPublisher {
+
+    private static final Logger log = LoggerFactory.getLogger(NoopKafkaEventPublisher.class);
+
+    public NoopKafkaEventPublisher() {
+        super(null, null);
+    }
+
+    @Override
+    public void publishMediaEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] mediaEvent skipped: {}", eventType);
+    }
+
+    @Override
+    public void publishAttendanceEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] attendanceEvent skipped: {}", eventType);
+    }
+
+    @Override
+    public void publishNotificationEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] notificationEvent skipped: {}", eventType);
+    }
+
+    @Override
+    public void publishAuditEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] auditEvent skipped: {}", eventType);
+    }
+
+    @Override
+    public void publishIncidentEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] incidentEvent skipped: {}", eventType);
+    }
+
+    @Override
+    public void publishOperationEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] operationEvent skipped: {}", eventType);
+    }
+}
