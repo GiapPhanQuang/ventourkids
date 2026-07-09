@@ -2,8 +2,6 @@ import { Box, Paper, Typography } from '@mui/material'
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined'
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
 
-import AiSourceMeta from './AiSourceMeta'
-
 function ChatMessageBubble({ compact = false, message }) {
   const isUser = message.role === 'user'
 
@@ -50,14 +48,6 @@ function ChatMessageBubble({ compact = false, message }) {
         <Typography sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} variant="body2">
           {message.content}
         </Typography>
-
-        {!isUser ? (
-          <AiSourceMeta
-            grounded={message.grounded}
-            sourceDisclaimer={message.sourceDisclaimer}
-            sources={message.sources}
-          />
-        ) : null}
       </Paper>
 
       {isUser && !compact ? (

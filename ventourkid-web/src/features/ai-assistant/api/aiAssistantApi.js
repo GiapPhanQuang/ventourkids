@@ -18,3 +18,11 @@ export async function askAiQuestion(question) {
 
   return response.data
 }
+
+/**
+ * @returns {Promise<import('../types/aiAssistant.types').AiChatbotPublicConfig>}
+ */
+export async function getAiChatbotConfig() {
+  const response = await axiosClient.get('/v1/ai/config', { skipAuthRefresh: true })
+  return response.data
+}

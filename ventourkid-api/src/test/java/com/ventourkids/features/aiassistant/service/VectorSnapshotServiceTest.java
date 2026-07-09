@@ -75,7 +75,7 @@ class VectorSnapshotServiceTest {
 
     private static AiProperties properties(String filePath) {
         return new AiProperties(
-                new AiProperties.KnowledgeBase("classpath:ai/test-knowledge-base.md", true),
+                new AiProperties.KnowledgeBase("classpath:ai/test-knowledge-base.md", true, "./data/ai-knowledge"),
                 new AiProperties.Retrieval(3, 0.55, 500),
                 new AiProperties.Cache(true, filePath)
         );

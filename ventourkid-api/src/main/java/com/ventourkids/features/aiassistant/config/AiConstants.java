@@ -5,13 +5,16 @@ package com.ventourkids.features.aiassistant.config;
  */
 public final class AiConstants {
     public static final String FALLBACK_MESSAGE =
-            "Sorry, I cannot find this information in the VentourKids knowledge base.";
+            "Xin lỗi, tôi chưa tìm thấy thông tin này trong kho tri thức VentourKids.";
 
     public static final String SOURCE_DISCLAIMER =
-            "This answer is based on approved VentourKids knowledge base content only.";
+            "Câu trả lời này chỉ dựa trên kho tri thức VentourKids đã được phê duyệt.";
 
     public static final String UNGROUNDED_GUIDANCE =
-            "If you need further assistance, please contact your School Representative, Sales Staff, Tour Guide, or Tour Manager.";
+            "Nếu cần hỗ trợ thêm, vui lòng liên hệ nhà trường, nhân viên kinh doanh, hướng dẫn viên hoặc quản lý tour.";
+
+    public static final String CHATBOT_DISABLED_MESSAGE =
+            "Trợ lý AI hiện đang tạm dừng theo cấu hình hệ thống. Vui lòng thử lại sau.";
 
     private AiConstants() {
     }

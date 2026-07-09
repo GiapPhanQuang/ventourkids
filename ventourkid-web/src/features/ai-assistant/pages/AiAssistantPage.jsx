@@ -2,19 +2,20 @@ import { Button, Paper } from '@mui/material'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
-import ChatComposer from '../components/ChatComposer'
-import ChatMessageList from '../components/ChatMessageList'
+import AiChatPanel from '../components/AiChatPanel'
 import { useAiChat } from '../hooks/useAiChat'
+import { useAiChatConfig } from '../hooks/useAiChatConfig'
 
 function AiAssistantPage({ showPageHeader = true }) {
   const { messages, isLoading, sendMessage, clearChat } = useAiChat()
+  const { config } = useAiChatConfig()
 
   return (
     <>
       {showPageHeader ? (
         <AppPageHeader
           title="Trợ lý AI"
-          description="Hỏi đáp về quy trình, chính sách và hướng dẫn sử dụng VentourKids. Câu trả lời chỉ dựa trên knowledge base đã phê duyệt."
+          description="Hỏi đáp về quy trình, chính sách và hướng dẫn sử dụng VentourKids."
           action={
             messages.length ? (
               <Button
@@ -42,12 +43,15 @@ function AiAssistantPage({ showPageHeader = true }) {
           p: { xs: 2, md: 2.5 },
         }}
       >
-        <ChatMessageList
+        <AiChatPanel
+          disclaimer={config.disclaimer}
           isLoading={isLoading}
           messages={messages}
+          onSubmit={sendMessage}
           onSuggestedQuestion={sendMessage}
+          suggestedQuestions={config.suggestedQuestions}
+          welcomeMessage={config.welcomeMessage}
         />
-        <ChatComposer disabled={isLoading} onSubmit={sendMessage} />
       </Paper>
     </>
   )

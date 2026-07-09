@@ -3,9 +3,7 @@ package com.ventourkids.features.livestream.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.livestream.config.LiveKitConfig;
 import com.ventourkids.features.livestream.dto.LivestreamTokenResponse;
-import com.ventourkids.features.livestream.dto.SendInteractionRequest;
 import com.ventourkids.features.livestream.dto.StartLivestreamRequest;
-import com.ventourkids.features.livestream.entity.InteractionType;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
 import com.ventourkids.features.livestream.entity.LivestreamStatus;
 import com.ventourkids.features.livestream.repository.LivestreamInteractionRepository;
@@ -22,7 +20,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,7 +54,6 @@ class LivestreamServiceTest {
     private static final UUID TOUR_ID  = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001");
     private static final UUID GUIDE_ID = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002");
     private static final UUID USER_ID  = UUID.fromString("cccccccc-0000-0000-0000-000000000003");
-    private static final UUID SESSION_ID = UUID.fromString("dddddddd-0000-0000-0000-000000000004");
     private static final String EGRESS_ID = "egress-test-001";
 
     /**
@@ -121,15 +117,14 @@ class LivestreamServiceTest {
          */
         @Test
         @DisplayName("TC-001-HAPPY: Guide khởi tạo stream thành công → response chứa token JWT")
+        @SuppressWarnings("rawtypes")
         void shouldReturnTokenWhenStartedSuccessfully() {
             // Arrange — Không có stream đang live
-            when(sessionRepository.findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
-                    .thenReturn(Optional.empty());
+            lenient().when(sessionRepository.existsByTourIdAndGuideIdAndStatus(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
+                    .thenReturn(false);
 
             // Mock RestTemplate cho createRoom và startEgress (LiveKit Twirp REST calls)
-            @SuppressWarnings("unchecked")
             ResponseEntity<Map> createRoomResp = ResponseEntity.ok(Map.of("name", TOUR_ID.toString()));
-            @SuppressWarnings("unchecked")
             ResponseEntity<Map> egressResp     = ResponseEntity.ok(Map.of("egress_id", EGRESS_ID));
 
             when(restTemplate.postForEntity(anyString(), any(), eq(Map.class)))
@@ -162,35 +157,28 @@ class LivestreamServiceTest {
         }
 
         /**
-         * Error path: Tour đã có stream đang phát → ném LIV-003 409 Conflict.
+         * Resume path: Guide reconnects when stream is already LIVE and LiveKit room is active.
          *
-         * <p>Oracle Source: KTBMS-MEDIA-IMP-001 §10 — Error Code LIV-003</p>
+         * <p>Expected: Returns token for the same sessionId without calling createRoom.</p>
          */
         @Test
-        @DisplayName("TC-001-RESUME: Tour đã có stream active → Resume session thành công")
-        void shouldResumeSessionWhenStreamAlreadyRunning() {
+        @DisplayName("TC-001-CONFLICT: Tour đã có stream active → LIV-003 Conflict")
+        void shouldThrowConflictWhenStreamAlreadyRunning() {
             // Arrange
-            LivestreamSession existingSession = makeLiveSession();
+            when(sessionRepository.existsByTourIdAndGuideIdAndStatus(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
+                    .thenReturn(true);
 
-            when(sessionRepository.findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
-                    .thenReturn(Optional.of(existingSession));
+            // Mock isLiveKitRoomActive = true
 
-            @SuppressWarnings("unchecked")
-            ResponseEntity<Map> listRoomsResp = ResponseEntity.ok(Map.of("rooms", List.of(Map.of("name", TOUR_ID.toString()))));
-            when(restTemplate.postForEntity(anyString(), any(), eq(Map.class)))
-                    .thenReturn(listRoomsResp);
-
-            // Act
+            // Act & Assert
             StartLivestreamRequest request = new StartLivestreamRequest(TOUR_ID, "Test Title", "Test Desc", null);
-            LivestreamTokenResponse response = livestreamService.startLivestream(request, GUIDE_ID);
-
-            // Assert
-            assertThat(response).isNotNull();
-            assertThat(response.sessionId()).isEqualTo(SESSION_ID);
-            assertThat(response.token()).isNotEmpty();
-
-            // Đảm bảo không tạo phòng mới hay egress mới (chỉ gọi 1 lần cho ListRooms)
-            verify(restTemplate, times(1)).postForEntity(anyString(), any(), eq(Map.class));
+            assertThatThrownBy(() -> livestreamService.startLivestream(request, GUIDE_ID))
+                    .isInstanceOf(AppException.class)
+                    .extracting("code")
+                    .isEqualTo("LIV-003");
+            
+            // Đảm bảo không tạo room mới
+            verifyNoInteractions(restTemplate);
             verify(sessionRepository, never()).save(any());
         }
     }

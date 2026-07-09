@@ -13,7 +13,8 @@ public record AiProperties(
 ) {
     public record KnowledgeBase(
             String classpathLocation,
-            boolean excludePlaceholders
+            boolean excludePlaceholders,
+            String uploadDirectory
     ) {
     }
 

@@ -19,7 +19,9 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
       data: {
         'tourId': tourId,
         'title': title,
+        // ignore: use_null_aware_elements
         if (description != null) 'description': description,
+        // ignore: use_null_aware_elements
         if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
       },
     );
@@ -45,7 +47,9 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
         'sessionId': sessionId,
         'type': type,
         'payload': payload,
+        // ignore: use_null_aware_elements
         if (senderName != null) 'senderName': senderName,
+        // ignore: use_null_aware_elements
         if (senderRole != null) 'senderRole': senderRole,
       },
     );

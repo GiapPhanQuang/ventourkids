@@ -29,7 +29,6 @@ export default function AccountActionDialog({
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setInputValue('')
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setError('')
     }
   }, [open])

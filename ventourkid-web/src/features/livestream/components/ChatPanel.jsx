@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { Avatar, Box, IconButton, InputAdornment, OutlinedInput, Stack, Typography, keyframes } from '@mui/material'
+import { useState, forwardRef, useImperativeHandle } from 'react'
+import { Avatar, Box, IconButton, InputAdornment, OutlinedInput, Typography, keyframes } from '@mui/material'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 
 const REACTIONS = [
@@ -16,6 +16,9 @@ const floatUp = keyframes`
   60%  { opacity: 0.8; transform: translateY(-60px) scale(1.3); }
   100% { opacity: 0; transform: translateY(-100px) scale(0.8); }
 `
+
+const generateId = () => Date.now() + '-' + Math.random().toString(36).substring(2)
+const generateOffset = () => 20 + Math.random() * 60
 
 /**
  * ChatBubble — Hiển thị một tin nhắn
@@ -126,7 +129,7 @@ function ChatBubble({ message }) {
 /**
  * FloatingReaction — Icon bay lên fade out khi bấm reaction
  */
-function FloatingReaction({ emoji, id }) {
+function FloatingReaction({ emoji, id, leftOffset }) {
   return (
     <Box
       key={id}
@@ -134,7 +137,7 @@ function FloatingReaction({ emoji, id }) {
         animation: `${floatUp} 1.2s ease-out forwards`,
         bottom: 8,
         fontSize: 28,
-        left: `${20 + Math.random() * 60}%`,
+        left: `${leftOffset}%`,
         pointerEvents: 'none',
         position: 'absolute',
         userSelect: 'none',
@@ -167,8 +170,9 @@ export default forwardRef(function ChatPanel({
 
   useImperativeHandle(ref, () => ({
     triggerReaction: (emoji) => {
-      const id = Date.now() + Math.random()
-      setFloatingReactions((prev) => [...prev, { id, emoji }])
+      const id = generateId()
+      const leftOffset = generateOffset()
+      setFloatingReactions((prev) => [...prev, { id, emoji, leftOffset }])
       setTimeout(() => {
         setFloatingReactions((prev) => prev.filter((r) => r.id !== id))
       }, 1300)
@@ -191,8 +195,9 @@ export default forwardRef(function ChatPanel({
 
   function handleReaction(reaction) {
     onSendReaction?.(reaction.key)
-    const id = Date.now() + Math.random()
-    setFloatingReactions((prev) => [...prev, { id, emoji: reaction.emoji }])
+    const id = generateId()
+    const leftOffset = generateOffset()
+    setFloatingReactions((prev) => [...prev, { id, emoji: reaction.emoji, leftOffset }])
     setTimeout(() => {
       setFloatingReactions((prev) => prev.filter((r) => r.id !== id))
     }, 1300)
@@ -256,7 +261,7 @@ export default forwardRef(function ChatPanel({
         >
           {/* Floating reactions */}
           {floatingReactions.map((r) => (
-            <FloatingReaction key={r.id} emoji={r.emoji} id={r.id} />
+            <FloatingReaction key={r.id} emoji={r.emoji} id={r.id} leftOffset={r.leftOffset} />
           ))}
 
           {REACTIONS.map((r) => (

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
 
 class GuideDashboardPage extends ConsumerWidget {
   const GuideDashboardPage({super.key});
@@ -12,18 +13,16 @@ class GuideDashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
+      backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
         title: const Text(
           'Bảng điều khiển Hướng dẫn viên',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         elevation: 0,
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppTheme.surface,
         actions: [
-          IconButton(
-            icon: const Icon(Iconsax.notification),
-            onPressed: () {},
-          ),
+          IconButton(icon: const Icon(Iconsax.notification), onPressed: () {}),
           IconButton(
             icon: const Icon(Iconsax.profile_circle),
             onPressed: () {},
@@ -67,7 +66,9 @@ class GuideDashboardPage extends ConsumerWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  onTap: () {},
+                  onTap: () {
+                    context.push('/face-attendance');
+                  },
                 ),
                 _buildActionCard(
                   title: 'Phát sóng Livestream',
@@ -79,6 +80,18 @@ class GuideDashboardPage extends ConsumerWidget {
                   ),
                   onTap: () {
                     context.push('/livestream/setup');
+                  },
+                ),
+                _buildActionCard(
+                  title: 'Ảnh chuyến đi',
+                  icon: Iconsax.gallery,
+                  gradient: LinearGradient(
+                    colors: [Colors.indigo.shade400, Colors.cyan.shade600],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  onTap: () {
+                    context.push('/media/timeline');
                   },
                 ),
                 _buildActionCard(
@@ -95,7 +108,10 @@ class GuideDashboardPage extends ConsumerWidget {
                   title: 'Báo cáo sự cố',
                   icon: Iconsax.warning_2,
                   gradient: LinearGradient(
-                    colors: [Colors.orange.shade400, Colors.deepOrange.shade600],
+                    colors: [
+                      Colors.orange.shade400,
+                      Colors.deepOrange.shade600,
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -113,9 +129,9 @@ class GuideDashboardPage extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.blue.shade50,
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.blue.shade100),
+        border: Border.all(color: AppTheme.neutral200),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,8 +141,8 @@ class GuideDashboardPage extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.blue,
-                  borderRadius: BorderRadius.circular(4),
+                  color: AppTheme.neutral950,
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: const Text(
                   'ĐANG CHẠY',
@@ -170,7 +186,7 @@ class GuideDashboardPage extends ConsumerWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: gradient.colors.last.withOpacity(0.4),
+            color: gradient.colors.last.withValues(alpha: 0.4),
             blurRadius: 12,
             offset: const Offset(0, 6),
           ),
@@ -181,8 +197,8 @@ class GuideDashboardPage extends ConsumerWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
-          highlightColor: Colors.white.withOpacity(0.2),
-          splashColor: Colors.white.withOpacity(0.2),
+          highlightColor: Colors.white.withValues(alpha: 0.2),
+          splashColor: Colors.white.withValues(alpha: 0.2),
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(
@@ -191,7 +207,7 @@ class GuideDashboardPage extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.25),
+                    color: Colors.white.withValues(alpha: 0.25),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(icon, size: 32, color: Colors.white),
@@ -225,7 +241,9 @@ class GuideDashboardPage extends ConsumerWidget {
       final message = ref.read(authViewModelProvider).errorMessage;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message ?? 'Không thể đăng xuất.')));
+        ..showSnackBar(
+          SnackBar(content: Text(message ?? 'Không thể đăng xuất.')),
+        );
     }
   }
 }
