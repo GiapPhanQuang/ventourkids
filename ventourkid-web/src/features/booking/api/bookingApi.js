@@ -45,6 +45,12 @@ export async function claimBooking(bookingId) {
   return unwrap(response)
 }
 
+// Sale từ chối booking được phân cho mình → hệ thống chuyển cho sale kế tiếp trong round-robin.
+export async function declineBooking(bookingId) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`)
+  return unwrap(response)
+}
+
 export async function confirmBooking(bookingId) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/confirm`)
   return unwrap(response)

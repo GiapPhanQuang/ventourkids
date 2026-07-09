@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FileUp, Printer } from 'lucide-react'
+import { FileDown, FileUp } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -35,12 +35,35 @@ function UploadContractPage() {
       // Để trống nội dung -> backend tự sinh từ thông tin booking/đề xuất đã chấp nhận.
       const created = await createContractDraft(bookingVersionId, { content: draftContent })
       setContract(created)
-      toast.success('Đã tạo hợp đồng nháp. In ra để ký với nhà trường, sau đó đính kèm bản scan bên dưới.')
+      toast.success('Đã tạo hợp đồng nháp. Xuất file Word để in và ký với nhà trường, sau đó đính kèm bản scan bên dưới.')
     } catch (err) {
       toast.error(err?.message || 'Không thể tạo hợp đồng.')
     } finally {
       setCreating(false)
     }
+  }
+
+  // Xuất hợp đồng ra file Word (.doc). Dùng thủ thuật HTML-in-.doc: Word/Google Docs/LibreOffice đều mở
+  // được, không cần thư viện. In trực tiếp trong trình duyệt bị bỏ vì khó chỉnh sửa và định dạng kém.
+  const handleExportWord = () => {
+    const escaped = (contract.content || '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+    const html =
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"' +
+      ' xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Hợp đồng</title></head>' +
+      '<body><pre style="font-family:\'Times New Roman\',serif;font-size:13pt;white-space:pre-wrap;line-height:1.5;">' +
+      escaped +
+      '</pre></body></html>'
+    // Thêm BOM (U+FEFF) để Word đọc đúng UTF-8 (tiếng Việt có dấu).
+    const blob = new Blob(['\ufeff', html], { type: 'application/msword' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `hop-dong-${contract.id.slice(0, 8)}.doc`
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   const handleFileChange = (event) => {
@@ -72,11 +95,11 @@ function UploadContractPage() {
     <>
       <PageHeader
         crumbs={[
-          { label: 'Booking Queue', to: '/sales/bookings' },
+          { label: 'Danh sách booking', to: '/sales/bookings' },
           { label: bookingId, to: `/sales/bookings/${bookingId}` },
           { label: 'Hợp đồng' },
         ]}
-        title="Tạo & Upload Hợp đồng"
+        title="Tạo & tải lên hợp đồng"
         description="Đề xuất đã được nhà trường chấp nhận. Tạo nội dung hợp đồng, in ra ký với nhà trường, rồi đính kèm bản scan đã ký."
       />
 
@@ -103,9 +126,12 @@ function UploadContractPage() {
               {contract.content}
             </pre>
             <div className="mt-3">
-              <Button variant="outline" icon={<Printer size={14} />} onClick={() => window.print()}>
-                In hợp đồng
+              <Button variant="outline" icon={<FileDown size={14} />} onClick={handleExportWord}>
+                Xuất file Word
               </Button>
+              <p className="mt-1.5 text-xs text-neutral-400">
+                Tải hợp đồng mẫu (.doc) để mở bằng Word, chỉnh sửa và in ra ký với nhà trường.
+              </p>
             </div>
           </>
         )}
@@ -115,7 +141,7 @@ function UploadContractPage() {
         <Card className="mt-6 max-w-2xl">
           <p className="text-sm font-semibold text-neutral-900">Bước 2 — Đính kèm bản đã ký</p>
           <p className="mt-1 text-xs text-neutral-400">
-            Sau khi in và ký tay với nhà trường, scan lại và upload file PDF tại đây.
+            Sau khi in và ký tay với nhà trường, scan lại và tải lên file PDF tại đây.
           </p>
           <label className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-200 px-6 py-14 text-center hover:bg-neutral-50/60">
             <span className="mb-4 flex size-12 items-center justify-center rounded-full bg-neutral-100">

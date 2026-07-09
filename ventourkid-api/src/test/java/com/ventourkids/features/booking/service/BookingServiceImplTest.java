@@ -14,6 +14,8 @@ import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingStatusHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +34,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,6 +62,8 @@ class BookingServiceImplTest {
     @Mock
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     @Mock
+    private SalesStaffProfileRepository salesStaffProfileRepository;
+    @Mock
     private ActivityRepository activityRepository;
 
     private BookingService bookingService;
@@ -69,7 +72,8 @@ class BookingServiceImplTest {
     void setUp() {
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
                 contractRepository, bookingStateMachine, bookingStatusHistoryRepository,
-                bookingItineraryItemRepository, schoolRepresentativeProfileRepository, activityRepository);
+                bookingItineraryItemRepository, schoolRepresentativeProfileRepository,
+                salesStaffProfileRepository, activityRepository);
     }
 
     private CreateBookingRequest validCreateRequest() {
@@ -137,6 +141,51 @@ class BookingServiceImplTest {
         assertThat(ex.getCode()).isEqualTo("BKG_BOOKING_NOT_FOUND");
     }
 
+    // === decline() — reassign to next Sales Staff in round-robin ===
+    @Test
+    void decline_shouldReassignToNextSalesStaff() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING); // assigned to SALES_STAFF_PROFILE_ID
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        SalesStaffProfile a = new SalesStaffProfile();
+        a.setId(SALES_STAFF_PROFILE_ID);
+        SalesStaffProfile b = new SalesStaffProfile();
+        b.setId(OTHER_SALES_STAFF_PROFILE_ID);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc()).thenReturn(List.of(a, b));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingResponse response = bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(OTHER_SALES_STAFF_PROFILE_ID);
+    }
+
+    @Test
+    void decline_whenNotTheAssignedSales_shouldThrowAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING); // assigned to SALES_STAFF_PROFILE_ID
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.decline(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+    }
+
+    @Test
+    void decline_whenNoOtherSalesStaff_shouldThrow() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+        SalesStaffProfile only = new SalesStaffProfile();
+        only.setId(SALES_STAFF_PROFILE_ID);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc()).thenReturn(List.of(only));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_NO_OTHER_SALES");
+    }
+
     // === confirm() — BR-13 ===
     @Test
     void confirm_whenActiveVersionHasNoApprovedContract_shouldThrow() {
@@ -189,12 +238,24 @@ class BookingServiceImplTest {
     }
 
     @Test
-    void findById_withSalesStaffOnUnclaimedBooking_shouldReturnBooking() {
+    void findById_withSalesStaffOnUnassignedBooking_shouldThrowAccessDenied() {
+        // Round-robin now routes each booking to one owner; an unassigned booking is nobody's to open.
         Booking booking = bookingWithStatus(BookingStatus.PENDING);
         booking.setSalesStaffProfileId(null);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
 
-        BookingResponse response = bookingService.findById(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID,
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.findById(BOOKING_ID, OTHER_SALES_STAFF_PROFILE_ID, Set.of("SALES_STAFF")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+    }
+
+    @Test
+    void findById_withAssignedSalesStaff_shouldReturnBooking() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING); // assigned to SALES_STAFF_PROFILE_ID
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, SALES_STAFF_PROFILE_ID,
                 Set.of("SALES_STAFF"));
 
         assertThat(response.id()).isEqualTo(BOOKING_ID);
@@ -222,16 +283,33 @@ class BookingServiceImplTest {
         assertThat(response.id()).isEqualTo(BOOKING_ID);
     }
 
-    // === findAll() — Sales Staff queue must include unclaimed bookings, not just their own ===
+    // === findAll() — Sales Staff queue shows only bookings assigned to them (round-robin) ===
     @Test
-    void findAll_withSalesStaff_shouldQueryClaimedByMeOrUnclaimed() {
-        when(bookingRepository.findBySalesStaffProfileIdOrUnclaimed(SALES_STAFF_PROFILE_ID))
+    void findAll_withSalesStaff_shouldQueryOnlyBookingsAssignedToThem() {
+        when(bookingRepository.findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID))
                 .thenReturn(List.of(bookingWithStatus(BookingStatus.PENDING)));
 
         List<BookingResponse> result = bookingService.findAll(SALES_STAFF_PROFILE_ID, Set.of("SALES_STAFF"));
 
         assertThat(result).hasSize(1);
-        org.mockito.Mockito.verify(bookingRepository).findBySalesStaffProfileIdOrUnclaimed(SALES_STAFF_PROFILE_ID);
-        org.mockito.Mockito.verify(bookingRepository, never()).findBySalesStaffProfileId(any());
+        org.mockito.Mockito.verify(bookingRepository).findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+    }
+
+    // === create() — round-robin Sales Staff assignment for school-rep-created bookings ===
+    @Test
+    void create_withSchoolRepresentativeRole_shouldRoundRobinAssignSalesStaff() {
+        SalesStaffProfile staffA = new SalesStaffProfile();
+        staffA.setId(SALES_STAFF_PROFILE_ID);
+        SalesStaffProfile staffB = new SalesStaffProfile();
+        staffB.setId(OTHER_SALES_STAFF_PROFILE_ID);
+        when(salesStaffProfileRepository.findAllByOrderByCreatedAtAscIdAsc())
+                .thenReturn(List.of(staffA, staffB));
+        when(bookingRepository.countBySalesStaffProfileIdNotNull()).thenReturn(1L); // rotation index 1 -> staffB
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
+
+        assertThat(response.salesStaffProfileId()).isEqualTo(OTHER_SALES_STAFF_PROFILE_ID);
     }
 }

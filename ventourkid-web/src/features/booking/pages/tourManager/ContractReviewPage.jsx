@@ -59,7 +59,7 @@ function ContractReviewPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Pending Contracts', to: '/tour-manager/contracts' }, { label: contract.id }]}
+        crumbs={[{ label: 'Hợp đồng chờ duyệt', to: '/tour-manager/contracts' }, { label: contract.id }]}
         title={`Hợp đồng #${contract.id.slice(0, 8)}`}
         actions={<StatusPill status={contract.status} />}
       />
@@ -141,14 +141,14 @@ function ContractReviewPage() {
                     className={`w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${
                       errors.reason ? 'border-red-400' : 'border-neutral-200'
                     }`}
-                    placeholder="Ví dụ: thiếu trang chữ ký của đại diện nhà trường, cần upload lại bản đầy đủ."
+                    placeholder="Ví dụ: thiếu trang chữ ký của đại diện nhà trường, cần gửi lại bản đầy đủ."
                     {...register('reason')}
                   />
                   {errors.reason && <p className="mt-1 text-xs text-red-500">{errors.reason.message}</p>}
                 </label>
                 <div className="mt-4 flex gap-2">
                   <Button type="submit" variant="danger" disabled={submitting}>
-                    Gửi từ chối cho Sales Staff
+                    Gửi từ chối cho nhân viên kinh doanh
                   </Button>
                   <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>
                     Huỷ

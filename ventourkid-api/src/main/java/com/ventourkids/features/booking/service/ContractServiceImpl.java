@@ -88,34 +88,96 @@ public class ContractServiceImpl implements ContractService {
         return toResponse(contractRepository.save(contract));
     }
 
-    /** Default contract text when Sales Staff supplies neither a template nor custom content — filled
-     * in from the accepted proposal's own data, for the Sales Staff to print, sign with the school,
-     * scan and attach (see attachSignedFile()). */
+    /** Default contract text when Sales Staff supplies neither a template nor custom content — a sample
+     * Vietnamese excursion-service contract filled in from the accepted proposal's data, for the Sales
+     * Staff to export to Word, sign with the school, scan and attach (see attachSignedFile()). */
     private String generateContentFromBooking(BookingVersion version) {
         Booking booking = version.getBooking();
+        BigDecimal pricePerStudent = version.getPricePerStudent() != null ? version.getPricePerStudent() : BigDecimal.ZERO;
+        BigDecimal totalValue = pricePerStudent.multiply(BigDecimal.valueOf(version.getNumberOfStudents()));
+        BigDecimal depositPercent = version.getDepositPercent() != null ? version.getDepositPercent() : BigDecimal.ZERO;
+        BigDecimal depositAmount = version.getDepositAmount() != null ? version.getDepositAmount() : BigDecimal.ZERO;
+        String vehicleType = version.getVehicleType() != null ? version.getVehicleType() : "chưa xác định";
+        String otherInfo = version.getOtherInfo() != null && !version.getOtherInfo().isBlank()
+                ? version.getOtherInfo() : "Không có.";
+
         return """
-                HỢP ĐỒNG DỊCH VỤ THAM QUAN
+                CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+                Độc lập - Tự do - Hạnh phúc
+                --------------------
 
-                Khối lớp: %s
-                Số học sinh dự kiến: %d
-                Số hướng dẫn viên: %d
-                Số xe (%s): %d
-                Đơn giá / học sinh: %s VNĐ
-                Tiền đặt cọc (%s%%): %s VNĐ
-                Thông tin khác: %s
+                HỢP ĐỒNG DỊCH VỤ TỔ CHỨC CHUYẾN THAM QUAN
+                Số: ......../HĐDV-VTK
 
-                (Nội dung này được sinh tự động từ đề xuất đã được nhà trường chấp nhận —
-                Sales Staff có thể chỉnh sửa trước khi in.)
+                Hôm nay, ngày ...... tháng ...... năm ............, tại ................................, chúng tôi gồm:
+
+                BÊN A (BÊN SỬ DỤNG DỊCH VỤ) - NHÀ TRƯỜNG
+                - Đơn vị: ..................................................................
+                - Đại diện: ..............................  Chức vụ: ..............................
+                - Địa chỉ: ................................................................
+                - Điện thoại: ..............................
+
+                BÊN B (BÊN CUNG CẤP DỊCH VỤ)
+                - Đơn vị: CÔNG TY VENTOURKIDS
+                - Đại diện: ..............................  Chức vụ: ..............................
+                - Địa chỉ: ................................................................
+                - Điện thoại: ..............................
+
+                Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:
+
+                ĐIỀU 1. NỘI DUNG CHUYẾN THAM QUAN
+                - Khối lớp tham gia: %s
+                - Số học sinh dự kiến: %d
+                - Số hướng dẫn viên: %d
+                - Số thiết bị theo dõi (tracker): %d
+                - Phương tiện: %d xe (%s)
+                - Ngày dự kiến: %s
+                - Lịch trình/hoạt động chi tiết: theo phụ lục đính kèm đề xuất đã được nhà trường chấp nhận.
+
+                ĐIỀU 2. GIÁ TRỊ HỢP ĐỒNG VÀ PHƯƠNG THỨC THANH TOÁN
+                - Đơn giá: %s VNĐ/học sinh.
+                - Tổng giá trị hợp đồng (dự kiến): %s VNĐ (%d học sinh × đơn giá).
+                - Đặt cọc: %s%% tổng giá trị = %s VNĐ, thanh toán khi ký hợp đồng.
+                - Phần còn lại thanh toán trước ngày khởi hành theo thỏa thuận hai bên.
+
+                ĐIỀU 3. TRÁCH NHIỆM CỦA BÊN B
+                - Tổ chức chuyến tham quan an toàn, đúng lịch trình đã thống nhất.
+                - Bố trí đầy đủ hướng dẫn viên, phương tiện và thiết bị theo dõi.
+                - Mua bảo hiểm cho học sinh trong suốt hành trình.
+
+                ĐIỀU 4. TRÁCH NHIỆM CỦA BÊN A
+                - Cung cấp danh sách học sinh và thông tin cần thiết đúng thời hạn.
+                - Thanh toán đầy đủ, đúng hạn theo Điều 2.
+                - Phối hợp quản lý học sinh trong suốt chuyến đi.
+
+                ĐIỀU 5. ĐIỀU KHOẢN KHÁC
+                %s
+
+                ĐIỀU 6. HIỆU LỰC HỢP ĐỒNG
+                Hợp đồng có hiệu lực kể từ ngày ký, được lập thành 02 bản có giá trị pháp lý như nhau,
+                mỗi bên giữ 01 bản.
+
+                        ĐẠI DIỆN BÊN A                                  ĐẠI DIỆN BÊN B
+                     (Ký, ghi rõ họ tên)                            (Ký, ghi rõ họ tên)
                 """.formatted(
-                booking.getTargetGrade(),
+                booking.getTargetGrade() != null ? booking.getTargetGrade() : "................",
                 version.getNumberOfStudents(),
                 version.getNumberOfTourGuides(),
-                version.getVehicleType() != null ? version.getVehicleType() : "chưa xác định",
+                version.getNumberOfTrackers(),
                 version.getNumberOfVehicles(),
-                version.getPricePerStudent(),
-                version.getDepositPercent() != null ? version.getDepositPercent() : BigDecimal.ZERO,
-                version.getDepositAmount(),
-                version.getOtherInfo() != null ? version.getOtherInfo() : "");
+                vehicleType,
+                booking.getDesiredTourDate() != null ? booking.getDesiredTourDate().toString() : "................",
+                formatMoney(pricePerStudent),
+                formatMoney(totalValue),
+                version.getNumberOfStudents(),
+                depositPercent.stripTrailingZeros().toPlainString(),
+                formatMoney(depositAmount),
+                otherInfo);
+    }
+
+    /** Vietnamese-grouped money (e.g. 20.400.000) for the sample contract text. */
+    private String formatMoney(BigDecimal value) {
+        return java.text.NumberFormat.getInstance(new java.util.Locale("vi", "VN")).format(value);
     }
 
     @Override

@@ -42,8 +42,8 @@ function PendingContractsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Tour Manager"
-        title="Pending Contracts"
+        eyebrow="Quản lý chuyến tham quan"
+        title="Hợp đồng chờ duyệt"
         description="Danh sách hợp đồng đã gửi, đang chờ duyệt."
       />
       <FilterBar placeholder="Tìm theo mã hợp đồng..." value={search} onChange={setSearch} />
@@ -51,7 +51,7 @@ function PendingContractsPage() {
         <EmptyState
           icon={FileCheck2}
           title="Không có hợp đồng nào chờ duyệt"
-          description="Tất cả hợp đồng đã được xử lý. Hợp đồng mới upload từ Sales Staff sẽ xuất hiện tại đây."
+          description="Tất cả hợp đồng đã được xử lý. Hợp đồng mới do nhân viên kinh doanh gửi lên sẽ xuất hiện tại đây."
         />
       ) : (
         <DataTable columns={columns} rows={rows} onRowClick={(c) => navigate(`/tour-manager/contracts/${c.id}/review`)} />

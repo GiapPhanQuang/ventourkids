@@ -66,6 +66,14 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Booking claimed successfully", response));
     }
 
+    @PatchMapping("/{id}/decline")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Booking declined and reassigned", response));
+    }
+
     @PatchMapping("/{id}/confirm")
     @PreAuthorize("hasRole('TOUR_MANAGER')")
     public ResponseEntity<ApiResponse<BookingResponse>> confirm(@PathVariable UUID id, Authentication authentication) {

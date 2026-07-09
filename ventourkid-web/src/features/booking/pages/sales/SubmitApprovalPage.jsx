@@ -25,7 +25,7 @@ function SubmitApprovalPage() {
     try {
       // Tạm thời skip duyệt Tour Manager: hoàn tất → booking CONFIRMED + tạo operation plan.
       await finalizeContract(contractId)
-      toast.success('Đã hoàn tất hợp đồng. Tour đã được xác nhận.')
+      toast.success('Đã hoàn tất hợp đồng. Chuyến tham quan đã được xác nhận.')
       navigate('/sales/bookings')
     } catch (error) {
       toast.error(error?.message || 'Hoàn tất hợp đồng thất bại.')
@@ -36,7 +36,7 @@ function SubmitApprovalPage() {
 
   return (
     <>
-      <PageHeader title="Hoàn tất Hợp đồng & Xác nhận Tour" />
+      <PageHeader title="Hoàn tất hợp đồng & xác nhận chuyến tham quan" />
       <Card className="max-w-xl">
         <div className="flex items-center gap-3 rounded-lg bg-neutral-50 p-4">
           <span className="flex size-10 items-center justify-center rounded-full bg-white shadow-sm">
@@ -51,11 +51,11 @@ function SubmitApprovalPage() {
         </div>
         <p className="mt-4 flex items-start gap-2 text-xs text-neutral-500">
           <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-500" />
-          Sau khi hoàn tất, booking sẽ chuyển sang trạng thái Đã xác nhận tour và được chuyển sang bước lập kế hoạch vận hành.
+          Sau khi hoàn tất, booking sẽ chuyển sang trạng thái Đã xác nhận chuyến tham quan và được chuyển sang bước lập kế hoạch vận hành.
         </p>
         <div className="mt-5 flex gap-2">
           <Button disabled={submitting || !contract.signedDocumentId} onClick={handleFinalize}>
-            Hoàn tất & xác nhận tour
+            Hoàn tất & xác nhận chuyến tham quan
           </Button>
         </div>
       </Card>

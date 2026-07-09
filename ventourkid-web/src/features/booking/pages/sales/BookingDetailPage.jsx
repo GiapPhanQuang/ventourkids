@@ -9,8 +9,9 @@ import EmptyState from '../../../../shared/components/ui/EmptyState'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import Tabs from '../../../../shared/components/ui/Tabs'
+import ProposalVersionsCard from '../../components/ProposalVersionsCard'
 import {
-  claimBooking,
+  declineBooking,
   getActiveProposal,
   getBooking,
   getBookingHistory,
@@ -51,28 +52,36 @@ function BookingDetailPage() {
 
   if (!booking) return null
 
-  const handleClaim = async () => {
+  // Tạo đề xuất từ PENDING = tự nhận booking (bỏ nút "Nhận xử lý"); từ IN_CONSULTATION = tạo bản thay thế
+  // sau khi nhà trường từ chối. Không cho tạo khi đang có đề xuất SENT chờ nhà trường phản hồi.
+  const activeSent = proposal?.status === 'SENT'
+  const canCreateProposal = (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') && !activeSent
+  // Chỉ từ chối được khi booking mới được phân, chưa bắt đầu xử lý (còn PENDING).
+  const canDecline = booking.status === 'PENDING'
+
+  const handleDecline = async () => {
+    if (!window.confirm('Từ chối booking này? Booking sẽ được chuyển cho nhân viên kinh doanh kế tiếp.')) return
     try {
-      await claimBooking(id)
-      toast.success('Đã nhận xử lý booking.')
-      reload()
+      await declineBooking(id)
+      toast.success('Đã từ chối. Booking được chuyển cho nhân viên kinh doanh khác.')
+      navigate('/sales/bookings')
     } catch (error) {
-      toast.error(error?.message || 'Không thể nhận xử lý booking.')
+      toast.error(error?.message || 'Không thể từ chối booking.')
     }
   }
 
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Booking Queue', to: '/sales/bookings' }, { label: booking.id }]}
-        title={booking.tourPackageId ?? 'Booking chưa gắn gói tour'}
-        description={`${booking.expectedStudentCount} học sinh · Ngày tour dự kiến ${booking.desiredTourDate}`}
+        crumbs={[{ label: 'Danh sách booking', to: '/sales/bookings' }, { label: booking.id }]}
+        title={booking.tourPackageId ?? 'Booking chưa gắn gói chuyến tham quan'}
+        description={`${booking.expectedStudentCount} học sinh · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
         actions={
           <>
             <StatusPill status={booking.status} />
-            {booking.status === 'PENDING' ? (
-              <Button variant="outline" size="sm" onClick={handleClaim}>
-                Nhận xử lý
+            {canDecline ? (
+              <Button variant="outline" size="sm" onClick={handleDecline}>
+                Từ chối
               </Button>
             ) : null}
           </>
@@ -86,14 +95,14 @@ function BookingDetailPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Card>
               <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                <Calendar size={13} /> Thông tin tour
+                <Calendar size={13} /> Thông tin chuyến tham quan
               </p>
               <div className="mt-3 space-y-2 text-sm text-neutral-700">
                 <p>
                   Khối lớp: <span className="font-medium">{booking.targetGrade}</span>
                 </p>
                 <p>
-                  Ngày tour dự kiến: <span className="font-medium">{booking.desiredTourDate}</span>
+                  Ngày chuyến tham quan dự kiến: <span className="font-medium">{booking.desiredTourDate}</span>
                 </p>
                 {booking.specialRequirements ? (
                   <p>
@@ -116,61 +125,41 @@ function BookingDetailPage() {
         )}
 
         {tab === 'Đề xuất' && (
-          <Card>
-            {!proposal ? (
-              <EmptyState
-                icon={FileText}
-                title="Chưa có đề xuất nào"
-                description="Tạo đề xuất/báo giá để gửi cho nhà trường sau khi tư vấn xong."
-                action={
-                  booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION' ? (
-                    <Button icon={<Plus size={15} />} to={`/sales/bookings/${booking.id}/proposal/new`}>
-                      Tạo đề xuất
-                    </Button>
-                  ) : null
-                }
-              />
-            ) : (
-              <div className="space-y-4">
-                <div>
-                  <p className="text-sm font-semibold text-neutral-900">Đề xuất hiện hành — phiên bản #{proposal.versionNo}</p>
-                  <p className="mt-1 text-xs text-neutral-400">
-                    {proposal.pricePerStudent
-                      ? `${Number(proposal.pricePerStudent).toLocaleString('vi-VN')}đ / học sinh · `
-                      : ''}
-                    Đặt cọc {proposal.depositAmount?.toLocaleString('vi-VN')}đ
-                    {proposal.depositPercent ? ` (${proposal.depositPercent}%)` : ''} · <StatusPill status={proposal.status} />
-                  </p>
-                  {proposal.itineraryItems?.length > 0 ? (
-                    <p className="mt-1 text-xs text-neutral-500">
-                      Hoạt động: {proposal.itineraryItems.map((it) => it.activityName).join(', ')}
+          <div className="space-y-4">
+            {canCreateProposal ? (
+              <Card>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-neutral-900">
+                      {versions.length ? 'Đề xuất trước đã bị từ chối' : 'Chưa có đề xuất'}
                     </p>
-                  ) : null}
-                </div>
-
-                {versions.length > 1 ? (
-                  <div className="border-t border-neutral-100 pt-3">
-                    <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-                      Các phiên bản đã gửi ({versions.length})
+                    <p className="mt-1 text-xs text-neutral-400">
+                      {versions.length
+                        ? 'Điều chỉnh theo phản hồi của nhà trường và gửi lại phiên bản mới.'
+                        : booking.status === 'PENDING'
+                          ? 'Tạo đề xuất đồng nghĩa với việc bạn nhận xử lý booking này.'
+                          : 'Tạo đề xuất/báo giá để gửi cho nhà trường sau khi tư vấn xong.'}
                     </p>
-                    <div className="mt-2 divide-y divide-neutral-100 text-sm">
-                      {versions.map((v) => (
-                        <div key={v.id} className="flex items-center justify-between py-2">
-                          <span className="text-neutral-700">
-                            Phiên bản #{v.versionNo} · {Number(v.pricePerStudent).toLocaleString('vi-VN')}đ/HS
-                          </span>
-                          <span className="flex items-center gap-2 text-xs text-neutral-400">
-                            <StatusPill status={v.status} />
-                            {new Date(v.createdAt).toLocaleDateString('vi-VN')}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
                   </div>
-                ) : null}
-              </div>
-            )}
-          </Card>
+                  <Button icon={<Plus size={15} />} to={`/sales/bookings/${booking.id}/proposal/new`}>
+                    {versions.length ? 'Tạo đề xuất mới' : 'Tạo đề xuất'}
+                  </Button>
+                </div>
+              </Card>
+            ) : null}
+
+            {versions.length ? (
+              <ProposalVersionsCard versions={versions} />
+            ) : !canCreateProposal ? (
+              <Card>
+                <EmptyState
+                  icon={FileText}
+                  title="Chưa có đề xuất nào"
+                  description="Đề xuất chỉ tạo được khi booking đang chờ xử lý hoặc đang tư vấn."
+                />
+              </Card>
+            ) : null}
+          </div>
         )}
 
         {tab === 'Hợp đồng' && (

@@ -22,6 +22,13 @@ public interface BookingService {
 
     BookingResponse claim(UUID id, UUID salesProfileId, UUID actorAccountId);
 
+    /**
+     * Sales Staff declines a booking round-robin assigned to them (only while still PENDING, i.e. before
+     * they start working it) — it is reassigned to the next Sales Staff in the rotation. Creating a
+     * proposal instead is what implicitly "accepts" the assignment, so there is no separate claim step.
+     */
+    BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId);
+
     /** BR-13 — validates the active BookingVersion's Contract is APPROVED before confirming. */
     BookingResponse confirm(UUID id, UUID tourManagerProfileId, UUID actorAccountId);
 

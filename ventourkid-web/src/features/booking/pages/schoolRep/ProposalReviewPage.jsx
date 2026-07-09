@@ -62,7 +62,7 @@ function ProposalReviewPage() {
     <>
       <PageHeader
         crumbs={[
-          { label: 'Booking List', to: '/school-rep/bookings' },
+          { label: 'Danh sách booking', to: '/school-rep/bookings' },
           { label: bookingId, to: `/school-rep/bookings/${bookingId}` },
           { label: 'Đề xuất' },
         ]}
@@ -103,6 +103,9 @@ function ProposalReviewPage() {
                 <li key={it.activityId}>
                   • {it.activityName}
                   {it.destinationName ? <span className="text-neutral-400"> · {it.destinationName}</span> : null}
+                  {it.startDatetime ? (
+                    <span className="text-neutral-400"> · {new Date(it.startDatetime).toLocaleString('vi-VN')}</span>
+                  ) : null}
                 </li>
               ))}
             </ul>

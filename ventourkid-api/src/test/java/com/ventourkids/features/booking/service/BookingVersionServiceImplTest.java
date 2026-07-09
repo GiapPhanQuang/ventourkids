@@ -61,6 +61,7 @@ class BookingVersionServiceImplTest {
         Booking booking = new Booking();
         booking.setId(BOOKING_ID);
         booking.setStatus(status);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID); // round-robin assigned owner
         return booking;
     }
 
@@ -121,6 +122,35 @@ class BookingVersionServiceImplTest {
         assertThat(response.status()).isEqualTo(BookingVersionStatus.SENT);
         verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
                 java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    @Test
+    void createProposal_fromPending_shouldAutoClaimThenSendProposal() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.CLAIM,
+                java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
+                java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    @Test
+    void createProposal_whenSalesNotAssigned_shouldThrowAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING); // assigned to SALES_STAFF_PROFILE_ID
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.createProposal(BOOKING_ID, validRequest(), UUID.randomUUID(), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        verify(bookingVersionRepository, never()).save(any());
     }
 
     // === deposit computed from percent: 850000 × 80 × 30% = 20,400,000 ===

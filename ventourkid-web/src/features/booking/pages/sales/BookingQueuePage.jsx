@@ -51,7 +51,7 @@ function BookingQueuePage() {
       ),
     },
     { key: 'students', header: 'Số HS', render: (b) => b.expectedStudentCount },
-    { key: 'date', header: 'Ngày tour', render: (b) => b.desiredTourDate },
+    { key: 'date', header: 'Ngày tham quan', render: (b) => b.desiredTourDate },
     { key: 'status', header: 'Trạng thái', render: (b) => <StatusPill status={b.status} /> },
   ]
 
@@ -60,15 +60,15 @@ function BookingQueuePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Sales Staff"
-        title="Booking Queue"
-        description="Booking đã nhận xử lý và các yêu cầu chưa ai nhận."
+        eyebrow="Nhân viên kinh doanh"
+        title="Danh sách booking"
+        description="Các booking được phân cho bạn xử lý."
       />
       <FilterBar placeholder="Tìm theo tên booking hoặc mã..." value={search} onChange={setSearch}>
         <FilterSelect label="Trạng thái" options={BOOKING_STATUS_OPTIONS} value={statusFilter} onChange={setStatusFilter} />
       </FilterBar>
       {rows.length === 0 ? (
-        <EmptyState icon={Inbox} title="Chưa có booking nào" description="Booking bạn đã nhận và các yêu cầu chưa ai nhận sẽ hiện ở đây." />
+        <EmptyState icon={Inbox} title="Chưa có booking nào" description="Các booking được phân cho bạn sẽ hiện ở đây." />
       ) : (
         <DataTable columns={columns} rows={rows} onRowClick={(b) => navigate(`/sales/bookings/${b.id}`)} />
       )}

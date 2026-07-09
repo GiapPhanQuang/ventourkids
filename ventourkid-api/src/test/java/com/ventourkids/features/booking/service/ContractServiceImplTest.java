@@ -137,7 +137,8 @@ class ContractServiceImplTest {
         ContractResponse response = contractService.createDraft(BOOKING_VERSION_ID, null, null,
                 SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
-        assertThat(response.content()).contains("Khối 4").contains("80").contains("850000");
+        // Money is rendered with Vietnamese grouping (850.000) in the sample contract template.
+        assertThat(response.content()).contains("Khối 4").contains("80").contains("850.000");
     }
 
     @Test

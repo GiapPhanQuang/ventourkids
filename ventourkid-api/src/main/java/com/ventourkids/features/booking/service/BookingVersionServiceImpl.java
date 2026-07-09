@@ -53,7 +53,12 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
 
-        // BR-08
+        // Chỉ NV kinh doanh được gán (round-robin) mới tạo được đề xuất cho booking này.
+        if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
+            throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
+        }
+
+        // BR-08 — booking phải đang chờ xử lý (sẽ tự nhận bên dưới) hoặc đang tư vấn (sau khi đề xuất trước bị từ chối).
         if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.IN_CONSULTATION) {
             throw new AppException("BKG_INVALID_STATUS_TRANSITION",
                     "Booking must be PENDING or IN_CONSULTATION to create a proposal", HttpStatus.CONFLICT);
@@ -63,6 +68,13 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         if (bookingVersionRepository.findByBooking_IdAndStatus(bookingId, BookingVersionStatus.SENT).isPresent()) {
             throw new AppException("BKG_PROPOSAL_ALREADY_ACTIVE",
                     "An active proposal already exists for this booking", HttpStatus.CONFLICT);
+        }
+
+        // Không còn bước "nhận xử lý" riêng: tạo đề xuất từ booking PENDING = tự nhận booking (CLAIM →
+        // IN_CONSULTATION). Máy trạng thái tự xác thực tính hợp lệ của bước chuyển này.
+        if (booking.getStatus() == BookingStatus.PENDING) {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM,
+                    Set.of("SALES_STAFF"), actorAccountId, null);
         }
 
         int nextVersionNo = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(bookingId).stream()
