@@ -51,6 +51,7 @@ import TourPackageListPage from '../features/tourpackage/pages/TourPackageListPa
 import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDetailPage'
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
+import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -159,6 +160,10 @@ export const router = createBrowserRouter([
               {
                 path: '/tracking',
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
+              },
+              {
+                path: '/face-ops',
+                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT]}><FaceOpsConsolePage /></AccessRoute>,
               },
               {
                 path: '/students',

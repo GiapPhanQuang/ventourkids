@@ -43,6 +43,7 @@ import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
+import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
@@ -227,7 +228,21 @@ function getVisibleSections(user) {
       : role === USER_ROLES.PARENT 
         ? parentNavSections 
         : staffNavSections
-  return source
+  const sourceWithFaceOps = [
+    ...source,
+    {
+      label: 'Face Test',
+      items: [
+        {
+          label: 'Face Ops Test',
+          path: '/face-ops',
+          icon: FaceRetouchingNaturalOutlinedIcon,
+          roles: [USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT],
+        },
+      ],
+    },
+  ]
+  return sourceWithFaceOps
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => {

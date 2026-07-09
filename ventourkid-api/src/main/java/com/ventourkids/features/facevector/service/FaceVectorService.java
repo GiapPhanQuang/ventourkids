@@ -39,6 +39,7 @@ public class FaceVectorService {
     private static final String DEFAULT_MODEL_NAME = "InsightFace";
     private static final String DEFAULT_MODEL_VERSION = "default";
     private static final BigDecimal DEFAULT_MATCH_THRESHOLD = new BigDecimal("0.72");
+    private static final BigDecimal LOW_CONFIDENCE_THRESHOLD = new BigDecimal("0.50");
     private static final int DEFAULT_TOP_K = 5;
     private static final int MAX_TOP_K = 20;
 
@@ -158,7 +159,15 @@ public class FaceVectorService {
                 matchedProfileId = best.faceProfileId();
                 confidence = best.confidence();
                 BigDecimal threshold = request.matchThreshold() == null ? DEFAULT_MATCH_THRESHOLD : request.matchThreshold();
-                result = confidence.compareTo(threshold) >= 0 ? "MATCHED" : "LOW_CONFIDENCE";
+                if (confidence.compareTo(threshold) >= 0) {
+                    result = "MATCHED";
+                } else if (confidence.compareTo(LOW_CONFIDENCE_THRESHOLD) >= 0) {
+                    result = "LOW_CONFIDENCE";
+                } else {
+                    result = "NOT_MATCHED";
+                    detectedStudentId = null;
+                    matchedProfileId = null;
+                }
             }
         }
 
@@ -176,6 +185,7 @@ public class FaceVectorService {
         log.setProcessedBy(actorId);
         log.setProcessingTimeMs(elapsedMs);
         log = attendanceMatchLogRepository.save(log);
+        updateAttendanceRecordFromCapture(request.attendanceSessionId(), detectedStudentId, log.getId(), result, confidence);
 
         Map<String, Object> attendancePayload = new LinkedHashMap<>();
         attendancePayload.put("logId", log.getId());
@@ -196,6 +206,45 @@ public class FaceVectorService {
                 confidence,
                 elapsedMs,
                 candidates);
+    }
+
+    private void updateAttendanceRecordFromCapture(
+            UUID attendanceSessionId,
+            UUID detectedStudentId,
+            UUID logId,
+            String result,
+            BigDecimal confidence) {
+        if (attendanceSessionId == null || detectedStudentId == null) {
+            return;
+        }
+
+        String finalStatus = "MATCHED".equals(result) ? "PRESENT" : "PENDING";
+        String method = "MATCHED".equals(result) ? "FACE_RECOGNITION" : "LOW_CONFIDENCE";
+        jdbcTemplate.update("""
+                UPDATE attendance_records
+                SET final_status = ?,
+                    method = ?,
+                    confidence = ?,
+                    source_match_log_id = ?,
+                    recorded_at = CASE WHEN ? = 'PRESENT' THEN now() ELSE recorded_at END,
+                    updated_at = now()
+                WHERE session_id = ?
+                  AND student_id = ?
+                  AND EXISTS (
+                      SELECT 1
+                      FROM attendance_sessions s
+                      WHERE s.id = ?
+                        AND s.status = 'OPEN'
+                  )
+                """,
+                finalStatus,
+                method,
+                confidence,
+                logId,
+                finalStatus,
+                attendanceSessionId,
+                detectedStudentId,
+                attendanceSessionId);
     }
 
     private FaceProfile newProfile(FaceEnrollmentRequest request) {

@@ -5,6 +5,8 @@ spring:
       - optional:file:../../.env[.properties]
   application:
     name: ventourkid-api
+  elasticsearch:
+    uris: ${SPRING_ELASTICSEARCH_URIS:http://localhost:9200}
   messages:
     basename: messages
     encoding: UTF-8
@@ -48,6 +50,7 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "com.ventourkids.*"
+        spring.json.value.default.type: com.ventourkids.integration.kafka.DomainEvent
 
 supabase:
   url: ${SUPABASE_URL}
@@ -120,6 +123,16 @@ media:
     api-key: ${INSIGHTFACE_API_KEY:}
     match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.72}
 
+elasticsearch:
+  enabled: ${ELASTICSEARCH_ENABLED:false}
+  host: ${ELASTICSEARCH_HOST:localhost}
+  port: ${ELASTICSEARCH_PORT:9200}
+  scheme: ${ELASTICSEARCH_SCHEME:http}
+  indexes:
+    students: ${ELASTICSEARCH_STUDENTS_INDEX:ventourkids-students}
+    face-samples: ${ELASTICSEARCH_FACE_SAMPLES_INDEX:ventourkids-face-samples}
+    media: ${ELASTICSEARCH_MEDIA_INDEX:ventourkids-media}
+
 livekit:
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
@@ -167,6 +180,9 @@ ventourkids:
       audit-events: audit.events
       incident-events: incident.events
       operation-events: operation.events
+      elasticsearch-sync-events: elasticsearch.sync.events
+      parent-events: parent.events
+      consent-events: consent.events
 
 ai:
   knowledge-base:
