@@ -9,6 +9,7 @@
  * @property {string} welcomeMessage
  * @property {string} disclaimer
  * @property {string[]} suggestedQuestions
+ * @property {string | null} [audienceLabel]
  */
 
 /**

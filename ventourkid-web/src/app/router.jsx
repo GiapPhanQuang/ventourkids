@@ -28,6 +28,7 @@ import RolePermissionManagementPage from '../management/admin/pages/RolePermissi
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
+import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
 import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
@@ -207,6 +208,10 @@ export const router = createBrowserRouter([
               {
                 path: '/management/ai-assistant',
                 element: adminOnly(<AiChatbotManagementPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
+              },
+              {
+                path: '/management/ai-knowledge-chunks',
+                element: adminOnly(<AiKnowledgeChunksPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
               },
               {
                 path: '/management/retention-policies',

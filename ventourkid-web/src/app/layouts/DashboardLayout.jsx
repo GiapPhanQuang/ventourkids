@@ -43,6 +43,7 @@ import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
@@ -115,6 +116,7 @@ const adminNavSections = [
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
       { label: 'System policies', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
       { label: 'Trợ lý AI', path: '/management/ai-assistant', icon: LightbulbOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
+      { label: 'Knowledge chunks', path: '/management/ai-knowledge-chunks', icon: MenuBookOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
       { label: 'Data retention', path: '/management/retention-policies', icon: StorageOutlinedIcon, permission: PERMISSIONS.DATA_RETENTION_MANAGE },
     ],
   },

@@ -22,6 +22,17 @@ public class AiChatQueryLogService {
             AiQueryResponse response,
             AiChatResponseType responseType,
             long latencyMs) {
+        log(context, question, response, responseType, latencyMs, null);
+    }
+
+    @Transactional
+    public void log(
+            AiQueryClientContext context,
+            String question,
+            AiQueryResponse response,
+            AiChatResponseType responseType,
+            long latencyMs,
+            String toolCode) {
         AiChatQueryLog log = new AiChatQueryLog();
         if (context != null) {
             log.setAccountId(context.accountId());
@@ -31,6 +42,9 @@ public class AiChatQueryLogService {
         log.setResponseType(responseType.name());
         log.setGrounded(response.grounded());
         log.setLatencyMs((int) Math.min(latencyMs, Integer.MAX_VALUE));
+        if (StringUtils.hasText(toolCode)) {
+            log.setToolCode(truncate(toolCode, 64));
+        }
         repository.save(log);
     }
 

@@ -40,13 +40,23 @@ public class AiConversationController {
             @Valid @RequestBody(required = false) CreateAiConversationRequest request,
             HttpServletRequest httpRequest) {
         String sessionId = request != null ? request.sessionId() : null;
-        return conversationService.getOrCreate(sessionId, clientContextResolver.resolve(httpRequest));
+        var context = clientContextResolver.enrichFromSessionHint(
+                clientContextResolver.resolve(httpRequest),
+                sessionId
+        );
+        return conversationService.getOrCreate(sessionId, context);
     }
 
     @Operation(summary = "Load conversation messages by browser session id")
     @GetMapping("/conversations/{sessionId}")
-    public AiConversationDetailResponse getConversation(@PathVariable String sessionId) {
-        return conversationService.getBySessionId(sessionId);
+    public AiConversationDetailResponse getConversation(
+            @PathVariable String sessionId,
+            HttpServletRequest httpRequest) {
+        var context = clientContextResolver.enrichFromSessionHint(
+                clientContextResolver.resolve(httpRequest),
+                sessionId
+        );
+        return conversationService.getBySessionId(sessionId, context);
     }
 
     @Operation(summary = "Stream an AI assistant reply using SSE")

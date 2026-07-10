@@ -1,4 +1,4 @@
-# Applies AI chatbot reference migrations (V20-V22) to Supabase/PostgreSQL.
+# Applies AI chatbot reference migrations (V20-V31) to Supabase/PostgreSQL.
 # Project does not use Flyway — run this manually after pulling AI assistant changes.
 #
 # Usage (from ventourkid-api):
@@ -39,7 +39,15 @@ $pgUrl = "postgresql://$($env:POSTGRES_USER)@${pgHost}:${pgPort}/${pgDb}?sslmode
 $migrations = @(
     "V20__ai_chatbot_policies.sql",
     "V21__ai_chatbot_management.sql",
-    "V22__ai_chatbot_system_prompt.sql"
+    "V22__ai_chatbot_system_prompt.sql",
+    "V23__ai_chat_query_log.sql",
+    "V24__ai_conversations.sql",
+    "V25__ai_role_based_context_enabled.sql",
+    "V26__ai_knowledge_chunk.sql",
+    "V28__ai_knowledge_chunk_embedding.sql",
+    "V29__ai_data_tools_policy.sql",
+    "V30__ai_chat_query_log_tool_code.sql",
+    "V31__parent_child_and_student_tour_assignments.sql"
 )
 
 function Invoke-Psql {
@@ -81,13 +89,13 @@ foreach ($file in $migrations) {
 }
 
 Write-Host ""
-Write-Host "Verifying ai_chatbot_config columns..."
+Write-Host "Verifying ai_knowledge_chunk table..."
 Invoke-Psql -Sql @"
 SELECT column_name, is_nullable, data_type
 FROM information_schema.columns
-WHERE table_name = 'ai_chatbot_config'
+WHERE table_name = 'ai_knowledge_chunk'
 ORDER BY ordinal_position;
 "@ | Out-Host
 
 Write-Host ""
-Write-Host "Done. Restart ventourkid-api and retry the chatbot config API."
+Write-Host "Done. Restart ventourkid-api - first reindex seeds chunks from classpath markdown if table is empty."

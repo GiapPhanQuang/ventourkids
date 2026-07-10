@@ -6,7 +6,6 @@ import com.ventourkids.features.aiassistant.dto.AiKnowledgeDocumentResponse;
 import com.ventourkids.features.aiassistant.entity.AiKnowledgeDocument;
 import com.ventourkids.features.aiassistant.repository.AiKnowledgeDocumentRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +13,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -26,7 +26,7 @@ import java.util.UUID;
 public class AiKnowledgeDocumentService {
     private final AiKnowledgeDocumentRepository knowledgeDocumentRepository;
     private final AiProperties aiProperties;
-    private final @Lazy KnowledgeBaseIndexer knowledgeBaseIndexer;
+    private final AiKnowledgeChunkService knowledgeChunkService;
 
     @Transactional(readOnly = true)
     public List<AiKnowledgeDocumentResponse> listAll() {
@@ -58,7 +58,14 @@ public class AiKnowledgeDocumentService {
             document.setActive(true);
 
             AiKnowledgeDocument saved = knowledgeDocumentRepository.save(document);
-            knowledgeBaseIndexer.reindex();
+            List<String> lines = Files.readAllLines(targetPath, StandardCharsets.UTF_8);
+            String sectionName = stripExtension(file.getOriginalFilename().trim());
+            knowledgeChunkService.importFromMarkdown(
+                    lines,
+                    sectionName,
+                    saved.getId().toString(),
+                    actorId
+            );
             return toResponse(saved);
         } catch (IOException exception) {
             throw new AppException("AI_KB_UPLOAD_FAILED", "Failed to store knowledge document", HttpStatus.INTERNAL_SERVER_ERROR);
@@ -72,6 +79,7 @@ public class AiKnowledgeDocumentService {
 
         document.setActive(false);
         knowledgeDocumentRepository.save(document);
+        knowledgeChunkService.deleteImportedChunks(document.getId().toString());
 
         try {
             Path path = Path.of(document.getStoragePath());
@@ -79,8 +87,11 @@ public class AiKnowledgeDocumentService {
         } catch (IOException exception) {
             throw new AppException("AI_KB_DELETE_FAILED", "Failed to delete knowledge document file", HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
 
-        knowledgeBaseIndexer.reindex();
+    private String stripExtension(String fileName) {
+        int dotIndex = fileName.lastIndexOf('.');
+        return dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
     }
 
     @Transactional(readOnly = true)

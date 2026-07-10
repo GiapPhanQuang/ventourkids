@@ -54,6 +54,7 @@ function AiAssistantPage({ showPageHeader = true }) {
         }}
       >
         <AiChatPanel
+          audienceLabel={config.audienceLabel}
           disclaimer={config.disclaimer}
           isLoading={isLoading}
           messages={messages}

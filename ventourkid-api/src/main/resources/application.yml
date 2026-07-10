@@ -186,6 +186,10 @@ ai:
   rate-limit:
     limit: ${AI_RATE_LIMIT:30}
     window-seconds: ${AI_RATE_LIMIT_WINDOW_SECONDS:60}
+  vector-store:
+    mode: ${AI_VECTOR_STORE_MODE:auto}
+    auto-threshold: ${AI_VECTOR_STORE_AUTO_THRESHOLD:500}
+    snapshot-fallback: ${AI_VECTOR_STORE_SNAPSHOT_FALLBACK:true}
 
 openai:
   api-key: ${OPENAI_API_KEY:}
