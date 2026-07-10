@@ -1,0 +1,146 @@
+package com.ventourkids.features.aiassistant.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
+import com.ventourkids.features.aiassistant.model.AiChatResponseType;
+import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
+import com.ventourkids.features.aiassistant.model.AiQueryPipelineResult;
+import com.ventourkids.integration.openai.OpenAiChatClient;
+import com.ventourkids.integration.openai.OpenAiChatModels;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@Service
+@RequiredArgsConstructor
+public class AiStreamService {
+    private static final long SSE_TIMEOUT_MS = 120_000L;
+
+    private final AiQueryService aiQueryService;
+    private final AiConversationService conversationService;
+    private final AiChatbotConfigService chatbotConfigService;
+    private final AiChatQueryLogService queryLogService;
+    private final OpenAiChatClient openAiChatClient;
+    private final ExecutorService executor = Executors.newCachedThreadPool();
+
+    public SseEmitter streamMessage(UUID conversationId, String question, AiQueryClientContext context) {
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        conversationService.requireConversation(conversationId);
+
+        executor.execute(() -> processStream(conversationId, question, context, emitter));
+        return emitter;
+    }
+
+    private void processStream(
+            UUID conversationId,
+            String question,
+            AiQueryClientContext context,
+            SseEmitter emitter) {
+        long startedAt = System.currentTimeMillis();
+        try {
+            sendEvent(emitter, "meta", Map.of("conversationId", conversationId.toString()));
+
+            List<OpenAiChatModels.ChatMessage> history = conversationService.buildHistoryMessages(conversationId);
+            conversationService.saveUserMessage(conversationId, question);
+            AiQueryPipelineResult pipelineResult = aiQueryService.evaluateQuestion(question, history);
+
+            if (pipelineResult instanceof AiQueryPipelineResult.Instant instant) {
+                emitInstant(conversationId, question, context, emitter, instant, startedAt);
+                return;
+            }
+
+            AiQueryPipelineResult.Llm llm = (AiQueryPipelineResult.Llm) pipelineResult;
+            StringBuilder answerBuilder = new StringBuilder();
+            openAiChatClient.streamGenerate(
+                    llm.systemPrompt(),
+                    llm.history(),
+                    llm.userPrompt(),
+                    token -> {
+                        if (!StringUtils.hasText(token)) {
+                            return;
+                        }
+                        answerBuilder.append(token);
+                        sendEvent(emitter, "token", Map.of("text", token));
+                    }
+            );
+
+            AiQueryService.QueryResult finalized = aiQueryService.finalizeLlmAnswer(
+                    question,
+                    answerBuilder.toString(),
+                    llm.scoredChunks()
+            );
+            conversationService.saveAssistantMessage(
+                    conversationId,
+                    finalized.response().answer(),
+                    finalized.responseType(),
+                    finalized.response().grounded()
+            );
+            queryLogService.log(
+                    context,
+                    question,
+                    finalized.response(),
+                    finalized.responseType(),
+                    System.currentTimeMillis() - startedAt
+            );
+            sendDone(emitter, finalized.response());
+            emitter.complete();
+        } catch (Exception exception) {
+            sendEvent(emitter, "error", Map.of(
+                    "message",
+                    exception.getMessage() != null ? exception.getMessage() : "Stream failed"
+            ));
+            emitter.completeWithError(exception);
+        }
+    }
+
+    private void emitInstant(
+            UUID conversationId,
+            String question,
+            AiQueryClientContext context,
+            SseEmitter emitter,
+            AiQueryPipelineResult.Instant instant,
+            long startedAt) throws IOException {
+        conversationService.saveAssistantMessage(
+                conversationId,
+                instant.response().answer(),
+                instant.responseType(),
+                instant.response().grounded()
+        );
+        queryLogService.log(
+                context,
+                question,
+                instant.response(),
+                instant.responseType(),
+                System.currentTimeMillis() - startedAt
+        );
+        sendDone(emitter, instant.response());
+        emitter.complete();
+    }
+
+    private void sendDone(SseEmitter emitter, AiQueryResponse response) throws IOException {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("answer", response.answer());
+        payload.put("grounded", response.grounded());
+        payload.put("disclaimer", chatbotConfigService.getDisclaimer());
+        sendEvent(emitter, "done", payload);
+    }
+
+    private void sendEvent(SseEmitter emitter, String eventName, Map<String, Object> payload) {
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(payload));
+        } catch (IOException exception) {
+            throw new AppException("AI_STREAM_FAILED", "Failed to send stream event", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+}

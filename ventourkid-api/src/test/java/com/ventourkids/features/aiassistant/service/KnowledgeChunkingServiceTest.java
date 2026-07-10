@@ -23,8 +23,9 @@ class KnowledgeChunkingServiceTest {
     void setUp() {
         AiProperties properties = new AiProperties(
                 new AiProperties.KnowledgeBase("classpath:ai/test-knowledge-base.md", true, "./data/ai-knowledge"),
-                new AiProperties.Retrieval(3, 0.55, 500),
-                new AiProperties.Cache(false, "./data/ai-knowledge-vectors.json")
+                new AiProperties.Retrieval(5, 0.38, 0.18, 0.12, 0.70, 500),
+                new AiProperties.Cache(false, "./data/ai-knowledge-vectors.json"),
+                new AiProperties.RateLimit(30, 60)
         );
         AiKnowledgeDocumentRepository knowledgeDocumentRepository = mock(AiKnowledgeDocumentRepository.class);
         when(knowledgeDocumentRepository.findAllByActiveTrueOrderByCreatedAtDesc()).thenReturn(List.of());
