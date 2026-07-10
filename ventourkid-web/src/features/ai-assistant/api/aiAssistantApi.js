@@ -20,6 +20,30 @@ export async function askAiQuestion(question) {
 }
 
 /**
+ * @param {string} sessionId
+ * @returns {Promise<{ id: string, sessionId: string }>}
+ */
+export async function createOrResumeConversation(sessionId) {
+  const response = await axiosClient.post(
+    '/v1/ai/conversations',
+    { sessionId },
+    { skipAuthRefresh: true },
+  )
+  return response.data
+}
+
+/**
+ * @param {string} sessionId
+ * @returns {Promise<{ id: string, sessionId: string, messages: Array<{ id: string, role: string, content: string }> }>}
+ */
+export async function getConversationBySession(sessionId) {
+  const response = await axiosClient.get(`/v1/ai/conversations/${encodeURIComponent(sessionId)}`, {
+    skipAuthRefresh: true,
+  })
+  return response.data
+}
+
+/**
  * @returns {Promise<import('../types/aiAssistant.types').AiChatbotPublicConfig>}
  */
 export async function getAiChatbotConfig() {

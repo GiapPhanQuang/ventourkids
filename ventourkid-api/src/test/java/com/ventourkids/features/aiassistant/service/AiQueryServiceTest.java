@@ -1,8 +1,11 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.config.AiConstants;
+import com.ventourkids.features.aiassistant.config.AiProperties;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
+import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
+import com.ventourkids.features.aiassistant.model.RagRetrievalResult;
 import com.ventourkids.features.aiassistant.model.ScoredChunk;
 import com.ventourkids.integration.openai.OpenAiChatClient;
 import org.junit.jupiter.api.Test;
@@ -19,14 +22,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AiQueryServiceTest {
+
+    private static final AiQueryClientContext CONTEXT = AiQueryClientContext.anonymous("127.0.0.1");
 
     @Mock
     private RagRetrievalService ragRetrievalService;
@@ -43,19 +50,78 @@ class AiQueryServiceTest {
     @Mock
     private AiFaqService faqService;
 
+    @Mock
+    private AiChatIntentService chatIntentService;
+
+    @Mock
+    private AiGuardrailService guardrailService;
+
+    @Mock
+    private AiChatQueryLogService queryLogService;
+
+    @Mock
+    private AiProperties aiProperties;
+
     @InjectMocks
     private AiQueryService aiQueryService;
 
     @Test
+    void answerQuestion_returnsWelcomeMessageForGreeting() {
+        when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("xin chào")).thenReturn(false);
+        when(chatIntentService.detect("xin chào")).thenReturn(Optional.of(AiChatIntentService.Intent.GREETING));
+        when(chatbotConfigService.getWelcomeMessage()).thenReturn("Xin chào! Tôi là trợ lý VentourKids.");
+
+        AiQueryResponse response = aiQueryService.answerQuestion("xin chào", CONTEXT);
+
+        assertEquals("Xin chào! Tôi là trợ lý VentourKids.", response.answer());
+        assertTrue(response.grounded());
+        verify(faqService, never()).findInstantAnswer(anyString());
+        verify(ragRetrievalService, never()).retrieveForGeneration(anyString());
+        verify(openAiChatClient, never()).generate(anyString(), anyString());
+        verify(queryLogService).log(eq(CONTEXT), eq("xin chào"), any(), any(), anyLong());
+    }
+
+    @Test
+    void answerQuestion_returnsGuardrailMessageForBlockedQuestion() {
+        when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("chẩn đoán bệnh cho học sinh")).thenReturn(true);
+
+        AiQueryResponse response = aiQueryService.answerQuestion("chẩn đoán bệnh cho học sinh", CONTEXT);
+
+        assertEquals(AiConstants.GUARDRAIL_MESSAGE, response.answer());
+        verify(ragRetrievalService, never()).retrieveForGeneration(anyString());
+    }
+
+    @Test
+    void answerQuestion_returnsPoliteMessage() {
+        when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked(anyString())).thenReturn(false);
+        when(chatIntentService.detect("tôi có thể làm phiền bạn được không"))
+                .thenReturn(Optional.of(AiChatIntentService.Intent.POLITE));
+
+        AiQueryResponse response = aiQueryService.answerQuestion("tôi có thể làm phiền bạn được không", CONTEXT);
+
+        assertEquals(AiConstants.POLITE_MESSAGE, response.answer());
+        assertTrue(response.grounded());
+        verify(openAiChatClient, never()).generate(anyString(), anyString());
+    }
+
+    @Test
     void answerQuestion_returnsUngroundedFallbackWhenNoChunksRetrieved() {
         when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("unknown question")).thenReturn(false);
+        when(chatIntentService.detect("unknown question")).thenReturn(Optional.empty());
+        when(chatIntentService.isConversational("unknown question")).thenReturn(false);
         when(faqService.findInstantAnswer("unknown question")).thenReturn(Optional.empty());
         when(chatbotConfigService.getFallbackMessage()).thenReturn(AiConstants.FALLBACK_MESSAGE);
-        when(ragRetrievalService.retrieve("unknown question")).thenReturn(List.of());
+        when(ragRetrievalService.retrieveForGeneration("unknown question"))
+                .thenReturn(new RagRetrievalResult(List.of(), 0d));
 
-        AiQueryResponse response = aiQueryService.answerQuestion("unknown question");
+        AiQueryResponse response = aiQueryService.answerQuestion("unknown question", CONTEXT);
 
-        assertEquals(AiConstants.FALLBACK_MESSAGE, response.answer());
+        assertTrue(response.answer().startsWith(AiConstants.FALLBACK_MESSAGE));
+        assertTrue(response.answer().contains(AiConstants.UNGROUNDED_GUIDANCE));
         assertFalse(response.grounded());
         assertNull(response.sourceDisclaimer());
         assertTrue(response.sources().isEmpty());
@@ -65,11 +131,15 @@ class AiQueryServiceTest {
     @Test
     void answerQuestion_returnsGroundedResponseWithSources() {
         when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("What is VentourKids?")).thenReturn(false);
+        when(chatIntentService.detect("What is VentourKids?")).thenReturn(Optional.empty());
         when(faqService.findInstantAnswer("What is VentourKids?")).thenReturn(Optional.empty());
         when(chatbotConfigService.getFallbackMessage()).thenReturn(AiConstants.FALLBACK_MESSAGE);
+        when(chatbotConfigService.getSystemPrompt()).thenReturn(AiConstants.DEFAULT_SYSTEM_PROMPT);
         when(aiPolicyService.showSourceReference()).thenReturn(false);
         when(aiPolicyService.responseLanguage()).thenReturn("vi");
         when(aiPolicyService.roleBasedContextEnabled()).thenReturn(false);
+        when(aiProperties.retrieval()).thenReturn(new AiProperties.Retrieval(5, 0.38, 0.18, 0.12, 0.70, 500));
 
         KnowledgeChunk chunk = new KnowledgeChunk(
                 "about-001",
@@ -80,13 +150,13 @@ class AiQueryServiceTest {
                 "context",
                 false
         );
-        when(ragRetrievalService.retrieve("What is VentourKids?"))
-                .thenReturn(List.of(new ScoredChunk(chunk, 0.92d)));
+        when(ragRetrievalService.retrieveForGeneration("What is VentourKids?"))
+                .thenReturn(new RagRetrievalResult(List.of(new ScoredChunk(chunk, 0.92d)), 0.92d));
         when(ragRetrievalService.buildContext(any())).thenReturn("context");
-        when(openAiChatClient.generate(anyString(), contains("What is VentourKids?")))
+        when(openAiChatClient.generate(contains("Trợ lý AI VentourKids"), contains("What is VentourKids?")))
                 .thenReturn("VentourKids is an experiential learning platform.");
 
-        AiQueryResponse response = aiQueryService.answerQuestion("What is VentourKids?");
+        AiQueryResponse response = aiQueryService.answerQuestion("What is VentourKids?", CONTEXT);
 
         assertTrue(response.grounded());
         assertNull(response.sourceDisclaimer());
@@ -96,14 +166,16 @@ class AiQueryServiceTest {
     @Test
     void answerQuestion_returnsInstantFaqAnswerWithoutCallingLlm() {
         when(aiPolicyService.isChatbotEnabled()).thenReturn(true);
+        when(guardrailService.isBlocked("VentourKids là gì?")).thenReturn(false);
+        when(chatIntentService.detect("VentourKids là gì?")).thenReturn(Optional.empty());
         when(faqService.findInstantAnswer("VentourKids là gì?"))
                 .thenReturn(Optional.of("VentourKids là nền tảng học tập trải nghiệm."));
 
-        AiQueryResponse response = aiQueryService.answerQuestion("VentourKids là gì?");
+        AiQueryResponse response = aiQueryService.answerQuestion("VentourKids là gì?", CONTEXT);
 
         assertEquals("VentourKids là nền tảng học tập trải nghiệm.", response.answer());
         assertTrue(response.grounded());
-        verify(ragRetrievalService, never()).retrieve(anyString());
+        verify(ragRetrievalService, never()).retrieveForGeneration(anyString());
         verify(openAiChatClient, never()).generate(anyString(), anyString());
     }
 
@@ -111,11 +183,12 @@ class AiQueryServiceTest {
     void answerQuestion_returnsDisabledMessageWhenChatbotOff() {
         when(aiPolicyService.isChatbotEnabled()).thenReturn(false);
 
-        AiQueryResponse response = aiQueryService.answerQuestion("VentourKids là gì?");
+        AiQueryResponse response = aiQueryService.answerQuestion("VentourKids là gì?", CONTEXT);
 
         assertFalse(response.grounded());
-        assertEquals(AiConstants.CHATBOT_DISABLED_MESSAGE, response.answer());
-        verify(ragRetrievalService, never()).retrieve(anyString());
+        assertTrue(response.answer().startsWith(AiConstants.CHATBOT_DISABLED_MESSAGE));
+        assertTrue(response.answer().contains(AiConstants.UNGROUNDED_GUIDANCE));
+        verify(ragRetrievalService, never()).retrieveForGeneration(anyString());
         verify(openAiChatClient, never()).generate(anyString(), anyString());
     }
 }

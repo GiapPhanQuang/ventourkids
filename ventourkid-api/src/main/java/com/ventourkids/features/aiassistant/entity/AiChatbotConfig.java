@@ -28,6 +28,9 @@ public class AiChatbotConfig {
     @Column(name = "suggested_questions", nullable = false, columnDefinition = "TEXT")
     private String suggestedQuestions;
 
+    @Column(name = "system_prompt", nullable = false, columnDefinition = "TEXT")
+    private String systemPrompt;
+
     @Column(name = "updated_by")
     private UUID updatedBy;
 
@@ -90,6 +93,14 @@ public class AiChatbotConfig {
 
     public void setSuggestedQuestions(String suggestedQuestions) {
         this.suggestedQuestions = suggestedQuestions;
+    }
+
+    public String getSystemPrompt() {
+        return systemPrompt;
+    }
+
+    public void setSystemPrompt(String systemPrompt) {
+        this.systemPrompt = systemPrompt;
     }
 
     public UUID getUpdatedBy() {

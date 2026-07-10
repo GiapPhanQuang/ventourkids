@@ -26,9 +26,13 @@ function AiChatBubbleWidget() {
   const closeChat = useAiChatBubbleStore((state) => state.closeChat)
   const toggleChat = useAiChatBubbleStore((state) => state.toggleChat)
   const { messages, isLoading, sendMessage, clearChat } = useAiChat()
-  const { config } = useAiChatConfig()
+  const { config, loading } = useAiChatConfig()
 
   if (HIDDEN_ON_PATHS.includes(location.pathname)) {
+    return null
+  }
+
+  if (!loading && !config.enabled) {
     return null
   }
 

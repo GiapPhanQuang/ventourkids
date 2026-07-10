@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS ai_chatbot_config (
     disclaimer TEXT NOT NULL,
     fallback_message TEXT NOT NULL,
     suggested_questions TEXT NOT NULL,
+    system_prompt TEXT NOT NULL,
     updated_by UUID,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL
@@ -41,7 +42,7 @@ JOIN permissions p ON p.code = 'AI_CHATBOT_MANAGE'
 WHERE r.code = 'ADMIN'
 ON CONFLICT (role_id, permission_id) DO NOTHING;
 
-INSERT INTO ai_chatbot_config (id, welcome_message, disclaimer, fallback_message, suggested_questions, created_at, updated_at)
+INSERT INTO ai_chatbot_config (id, welcome_message, disclaimer, fallback_message, suggested_questions, system_prompt, created_at, updated_at)
 VALUES (
     '40000000-0000-4000-8000-000000000001',
     'Xin chào! Tôi là trợ lý VentourKids. Bạn có thể hỏi về quy trình, chính sách và hướng dẫn sử dụng nền tảng.',
@@ -50,6 +51,9 @@ VALUES (
     'VentourKids là gì?
 Làm sao để liên kết tài khoản con?
 Quy trình đăng ký tour của nhà trường như thế nào?',
+    'Bạn là Trợ lý AI VentourKids.
+Nhiệm vụ: hỗ trợ khách, phụ huynh và đại diện nhà trường hiểu về tour, chính sách, quy trình và an toàn.
+Giọng điệu: thân thiện, rõ ràng, ngắn gọn, chuyên nghiệp.',
     NOW(),
     NOW()
 )

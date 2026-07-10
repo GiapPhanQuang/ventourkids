@@ -45,6 +45,24 @@ public class AiChatbotConfigService {
         return StringUtils.hasText(fallback) ? fallback.trim() : AiConstants.FALLBACK_MESSAGE;
     }
 
+    @Transactional(readOnly = true)
+    public String getWelcomeMessage() {
+        String welcome = getOrCreateConfig().getWelcomeMessage();
+        return StringUtils.hasText(welcome) ? welcome.trim() : "Xin chào! Tôi là trợ lý VentourKids.";
+    }
+
+    @Transactional(readOnly = true)
+    public String getSystemPrompt() {
+        String prompt = getOrCreateConfig().getSystemPrompt();
+        return StringUtils.hasText(prompt) ? prompt.trim() : AiConstants.DEFAULT_SYSTEM_PROMPT;
+    }
+
+    @Transactional(readOnly = true)
+    public String getDisclaimer() {
+        String disclaimer = getOrCreateConfig().getDisclaimer();
+        return StringUtils.hasText(disclaimer) ? disclaimer.trim() : "";
+    }
+
     @Transactional
     public AiChatbotConfigResponse updateConfig(UUID actorId, UpdateAiChatbotConfigRequest request) {
         AiChatbotConfig config = getOrCreateConfig();
@@ -52,6 +70,7 @@ public class AiChatbotConfigService {
         config.setDisclaimer(request.disclaimer().trim());
         config.setFallbackMessage(request.fallbackMessage().trim());
         config.setSuggestedQuestions(request.suggestedQuestions().trim());
+        config.setSystemPrompt(request.systemPrompt().trim());
         config.setUpdatedBy(actorId);
         return toResponse(configRepository.save(config));
     }
@@ -68,6 +87,7 @@ public class AiChatbotConfigService {
         config.setWelcomeMessage("Xin chào! Tôi là trợ lý VentourKids. Bạn có thể hỏi về quy trình, chính sách và hướng dẫn sử dụng nền tảng.");
         config.setDisclaimer("Trợ lý AI chỉ trả lời dựa trên nội dung đã được phê duyệt. Thông tin quan trọng vui lòng xác nhận với nhà trường hoặc đội ngũ vận hành.");
         config.setFallbackMessage(AiConstants.FALLBACK_MESSAGE);
+        config.setSystemPrompt(AiConstants.DEFAULT_SYSTEM_PROMPT);
         config.setSuggestedQuestions(String.join("\n", List.of(
                 "VentourKids là gì?",
                 "Làm sao để liên kết tài khoản con?",
@@ -82,9 +102,16 @@ public class AiChatbotConfigService {
                 config.getWelcomeMessage(),
                 config.getDisclaimer(),
                 config.getFallbackMessage(),
+                resolveSystemPrompt(config),
                 parseSuggestedQuestions(config.getSuggestedQuestions()),
                 config.getUpdatedAt()
         );
+    }
+
+    private String resolveSystemPrompt(AiChatbotConfig config) {
+        return StringUtils.hasText(config.getSystemPrompt())
+                ? config.getSystemPrompt().trim()
+                : AiConstants.DEFAULT_SYSTEM_PROMPT;
     }
 
     List<String> parseSuggestedQuestions(String raw) {

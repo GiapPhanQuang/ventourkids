@@ -38,6 +38,7 @@ function AiChatbotManagementPage() {
     welcomeMessage: '',
     disclaimer: '',
     fallbackMessage: '',
+    systemPrompt: '',
     suggestedQuestions: '',
   })
   const [faqs, setFaqs] = useState([])
@@ -58,6 +59,7 @@ function AiChatbotManagementPage() {
         welcomeMessage: config.welcomeMessage,
         disclaimer: config.disclaimer,
         fallbackMessage: config.fallbackMessage,
+        systemPrompt: config.systemPrompt || '',
         suggestedQuestions: (config.suggestedQuestions || []).join('\n'),
       })
       setFaqs(faqItems)
@@ -191,6 +193,14 @@ function AiChatbotManagementPage() {
               onChange={(event) => setConfigForm((current) => ({ ...current, fallbackMessage: event.target.value }))}
             />
             <TextField
+              label="System prompt (hướng dẫn hành vi AI)"
+              multiline
+              minRows={5}
+              helperText="Hướng dẫn vai trò và giọng điệu cho AI. Hệ thống vẫn tự thêm ràng buộc bảo mật và chỉ trả lời từ knowledge base."
+              value={configForm.systemPrompt}
+              onChange={(event) => setConfigForm((current) => ({ ...current, systemPrompt: event.target.value }))}
+            />
+            <TextField
               label="Câu hỏi gợi ý (mỗi dòng một câu)"
               multiline
               minRows={4}
@@ -206,7 +216,7 @@ function AiChatbotManagementPage() {
         {tab === 1 ? (
           <Box sx={{ p: 3, display: 'grid', gap: 2 }}>
             <Typography color="text.secondary" variant="body2">
-              Nếu người dùng hỏi trùng câu hỏi FAQ (không phân biệt hoa thường/dấu), chatbot trả lời ngay lập tức.
+              FAQ khớp chính xác hoặc gần đúng (semantic) sẽ được trả lời ngay, không qua RAG.
             </Typography>
             <TextField
               label="Câu hỏi FAQ"

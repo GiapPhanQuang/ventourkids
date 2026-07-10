@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AiProperties(
         KnowledgeBase knowledgeBase,
         Retrieval retrieval,
-        Cache cache
+        Cache cache,
+        RateLimit rateLimit
 ) {
     public record KnowledgeBase(
             String classpathLocation,
@@ -21,6 +22,9 @@ public record AiProperties(
     public record Retrieval(
             int topK,
             double similarityThreshold,
+            double llmFloorThreshold,
+            double absoluteMinScore,
+            double faqSimilarityThreshold,
             int maxQuestionLength
     ) {
     }
@@ -28,6 +32,12 @@ public record AiProperties(
     public record Cache(
             boolean enabled,
             String filePath
+    ) {
+    }
+
+    public record RateLimit(
+            int limit,
+            long windowSeconds
     ) {
     }
 }

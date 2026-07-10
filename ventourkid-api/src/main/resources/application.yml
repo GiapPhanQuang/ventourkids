@@ -174,12 +174,18 @@ ai:
     exclude-placeholders: true
     upload-directory: ${AI_KNOWLEDGE_UPLOAD_DIR:./data/ai-knowledge}
   retrieval:
-    top-k: ${AI_RETRIEVAL_TOP_K:3}
-    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.55}
+    top-k: ${AI_RETRIEVAL_TOP_K:5}
+    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.38}
+    llm-floor-threshold: ${AI_RETRIEVAL_LLM_FLOOR_THRESHOLD:0.18}
+    absolute-min-score: ${AI_RETRIEVAL_ABSOLUTE_MIN_SCORE:0.12}
+    faq-similarity-threshold: ${AI_FAQ_SIMILARITY_THRESHOLD:0.70}
     max-question-length: 500
   cache:
     enabled: ${AI_CACHE_ENABLED:true}
     file-path: ${AI_CACHE_FILE_PATH:./data/ai-knowledge-vectors.json}
+  rate-limit:
+    limit: ${AI_RATE_LIMIT:30}
+    window-seconds: ${AI_RATE_LIMIT_WINDOW_SECONDS:60}
 
 openai:
   api-key: ${OPENAI_API_KEY:}
