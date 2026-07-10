@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Instant;
 import java.util.Collections;
 import java.util.UUID;
 
@@ -37,10 +38,12 @@ class RosterAuditIntegrationTest {
     @Test
     void record_LogsAndEmitsEventWithoutPII() {
         Booking booking = new Booking(UUID.randomUUID(), UUID.randomUUID(), "2026-2027");
-        RosterImportBatch batch = new RosterImportBatch(booking, UUID.randomUUID(), UUID.randomUUID(), "test.xlsx", "hash");
+        RosterImportBatch batch = new RosterImportBatch(booking, UUID.randomUUID(), UUID.randomUUID(), "test.xlsx",
+                "hash", Instant.now().plusSeconds(86400));
         ReflectionTestUtils.setField(batch, "id", UUID.randomUUID());
 
-        RosterImportResponse response = new RosterImportResponse(UUID.randomUUID(), RosterImportStatus.SUCCESS, 10, 10, 0, 0, Collections.emptyList(), Collections.emptyList());
+        RosterImportResponse response = new RosterImportResponse(UUID.randomUUID(), RosterImportStatus.SUCCESS, 10,
+                10, 0, Collections.emptyList(), Collections.emptyList());
 
         rosterAuditService.record(batch, response);
 

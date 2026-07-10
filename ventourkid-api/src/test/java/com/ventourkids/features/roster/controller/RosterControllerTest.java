@@ -63,7 +63,7 @@ class RosterControllerTest {
     void returnsCreatedForSuccessfulImport() throws Exception {
         UUID batchId = UUID.randomUUID();
         when(rosterImportService.importRoster(any())).thenReturn(new RosterImportResponse(
-                batchId, RosterImportStatus.SUCCESS, 1, 1, 0, 1, List.of(), List.of()));
+                batchId, RosterImportStatus.SUCCESS, 1, 1, 0, List.of(), List.of()));
 
         mockMvc.perform(multipart("/api/v1/bookings/{bookingId}/rosters/import", UUID.randomUUID())
                         .file(file())
@@ -78,7 +78,7 @@ class RosterControllerTest {
     @WithMockUser(roles = "SCHOOL_REPRESENTATIVE")
     void returnsOkForPartialSuccess() throws Exception {
         when(rosterImportService.importRoster(any())).thenReturn(new RosterImportResponse(
-                UUID.randomUUID(), RosterImportStatus.PARTIAL_SUCCESS, 2, 1, 1, 0, List.of(), List.of()));
+                UUID.randomUUID(), RosterImportStatus.PARTIAL_SUCCESS, 2, 1, 1, List.of(), List.of()));
 
         mockMvc.perform(multipart("/api/v1/bookings/{bookingId}/rosters/import", UUID.randomUUID())
                         .file(file())

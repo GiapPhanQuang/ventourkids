@@ -31,6 +31,28 @@ public class StudentIdentityService {
         return "HASH:" + identityHash(schoolId, row);
     }
 
+    public String studentCodeHash(UUID schoolId, RosterRow row) {
+        if (isBlank(row.studentCode())) {
+            return null;
+        }
+        return sha256(schoolId + "|CODE|" + row.studentCode().trim().toUpperCase(Locale.ROOT));
+    }
+
+    public String rosterIdentityHash(UUID bookingId, UUID schoolId, RosterRow row) {
+        if (!isBlank(row.studentCode())) {
+            return sha256(bookingId + "|CODE|" + row.studentCode().trim().toUpperCase(Locale.ROOT));
+        }
+        if (!isBlank(row.identityNumber())) {
+            return sha256(bookingId + "|IDENTITY|" + row.identityNumber().trim().toUpperCase(Locale.ROOT));
+        }
+        String source = bookingId + "|"
+                + schoolId + "|"
+                + normalize(row.fullName()) + "|"
+                + (row.dateOfBirth() == null ? "" : row.dateOfBirth()) + "|"
+                + digits(row.parentPhone());
+        return sha256(source);
+    }
+
     /**
      * Hashes fallback identity fields for database matching.
      *

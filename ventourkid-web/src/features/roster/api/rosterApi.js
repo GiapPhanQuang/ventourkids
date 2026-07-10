@@ -1,13 +1,23 @@
 import { axiosClient } from '../../../core/network/axiosClient'
 
+function unwrap(response, fallback) {
+  const body = response.data
+  if (!body?.success) {
+    throw {
+      status: body?.status,
+      message: body?.message || 'Request failed.',
+      details: body?.data ?? body,
+    }
+  }
+  return body.data ?? fallback
+}
+
 export const rosterApi = {
-  /**
-   * Upload an Excel/CSV file containing the student roster for a specific booking.
-   * @param {string} bookingId - The ID of the booking to import the roster for
-   * @param {File} file - The file to upload
-   * @returns {Promise<any>} Response with import summary
-   */
   uploadRoster: async (bookingId, file) => {
+    if (!bookingId) {
+      throw new Error('Please select a booking before importing.')
+    }
+
     const formData = new FormData()
     formData.append('file', file)
 
@@ -15,8 +25,9 @@ export const rosterApi = {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      timeout: 60000,
     })
-    
-    return response.data
+
+    return unwrap(response)
   },
 }

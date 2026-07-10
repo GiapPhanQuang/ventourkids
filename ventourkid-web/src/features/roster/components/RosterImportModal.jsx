@@ -1,24 +1,28 @@
-import { useState, useRef } from 'react'
+import { useRef, useState } from 'react'
 import {
+  Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  LinearProgress,
-  Stack,
-  Typography,
-  Alert,
+  Divider,
   IconButton,
+  LinearProgress,
   List,
   ListItem,
   ListItemText,
+  Stack,
+  Typography,
 } from '@mui/material'
-import CloseIcon from '@mui/icons-material/Close'
-import UploadFileIcon from '@mui/icons-material/UploadFile'
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
+import CloseIcon from '@mui/icons-material/Close'
 import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined'
+import UploadFileIcon from '@mui/icons-material/UploadFile'
+import { toast } from 'sonner'
+
 import { rosterApi } from '../api/rosterApi'
 
 const STATUS = {
@@ -29,31 +33,54 @@ const STATUS = {
   FAILED: 'FAILED',
 }
 
-function RosterImportModal({ open, onClose, bookingId = 'b1270b55-a31c-4df0-930b-b9158cb341ba' }) {
+function resultStatus(importStatus) {
+  if (importStatus === 'SUCCESS') return STATUS.SUCCESS
+  if (importStatus === 'PARTIAL_SUCCESS') return STATUS.PARTIAL_SUCCESS
+  return STATUS.FAILED
+}
+
+function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported }) {
   const [status, setStatus] = useState(STATUS.IDLE)
   const [file, setFile] = useState(null)
   const [result, setResult] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
   const fileInputRef = useRef(null)
 
-  const handleClose = () => {
+  const resetState = () => {
     setStatus(STATUS.IDLE)
     setFile(null)
     setResult(null)
     setErrorMsg('')
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const handleClose = () => {
+    resetState()
     onClose()
   }
 
-  const handleFileChange = (e) => {
-    if (e.target.files && e.target.files.length > 0) {
-      setFile(e.target.files[0])
-      setErrorMsg('')
-    }
+  const handleFileChange = (event) => {
+    const selectedFile = event.target.files?.[0]
+    if (!selectedFile) return
+    setFile(selectedFile)
+    setErrorMsg('')
+  }
+
+  const handleDrop = (event) => {
+    event.preventDefault()
+    const droppedFile = event.dataTransfer.files?.[0]
+    if (!droppedFile) return
+    setFile(droppedFile)
+    setErrorMsg('')
   }
 
   const handleUpload = async () => {
+    if (!bookingId) {
+      setErrorMsg('Please select a booking before importing.')
+      return
+    }
     if (!file) {
-      setErrorMsg('Vui lòng chọn một tệp Excel hoặc CSV.')
+      setErrorMsg('Please choose an Excel or CSV file.')
       return
     }
 
@@ -63,75 +90,72 @@ function RosterImportModal({ open, onClose, bookingId = 'b1270b55-a31c-4df0-930b
     try {
       const response = await rosterApi.uploadRoster(bookingId, file)
       setResult(response)
-      if (response.status === 'SUCCESS') {
-        setStatus(STATUS.SUCCESS)
-      } else if (response.status === 'PARTIAL_SUCCESS') {
-        setStatus(STATUS.PARTIAL_SUCCESS)
-      } else {
-        setStatus(STATUS.FAILED)
-      }
+      setStatus(resultStatus(response.status))
+      onImported?.(response)
+      toast.success('Roster import completed.')
     } catch (error) {
+      const details = error?.details
+      const responseDetails = details?.data ?? details
       setStatus(STATUS.FAILED)
-      setErrorMsg(error?.message || 'Có lỗi xảy ra khi tải lên tệp. Vui lòng thử lại.')
-      if (error?.details) {
-        setResult(error.details)
-      }
+      setResult(responseDetails || null)
+      setErrorMsg(error?.message || 'Could not upload roster file. Please try again.')
+      toast.error(error?.message || 'Roster import failed.')
     }
   }
 
   const renderIdleState = () => (
-    <Box sx={{ mt: 2 }}>
-      <Alert severity="info" sx={{ mb: 3 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Cấu trúc tệp dữ liệu yêu cầu:</Typography>
-        <Box component="ul" sx={{ mt: 1, mb: 0, pl: 2, typography: 'body2' }}>
-          <li><b>Bắt buộc:</b> Họ và tên, Ngày sinh, Lớp, Số điện thoại phụ huynh.</li>
-          <li><b>Tùy chọn:</b> Mã học sinh, CCCD/Định danh, Giới tính, Tên phụ huynh, Ghi chú.</li>
-        </Box>
-        <Typography variant="caption" sx={{ mt: 1, display: 'block' }}>
-          Hệ thống sẽ tự động nhận diện tên cột (vd: "Ngày sinh", "DOB", "Lớp", "Class"). Dữ liệu cá nhân (PII) sẽ được mã hóa an toàn sau khi tải lên.
+    <Stack spacing={2}>
+      <Alert severity="info">
+        <Typography variant="subtitle2" fontWeight={700}>
+          Required columns
         </Typography>
+        <Box component="ul" sx={{ mt: 1, mb: 0, pl: 2, typography: 'body2' }}>
+          <li>Full name, date of birth, class, parent phone.</li>
+          <li>Optional: student code, identity code, gender, parent name, notes.</li>
+        </Box>
       </Alert>
-      
-      <Box 
-        sx={{ 
-          border: '2px dashed', 
-          borderColor: 'divider', 
-          borderRadius: 2, 
-          p: 4, 
-          textAlign: 'center',
-          bgcolor: '#FAFAFA',
-          cursor: 'pointer',
-          '&:hover': { bgcolor: '#F0F0F0' }
-        }}
+
+      <Box
         onClick={() => fileInputRef.current?.click()}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={handleDrop}
+        sx={{
+          border: '2px dashed',
+          borderColor: file ? 'primary.main' : 'divider',
+          borderRadius: 2,
+          bgcolor: file ? 'primary.50' : 'grey.50',
+          cursor: 'pointer',
+          p: 4,
+          textAlign: 'center',
+          transition: 'background-color 0.15s ease, border-color 0.15s ease',
+          '&:hover': { bgcolor: 'grey.100' },
+        }}
       >
-        <UploadFileIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
-        <Typography variant="body1" fontWeight={600}>
-          {file ? file.name : 'Nhấn để chọn hoặc kéo thả tệp vào đây'}
+        <UploadFileIcon sx={{ color: 'text.secondary', fontSize: 48, mb: 1 }} />
+        <Typography variant="body1" fontWeight={700}>
+          {file ? file.name : 'Choose or drop a roster file here'}
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          Hỗ trợ .xlsx, .csv (Tối đa 50MB)
+          Supports .xlsx and .csv files
         </Typography>
-        <input 
-          type="file" 
-          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" 
-          ref={fileInputRef} 
-          style={{ display: 'none' }} 
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          style={{ display: 'none' }}
           onChange={handleFileChange}
         />
       </Box>
 
-      {errorMsg && (
-        <Alert severity="error" sx={{ mt: 2 }}>
-          {errorMsg}
-        </Alert>
-      )}
-    </Box>
+      {errorMsg && <Alert severity="error">{errorMsg}</Alert>}
+    </Stack>
   )
 
   const renderUploadingState = () => (
-    <Box sx={{ mt: 4, mb: 4, textAlign: 'center' }}>
-      <Typography variant="body1" sx={{ mb: 2 }}>Đang xử lý tệp của bạn...</Typography>
+    <Box sx={{ py: 4 }}>
+      <Typography variant="body1" sx={{ mb: 2 }} textAlign="center">
+        Processing roster file...
+      </Typography>
       <LinearProgress />
     </Box>
   )
@@ -139,86 +163,112 @@ function RosterImportModal({ open, onClose, bookingId = 'b1270b55-a31c-4df0-930b
   const renderResultState = () => {
     const isSuccess = status === STATUS.SUCCESS
     const isPartial = status === STATUS.PARTIAL_SUCCESS
-    
+    const severity = isSuccess ? 'success' : isPartial ? 'warning' : 'error'
+
     return (
-      <Box sx={{ mt: 2 }}>
-        <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }}>
+      <Stack spacing={2}>
+        <Stack direction="row" spacing={2} alignItems="center">
           {isSuccess ? (
-            <CheckCircleOutlinedIcon color="success" sx={{ fontSize: 48 }} />
-          ) : isPartial ? (
-            <ErrorOutlinedIcon color="warning" sx={{ fontSize: 48 }} />
+            <CheckCircleOutlinedIcon color="success" sx={{ fontSize: 44 }} />
           ) : (
-            <ErrorOutlinedIcon color="error" sx={{ fontSize: 48 }} />
+            <ErrorOutlinedIcon color={isPartial ? 'warning' : 'error'} sx={{ fontSize: 44 }} />
           )}
           <Box>
             <Typography variant="h6">
-              {isSuccess ? 'Nhập dữ liệu thành công' : isPartial ? 'Nhập dữ liệu hoàn tất một phần' : 'Nhập dữ liệu thất bại'}
+              {isSuccess ? 'Import succeeded' : isPartial ? 'Import partially succeeded' : 'Import failed'}
             </Typography>
-            {result && (
-               <Typography variant="body2" color="text.secondary">
-                 Thành công: {result.successCount || 0} dòng • Thất bại: {result.failedCount || 0} dòng
-               </Typography>
-            )}
+            <Typography variant="body2" color="text.secondary">
+              Imported {result?.successCount ?? 0} of {result?.totalRows ?? 0} row(s). Failed {result?.failedCount ?? 0}.
+            </Typography>
           </Box>
         </Stack>
 
-        {errorMsg && !result?.errors && (
-          <Alert severity="error" sx={{ mb: 2 }}>{errorMsg}</Alert>
-        )}
+        {errorMsg && <Alert severity="error">{errorMsg}</Alert>}
 
-        {result?.errors && result.errors.length > 0 && (
-          <Box sx={{ maxHeight: 200, overflow: 'auto', bgcolor: '#FFF5F5', borderRadius: 1, p: 1, border: '1px solid #FEB2B2' }}>
-            <Typography variant="subtitle2" color="error" sx={{ px: 1, pt: 1 }}>Chi tiết lỗi:</Typography>
-            <List dense>
-              {result.errors.map((err, idx) => (
-                <ListItem key={idx}>
-                  <ListItemText 
-                    primary={`Dòng ${err.rowNumber || 'N/A'}: ${err.message || 'Lỗi dữ liệu'}`} 
-                    secondary={err.field ? `Trường: ${err.field}` : null}
-                    primaryTypographyProps={{ variant: 'body2', color: 'error.main' }}
-                    secondaryTypographyProps={{ variant: 'caption' }}
-                  />
-                </ListItem>
+        <Alert severity={severity}>
+          Batch: {result?.importBatchId || 'N/A'} - Status: {result?.status || status}
+        </Alert>
+
+        {result?.classSummary?.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>
+              Class summary
+            </Typography>
+            <Stack direction="row" gap={1} flexWrap="wrap">
+              {result.classSummary.map((item) => (
+                <Chip
+                  key={`${item.normalizedClassName}-${item.className}`}
+                  label={`${item.className}: ${item.studentCount}`}
+                  variant="outlined"
+                  size="small"
+                />
               ))}
-            </List>
+            </Stack>
           </Box>
         )}
-      </Box>
+
+        {result?.errors?.length > 0 && (
+          <>
+            <Divider />
+            <Box sx={{ border: '1px solid', borderColor: 'warning.light', borderRadius: 1, maxHeight: 220, overflow: 'auto' }}>
+              <Typography variant="subtitle2" sx={{ px: 2, pt: 1 }}>
+                Row errors
+              </Typography>
+              <List dense>
+                {result.errors.map((error, index) => (
+                  <ListItem key={`${error.rowNumber || 'row'}-${index}`} alignItems="flex-start">
+                    <ListItemText
+                      primary={`Row ${error.rowNumber || 'N/A'}: ${error.message || 'Invalid data'}`}
+                      secondary={error.field ? `Field: ${error.field}` : error.code}
+                      primaryTypographyProps={{ color: 'warning.dark', variant: 'body2' }}
+                      secondaryTypographyProps={{ variant: 'caption' }}
+                    />
+                  </ListItem>
+                ))}
+              </List>
+            </Box>
+          </>
+        )}
+      </Stack>
     )
   }
 
   return (
     <Dialog open={open} onClose={status === STATUS.UPLOADING ? undefined : handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ m: 0, p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography variant="h6">Import Danh Sách Học Sinh</Typography>
+      <DialogTitle sx={{ alignItems: 'center', display: 'flex', justifyContent: 'space-between', pr: 1 }}>
+        <Box>
+          <Typography variant="h6">Import student roster</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {bookingLabel || 'No booking selected'}
+          </Typography>
+        </Box>
         {status !== STATUS.UPLOADING && (
-          <IconButton
-            aria-label="close"
-            onClick={handleClose}
-            sx={{
-              color: (theme) => theme.palette.grey[500],
-            }}
-          >
+          <IconButton aria-label="Close" onClick={handleClose}>
             <CloseIcon />
           </IconButton>
         )}
       </DialogTitle>
-      
+
       <DialogContent dividers>
         {status === STATUS.IDLE && renderIdleState()}
         {status === STATUS.UPLOADING && renderUploadingState()}
-        {(status === STATUS.SUCCESS || status === STATUS.PARTIAL_SUCCESS || status === STATUS.FAILED) && renderResultState()}
+        {[STATUS.SUCCESS, STATUS.PARTIAL_SUCCESS, STATUS.FAILED].includes(status) && renderResultState()}
       </DialogContent>
-      
+
       <DialogActions sx={{ p: 2 }}>
-        {status === STATUS.IDLE && (
+        {status === STATUS.IDLE ? (
           <>
-            <Button onClick={handleClose} color="inherit">Hủy</Button>
-            <Button onClick={handleUpload} variant="contained" disabled={!file}>Tải lên</Button>
+            <Button onClick={handleClose} color="inherit">
+              Cancel
+            </Button>
+            <Button onClick={handleUpload} variant="contained" disabled={!file || !bookingId}>
+              Upload
+            </Button>
           </>
-        )}
-        {(status === STATUS.SUCCESS || status === STATUS.PARTIAL_SUCCESS || status === STATUS.FAILED) && (
-          <Button onClick={handleClose} variant="contained">Đóng</Button>
+        ) : (
+          <Button onClick={handleClose} variant="contained" disabled={status === STATUS.UPLOADING}>
+            Close
+          </Button>
         )}
       </DialogActions>
     </Dialog>

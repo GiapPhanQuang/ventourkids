@@ -13,7 +13,6 @@ import java.util.UUID;
  * @param totalRows      number of parsed data rows
  * @param successCount   number of persisted rows
  * @param failedCount    number of rejected rows
- * @param createdClasses number of classes created by the import
  * @param classSummary   PII-free per-class counters
  * @param errors         PII-free row errors
  */
@@ -23,7 +22,6 @@ public record RosterImportResponse(
         int totalRows,
         int successCount,
         int failedCount,
-        int createdClasses,
         List<ClassImportSummary> classSummary,
         List<RosterRowError> errors) {
 }

@@ -2,6 +2,7 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.roster.entity.RosterAuditAction;
 import com.ventourkids.features.roster.entity.RosterAuditEvent;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
@@ -40,9 +41,12 @@ public class RosterAuditService {
      * @param response import response
      */
     public void record(RosterImportBatch batch, RosterImportResponse response) {
+        RosterAuditAction action = response.status() == RosterImportStatus.FAILED
+                ? RosterAuditAction.IMPORT_FAILED
+                : RosterAuditAction.IMPORT_COMPLETED;
         auditEventRepository.save(new RosterAuditEvent(batch.getId(), batch.getBookingId(), batch.getSchoolId(),
-                batch.getUploadedByAccountId(), response.status(), response.totalRows(), response.successCount(),
-                response.failedCount()));
+                batch.getUploadedByAccountId(), action, response.status(), response.totalRows(),
+                response.successCount(), response.failedCount(), null, "{}"));
         eventPublisher.publishEvent(new RosterImportedEvent(batch.getId(), batch.getBookingId(), batch.getSchoolId(),
                 response.status(), response.totalRows(), response.successCount(), response.failedCount()));
         LOGGER.info("Roster import completed batchId={} bookingId={} schoolId={} status={} totalRows={} successRows={} failedRows={}",
@@ -58,8 +62,17 @@ public class RosterAuditService {
      */
     public void recordDenied(Booking booking, java.util.UUID actorAccountId) {
         auditEventRepository.save(new RosterAuditEvent(null, booking.getId(), booking.getSchoolId(), actorAccountId,
-                RosterImportStatus.REJECTED, 0, 0, 0));
+                RosterAuditAction.IMPORT_DENIED, RosterImportStatus.REJECTED, 0, 0, 0,
+                "ROSTER_UNAUTHORIZED_BOOKING_ACCESS", "{}"));
         LOGGER.warn("Roster import denied bookingId={} schoolId={} actorAccountId={}",
                 booking.getId(), booking.getSchoolId(), actorAccountId);
+    }
+
+    public void recordRetention(RosterImportBatch batch, int anonymizedRows, RosterAuditAction action) {
+        auditEventRepository.save(new RosterAuditEvent(batch.getId(), batch.getBookingId(), batch.getSchoolId(),
+                null, action, RosterImportStatus.ANONYMIZED, anonymizedRows, anonymizedRows, 0,
+                null, "{}"));
+        LOGGER.info("Roster retention applied batchId={} bookingId={} schoolId={} action={} rows={}",
+                batch.getId(), batch.getBookingId(), batch.getSchoolId(), action, anonymizedRows);
     }
 }

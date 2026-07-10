@@ -2,53 +2,58 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.RosterRow;
-import com.ventourkids.features.roster.entity.Student;
+import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
-import com.ventourkids.features.roster.repository.StudentRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.HashSet;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class RosterDuplicateDetectorTest {
-    private final StudentRepository studentRepository = mock(StudentRepository.class);
     private final BookingRosterStudentRepository bookingRosterStudentRepository = mock(BookingRosterStudentRepository.class);
+    private final StudentIdentityService identityService = new StudentIdentityService();
     private final RosterDuplicateDetector detector = new RosterDuplicateDetector(
-            new StudentIdentityService(), studentRepository, bookingRosterStudentRepository);
+            identityService, bookingRosterStudentRepository);
 
     @Test
-    void detectsDuplicateWithinSameFile() {
+    void detectsDuplicateWithinSameFileByRosterIdentityHash() {
+        UUID bookingId = UUID.randomUUID();
         UUID schoolId = UUID.randomUUID();
         RosterRow row = row("S001");
         HashSet<String> seen = new HashSet<>();
 
-        assertThat(detector.duplicateInFile(schoolId, row, seen)).isEmpty();
-        assertThat(detector.duplicateInFile(schoolId, row, seen))
+        assertThat(detector.duplicateInFile(bookingId, schoolId, row, seen)).isEmpty();
+        assertThat(detector.duplicateInFile(bookingId, schoolId, row, seen))
                 .get()
                 .extracting("code")
                 .isEqualTo(RosterErrorCode.ROSTER_DUPLICATE_STUDENT);
     }
 
     @Test
-    void detectsDuplicateAgainstExistingBookingRoster() {
+    void detectsDuplicateAgainstExistingBookingRosterByStudentCodeHash() {
         UUID bookingId = UUID.randomUUID();
         UUID schoolId = UUID.randomUUID();
-        Student student = new Student(schoolId, "S001", "Student", LocalDate.of(2015, 1, 1),
-                null, null, "0901234567", "hash");
-        when(studentRepository.findBySchoolIdAndStudentCode(any(), any())).thenReturn(Optional.of(student));
-        when(bookingRosterStudentRepository.existsByBookingIdAndStudentId(bookingId, student.getId())).thenReturn(true);
+        String studentCodeHash = identityService.studentCodeHash(schoolId, row("S001"));
+        when(bookingRosterStudentRepository.existsByBooking_IdAndStudentCodeHashAndRosterStatus(
+                bookingId, studentCodeHash, RosterStatus.ACTIVE)).thenReturn(true);
 
         assertThat(detector.duplicateInBooking(bookingId, schoolId, row("S001")))
                 .get()
                 .extracting("code")
                 .isEqualTo(RosterErrorCode.ROSTER_DUPLICATE_STUDENT);
+    }
+
+    @Test
+    void allowsSameStudentCodeInDifferentBooking() {
+        UUID bookingId = UUID.randomUUID();
+        UUID schoolId = UUID.randomUUID();
+
+        assertThat(detector.duplicateInBooking(bookingId, schoolId, row("S001"))).isEmpty();
     }
 
     private RosterRow row(String studentCode) {

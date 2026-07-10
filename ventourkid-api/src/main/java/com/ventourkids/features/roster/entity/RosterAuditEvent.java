@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * PII-free audit event for a roster import result.
+ * PII-free audit event for roster import and retention workflows.
  */
 @Entity
 @Table(name = "roster_audit_events")
@@ -32,6 +32,10 @@ public class RosterAuditEvent {
     private UUID actorAccountId;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 64)
+    private RosterAuditAction action;
+
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private RosterImportStatus status;
 
@@ -44,37 +48,32 @@ public class RosterAuditEvent {
     @Column(name = "failed_rows", nullable = false)
     private int failedRows;
 
+    @Column(name = "reason_code", length = 80)
+    private String reasonCode;
+
+    @Column(nullable = false)
+    private String metadata = "{}";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
-    /**
-     * Creates an empty JPA audit event instance.
-     */
     protected RosterAuditEvent() {
     }
 
-    /**
-     * Creates a PII-free audit event.
-     *
-     * @param batchId        import batch identifier
-     * @param bookingId      booking identifier
-     * @param schoolId       school identifier
-     * @param actorAccountId actor account identifier
-     * @param status         import status
-     * @param totalRows      total row count
-     * @param successRows    success row count
-     * @param failedRows     failed row count
-     */
     public RosterAuditEvent(UUID batchId, UUID bookingId, UUID schoolId, UUID actorAccountId,
-                            RosterImportStatus status, int totalRows, int successRows, int failedRows) {
+                            RosterAuditAction action, RosterImportStatus status, int totalRows,
+                            int successRows, int failedRows, String reasonCode, String metadata) {
         this.id = UUID.randomUUID();
         this.batchId = batchId;
         this.bookingId = bookingId;
         this.schoolId = schoolId;
         this.actorAccountId = actorAccountId;
+        this.action = action;
         this.status = status;
         this.totalRows = totalRows;
         this.successRows = successRows;
         this.failedRows = failedRows;
+        this.reasonCode = reasonCode;
+        this.metadata = metadata == null || metadata.isBlank() ? "{}" : metadata;
     }
 }

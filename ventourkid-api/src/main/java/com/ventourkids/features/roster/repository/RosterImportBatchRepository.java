@@ -1,9 +1,12 @@
 package com.ventourkids.features.roster.repository;
 
 import com.ventourkids.features.roster.entity.RosterImportBatch;
+import com.ventourkids.features.roster.entity.RosterImportStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,4 +24,7 @@ public interface RosterImportBatchRepository extends JpaRepository<RosterImportB
      */
     @Query("select b from RosterImportBatch b where b.booking.id = :bookingId and b.schoolId = :schoolId and b.fileHash = :fileHash")
     Optional<RosterImportBatch> findByBookingIdAndSchoolIdAndFileHash(UUID bookingId, UUID schoolId, String fileHash);
+
+    List<RosterImportBatch> findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndStatusNot(
+            Instant cutoff, RosterImportStatus status);
 }

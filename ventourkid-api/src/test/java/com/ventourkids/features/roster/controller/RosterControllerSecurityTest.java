@@ -59,7 +59,8 @@ class RosterControllerSecurityTest {
         MockMultipartFile file = new MockMultipartFile("file", "test.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "data".getBytes());
 
         when(authorizationService.canImportRoster(any())).thenReturn(true);
-        when(rosterImportService.importRoster(any())).thenReturn(new RosterImportResponse(UUID.randomUUID(), RosterImportStatus.SUCCESS, 1, 1, 0, 0, Collections.emptyList(), Collections.emptyList()));
+        when(rosterImportService.importRoster(any())).thenReturn(new RosterImportResponse(UUID.randomUUID(),
+                RosterImportStatus.SUCCESS, 1, 1, 0, Collections.emptyList(), Collections.emptyList()));
 
         mockMvc.perform(multipart("/api/v1/bookings/{bookingId}/rosters/import", bookingId)
                         .file(file))

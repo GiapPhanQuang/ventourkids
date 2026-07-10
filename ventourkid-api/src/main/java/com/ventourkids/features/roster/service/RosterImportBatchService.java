@@ -9,6 +9,7 @@ import com.ventourkids.features.roster.repository.RosterImportBatchRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -38,13 +39,14 @@ public class RosterImportBatchService {
      * @return created batch
      */
     public RosterImportBatch createStartedBatch(Booking booking, UUID schoolId, UUID uploadedByAccountId,
-                                                String fileName, String fileHash) {
+                                                String fileName, String fileHash, Instant retentionExpiresAt) {
         batchRepository.findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash)
                 .ifPresent(existing -> {
                     throw new AppException(RosterErrorCode.ROSTER_IMPORT_ALREADY_EXISTS.name(),
                             "Roster import file was already processed", HttpStatus.CONFLICT);
                 });
-        return batchRepository.save(new RosterImportBatch(booking, schoolId, uploadedByAccountId, fileName, fileHash));
+        return batchRepository.save(new RosterImportBatch(
+                booking, schoolId, uploadedByAccountId, fileName, fileHash, retentionExpiresAt));
     }
 
     /**
@@ -55,13 +57,16 @@ public class RosterImportBatchService {
      * @param totalRows      total row count
      * @param successRows    success row count
      * @param failedRows     failed row count
-     * @param createdClasses created class count
      * @param failureCode    optional failure code
      * @return saved batch
      */
     public RosterImportBatch complete(RosterImportBatch batch, RosterImportStatus status, int totalRows,
-                                      int successRows, int failedRows, int createdClasses, String failureCode) {
-        batch.complete(status, totalRows, successRows, failedRows, createdClasses, failureCode);
+                                      int successRows, int failedRows, String failureCode) {
+        batch.complete(status, totalRows, successRows, failedRows, failureCode);
+        return batchRepository.save(batch);
+    }
+
+    public RosterImportBatch save(RosterImportBatch batch) {
         return batchRepository.save(batch);
     }
 }

@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Tracks one uploaded roster file and its import outcome.
+ * Tracks one uploaded roster file and its booking-scoped import outcome.
  */
 @Entity
 @Table(name = "roster_import_batches")
@@ -55,11 +55,14 @@ public class RosterImportBatch {
     @Column(name = "failed_rows", nullable = false)
     private int failedRows;
 
-    @Column(name = "created_classes", nullable = false)
-    private int createdClasses;
-
     @Column(name = "failure_code", length = 80)
     private String failureCode;
+
+    @Column(name = "retention_expires_at", nullable = false)
+    private Instant retentionExpiresAt;
+
+    @Column(name = "anonymized_at")
+    private Instant anonymizedAt;
 
     @Column(name = "started_at", nullable = false)
     private Instant startedAt = Instant.now();
@@ -70,49 +73,33 @@ public class RosterImportBatch {
     @OneToMany(mappedBy = "importBatch")
     private List<BookingRosterStudent> rosterStudents = new ArrayList<>();
 
-    /**
-     * Creates an empty JPA import batch instance.
-     */
     protected RosterImportBatch() {
     }
 
-    /**
-     * Creates a new started batch for an uploaded file.
-     *
-     * @param bookingId           booking identifier
-     * @param schoolId            owning school identifier
-     * @param uploadedByAccountId actor account identifier
-     * @param fileName            safe original file name
-     * @param fileHash            SHA-256 hash of the file bytes
-     */
-    public RosterImportBatch(Booking booking, UUID schoolId, UUID uploadedByAccountId, String fileName, String fileHash) {
+    public RosterImportBatch(Booking booking, UUID schoolId, UUID uploadedByAccountId, String fileName,
+                             String fileHash, Instant retentionExpiresAt) {
         this.id = UUID.randomUUID();
         this.booking = booking;
         this.schoolId = schoolId;
         this.uploadedByAccountId = uploadedByAccountId;
         this.fileName = fileName;
         this.fileHash = fileHash;
+        this.retentionExpiresAt = retentionExpiresAt;
     }
 
-    /**
-     * Completes the batch with final counters and status.
-     *
-     * @param status         final status
-     * @param totalRows      parsed row count
-     * @param successRows    persisted row count
-     * @param failedRows     failed row count
-     * @param createdClasses number of classes created
-     * @param failureCode    optional failure code
-     */
-    public void complete(RosterImportStatus status, int totalRows, int successRows, int failedRows, int createdClasses,
+    public void complete(RosterImportStatus status, int totalRows, int successRows, int failedRows,
                          String failureCode) {
         this.status = status;
         this.totalRows = totalRows;
         this.successRows = successRows;
         this.failedRows = failedRows;
-        this.createdClasses = createdClasses;
         this.failureCode = failureCode;
         this.completedAt = Instant.now();
+    }
+
+    public void anonymize(Instant anonymizedAt) {
+        this.status = RosterImportStatus.ANONYMIZED;
+        this.anonymizedAt = anonymizedAt;
     }
 
     public UUID getId() {
@@ -137,5 +124,9 @@ public class RosterImportBatch {
 
     public RosterImportStatus getStatus() {
         return status;
+    }
+
+    public Instant getRetentionExpiresAt() {
+        return retentionExpiresAt;
     }
 }
