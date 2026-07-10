@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 class AppEmptyView extends StatelessWidget {
   const AppEmptyView({
     super.key,
-    this.title = 'No data yet',
-    this.description = 'Records will appear here.',
+    this.title = 'Chưa có dữ liệu',
+    this.description = 'Dữ liệu sẽ hiển thị tại đây.',
   });
 
   final String title;

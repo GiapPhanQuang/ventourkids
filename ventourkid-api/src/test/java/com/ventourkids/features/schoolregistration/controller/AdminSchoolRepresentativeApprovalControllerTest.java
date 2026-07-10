@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -40,19 +40,19 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private AdminSchoolRepresentativeApprovalService service;
 
-    @MockBean
+    @MockitoBean
     private com.ventourkids.features.identity.repository.AccountRepository accountRepository;
     
-    @MockBean
+    @MockitoBean
     private com.ventourkids.security.jwt.JwtTokenProvider jwtTokenProvider;
 
-    @MockBean
+    @MockitoBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
 
-    @MockBean
+    @MockitoBean
     private CustomErrorResponseWriter customErrorResponseWriter;
 
     @Autowired
@@ -72,7 +72,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void getRegistrations_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         SchoolRepRegistrationDto dto = new SchoolRepRegistrationDto(
@@ -89,7 +89,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void approveRegistration_success() throws Exception {
         UUID requestId = UUID.randomUUID();
 
@@ -102,7 +102,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void requestRevision_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         
@@ -119,7 +119,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void rejectRegistration_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         

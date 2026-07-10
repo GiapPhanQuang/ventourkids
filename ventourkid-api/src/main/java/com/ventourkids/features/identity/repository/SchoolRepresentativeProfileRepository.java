@@ -10,4 +10,6 @@ import java.util.UUID;
 @Repository
 public interface SchoolRepresentativeProfileRepository extends JpaRepository<SchoolRepresentativeProfile, UUID> {
     Optional<SchoolRepresentativeProfile> findByAccountId(UUID accountId);
+
+    Optional<SchoolRepresentativeProfile> findByAccount_Id(UUID accountId);
 }

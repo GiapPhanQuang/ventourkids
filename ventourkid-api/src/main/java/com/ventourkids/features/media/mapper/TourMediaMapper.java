@@ -1,0 +1,61 @@
+package com.ventourkids.features.media.mapper;
+
+import com.ventourkids.features.media.dto.FaceMatchResponse;
+import com.ventourkids.features.media.dto.MediaItemResponse;
+import com.ventourkids.features.media.dto.MediaUploadResponse;
+import com.ventourkids.features.media.entity.MediaFaceMatch;
+import com.ventourkids.features.media.entity.TourMedia;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+@Component
+public class TourMediaMapper {
+    public MediaItemResponse toItemResponse(TourMedia media, String fileUrl, List<MediaFaceMatch> faceMatches) {
+        return new MediaItemResponse(
+                media.getId(),
+                media.getTourId(),
+                media.getActivityId(),
+                media.getCheckpointId(),
+                media.getGroupId(),
+                media.getUploaderAccountId(),
+                media.getUploaderRole(),
+                media.getDocumentMetadataId(),
+                fileUrl,
+                media.getMediaType(),
+                media.getStatus(),
+                media.getCaption(),
+                media.getRejectionReason(),
+                media.getFaceProcessingStatus(),
+                media.getFaceProcessingError(),
+                media.getCapturedAt(),
+                media.getCreatedAt(),
+                toFaceResponses(faceMatches));
+    }
+
+    public MediaUploadResponse toUploadResponse(TourMedia media, List<MediaFaceMatch> faceMatches) {
+        return new MediaUploadResponse(
+                media.getId(),
+                media.getDocumentMetadataId(),
+                media.getMediaType(),
+                media.getStatus(),
+                media.getFaceProcessingStatus(),
+                faceMatches.size(),
+                toFaceResponses(faceMatches));
+    }
+
+    public List<FaceMatchResponse> toFaceResponses(List<MediaFaceMatch> faceMatches) {
+        return faceMatches.stream().map(this::toFaceResponse).toList();
+    }
+
+    private FaceMatchResponse toFaceResponse(MediaFaceMatch match) {
+        return new FaceMatchResponse(
+                match.getId(),
+                match.getStudentId(),
+                match.getStudentDisplayName(),
+                match.getConfidence(),
+                match.getBoundingBox(),
+                match.getProvider(),
+                match.getMatchStatus());
+    }
+}

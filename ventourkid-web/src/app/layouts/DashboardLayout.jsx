@@ -27,6 +27,8 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
@@ -35,6 +37,8 @@ import RuleOutlinedIcon from '@mui/icons-material/RuleOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import SupervisorAccountOutlinedIcon from '@mui/icons-material/SupervisorAccountOutlined'
 import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined'
+import LocalActivityOutlinedIcon from '@mui/icons-material/LocalActivityOutlined'
+import CardTravelOutlinedIcon from '@mui/icons-material/CardTravelOutlined'
 import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
@@ -97,8 +101,9 @@ const adminNavSections = [
     label: 'Quản trị',
     items: [
       { label: 'Trường học', path: '/management/schools', icon: SchoolOutlinedIcon, permission: PERMISSIONS.SCHOOL_MANAGE },
-      { label: 'Người dùng', path: '/management/users', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.USER_MANAGE },
+      { label: 'Người dùng', path: '/management/users', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ACCOUNT_MANAGE },
       { label: 'Vai trò & quyền', path: '/management/roles', icon: AdminPanelSettingsOutlinedIcon, permission: PERMISSIONS.ROLE_MANAGE },
+      { label: 'Phiên đăng nhập', path: '/management/sessions', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.SESSION_MANAGE },
     ],
   },
   {
@@ -108,12 +113,17 @@ const adminNavSections = [
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
+      { label: 'System policies', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
+      { label: 'Trợ lý AI', path: '/management/ai-assistant', icon: LightbulbOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
+      { label: 'Data retention', path: '/management/retention-policies', icon: StorageOutlinedIcon, permission: PERMISSIONS.DATA_RETENTION_MANAGE },
     ],
   },
   {
-    label: 'Hỗ trợ',
+    label: 'Danh mục tour',
     items: [
-      { label: 'Trợ lý AI', icon: LightbulbOutlinedIcon, openAiChat: true },
+      { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
+      { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
+      { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
     ],
   },
 ]
@@ -123,9 +133,14 @@ const staffNavSections = [
     label: 'Không gian làm việc',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
+      { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, roles: [USER_ROLES.SALES_STAFF] },
+      { label: 'Duyệt hợp đồng', path: '/tour-manager/contracts', icon: RuleOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
+      { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
+      { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
       { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
     ],
   },
@@ -215,7 +230,10 @@ function getVisibleSections(user) {
   return source
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => hasAnyPermission(user, item.permission ? [item.permission] : [])),
+      items: section.items.filter((item) => {
+        const roleAllowed = !item.roles || item.roles.includes(role)
+        return roleAllowed && hasAnyPermission(user, item.permission ? [item.permission] : [])
+      }),
     }))
     .filter((section) => section.items.length)
 }

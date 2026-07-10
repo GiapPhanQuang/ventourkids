@@ -31,6 +31,24 @@ spring:
         jdbc:
           time_zone: UTC
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      retries: 3
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 3000
+    consumer:
+      group-id: ventourkid-api
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.ventourkids.*"
+
 supabase:
   url: ${SUPABASE_URL}
   secret-key: ${SUPABASE_SECRET_KEY}
@@ -59,6 +77,7 @@ app:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}
 
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
@@ -88,6 +107,18 @@ aws:
   secret-key: ${AWS_SECRET_KEY}
   region: ${AWS_REGION}
   bucket-name: ${AWS_BUCKET_NAME}
+  s3:
+    accessKey: ${AWS_ACCESS_KEY}
+    secretKey: ${AWS_SECRET_KEY}
+    region: ${AWS_REGION}
+    bucket: ${AWS_BUCKET_NAME}
+
+media:
+  insightface:
+    enabled: ${INSIGHTFACE_ENABLED:false}
+    base-url: ${INSIGHTFACE_BASE_URL:}
+    api-key: ${INSIGHTFACE_API_KEY:}
+    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.72}
 
 livekit:
   api-key: ${LIVEKIT_API_KEY}
@@ -104,17 +135,57 @@ springdoc:
     enabled: ${SWAGGER_ENABLED:true}
     path: /v3/api-docs
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers
+  endpoint:
+    health:
+      show-details: when-authorized
+    prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: ventourkid-api
+      env: ${APP_ENV:local}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        ventourkids.face.processing: true
+      percentiles:
+        http.server.requests: 0.5,0.90,0.95,0.99
+        ventourkids.face.processing: 0.5,0.90,0.95,0.99
+
+ventourkids:
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topics:
+      media-events: media.events
+      attendance-events: attendance.events
+      notification-events: notification.events
+      audit-events: audit.events
+      incident-events: incident.events
+      operation-events: operation.events
+
 ai:
   knowledge-base:
     classpath-location: classpath:ai/VentourKids_AI_Knowledge_Base.md
     exclude-placeholders: true
+    upload-directory: ${AI_KNOWLEDGE_UPLOAD_DIR:./data/ai-knowledge}
   retrieval:
-    top-k: ${AI_RETRIEVAL_TOP_K:3}
-    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.55}
+    top-k: ${AI_RETRIEVAL_TOP_K:5}
+    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.38}
+    llm-floor-threshold: ${AI_RETRIEVAL_LLM_FLOOR_THRESHOLD:0.18}
+    absolute-min-score: ${AI_RETRIEVAL_ABSOLUTE_MIN_SCORE:0.12}
+    faq-similarity-threshold: ${AI_FAQ_SIMILARITY_THRESHOLD:0.70}
     max-question-length: 500
   cache:
     enabled: ${AI_CACHE_ENABLED:true}
     file-path: ${AI_CACHE_FILE_PATH:./data/ai-knowledge-vectors.json}
+  rate-limit:
+    limit: ${AI_RATE_LIMIT:30}
+    window-seconds: ${AI_RATE_LIMIT_WINDOW_SECONDS:60}
 
 openai:
   api-key: ${OPENAI_API_KEY:}

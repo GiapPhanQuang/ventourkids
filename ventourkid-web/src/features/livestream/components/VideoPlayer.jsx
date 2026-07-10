@@ -53,10 +53,7 @@ function DataChannelManager({ onReceiveData, sendDataRef }) {
   return null
 }
 
-const scanline = keyframes`
-  0%   { background-position: 0 0; }
-  100% { background-position: 0 100%; }
-`
+
 
 const shimmer = keyframes`
   0%   { opacity: 0.4; }
@@ -85,7 +82,6 @@ export default function VideoPlayer({
   viewerCount = 0,
   muted = false,
   isPaused = false,
-  onToggleMute,
   token,
   wsUrl,
   thumbnailUrl,

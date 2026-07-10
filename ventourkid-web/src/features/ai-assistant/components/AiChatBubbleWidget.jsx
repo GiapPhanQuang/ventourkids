@@ -14,6 +14,7 @@ import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined'
 
 import { useAiChat } from '../hooks/useAiChat'
+import { useAiChatConfig } from '../hooks/useAiChatConfig'
 import { useAiChatBubbleStore } from '../store/aiChatBubbleStore'
 import AiChatPanel from './AiChatPanel'
 
@@ -25,8 +26,13 @@ function AiChatBubbleWidget() {
   const closeChat = useAiChatBubbleStore((state) => state.closeChat)
   const toggleChat = useAiChatBubbleStore((state) => state.toggleChat)
   const { messages, isLoading, sendMessage, clearChat } = useAiChat()
+  const { config, loading } = useAiChatConfig()
 
   if (HIDDEN_ON_PATHS.includes(location.pathname)) {
+    return null
+  }
+
+  if (!loading && !config.enabled) {
     return null
   }
 
@@ -110,10 +116,13 @@ function AiChatBubbleWidget() {
           >
             <AiChatPanel
               compact
+              disclaimer={config.disclaimer}
               isLoading={isLoading}
               messages={messages}
               onSubmit={sendMessage}
               onSuggestedQuestion={sendMessage}
+              suggestedQuestions={config.suggestedQuestions}
+              welcomeMessage={config.welcomeMessage}
             />
           </Box>
         </Paper>

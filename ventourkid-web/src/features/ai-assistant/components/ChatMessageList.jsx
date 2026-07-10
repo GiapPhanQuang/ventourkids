@@ -2,10 +2,16 @@ import { useEffect, useRef } from 'react'
 import { Box, Chip, CircularProgress, Stack, Typography } from '@mui/material'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 
-import { AI_SUGGESTED_QUESTIONS } from '../types/aiAssistant.types'
 import ChatMessageBubble from './ChatMessageBubble'
 
-function ChatMessageList({ compact = false, messages, isLoading, onSuggestedQuestion }) {
+function ChatMessageList({
+  compact = false,
+  messages,
+  isLoading,
+  onSuggestedQuestion,
+  welcomeMessage,
+  suggestedQuestions = [],
+}) {
   const bottomRef = useRef(null)
 
   useEffect(() => {
@@ -42,15 +48,10 @@ function ChatMessageList({ compact = false, messages, isLoading, onSuggestedQues
           <LightbulbOutlinedIcon />
         </Box>
         <Typography fontWeight={700} variant={compact ? 'subtitle1' : 'h6'}>
-          Hỏi trợ lý VentourKids
-        </Typography>
-        <Typography color="text.secondary" sx={{ maxWidth: compact ? 300 : 520, mt: 1 }} variant="body2">
-          {compact
-            ? 'Đặt câu hỏi về quy trình và chính sách VentourKids.'
-            : 'Trợ lý chỉ trả lời dựa trên nội dung knowledge base đã được phê duyệt. Hãy đặt câu hỏi về quy trình, chính sách hoặc hướng dẫn sử dụng nền tảng.'}
+          {welcomeMessage || 'Hỏi trợ lý VentourKids'}
         </Typography>
         <Stack direction="row" flexWrap="wrap" gap={1} justifyContent="center" sx={{ mt: compact ? 2 : 3 }}>
-          {AI_SUGGESTED_QUESTIONS.map((question) => (
+          {suggestedQuestions.map((question) => (
             <Chip
               key={question}
               clickable

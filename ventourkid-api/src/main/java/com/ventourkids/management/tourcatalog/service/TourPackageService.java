@@ -1,0 +1,57 @@
+package com.ventourkids.management.tourcatalog.service;
+
+import com.ventourkids.management.tourcatalog.dto.AddItineraryItemRequest;
+import com.ventourkids.management.tourcatalog.dto.CreateTourPackageRequest;
+import com.ventourkids.management.tourcatalog.dto.TagResponse;
+import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemResponse;
+import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
+import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
+import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Staff-side tour package operations (KTBMS-TOURPACKAGE-EDS-001 §8.1).
+ * Lifecycle: DRAFT → PUBLISHED ⇄ DEACTIVATED, any non-terminal → ARCHIVED
+ * (terminal). Illegal transitions throw PKG_INVALID_STATUS_TRANSITION (409).
+ */
+public interface TourPackageService {
+
+    TourPackageResponse create(CreateTourPackageRequest req, UUID actorStaffProfileId, UUID actorAccountId);
+
+    TourPackageResponse update(UUID id, UpdateTourPackageRequest req, UUID actorStaffProfileId, UUID actorAccountId);
+
+    TourPackageResponse findById(UUID id);
+
+    List<TourPackageResponse> findAll(TourPackageStatus statusFilter, String keyword);
+
+    /** DRAFT | DEACTIVATED → PUBLISHED. Never requires itinerary/duration/price (ADR-09). */
+    TourPackageResponse publish(UUID id, UUID actorAccountId);
+
+    /** PUBLISHED → DEACTIVATED. */
+    TourPackageResponse deactivate(UUID id, UUID actorAccountId);
+
+    /** DEACTIVATED → PUBLISHED. */
+    TourPackageResponse reactivate(UUID id, UUID actorAccountId);
+
+    /** DRAFT | PUBLISHED | DEACTIVATED → ARCHIVED (terminal). */
+    TourPackageResponse archive(UUID id, UUID actorAccountId);
+
+    /**
+     * Validates activity exists (PKG_ACTIVITY_NOT_FOUND) and that BOTH the
+     * activity and its destination are ACTIVE (PKG_ACTIVITY_NOT_USABLE) —
+     * the two-level check ADR-08 delegated to this module (ADR-09).
+     */
+    TourPackageItineraryItemResponse addItineraryItem(UUID packageId, AddItineraryItemRequest req, UUID actorAccountId);
+
+    void removeItineraryItem(UUID packageId, UUID itemId, UUID actorAccountId);
+
+    List<TourPackageItineraryItemResponse> findItineraryItems(UUID packageId);
+
+    void attachTag(UUID packageId, UUID tagId, UUID actorAccountId);
+
+    void detachTag(UUID packageId, UUID tagId, UUID actorAccountId);
+
+    List<TagResponse> findAllTags();
+}

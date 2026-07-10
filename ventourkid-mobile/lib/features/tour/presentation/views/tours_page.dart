@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_empty_view.dart';
 
 class ToursPage extends StatelessWidget {
@@ -8,6 +9,7 @@ class ToursPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
+      backgroundColor: AppTheme.surfaceLight,
       appBar: _ToursAppBar(),
       body: AppEmptyView(
         title: 'Chưa có chuyến đi',
