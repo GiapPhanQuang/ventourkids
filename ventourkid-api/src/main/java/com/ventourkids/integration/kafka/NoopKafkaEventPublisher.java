@@ -2,7 +2,7 @@ package com.ventourkids.integration.kafka;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * and this stub silently drops the events with a TRACE log.
  */
 @Component
-@ConditionalOnMissingBean(KafkaEventPublisher.class)
+@ConditionalOnProperty(name = "ventourkids.kafka.enabled", havingValue = "false", matchIfMissing = true)
 public class NoopKafkaEventPublisher extends KafkaEventPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(NoopKafkaEventPublisher.class);

@@ -1,6 +1,7 @@
 package com.ventourkids.features.tracking.mqtt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tracking.dto.MqttTelemetryPayload;
 import com.ventourkids.features.tracking.service.TelemetryService;
 import org.slf4j.Logger;
@@ -32,6 +33,11 @@ public class MqttTelemetryListener {
         try {
             MqttTelemetryPayload telemetryPayload = objectMapper.readValue(payload, MqttTelemetryPayload.class);
             telemetryService.ingestFromMqtt(telemetryPayload, topicDeviceCode);
+        } catch (AppException exception) {
+            LOGGER.warn(
+                    "Discarded invalid tracking MQTT telemetry message: code={} message={}",
+                    exception.getCode(),
+                    exception.getMessage());
         } catch (Exception exception) {
             LOGGER.warn("Discarded invalid tracking MQTT telemetry message: {}", exception.getClass().getSimpleName());
         }

@@ -906,6 +906,7 @@ class _QuickAccessButton extends StatelessWidget {
     ParentQuickActionKind.livestream => Icons.videocam_outlined,
     ParentQuickActionKind.postTourHistory => Icons.history_outlined,
     ParentQuickActionKind.media => Icons.photo_library_outlined,
+    ParentQuickActionKind.trackingMap => Icons.map_outlined,
     ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
   };
 

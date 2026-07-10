@@ -11,6 +11,7 @@ import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import java.util.Arrays;
 import java.util.Base64;
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -102,8 +103,11 @@ class DeviceRegistryServiceTest {
         DeviceProvisioningResponse response = registryService.rotateCredential("VTK-GPS-001");
 
         ArgumentCaptor<GpsDeviceCredential> captor = ArgumentCaptor.forClass(GpsDeviceCredential.class);
-        verify(credentialRepository, times(2)).save(captor.capture());
-        GpsDeviceCredential newCredential = captor.getAllValues().get(1);
+        InOrder credentialOrder = inOrder(credentialRepository);
+        credentialOrder.verify(credentialRepository).save(oldCredential);
+        credentialOrder.verify(credentialRepository).flush();
+        credentialOrder.verify(credentialRepository).save(captor.capture());
+        GpsDeviceCredential newCredential = captor.getValue();
 
         assertThat(oldCredential.getStatus()).isEqualTo(DeviceCredentialStatus.ROTATED);
         assertThat(oldCredential.getRotatedAt()).isNotNull();

@@ -78,6 +78,7 @@ public class DeviceRegistryService {
                     activeCredential.setRotatedAt(rotatedAt);
                     gpsDeviceCredentialRepository.save(activeCredential);
                 });
+        gpsDeviceCredentialRepository.flush();
 
         DeviceCredentialGenerator.GeneratedDeviceCredential generated = credentialGenerator.generate();
         gpsDeviceCredentialRepository.save(createCredential(device, generated));
