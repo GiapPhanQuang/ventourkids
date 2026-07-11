@@ -15,16 +15,16 @@ export async function approveRegistration(id) {
   return response.data
 }
 
-export async function requestRevision(id, reviewerNotes) {
+export async function requestRevision(id, reason) {
   const response = await axiosClient.post(`/v1/admin/school-registrations/${id}/request-revision`, {
-    reviewerNotes,
+    reason,
   })
   return response.data
 }
 
-export async function rejectRegistration(id, rejectReason) {
+export async function rejectRegistration(id, reason) {
   const response = await axiosClient.post(`/v1/admin/school-registrations/${id}/reject`, {
-    rejectReason,
+    reason,
   })
   return response.data
 }

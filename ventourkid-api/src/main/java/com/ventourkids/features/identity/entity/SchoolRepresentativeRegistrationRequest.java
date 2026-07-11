@@ -70,12 +70,8 @@ public class SchoolRepresentativeRegistrationRequest {
     @Column(name = "last_resubmitted_at")
     private Instant lastResubmittedAt;
 
-    @Column(name = "duplicate_review_required", nullable = false)
-    private boolean duplicateReviewRequired = false;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "candidate_school_id")
-    private School candidateSchool;
+    @Column(name = "existing_school_selected")
+    private Boolean existingSchoolSelected = false;
 
     @Version
     @Column(nullable = false)
@@ -135,10 +131,8 @@ public class SchoolRepresentativeRegistrationRequest {
     public void setLastRevisionEmailSentAt(Instant lastRevisionEmailSentAt) { this.lastRevisionEmailSentAt = lastRevisionEmailSentAt; }
     public Instant getLastResubmittedAt() { return lastResubmittedAt; }
     public void setLastResubmittedAt(Instant lastResubmittedAt) { this.lastResubmittedAt = lastResubmittedAt; }
-    public boolean isDuplicateReviewRequired() { return duplicateReviewRequired; }
-    public void setDuplicateReviewRequired(boolean duplicateReviewRequired) { this.duplicateReviewRequired = duplicateReviewRequired; }
-    public School getCandidateSchool() { return candidateSchool; }
-    public void setCandidateSchool(School candidateSchool) { this.candidateSchool = candidateSchool; }
+    public boolean isExistingSchoolSelected() { return Boolean.TRUE.equals(existingSchoolSelected); }
+    public void setExistingSchoolSelected(boolean existingSchoolSelected) { this.existingSchoolSelected = existingSchoolSelected; }
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
     public Instant getCreatedAt() { return createdAt; }
