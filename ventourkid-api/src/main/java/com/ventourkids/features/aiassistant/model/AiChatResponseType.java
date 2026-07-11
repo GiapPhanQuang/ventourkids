@@ -9,5 +9,6 @@ public enum AiChatResponseType {
     GOODBYE,
     FAQ,
     RAG,
+    DATA_TOOL,
     FALLBACK
 }

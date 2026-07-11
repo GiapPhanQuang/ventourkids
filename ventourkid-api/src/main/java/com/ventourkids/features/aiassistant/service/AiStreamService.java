@@ -3,6 +3,7 @@ package com.ventourkids.features.aiassistant.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
+import com.ventourkids.features.aiassistant.entity.AiConversation;
 import com.ventourkids.features.aiassistant.model.AiChatResponseType;
 import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
 import com.ventourkids.features.aiassistant.model.AiQueryPipelineResult;
@@ -32,13 +33,16 @@ public class AiStreamService {
     private final AiChatbotConfigService chatbotConfigService;
     private final AiChatQueryLogService queryLogService;
     private final OpenAiChatClient openAiChatClient;
+    private final AiClientContextResolver clientContextResolver;
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     public SseEmitter streamMessage(UUID conversationId, String question, AiQueryClientContext context) {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
-        conversationService.requireConversation(conversationId);
+        AiConversation conversation = conversationService.findConversationOrThrow(conversationId);
+        AiQueryClientContext effectiveContext = clientContextResolver.enrichFromConversation(context, conversation);
+        conversationService.validateSessionAccess(conversation.getSessionId(), effectiveContext);
 
-        executor.execute(() -> processStream(conversationId, question, context, emitter));
+        executor.execute(() -> processStream(conversationId, question, effectiveContext, emitter));
         return emitter;
     }
 
@@ -53,7 +57,7 @@ public class AiStreamService {
 
             List<OpenAiChatModels.ChatMessage> history = conversationService.buildHistoryMessages(conversationId);
             conversationService.saveUserMessage(conversationId, question);
-            AiQueryPipelineResult pipelineResult = aiQueryService.evaluateQuestion(question, history);
+            AiQueryPipelineResult pipelineResult = aiQueryService.evaluateQuestion(question, history, context);
 
             if (pipelineResult instanceof AiQueryPipelineResult.Instant instant) {
                 emitInstant(conversationId, question, context, emitter, instant, startedAt);
@@ -78,7 +82,8 @@ public class AiStreamService {
             AiQueryService.QueryResult finalized = aiQueryService.finalizeLlmAnswer(
                     question,
                     answerBuilder.toString(),
-                    llm.scoredChunks()
+                    llm.scoredChunks(),
+                    llm.responseType()
             );
             conversationService.saveAssistantMessage(
                     conversationId,
@@ -91,7 +96,8 @@ public class AiStreamService {
                     question,
                     finalized.response(),
                     finalized.responseType(),
-                    System.currentTimeMillis() - startedAt
+                    System.currentTimeMillis() - startedAt,
+                    llm.toolCode()
             );
             sendDone(emitter, finalized.response());
             emitter.complete();

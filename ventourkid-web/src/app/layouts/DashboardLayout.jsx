@@ -43,6 +43,9 @@ import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
+import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined'
+import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
@@ -112,9 +115,11 @@ const adminNavSections = [
       { label: 'Tất cả tour', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Media S3', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
       { label: 'System policies', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
       { label: 'Trợ lý AI', path: '/management/ai-assistant', icon: LightbulbOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
+      { label: 'Knowledge chunks', path: '/management/ai-knowledge-chunks', icon: MenuBookOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
       { label: 'Data retention', path: '/management/retention-policies', icon: StorageOutlinedIcon, permission: PERMISSIONS.DATA_RETENTION_MANAGE },
     ],
   },
@@ -227,7 +232,21 @@ function getVisibleSections(user) {
       : role === USER_ROLES.PARENT 
         ? parentNavSections 
         : staffNavSections
-  return source
+  const sourceWithFaceOps = [
+    ...source,
+    {
+      label: 'Face Test',
+      items: [
+        {
+          label: 'Face Ops Test',
+          path: '/face-ops',
+          icon: FaceRetouchingNaturalOutlinedIcon,
+          roles: [USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT],
+        },
+      ],
+    },
+  ]
+  return sourceWithFaceOps
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => {

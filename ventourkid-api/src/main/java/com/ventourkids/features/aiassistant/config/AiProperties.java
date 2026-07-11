@@ -10,7 +10,8 @@ public record AiProperties(
         KnowledgeBase knowledgeBase,
         Retrieval retrieval,
         Cache cache,
-        RateLimit rateLimit
+        RateLimit rateLimit,
+        VectorStore vectorStore
 ) {
     public record KnowledgeBase(
             String classpathLocation,
@@ -38,6 +39,13 @@ public record AiProperties(
     public record RateLimit(
             int limit,
             long windowSeconds
+    ) {
+    }
+
+    public record VectorStore(
+            String mode,
+            int autoThreshold,
+            boolean snapshotFallback
     ) {
     }
 }

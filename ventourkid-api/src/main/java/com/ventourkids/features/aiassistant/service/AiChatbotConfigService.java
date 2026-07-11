@@ -1,6 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.config.AiConstants;
+import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
 import com.ventourkids.features.aiassistant.dto.AiChatbotConfigResponse;
 import com.ventourkids.features.aiassistant.dto.AiChatbotPublicConfigResponse;
 import com.ventourkids.features.aiassistant.dto.UpdateAiChatbotConfigRequest;
@@ -22,6 +23,7 @@ public class AiChatbotConfigService {
 
     private final AiChatbotConfigRepository configRepository;
     private final AiPolicyService aiPolicyService;
+    private final AiChatRoleService chatRoleService;
 
     @Transactional(readOnly = true)
     public AiChatbotConfigResponse getAdminConfig() {
@@ -30,12 +32,21 @@ public class AiChatbotConfigService {
 
     @Transactional(readOnly = true)
     public AiChatbotPublicConfigResponse getPublicConfig() {
+        return getPublicConfig(null);
+    }
+
+    @Transactional(readOnly = true)
+    public AiChatbotPublicConfigResponse getPublicConfig(AiQueryClientContext context) {
         AiChatbotConfig config = getOrCreateConfig();
+        boolean roleBased = aiPolicyService.roleBasedContextEnabled(context);
+        var audience = context != null ? context.audience() : com.ventourkids.features.aiassistant.model.AiChatAudience.GUEST;
+        List<String> adminSuggestions = parseSuggestedQuestions(config.getSuggestedQuestions());
         return new AiChatbotPublicConfigResponse(
                 aiPolicyService.isChatbotEnabled(),
-                config.getWelcomeMessage(),
+                resolveWelcomeMessage(context),
                 config.getDisclaimer(),
-                parseSuggestedQuestions(config.getSuggestedQuestions())
+                chatRoleService.suggestedQuestions(audience, adminSuggestions, roleBased),
+                roleBased ? chatRoleService.audienceLabel(audience) : null
         );
     }
 
@@ -47,8 +58,25 @@ public class AiChatbotConfigService {
 
     @Transactional(readOnly = true)
     public String getWelcomeMessage() {
+        return getWelcomeMessage(null);
+    }
+
+    @Transactional(readOnly = true)
+    public String getWelcomeMessage(AiQueryClientContext context) {
+        return resolveWelcomeMessage(context);
+    }
+
+    private String resolveWelcomeMessage(AiQueryClientContext context) {
         String welcome = getOrCreateConfig().getWelcomeMessage();
-        return StringUtils.hasText(welcome) ? welcome.trim() : "Xin chào! Tôi là trợ lý VentourKids.";
+        String base = StringUtils.hasText(welcome) ? welcome.trim() : "Xin chào! Tôi là trợ lý VentourKids.";
+        if (context == null) {
+            return base;
+        }
+        return chatRoleService.resolveWelcomeMessage(
+                base,
+                context.audience(),
+                aiPolicyService.roleBasedContextEnabled(context)
+        );
     }
 
     @Transactional(readOnly = true)

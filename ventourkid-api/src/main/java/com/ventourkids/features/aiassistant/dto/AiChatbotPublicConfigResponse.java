@@ -6,6 +6,7 @@ public record AiChatbotPublicConfigResponse(
         boolean enabled,
         String welcomeMessage,
         String disclaimer,
-        List<String> suggestedQuestions
+        List<String> suggestedQuestions,
+        String audienceLabel
 ) {
 }

@@ -9,6 +9,10 @@ import com.ventourkids.features.aiassistant.dto.UpdateAiChatbotConfigRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiFaqEntryRequest;
 import com.ventourkids.features.aiassistant.service.AiChatbotConfigService;
 import com.ventourkids.features.aiassistant.service.AiFaqService;
+import com.ventourkids.features.aiassistant.dto.AiKnowledgeChunkResponse;
+import com.ventourkids.features.aiassistant.dto.CreateAiKnowledgeChunkRequest;
+import com.ventourkids.features.aiassistant.dto.UpdateAiKnowledgeChunkRequest;
+import com.ventourkids.features.aiassistant.service.AiKnowledgeChunkService;
 import com.ventourkids.features.aiassistant.service.AiKnowledgeDocumentService;
 import com.ventourkids.features.aiassistant.service.KnowledgeBaseIndexer;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +44,7 @@ public class AiChatbotAdminController {
     private final AiChatbotConfigService chatbotConfigService;
     private final AiFaqService faqService;
     private final AiKnowledgeDocumentService knowledgeDocumentService;
+    private final AiKnowledgeChunkService knowledgeChunkService;
     private final KnowledgeBaseIndexer knowledgeBaseIndexer;
 
     @GetMapping("/config")
@@ -113,6 +118,68 @@ public class AiChatbotAdminController {
     public ApiResponse<Void> deleteKnowledgeDocument(@PathVariable UUID id) {
         knowledgeDocumentService.delete(id);
         return ApiResponse.success("Knowledge document deleted successfully", null);
+    }
+
+    @GetMapping("/chunks")
+    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
+    @Operation(summary = "List knowledge base chunks")
+    public ApiResponse<List<AiKnowledgeChunkResponse>> listKnowledgeChunks() {
+        return ApiResponse.success("Knowledge chunks retrieved successfully", knowledgeChunkService.listAll());
+    }
+
+    @PostMapping("/chunks")
+    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
+    @Operation(summary = "Create knowledge base chunk")
+    public ApiResponse<AiKnowledgeChunkResponse> createKnowledgeChunk(
+            Authentication authentication,
+            @Valid @RequestBody CreateAiKnowledgeChunkRequest request) {
+        return ApiResponse.success("Knowledge chunk created successfully",
+                knowledgeChunkService.create(actorId(authentication), request));
+    }
+
+    @PutMapping("/chunks/{id}")
+    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
+    @Operation(summary = "Update knowledge base chunk")
+    public ApiResponse<AiKnowledgeChunkResponse> updateKnowledgeChunk(
+            Authentication authentication,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateAiKnowledgeChunkRequest request) {
+        return ApiResponse.success("Knowledge chunk updated successfully",
+                knowledgeChunkService.update(id, actorId(authentication), request));
+    }
+
+    @DeleteMapping("/chunks/{id}")
+    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
+    @Operation(summary = "Delete knowledge base chunk")
+    public ApiResponse<Void> deleteKnowledgeChunk(@PathVariable UUID id) {
+        knowledgeChunkService.delete(id);
+        return ApiResponse.success("Knowledge chunk deleted successfully", null);
+    }
+
+    @PostMapping(value = "/chunks/import-markdown", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
+    @Operation(summary = "Import markdown file into knowledge chunks (without keeping a document record)")
+    public ApiResponse<Integer> importMarkdownChunks(
+            Authentication authentication,
+            @RequestPart("file") MultipartFile file) throws java.io.IOException {
+        if (file == null || file.isEmpty()) {
+            throw new com.ventourkids.common.exception.AppException(
+                    "AI_KB_UPLOAD_INVALID", "Knowledge file is required", org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().trim() : "import.md";
+        if (!originalName.toLowerCase(java.util.Locale.ROOT).endsWith(".md")) {
+            throw new com.ventourkids.common.exception.AppException(
+                    "AI_KB_UPLOAD_INVALID", "Only markdown (.md) files are supported", org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        String sectionName = originalName.substring(0, originalName.length() - 3);
+        List<String> lines = new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        int imported = knowledgeChunkService.importFromMarkdown(
+                lines,
+                sectionName,
+                UUID.randomUUID().toString(),
+                actorId(authentication)
+        );
+        return ApiResponse.success("Markdown imported into knowledge chunks successfully", imported);
     }
 
     @PostMapping("/reindex")

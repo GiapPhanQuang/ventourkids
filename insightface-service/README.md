@@ -1,6 +1,6 @@
 # VentourKids InsightFace Service
 
-Local HTTP service for face detection and embedding extraction. The Spring Boot API posts tour media images to `/recognize`; this service detects faces with InsightFace and, when pgvector data is available, matches embeddings against `face_vector.face_embedding`.
+Local HTTP service for face detection and embedding extraction. The Spring Boot API posts tour media images to `/recognize`; this service detects faces with InsightFace and, when pgvector data is available, matches embeddings against `public.face_embedding`.
 
 ## Docker
 

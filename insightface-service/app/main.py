@@ -197,8 +197,8 @@ def find_best_match(
             NULL::text AS student_display_name,
             (1 - (fe.embedding <=> %s::vector))::float AS confidence,
             (fe.embedding <=> %s::vector)::float AS distance
-        FROM face_vector.face_embedding fe
-        JOIN face_vector.face_profile fp ON fp.id = fe.face_profile_id
+        FROM public.face_embedding fe
+        JOIN public.face_profile fp ON fp.id = fe.face_profile_id
         WHERE fp.status = 'ACTIVE'
           AND fe.status = 'ACTIVE'
           {school_filter}

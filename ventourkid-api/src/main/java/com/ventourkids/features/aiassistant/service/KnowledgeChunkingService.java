@@ -27,7 +27,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Parses the approved VentourKids knowledge base markdown into semantic Q&A chunks.
+ * Parses markdown knowledge files into semantic Q&A chunks.
+ * Runtime indexing reads published chunks from {@link AiKnowledgeChunkService}.
  */
 @Service
 public class KnowledgeChunkingService {
@@ -58,15 +59,14 @@ public class KnowledgeChunkingService {
     }
 
     /**
-     * Loads and parses approved chunks from the default knowledge base and uploaded markdown files.
+     * @deprecated Use {@link AiKnowledgeChunkService#loadApprovedKnowledgeChunks()} for indexing.
      */
+    @Deprecated
     public List<KnowledgeChunk> loadApprovedChunks() {
-        List<KnowledgeChunk> chunks = new ArrayList<>(loadClasspathChunks());
-        chunks.addAll(loadUploadedDocumentChunks());
-        return chunks;
+        return loadClasspathMarkdownChunks();
     }
 
-    private List<KnowledgeChunk> loadClasspathChunks() {
+    public List<KnowledgeChunk> loadClasspathMarkdownChunks() {
         String location = aiProperties.knowledgeBase().classpathLocation();
         Resource resource = resourceLoader.getResource(location);
         if (!resource.exists()) {
@@ -82,7 +82,7 @@ public class KnowledgeChunkingService {
         }
     }
 
-    private List<KnowledgeChunk> loadUploadedDocumentChunks() {
+    public List<KnowledgeChunk> loadUploadedDocumentChunks() {
         List<KnowledgeChunk> chunks = new ArrayList<>();
         for (AiKnowledgeDocument document : knowledgeDocumentRepository.findAllByActiveTrueOrderByCreatedAtDesc()) {
             Path path = Path.of(document.getStoragePath());

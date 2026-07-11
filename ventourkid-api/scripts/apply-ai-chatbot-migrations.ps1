@@ -1,5 +1,5 @@
-# Applies AI chatbot reference migrations (V20-V22) to Supabase/PostgreSQL.
-# Project does not use Flyway — run this manually after pulling AI assistant changes.
+# Applies AI chatbot reference SQL (V20-V31) to Supabase/PostgreSQL.
+# Run this script manually after pulling AI assistant changes.
 #
 # Usage (from ventourkid-api):
 #   .\scripts\apply-ai-chatbot-migrations.ps1
@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 $moduleRoot = Split-Path $PSScriptRoot -Parent
 $repoRoot = Resolve-Path (Join-Path $moduleRoot "..\..")
 $envFile = Join-Path $repoRoot ".env"
-$migrationDir = Join-Path $moduleRoot "src\main\resources\db\migration"
+$sqlReferenceDir = Join-Path $moduleRoot "database\sql-reference"
 
 if (-not (Test-Path $envFile)) {
     throw "Missing .env at $envFile"
@@ -36,10 +36,18 @@ $pgPort = if ($Matches[2]) { $Matches[2] } else { "5432" }
 $pgDb = $Matches[3]
 $pgUrl = "postgresql://$($env:POSTGRES_USER)@${pgHost}:${pgPort}/${pgDb}?sslmode=require"
 
-$migrations = @(
+$sqlFiles = @(
     "V20__ai_chatbot_policies.sql",
     "V21__ai_chatbot_management.sql",
-    "V22__ai_chatbot_system_prompt.sql"
+    "V22__ai_chatbot_system_prompt.sql",
+    "V23__ai_chat_query_log.sql",
+    "V24__ai_conversations.sql",
+    "V25__ai_role_based_context_enabled.sql",
+    "V26__ai_knowledge_chunk.sql",
+    "V28__ai_knowledge_chunk_embedding.sql",
+    "V29__ai_data_tools_policy.sql",
+    "V30__ai_chat_query_log_tool_code.sql",
+    "V31__parent_child_and_student_tour_assignments.sql"
 )
 
 function Invoke-Psql {
@@ -51,13 +59,13 @@ function Invoke-Psql {
     $dockerArgs = @(
         "run", "--rm",
         "-e", "PGPASSWORD=$($env:POSTGRES_PASSWORD)",
-        "-v", "${migrationDir}:/migrations:ro",
+        "-v", "${sqlReferenceDir}:/sql-reference:ro",
         "postgres:16-alpine",
         "psql", $pgUrl
     )
 
     if ($PSCmdlet.ParameterSetName -eq "File") {
-        $dockerArgs += "-f", "/migrations/$File"
+        $dockerArgs += "-f", "/sql-reference/$File"
     } else {
         $dockerArgs += "-c", $Sql
     }
@@ -71,23 +79,23 @@ function Invoke-Psql {
 Write-Host "Checking database connection..."
 Invoke-Psql -Sql "SELECT 1;" | Out-Null
 
-foreach ($file in $migrations) {
-    $path = Join-Path $migrationDir $file
+foreach ($file in $sqlFiles) {
+    $path = Join-Path $sqlReferenceDir $file
     if (-not (Test-Path $path)) {
-        throw "Missing migration file: $path"
+        throw "Missing SQL reference file: $path"
     }
     Write-Host "Applying $file ..."
     Invoke-Psql -File $file | Out-Host
 }
 
 Write-Host ""
-Write-Host "Verifying ai_chatbot_config columns..."
+Write-Host "Verifying ai_knowledge_chunk table..."
 Invoke-Psql -Sql @"
 SELECT column_name, is_nullable, data_type
 FROM information_schema.columns
-WHERE table_name = 'ai_chatbot_config'
+WHERE table_name = 'ai_knowledge_chunk'
 ORDER BY ordinal_position;
 "@ | Out-Host
 
 Write-Host ""
-Write-Host "Done. Restart ventourkid-api and retry the chatbot config API."
+Write-Host "Done. Restart ventourkid-api - first reindex seeds chunks from classpath markdown if table is empty."

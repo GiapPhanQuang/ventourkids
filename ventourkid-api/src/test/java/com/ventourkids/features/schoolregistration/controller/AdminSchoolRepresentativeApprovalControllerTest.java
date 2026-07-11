@@ -78,7 +78,8 @@ class AdminSchoolRepresentativeApprovalControllerTest {
         SchoolRepRegistrationDto dto = new SchoolRepRegistrationDto(
                 requestId, "John Doe", "Test School", "test@test.com", "123",
                 RegistrationRequestStatus.PENDING_ADMIN_APPROVAL, Instant.now(),
-                "Principal", "Admin", null, "123 Main St", "123456789", "school@test.com", "www.test.com");
+                "Principal", "Admin", null, "123 Main St", "123456789", "school@test.com", "www.test.com",
+                com.ventourkids.features.identity.entity.SchoolStatus.PENDING_VERIFICATION, false);
                 
         when(service.getRegistrations(any(), any())).thenReturn(new PageImpl<>(List.of(dto)));
 

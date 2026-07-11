@@ -29,6 +29,8 @@ import RolePermissionManagementPage from '../management/admin/pages/RolePermissi
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
+import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
+import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
 import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
@@ -52,6 +54,7 @@ import TourPackageListPage from '../features/tourpackage/pages/TourPackageListPa
 import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDetailPage'
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
+import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -162,6 +165,10 @@ export const router = createBrowserRouter([
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
               },
               {
+                path: '/face-ops',
+                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT]}><FaceOpsConsolePage /></AccessRoute>,
+              },
+              {
                 path: '/students',
                 element: schoolOnly(<StudentRosterPage />, PERMISSIONS.ROSTER_VIEW),
               },
@@ -208,6 +215,14 @@ export const router = createBrowserRouter([
               {
                 path: '/management/ai-assistant',
                 element: adminOnly(<AiChatbotManagementPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
+              },
+              {
+                path: '/management/media',
+                element: adminOnly(<MediaManagementPage />, PERMISSIONS.MEDIA_MANAGE),
+              },
+              {
+                path: '/management/ai-knowledge-chunks',
+                element: adminOnly(<AiKnowledgeChunksPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
               },
               {
                 path: '/management/retention-policies',

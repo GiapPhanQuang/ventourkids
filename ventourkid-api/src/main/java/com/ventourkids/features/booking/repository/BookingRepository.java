@@ -12,6 +12,11 @@ import java.util.UUID;
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findBySchoolRepresentativeProfileId(UUID schoolRepresentativeProfileId);
 
+    long countBySchoolRepresentativeProfileId(UUID schoolRepresentativeProfileId);
+
+    @Query("SELECT b.status, COUNT(b) FROM Booking b WHERE b.schoolRepresentativeProfileId = :profileId GROUP BY b.status")
+    List<Object[]> countByStatusForSchoolRepresentativeProfile(@Param("profileId") UUID profileId);
+
     List<Booking> findBySalesStaffProfileId(UUID salesStaffProfileId);
 
     List<Booking> findByStatus(BookingStatus status);

@@ -1,6 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.config.AiProperties;
+import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
 import com.ventourkids.features.aiassistant.repository.AiKnowledgeDocumentRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,12 +22,7 @@ class KnowledgeChunkingServiceTest {
 
     @BeforeEach
     void setUp() {
-        AiProperties properties = new AiProperties(
-                new AiProperties.KnowledgeBase("classpath:ai/test-knowledge-base.md", true, "./data/ai-knowledge"),
-                new AiProperties.Retrieval(5, 0.38, 0.18, 0.12, 0.70, 500),
-                new AiProperties.Cache(false, "./data/ai-knowledge-vectors.json"),
-                new AiProperties.RateLimit(30, 60)
-        );
+        AiProperties properties = AiPropertiesTestSupport.defaults();
         AiKnowledgeDocumentRepository knowledgeDocumentRepository = mock(AiKnowledgeDocumentRepository.class);
         when(knowledgeDocumentRepository.findAllByActiveTrueOrderByCreatedAtDesc()).thenReturn(List.of());
         chunkingService = new KnowledgeChunkingService(properties, new DefaultResourceLoader(), knowledgeDocumentRepository);
@@ -34,7 +30,7 @@ class KnowledgeChunkingServiceTest {
 
     @Test
     void loadApprovedChunks_parsesRealFaqAndExcludesPlaceholders() {
-        List<KnowledgeChunk> chunks = chunkingService.loadApprovedChunks();
+        List<KnowledgeChunk> chunks = chunkingService.loadClasspathMarkdownChunks();
 
         assertEquals(1, chunks.size());
         KnowledgeChunk chunk = chunks.get(0);

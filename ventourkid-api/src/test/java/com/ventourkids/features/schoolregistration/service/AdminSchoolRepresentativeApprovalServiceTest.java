@@ -1,10 +1,10 @@
 package com.ventourkids.features.schoolregistration.service;
 
 import com.ventourkids.features.identity.entity.*;
-import com.ventourkids.features.schoolregistration.dto.RegistrationRequestFilterDto;
-import com.ventourkids.features.schoolregistration.dto.SchoolRepRegistrationDto;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
+import com.ventourkids.features.schoolregistration.dto.RegistrationRequestFilterDto;
+import com.ventourkids.features.schoolregistration.dto.SchoolRepRegistrationDto;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeRegistrationRequestRepository;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.common.exception.AppException;
@@ -53,6 +53,8 @@ class AdminSchoolRepresentativeApprovalServiceTest {
     private SchoolRepresentativeRegistrationRequest request;
     private Account account;
     private SchoolRepresentativeProfile profile;
+    private School school;
+    private Role schoolRepresentativeRole;
     private UUID requestId;
     private UUID adminId;
 
@@ -70,26 +72,37 @@ class AdminSchoolRepresentativeApprovalServiceTest {
         profile.setAccount(account);
         profile.setFullName("John Doe");
 
+        school = new School();
+        school.setId(UUID.randomUUID());
+        school.setName("Test School");
+        school.setStatus(SchoolStatus.PENDING_VERIFICATION);
+        profile.setSchool(school);
+
+        schoolRepresentativeRole = new Role();
+        schoolRepresentativeRole.setId(UUID.randomUUID());
+        schoolRepresentativeRole.setCode(AccountRole.SCHOOL_REPRESENTATIVE.name());
+
         request = new SchoolRepresentativeRegistrationRequest();
         request.setId(requestId);
         request.setAccount(account);
         request.setProfile(profile);
+        request.setSchool(school);
         request.setStatus(RegistrationRequestStatus.PENDING_ADMIN_APPROVAL);
     }
 
     @Test
     void approveRegistration_success_changesStatusAndSendsEmail() {
-        Role schoolRepRole = new Role();
-        schoolRepRole.setId(UUID.randomUUID());
-        schoolRepRole.setCode(AccountRole.SCHOOL_REPRESENTATIVE.name());
         when(repository.findById(requestId)).thenReturn(Optional.of(request));
-        when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(Optional.of(schoolRepRole));
-        when(accountRoleAssignmentRepository.existsById(any(AccountRoleId.class))).thenReturn(false);
+        when(accountRoleAssignmentRepository.existsByAccount_IdAndRole_Code(
+                account.getId(), AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(false);
+        when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name()))
+                .thenReturn(Optional.of(schoolRepresentativeRole));
 
         service.approveRegistration(requestId, adminId);
 
         assertThat(request.getStatus()).isEqualTo(RegistrationRequestStatus.APPROVED);
         assertThat(request.getAccount().getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        assertThat(request.getSchool().getStatus()).isEqualTo(SchoolStatus.ACTIVE);
         assertThat(request.getReviewedByAccountId()).isEqualTo(adminId);
         assertThat(request.getReviewedAt()).isNotNull();
 
@@ -100,12 +113,9 @@ class AdminSchoolRepresentativeApprovalServiceTest {
 
     @Test
     void approveRegistration_skipsRoleInsertWhenAlreadyAssigned() {
-        Role schoolRepRole = new Role();
-        schoolRepRole.setId(UUID.randomUUID());
-        schoolRepRole.setCode(AccountRole.SCHOOL_REPRESENTATIVE.name());
         when(repository.findById(requestId)).thenReturn(Optional.of(request));
-        when(roleRepository.findByCode(AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(Optional.of(schoolRepRole));
-        when(accountRoleAssignmentRepository.existsById(any(AccountRoleId.class))).thenReturn(true);
+        when(accountRoleAssignmentRepository.existsByAccount_IdAndRole_Code(
+                account.getId(), AccountRole.SCHOOL_REPRESENTATIVE.name())).thenReturn(true);
 
         service.approveRegistration(requestId, adminId);
 
@@ -141,6 +151,7 @@ class AdminSchoolRepresentativeApprovalServiceTest {
         service.requestRevision(requestId, adminId, reason);
 
         assertThat(request.getStatus()).isEqualTo(RegistrationRequestStatus.REVISION_REQUIRED);
+        assertThat(request.getAccount().getStatus()).isEqualTo(AccountStatus.REVISION_REQUIRED);
         assertThat(request.getRevisionReason()).isEqualTo(reason);
         assertThat(request.getReviewedByAccountId()).isEqualTo(adminId);
 

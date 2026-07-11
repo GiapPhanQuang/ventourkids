@@ -21,11 +21,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class AiConversationService {
     private static final int HISTORY_LIMIT = 10;
+    private static final Pattern ACCOUNT_SESSION_PATTERN = Pattern.compile(
+            "^a-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:-x-[0-9a-f]{8})?$",
+            Pattern.CASE_INSENSITIVE);
 
     private final AiConversationRepository conversationRepository;
     private final AiMessageRepository messageRepository;
@@ -33,14 +38,17 @@ public class AiConversationService {
     @Transactional
     public AiConversationResponse getOrCreate(String sessionId, AiQueryClientContext context) {
         String normalizedSessionId = normalizeSessionId(sessionId);
+        validateSessionAccess(normalizedSessionId, context);
         return conversationRepository.findBySessionId(normalizedSessionId)
                 .map(this::toResponse)
                 .orElseGet(() -> createConversationIdempotent(normalizedSessionId, context));
     }
 
     @Transactional(readOnly = true)
-    public AiConversationDetailResponse getBySessionId(String sessionId) {
-        AiConversation conversation = conversationRepository.findBySessionId(normalizeSessionId(sessionId))
+    public AiConversationDetailResponse getBySessionId(String sessionId, AiQueryClientContext context) {
+        String normalizedSessionId = normalizeSessionId(sessionId);
+        validateSessionAccess(normalizedSessionId, context);
+        AiConversation conversation = conversationRepository.findBySessionId(normalizedSessionId)
                 .orElseThrow(() -> new AppException("AI_CONVERSATION_NOT_FOUND", "Conversation not found",
                         HttpStatus.NOT_FOUND));
         List<AiMessageResponse> messages = messageRepository
@@ -52,10 +60,17 @@ public class AiConversationService {
     }
 
     @Transactional(readOnly = true)
-    public AiConversation requireConversation(UUID conversationId) {
+    public AiConversation findConversationOrThrow(UUID conversationId) {
         return conversationRepository.findById(conversationId)
                 .orElseThrow(() -> new AppException("AI_CONVERSATION_NOT_FOUND", "Conversation not found",
                         HttpStatus.NOT_FOUND));
+    }
+
+    @Transactional(readOnly = true)
+    public AiConversation requireConversation(UUID conversationId, AiQueryClientContext context) {
+        AiConversation conversation = findConversationOrThrow(conversationId);
+        validateSessionAccess(conversation.getSessionId(), context);
+        return conversation;
     }
 
     @Transactional
@@ -129,6 +144,17 @@ public class AiConversationService {
             return UUID.randomUUID().toString();
         }
         return sessionId.trim();
+    }
+
+    public void validateSessionAccess(String sessionId, AiQueryClientContext context) {
+        Matcher matcher = ACCOUNT_SESSION_PATTERN.matcher(sessionId);
+        if (!matcher.matches()) {
+            return;
+        }
+        UUID ownerAccountId = UUID.fromString(matcher.group(1));
+        if (context == null || context.accountId() == null || !context.accountId().equals(ownerAccountId)) {
+            throw new AppException("FORBIDDEN", "You cannot access this conversation", HttpStatus.FORBIDDEN);
+        }
     }
 
     private String mapRole(String role) {
