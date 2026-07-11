@@ -1,4 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS face_vector;
 CREATE SCHEMA IF NOT EXISTS parent;
 
 ALTER TABLE schools
@@ -135,7 +134,7 @@ CREATE TABLE IF NOT EXISTS parent.audit_events (
 CREATE INDEX IF NOT EXISTS idx_parent_audit_student_created
     ON parent.audit_events (student_id, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS face_vector.elasticsearch_sync_outbox (
+CREATE TABLE IF NOT EXISTS elasticsearch_sync_outbox (
     id UUID PRIMARY KEY,
     event_type VARCHAR(100) NOT NULL,
     aggregate_type VARCHAR(100) NOT NULL,
@@ -151,10 +150,10 @@ CREATE TABLE IF NOT EXISTS face_vector.elasticsearch_sync_outbox (
 );
 
 CREATE INDEX IF NOT EXISTS idx_es_sync_outbox_status
-    ON face_vector.elasticsearch_sync_outbox (sync_status, created_at);
+    ON elasticsearch_sync_outbox (sync_status, created_at);
 
 CREATE INDEX IF NOT EXISTS idx_es_sync_outbox_aggregate
-    ON face_vector.elasticsearch_sync_outbox (aggregate_type, aggregate_id);
+    ON elasticsearch_sync_outbox (aggregate_type, aggregate_id);
 
 INSERT INTO permissions (id, code, name, description, created_at, updated_at)
 VALUES

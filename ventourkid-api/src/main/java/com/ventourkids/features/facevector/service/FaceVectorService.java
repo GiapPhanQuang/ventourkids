@@ -7,6 +7,7 @@ import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
+import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
@@ -18,51 +19,80 @@ import com.ventourkids.features.facevector.repository.FaceAttendanceMatchLogRepo
 import com.ventourkids.features.facevector.repository.FaceModelRepository;
 import com.ventourkids.features.facevector.repository.FaceProfileRepository;
 import com.ventourkids.features.facevector.repository.FaceSampleRepository;
+import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
+import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
+import com.ventourkids.features.media.service.InsightFaceClient;
+import com.ventourkids.features.media.service.InsightFaceUnavailableException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class FaceVectorService {
+    private static final Logger log = LoggerFactory.getLogger(FaceVectorService.class);
     private static final String DEFAULT_MODEL_NAME = "InsightFace";
     private static final String DEFAULT_MODEL_VERSION = "default";
     private static final BigDecimal DEFAULT_MATCH_THRESHOLD = new BigDecimal("0.72");
     private static final BigDecimal LOW_CONFIDENCE_THRESHOLD = new BigDecimal("0.50");
     private static final int DEFAULT_TOP_K = 5;
     private static final int MAX_TOP_K = 20;
+    private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
+    private static final String LOCAL_FACE_BUCKET = "face-enrollment";
 
     private final FaceProfileRepository faceProfileRepository;
     private final FaceSampleRepository faceSampleRepository;
     private final FaceModelRepository faceModelRepository;
     private final FaceAttendanceMatchLogRepository attendanceMatchLogRepository;
+    private final DocumentMetadataRepository documentMetadataRepository;
+    private final InsightFaceClient insightFaceClient;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
+    private final Path localUploadRoot;
 
     public FaceVectorService(
             FaceProfileRepository faceProfileRepository,
             FaceSampleRepository faceSampleRepository,
             FaceModelRepository faceModelRepository,
             FaceAttendanceMatchLogRepository attendanceMatchLogRepository,
+            DocumentMetadataRepository documentMetadataRepository,
+            InsightFaceClient insightFaceClient,
             JdbcTemplate jdbcTemplate,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Value("${face.enrollment.upload-directory:./data/face-enrollment}") String uploadDirectory) {
         this.faceProfileRepository = faceProfileRepository;
         this.faceSampleRepository = faceSampleRepository;
         this.faceModelRepository = faceModelRepository;
         this.attendanceMatchLogRepository = attendanceMatchLogRepository;
+        this.documentMetadataRepository = documentMetadataRepository;
+        this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
+        this.localUploadRoot = Path.of(uploadDirectory);
     }
 
     @Transactional(readOnly = true)
@@ -95,6 +125,8 @@ public class FaceVectorService {
         sample.setCapturedBy(actorId);
         sample.setCapturedAt(request.capturedAt());
         sample = faceSampleRepository.save(sample);
+        faceProfileRepository.flush();
+        faceSampleRepository.flush();
 
         UUID embeddingId = null;
         int embeddingDimension = 0;
@@ -130,6 +162,95 @@ public class FaceVectorService {
                 profile.getStatus(),
                 sample.isAccepted(),
                 embeddingDimension);
+    }
+
+    @Transactional
+    public FaceImageUploadResponse uploadEnrollmentImage(UUID studentId, MultipartFile file) {
+        validateFaceImageUpload(studentId, file);
+        byte[] bytes = readUpload(file);
+        String safeName = sanitizeFilename(file.getOriginalFilename());
+        String objectKey = "students/" + studentId + "/" + UUID.randomUUID() + "-" + safeName;
+        Path root = localUploadRoot.toAbsolutePath().normalize();
+        Path target = root.resolve(objectKey).normalize();
+        if (!target.startsWith(root)) {
+            throw new AppException("FACE-011", "Invalid upload path", HttpStatus.BAD_REQUEST);
+        }
+
+        try {
+            Files.createDirectories(target.getParent());
+            Files.write(target, bytes);
+        } catch (IOException exception) {
+            throw new AppException("FACE-012", "Unable to store face image", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+
+        String checksum = sha256(bytes);
+        String mimeType = StringUtils.hasText(file.getContentType()) ? file.getContentType() : "application/octet-stream";
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setStorageProvider("LOCAL");
+        metadata.setBucketName(LOCAL_FACE_BUCKET);
+        metadata.setObjectKey(objectKey);
+        metadata.setOriginalFilename(safeName);
+        metadata.setMimeType(mimeType);
+        metadata.setSizeBytes(bytes.length);
+        metadata.setChecksumSha256(checksum);
+        metadata.setVisibility("PRIVATE");
+        metadata = documentMetadataRepository.save(metadata);
+
+        FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(bytes, safeName);
+        InsightFaceEmbeddingResponse.DetectedFace firstFace = embeddingProbe.firstFace();
+        String imageUrl = "local://" + LOCAL_FACE_BUCKET + "/" + objectKey;
+        return new FaceImageUploadResponse(
+                metadata.getId(),
+                imageUrl,
+                metadata.getStorageProvider(),
+                safeName,
+                mimeType,
+                bytes.length,
+                checksum,
+                embeddingProbe.detectedFaceCount(),
+                firstFace == null ? null : firstFace.embedding(),
+                firstFace == null ? null : firstFace.providerFaceId(),
+                firstFace == null ? null : firstFace.boundingBox());
+    }
+
+    @Transactional
+    public FaceEnrollmentResponse enrollWithImage(
+            UUID actorId,
+            UUID studentId,
+            UUID schoolId,
+            UUID consentRecordId,
+            MultipartFile file,
+            String pose,
+            BigDecimal qualityScore,
+            BigDecimal blurScore,
+            BigDecimal brightnessScore,
+            Boolean accepted,
+            Instant capturedAt,
+            UUID modelId,
+            String modelName,
+            String modelVersion,
+            List<Double> embedding,
+            Boolean primaryEmbedding) {
+        FaceImageUploadResponse upload = uploadEnrollmentImage(studentId, file);
+        List<Double> resolvedEmbedding = embedding == null || embedding.isEmpty() ? upload.embedding() : embedding;
+        FaceEnrollmentRequest request = new FaceEnrollmentRequest(
+                studentId,
+                schoolId,
+                consentRecordId,
+                upload.imageUrl(),
+                upload.storageProvider(),
+                StringUtils.hasText(pose) ? pose : "FRONTAL",
+                qualityScore,
+                blurScore,
+                brightnessScore,
+                accepted,
+                capturedAt,
+                modelId,
+                modelName,
+                modelVersion,
+                resolvedEmbedding,
+                primaryEmbedding);
+        return enroll(actorId, request);
     }
 
     @Transactional(readOnly = true)
@@ -315,7 +436,7 @@ public class FaceVectorService {
             boolean primary) {
         UUID embeddingId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO face_vector.face_embedding
+                INSERT INTO face_embedding
                     (id, face_profile_id, face_sample_id, model_id, embedding, quality_score, is_primary, status, created_at)
                 VALUES
                     (?, ?, ?, ?, ?::vector, ?, ?, 'ACTIVE', now())
@@ -332,7 +453,7 @@ public class FaceVectorService {
 
     private long countEmbeddings(UUID profileId) {
         Long count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM face_vector.face_embedding WHERE face_profile_id = ? AND status = 'ACTIVE'",
+                "SELECT count(*) FROM face_embedding WHERE face_profile_id = ? AND status = 'ACTIVE'",
                 Long.class,
                 profileId);
         return count == null ? 0 : count;
@@ -347,8 +468,8 @@ public class FaceVectorService {
                     fe.id AS embedding_id,
                     ((fe.embedding <=> ?::vector))::numeric AS distance,
                     (1 - (fe.embedding <=> ?::vector))::numeric AS confidence
-                FROM face_vector.face_embedding fe
-                JOIN face_vector.face_profile fp ON fp.id = fe.face_profile_id
+                FROM face_embedding fe
+                JOIN face_profile fp ON fp.id = fe.face_profile_id
                 WHERE fp.school_id = ?
                   AND fp.status = 'ACTIVE'
                   AND fe.status = 'ACTIVE'
@@ -387,6 +508,63 @@ public class FaceVectorService {
         return embedding;
     }
 
+    private void validateFaceImageUpload(UUID studentId, MultipartFile file) {
+        if (studentId == null) {
+            throw new AppException("FACE-007", "Student ID is required", HttpStatus.BAD_REQUEST);
+        }
+        if (file == null || file.isEmpty()) {
+            throw new AppException("FACE-008", "Face image is required", HttpStatus.BAD_REQUEST);
+        }
+        if (file.getSize() > MAX_UPLOAD_SIZE_BYTES) {
+            throw new AppException("FACE-009", "Face image must be 10MB or smaller", HttpStatus.BAD_REQUEST);
+        }
+        String contentType = file.getContentType();
+        if (!StringUtils.hasText(contentType) || !IMAGE_MIME_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
+            throw new AppException("FACE-010", "Only JPEG, PNG, or WebP face images are supported", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private byte[] readUpload(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException exception) {
+            throw new AppException("FACE-013", "Unable to read face image", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private FaceEmbeddingProbe extractFirstEmbedding(byte[] bytes, String filename) {
+        try {
+            List<InsightFaceEmbeddingResponse.DetectedFace> faces = insightFaceClient.embed(bytes, filename).safeFaces();
+            InsightFaceEmbeddingResponse.DetectedFace firstFace = faces.stream()
+                    .filter(face -> face.embedding() != null && !face.embedding().isEmpty())
+                    .findFirst()
+                    .orElse(null);
+            return new FaceEmbeddingProbe(faces.size(), firstFace);
+        } catch (InsightFaceUnavailableException exception) {
+            log.warn("InsightFace embedding skipped for face enrollment upload: {}", exception.getMessage());
+            return new FaceEmbeddingProbe(0, null);
+        }
+    }
+
+    private record FaceEmbeddingProbe(
+            int detectedFaceCount,
+            InsightFaceEmbeddingResponse.DetectedFace firstFace
+    ) {
+    }
+
+    private String sanitizeFilename(String originalFilename) {
+        String filename = StringUtils.hasText(originalFilename) ? originalFilename : "face.jpg";
+        return filename.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 algorithm is unavailable", exception);
+        }
+    }
+
     private String vectorLiteral(List<Double> embedding) {
         StringBuilder builder = new StringBuilder("[");
         for (int i = 0; i < embedding.size(); i++) {
@@ -411,7 +589,7 @@ public class FaceVectorService {
         });
         try {
             jdbcTemplate.update("""
-                    INSERT INTO face_vector.elasticsearch_sync_outbox
+                    INSERT INTO elasticsearch_sync_outbox
                         (id, event_type, aggregate_type, aggregate_id, payload, sync_status, retry_count, created_at)
                     VALUES
                         (?, ?, ?, ?, ?::jsonb, 'PENDING', 0, now())

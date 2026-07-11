@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "face_vector", name = "face_model")
+@Table(name = "face_model")
 public class FaceModel {
     @Id
     private UUID id;

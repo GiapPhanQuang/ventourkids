@@ -174,7 +174,7 @@ public class ParentChildService {
                 JOIN schools sch ON sch.id = s.school_id
                 LEFT JOIN student_class_memberships scm ON scm.student_id = s.id
                 LEFT JOIN school_classes sc ON sc.id = scm.class_id
-                LEFT JOIN face_vector.face_profile fp ON fp.student_id = s.id
+                LEFT JOIN face_profile fp ON fp.student_id = s.id
                 WHERE s.id = ?
                 ORDER BY scm.updated_at DESC NULLS LAST
                 LIMIT 1
@@ -224,15 +224,15 @@ public class ParentChildService {
                 request.reason().trim(),
                 Timestamp.from(revokedAt));
         jdbcTemplate.update("""
-                UPDATE face_vector.face_profile
+                UPDATE face_profile
                 SET status = 'REVOKED', updated_at = now()
                 WHERE student_id = ?
                 """,
                 studentId);
         jdbcTemplate.update("""
-                UPDATE face_vector.face_embedding fe
+                UPDATE face_embedding fe
                 SET status = 'REVOKED'
-                FROM face_vector.face_profile fp
+                FROM face_profile fp
                 WHERE fp.id = fe.face_profile_id
                   AND fp.student_id = ?
                   AND fe.status = 'ACTIVE'
@@ -367,7 +367,7 @@ public class ParentChildService {
                 JOIN media_face_matches mfm ON mfm.media_id = tm.id
                 WHERE mfm.student_id = ?
                   AND tm.status = 'APPROVED'
-                  AND (? IS NULL OR tm.tour_id = ?)
+                  AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
                 ORDER BY tm.captured_at DESC NULLS LAST, tm.created_at DESC
                 LIMIT ? OFFSET ?
                 """,
@@ -382,7 +382,7 @@ public class ParentChildService {
                 JOIN media_face_matches mfm ON mfm.media_id = tm.id
                 WHERE mfm.student_id = ?
                   AND tm.status = 'APPROVED'
-                  AND (? IS NULL OR tm.tour_id = ?)
+                  AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
                 """,
                 Integer.class,
                 studentId,
@@ -548,7 +548,7 @@ public class ParentChildService {
 
     private void writeOutbox(String eventType, String aggregateType, UUID aggregateId, Object payload) {
         jdbcTemplate.update("""
-                INSERT INTO face_vector.elasticsearch_sync_outbox
+                INSERT INTO elasticsearch_sync_outbox
                     (id, event_type, aggregate_type, aggregate_id, payload, sync_status, retry_count, created_at)
                 VALUES (?, ?, ?, ?, ?::jsonb, 'PENDING', 0, now())
                 """,

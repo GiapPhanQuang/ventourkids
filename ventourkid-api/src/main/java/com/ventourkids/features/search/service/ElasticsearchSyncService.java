@@ -56,7 +56,7 @@ public class ElasticsearchSyncService {
     public void relayOutbox() {
         List<OutboxRow> rows = jdbcTemplate.query("""
                 SELECT id, event_type, payload::text AS payload
-                FROM face_vector.elasticsearch_sync_outbox
+                FROM elasticsearch_sync_outbox
                 WHERE sync_status IN ('PENDING', 'FAILED')
                   AND retry_count < 5
                 ORDER BY created_at ASC
@@ -74,14 +74,14 @@ public class ElasticsearchSyncService {
                 payload.put("outboxId", row.id().toString());
                 kafkaEventPublisher.publishElasticsearchSyncEvent(row.eventType(), payload);
                 jdbcTemplate.update("""
-                        UPDATE face_vector.elasticsearch_sync_outbox
+                        UPDATE elasticsearch_sync_outbox
                         SET sync_status = 'SYNCED', synced_at = now(), processed_at = now(), last_error = NULL
                         WHERE id = ?
                         """,
                         row.id());
             } catch (Exception exception) {
                 jdbcTemplate.update("""
-                        UPDATE face_vector.elasticsearch_sync_outbox
+                        UPDATE elasticsearch_sync_outbox
                         SET sync_status = 'FAILED', retry_count = retry_count + 1, last_error = ?, processed_at = now()
                         WHERE id = ?
                         """,
@@ -123,8 +123,8 @@ public class ElasticsearchSyncService {
                 FROM students s
                 LEFT JOIN student_class_memberships scm ON scm.student_id = s.id
                 LEFT JOIN school_classes sc ON sc.id = scm.class_id
-                LEFT JOIN face_vector.face_profile fp ON fp.student_id = s.id
-                LEFT JOIN face_vector.face_sample fs ON fs.face_profile_id = fp.id AND fs.is_accepted = true
+                LEFT JOIN face_profile fp ON fp.student_id = s.id
+                LEFT JOIN face_sample fs ON fs.face_profile_id = fp.id AND fs.is_accepted = true
                 WHERE s.id = ?
                 ORDER BY fs.captured_at DESC NULLS LAST, scm.updated_at DESC NULLS LAST
                 LIMIT 1

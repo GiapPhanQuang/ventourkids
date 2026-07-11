@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "face_vector", name = "face_attendance_match_log")
+@Table(name = "face_attendance_match_log")
 public class FaceAttendanceMatchLog {
     @Id
     private UUID id;

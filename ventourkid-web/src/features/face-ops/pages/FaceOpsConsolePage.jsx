@@ -26,6 +26,7 @@ import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOu
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined'
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import AppTextField from '../../../shared/components/AppTextField'
@@ -35,6 +36,7 @@ import {
   captureFaceAttendance,
   closeAttendanceSession,
   enrollFace,
+  enrollFaceWithImage,
   getAttendanceResults,
   getChildCurrentTour,
   getChildMedia,
@@ -49,6 +51,7 @@ import {
   startAttendanceSession,
   submitParentFaceSample,
   syncOfflineAttendance,
+  uploadFaceEnrollmentImage,
 } from '../api/faceOpsApi'
 import { asOptional, csvToArray, parseJsonArray, prettyJson } from '../utils/json'
 
@@ -136,8 +139,8 @@ function FaceOpsConsolePage() {
   const [enrollForm, setEnrollForm] = useState({
     studentId: '',
     schoolId: '',
-    imageUrl: 's3://ventourkids-local/faces/student.jpg',
-    storageProvider: 'S3',
+    imageUrl: '',
+    storageProvider: 'LOCAL',
     modelName: 'InsightFace',
     modelVersion: 'buffalo_l',
     qualityScore: '0.92',
@@ -146,8 +149,9 @@ function FaceOpsConsolePage() {
     pose: 'FRONTAL',
     accepted: true,
     primaryEmbedding: true,
-    embedding: prettyJson(defaultEmbedding),
+    embedding: '',
   })
+  const [enrollImageFile, setEnrollImageFile] = useState(null)
 
   const [linkForm, setLinkForm] = useState({
     studentCode: '',
@@ -254,6 +258,26 @@ function FaceOpsConsolePage() {
     requireFields(enrollForm, [
       ['studentId', 'Student ID'],
       ['schoolId', 'School ID'],
+    ])
+    const embedding = enrollForm.embedding.trim() ? parseJsonArray(enrollForm.embedding) : undefined
+    if (enrollImageFile) {
+      const payload = {
+        studentId: enrollForm.studentId,
+        schoolId: enrollForm.schoolId,
+        modelName: enrollForm.modelName,
+        modelVersion: enrollForm.modelVersion,
+        qualityScore: Number(enrollForm.qualityScore),
+        blurScore: Number(enrollForm.blurScore),
+        brightnessScore: Number(enrollForm.brightnessScore),
+        pose: enrollForm.pose,
+        accepted: enrollForm.accepted,
+        primaryEmbedding: enrollForm.primaryEmbedding,
+        embedding,
+        capturedAt: new Date().toISOString(),
+      }
+      return enrollFaceWithImage(payload, enrollImageFile)
+    }
+    requireFields(enrollForm, [
       ['imageUrl', 'Image URL'],
       ['embedding', 'Embedding JSON array'],
     ])
@@ -276,24 +300,68 @@ function FaceOpsConsolePage() {
     return enrollFace(payload)
   })
 
+  const uploadEnrollmentImage = () => runRequest('Upload enrollment image', async () => {
+    requireFields(enrollForm, [
+      ['studentId', 'Student ID'],
+    ])
+    if (!enrollImageFile) {
+      throw makeFormError('Face image file is required', ['Face image'])
+    }
+    const data = await uploadFaceEnrollmentImage(enrollForm.studentId, enrollImageFile)
+    setEnrollForm((prev) => ({
+      ...prev,
+      imageUrl: data.imageUrl || prev.imageUrl,
+      storageProvider: data.storageProvider || prev.storageProvider,
+      embedding: data.embedding?.length ? prettyJson(data.embedding) : prev.embedding,
+    }))
+    return data
+  })
+
   const attendancePanel = (
     <Stack spacing={2.5}>
       <FormSection
         title="Enrollment"
         action={(
-          <Button
-            loading={isLoading('Enroll face sample')}
-            onClick={submitEnrollment}
-            startIcon={<SaveOutlinedIcon />}
-            variant="contained"
-          >
-            Save
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button
+              disabled={!enrollImageFile}
+              loading={isLoading('Upload enrollment image')}
+              onClick={uploadEnrollmentImage}
+              startIcon={<UploadFileOutlinedIcon />}
+              variant="outlined"
+            >
+              Upload
+            </Button>
+            <Button
+              loading={isLoading('Enroll face sample')}
+              onClick={submitEnrollment}
+              startIcon={<SaveOutlinedIcon />}
+              variant="contained"
+            >
+              Save
+            </Button>
+          </Stack>
         )}
       >
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Student ID" value={enrollForm.studentId} onChange={(e) => setEnrollForm({ ...enrollForm, studentId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={enrollForm.schoolId} onChange={(e) => setEnrollForm({ ...enrollForm, schoolId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12 }}>
+            <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+              <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
+                Choose image
+                <input
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  type="file"
+                  onChange={(event) => setEnrollImageFile(event.target.files?.[0] || null)}
+                />
+              </Button>
+              <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">
+                {enrollImageFile ? `${enrollImageFile.name} (${Math.round(enrollImageFile.size / 1024)} KB)` : 'No file selected'}
+              </Typography>
+            </Stack>
+          </Grid>
           <Grid size={{ xs: 12 }}><AppTextField label="Image URL" value={enrollForm.imageUrl} onChange={(e) => setEnrollForm({ ...enrollForm, imageUrl: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Quality" value={enrollForm.qualityScore} onChange={(e) => setEnrollForm({ ...enrollForm, qualityScore: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Blur" value={enrollForm.blurScore} onChange={(e) => setEnrollForm({ ...enrollForm, blurScore: e.target.value })} /></Grid>
