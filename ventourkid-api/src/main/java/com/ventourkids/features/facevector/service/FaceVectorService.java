@@ -28,6 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -260,6 +261,7 @@ public class FaceVectorService {
 
     @Transactional
     public FaceAttendanceCaptureResponse captureAttendance(UUID actorId, FaceAttendanceCaptureRequest request) {
+        assertAttendanceSessionOpen(request.attendanceSessionId());
         Instant startedAt = Instant.now();
         List<FaceSearchResult> candidates = List.of();
         String result = "MANUAL_REQUIRED";
@@ -327,6 +329,23 @@ public class FaceVectorService {
                 confidence,
                 elapsedMs,
                 candidates);
+    }
+
+    private void assertAttendanceSessionOpen(UUID attendanceSessionId) {
+        if (attendanceSessionId == null) {
+            return;
+        }
+        try {
+            String status = jdbcTemplate.queryForObject(
+                    "SELECT status FROM attendance_sessions WHERE id = ?",
+                    String.class,
+                    attendanceSessionId);
+            if (!"OPEN".equals(status)) {
+                throw new AppException("ATT-003", "Attendance session is already closed", HttpStatus.CONFLICT);
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND);
+        }
     }
 
     private void updateAttendanceRecordFromCapture(

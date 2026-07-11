@@ -75,6 +75,18 @@ public class ParentChildController {
                 parentChildService.revokeFaceConsent(actorId(authentication), studentId, request));
     }
 
+    @Operation(summary = "Revoke face, media, or tracker consent for a linked child")
+    @PutMapping("/children/{studentId}/consents/{consentType}")
+    public ApiResponse<ConsentResponse> revokeConsent(
+            @PathVariable UUID studentId,
+            @PathVariable String consentType,
+            @Valid @RequestBody UpdateConsentRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Child consent updated",
+                parentChildService.revokeConsent(actorId(authentication), studentId, consentType, request));
+    }
+
     @Operation(summary = "Submit a child face sample for teacher review")
     @PostMapping("/children/{studentId}/face/samples")
     public ApiResponse<ParentFaceSampleResponse> submitFaceSample(

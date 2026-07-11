@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  envPrefix: ['VITE_', 'GOOGLE_CLIENT_ID'],
   envDir: '../../',
   server: {
     headers: {

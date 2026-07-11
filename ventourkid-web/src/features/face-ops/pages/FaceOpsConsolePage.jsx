@@ -31,6 +31,7 @@ import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import AppTextField from '../../../shared/components/AppTextField'
 import ApiResultPanel from '../components/ApiResultPanel'
+import EmbeddingField from '../components/EmbeddingField'
 import FormSection from '../components/FormSection'
 import {
   captureFaceAttendance,
@@ -367,12 +368,7 @@ function FaceOpsConsolePage() {
           <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Blur" value={enrollForm.blurScore} onChange={(e) => setEnrollForm({ ...enrollForm, blurScore: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Brightness" value={enrollForm.brightnessScore} onChange={(e) => setEnrollForm({ ...enrollForm, brightnessScore: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}>
-            <TextField
-              fullWidth
-              label="Embedding JSON array"
-              minRows={4}
-              multiline
-              size="small"
+            <EmbeddingField
               value={enrollForm.embedding}
               onChange={(e) => setEnrollForm({ ...enrollForm, embedding: e.target.value })}
             />
@@ -417,7 +413,10 @@ function FaceOpsConsolePage() {
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Threshold" value={captureForm.matchThreshold} onChange={(e) => setCaptureForm({ ...captureForm, matchThreshold: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Top K" value={captureForm.topK} onChange={(e) => setCaptureForm({ ...captureForm, topK: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}>
-            <TextField fullWidth label="Embedding JSON array" minRows={4} multiline size="small" value={captureForm.embedding} onChange={(e) => setCaptureForm({ ...captureForm, embedding: e.target.value })} />
+            <EmbeddingField
+              value={captureForm.embedding}
+              onChange={(e) => setCaptureForm({ ...captureForm, embedding: e.target.value })}
+            />
           </Grid>
         </Grid>
       </FormSection>
@@ -497,7 +496,11 @@ function FaceOpsConsolePage() {
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Match threshold" value={faceLinkForm.matchThreshold} onChange={(e) => setFaceLinkForm({ ...faceLinkForm, matchThreshold: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Top K" value={faceLinkForm.topK} onChange={(e) => setFaceLinkForm({ ...faceLinkForm, topK: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}>
-            <TextField fullWidth label="Scan embedding JSON array" minRows={4} multiline size="small" value={faceLinkForm.embedding} onChange={(e) => setFaceLinkForm({ ...faceLinkForm, embedding: e.target.value })} />
+            <EmbeddingField
+              label="Scan embedding JSON array"
+              value={faceLinkForm.embedding}
+              onChange={(e) => setFaceLinkForm({ ...faceLinkForm, embedding: e.target.value })}
+            />
           </Grid>
         </Grid>
       </FormSection>

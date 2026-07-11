@@ -199,17 +199,27 @@ public class ParentChildService {
 
     @Transactional
     public ConsentResponse revokeFaceConsent(UUID parentId, UUID studentId, UpdateConsentRequest request) {
+        return revokeConsent(parentId, studentId, "FACE_ATTENDANCE", request);
+    }
+
+    @Transactional
+    public ConsentResponse revokeConsent(
+            UUID parentId,
+            UUID studentId,
+            String requestedConsentType,
+            UpdateConsentRequest request) {
         assertActiveLink(parentId, studentId);
         if (!"REVOKE".equalsIgnoreCase(request.action())) {
             throw new AppException("PAR-007", "Parents can only request consent revoke in app", HttpStatus.BAD_REQUEST);
         }
 
+        String consentType = normalizeConsentType(requestedConsentType);
         UUID schoolId = schoolIdForStudent(studentId);
         Instant revokedAt = Instant.now();
         jdbcTemplate.update("""
                 INSERT INTO parent.child_consents
                     (id, student_id, school_id, consent_type, status, revoked_by, revoked_reason, revoked_at, created_at, updated_at)
-                VALUES (?, ?, ?, 'FACE_ATTENDANCE', 'REVOKED', ?, ?, ?, now(), now())
+                VALUES (?, ?, ?, ?, 'REVOKED', ?, ?, ?, now(), now())
                 ON CONFLICT (student_id, consent_type) DO UPDATE SET
                     status = 'REVOKED',
                     revoked_by = EXCLUDED.revoked_by,
@@ -220,36 +230,52 @@ public class ParentChildService {
                 UUID.randomUUID(),
                 studentId,
                 schoolId,
+                consentType,
                 parentId,
                 request.reason().trim(),
                 Timestamp.from(revokedAt));
-        jdbcTemplate.update("""
-                UPDATE face_profile
-                SET status = 'REVOKED', updated_at = now()
-                WHERE student_id = ?
-                """,
-                studentId);
-        jdbcTemplate.update("""
-                UPDATE face_embedding fe
-                SET status = 'REVOKED'
-                FROM face_profile fp
-                WHERE fp.id = fe.face_profile_id
-                  AND fp.student_id = ?
-                  AND fe.status = 'ACTIVE'
-                """,
-                studentId);
 
+        if ("FACE_ATTENDANCE".equals(consentType)) {
+            jdbcTemplate.update("""
+                    UPDATE face_profile
+                    SET status = 'REVOKED', updated_at = now()
+                    WHERE student_id = ?
+                    """,
+                    studentId);
+            jdbcTemplate.update("""
+                    UPDATE face_embedding fe
+                    SET status = 'REVOKED'
+                    FROM face_profile fp
+                    WHERE fp.id = fe.face_profile_id
+                      AND fp.student_id = ?
+                      AND fe.status = 'ACTIVE'
+                    """,
+                    studentId);
+        }
+
+        String eventType = "CONSENT_" + consentType + "_REVOKED";
         Map<String, Object> payload = Map.of(
                 "studentId", studentId,
                 "schoolId", schoolId,
+                "consentType", consentType,
                 "revokedBy", parentId,
                 "revokedAt", revokedAt,
                 "reason", request.reason().trim());
-        kafkaEventPublisher.publishConsentEvent("CONSENT_FACE_REVOKED", payload);
-        writeOutbox("CONSENT_FACE_REVOKED", "STUDENT", studentId, payload);
-        writeParentAudit(parentId, studentId, "CONSENT_FACE_REVOKED", request.reason().trim(), payload);
+        kafkaEventPublisher.publishConsentEvent(eventType, payload);
+        writeOutbox(eventType, "STUDENT", studentId, payload);
+        writeParentAudit(parentId, studentId, eventType, request.reason().trim(), payload);
 
-        return new ConsentResponse(studentId, "FACE_ATTENDANCE", "REVOKED", revokedAt);
+        return new ConsentResponse(studentId, consentType, "REVOKED", revokedAt);
+    }
+
+    private String normalizeConsentType(String consentType) {
+        String normalized = consentType == null ? "" : consentType.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "FACE", "FACE_ATTENDANCE" -> "FACE_ATTENDANCE";
+            case "MEDIA", "MEDIA_AND_LIVESTREAM" -> "MEDIA_AND_LIVESTREAM";
+            case "TRACKER", "INDIVIDUAL_TRACKER" -> "INDIVIDUAL_TRACKER";
+            default -> throw new AppException("PAR-009", "Unsupported consent type", HttpStatus.BAD_REQUEST);
+        };
     }
 
     @Transactional

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 
 import java.util.Locale;
 
@@ -57,6 +58,18 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
+        assertEquals(400, response.getBody().status());
+    }
+
+    @Test
+    void missingQueryParameterReturnsBadRequest() {
+        ResponseEntity<ErrorResponse> response = handler.handleMissingRequestParameter(
+                new MissingServletRequestParameterException("name", "String"),
+                Locale.ENGLISH);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("VALIDATION_FAILED", response.getBody().code());
         assertEquals(400, response.getBody().status());
     }
 }
