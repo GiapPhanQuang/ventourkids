@@ -1,5 +1,5 @@
-# Applies AI chatbot reference migrations (V20-V31) to Supabase/PostgreSQL.
-# Project does not use Flyway — run this manually after pulling AI assistant changes.
+# Applies AI chatbot reference SQL (V20-V31) to Supabase/PostgreSQL.
+# Run this script manually after pulling AI assistant changes.
 #
 # Usage (from ventourkid-api):
 #   .\scripts\apply-ai-chatbot-migrations.ps1
@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 $moduleRoot = Split-Path $PSScriptRoot -Parent
 $repoRoot = Resolve-Path (Join-Path $moduleRoot "..\..")
 $envFile = Join-Path $repoRoot ".env"
-$migrationDir = Join-Path $moduleRoot "src\main\resources\db\migration"
+$sqlReferenceDir = Join-Path $moduleRoot "database\sql-reference"
 
 if (-not (Test-Path $envFile)) {
     throw "Missing .env at $envFile"
@@ -36,7 +36,7 @@ $pgPort = if ($Matches[2]) { $Matches[2] } else { "5432" }
 $pgDb = $Matches[3]
 $pgUrl = "postgresql://$($env:POSTGRES_USER)@${pgHost}:${pgPort}/${pgDb}?sslmode=require"
 
-$migrations = @(
+$sqlFiles = @(
     "V20__ai_chatbot_policies.sql",
     "V21__ai_chatbot_management.sql",
     "V22__ai_chatbot_system_prompt.sql",
@@ -59,13 +59,13 @@ function Invoke-Psql {
     $dockerArgs = @(
         "run", "--rm",
         "-e", "PGPASSWORD=$($env:POSTGRES_PASSWORD)",
-        "-v", "${migrationDir}:/migrations:ro",
+        "-v", "${sqlReferenceDir}:/sql-reference:ro",
         "postgres:16-alpine",
         "psql", $pgUrl
     )
 
     if ($PSCmdlet.ParameterSetName -eq "File") {
-        $dockerArgs += "-f", "/migrations/$File"
+        $dockerArgs += "-f", "/sql-reference/$File"
     } else {
         $dockerArgs += "-c", $Sql
     }
@@ -79,10 +79,10 @@ function Invoke-Psql {
 Write-Host "Checking database connection..."
 Invoke-Psql -Sql "SELECT 1;" | Out-Null
 
-foreach ($file in $migrations) {
-    $path = Join-Path $migrationDir $file
+foreach ($file in $sqlFiles) {
+    $path = Join-Path $sqlReferenceDir $file
     if (-not (Test-Path $path)) {
-        throw "Missing migration file: $path"
+        throw "Missing SQL reference file: $path"
     }
     Write-Host "Applying $file ..."
     Invoke-Psql -File $file | Out-Host

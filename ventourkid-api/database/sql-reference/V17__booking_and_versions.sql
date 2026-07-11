@@ -1,7 +1,7 @@
 -- ============================================================
 -- V17__booking_and_versions.sql
 -- SCHEMA REFERENCE ONLY — dự án dùng Hibernate ddl-auto:update,
--- KHÔNG dùng Flyway. File này không được tự động áp dụng bởi
+-- File tham chiếu, không được tự động áp dụng bởi
 -- bất kỳ tool nào; nó chỉ ghi lại schema mà entity JPA sẽ tạo ra,
 -- để tiện review/đối chiếu (theo cùng quy ước V1-V16 hiện có
 -- trong thư mục này).

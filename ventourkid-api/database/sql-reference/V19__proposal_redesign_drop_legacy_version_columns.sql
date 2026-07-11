@@ -1,4 +1,4 @@
--- Reference-only (Hibernate ddl-auto:update, KHÔNG dùng Flyway auto-apply).
+-- Reference-only (Hibernate ddl-auto:update, không tự động áp dụng SQL này).
 -- Chạy thủ công 1 lần trên DB dev sau khi cập nhật BookingVersion (proposal redesign 2026-07-06).
 --
 -- Bối cảnh: BookingVersion bỏ paymentDueDate/proposalValidUntil và đổi paymentTerms → otherInfo.
