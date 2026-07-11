@@ -149,6 +149,42 @@ public class BookingRosterStudent {
         this.updatedAt = anonymizedAt;
     }
 
+    public void markDeleted(Instant deletedAt) {
+        this.rosterStatus = RosterStatus.DELETED;
+        this.updatedAt = deletedAt;
+    }
+
+    public void updateFromImport(RosterImportBatch importBatch,
+                                 int rowNumber,
+                                 String fullName,
+                                 String dateOfBirth,
+                                 String gender,
+                                 String studentCodeHash,
+                                 String rosterIdentityHash,
+                                 String className,
+                                 String normalizedClassName,
+                                 String parentName,
+                                 String parentPhone,
+                                 String notes,
+                                 Instant retentionExpiresAt) {
+        this.importBatch = importBatch;
+        this.rowNumber = rowNumber;
+        this.fullNameEncrypted = fullName;
+        this.fullNameMasked = maskName(fullName);
+        this.dateOfBirthEncrypted = blankToNull(dateOfBirth);
+        this.gender = blankToNull(gender);
+        this.studentCodeHash = blankToNull(studentCodeHash);
+        this.rosterIdentityHash = rosterIdentityHash;
+        this.className = className;
+        this.normalizedClassName = normalizedClassName;
+        this.parentNameEncrypted = blankToNull(parentName);
+        this.parentPhoneEncrypted = blankToNull(parentPhone);
+        this.parentPhoneMasked = maskPhone(parentPhone);
+        this.notesEncrypted = blankToNull(notes);
+        this.retentionExpiresAt = retentionExpiresAt;
+        this.updatedAt = Instant.now();
+    }
+
     public UUID getId() {
         return id;
     }
@@ -165,6 +201,26 @@ public class BookingRosterStudent {
         return importBatch;
     }
 
+    public int getRowNumber() {
+        return rowNumber;
+    }
+
+    public String getFullName() {
+        return fullNameEncrypted;
+    }
+
+    public String getFullNameMasked() {
+        return fullNameMasked;
+    }
+
+    public String getDateOfBirth() {
+        return dateOfBirthEncrypted;
+    }
+
+    public String getGender() {
+        return gender;
+    }
+
     public String getClassName() {
         return className;
     }
@@ -175,6 +231,38 @@ public class BookingRosterStudent {
 
     public RosterStatus getRosterStatus() {
         return rosterStatus;
+    }
+
+    public String getRosterIdentityHash() {
+        return rosterIdentityHash;
+    }
+
+    public String getStudentCodeHash() {
+        return studentCodeHash;
+    }
+
+    public String getParentName() {
+        return parentNameEncrypted;
+    }
+
+    public String getParentPhone() {
+        return parentPhoneEncrypted;
+    }
+
+    public String getParentPhoneMasked() {
+        return parentPhoneMasked;
+    }
+
+    public String getNotes() {
+        return notesEncrypted;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 
     private String maskName(String fullName) {

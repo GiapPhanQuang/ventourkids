@@ -13,6 +13,7 @@ import com.ventourkids.features.roster.entity.RosterImportStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -42,6 +43,7 @@ class RosterImportServiceTest {
     private final RosterAuditService auditService = mock(RosterAuditService.class);
     private final RosterAuthorizationService authorizationService = mock(RosterAuthorizationService.class);
     private final RosterRetentionProperties retentionProperties = new RosterRetentionProperties();
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
     private RosterImportService service;
     private Booking booking;
@@ -57,12 +59,16 @@ class RosterImportServiceTest {
                 Instant.now().plusSeconds(86400));
         service = new RosterImportService(fileValidator, parser, identityService, bookingRepository, batchService,
                 rowValidator, duplicateDetector, new ClassNameNormalizer(), bookingRosterService, auditService,
-                authorizationService, retentionProperties);
+                authorizationService, retentionProperties, transactionManager);
         when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
         when(authorizationService.canImportRosterForBooking(any(), any(), eq(booking))).thenReturn(true);
         when(fileValidator.safeFilename(any())).thenReturn("file.csv");
         when(batchService.createStartedBatch(eq(booking), eq(schoolId), any(), eq("file.csv"), any(), any()))
                 .thenReturn(batch);
+        when(batchService.findById(batch.getId())).thenReturn(batch);
+        when(duplicateDetector.duplicateInFile(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(duplicateDetector.loadExistingActive(booking.getId()))
+                .thenReturn(RosterDuplicateDetector.ExistingRosterIndex.empty());
         when(batchService.complete(any(), any(), anyInt(), anyInt(), anyInt(), any()))
                 .thenAnswer(invocation -> {
                     RosterImportBatch target = invocation.getArgument(0);

@@ -126,6 +126,22 @@ public class RosterImportBatch {
         return status;
     }
 
+    public int getTotalRows() {
+        return totalRows;
+    }
+
+    public int getSuccessRows() {
+        return successRows;
+    }
+
+    public int getFailedRows() {
+        return failedRows;
+    }
+
+    public String getFailureCode() {
+        return failureCode;
+    }
+
     public Instant getRetentionExpiresAt() {
         return retentionExpiresAt;
     }

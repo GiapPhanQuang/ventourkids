@@ -1,11 +1,12 @@
 package com.ventourkids.features.roster.service;
 
-import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.roster.dto.RosterErrorCode;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,22 +27,30 @@ public class RosterTemplateValidator {
             Map.entry("studentinternalcode", "studentCode"),
             Map.entry("code", "studentCode"),
             Map.entry("mahs", "studentCode"),
+            Map.entry("mahocsinh", "studentCode"),
             Map.entry("identitynumber", "identityNumber"),
             Map.entry("identity", "identityNumber"),
+            Map.entry("madinhdanh", "identityNumber"),
             Map.entry("dob", "dateOfBirth"),
             Map.entry("dateofbirth", "dateOfBirth"),
             Map.entry("ngaysinh", "dateOfBirth"),
             Map.entry("gender", "gender"),
+            Map.entry("gioitinh", "gender"),
             Map.entry("parentname", "parentName"),
+            Map.entry("tenphuhuynh", "parentName"),
             Map.entry("parentphone", "parentPhone"),
             Map.entry("phone", "parentPhone"),
+            Map.entry("sdtphuhuynh", "parentPhone"),
+            Map.entry("sodienthoaiphuhuynh", "parentPhone"),
             Map.entry("class", "className"),
             Map.entry("classname", "className"),
             Map.entry("lop", "className"),
             Map.entry("notes", "notes"),
-            Map.entry("note", "notes")
+            Map.entry("note", "notes"),
+            Map.entry("ghichu", "notes")
     );
-    private static final Set<String> REQUIRED = Set.of("fullName", "dateOfBirth", "className", "parentPhone");
+    private static final List<String> REQUIRED_HEADERS = List.of("fullName", "dateOfBirth", "className", "parentPhone");
+    private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
 
     /**
      * Converts raw headers into a column index to canonical field map.
@@ -62,7 +71,14 @@ public class RosterTemplateValidator {
         }
         Set<String> present = mapped.values().stream().collect(Collectors.toSet());
         if (!present.containsAll(REQUIRED)) {
-            throw mismatch("Roster template header is missing required columns");
+            List<String> missingHeaders = new ArrayList<>();
+            for (String requiredHeader : REQUIRED_HEADERS) {
+                if (!present.contains(requiredHeader)) {
+                    missingHeaders.add(requiredHeader);
+                }
+            }
+            throw mismatch("Roster template is missing required columns: " + String.join(", ", missingHeaders),
+                    missingHeaders);
         }
         return mapped;
     }
@@ -77,7 +93,12 @@ public class RosterTemplateValidator {
         return normalized.toLowerCase(Locale.ROOT);
     }
 
-    private AppException mismatch(String message) {
-        return new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(), message, HttpStatus.BAD_REQUEST);
+    private RosterTemplateException mismatch(String message) {
+        return mismatch(message, List.of());
+    }
+
+    private RosterTemplateException mismatch(String message, List<String> missingHeaders) {
+        return new RosterTemplateException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(), message,
+                HttpStatus.BAD_REQUEST, missingHeaders);
     }
 }

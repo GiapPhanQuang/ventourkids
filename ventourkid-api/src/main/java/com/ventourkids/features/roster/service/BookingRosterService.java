@@ -4,6 +4,7 @@ import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
+import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import org.springframework.stereotype.Service;
 
@@ -26,24 +27,61 @@ public class BookingRosterService {
         if (rows == null || rows.isEmpty()) {
             return;
         }
-        bookingRosterStudentRepository.saveAll(rows.stream()
-                .map(row -> new BookingRosterStudent(
-                        row.booking(),
-                        row.schoolId(),
-                        row.importBatch(),
-                        row.rosterRow().rowNumber(),
-                        row.rosterRow().fullName(),
-                        row.rosterRow().dateOfBirth() == null ? null : row.rosterRow().dateOfBirth().toString(),
-                        row.rosterRow().gender(),
-                        row.studentCodeHash(),
-                        row.rosterIdentityHash(),
-                        row.rosterRow().className().trim(),
-                        row.normalizedClassName(),
-                        row.rosterRow().parentName(),
-                        row.rosterRow().parentPhone(),
-                        row.rosterRow().notes(),
-                        row.retentionExpiresAt()))
-                .toList());
+        bookingRosterStudentRepository.saveAll(rows.stream().map(this::toEntity).toList());
+    }
+
+    public void updateRows(List<BookingRosterUpdate> updates) {
+        if (updates == null || updates.isEmpty()) {
+            return;
+        }
+        updates.forEach(update -> apply(update.existing(), update.row()));
+        bookingRosterStudentRepository.saveAll(updates.stream().map(BookingRosterUpdate::existing).toList());
+    }
+
+    public void markActiveRowsDeleted(UUID bookingId, Instant deletedAt) {
+        List<BookingRosterStudent> activeRows =
+                bookingRosterStudentRepository.findByBooking_IdAndRosterStatus(bookingId, RosterStatus.ACTIVE);
+        if (activeRows.isEmpty()) {
+            return;
+        }
+        activeRows.forEach(row -> row.markDeleted(deletedAt));
+        bookingRosterStudentRepository.saveAll(activeRows);
+    }
+
+    private BookingRosterStudent toEntity(BookingRosterRow row) {
+        return new BookingRosterStudent(
+                row.booking(),
+                row.schoolId(),
+                row.importBatch(),
+                row.rosterRow().rowNumber(),
+                row.rosterRow().fullName(),
+                row.rosterRow().dateOfBirth() == null ? null : row.rosterRow().dateOfBirth().toString(),
+                row.rosterRow().gender(),
+                row.studentCodeHash(),
+                row.rosterIdentityHash(),
+                row.rosterRow().className().trim(),
+                row.normalizedClassName(),
+                row.rosterRow().parentName(),
+                row.rosterRow().parentPhone(),
+                row.rosterRow().notes(),
+                row.retentionExpiresAt());
+    }
+
+    private void apply(BookingRosterStudent existing, BookingRosterRow row) {
+        existing.updateFromImport(
+                row.importBatch(),
+                row.rosterRow().rowNumber(),
+                row.rosterRow().fullName(),
+                row.rosterRow().dateOfBirth() == null ? null : row.rosterRow().dateOfBirth().toString(),
+                row.rosterRow().gender(),
+                row.studentCodeHash(),
+                row.rosterIdentityHash(),
+                row.rosterRow().className().trim(),
+                row.normalizedClassName(),
+                row.rosterRow().parentName(),
+                row.rosterRow().parentPhone(),
+                row.rosterRow().notes(),
+                row.retentionExpiresAt());
     }
 
     public record BookingRosterRow(
@@ -55,5 +93,8 @@ public class BookingRosterService {
             String studentCodeHash,
             String rosterIdentityHash,
             Instant retentionExpiresAt) {
+    }
+
+    public record BookingRosterUpdate(BookingRosterStudent existing, BookingRosterRow row) {
     }
 }

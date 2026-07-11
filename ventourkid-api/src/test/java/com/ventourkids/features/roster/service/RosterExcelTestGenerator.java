@@ -75,6 +75,35 @@ public class RosterExcelTestGenerator {
         System.out.println("All 7 test Excel files generated successfully in " + outputDir);
     }
 
+    @Test
+    public void generateLargeSuccessRoster1000Rows() throws IOException {
+        String outputDir = "C:/Capstone2026/su26-sep490_g70/05-Development/roster-test-excel-files";
+        File dir = new File(outputDir);
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+
+        String[][] data = new String[1001][7];
+        data[0] = new String[]{"fullName", "className", "dateOfBirth", "parentPhone", "studentCode", "gender", "notes"};
+        for (int i = 1; i <= 1000; i++) {
+            int day = ((i - 1) % 28) + 1;
+            int month = ((i - 1) % 12) + 1;
+            String suffix = String.format("%04d", i);
+            data[i] = new String[]{
+                    "Test Student " + suffix,
+                    "6A" + (((i - 1) % 10) + 1),
+                    String.format("2015-%02d-%02d", month, day),
+                    "09" + String.format("%08d", i),
+                    "LOAD" + suffix,
+                    i % 2 == 0 ? "Nu" : "Nam",
+                    "Load test row " + suffix
+            };
+        }
+
+        generateExcel(dir, "19_roster_success_1000_rows.xlsx", data);
+        System.out.println("Generated 19_roster_success_1000_rows.xlsx with 1000 data rows in " + outputDir);
+    }
+
     private void generateExcel(File dir, String filename, String[][] data) throws IOException {
         try (Workbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("StudentRoster");

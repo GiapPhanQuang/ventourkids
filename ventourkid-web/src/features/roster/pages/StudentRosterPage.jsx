@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
-  Divider,
   FormControl,
   InputLabel,
   MenuItem,
@@ -18,12 +16,15 @@ import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
+import BookmarkBorderOutlinedIcon from '@mui/icons-material/BookmarkBorderOutlined'
 import { toast } from 'sonner'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
-import AppEmptyView from '../../../shared/components/AppEmptyView'
 import { listBookings } from '../../booking/api/bookingApi'
+import { rosterApi } from '../api/rosterApi'
 import RosterImportModal from '../components/RosterImportModal'
+import RosterSummaryCards from '../components/RosterSummaryCards'
+import RosterTable from '../components/RosterTable'
 
 function bookingLabel(booking) {
   if (!booking) return ''
@@ -31,14 +32,27 @@ function bookingLabel(booking) {
 }
 
 function formatDate(value) {
-  if (!value) return 'Not scheduled'
-  return value
+  if (!value) return 'Chưa xếp lịch'
+  try {
+    const d = new Date(value)
+    if (Number.isNaN(d.getTime())) return value
+    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  } catch {
+    return value
+  }
 }
 
 function StudentRosterPage() {
   const [bookings, setBookings] = useState([])
   const [selectedBookingId, setSelectedBookingId] = useState('')
   const [loading, setLoading] = useState(true)
+  const [students, setStudents] = useState([])
+  const [studentsLoading, setStudentsLoading] = useState(false)
+  const [studentFilters, setStudentFilters] = useState({
+    query: '',
+    className: '',
+    status: 'ACTIVE',
+  })
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [latestResult, setLatestResult] = useState(null)
 
@@ -47,23 +61,67 @@ function StudentRosterPage() {
     [bookings, selectedBookingId],
   )
 
-  const loadBookings = async () => {
-    setLoading(true)
+  const fetchBookings = useCallback(async () => {
     try {
       const data = await listBookings()
       const sorted = [...data].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
       setBookings(sorted)
       setSelectedBookingId((current) => current || sorted[0]?.id || '')
     } catch (error) {
-      toast.error(error?.message || 'Could not load bookings.')
+      toast.error(error?.message || 'Không thể tải danh sách bookings.')
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  const fetchStudents = useCallback(async (bookingId, statusFilter) => {
+    if (!bookingId) {
+      setStudents([])
+      setStudentsLoading(false)
+      return
+    }
+    try {
+      const data = await rosterApi.listStudents(bookingId, { status: statusFilter })
+      setStudents(data)
+    } catch (error) {
+      toast.error(error?.message || 'Không thể tải danh sách học sinh.')
+    } finally {
+      setStudentsLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    loadBookings()
+    listBookings()
+      .then((data) => {
+        const sorted = [...data].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+        setBookings(sorted)
+        setSelectedBookingId((current) => current || sorted[0]?.id || '')
+      })
+      .catch((error) => toast.error(error?.message || 'Không thể tải danh sách bookings.'))
+      .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    if (!selectedBookingId) {
+      return
+    }
+    rosterApi
+      .listStudents(selectedBookingId, { status: studentFilters.status })
+      .then((data) => setStudents(data))
+      .catch((error) => toast.error(error?.message || 'Không thể tải danh sách học sinh.'))
+      .finally(() => setStudentsLoading(false))
+  }, [selectedBookingId, studentFilters.status])
+
+  const handleRefreshBookings = async () => {
+    setLoading(true)
+    await fetchBookings()
+  }
+
+  const handleRefreshStudents = async () => {
+    if (!selectedBookingId) return
+    setStudentsLoading(true)
+    await fetchStudents(selectedBookingId, studentFilters.status)
+  }
 
   const handleImported = (result) => {
     setLatestResult({
@@ -72,144 +130,199 @@ function StudentRosterPage() {
       importedAt: new Date().toISOString(),
       ...result,
     })
+    setStudentsLoading(true)
+    fetchStudents(selectedBookingId, studentFilters.status)
   }
+
+  const classOptions = useMemo(
+    () => [...new Set(students.map((student) => student.className).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')),
+    [students],
+  )
+
+  const visibleStudents = useMemo(() => {
+    const query = studentFilters.query.trim().toLowerCase()
+    const className = studentFilters.className.trim().toLowerCase()
+    return students.filter((student) => {
+      const matchesQuery = !query || [
+        student.fullName,
+        student.fullNameMasked,
+        student.parentPhone,
+        student.parentPhoneMasked,
+        student.gender,
+        student.notes,
+        student.studentCode,
+      ].some((value) => String(value || '').toLowerCase().includes(query))
+      const matchesClass = !className || String(student.className || '').toLowerCase() === className
+      return matchesQuery && matchesClass
+    })
+  }, [students, studentFilters.className, studentFilters.query])
 
   const canImport = Boolean(selectedBookingId)
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={3.5}>
+      {/* Page Header */}
       <AppPageHeader
-        title="Student roster import"
-        description="Import danh sach hoc sinh theo tung booking. Du lieu hoc sinh duoc luu theo booking va co retention."
+        title="Quản lý Danh sách Học sinh (Student Roster)"
+        description="Nhập và theo dõi danh sách học sinh tham quan theo từng Booking chuyến đi. Dữ liệu được bảo mật theo Booking và áp dụng chính sách lưu trữ (Data Retention)."
         action={
-          <Stack direction="row" spacing={1}>
-            <Button variant="outlined" startIcon={<RefreshOutlinedIcon />} onClick={loadBookings} disabled={loading}>
-              Refresh
+          <Stack direction="row" spacing={1.25}>
+            <Button
+              variant="outlined"
+              startIcon={<RefreshOutlinedIcon />}
+              onClick={handleRefreshBookings}
+              disabled={loading}
+              sx={{ borderRadius: 2, fontWeight: 600 }}
+            >
+              Làm mới
             </Button>
             <Button
               variant="contained"
               startIcon={<UploadFileIcon />}
               onClick={() => setImportModalOpen(true)}
               disabled={!canImport || loading}
+              sx={{
+                borderRadius: 2,
+                fontWeight: 700,
+                px: 2.5,
+                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.25)',
+              }}
             >
-              Import roster
+              Import danh sách Excel/CSV
             </Button>
           </Stack>
         }
       />
 
-      <Paper variant="outlined" sx={{ borderRadius: 2, p: 2.5 }}>
+      {/* Booking Selector Card */}
+      <Paper
+        variant="outlined"
+        sx={{
+          borderRadius: 3,
+          p: 2.5,
+          border: '1px solid',
+          borderColor: 'divider',
+          boxShadow: '0 2px 14px rgba(0,0,0,0.02)',
+        }}
+      >
         <Stack spacing={2}>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
-            <FormControl fullWidth size="small" disabled={loading || bookings.length === 0}>
-              <InputLabel id="roster-booking-select-label">Booking</InputLabel>
-              <Select
-                labelId="roster-booking-select-label"
-                label="Booking"
-                value={selectedBookingId}
-                onChange={(event) => {
-                  setSelectedBookingId(event.target.value)
-                  setLatestResult(null)
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            spacing={2}
+            alignItems={{ md: 'center' }}
+            justifyContent="space-between"
+          >
+            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexGrow: 1, maxWidth: 520 }}>
+              <Box
+                sx={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 2,
+                  bgcolor: 'primary.50',
+                  color: 'primary.main',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
                 }}
               >
-                {bookings.map((booking) => (
-                  <MenuItem key={booking.id} value={booking.id}>
-                    {bookingLabel(booking)} - {booking.id.slice(0, 8)}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            {selectedBooking?.status && <Chip label={selectedBooking.status} size="small" color="primary" variant="outlined" />}
+                <BookmarkBorderOutlinedIcon />
+              </Box>
+              <FormControl fullWidth size="small" disabled={loading || bookings.length === 0}>
+                <InputLabel id="roster-booking-select-label">Chọn Booking Chuyến đi</InputLabel>
+                <Select
+                  labelId="roster-booking-select-label"
+                  label="Chọn Booking Chuyến đi"
+                  value={selectedBookingId}
+                  onChange={(event) => {
+                    setSelectedBookingId(event.target.value)
+                    setLatestResult(null)
+                    setStudentFilters({ query: '', className: '', status: 'ACTIVE' })
+                  }}
+                  sx={{ borderRadius: 2, fontWeight: 600 }}
+                >
+                  {bookings.map((booking) => (
+                    <MenuItem key={booking.id} value={booking.id}>
+                      {bookingLabel(booking)} ({booking.id.slice(0, 8)})
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Stack>
+
+            {selectedBooking?.status && (
+              <Chip
+                label={`Trạng thái: ${selectedBooking.status}`}
+                size="medium"
+                color="primary"
+                variant="outlined"
+                sx={{ fontWeight: 700, borderRadius: 2 }}
+              />
+            )}
           </Stack>
 
-          {loading ? (
-            <Stack direction="row" spacing={1.5} alignItems="center">
-              <CircularProgress size={18} />
-              <Typography variant="body2" color="text.secondary">
-                Loading bookings...
-              </Typography>
-            </Stack>
-          ) : selectedBooking ? (
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <GroupsOutlinedIcon color="action" fontSize="small" />
-                <Typography variant="body2">
-                  Expected students: <b>{selectedBooking.expectedStudentCount ?? 'N/A'}</b>
-                </Typography>
+          {selectedBooking ? (
+            <Box
+              sx={{
+                p: 1.5,
+                borderRadius: 2,
+                bgcolor: 'grey.50',
+                border: '1px dashed',
+                borderColor: 'divider',
+              }}
+            >
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} alignItems={{ sm: 'center' }}>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <GroupsOutlinedIcon color="action" fontSize="small" />
+                  <Typography variant="body2" color="text.secondary">
+                    Số lượng học sinh dự kiến:{' '}
+                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                      {selectedBooking.expectedStudentCount ?? 'Chưa cập nhật'}
+                    </Typography>
+                  </Typography>
+                </Stack>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <EventOutlinedIcon color="action" fontSize="small" />
+                  <Typography variant="body2" color="text.secondary">
+                    Ngày khởi hành dự kiến:{' '}
+                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                      {formatDate(selectedBooking.desiredTourDate)}
+                    </Typography>
+                  </Typography>
+                </Stack>
               </Stack>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <EventOutlinedIcon color="action" fontSize="small" />
-                <Typography variant="body2">
-                  Tour date: <b>{formatDate(selectedBooking.desiredTourDate)}</b>
-                </Typography>
-              </Stack>
-            </Stack>
-          ) : (
-            <Alert severity="warning">
-              No booking is available for this account. Create or confirm a booking before importing a roster.
+            </Box>
+          ) : !loading && bookings.length === 0 ? (
+            <Alert severity="warning" sx={{ borderRadius: 2 }}>
+              Tài khoản trường hiện chưa có booking nào. Vui lòng tạo đề xuất hoặc xác nhận booking trước khi nhập danh sách học sinh.
             </Alert>
-          )}
+          ) : null}
         </Stack>
       </Paper>
 
-      {latestResult ? (
-        <Paper variant="outlined" sx={{ borderRadius: 2, p: 2.5 }}>
-          <Stack spacing={2}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1}>
-              <Box>
-                <Typography variant="subtitle1" fontWeight={700}>
-                  Latest import result
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {latestResult.bookingName} - batch {latestResult.importBatchId}
-                </Typography>
-              </Box>
-              <Chip
-                label={latestResult.status}
-                color={latestResult.status === 'SUCCESS' ? 'success' : latestResult.status === 'PARTIAL_SUCCESS' ? 'warning' : 'error'}
-              />
-            </Stack>
-
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <Typography variant="body2">Total rows: <b>{latestResult.totalRows ?? 0}</b></Typography>
-              <Typography variant="body2">Imported: <b>{latestResult.successCount ?? 0}</b></Typography>
-              <Typography variant="body2">Failed: <b>{latestResult.failedCount ?? 0}</b></Typography>
-            </Stack>
-
-            {latestResult.classSummary?.length > 0 && (
-              <>
-                <Divider />
-                <Box>
-                  <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                    Class summary
-                  </Typography>
-                  <Stack direction="row" gap={1} flexWrap="wrap">
-                    {latestResult.classSummary.map((item) => (
-                      <Chip
-                        key={`${item.normalizedClassName}-${item.className}`}
-                        label={`${item.className}: ${item.studentCount}`}
-                        variant="outlined"
-                      />
-                    ))}
-                  </Stack>
-                </Box>
-              </>
-            )}
-
-            {latestResult.errors?.length > 0 && (
-              <Alert severity="warning">
-                {latestResult.errors.length} row(s) need review. Open the import dialog again to see row-level details.
-              </Alert>
-            )}
-          </Stack>
-        </Paper>
-      ) : (
-        <AppEmptyView
-          title="No roster imported yet"
-          description="Select a booking, then import an Excel or CSV file to create booking-scoped roster rows."
+      {/* KPI Overview Cards & Latest Import Banner */}
+      {selectedBooking && (
+        <RosterSummaryCards
+          selectedBooking={selectedBooking}
+          students={students}
+          classOptions={classOptions}
+          latestResult={latestResult}
         />
       )}
 
+      {/* Roster Data Table */}
+      <RosterTable
+        students={students}
+        visibleStudents={visibleStudents}
+        studentsLoading={studentsLoading}
+        studentFilters={studentFilters}
+        setStudentFilters={setStudentFilters}
+        classOptions={classOptions}
+        selectedBookingId={selectedBookingId}
+        onRefresh={handleRefreshStudents}
+      />
+
+      {/* Import Excel / CSV Modal */}
       <RosterImportModal
         open={importModalOpen}
         onClose={() => setImportModalOpen(false)}

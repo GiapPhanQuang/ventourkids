@@ -69,4 +69,10 @@ public class RosterImportBatchService {
     public RosterImportBatch save(RosterImportBatch batch) {
         return batchRepository.save(batch);
     }
+
+    public RosterImportBatch findById(UUID batchId) {
+        return batchRepository.findById(batchId)
+                .orElseThrow(() -> new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
+                        "Roster import batch not found", HttpStatus.NOT_FOUND));
+    }
 }

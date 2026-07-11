@@ -18,8 +18,22 @@ public record RosterImportRequest(
         UUID bookingId,
         UUID uploadedByUserId,
         Set<String> authorities,
-        MultipartFile file) {
+        MultipartFile file,
+        RosterReImportMode reImportMode) {
+    public RosterImportRequest {
+        if (authorities == null) {
+            authorities = Set.of();
+        }
+        if (reImportMode == null) {
+            reImportMode = RosterReImportMode.SKIP_EXISTING;
+        }
+    }
+
+    public RosterImportRequest(UUID bookingId, UUID uploadedByUserId, Set<String> authorities, MultipartFile file) {
+        this(bookingId, uploadedByUserId, authorities, file, RosterReImportMode.SKIP_EXISTING);
+    }
+
     public RosterImportRequest(UUID bookingId, UUID uploadedByUserId, MultipartFile file) {
-        this(bookingId, uploadedByUserId, Set.of(), file);
+        this(bookingId, uploadedByUserId, Set.of(), file, RosterReImportMode.SKIP_EXISTING);
     }
 }

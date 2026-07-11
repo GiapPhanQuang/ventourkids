@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -17,6 +18,16 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
 
     boolean existsByBooking_IdAndStudentCodeHashAndRosterStatus(
             UUID bookingId, String studentCodeHash, RosterStatus rosterStatus);
+
+    Optional<BookingRosterStudent> findFirstByBooking_IdAndRosterIdentityHashAndRosterStatus(
+            UUID bookingId, String rosterIdentityHash, RosterStatus rosterStatus);
+
+    Optional<BookingRosterStudent> findFirstByBooking_IdAndStudentCodeHashAndRosterStatus(
+            UUID bookingId, String studentCodeHash, RosterStatus rosterStatus);
+
+    List<BookingRosterStudent> findByBooking_Id(UUID bookingId);
+
+    List<BookingRosterStudent> findByBooking_IdAndRosterStatus(UUID bookingId, RosterStatus rosterStatus);
 
     List<BookingRosterStudent> findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
             Instant cutoff, RosterStatus rosterStatus);
