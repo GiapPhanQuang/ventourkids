@@ -15,8 +15,8 @@ class RosterFileParserTest {
     @Test
     void parsesCsvRosterRows() {
         MockMultipartFile file = csv("""
-                fullName,parentPhone,dateOfBirth,className,studentCode
-                Student One,0901234567,2015-01-01,6A1,S001
+                fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender
+                Student One,0901234567,2015-01-01,6A1,,S001,Nam
                 """);
 
         assertThat(parser.parse(file)).hasSize(1);
@@ -25,8 +25,8 @@ class RosterFileParserTest {
     @Test
     void rejectsFormulaInjectionValues() {
         MockMultipartFile file = csv("""
-                fullName,parentPhone,dateOfBirth,className,studentCode
-                =cmd,0901234567,2015-01-01,6A1,S001
+                fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender
+                =cmd,0901234567,2015-01-01,6A1,,S001,Nam
                 """);
 
         assertThatThrownBy(() -> parser.parse(file)).isInstanceOf(AppException.class);

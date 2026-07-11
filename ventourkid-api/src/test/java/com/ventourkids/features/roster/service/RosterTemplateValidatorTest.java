@@ -18,15 +18,18 @@ class RosterTemplateValidatorTest {
 
     @Test
     void validateAndMap_Success() {
-        List<String> headers = Arrays.asList("Họ tên", "Lớp", "Ngày sinh", "Phone", "Mã HS");
+        List<String> headers = Arrays.asList("Ho ten", "Lop", "Ngay sinh", "Phone", "Ma HS",
+                "Ma dinh danh", "Gioi tinh");
         Map<Integer, String> mapped = validator.validateAndMap(headers);
-        
+
         assertThat(mapped)
                 .containsEntry(0, "fullName")
                 .containsEntry(1, "className")
                 .containsEntry(2, "dateOfBirth")
                 .containsEntry(3, "parentPhone")
-                .containsEntry(4, "studentCode");
+                .containsEntry(4, "studentCode")
+                .containsEntry(5, "identityNumber")
+                .containsEntry(6, "gender");
     }
 
     @Test
@@ -39,9 +42,8 @@ class RosterTemplateValidatorTest {
 
     @Test
     void validateAndMap_MissingRequired_ThrowsException() {
-        // Missing parentPhone
-        List<String> headers = Arrays.asList("Họ tên", "Lớp", "Ngày sinh");
-        
+        List<String> headers = Arrays.asList("Ho ten", "Lop", "Ngay sinh");
+
         assertThatThrownBy(() -> validator.validateAndMap(headers))
                 .isInstanceOf(AppException.class)
                 .hasMessageContaining("missing required columns")

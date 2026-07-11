@@ -2,10 +2,12 @@ package com.ventourkids.features.roster.controller;
 
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.roster.service.RosterImportService;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
+import com.ventourkids.features.roster.service.RosterStudentQueryService;
 import com.ventourkids.security.jwt.JwtBlacklistService;
 import com.ventourkids.security.jwt.JwtTokenProvider;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,12 @@ class RosterControllerTest {
     private RosterAuthorizationService rosterAuthorizationService;
 
     @MockBean
+    private RosterStudentQueryService rosterStudentQueryService;
+
+    @MockBean
+    private BookingRepository bookingRepository;
+
+    @MockBean
     private AccountRepository accountRepository;
 
     @MockBean
@@ -60,32 +68,32 @@ class RosterControllerTest {
 
     @Test
     @WithMockUser(roles = "SCHOOL_REPRESENTATIVE")
-    void returnsCreatedForSuccessfulImport() throws Exception {
+    void returnsAcceptedWhenImportStarts() throws Exception {
         UUID batchId = UUID.randomUUID();
-        when(rosterImportService.importRoster(any())).thenReturn(new RosterImportResponse(
-                batchId, RosterImportStatus.SUCCESS, 1, 1, 0, List.of(), List.of()));
+        when(rosterImportService.startAsyncImport(any())).thenReturn(new RosterImportResponse(
+                batchId, RosterImportStatus.STARTED, 0, 0, 0, List.of(), List.of()));
 
         mockMvc.perform(multipart("/api/v1/bookings/{bookingId}/rosters/import", UUID.randomUUID())
                         .file(file())
                         .contentType(MediaType.MULTIPART_FORM_DATA)
                         .with(csrf()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.status").value("SUCCESS"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.status").value("STARTED"))
                 .andExpect(jsonPath("$.data.importBatchId").value(batchId.toString()));
     }
 
     @Test
     @WithMockUser(roles = "SCHOOL_REPRESENTATIVE")
-    void returnsOkForPartialSuccess() throws Exception {
-        when(rosterImportService.importRoster(any())).thenReturn(new RosterImportResponse(
-                UUID.randomUUID(), RosterImportStatus.PARTIAL_SUCCESS, 2, 1, 1, List.of(), List.of()));
+    void returnsAcceptedForAsyncImport() throws Exception {
+        when(rosterImportService.startAsyncImport(any())).thenReturn(new RosterImportResponse(
+                UUID.randomUUID(), RosterImportStatus.STARTED, 0, 0, 0, List.of(), List.of()));
 
         mockMvc.perform(multipart("/api/v1/bookings/{bookingId}/rosters/import", UUID.randomUUID())
                         .file(file())
                         .contentType(MediaType.MULTIPART_FORM_DATA)
                         .with(csrf()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("PARTIAL_SUCCESS"));
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.status").value("STARTED"));
     }
 
     @Test
@@ -101,6 +109,9 @@ class RosterControllerTest {
 
     private MockMultipartFile file() {
         return new MockMultipartFile("file", "roster.csv", "text/csv",
-                "fullName,parentPhone,dateOfBirth,className\nStudent,0901234567,2015-01-01,6A1\n".getBytes());
+                """
+                        fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender
+                        Student,0901234567,2015-01-01,6A1,,S001,Nam
+                        """.getBytes());
     }
 }

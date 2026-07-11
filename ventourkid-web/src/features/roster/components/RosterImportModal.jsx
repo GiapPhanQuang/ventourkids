@@ -194,10 +194,11 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
           Yêu cầu về cấu trúc file Excel (.xlsx) / CSV
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          <b>Các cột bắt buộc:</b> Họ tên học sinh (fullName), Ngày sinh (dateOfBirth), Lớp (className), SĐT phụ huynh (parentPhone).
+          <b>Các header bắt buộc:</b> Họ tên học sinh (fullName), Ngày sinh (dateOfBirth), Lớp (className),
+          SĐT phụ huynh (parentPhone), Mã định danh (identityNumber), Mã HS (studentCode), Giới tính (gender).
         </Typography>
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-          Cột tùy chọn: Mã HS (studentCode), Giới tính (gender), Tên phụ huynh (parentName), Ghi chú (notes).
+          Chỉ nội dung của identityNumber có thể để trống theo từng dòng. Cột tùy chọn: Tên phụ huynh (parentName), Ghi chú (notes).
         </Typography>
       </Alert>
 

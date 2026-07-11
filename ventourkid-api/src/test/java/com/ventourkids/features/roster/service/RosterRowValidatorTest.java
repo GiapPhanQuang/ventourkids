@@ -14,7 +14,7 @@ class RosterRowValidatorTest {
     @Test
     void returnsMissingFullNameError() {
         RosterRow row = new RosterRow(2, "", "S001", "", LocalDate.of(2015, 1, 1),
-                "", "", "0901234567", "6A1", "");
+                "Nam", "", "0901234567", "6A1", "");
 
         assertThat(validator.validate(row))
                 .extracting("code")
@@ -24,7 +24,7 @@ class RosterRowValidatorTest {
     @Test
     void returnsInvalidParentPhoneError() {
         RosterRow row = new RosterRow(2, "Student", "S001", "", LocalDate.of(2015, 1, 1),
-                "", "", "abc", "6A1", "");
+                "Nam", "", "abc", "6A1", "");
 
         assertThat(validator.validate(row))
                 .extracting("code")
@@ -34,7 +34,7 @@ class RosterRowValidatorTest {
     @Test
     void returnsFutureDateOfBirthError() {
         RosterRow row = new RosterRow(2, "Student", "S001", "", LocalDate.now().plusDays(1),
-                "", "", "0901234567", "6A1", "");
+                "Nam", "", "0901234567", "6A1", "");
 
         assertThat(validator.validate(row))
                 .extracting("code")
@@ -44,10 +44,28 @@ class RosterRowValidatorTest {
     @Test
     void returnsMissingIdentityFallbackErrorWhenCodeAndFallbackAreMissing() {
         RosterRow row = new RosterRow(2, "Student", "", "", null,
-                "", "", "", "6A1", "");
+                "Nam", "", "", "6A1", "");
 
         assertThat(validator.validate(row))
                 .extracting("code")
                 .contains(RosterErrorCode.ROSTER_MISSING_IDENTITY_FALLBACK);
+    }
+
+    @Test
+    void returnsRequiredFieldErrorsWhenStudentCodeAndGenderAreBlank() {
+        RosterRow row = new RosterRow(2, "Student", "", "", LocalDate.of(2015, 1, 1),
+                "", "", "0901234567", "6A1", "");
+
+        assertThat(validator.validate(row))
+                .extracting("field")
+                .contains("studentCode", "gender");
+    }
+
+    @Test
+    void allowsBlankIdentityNumberWhenRequiredRowFieldsArePresent() {
+        RosterRow row = new RosterRow(2, "Student", "S001", "", LocalDate.of(2015, 1, 1),
+                "Nam", "", "0901234567", "6A1", "");
+
+        assertThat(validator.validate(row)).isEmpty();
     }
 }

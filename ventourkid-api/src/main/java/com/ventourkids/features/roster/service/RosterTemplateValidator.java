@@ -49,7 +49,14 @@ public class RosterTemplateValidator {
             Map.entry("note", "notes"),
             Map.entry("ghichu", "notes")
     );
-    private static final List<String> REQUIRED_HEADERS = List.of("fullName", "dateOfBirth", "className", "parentPhone");
+    private static final List<String> REQUIRED_HEADERS = List.of(
+            "fullName",
+            "dateOfBirth",
+            "className",
+            "parentPhone",
+            "identityNumber",
+            "studentCode",
+            "gender");
     private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
 
     /**

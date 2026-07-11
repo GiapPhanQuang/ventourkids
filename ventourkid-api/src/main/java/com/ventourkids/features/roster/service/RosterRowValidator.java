@@ -26,6 +26,14 @@ public class RosterRowValidator {
             errors.add(error(row, "fullName", RosterErrorCode.ROSTER_REQUIRED_FIELD_MISSING,
                     "Required field is missing"));
         }
+        if (isBlank(row.studentCode())) {
+            errors.add(error(row, "studentCode", RosterErrorCode.ROSTER_REQUIRED_FIELD_MISSING,
+                    "Required field is missing"));
+        }
+        if (isBlank(row.gender())) {
+            errors.add(error(row, "gender", RosterErrorCode.ROSTER_REQUIRED_FIELD_MISSING,
+                    "Required field is missing"));
+        }
         if (isBlank(row.className())) {
             errors.add(error(row, "className", RosterErrorCode.ROSTER_CLASS_NAME_REQUIRED,
                     "Class name is required"));

@@ -125,11 +125,14 @@ class RosterImportServiceTest {
     private RosterImportRequest request() {
         return new RosterImportRequest(booking.getId(), UUID.randomUUID(), Set.of("ROLE_ADMIN"),
                 new MockMultipartFile("file", "file.csv", "text/csv",
-                        "fullName,parentPhone,dateOfBirth,className\nStudent,0901234567,2015-01-01,6A1\n".getBytes()));
+                        """
+                                fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender
+                                Student,0901234567,2015-01-01,6A1,,S001,Nam
+                                """.getBytes()));
     }
 
     private RosterRow row(int rowNumber, String studentCode, String className) {
         return new RosterRow(rowNumber, "Student " + rowNumber, studentCode, "", LocalDate.of(2015, 1, 1),
-                "", "Parent", "0901234567", className, "");
+                "Nam", "Parent", "0901234567", className, "");
     }
 }
