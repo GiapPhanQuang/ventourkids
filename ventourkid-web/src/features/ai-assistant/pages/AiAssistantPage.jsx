@@ -1,4 +1,4 @@
-import { Button, Paper } from '@mui/material'
+import { Button, Paper, Typography } from '@mui/material'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
@@ -8,7 +8,17 @@ import { useAiChatConfig } from '../hooks/useAiChatConfig'
 
 function AiAssistantPage({ showPageHeader = true }) {
   const { messages, isLoading, sendMessage, clearChat } = useAiChat()
-  const { config } = useAiChatConfig()
+  const { config, loading } = useAiChatConfig()
+
+  if (!loading && !config.enabled) {
+    return (
+      <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', p: 3 }}>
+        <Typography color="text.secondary">
+          Trợ lý AI hiện đang tạm dừng theo cấu hình hệ thống.
+        </Typography>
+      </Paper>
+    )
+  }
 
   return (
     <>
@@ -44,6 +54,7 @@ function AiAssistantPage({ showPageHeader = true }) {
         }}
       >
         <AiChatPanel
+          audienceLabel={config.audienceLabel}
           disclaimer={config.disclaimer}
           isLoading={isLoading}
           messages={messages}

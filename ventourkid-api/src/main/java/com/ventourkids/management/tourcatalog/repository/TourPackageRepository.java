@@ -30,4 +30,6 @@ public interface TourPackageRepository extends JpaRepository<TourPackage, UUID> 
 
     /** Public detail lookup — non-PUBLISHED rows are invisible by query shape. */
     Optional<TourPackage> findByIdAndStatus(UUID id, TourPackageStatus status);
+
+    long countByStatus(TourPackageStatus status);
 }

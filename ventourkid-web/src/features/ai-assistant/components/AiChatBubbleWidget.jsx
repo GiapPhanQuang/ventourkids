@@ -26,9 +26,13 @@ function AiChatBubbleWidget() {
   const closeChat = useAiChatBubbleStore((state) => state.closeChat)
   const toggleChat = useAiChatBubbleStore((state) => state.toggleChat)
   const { messages, isLoading, sendMessage, clearChat } = useAiChat()
-  const { config } = useAiChatConfig()
+  const { config, loading } = useAiChatConfig()
 
   if (HIDDEN_ON_PATHS.includes(location.pathname)) {
+    return null
+  }
+
+  if (!loading && !config.enabled) {
     return null
   }
 
@@ -75,7 +79,9 @@ function AiChatBubbleWidget() {
                   Trợ lý VentourKids
                 </Typography>
                 <Typography sx={{ opacity: 0.9 }} variant="caption">
-                  Hỏi đáp từ knowledge base đã phê duyệt
+                  {config.audienceLabel
+                    ? `Đang hỗ trợ: ${config.audienceLabel}`
+                    : 'Hỏi đáp từ knowledge base đã phê duyệt'}
                 </Typography>
               </Box>
             </Stack>
@@ -111,6 +117,7 @@ function AiChatBubbleWidget() {
             }}
           >
             <AiChatPanel
+              audienceLabel={config.audienceLabel}
               compact
               disclaimer={config.disclaimer}
               isLoading={isLoading}

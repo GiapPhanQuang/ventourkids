@@ -9,6 +9,7 @@ public record AiChatbotConfigResponse(
         String welcomeMessage,
         String disclaimer,
         String fallbackMessage,
+        String systemPrompt,
         List<String> suggestedQuestions,
         Instant updatedAt
 ) {

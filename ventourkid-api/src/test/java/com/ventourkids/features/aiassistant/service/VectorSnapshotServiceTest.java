@@ -1,6 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.config.AiProperties;
+import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.model.IndexedChunk;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,7 +23,7 @@ class VectorSnapshotServiceTest {
     @Test
     void saveAndLoad_roundTripPreservesEmbeddings() throws Exception {
         Path snapshotPath = tempDir.resolve("vectors.json");
-        AiProperties properties = properties(snapshotPath.toString());
+        AiProperties properties = AiPropertiesTestSupport.withCacheFile(snapshotPath.toString());
         VectorSnapshotService service = new VectorSnapshotService(properties, new ObjectMapper());
 
         KnowledgeChunk chunk = new KnowledgeChunk(
@@ -50,7 +51,7 @@ class VectorSnapshotServiceTest {
     @Test
     void loadIfValid_rejectsMismatchedHash() {
         Path snapshotPath = tempDir.resolve("vectors.json");
-        AiProperties properties = properties(snapshotPath.toString());
+        AiProperties properties = AiPropertiesTestSupport.withCacheFile(snapshotPath.toString());
         VectorSnapshotService service = new VectorSnapshotService(properties, new ObjectMapper());
 
         KnowledgeChunk chunk = new KnowledgeChunk(
@@ -71,13 +72,5 @@ class VectorSnapshotServiceTest {
 
     private static List<KnowledgeChunk> chunks(KnowledgeChunk chunk) {
         return List.of(chunk);
-    }
-
-    private static AiProperties properties(String filePath) {
-        return new AiProperties(
-                new AiProperties.KnowledgeBase("classpath:ai/test-knowledge-base.md", true, "./data/ai-knowledge"),
-                new AiProperties.Retrieval(3, 0.55, 500),
-                new AiProperties.Cache(true, filePath)
-        );
     }
 }

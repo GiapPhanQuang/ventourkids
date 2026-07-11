@@ -6,6 +6,7 @@ public record UpdateAiChatbotConfigRequest(
         @NotBlank String welcomeMessage,
         @NotBlank String disclaimer,
         @NotBlank String fallbackMessage,
-        @NotBlank String suggestedQuestions
+        @NotBlank String suggestedQuestions,
+        @NotBlank String systemPrompt
 ) {
 }
