@@ -5,8 +5,12 @@ import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -59,6 +63,21 @@ public class S3MediaStorageService implements MediaStorageService {
         metadata.setEtag(putResult.eTag());
         metadata.setVisibility("PRIVATE");
         return documentMetadataRepository.save(metadata);
+    }
+
+    @Override
+    public byte[] download(UUID documentMetadataId) {
+        DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId)
+                .orElseThrow(() -> new IllegalArgumentException("Media file metadata not found"));
+        if ("URL".equalsIgnoreCase(metadata.getStorageProvider())) {
+            throw new IllegalArgumentException("URL-backed media cannot be downloaded through S3 storage");
+        }
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(metadata.getBucketName())
+                .key(metadata.getObjectKey())
+                .build();
+        ResponseBytes<GetObjectResponse> response = s3Client.getObject(request, ResponseTransformer.toBytes());
+        return response.asByteArray();
     }
 
     @Override

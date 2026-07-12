@@ -3,15 +3,14 @@ package com.ventourkids.features.roster.service;
 import com.ventourkids.features.identity.entity.ParentProfile;
 import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import com.ventourkids.features.roster.entity.ParentChildLink;
-import com.ventourkids.features.roster.entity.StudentTourAssignment;
 import com.ventourkids.features.roster.repository.ParentChildLinkRepository;
-import com.ventourkids.features.roster.repository.StudentTourAssignmentRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +25,7 @@ public class ParentAssignedTourQueryService {
 
     private final ParentProfileRepository parentProfileRepository;
     private final ParentChildLinkRepository parentChildLinkRepository;
-    private final StudentTourAssignmentRepository studentTourAssignmentRepository;
+    private final NamedParameterJdbcTemplate namedParameterJdbcTemplate;
 
     @Transactional(readOnly = true)
     public Optional<ParentAssignedTourSummary> listForAccount(UUID accountId) {
@@ -49,16 +48,27 @@ public class ParentAssignedTourQueryService {
                         (left, right) -> left,
                         LinkedHashMap::new
                 ));
-        List<StudentTourAssignment> assignments = studentTourAssignmentRepository.findByStudentIdIn(studentNames.keySet());
-        List<AssignedTourFact> tours = new ArrayList<>();
-        for (StudentTourAssignment assignment : assignments) {
-            tours.add(new AssignedTourFact(
-                    studentNames.get(assignment.getStudentId()),
-                    assignment.getTourName(),
-                    assignment.getStatus(),
-                    assignment.getTourStartDate()
-            ));
-        }
+        List<AssignedTourFact> tours = namedParameterJdbcTemplate.query("""
+                        SELECT DISTINCT
+                            brs.student_id,
+                            COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
+                            b.status,
+                            b.desired_tour_date
+                        FROM booking_roster_students brs
+                        JOIN bookings b
+                            ON b.id = brs.booking_id
+                        LEFT JOIN tour_packages tp
+                            ON tp.id = b.tour_package_id
+                        WHERE brs.student_id IN (:studentIds)
+                        ORDER BY b.desired_tour_date ASC, tour_name ASC
+                        """,
+                new MapSqlParameterSource("studentIds", studentNames.keySet()),
+                (rs, rowNum) -> new AssignedTourFact(
+                        studentNames.get(rs.getObject("student_id", UUID.class)),
+                        rs.getString("tour_name"),
+                        rs.getString("status"),
+                        rs.getObject("desired_tour_date", LocalDate.class)
+                ));
         return Optional.of(new ParentAssignedTourSummary(links.size(), List.copyOf(studentNames.values()), tours));
     }
 

@@ -1,4 +1,4 @@
-# Applies AI chatbot reference SQL (V20-V31) to Supabase/PostgreSQL.
+# Applies AI chatbot reference SQL (V20-V32) to Supabase/PostgreSQL.
 # Run this script manually after pulling AI assistant changes.
 #
 # Usage (from ventourkid-api):
@@ -47,7 +47,8 @@ $sqlFiles = @(
     "V28__ai_knowledge_chunk_embedding.sql",
     "V29__ai_data_tools_policy.sql",
     "V30__ai_chat_query_log_tool_code.sql",
-    "V31__parent_child_and_student_tour_assignments.sql"
+    "V31__parent_child_and_student_tour_assignments.sql",
+    "V32__drop_student_tour_assignments.sql"
 )
 
 function Invoke-Psql {

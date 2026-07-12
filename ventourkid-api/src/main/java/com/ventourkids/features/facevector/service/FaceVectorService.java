@@ -34,12 +34,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -63,7 +64,6 @@ public class FaceVectorService {
     private static final int MAX_TOP_K = 20;
     private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
-    private static final String LOCAL_FACE_BUCKET = "face-enrollment";
 
     private final FaceProfileRepository faceProfileRepository;
     private final FaceSampleRepository faceSampleRepository;
@@ -73,7 +73,8 @@ public class FaceVectorService {
     private final InsightFaceClient insightFaceClient;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
-    private final Path localUploadRoot;
+    private final S3Client s3Client;
+    private final String bucketName;
 
     public FaceVectorService(
             FaceProfileRepository faceProfileRepository,
@@ -84,7 +85,8 @@ public class FaceVectorService {
             InsightFaceClient insightFaceClient,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            @Value("${face.enrollment.upload-directory:./data/face-enrollment}") String uploadDirectory) {
+            S3Client s3Client,
+            @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-local}}") String bucketName) {
         this.faceProfileRepository = faceProfileRepository;
         this.faceSampleRepository = faceSampleRepository;
         this.faceModelRepository = faceModelRepository;
@@ -93,7 +95,8 @@ public class FaceVectorService {
         this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
-        this.localUploadRoot = Path.of(uploadDirectory);
+        this.s3Client = s3Client;
+        this.bucketName = bucketName;
     }
 
     @Transactional(readOnly = true)
@@ -170,36 +173,37 @@ public class FaceVectorService {
         validateFaceImageUpload(studentId, file);
         byte[] bytes = readUpload(file);
         String safeName = sanitizeFilename(file.getOriginalFilename());
-        String objectKey = "students/" + studentId + "/" + UUID.randomUUID() + "-" + safeName;
-        Path root = localUploadRoot.toAbsolutePath().normalize();
-        Path target = root.resolve(objectKey).normalize();
-        if (!target.startsWith(root)) {
-            throw new AppException("FACE-011", "Invalid upload path", HttpStatus.BAD_REQUEST);
-        }
-
+        String mimeType = StringUtils.hasText(file.getContentType()) ? file.getContentType() : "application/octet-stream";
+        String objectKey = "face-enrollment/students/" + studentId + "/" + UUID.randomUUID() + "-" + safeName;
+        String checksum = sha256(bytes);
+        String eTag;
         try {
-            Files.createDirectories(target.getParent());
-            Files.write(target, bytes);
-        } catch (IOException exception) {
+            PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .contentType(mimeType)
+                    .build();
+            eTag = s3Client.putObject(putObjectRequest, RequestBody.fromBytes(bytes)).eTag();
+        } catch (RuntimeException exception) {
+            log.warn("Unable to store face image in S3 bucket {} with key {}", bucketName, objectKey, exception);
             throw new AppException("FACE-012", "Unable to store face image", HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
-        String checksum = sha256(bytes);
-        String mimeType = StringUtils.hasText(file.getContentType()) ? file.getContentType() : "application/octet-stream";
         DocumentMetadata metadata = new DocumentMetadata();
-        metadata.setStorageProvider("LOCAL");
-        metadata.setBucketName(LOCAL_FACE_BUCKET);
+        metadata.setStorageProvider("S3");
+        metadata.setBucketName(bucketName);
         metadata.setObjectKey(objectKey);
         metadata.setOriginalFilename(safeName);
         metadata.setMimeType(mimeType);
         metadata.setSizeBytes(bytes.length);
         metadata.setChecksumSha256(checksum);
+        metadata.setEtag(eTag);
         metadata.setVisibility("PRIVATE");
         metadata = documentMetadataRepository.save(metadata);
 
         FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(bytes, safeName);
         InsightFaceEmbeddingResponse.DetectedFace firstFace = embeddingProbe.firstFace();
-        String imageUrl = "local://" + LOCAL_FACE_BUCKET + "/" + objectKey;
+        String imageUrl = "s3://" + bucketName + "/" + objectKey;
         return new FaceImageUploadResponse(
                 metadata.getId(),
                 imageUrl,

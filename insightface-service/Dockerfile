@@ -18,13 +18,14 @@ RUN pip install --upgrade pip \
     && pip install -r requirements.txt
 
 COPY app ./app
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN chown -R app:app /app /home/app
-USER app
+RUN chown -R app:app /app /home/app \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8088
 
 HEALTHCHECK --interval=15s --timeout=5s --retries=20 --start-period=45s \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health', timeout=3).read()"
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8088", "--workers", "1"]
+ENTRYPOINT ["docker-entrypoint.sh"]

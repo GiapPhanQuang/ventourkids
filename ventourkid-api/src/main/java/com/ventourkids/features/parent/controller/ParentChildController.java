@@ -5,16 +5,19 @@ import com.ventourkids.features.parent.dto.ChildProfileResponse;
 import com.ventourkids.features.parent.dto.ConsentResponse;
 import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
 import com.ventourkids.features.parent.dto.LinkChildByFaceResponse;
+import com.ventourkids.features.parent.dto.LinkChildDetailsRequest;
 import com.ventourkids.features.parent.dto.LinkChildRequest;
 import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
+import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
 import com.ventourkids.features.parent.dto.UpdateConsentRequest;
 import com.ventourkids.features.parent.service.ParentChildService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,7 +26,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +51,30 @@ public class ParentChildController {
         return ApiResponse.success("Child linked", parentChildService.linkChild(actorId(authentication), request));
     }
 
+    @Operation(summary = "Search students by ID, student code, or name before parent linking")
+    @GetMapping("/link-child/search")
+    public ApiResponse<List<ParentStudentSearchResponse>> searchChildren(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String studentId,
+            @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = "10") int size,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Students retrieved",
+                parentChildService.searchChildren(actorId(authentication), query, studentId, name, size));
+    }
+
+    @Operation(summary = "Link parent account to a selected child by student ID")
+    @PostMapping("/link-child/{studentId}")
+    public ApiResponse<LinkChildResponse> linkChildByStudentId(
+            @PathVariable UUID studentId,
+            @RequestBody(required = false) LinkChildDetailsRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Child linked",
+                parentChildService.linkChildByStudentId(actorId(authentication), studentId, request));
+    }
+
     @Operation(summary = "Link parent account to a child by scanning the child's face")
     @PostMapping("/link-child/face")
     public ApiResponse<LinkChildByFaceResponse> linkChildByFace(
@@ -62,6 +91,14 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Child profile retrieved",
                 parentChildService.getChildProfile(actorId(authentication), studentId));
+    }
+
+    @Operation(summary = "List linked child profiles for the current parent")
+    @GetMapping("/children")
+    public ApiResponse<List<ChildProfileResponse>> getLinkedChildren(Authentication authentication) {
+        return ApiResponse.success(
+                "Linked child profiles retrieved",
+                parentChildService.getLinkedChildren(actorId(authentication)));
     }
 
     @Operation(summary = "Revoke face attendance consent for a linked child")
@@ -96,6 +133,18 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Face sample submitted",
                 parentChildService.submitFaceSample(actorId(authentication), studentId, request));
+    }
+
+    @Operation(summary = "Upload and submit a child face sample for attendance enrollment")
+    @PostMapping(value = "/children/{studentId}/face/samples/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<ParentFaceSampleResponse> uploadFaceSample(
+            @PathVariable UUID studentId,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) Instant capturedAt,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face sample uploaded",
+                parentChildService.uploadFaceSample(actorId(authentication), studentId, file, capturedAt));
     }
 
     @Operation(summary = "View current or upcoming tour for a linked child")
