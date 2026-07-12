@@ -39,11 +39,60 @@ public class StudentIdentityService {
     }
 
     public String parentPhoneHash(UUID schoolId, String parentPhone) {
-        String digits = digits(parentPhone);
-        if (digits.isBlank()) {
+        String normalizedPhone = normalizePhoneForLookup(parentPhone);
+        if (normalizedPhone.isBlank()) {
             return null;
         }
-        return sha256(schoolId + "|PARENT_PHONE|" + digits);
+        return phoneLookupHash(normalizedPhone);
+    }
+
+    public String identityNumberHash(UUID schoolId, RosterRow row) {
+        if (isBlank(row.identityNumber())) {
+            return null;
+        }
+        return identityNumberHash(schoolId, row.identityNumber());
+    }
+
+    public String identityNumberHash(UUID schoolId, String identityNumber) {
+        if (isBlank(identityNumber)) {
+            return null;
+        }
+        return sha256(schoolId + "|IDENTITY_NUMBER|" + identityNumber.trim().toUpperCase(Locale.ROOT));
+    }
+
+    public String fallbackKeyHash(UUID bookingId, RosterRow row) {
+        return fallbackKeyHash(bookingId, row.fullName(), row.dateOfBirth(), row.parentPhone());
+    }
+
+    public String fallbackKeyHash(UUID bookingId, String fullName, java.time.LocalDate dateOfBirth, String parentPhone) {
+        String normalizedPhone = normalizePhoneForLookup(parentPhone);
+        if (isBlank(fullName) || dateOfBirth == null || normalizedPhone.isBlank()) {
+            return null;
+        }
+        String source = bookingId + "|"
+                + normalize(fullName) + "|"
+                + dateOfBirth + "|"
+                + normalizedPhone;
+        return sha256(source);
+    }
+
+    public String phoneLookupHash(String phoneNumber) {
+        String normalizedPhone = normalizePhoneForLookup(phoneNumber);
+        if (normalizedPhone.isBlank()) {
+            return null;
+        }
+        return sha256("PARENT_PHONE|" + normalizedPhone);
+    }
+
+    public String normalizePhoneForLookup(String value) {
+        String digits = digits(value);
+        if (digits.startsWith("00")) {
+            digits = digits.substring(2);
+        }
+        if (digits.startsWith("84") && digits.length() >= 10) {
+            digits = "0" + digits.substring(2);
+        }
+        return digits;
     }
 
     public String rosterIdentityHash(UUID bookingId, UUID schoolId, RosterRow row) {

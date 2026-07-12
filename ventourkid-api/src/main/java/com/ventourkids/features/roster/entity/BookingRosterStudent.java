@@ -79,6 +79,12 @@ public class BookingRosterStudent {
     @Column(name = "parent_phone_hash", length = 128)
     private String parentPhoneHash;
 
+    @Column(name = "identity_number_hash", length = 128)
+    private String identityNumberHash;
+
+    @Column(name = "fallback_key_hash", length = 128)
+    private String fallbackKeyHash;
+
     @Convert(converter = AesStringConverter.class)
     @Column(name = "notes_encrypted", length = 1000)
     private String notesEncrypted;
@@ -116,6 +122,8 @@ public class BookingRosterStudent {
                                 String parentName,
                                 String parentPhone,
                                 String parentPhoneHash,
+                                String identityNumberHash,
+                                String fallbackKeyHash,
                                 String notes,
                                 Instant retentionExpiresAt) {
         this.id = UUID.randomUUID();
@@ -135,6 +143,8 @@ public class BookingRosterStudent {
         this.parentPhoneEncrypted = blankToNull(parentPhone);
         this.parentPhoneMasked = maskPhone(parentPhone);
         this.parentPhoneHash = blankToNull(parentPhoneHash);
+        this.identityNumberHash = blankToNull(identityNumberHash);
+        this.fallbackKeyHash = blankToNull(fallbackKeyHash);
         this.notesEncrypted = blankToNull(notes);
         this.retentionExpiresAt = retentionExpiresAt;
     }
@@ -155,7 +165,7 @@ public class BookingRosterStudent {
                                 String notes,
                                 Instant retentionExpiresAt) {
         this(booking, schoolId, importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash,
-                rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, notes,
+                rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, null, null, notes,
                 retentionExpiresAt);
     }
 
@@ -169,6 +179,8 @@ public class BookingRosterStudent {
         this.parentPhoneEncrypted = null;
         this.parentPhoneMasked = null;
         this.parentPhoneHash = null;
+        this.identityNumberHash = null;
+        this.fallbackKeyHash = null;
         this.notesEncrypted = null;
         this.rosterStatus = RosterStatus.ANONYMIZED;
         this.anonymizedAt = anonymizedAt;
@@ -192,6 +204,8 @@ public class BookingRosterStudent {
                                  String parentName,
                                  String parentPhone,
                                  String parentPhoneHash,
+                                 String identityNumberHash,
+                                 String fallbackKeyHash,
                                  String notes,
                                  Instant retentionExpiresAt) {
         this.importBatch = importBatch;
@@ -208,6 +222,8 @@ public class BookingRosterStudent {
         this.parentPhoneEncrypted = blankToNull(parentPhone);
         this.parentPhoneMasked = maskPhone(parentPhone);
         this.parentPhoneHash = blankToNull(parentPhoneHash);
+        this.identityNumberHash = blankToNull(identityNumberHash);
+        this.fallbackKeyHash = blankToNull(fallbackKeyHash);
         this.notesEncrypted = blankToNull(notes);
         this.retentionExpiresAt = retentionExpiresAt;
         this.updatedAt = Instant.now();
@@ -227,7 +243,7 @@ public class BookingRosterStudent {
                                  String notes,
                                  Instant retentionExpiresAt) {
         updateFromImport(importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash, rosterIdentityHash,
-                className, normalizedClassName, parentName, parentPhone, null, notes, retentionExpiresAt);
+                className, normalizedClassName, parentName, parentPhone, null, null, null, notes, retentionExpiresAt);
     }
 
     public UUID getId() {
@@ -300,6 +316,14 @@ public class BookingRosterStudent {
 
     public String getParentPhoneHash() {
         return parentPhoneHash;
+    }
+
+    public String getIdentityNumberHash() {
+        return identityNumberHash;
+    }
+
+    public String getFallbackKeyHash() {
+        return fallbackKeyHash;
     }
 
     public String getNotes() {

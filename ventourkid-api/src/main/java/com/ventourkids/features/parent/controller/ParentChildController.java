@@ -2,7 +2,7 @@ package com.ventourkids.features.parent.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.parent.dto.ChildProfileResponse;
-import com.ventourkids.features.parent.dto.ConsentResponse;
+import com.ventourkids.features.parent.dto.CreateParentTripLinkRequest;
 import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
 import com.ventourkids.features.parent.dto.LinkChildByFaceResponse;
 import com.ventourkids.features.parent.dto.LinkChildDetailsRequest;
@@ -10,9 +10,15 @@ import com.ventourkids.features.parent.dto.LinkChildRequest;
 import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
+import com.ventourkids.features.parent.dto.ParentLinkPrerequisiteResponse;
 import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
-import com.ventourkids.features.parent.dto.UpdateConsentRequest;
+import com.ventourkids.features.parent.dto.ParentTripLinkActivityResponse;
+import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
+import com.ventourkids.features.parent.dto.ParentTripLinkStudentRequest;
+import com.ventourkids.features.parent.dto.ParentTripLinkVerifyResponse;
+import com.ventourkids.features.parent.dto.VerifyParentTripLinkOtpRequest;
 import com.ventourkids.features.parent.service.ParentChildService;
+import com.ventourkids.features.parent.service.ParentTripLinkService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,7 +27,6 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -38,9 +43,13 @@ import java.util.UUID;
 @RequestMapping("/api/v1/parents")
 public class ParentChildController {
     private final ParentChildService parentChildService;
+    private final ParentTripLinkService parentTripLinkService;
 
-    public ParentChildController(ParentChildService parentChildService) {
+    public ParentChildController(
+            ParentChildService parentChildService,
+            ParentTripLinkService parentTripLinkService) {
         this.parentChildService = parentChildService;
+        this.parentTripLinkService = parentTripLinkService;
     }
 
     @Operation(summary = "Link parent account to a child by verified identifiers")
@@ -64,6 +73,14 @@ public class ParentChildController {
                 parentChildService.searchChildren(actorId(authentication), query, studentId, name, size));
     }
 
+    @Operation(summary = "Check whether current parent can start child linking")
+    @GetMapping("/link-child/prerequisites")
+    public ApiResponse<ParentLinkPrerequisiteResponse> getLinkPrerequisites(Authentication authentication) {
+        return ApiResponse.success(
+                "Parent linking prerequisites retrieved",
+                parentChildService.getLinkPrerequisites(actorId(authentication)));
+    }
+
     @Operation(summary = "Link parent account to a selected child by student ID")
     @PostMapping("/link-child/{studentId}")
     public ApiResponse<LinkChildResponse> linkChildByStudentId(
@@ -73,6 +90,46 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Child linked",
                 parentChildService.linkChildByStudentId(actorId(authentication), studentId, request));
+    }
+
+    @Operation(summary = "Create or reactivate parent access for a child trip")
+    @PostMapping("/trip-links")
+    public ApiResponse<LinkChildResponse> createParentTripLink(
+            @Valid @RequestBody CreateParentTripLinkRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Parent trip link created",
+                parentChildService.createParentTripLink(actorId(authentication), request));
+    }
+
+    @Operation(summary = "List trip candidates waiting for parent OTP verification")
+    @GetMapping("/trip-links/candidates")
+    public ApiResponse<List<ParentTripLinkActivityResponse>> listTripLinkCandidates(Authentication authentication) {
+        return ApiResponse.success(
+                "Parent trip link activities retrieved",
+                parentTripLinkService.listPendingActivities(actorId(authentication)));
+    }
+
+    @Operation(summary = "Find a student in a pending activity and send OTP to the roster parent phone")
+    @PostMapping("/trip-links/activities/{operationPlanId}/otp")
+    public ApiResponse<ParentTripLinkOtpResponse> sendTripLinkOtp(
+            @PathVariable UUID operationPlanId,
+            @Valid @RequestBody ParentTripLinkStudentRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Parent trip link OTP sent",
+                parentTripLinkService.sendOtp(actorId(authentication), operationPlanId, request));
+    }
+
+    @Operation(summary = "Verify OTP and create parent trip link")
+    @PostMapping("/trip-links/{rosterStudentId}/verify")
+    public ApiResponse<ParentTripLinkVerifyResponse> verifyTripLinkOtp(
+            @PathVariable UUID rosterStudentId,
+            @Valid @RequestBody VerifyParentTripLinkOtpRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Parent trip link verified",
+                parentTripLinkService.verifyOtp(actorId(authentication), rosterStudentId, request.otpCode()));
     }
 
     @Operation(summary = "Link parent account to a child by scanning the child's face")
@@ -99,29 +156,6 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Linked child profiles retrieved",
                 parentChildService.getLinkedChildren(actorId(authentication)));
-    }
-
-    @Operation(summary = "Revoke face attendance consent for a linked child")
-    @PutMapping("/children/{studentId}/consents/face")
-    public ApiResponse<ConsentResponse> revokeFaceConsent(
-            @PathVariable UUID studentId,
-            @Valid @RequestBody UpdateConsentRequest request,
-            Authentication authentication) {
-        return ApiResponse.success(
-                "Face consent updated",
-                parentChildService.revokeFaceConsent(actorId(authentication), studentId, request));
-    }
-
-    @Operation(summary = "Revoke face, media, or tracker consent for a linked child")
-    @PutMapping("/children/{studentId}/consents/{consentType}")
-    public ApiResponse<ConsentResponse> revokeConsent(
-            @PathVariable UUID studentId,
-            @PathVariable String consentType,
-            @Valid @RequestBody UpdateConsentRequest request,
-            Authentication authentication) {
-        return ApiResponse.success(
-                "Child consent updated",
-                parentChildService.revokeConsent(actorId(authentication), studentId, consentType, request));
     }
 
     @Operation(summary = "Submit a child face sample for teacher review")

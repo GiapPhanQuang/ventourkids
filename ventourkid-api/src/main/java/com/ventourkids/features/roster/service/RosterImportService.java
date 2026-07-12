@@ -242,9 +242,11 @@ public class RosterImportService {
             String studentCodeHash = identityService.studentCodeHash(schoolId, row);
             String rosterIdentityHash = identityService.rosterIdentityHash(booking.getId(), schoolId, row);
             String parentPhoneHash = identityService.parentPhoneHash(schoolId, row.parentPhone());
+            String identityNumberHash = identityService.identityNumberHash(schoolId, row);
+            String fallbackKeyHash = identityService.fallbackKeyHash(booking.getId(), row);
             BookingRosterService.BookingRosterRow rosterRow = new BookingRosterService.BookingRosterRow(
                     booking, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
-                    parentPhoneHash, retentionExpiresAt);
+                    parentPhoneHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
 
             if (mode != RosterReImportMode.REPLACE) {
                 var existing = existingRosterIndex.find(rosterIdentityHash, studentCodeHash);

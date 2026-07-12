@@ -171,7 +171,7 @@ const parentNavSections = [
     items: [
       { label: 'Bản đồ theo dõi', path: '/tracking', icon: MapOutlinedIcon },
       { label: 'Xem trực tiếp', path: '/operations/live', icon: VideocamOutlinedIcon },
-      { label: 'Trợ lý Ventour', path: '#', icon: AutoAwesomeOutlinedIcon },
+      { label: 'Trợ lý Ventour', icon: AutoAwesomeOutlinedIcon, openAiChat: true },
     ],
   },
   {

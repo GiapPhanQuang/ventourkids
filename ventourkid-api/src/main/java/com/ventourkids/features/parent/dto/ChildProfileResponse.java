@@ -6,7 +6,13 @@ import java.util.Map;
 import java.util.UUID;
 
 public record ChildProfileResponse(
+        UUID rosterStudentId,
         UUID studentId,
+        UUID operationPlanId,
+        UUID bookingId,
+        String tourName,
+        LocalDate plannedDate,
+        String tripLinkStatus,
         String fullName,
         String displayName,
         LocalDate dateOfBirth,
@@ -17,12 +23,8 @@ public record ChildProfileResponse(
         String teacherName,
         String medicalNotes,
         FaceEnrollment faceEnrollment,
-        Map<String, Object> upcomingTour,
-        ConsentSummary consentSummary
+        Map<String, Object> upcomingTour
 ) {
     public record FaceEnrollment(String status, Instant enrolledAt) {
-    }
-
-    public record ConsentSummary(String faceConsent, String mediaConsent, String trackerConsent) {
     }
 }

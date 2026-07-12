@@ -18,9 +18,11 @@ import com.ventourkids.features.identity.entity.AccountRoleAssignment;
 import com.ventourkids.features.identity.entity.AccountRoleId;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AuthProvider;
+import com.ventourkids.features.identity.entity.ParentProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
@@ -51,6 +53,7 @@ public class AuthService {
     private final AccountRepository accountRepository;
     private final AccountPermissionRepository accountPermissionRepository;
     private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+    private final ParentProfileRepository parentProfileRepository;
     private final RoleRepository roleRepository;
     private final PhoneNumberValidator phoneNumberValidator;
     private final PasswordValidator passwordValidator;
@@ -69,6 +72,7 @@ public class AuthService {
             AccountRepository accountRepository,
             AccountPermissionRepository accountPermissionRepository,
             AccountRoleAssignmentRepository accountRoleAssignmentRepository,
+            ParentProfileRepository parentProfileRepository,
             RoleRepository roleRepository,
             PhoneNumberValidator phoneNumberValidator,
             PasswordValidator passwordValidator,
@@ -85,6 +89,7 @@ public class AuthService {
         this.accountRepository = accountRepository;
         this.accountPermissionRepository = accountPermissionRepository;
         this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
+        this.parentProfileRepository = parentProfileRepository;
         this.roleRepository = roleRepository;
         this.phoneNumberValidator = phoneNumberValidator;
         this.passwordValidator = passwordValidator;
@@ -246,6 +251,7 @@ public class AuthService {
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
         }
+        ensureParentProfileIfParent(account);
 
         String accessToken = generateAccessToken(account);
         String refreshToken = refreshTokenService.create(
@@ -357,6 +363,24 @@ public class AuthService {
         assignment.setRole(role);
         assignment.setId(new AccountRoleId(account.getId(), role.getId()));
         accountRoleAssignmentRepository.save(assignment);
+    }
+
+    private void ensureParentProfileIfParent(Account account) {
+        if (account.getId() == null) {
+            return;
+        }
+        if (accountRoleAssignmentRepository.findRoleCodesByAccountId(account.getId()).contains(AccountRole.PARENT.name())) {
+            ensureParentProfile(account);
+        }
+    }
+
+    private void ensureParentProfile(Account account) {
+        if (account.getId() == null || parentProfileRepository.findByAccount_Id(account.getId()).isPresent()) {
+            return;
+        }
+        ParentProfile profile = new ParentProfile();
+        profile.setAccount(account);
+        parentProfileRepository.save(profile);
     }
 
     /**

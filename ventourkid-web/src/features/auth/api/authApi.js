@@ -79,6 +79,11 @@ export async function getOwnProfile() {
   return response.data?.data
 }
 
+export async function updateOwnProfile(payload) {
+  const response = await axiosClient.patch('/v1/me/profile', payload)
+  return response.data?.data
+}
+
 export async function logout() {
   await axiosClient.post('/v1/auth/logout', null, { skipAuthRefresh: true })
 }

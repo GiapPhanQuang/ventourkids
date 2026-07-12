@@ -64,6 +64,8 @@ public class BookingRosterService {
                 row.rosterRow().parentName(),
                 row.rosterRow().parentPhone(),
                 row.parentPhoneHash(),
+                row.identityNumberHash(),
+                row.fallbackKeyHash(),
                 row.rosterRow().notes(),
                 row.retentionExpiresAt());
     }
@@ -82,6 +84,8 @@ public class BookingRosterService {
                 row.rosterRow().parentName(),
                 row.rosterRow().parentPhone(),
                 row.parentPhoneHash(),
+                row.identityNumberHash(),
+                row.fallbackKeyHash(),
                 row.rosterRow().notes(),
                 row.retentionExpiresAt());
     }
@@ -95,7 +99,22 @@ public class BookingRosterService {
             String studentCodeHash,
             String rosterIdentityHash,
             String parentPhoneHash,
+            String identityNumberHash,
+            String fallbackKeyHash,
             Instant retentionExpiresAt) {
+        public BookingRosterRow(
+                Booking booking,
+                UUID schoolId,
+                RosterImportBatch importBatch,
+                RosterRow rosterRow,
+                String normalizedClassName,
+                String studentCodeHash,
+                String rosterIdentityHash,
+                String parentPhoneHash,
+                Instant retentionExpiresAt) {
+            this(booking, schoolId, importBatch, rosterRow, normalizedClassName, studentCodeHash, rosterIdentityHash,
+                    parentPhoneHash, null, null, retentionExpiresAt);
+        }
     }
 
     public record BookingRosterUpdate(BookingRosterStudent existing, BookingRosterRow row) {

@@ -12,10 +12,13 @@ import com.ventourkids.features.identity.dto.RegisterRequest;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
+import com.ventourkids.features.identity.entity.AuthProvider;
+import com.ventourkids.features.identity.entity.ParentProfile;
 import com.ventourkids.features.identity.entity.Role;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
@@ -28,6 +31,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,6 +47,7 @@ class AuthServiceTest {
     private AccountRepository accountRepository;
     private AccountPermissionRepository accountPermissionRepository;
     private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+    private ParentProfileRepository parentProfileRepository;
     private RoleRepository roleRepository;
     private PasswordEncoder passwordEncoder;
     private OtpService otpService;
@@ -51,6 +56,7 @@ class AuthServiceTest {
     private RateLimitService rateLimitService;
     private JwtTokenProvider jwtTokenProvider;
     private RefreshTokenService refreshTokenService;
+    private GoogleTokenProvider googleTokenProvider;
     private AuthService authService;
 
     @BeforeEach
@@ -58,6 +64,7 @@ class AuthServiceTest {
         accountRepository = mock(AccountRepository.class);
         accountPermissionRepository = mock(AccountPermissionRepository.class);
         accountRoleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
+        parentProfileRepository = mock(ParentProfileRepository.class);
         roleRepository = mock(RoleRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         otpService = mock(OtpService.class);
@@ -66,6 +73,7 @@ class AuthServiceTest {
         rateLimitService = mock(RateLimitService.class);
         jwtTokenProvider = mock(JwtTokenProvider.class);
         refreshTokenService = mock(RefreshTokenService.class);
+        googleTokenProvider = mock(GoogleTokenProvider.class);
 
         AuthProperties properties = new AuthProperties(
                 new AuthProperties.Otp(300, 60, 5, 6),
@@ -75,6 +83,7 @@ class AuthServiceTest {
                 accountRepository,
                 accountPermissionRepository,
                 accountRoleAssignmentRepository,
+                parentProfileRepository,
                 roleRepository,
                 new PhoneNumberValidator(),
                 new PasswordValidator(),
@@ -87,7 +96,7 @@ class AuthServiceTest {
                 jwtTokenProvider,
                 refreshTokenService,
                 mock(JwtBlacklistService.class),
-                mock(GoogleTokenProvider.class)
+                googleTokenProvider
         );
     }
 
@@ -216,6 +225,46 @@ class AuthServiceTest {
         assertEquals(account.getId(), response.accountId());
         assertEquals(List.of(AccountRole.PARENT), response.roles());
         assertEquals(List.of("TOUR_VIEW"), response.permissions());
+    }
+
+    @Test
+    void googleLoginCreatesParentProfileForNewParentAccount() {
+        Role parentRole = new Role();
+        parentRole.setId(UUID.randomUUID());
+        parentRole.setCode("PARENT");
+        parentRole.setName("Parent");
+        when(googleTokenProvider.verifyAndGetPayload("google-token")).thenReturn(Map.of(
+                "email", " Parent@Example.com ",
+                "email_verified", true,
+                "name", "Parent User"
+        ));
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.empty());
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> {
+            Account account = invocation.getArgument(0);
+            account.setId(UUID.randomUUID());
+            return account;
+        });
+        when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+        when(parentProfileRepository.findByAccount_Id(any(UUID.class))).thenReturn(Optional.empty());
+        when(accountPermissionRepository.findPermissionCodesByAccountId(any(UUID.class))).thenReturn(List.of("TOUR_VIEW"));
+        when(accountRoleAssignmentRepository.findRoleCodesByAccountId(any(UUID.class))).thenReturn(List.of("PARENT"));
+        when(jwtTokenProvider.generateAccessToken(any(Account.class), eq(List.of("PARENT")), eq(List.of("TOUR_VIEW"))))
+                .thenReturn("access-token");
+        when(jwtTokenProvider.getAccessTtlSeconds()).thenReturn(900L);
+        when(refreshTokenService.create(any(Account.class), eq("mobile"), eq("127.0.0.1"), eq("test")))
+                .thenReturn("refresh-token");
+
+        AuthTokensResponse response = authService.googleLogin(
+                "google-token",
+                "mobile",
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        assertEquals("access-token", response.accessToken());
+        var profileCaptor = org.mockito.ArgumentCaptor.forClass(ParentProfile.class);
+        verify(parentProfileRepository).save(profileCaptor.capture());
+        assertEquals("parent@example.com", profileCaptor.getValue().getAccount().getEmail());
+        assertEquals(AuthProvider.GOOGLE, profileCaptor.getValue().getAccount().getAuthProvider());
     }
 
     private void stubSuccessfulLogin(Account account) {

@@ -1,296 +1,396 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
-  Avatar,
   Box,
   Button,
-  Card,
-  CardContent,
-  Chip,
   CircularProgress,
   Grid,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
-  Paper,
+  Snackbar,
   Stack,
   Typography,
 } from '@mui/material'
-import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
-import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
-import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
-import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
-import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
-import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
-import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
+import { useNavigate } from 'react-router-dom'
 
 import { useAuthStore } from '../../auth/store/authStore'
-import { getLinkedChildren } from '../api/parentDashboardApi'
+import {
+  getChildCurrentTour,
+  getChildMedia,
+  getChildTourHistory,
+  getLinkedChildren,
+  getParentLinkPrerequisites,
+  getTripLinkCandidates,
+  sendTripLinkOtp,
+  verifyTripLinkOtp,
+} from '../api/parentDashboardApi'
 
-const _previewData = {
-  updatedLabel: 'Đã cập nhật 2 phút trước',
-  currentJourney: {
-    name: 'Xe đưa đón học sinh #402',
-    statusLabel: 'Đang di chuyển',
-    remainingDistance: '6,8 km',
-    estimatedArrival: '15:45',
-    punctualityLabel: 'Hiện đang đúng giờ',
-  },
-  quickActions: [
-    {
-      id: 'tracking',
-      label: 'Bản đồ theo dõi',
-      icon: MapOutlinedIcon,
-      color: '#2B6CB0',
-      tint: '#EBF8FF',
-      path: '/tracking',
-    },
-    {
-      id: 'livestream',
-      label: 'Xem trực tiếp',
-      icon: VideocamOutlinedIcon,
-      color: '#E53E3E',
-      tint: '#FFF5F5',
-      path: '/operations/live',
-    },
-    {
-      id: 'assistant',
-      label: 'Trợ lý Ventour',
-      icon: AutoAwesomeOutlinedIcon,
-      color: '#D69E2E',
-      tint: '#FFFFF0',
-      path: null,
-    },
-  ],
-  recentAlerts: [
-    {
-      kind: 'confirmed',
-      title: 'Đã xác nhận đón trẻ',
-      timeLabel: '08:02',
-      icon: CheckCircleOutlinedIcon,
-      color: 'success.main',
-    },
-    {
-      kind: 'warning',
-      title: 'Lệch khỏi lộ trình',
-      timeLabel: '08:15',
-      icon: WarningAmberOutlinedIcon,
-      color: 'warning.main',
-    },
-    {
-      kind: 'location',
-      title: 'Đã qua điểm kiểm tra',
-      timeLabel: '09:30',
-      icon: LocationOnOutlinedIcon,
-      color: 'info.main',
-    },
-  ],
+import ParentHeroBanner from '../components/parent/ParentHeroBanner'
+import ChildSelectorBar from '../components/parent/ChildSelectorBar'
+import ActiveTourCard from '../components/parent/ActiveTourCard'
+import ApprovedMediaGallery from '../components/parent/ApprovedMediaGallery'
+import TourHistoryList from '../components/parent/TourHistoryList'
+import PendingTripLinkSection from '../components/parent/PendingTripLinkSection'
+import TripLinkOtpDialog from '../components/parent/TripLinkOtpDialog'
+import ActivityStudentLinkDialog from '../components/parent/ActivityStudentLinkDialog'
+
+const TEXT = {
+  childrenLoadError: 'Không thể tải danh sách học sinh đã liên kết',
+  candidatesLoadError: 'Không thể tải chuyến đi chờ xác thực',
+  updateProfileFirst: 'Vui lòng cập nhật hồ sơ và số điện thoại trước khi liên kết học sinh.',
+  checkProfileFailed: 'Không thể kiểm tra hồ sơ. Vui lòng cập nhật hồ sơ trước khi liên kết học sinh.',
+  sentOtpTo: 'Đã gửi OTP tới ',
+  rosterPhone: 'SĐT phụ huynh trong roster',
+  sendOtpFailed: 'Không thể gửi OTP cho chuyến này',
+  linkedSuccess: 'Đã liên kết thành công với học sinh',
+  otpInvalid: 'OTP không hợp lệ hoặc đã hết hạn',
+  parent: 'Phụ huynh',
+  updateProfile: 'Cập nhật hồ sơ',
+  loadingChildren: 'Đang tải danh sách học sinh và chuyến đi...',
 }
 
-function SectionHeader({ title, action }) {
-  return (
-    <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
-      <Typography variant="h6">{title}</Typography>
-      {action}
-    </Stack>
-  )
+const isMissingParentProfileError = (error) => {
+  const raw = `${error?.message || ''} ${error?.details?.message || ''} ${error?.details?.code || ''}`
+  return raw.includes('Parent profile not found for account') || raw.includes('PAR-014')
 }
 
 function ParentDashboardPage() {
+  const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
-  const data = _previewData
   const [children, setChildren] = useState([])
+  const [selectedChildKey, setSelectedChildKey] = useState('')
   const [loadingChildren, setLoadingChildren] = useState(true)
   const [childrenError, setChildrenError] = useState('')
 
-  useEffect(() => {
-    let active = true
-    setLoadingChildren(true)
-    setChildrenError('')
-    getLinkedChildren()
-      .then((items) => {
-        if (active) setChildren(Array.isArray(items) ? items : [])
-      })
-      .catch((error) => {
-        if (active) setChildrenError(error.message || 'Khong the tai danh sach con da lien ket')
-      })
-      .finally(() => {
-        if (active) setLoadingChildren(false)
-      })
-    return () => { active = false }
+  const [tripCandidates, setTripCandidates] = useState([])
+  const [loadingCandidates, setLoadingCandidates] = useState(true)
+  const [candidateError, setCandidateError] = useState('')
+  const [sendingOtpId, setSendingOtpId] = useState('')
+  const [selectedActivityKey, setSelectedActivityKey] = useState('')
+  const [linkActivity, setLinkActivity] = useState(null)
+  const [linkForm, setLinkForm] = useState({ identityNumber: '', fullName: '', dateOfBirth: '' })
+  const [linkError, setLinkError] = useState('')
+  const [otpCandidate, setOtpCandidate] = useState(null)
+  const [otpCode, setOtpCode] = useState('')
+  const [otpError, setOtpError] = useState('')
+  const [verifyingOtp, setVerifyingOtp] = useState(false)
+  const [profileGateMessage, setProfileGateMessage] = useState('')
+  const [checkingProfile, setCheckingProfile] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
+
+  const [currentTour, setCurrentTour] = useState(null)
+  const [tourHistory, setTourHistory] = useState([])
+  const [mediaSummary, setMediaSummary] = useState({ total: 0, media: [] })
+  const [detailLoading, setDetailLoading] = useState(false)
+
+  const selectedChild = useMemo(
+    () => children.find((child) => child.childLinkKey === selectedChildKey) || children[0] || null,
+    [children, selectedChildKey],
+  )
+
+  const refreshChildren = useCallback(async () => {
+    queueMicrotask(() => {
+      setLoadingChildren(true)
+      setChildrenError('')
+    })
+    try {
+      const items = await getLinkedChildren()
+      const normalized = Array.isArray(items) ? items : []
+      setChildren(normalized)
+      setSelectedChildKey((current) => (
+        normalized.some((child) => child.childLinkKey === current)
+          ? current
+          : normalized[0]?.childLinkKey || ''
+      ))
+    } catch (error) {
+      if (isMissingParentProfileError(error)) {
+        setChildren([])
+        setSelectedChildKey('')
+        return
+      }
+      setChildrenError(error.message || TEXT.childrenLoadError)
+    } finally {
+      setLoadingChildren(false)
+    }
   }, [])
 
+  const refreshTripCandidates = useCallback(async () => {
+    setLoadingCandidates(true)
+    setCandidateError('')
+    try {
+      const items = await getTripLinkCandidates()
+      const normalized = Array.isArray(items) ? items : []
+      setTripCandidates(normalized)
+      setSelectedActivityKey((current) => (
+        normalized.some((activity) => activity.activityLinkKey === current)
+          ? current
+          : normalized[0]?.activityLinkKey || ''
+      ))
+    } catch (error) {
+      if (isMissingParentProfileError(error)) {
+        setTripCandidates([])
+        setSelectedActivityKey('')
+        return
+      }
+      setCandidateError(error.message || TEXT.candidatesLoadError)
+      setTripCandidates([])
+      setSelectedActivityKey('')
+    } finally {
+      setLoadingCandidates(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      refreshChildren()
+      refreshTripCandidates()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [refreshChildren, refreshTripCandidates])
+
+  useEffect(() => {
+    if (!selectedChild?.rosterStudentId) {
+      const timer = setTimeout(() => {
+        setCurrentTour(null)
+        setTourHistory([])
+        setMediaSummary({ total: 0, media: [] })
+      }, 0)
+      return () => clearTimeout(timer)
+    }
+    let active = true
+    setTimeout(() => {
+      if (active) setDetailLoading(true)
+    }, 0)
+
+    Promise.allSettled([
+      getChildCurrentTour(selectedChild.rosterStudentId),
+      getChildTourHistory(selectedChild.rosterStudentId),
+      getChildMedia(selectedChild.rosterStudentId, { page: 0, size: 6 }),
+    ])
+      .then(([tourResult, historyResult, mediaResult]) => {
+        if (!active) return
+
+        setCurrentTour(
+          tourResult.status === 'fulfilled' && Object.keys(tourResult.value || {}).length > 0
+            ? tourResult.value
+            : null,
+        )
+
+        setTourHistory(
+          historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)
+            ? historyResult.value
+            : [],
+        )
+
+        if (mediaResult.status === 'fulfilled') {
+          const raw = mediaResult.value
+          if (Array.isArray(raw)) {
+            setMediaSummary({ total: raw.length, media: raw })
+          } else if (raw && typeof raw === 'object') {
+            setMediaSummary({
+              total: raw.total ?? (Array.isArray(raw.media) ? raw.media.length : 0),
+              media: Array.isArray(raw.media) ? raw.media : [],
+            })
+          } else {
+            setMediaSummary({ total: 0, media: [] })
+          }
+        } else {
+          setMediaSummary({ total: 0, media: [] })
+        }
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedChild?.rosterStudentId])
+
+  const handleOpenLinkModal = async () => {
+    setCheckingProfile(true)
+    setProfileGateMessage('')
+    try {
+      const prerequisites = await getParentLinkPrerequisites()
+      if (!prerequisites?.hasParentProfile || !prerequisites?.hasPhoneNumber) {
+        setProfileGateMessage(prerequisites?.message || TEXT.updateProfileFirst)
+        return
+      }
+      await refreshTripCandidates()
+    } catch (error) {
+      setProfileGateMessage(error.message || TEXT.checkProfileFailed)
+    } finally {
+      setCheckingProfile(false)
+    }
+  }
+
+  const handleOpenStudentLink = (activity) => {
+    setLinkActivity(activity)
+    setLinkForm({ identityNumber: '', fullName: '', dateOfBirth: '' })
+    setLinkError('')
+  }
+
+  const handleSubmitStudentLink = async () => {
+    if (!linkActivity) return
+    const payload = {
+      identityNumber: linkForm.identityNumber.trim() || null,
+      fullName: linkForm.fullName.trim() || null,
+      dateOfBirth: linkForm.dateOfBirth || null,
+    }
+    setSendingOtpId(linkActivity.activityLinkKey)
+    setLinkError('')
+    try {
+      const response = await sendTripLinkOtp(linkActivity.operationPlanId, payload)
+      setOtpCandidate({
+        ...linkActivity,
+        rosterStudentId: response.rosterStudentId,
+        parentPhoneMasked: response.parentPhoneMasked || linkActivity.parentPhoneMasked,
+        studentDisplayName: 'học sinh đã xác minh',
+      })
+      setOtpCode('')
+      setLinkActivity(null)
+      setToastMessage(`${TEXT.sentOtpTo}${response.parentPhoneMasked || linkActivity.parentPhoneMasked || TEXT.rosterPhone}`)
+    } catch (error) {
+      setLinkError(error.message || TEXT.sendOtpFailed)
+    } finally {
+      setSendingOtpId('')
+    }
+  }
+
+  const handleVerifyOtp = async () => {
+    if (!otpCandidate) return
+    setVerifyingOtp(true)
+    setOtpError('')
+    try {
+      await verifyTripLinkOtp(otpCandidate.rosterStudentId, otpCode)
+      setToastMessage(TEXT.linkedSuccess)
+      setOtpCandidate(null)
+      setOtpCode('')
+      await Promise.all([refreshChildren(), refreshTripCandidates()])
+    } catch (error) {
+      setOtpError(error.message || TEXT.otpInvalid)
+    } finally {
+      setVerifyingOtp(false)
+    }
+  }
+
+  const activeToursCount = useMemo(() => {
+    return children.filter((child) => child.tripLinkStatus === 'ACTIVE').length
+  }, [children])
+
   return (
-    <Box sx={{ p: 3, maxWidth: 1200, mx: 'auto' }}>
-      {/* Header */}
-      <Stack direction="row" justifyContent="space-between" alignItems="flex-end" mb={4}>
-        <Box>
-          <Typography variant="h4" fontWeight="bold" gutterBottom>
-            Xin chào, {user?.fullName || 'Phụ huynh'}
+    <Box sx={{ p: { xs: 2, sm: 3, md: 4 }, maxWidth: 1380, mx: 'auto' }}>
+      <ParentHeroBanner
+        userName={user?.fullName || user?.name || TEXT.parent}
+        childrenCount={children.length}
+        activeToursCount={activeToursCount}
+        totalMediaCount={mediaSummary.total || mediaSummary.media.length}
+        onOpenLinkModal={handleOpenLinkModal}
+        checkingProfile={checkingProfile}
+      />
+
+      {profileGateMessage && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 3, borderRadius: 3 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => navigate('/profile')}>
+              {TEXT.updateProfile}
+            </Button>
+          }
+        >
+          {profileGateMessage}
+        </Alert>
+      )}
+
+      {childrenError && (
+        <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
+          {childrenError}
+        </Alert>
+      )}
+
+      <PendingTripLinkSection
+        activities={tripCandidates}
+        loading={loadingCandidates}
+        error={candidateError}
+        selectedActivityKey={selectedActivityKey}
+        linkingId={sendingOtpId}
+        onSelectActivity={(activity) => setSelectedActivityKey(activity.activityLinkKey)}
+        onOpenStudentLink={handleOpenStudentLink}
+      />
+
+      {loadingChildren ? (
+        <Stack alignItems="center" justifyContent="center" sx={{ py: 6 }}>
+          <CircularProgress size={36} sx={{ mb: 2 }} />
+          <Typography color="text.secondary" fontWeight={600}>
+            {TEXT.loadingChildren}
           </Typography>
-          <Typography color="text.secondary">
-            Theo dõi hành trình và các thông báo mới nhất của con bạn.
-          </Typography>
-        </Box>
-        <Typography variant="body2" color="text.secondary">
-          {data.updatedLabel}
-        </Typography>
-      </Stack>
+        </Stack>
+      ) : (
+        <>
+          <ChildSelectorBar
+            children={children}
+            selectedChildKey={selectedChild?.childLinkKey || ''}
+            onSelect={(key) => setSelectedChildKey(key)}
+            onOpenLinkModal={handleOpenLinkModal}
+            checkingProfile={checkingProfile}
+          />
 
-      <Grid container spacing={4}>
-        {/* Left Column: Current Journey & Quick Actions */}
-        <Grid item xs={12} md={8}>
-          <SectionHeader title="Con da lien ket" />
-          <Card
-            elevation={0}
-            sx={{
-              border: '1px solid',
-              borderColor: 'divider',
-              borderRadius: 2,
-              mb: 4,
-            }}
-          >
-            <CardContent sx={{ p: 2.5 }}>
-              {loadingChildren ? (
-                <Stack alignItems="center" direction="row" spacing={1.5}>
-                  <CircularProgress size={20} />
-                  <Typography color="text.secondary" variant="body2">Dang tai danh sach con...</Typography>
-                </Stack>
-              ) : childrenError ? (
-                <Alert severity="warning">{childrenError}</Alert>
-              ) : children.length === 0 ? (
-                <Alert severity="info">Chua co hoc sinh nao duoc lien ket voi tai khoan phu huynh nay.</Alert>
-              ) : (
-                <Grid container spacing={2}>
-                  {children.map((child) => (
-                    <Grid item xs={12} sm={6} key={child.studentId}>
-                      <Paper
-                        elevation={0}
-                        sx={{
-                          border: '1px solid',
-                          borderColor: 'divider',
-                          borderRadius: 2,
-                          p: 2,
-                        }}
-                      >
-                        <Stack direction="row" spacing={1.5} alignItems="center">
-                          <Avatar
-                            alt={child.fullName}
-                            src={child.profileImageUrl || undefined}
-                            sx={{ height: 64, width: 64 }}
-                          >
-                            {child.displayName?.charAt(0) || child.fullName?.charAt(0) || '?'}
-                          </Avatar>
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography fontWeight={800} noWrap>{child.fullName}</Typography>
-                            <Typography color="text.secondary" variant="body2">
-                              {child.className || child.grade || '-'} - {child.schoolName || '-'}
-                            </Typography>
-                            <Chip
-                              label={child.faceEnrollment?.status || 'NOT_ENROLLED'}
-                              size="small"
-                              sx={{ mt: 1 }}
-                              variant="outlined"
-                            />
-                          </Box>
-                        </Stack>
-                      </Paper>
-                    </Grid>
-                  ))}
-                </Grid>
-              )}
-            </CardContent>
-          </Card>
-          <SectionHeader title="Hành trình hiện tại" />
-          <Card
-            elevation={0}
-            sx={{
-              border: '1px solid',
-              borderColor: 'divider',
-              borderRadius: 3,
-              mb: 4,
-              overflow: 'hidden',
-              background: 'linear-gradient(to right bottom, #F7FAFC, #EDF2F7)',
-            }}
-          >
-            <CardContent sx={{ p: 3 }}>
-              <Stack direction="row" spacing={2} alignItems="center" mb={2}>
-                <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#2B6CB0', color: 'white' }}>
-                  <DirectionsBusOutlinedIcon />
-                </Box>
-                <Box flex={1}>
-                  <Typography variant="h6" fontWeight="bold" color="#2C5282">
-                    {data.currentJourney.name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" fontWeight="medium">
-                    {data.currentJourney.statusLabel}
-                  </Typography>
-                </Box>
-                <Chip label={data.currentJourney.punctualityLabel} color="success" size="small" sx={{ fontWeight: 'bold' }} />
-              </Stack>
-              <Grid container spacing={2} sx={{ mt: 1 }}>
-                <Grid item xs={6}>
-                  <Paper elevation={0} sx={{ p: 2, bgcolor: 'white', borderRadius: 2 }}>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      Quãng đường còn lại
-                    </Typography>
-                    <Typography variant="h6" fontWeight="bold" color="#2D3748">
-                      {data.currentJourney.remainingDistance}
-                    </Typography>
-                  </Paper>
-                </Grid>
-                <Grid item xs={6}>
-                  <Paper elevation={0} sx={{ p: 2, bgcolor: 'white', borderRadius: 2 }}>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      Dự kiến đến
-                    </Typography>
-                    <Typography variant="h6" fontWeight="bold" color="#2D3748">
-                      {data.currentJourney.estimatedArrival}
-                    </Typography>
-                  </Paper>
-                </Grid>
-              </Grid>
-            </CardContent>
-          </Card>
+          <Grid container spacing={3}>
+            <Grid item xs={12} lg={7}>
+              <ActiveTourCard
+                selectedChild={selectedChild}
+                currentTour={currentTour}
+                loading={detailLoading}
+              />
 
+              <TourHistoryList history={tourHistory} />
+            </Grid>
 
-        </Grid>
+            <Grid item xs={12} lg={5}>
+              <ApprovedMediaGallery
+                mediaList={mediaSummary.media || []}
+                totalCount={mediaSummary.total}
+              />
+            </Grid>
+          </Grid>
+        </>
+      )}
 
-        {/* Right Column: Recent Alerts */}
-        <Grid item xs={12} md={4}>
-          <SectionHeader title="Thông báo mới nhất" />
-          <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3 }}>
-            <List disablePadding>
-              {data.recentAlerts.map((alert, index) => {
-                const IconComponent = alert.icon
-                return (
-                  <ListItem
-                    key={index}
-                    divider={index < data.recentAlerts.length - 1}
-                    sx={{ py: 2, px: 2.5 }}
-                  >
-                    <ListItemIcon sx={{ minWidth: 40, color: alert.color }}>
-                      <IconComponent />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={alert.title}
-                      primaryTypographyProps={{ variant: 'body2', fontWeight: 600, color: '#2D3748' }}
-                      secondary={alert.timeLabel}
-                      secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
-                    />
-                  </ListItem>
-                )
-              })}
-            </List>
-            <Box p={2}>
-              <Button fullWidth variant="outlined" color="inherit" sx={{ color: 'text.secondary', borderColor: 'divider' }}>
-                Xem tất cả thông báo
-              </Button>
-            </Box>
-          </Paper>
-        </Grid>
-      </Grid>
+      <TripLinkOtpDialog
+        open={Boolean(otpCandidate)}
+        candidate={otpCandidate}
+        otpCode={otpCode}
+        onOtpCodeChange={setOtpCode}
+        onClose={() => {
+          setOtpCandidate(null)
+          setOtpError('')
+          setOtpCode('')
+        }}
+        onVerify={handleVerifyOtp}
+        verifying={verifyingOtp}
+        error={otpError}
+      />
+
+      <ActivityStudentLinkDialog
+        open={Boolean(linkActivity)}
+        activity={linkActivity}
+        form={linkForm}
+        onFormChange={setLinkForm}
+        onClose={() => {
+          setLinkActivity(null)
+          setLinkError('')
+          setLinkForm({ identityNumber: '', fullName: '', dateOfBirth: '' })
+        }}
+        onSubmit={handleSubmitStudentLink}
+        submitting={Boolean(sendingOtpId)}
+        error={linkError}
+      />
+
+      <Snackbar
+        open={Boolean(toastMessage)}
+        autoHideDuration={4000}
+        onClose={() => setToastMessage('')}
+        message={toastMessage}
+      />
     </Box>
   )
 }

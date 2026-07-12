@@ -53,7 +53,6 @@ import {
   listActiveAttendanceTourStudents,
   listActiveAttendanceTours,
   overrideAttendanceRecord,
-  revokeFaceConsent,
   searchMedia,
   searchParentChildren,
   searchStudentImages,
@@ -190,7 +189,6 @@ function FaceOpsConsolePage() {
     embedding: prettyJson(defaultEmbedding),
   })
   const [parentStudentId, setParentStudentId] = useState('')
-  const [consentReason, setConsentReason] = useState('Khong muon dung nhan dien khuon mat')
   const [sampleUrl, setSampleUrl] = useState('s3://ventourkids-local/faces/parent-submission.jpg')
   const [parentSearchQuery, setParentSearchQuery] = useState('')
   const [parentSearchResults, setParentSearchResults] = useState([])
@@ -242,7 +240,7 @@ function FaceOpsConsolePage() {
   const [selectedTripMedia, setSelectedTripMedia] = useState(null)
 
   const activeTitle = useMemo(() => {
-    if (tab === 'parent') return 'Parent and Consent'
+    if (tab === 'parent') return 'Parent'
     if (tab === 'search') return 'Search and Elasticsearch'
     if (tab === 'media') return 'Trip Media'
     return 'Face Attendance'
@@ -1013,13 +1011,9 @@ function FaceOpsConsolePage() {
       </FormSection>
 
       <FormSection
-        title="Consent and Parent Face Sample"
+        title="Parent Face Sample"
         action={(
           <Stack direction="row" spacing={1}>
-            <Button color="error" disabled={!hasParentStudentId} loading={isLoading('Revoke face consent')} onClick={() => runRequest('Revoke face consent', () => {
-              requireValue(consentReason, 'Revoke reason')
-              return revokeFaceConsent(parentStudentId, { action: 'REVOKE', reason: consentReason })
-            })} variant="contained">Revoke</Button>
             <Button disabled={!hasParentStudentId || !parentFaceSampleFile} loading={isLoading('Upload parent face sample')} onClick={uploadParentSample} startIcon={<UploadFileOutlinedIcon />} variant="contained">Upload Sample</Button>
             <Button disabled={!hasParentStudentId} loading={isLoading('Submit parent face sample')} onClick={() => runRequest('Submit parent face sample', () => {
               requireValue(sampleUrl, 'Sample image URL')
@@ -1029,7 +1023,6 @@ function FaceOpsConsolePage() {
         )}
       >
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12 }}><AppTextField label="Revoke reason" value={consentReason} onChange={(e) => setConsentReason(e.target.value)} /></Grid>
           <Grid size={{ xs: 12 }}>
             <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
               <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
@@ -1295,7 +1288,7 @@ function FaceOpsConsolePage() {
     <Box>
       <AppPageHeader
         title="Face Ops Test Console"
-        description="Quick web surface for face attendance, parent-child consent, and Elasticsearch search APIs."
+        description="Quick web surface for face attendance, parent-child linking, and Elasticsearch search APIs."
         action={<Chip color="primary" icon={<SearchOutlinedIcon />} label={activeTitle} variant="outlined" />}
       />
 

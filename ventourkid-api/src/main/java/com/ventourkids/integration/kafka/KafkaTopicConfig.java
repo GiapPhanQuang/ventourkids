@@ -51,9 +51,6 @@ public class KafkaTopicConfig {
     @Value("${ventourkids.kafka.topics.parent-events:parent.events}")
     private String parentEventsTopic;
 
-    @Value("${ventourkids.kafka.topics.consent-events:consent.events}")
-    private String consentEventsTopic;
-
     @Bean
     public NewTopic mediaEventsTopic() {
         return TopicBuilder.name(mediaEventsTopic)
@@ -118,11 +115,4 @@ public class KafkaTopicConfig {
                 .build();
     }
 
-    @Bean
-    public NewTopic consentEventsTopic() {
-        return TopicBuilder.name(consentEventsTopic)
-                .partitions(3)
-                .replicas(1)
-                .build();
-    }
 }

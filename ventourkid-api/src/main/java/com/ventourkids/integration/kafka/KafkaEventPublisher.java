@@ -55,9 +55,6 @@ public class KafkaEventPublisher {
     @Value("${ventourkids.kafka.topics.parent-events:parent.events}")
     private String parentEventsTopic;
 
-    @Value("${ventourkids.kafka.topics.consent-events:consent.events}")
-    private String consentEventsTopic;
-
     public KafkaEventPublisher(KafkaTemplate<String, DomainEvent> kafkaTemplate,
                                MeterRegistry meterRegistry) {
         this.kafkaTemplate = kafkaTemplate;
@@ -98,10 +95,6 @@ public class KafkaEventPublisher {
 
     public void publishParentEvent(String eventType, Object payload) {
         publish(parentEventsTopic, eventType, "parent", payload);
-    }
-
-    public void publishConsentEvent(String eventType, Object payload) {
-        publish(consentEventsTopic, eventType, "consent", payload);
     }
 
     // -------------------------------------------------------------------------

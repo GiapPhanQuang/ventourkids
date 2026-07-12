@@ -86,27 +86,6 @@ CREATE INDEX IF NOT EXISTS idx_parent_child_parent
 CREATE INDEX IF NOT EXISTS idx_parent_child_student
     ON parent.parent_child_links (student_id, link_status);
 
-CREATE TABLE IF NOT EXISTS parent.child_consents (
-    id UUID PRIMARY KEY,
-    student_id UUID NOT NULL REFERENCES students(id),
-    school_id UUID NOT NULL REFERENCES schools(id),
-    consent_type VARCHAR(40) NOT NULL,
-    status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
-    confirmed_by UUID REFERENCES accounts(id),
-    revoked_by UUID REFERENCES accounts(id),
-    revoked_reason TEXT,
-    confirmed_at TIMESTAMP WITH TIME ZONE,
-    revoked_at TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    CONSTRAINT uq_child_consent_type UNIQUE (student_id, consent_type),
-    CONSTRAINT ck_child_consent_type CHECK (consent_type IN ('FACE_ATTENDANCE', 'MEDIA_AND_LIVESTREAM', 'INDIVIDUAL_TRACKER')),
-    CONSTRAINT ck_child_consent_status CHECK (status IN ('GRANTED', 'PENDING', 'REVOKED', 'NOT_APPLICABLE'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_child_consents_student
-    ON parent.child_consents (student_id, consent_type, status);
-
 CREATE TABLE IF NOT EXISTS parent.face_sample_submissions (
     id UUID PRIMARY KEY,
     parent_user_id UUID NOT NULL REFERENCES accounts(id),

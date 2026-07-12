@@ -69,9 +69,6 @@ export const linkChildByFace = async (payload) =>
 export const getChildProfile = async (studentId) =>
   unwrap(await axiosClient.get(`/v1/parents/children/${studentId}`))
 
-export const revokeFaceConsent = async (studentId, payload) =>
-  unwrap(await axiosClient.put(`/v1/parents/children/${studentId}/consents/face`, payload))
-
 export const submitParentFaceSample = async (studentId, payload) =>
   unwrap(await axiosClient.post(`/v1/parents/children/${studentId}/face/samples`, payload))
 
