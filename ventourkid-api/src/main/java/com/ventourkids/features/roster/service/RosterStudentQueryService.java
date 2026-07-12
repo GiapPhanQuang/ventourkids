@@ -1,0 +1,77 @@
+package com.ventourkids.features.roster.service;
+
+import com.ventourkids.features.roster.dto.RosterStudentResponse;
+import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * Reads booking roster students for UI list/filter views.
+ */
+@Service
+public class RosterStudentQueryService {
+    private final BookingRosterStudentRepository bookingRosterStudentRepository;
+
+    public RosterStudentQueryService(BookingRosterStudentRepository bookingRosterStudentRepository) {
+        this.bookingRosterStudentRepository = bookingRosterStudentRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<RosterStudentResponse> list(UUID bookingId, RosterStatus status, String className, String query) {
+        List<BookingRosterStudent> students = status == null
+                ? bookingRosterStudentRepository.findByBooking_Id(bookingId)
+                : bookingRosterStudentRepository.findByBooking_IdAndRosterStatus(bookingId, status);
+        String normalizedClass = normalize(className);
+        String normalizedQuery = normalize(query);
+
+        return students.stream()
+                .filter(student -> !StringUtils.hasText(normalizedClass)
+                        || normalize(student.getClassName()).contains(normalizedClass)
+                        || normalize(student.getNormalizedClassName()).contains(normalizedClass))
+                .filter(student -> !StringUtils.hasText(normalizedQuery)
+                        || normalize(student.getFullName()).contains(normalizedQuery)
+                        || normalize(student.getFullNameMasked()).contains(normalizedQuery)
+                        || normalize(student.getParentPhone()).contains(normalizedQuery)
+                        || normalize(student.getParentPhoneMasked()).contains(normalizedQuery))
+                .sorted(Comparator.comparing(BookingRosterStudent::getClassName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(BookingRosterStudent::getRowNumber))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private RosterStudentResponse toResponse(BookingRosterStudent student) {
+        return new RosterStudentResponse(
+                student.getId(),
+                student.getBookingId(),
+                student.getImportBatch().getId(),
+                student.getRowNumber(),
+                student.getFullName(),
+                student.getFullNameMasked(),
+                student.getDateOfBirth(),
+                student.getGender(),
+                student.getClassName(),
+                student.getNormalizedClassName(),
+                student.getParentName(),
+                student.getParentPhone(),
+                student.getParentPhoneMasked(),
+                student.getNotes(),
+                student.getRosterStatus(),
+                student.getCreatedAt(),
+                student.getUpdatedAt());
+    }
+
+    private String normalize(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        return value.trim().toLowerCase(Locale.ROOT);
+    }
+}

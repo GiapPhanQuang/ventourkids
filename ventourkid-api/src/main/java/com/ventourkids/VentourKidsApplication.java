@@ -14,17 +14,17 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableScheduling
 @EnableConfigurationProperties({
-        AiProperties.class,
-        AuthProperties.class,
-        EmailProperties.class,
-        OpenAiProperties.class,
-        JwtProperties.class,
-        SmsProperties.class
+                AiProperties.class,
+                AuthProperties.class,
+                EmailProperties.class,
+                OpenAiProperties.class,
+                JwtProperties.class,
+                SmsProperties.class
 })
 public class VentourKidsApplication {
 
-	public static void main(String[] args) {
-		SpringApplication.run(VentourKidsApplication.class, args);
-	}
+        public static void main(String[] args) {
+                SpringApplication.run(VentourKidsApplication.class, args);
+        }
 
 }

@@ -1,0 +1,293 @@
+package com.ventourkids.features.roster.entity;
+
+import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.roster.service.AesStringConverter;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Booking-scoped roster row. Student PII is retained only for the booking retention window.
+ */
+@Entity
+@Table(name = "booking_roster_students")
+public class BookingRosterStudent {
+    @Id
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "booking_id", nullable = false)
+    private Booking booking;
+
+    @Column(name = "school_id", nullable = false)
+    private UUID schoolId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "import_batch_id", nullable = false)
+    private RosterImportBatch importBatch;
+
+    @Column(name = "row_number", nullable = false)
+    private int rowNumber;
+
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "full_name_encrypted", nullable = false, length = 512)
+    private String fullNameEncrypted;
+
+    @Column(name = "full_name_masked", length = 160)
+    private String fullNameMasked;
+
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "date_of_birth_encrypted")
+    private String dateOfBirthEncrypted;
+
+    @Column(length = 20)
+    private String gender;
+
+    @Column(name = "student_code_hash", length = 128)
+    private String studentCodeHash;
+
+    @Column(name = "roster_identity_hash", nullable = false, length = 128)
+    private String rosterIdentityHash;
+
+    @Column(name = "class_name", nullable = false, length = 80)
+    private String className;
+
+    @Column(name = "normalized_class_name", nullable = false, length = 80)
+    private String normalizedClassName;
+
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "parent_name_encrypted", length = 512)
+    private String parentNameEncrypted;
+
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "parent_phone_encrypted")
+    private String parentPhoneEncrypted;
+
+    @Column(name = "parent_phone_masked", length = 32)
+    private String parentPhoneMasked;
+
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "notes_encrypted", length = 1000)
+    private String notesEncrypted;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "roster_status", nullable = false, length = 32)
+    private RosterStatus rosterStatus = RosterStatus.ACTIVE;
+
+    @Column(name = "retention_expires_at", nullable = false)
+    private Instant retentionExpiresAt;
+
+    @Column(name = "anonymized_at")
+    private Instant anonymizedAt;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt = Instant.now();
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
+
+    protected BookingRosterStudent() {
+    }
+
+    public BookingRosterStudent(Booking booking,
+                                UUID schoolId,
+                                RosterImportBatch importBatch,
+                                int rowNumber,
+                                String fullName,
+                                String dateOfBirth,
+                                String gender,
+                                String studentCodeHash,
+                                String rosterIdentityHash,
+                                String className,
+                                String normalizedClassName,
+                                String parentName,
+                                String parentPhone,
+                                String notes,
+                                Instant retentionExpiresAt) {
+        this.id = UUID.randomUUID();
+        this.booking = booking;
+        this.schoolId = schoolId;
+        this.importBatch = importBatch;
+        this.rowNumber = rowNumber;
+        this.fullNameEncrypted = fullName;
+        this.fullNameMasked = maskName(fullName);
+        this.dateOfBirthEncrypted = blankToNull(dateOfBirth);
+        this.gender = blankToNull(gender);
+        this.studentCodeHash = blankToNull(studentCodeHash);
+        this.rosterIdentityHash = rosterIdentityHash;
+        this.className = className;
+        this.normalizedClassName = normalizedClassName;
+        this.parentNameEncrypted = blankToNull(parentName);
+        this.parentPhoneEncrypted = blankToNull(parentPhone);
+        this.parentPhoneMasked = maskPhone(parentPhone);
+        this.notesEncrypted = blankToNull(notes);
+        this.retentionExpiresAt = retentionExpiresAt;
+    }
+
+    public void anonymize(Instant anonymizedAt) {
+        this.fullNameEncrypted = "ANONYMIZED";
+        this.fullNameMasked = "Anonymized";
+        this.dateOfBirthEncrypted = null;
+        this.gender = null;
+        this.studentCodeHash = null;
+        this.parentNameEncrypted = null;
+        this.parentPhoneEncrypted = null;
+        this.parentPhoneMasked = null;
+        this.notesEncrypted = null;
+        this.rosterStatus = RosterStatus.ANONYMIZED;
+        this.anonymizedAt = anonymizedAt;
+        this.updatedAt = anonymizedAt;
+    }
+
+    public void markDeleted(Instant deletedAt) {
+        this.rosterStatus = RosterStatus.DELETED;
+        this.updatedAt = deletedAt;
+    }
+
+    public void updateFromImport(RosterImportBatch importBatch,
+                                 int rowNumber,
+                                 String fullName,
+                                 String dateOfBirth,
+                                 String gender,
+                                 String studentCodeHash,
+                                 String rosterIdentityHash,
+                                 String className,
+                                 String normalizedClassName,
+                                 String parentName,
+                                 String parentPhone,
+                                 String notes,
+                                 Instant retentionExpiresAt) {
+        this.importBatch = importBatch;
+        this.rowNumber = rowNumber;
+        this.fullNameEncrypted = fullName;
+        this.fullNameMasked = maskName(fullName);
+        this.dateOfBirthEncrypted = blankToNull(dateOfBirth);
+        this.gender = blankToNull(gender);
+        this.studentCodeHash = blankToNull(studentCodeHash);
+        this.rosterIdentityHash = rosterIdentityHash;
+        this.className = className;
+        this.normalizedClassName = normalizedClassName;
+        this.parentNameEncrypted = blankToNull(parentName);
+        this.parentPhoneEncrypted = blankToNull(parentPhone);
+        this.parentPhoneMasked = maskPhone(parentPhone);
+        this.notesEncrypted = blankToNull(notes);
+        this.retentionExpiresAt = retentionExpiresAt;
+        this.updatedAt = Instant.now();
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getBookingId() {
+        return booking.getId();
+    }
+
+    public UUID getSchoolId() {
+        return schoolId;
+    }
+
+    public RosterImportBatch getImportBatch() {
+        return importBatch;
+    }
+
+    public int getRowNumber() {
+        return rowNumber;
+    }
+
+    public String getFullName() {
+        return fullNameEncrypted;
+    }
+
+    public String getFullNameMasked() {
+        return fullNameMasked;
+    }
+
+    public String getDateOfBirth() {
+        return dateOfBirthEncrypted;
+    }
+
+    public String getGender() {
+        return gender;
+    }
+
+    public String getClassName() {
+        return className;
+    }
+
+    public String getNormalizedClassName() {
+        return normalizedClassName;
+    }
+
+    public RosterStatus getRosterStatus() {
+        return rosterStatus;
+    }
+
+    public String getRosterIdentityHash() {
+        return rosterIdentityHash;
+    }
+
+    public String getStudentCodeHash() {
+        return studentCodeHash;
+    }
+
+    public String getParentName() {
+        return parentNameEncrypted;
+    }
+
+    public String getParentPhone() {
+        return parentPhoneEncrypted;
+    }
+
+    public String getParentPhoneMasked() {
+        return parentPhoneMasked;
+    }
+
+    public String getNotes() {
+        return notesEncrypted;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    private String maskName(String fullName) {
+        if (fullName == null || fullName.isBlank()) {
+            return null;
+        }
+        String normalized = fullName.trim().replaceAll("\\s+", " ");
+        if (normalized.length() <= 2) {
+            return "*".repeat(normalized.length());
+        }
+        return normalized.charAt(0) + "***" + normalized.charAt(normalized.length() - 1);
+    }
+
+    private String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        String digits = phone.replaceAll("\\D", "");
+        if (digits.length() <= 4) {
+            return "****";
+        }
+        return "*".repeat(Math.max(0, digits.length() - 4)) + digits.substring(digits.length() - 4);
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+}

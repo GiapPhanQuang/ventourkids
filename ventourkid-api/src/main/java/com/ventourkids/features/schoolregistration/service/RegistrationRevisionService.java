@@ -13,6 +13,7 @@ import com.ventourkids.integration.sms.SmsClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -28,7 +29,6 @@ public class RegistrationRevisionService {
     private final SchoolRepresentativeProfileRepository profileRepository;
     private final AccountRepository accountRepository;
     private final ProofDocumentStorageService storageService;
-    private final SchoolDeduplicationService deduplicationService;
     private final OtpService otpService;
     private final SmsClient smsClient;
     private final PhoneNumberValidator phoneNumberValidator;
@@ -40,7 +40,6 @@ public class RegistrationRevisionService {
             SchoolRepresentativeProfileRepository profileRepository,
             AccountRepository accountRepository,
             ProofDocumentStorageService storageService,
-            SchoolDeduplicationService deduplicationService,
             OtpService otpService,
             SmsClient smsClient,
             PhoneNumberValidator phoneNumberValidator) {
@@ -50,7 +49,6 @@ public class RegistrationRevisionService {
         this.profileRepository = profileRepository;
         this.accountRepository = accountRepository;
         this.storageService = storageService;
-        this.deduplicationService = deduplicationService;
         this.otpService = otpService;
         this.smsClient = smsClient;
         this.phoneNumberValidator = phoneNumberValidator;
@@ -137,17 +135,13 @@ public class RegistrationRevisionService {
         session.setConsumedAt(Instant.now());
         sessionRepository.save(session);
 
-        // Update School
-        School school = request.getSchool();
-        school.setName(command.schoolName());
-        school.setAddressLine(command.schoolAddressLine());
-        school.setPhone(command.schoolPhone());
-        school.setEmail(command.schoolEmail());
-        school.setWebsiteUrl(command.schoolWebsiteUrl());
-        schoolRepository.save(school);
+        School school = resolveSchoolForRevision(request, command);
+        request.setSchool(school);
+        request.setExistingSchoolSelected(command.existingSchoolId() != null);
 
         // Update Profile
         SchoolRepresentativeProfile profile = request.getProfile();
+        profile.setSchool(school);
         profile.setFullName(command.fullName());
         profile.setPositionTitle(command.positionTitle());
         profile.setDepartment(command.department());
@@ -156,11 +150,6 @@ public class RegistrationRevisionService {
             profile.setContactPhone(command.newPhone());
         }
         profileRepository.save(profile);
-
-        // Deduplication
-        deduplicationService.generateAndSaveKeys(school);
-        boolean isDuplicate = deduplicationService.findPotentialDuplicate(school).isPresent();
-        request.setDuplicateReviewRequired(isDuplicate);
 
         // Update Document if provided
         if (proofDocument != null && !proofDocument.isEmpty()) {
@@ -177,6 +166,42 @@ public class RegistrationRevisionService {
         Account account = request.getAccount();
         account.setStatus(AccountStatus.ADMIN_APPROVAL_PENDING);
         accountRepository.save(account);
+    }
+
+    private School resolveSchoolForRevision(SchoolRepresentativeRegistrationRequest request,
+                                            ResubmitSchoolRepresentativeRegistrationRequest command) {
+        if (command.existingSchoolId() != null) {
+            if (StringUtils.hasText(command.schoolName())
+                    || StringUtils.hasText(command.schoolAddressLine())
+                    || StringUtils.hasText(command.schoolPhone())) {
+                throw new AppException("SCHOOL_SELECTION_CONFLICT",
+                        "Choose an existing school or create a new school, not both",
+                        HttpStatus.BAD_REQUEST);
+            }
+            School school = schoolRepository.findById(command.existingSchoolId())
+                    .orElseThrow(() -> new AppException("SCHOOL_NOT_FOUND", "School not found", HttpStatus.NOT_FOUND));
+            if (school.getStatus() != SchoolStatus.ACTIVE) {
+                throw new AppException("SCHOOL_NOT_ACTIVE", "Selected school is not active", HttpStatus.BAD_REQUEST);
+            }
+            return school;
+        }
+
+        if (!StringUtils.hasText(command.schoolName())
+                || !StringUtils.hasText(command.schoolAddressLine())
+                || !StringUtils.hasText(command.schoolPhone())) {
+            throw new AppException("SCHOOL_REQUIRED",
+                    "School name, address, and phone are required when creating a new school",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        School school = request.isExistingSchoolSelected() ? new School() : request.getSchool();
+        school.setName(command.schoolName().trim());
+        school.setAddressLine(command.schoolAddressLine().trim());
+        school.setPhone(command.schoolPhone().trim());
+        school.setEmail(command.schoolEmail());
+        school.setWebsiteUrl(command.schoolWebsiteUrl());
+        school.setStatus(SchoolStatus.PENDING_VERIFICATION);
+        return schoolRepository.save(school);
     }
 
     private SchoolRepresentativeRegistrationRequest findRequestByAccountId(UUID accountId) {
