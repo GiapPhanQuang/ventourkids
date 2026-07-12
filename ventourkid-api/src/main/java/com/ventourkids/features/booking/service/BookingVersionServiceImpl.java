@@ -130,6 +130,8 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.ACCEPTED); // BR-112 — from here on, immutable
+        version.setDecisionSource(com.ventourkids.features.booking.entity.ProposalDecisionSource.SCHOOL_ONLINE);
+        version.setDecidedAt(java.time.Instant.now());
         BookingVersion saved = bookingVersionRepository.save(version);
 
         bookingStateMachine.transition(version.getBooking(), BookingTransitionEvent.PROPOSAL_ACCEPTED,
@@ -145,6 +147,9 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.VOID); // BR-110
+        version.setDecisionSource(com.ventourkids.features.booking.entity.ProposalDecisionSource.SCHOOL_ONLINE);
+        version.setDecisionNote(reason);
+        version.setDecidedAt(java.time.Instant.now());
         BookingVersion saved = bookingVersionRepository.save(version);
 
         bookingStateMachine.transition(version.getBooking(), BookingTransitionEvent.PROPOSAL_REJECTED,

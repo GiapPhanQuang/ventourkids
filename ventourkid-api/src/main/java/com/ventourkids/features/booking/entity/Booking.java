@@ -45,6 +45,12 @@ public class Booking {
     @Column(nullable = false, length = 40)
     private BookingStatus status = BookingStatus.DRAFT;
 
+    /** Kênh của booking (ADR-ALT-01). ColumnDefault để ddl-auto backfill 'ONLINE' cho row cũ. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @org.hibernate.annotations.ColumnDefault("'ONLINE'")
+    private BookingChannel channel = BookingChannel.ONLINE;
+
     @Column(name = "expected_student_count", nullable = false)
     private int expectedStudentCount;
 
@@ -122,6 +128,14 @@ public class Booking {
 
     public void setStatus(BookingStatus status) {
         this.status = status;
+    }
+
+    public BookingChannel getChannel() {
+        return channel;
+    }
+
+    public void setChannel(BookingChannel channel) {
+        this.channel = channel;
     }
 
     public int getExpectedStudentCount() {

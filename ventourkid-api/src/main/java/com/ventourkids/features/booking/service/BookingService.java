@@ -29,6 +29,13 @@ public interface BookingService {
      */
     BookingResponse decline(UUID id, UUID salesProfileId, UUID actorAccountId);
 
+    /**
+     * ADR-ALT-02 — kênh OFFLINE: sale ghi nhận hộ việc trường TỪ CHỐI đề xuất (lý do bắt buộc);
+     * version SENT → VOID, booking → IN_CONSULTATION. Chấp nhận không có đường ghi nhận hộ —
+     * chỉ qua hợp đồng ký (contract-as-acceptance).
+     */
+    BookingResponse recordRejection(UUID id, String reason, UUID salesProfileId, UUID actorAccountId);
+
     /** BR-13 — validates the active BookingVersion's Contract is APPROVED before confirming. */
     BookingResponse confirm(UUID id, UUID tourManagerProfileId, UUID actorAccountId);
 

@@ -81,6 +81,17 @@ public class BookingVersion {
     @Column(nullable = false, length = 40)
     private BookingVersionStatus status = BookingVersionStatus.SENT;
 
+    /** Audit nguồn quyết định khi version rời SENT (ADR-ALT-02) — null khi còn SENT. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "decision_source", length = 30)
+    private ProposalDecisionSource decisionSource;
+
+    @Column(name = "decision_note", length = 1000)
+    private String decisionNote;
+
+    @Column(name = "decided_at")
+    private Instant decidedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -104,6 +115,30 @@ public class BookingVersion {
         }
         createdAt = now;
         updatedAt = now;
+    }
+
+    public ProposalDecisionSource getDecisionSource() {
+        return decisionSource;
+    }
+
+    public void setDecisionSource(ProposalDecisionSource decisionSource) {
+        this.decisionSource = decisionSource;
+    }
+
+    public String getDecisionNote() {
+        return decisionNote;
+    }
+
+    public void setDecisionNote(String decisionNote) {
+        this.decisionNote = decisionNote;
+    }
+
+    public Instant getDecidedAt() {
+        return decidedAt;
+    }
+
+    public void setDecidedAt(Instant decidedAt) {
+        this.decidedAt = decidedAt;
     }
 
     @PreUpdate

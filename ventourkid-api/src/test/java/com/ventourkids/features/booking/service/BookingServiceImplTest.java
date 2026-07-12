@@ -4,9 +4,11 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
@@ -293,6 +295,106 @@ class BookingServiceImplTest {
 
         assertThat(result).hasSize(1);
         org.mockito.Mockito.verify(bookingRepository).findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+    }
+
+    // === create() — kênh OFFLINE (ADR-ALT-01): sale tạo hộ, tự sở hữu, không round-robin ===
+    @Test
+    void create_offlineBySales_shouldOwnDirectlyWithoutRoundRobin() {
+        CreateBookingRequest req = validCreateRequest();
+        req.setChannel(BookingChannel.OFFLINE);
+        req.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingResponse response = bookingService.create(req, SALES_STAFF_PROFILE_ID, "SALES_STAFF",
+                ACTOR_ACCOUNT_ID);
+
+        assertThat(response.channel()).isEqualTo(BookingChannel.OFFLINE);
+        assertThat(response.salesStaffProfileId()).isEqualTo(SALES_STAFF_PROFILE_ID);
+        org.mockito.Mockito.verify(salesStaffProfileRepository, org.mockito.Mockito.never())
+                .findAllByOrderByCreatedAtAscIdAsc();
+    }
+
+    @Test
+    void create_offlineWithoutContactProfile_shouldThrowContactRequired() {
+        CreateBookingRequest req = validCreateRequest();
+        req.setChannel(BookingChannel.OFFLINE);
+        req.setSchoolRepresentativeProfileId(null);
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.create(req, SALES_STAFF_PROFILE_ID, "SALES_STAFF", ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CONTACT_REQUIRED");
+    }
+
+    @Test
+    void create_offlineBySchoolRep_shouldThrowAccessDenied() {
+        CreateBookingRequest req = validCreateRequest();
+        req.setChannel(BookingChannel.OFFLINE);
+        req.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.create(req, SCHOOL_REP_PROFILE_ID, "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+    }
+
+    // === recordRejection() — sale ghi nhận hộ trường từ chối (kênh OFFLINE, ADR-ALT-02) ===
+    private Booking offlineProposalSentBooking() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setChannel(BookingChannel.OFFLINE);
+        return booking;
+    }
+
+    @Test
+    void recordRejection_valid_shouldVoidVersionAndTransitionBack() {
+        Booking booking = offlineProposalSentBooking();
+        BookingVersion version = new BookingVersion();
+        version.setId(UUID.randomUUID());
+        version.setStatus(BookingVersionStatus.SENT);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.of(version));
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.recordRejection(BOOKING_ID, "Giá vượt ngân sách", SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.VOID);
+        assertThat(version.getDecisionSource()).isEqualTo(ProposalDecisionSource.SALES_RECORDED);
+        assertThat(version.getDecisionNote()).isEqualTo("Giá vượt ngân sách");
+        org.mockito.Mockito.verify(bookingStateMachine).transition(booking,
+                BookingTransitionEvent.PROPOSAL_REJECTED, Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID,
+                "Giá vượt ngân sách");
+    }
+
+    @Test
+    void recordRejection_onOnlineBooking_shouldThrowChannelInvalid() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT); // ONLINE mặc định
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.recordRejection(BOOKING_ID, "Lý do", SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+    }
+
+    @Test
+    void recordRejection_withoutReason_shouldThrow() {
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.recordRejection(BOOKING_ID, "  ", SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_REASON_REQUIRED");
+    }
+
+    @Test
+    void recordRejection_byOtherSales_shouldThrowAccessDenied() {
+        Booking booking = offlineProposalSentBooking(); // sở hữu bởi SALES_STAFF_PROFILE_ID
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.recordRejection(BOOKING_ID, "Lý do", OTHER_SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 
     // === create() — round-robin Sales Staff assignment for school-rep-created bookings ===

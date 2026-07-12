@@ -23,7 +23,8 @@ function SubmitApprovalPage() {
   const handleFinalize = async () => {
     setSubmitting(true)
     try {
-      // Tạm thời skip duyệt Tour Manager: hoàn tất → booking CONFIRMED + tạo operation plan.
+      // Vòng đời mới (ADR-ALT-02): nội dung đã duyệt TRƯỚC khi ký; finalize yêu cầu bản ký (SIGNED).
+      // Kênh OFFLINE: bản ký = trường chấp nhận đề xuất → booking ACCEPTED rồi CONFIRMED + operation plan.
       await finalizeContract(contractId)
       toast.success('Đã hoàn tất hợp đồng. Chuyến tham quan đã được xác nhận.')
       navigate('/sales/bookings')
@@ -54,10 +55,15 @@ function SubmitApprovalPage() {
           Sau khi hoàn tất, booking sẽ chuyển sang trạng thái Đã xác nhận chuyến tham quan và được chuyển sang bước lập kế hoạch vận hành.
         </p>
         <div className="mt-5 flex gap-2">
-          <Button disabled={submitting || !contract.signedDocumentId} onClick={handleFinalize}>
+          <Button disabled={submitting || contract.status !== 'SIGNED'} onClick={handleFinalize}>
             Hoàn tất & xác nhận chuyến tham quan
           </Button>
         </div>
+        {contract.status !== 'SIGNED' ? (
+          <p className="mt-2 text-xs text-neutral-400">
+            Chỉ hoàn tất được sau khi nội dung đã duyệt và bản scan có chữ ký đã được đính kèm.
+          </p>
+        ) : null}
       </Card>
     </>
   )

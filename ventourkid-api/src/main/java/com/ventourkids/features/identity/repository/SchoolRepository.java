@@ -11,4 +11,9 @@ import java.util.UUID;
 @Repository
 public interface SchoolRepository extends JpaRepository<School, UUID>, JpaSpecificationExecutor<School> {
     long countByStatus(SchoolStatus status);
+
+    /** Chống trùng đơn giản khi sale tạo trường managed (ADR-ALT-01) — dedupe key đầy đủ ở Phase 2. */
+    java.util.Optional<School> findFirstByNameIgnoreCase(String name);
+
+    java.util.List<School> findTop20ByNameContainingIgnoreCaseOrderByNameAsc(String name);
 }

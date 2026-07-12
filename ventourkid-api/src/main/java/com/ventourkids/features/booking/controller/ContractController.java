@@ -47,16 +47,17 @@ public class ContractController {
         return ResponseEntity.ok(ApiResponse.success("Signed contract file attached successfully", response));
     }
 
-    @PatchMapping("/api/v1/contracts/{id}/submit")
+    /** Gửi duyệt nội dung TRƯỚC khi ký — routing có điều kiện (ADR-ALT-02): có thể auto-approve. */
+    @PatchMapping("/api/v1/contracts/{id}/submit-review")
     @PreAuthorize("hasRole('SALES_STAFF')")
-    public ResponseEntity<ApiResponse<ContractResponse>> submit(@PathVariable UUID id, Authentication authentication) {
+    public ResponseEntity<ApiResponse<ContractResponse>> submitReview(@PathVariable UUID id,
+            Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.submit(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Contract submitted for approval", response));
+        ContractResponse response = contractService.submitReview(id, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Contract submitted for review", response));
     }
 
-    /** TEMPORARY (2026-07-06): skip Tour Manager approval — finalize signed contract, confirm booking,
-     * create OperationPlan stub. */
+    /** Hoàn tất hợp đồng SIGNED — kênh OFFLINE: contract-as-acceptance (ADR-ALT-02). */
     @PatchMapping("/api/v1/contracts/{id}/finalize")
     @PreAuthorize("hasRole('SALES_STAFF')")
     public ResponseEntity<ApiResponse<ContractResponse>> finalizeSignedContract(@PathVariable UUID id,
@@ -86,9 +87,19 @@ public class ContractController {
     @GetMapping("/api/v1/contracts")
     @PreAuthorize("hasRole('TOUR_MANAGER')")
     public ResponseEntity<ApiResponse<List<ContractResponse>>> findByStatus(
-            @RequestParam(defaultValue = "SUBMITTED") ContractStatus status) {
+            @RequestParam(defaultValue = "PENDING_REVIEW") ContractStatus status) {
         List<ContractResponse> response = contractService.findByStatus(status);
         return ResponseEntity.ok(ApiResponse.success("Contracts retrieved successfully", response));
+    }
+
+    /** File Word .doc render server-side — trả file thô, KHÔNG bọc ApiResponse envelope. */
+    @GetMapping("/api/v1/contracts/{id}/export")
+    public ResponseEntity<byte[]> export(@PathVariable UUID id) {
+        byte[] doc = contractService.exportDoc(id);
+        return ResponseEntity.ok()
+                .header("Content-Type", "application/msword; charset=utf-8")
+                .header("Content-Disposition", "attachment; filename=\"hop-dong-" + id.toString().substring(0, 8) + ".doc\"")
+                .body(doc);
     }
 
     @GetMapping("/api/v1/contracts/{id}")

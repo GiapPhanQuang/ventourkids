@@ -17,6 +17,7 @@ import {
   getBookingHistory,
   getContractForVersion,
   listProposalVersions,
+  recordRejection,
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
 
@@ -31,6 +32,8 @@ function BookingDetailPage() {
   const [contract, setContract] = useState(null)
   const [history, setHistory] = useState([])
   const [tab, setTab] = useState(TABS[0])
+  const [recordingReject, setRecordingReject] = useState(false)
+  const [rejectReason, setRejectReason] = useState('')
 
   const reload = () => {
     getBooking(id).then(setBooking).catch((error) => toast.error(error?.message))
@@ -52,12 +55,16 @@ function BookingDetailPage() {
 
   if (!booking) return null
 
+  const isOffline = booking.channel === 'OFFLINE'
   // Tạo đề xuất từ PENDING = tự nhận booking (bỏ nút "Nhận xử lý"); từ IN_CONSULTATION = tạo bản thay thế
   // sau khi nhà trường từ chối. Không cho tạo khi đang có đề xuất SENT chờ nhà trường phản hồi.
   const activeSent = proposal?.status === 'SENT'
   const canCreateProposal = (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') && !activeSent
-  // Chỉ từ chối được khi booking mới được phân, chưa bắt đầu xử lý (còn PENDING).
-  const canDecline = booking.status === 'PENDING'
+  // Chỉ từ chối (chuyển round-robin) với booking ONLINE được phân — booking OFFLINE do chính sale tạo.
+  const canDecline = booking.status === 'PENDING' && !isOffline
+  // Kênh OFFLINE: hợp đồng tạo được ngay khi đề xuất đang chờ trường (bản ký = chấp nhận);
+  // kênh ONLINE: chỉ sau khi trường bấm chấp nhận (ACCEPTED).
+  const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
 
   const handleDecline = async () => {
     if (!window.confirm('Từ chối booking này? Booking sẽ được chuyển cho nhân viên kinh doanh kế tiếp.')) return
@@ -70,6 +77,22 @@ function BookingDetailPage() {
     }
   }
 
+  const handleRecordRejection = async () => {
+    if (!rejectReason.trim()) {
+      toast.error('Nhập lý do trường từ chối.')
+      return
+    }
+    try {
+      await recordRejection(id, rejectReason.trim())
+      toast.success('Đã ghi nhận trường từ chối đề xuất.')
+      setRecordingReject(false)
+      setRejectReason('')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không thể ghi nhận từ chối.')
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -78,6 +101,11 @@ function BookingDetailPage() {
         description={`${booking.expectedStudentCount} học sinh · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
         actions={
           <>
+            {isOffline ? (
+              <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700">
+                Trường chưa dùng hệ thống
+              </span>
+            ) : null}
             <StatusPill status={booking.status} />
             {canDecline ? (
               <Button variant="outline" size="sm" onClick={handleDecline}>
@@ -126,6 +154,44 @@ function BookingDetailPage() {
 
         {tab === 'Đề xuất' && (
           <div className="space-y-4">
+            {isOffline && booking.status === 'PROPOSAL_SENT' && activeSent ? (
+              <Card>
+                <p className="text-sm font-semibold text-neutral-900">Trường phản hồi thế nào?</p>
+                <p className="mt-1 text-xs text-neutral-400">
+                  Trường đồng ý → chuyển sang tạo hợp đồng: bản ký + đóng dấu chính là xác nhận chấp nhận.
+                  Trường từ chối → ghi nhận kèm lý do để tạo đề xuất mới.
+                </p>
+                {!recordingReject ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button size="sm" onClick={() => setTab('Hợp đồng')}>
+                      Trường đồng ý — tạo hợp đồng
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setRecordingReject(true)}>
+                      Ghi nhận trường từ chối
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="mt-3">
+                    <textarea
+                      rows={3}
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      placeholder="Lý do trường từ chối (bắt buộc) — vd: giá vượt ngân sách, muốn đổi lịch trình..."
+                      className="w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none"
+                    />
+                    <div className="mt-2 flex gap-2">
+                      <Button variant="danger" size="sm" onClick={handleRecordRejection}>
+                        Xác nhận ghi nhận từ chối
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setRecordingReject(false)}>
+                        Huỷ
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            ) : null}
+
             {canCreateProposal ? (
               <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -190,31 +256,36 @@ function BookingDetailPage() {
                     Xem file đã ký (PDF)
                   </a>
                 ) : null}
-                {contract.status === 'DRAFT' ? (
+                {contract.status !== 'SIGNED' ? (
                   <div className="flex gap-2">
                     <Button to={`/sales/bookings/${booking.id}/contract/upload`} size="sm">
                       Tiếp tục hoàn tất hợp đồng
                     </Button>
-                    {contract.signedDocumentId ? (
-                      <Button to={`/sales/contracts/${contract.id}/submit`} variant="outline" size="sm">
-                        Hoàn tất & xác nhận
-                      </Button>
-                    ) : null}
                   </div>
-                ) : null}
+                ) : (
+                  <div className="flex gap-2">
+                    <Button to={`/sales/contracts/${contract.id}/submit`} size="sm">
+                      Hoàn tất & xác nhận chuyến tham quan
+                    </Button>
+                  </div>
+                )}
               </div>
-            ) : booking.status === 'ACCEPTED' ? (
+            ) : canStartContract ? (
               <EmptyState
                 icon={Upload}
                 title="Chưa có hợp đồng"
-                description="Đề xuất đã được nhà trường chấp nhận — tạo hợp đồng và đính kèm bản đã ký."
+                description={
+                  isOffline && booking.status === 'PROPOSAL_SENT'
+                    ? 'Trường đồng ý qua điện thoại/email? Tạo hợp đồng — bản ký + đóng dấu chính là xác nhận chấp nhận đề xuất.'
+                    : 'Đề xuất đã được nhà trường chấp nhận — tạo hợp đồng và đính kèm bản đã ký.'
+                }
                 action={<Button to={`/sales/bookings/${booking.id}/contract/upload`}>Tạo hợp đồng</Button>}
               />
             ) : (
               <EmptyState
                 icon={Upload}
                 title="Chưa thể tạo hợp đồng"
-                description="Chỉ tạo hợp đồng sau khi đề xuất đã được nhà trường chấp nhận."
+                description="Chỉ tạo hợp đồng sau khi đề xuất đã được nhà trường chấp nhận (hoặc đã gửi đề xuất, với trường chưa dùng hệ thống)."
               />
             )}
           </Card>

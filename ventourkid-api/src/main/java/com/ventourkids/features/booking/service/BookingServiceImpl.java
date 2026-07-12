@@ -5,10 +5,13 @@ import com.ventourkids.features.booking.dto.BookingResponse;
 import com.ventourkids.features.booking.dto.BookingStatusHistoryResponse;
 import com.ventourkids.features.booking.dto.CreateBookingRequest;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.entity.ContractStatus;
+import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
@@ -73,7 +76,22 @@ public class BookingServiceImpl implements BookingService {
                     HttpStatus.FORBIDDEN);
         }
 
+        BookingChannel channel = req.getChannel() != null ? req.getChannel() : BookingChannel.ONLINE;
+        if (channel == BookingChannel.OFFLINE) {
+            // ADR-ALT-01: kênh OFFLINE chỉ do sale tạo hộ trường không dùng hệ thống.
+            if (!"SALES_STAFF".equals(actorRole)) {
+                throw new AppException("BKG_ACCESS_DENIED",
+                        "Only Sales Staff may create an OFFLINE-channel booking", HttpStatus.FORBIDDEN);
+            }
+            if (req.getSchoolRepresentativeProfileId() == null) {
+                throw new AppException("BKG_CONTACT_REQUIRED",
+                        "An OFFLINE booking requires a school contact (managed representative profile)",
+                        HttpStatus.BAD_REQUEST);
+            }
+        }
+
         Booking booking = new Booking();
+        booking.setChannel(channel);
         booking.setTourPackageId(req.getTourPackageId());
         booking.setExpectedStudentCount(req.getExpectedStudentCount());
         booking.setTargetGrade(req.getTargetGrade());
@@ -89,6 +107,7 @@ public class BookingServiceImpl implements BookingService {
             // isn't theirs. May be null if no Sales Staff exists yet — then it stays unassigned.
             booking.setSalesStaffProfileId(nextSalesStaffRoundRobin());
         } else {
+            // Sale tạo (cả ONLINE tạo hộ lẫn OFFLINE): sale tạo là sale sở hữu — không round-robin.
             booking.setSalesStaffProfileId(actorProfileId);
             booking.setSchoolRepresentativeProfileId(req.getSchoolRepresentativeProfileId());
         }
@@ -128,6 +147,44 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = getOrThrow(id);
         booking.setSalesStaffProfileId(salesProfileId);
         bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM, Set.of("SALES_STAFF"), actorAccountId, null);
+        return toResponse(bookingRepository.save(booking));
+    }
+
+    /**
+     * ADR-ALT-02: sale ghi nhận hộ việc trường TỪ CHỐI đề xuất (kênh OFFLINE — trường quyết định
+     * qua điện thoại/email). Lý do bắt buộc; version SENT → VOID (decisionSource=SALES_RECORDED);
+     * booking quay lại IN_CONSULTATION. Chiều CHẤP NHẬN không có bản ghi nhận hộ tương ứng —
+     * chấp nhận chỉ đi qua bản hợp đồng ký (contract-as-acceptance, ContractServiceImpl.finalize).
+     */
+    @Override
+    @Transactional
+    public BookingResponse recordRejection(UUID id, String reason, UUID salesProfileId, UUID actorAccountId) {
+        if (reason == null || reason.isBlank()) {
+            throw new AppException("BKG_REASON_REQUIRED",
+                    "A reason is required when recording the school's rejection", HttpStatus.BAD_REQUEST);
+        }
+        Booking booking = getOrThrow(id);
+        if (booking.getChannel() != BookingChannel.OFFLINE) {
+            throw new AppException("BKG_CHANNEL_INVALID",
+                    "Recording a rejection on behalf of the school is only allowed for OFFLINE bookings",
+                    HttpStatus.CONFLICT);
+        }
+        if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
+            throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
+        }
+        BookingVersion version = bookingVersionRepository
+                .findByBooking_IdAndStatus(id, BookingVersionStatus.SENT)
+                .orElseThrow(() -> new AppException("BKG_VERSION_NOT_FOUND",
+                        "No SENT proposal exists to reject", HttpStatus.NOT_FOUND));
+
+        version.setStatus(BookingVersionStatus.VOID);
+        version.setDecisionSource(ProposalDecisionSource.SALES_RECORDED);
+        version.setDecisionNote(reason);
+        version.setDecidedAt(java.time.Instant.now());
+        bookingVersionRepository.save(version);
+
+        bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_REJECTED,
+                Set.of("SALES_STAFF"), actorAccountId, reason);
         return toResponse(bookingRepository.save(booking));
     }
 
@@ -259,6 +316,7 @@ public class BookingServiceImpl implements BookingService {
                 booking.getId(),
                 computeDisplayName(booking),
                 booking.getStatus(),
+                booking.getChannel(),
                 booking.getTourPackageId(),
                 booking.getSchoolRepresentativeProfileId(),
                 booking.getSalesStaffProfileId(),

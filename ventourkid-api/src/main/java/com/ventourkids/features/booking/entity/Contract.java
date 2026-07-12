@@ -12,7 +12,12 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -33,6 +38,20 @@ public class Contract {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "contract_template_id")
     private ContractTemplate contractTemplate;
+
+    /** Version của template lúc sinh hợp đồng — cặp (contract_template_id, template_version) là mốc đối chiếu diff (ADR-ALT-03). */
+    @Column(name = "template_version")
+    private Integer templateVersion;
+
+    /** Snapshot điều khoản (body còn nguyên {{placeholder}}) — nguồn để diff với template. Null = hợp đồng tự soạn/legacy. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "clauses", columnDefinition = "jsonb")
+    private List<ContractClauseSnapshot> clauses;
+
+    /** Giá trị merge từ booking/đề xuất (ten_truong, don_gia...) — render lúc xuất file, không nằm trong diff. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "variables", columnDefinition = "jsonb")
+    private Map<String, String> variables;
 
     @Column(columnDefinition = "text")
     private String content;
@@ -104,6 +123,30 @@ public class Contract {
 
     public void setContractTemplate(ContractTemplate contractTemplate) {
         this.contractTemplate = contractTemplate;
+    }
+
+    public Integer getTemplateVersion() {
+        return templateVersion;
+    }
+
+    public void setTemplateVersion(Integer templateVersion) {
+        this.templateVersion = templateVersion;
+    }
+
+    public List<ContractClauseSnapshot> getClauses() {
+        return clauses;
+    }
+
+    public void setClauses(List<ContractClauseSnapshot> clauses) {
+        this.clauses = clauses;
+    }
+
+    public Map<String, String> getVariables() {
+        return variables;
+    }
+
+    public void setVariables(Map<String, String> variables) {
+        this.variables = variables;
     }
 
     public String getContent() {
