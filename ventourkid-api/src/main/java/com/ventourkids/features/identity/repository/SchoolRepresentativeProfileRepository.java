@@ -10,6 +10,8 @@ import java.util.UUID;
 
 @Repository
 public interface SchoolRepresentativeProfileRepository extends JpaRepository<SchoolRepresentativeProfile, UUID> {
+    Optional<SchoolRepresentativeProfile> findByAccountId(UUID accountId);
+
     Optional<SchoolRepresentativeProfile> findByAccount_Id(UUID accountId);
 
     /** Người liên hệ của 1 trường (gồm cả profile managed không tài khoản — ADR-ALT-01). */

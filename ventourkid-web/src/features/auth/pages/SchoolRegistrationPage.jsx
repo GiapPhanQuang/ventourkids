@@ -1,9 +1,10 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Circle, Eye, EyeOff, UploadCloud, Building2, User, FileText, Smartphone } from 'lucide-react'
 import { motion, AnimatePresence } from 'motion/react'
-import { useState, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { submitSchoolRegistration, verifySchoolRegistrationPhone } from '../api/schoolRegistrationApi'
+import { Autocomplete, TextField } from '@mui/material'
+import { searchActiveSchools, submitSchoolRegistration, verifySchoolRegistrationPhone } from '../api/schoolRegistrationApi'
 
 const heroVideo = '/videos/home-banner.mp4'
 const SPECIAL_CHARACTERS = '-!@#$%^&*()+?'
@@ -19,6 +20,7 @@ const initialForm = {
   reason: '',
   agreeToTerms: false,
   // School
+  existingSchoolId: null,
   schoolName: '',
   schoolAddressLine: '',
   schoolPhone: '',
@@ -85,6 +87,11 @@ function SchoolRegistrationPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [, setShowTerms] = useState(false)
   const [requestId, setRequestId] = useState(null)
+  const [selectedSchool, setSelectedSchool] = useState(null)
+  const [schoolSearchInput, setSchoolSearchInput] = useState('')
+  const [schoolOptions, setSchoolOptions] = useState([])
+  const [schoolSearchLoading, setSchoolSearchLoading] = useState(false)
+  const [creatingNewSchool, setCreatingNewSchool] = useState(false)
   
   const fileInputRef = useRef(null)
   const navigate = useNavigate()
@@ -103,6 +110,24 @@ function SchoolRegistrationPage() {
   const updateField = (field) => (event) => setForm((v) => ({ ...v, [field]: event.target.value }))
   const updateCheckbox = (field) => (event) => setForm((v) => ({ ...v, [field]: event.target.checked }))
 
+  useEffect(() => {
+    if (step !== 'school' || creatingNewSchool) return undefined
+
+    const timeout = window.setTimeout(async () => {
+      setSchoolSearchLoading(true)
+      try {
+        const schools = await searchActiveSchools(schoolSearchInput)
+        setSchoolOptions(schools)
+      } catch {
+        setSchoolOptions([])
+      } finally {
+        setSchoolSearchLoading(false)
+      }
+    }, 300)
+
+    return () => window.clearTimeout(timeout)
+  }, [creatingNewSchool, schoolSearchInput, step])
+
   const handleNextStep = () => {
     if (step === 'representative') {
       if (!form.fullName || !form.positionTitle || !form.email || !form.phone) {
@@ -115,12 +140,16 @@ function SchoolRegistrationPage() {
       if (!form.agreeToTerms) return toast.error('Please accept the Terms & Conditions.')
     }
     if (step === 'school') {
-      if (!form.schoolName || !form.schoolAddressLine || !form.schoolPhone) {
+      if (!creatingNewSchool && !selectedSchool) {
+        toast.error('Please select an existing school or create a new school.')
+        return
+      }
+      if (creatingNewSchool && (!form.schoolName || !form.schoolAddressLine || !form.schoolPhone)) {
         toast.error('Please fill in all required fields.')
         return
       }
-      if (!isSchoolPhoneValid) return toast.error('Invalid school phone number.')
-      if (form.schoolEmail && !isEmail(form.schoolEmail)) return toast.error('Invalid school email.')
+      if (creatingNewSchool && !isSchoolPhoneValid) return toast.error('Invalid school phone number.')
+      if (creatingNewSchool && form.schoolEmail && !isEmail(form.schoolEmail)) return toast.error('Invalid school email.')
     }
     setStepIndex(v => v + 1)
   }
@@ -152,11 +181,12 @@ function SchoolRegistrationPage() {
         email: form.email,
         phone: normalizePhoneNumber(form.phone),
         password: form.password,
-        schoolName: form.schoolName,
-        schoolAddressLine: form.schoolAddressLine,
-        schoolPhone: normalizePhoneNumber(form.schoolPhone),
-        schoolEmail: form.schoolEmail || undefined,
-        schoolWebsiteUrl: form.schoolWebsiteUrl || undefined,
+        existingSchoolId: creatingNewSchool ? undefined : selectedSchool?.id,
+        schoolName: creatingNewSchool ? form.schoolName : undefined,
+        schoolAddressLine: creatingNewSchool ? form.schoolAddressLine : undefined,
+        schoolPhone: creatingNewSchool ? normalizePhoneNumber(form.schoolPhone) : undefined,
+        schoolEmail: creatingNewSchool ? form.schoolEmail || undefined : undefined,
+        schoolWebsiteUrl: creatingNewSchool ? form.schoolWebsiteUrl || undefined : undefined,
         positionTitle: form.positionTitle,
         department: form.department || undefined,
         reason: form.reason || undefined,
@@ -339,31 +369,99 @@ function SchoolRegistrationPage() {
           {/* STEP 2: School */}
           {step === 'school' && (
             <motion.form key="step2" variants={stepSlide} initial="hidden" animate="show" exit="exit" className="space-y-4">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">School Name *</label>
-                <input className="input-field" onChange={updateField('schoolName')} value={form.schoolName} placeholder="E.g. Greenfield High School" required />
-              </div>
-              
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">School Address *</label>
-                <input className="input-field" onChange={updateField('schoolAddressLine')} value={form.schoolAddressLine} placeholder="123 Main St, City" required />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
+              {!creatingNewSchool && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">School Phone *</label>
-                  <input className="input-field" onChange={updateField('schoolPhone')} value={form.schoolPhone} placeholder="0241234567" required />
+                  <label className="mb-1.5 block text-xs font-medium text-white/70">Find existing school *</label>
+                  <Autocomplete
+                    filterOptions={(options) => options}
+                    getOptionLabel={(option) => option?.name || ''}
+                    isOptionEqualToValue={(option, value) => option.id === value.id}
+                    loading={schoolSearchLoading}
+                    noOptionsText="No active school found"
+                    onChange={(_, value) => {
+                      setSelectedSchool(value)
+                      setForm((current) => ({ ...current, existingSchoolId: value?.id || null }))
+                    }}
+                    onInputChange={(_, value) => setSchoolSearchInput(value)}
+                    options={schoolOptions}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        placeholder="Type school name..."
+                        variant="outlined"
+                        sx={{
+                          '& .MuiOutlinedInput-root': {
+                            borderRadius: '0.75rem',
+                            backgroundColor: 'rgba(255,255,255,0.10)',
+                            color: 'white',
+                          },
+                          '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.20)' },
+                          '& .MuiInputBase-input': { color: 'white' },
+                        }}
+                      />
+                    )}
+                    renderOption={(props, option) => (
+                      <li {...props} key={option.id}>
+                        <div>
+                          <div className="font-medium">{option.name}</div>
+                          <div className="text-xs text-neutral-500">{option.addressLine}</div>
+                        </div>
+                      </li>
+                    )}
+                    value={selectedSchool}
+                  />
+                  {selectedSchool && (
+                    <div className="mt-3 rounded-2xl border border-white/15 bg-white/5 p-4 text-sm text-white/70">
+                      <p className="font-semibold text-white">{selectedSchool.name}</p>
+                      <p>{selectedSchool.addressLine}</p>
+                      <p>{selectedSchool.phone}</p>
+                      {selectedSchool.email && <p>{selectedSchool.email}</p>}
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-white/70">School Email</label>
-                  <input className="input-field" type="email" onChange={updateField('schoolEmail')} value={form.schoolEmail} placeholder="info@school.edu.vn" />
-                </div>
-              </div>
+              )}
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-white/70">Website URL (Optional)</label>
-                <input className="input-field" onChange={updateField('schoolWebsiteUrl')} value={form.schoolWebsiteUrl} placeholder="https://school.edu.vn" />
-              </div>
+              {creatingNewSchool && (
+                <>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-white/70">School Name *</label>
+                    <input className="input-field" onChange={updateField('schoolName')} value={form.schoolName} placeholder="E.g. Greenfield High School" required />
+                  </div>
+                  
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-white/70">School Address *</label>
+                    <input className="input-field" onChange={updateField('schoolAddressLine')} value={form.schoolAddressLine} placeholder="123 Main St, City" required />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-white/70">School Phone *</label>
+                      <input className="input-field" onChange={updateField('schoolPhone')} value={form.schoolPhone} placeholder="0241234567" required />
+                    </div>
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-white/70">School Email</label>
+                      <input className="input-field" type="email" onChange={updateField('schoolEmail')} value={form.schoolEmail} placeholder="info@school.edu.vn" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-white/70">Website URL (Optional)</label>
+                    <input className="input-field" onChange={updateField('schoolWebsiteUrl')} value={form.schoolWebsiteUrl} placeholder="https://school.edu.vn" />
+                  </div>
+                </>
+              )}
+
+              <button
+                className="text-sm font-semibold text-white/80 underline"
+                onClick={() => {
+                  setCreatingNewSchool((value) => !value)
+                  setSelectedSchool(null)
+                  setForm((current) => ({ ...current, existingSchoolId: null }))
+                }}
+                type="button"
+              >
+                {creatingNewSchool ? 'Back to existing school search' : 'School not found? Create new school'}
+              </button>
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-white/70">Reason for registering</label>

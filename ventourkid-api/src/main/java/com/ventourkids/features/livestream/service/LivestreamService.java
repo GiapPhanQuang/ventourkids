@@ -134,19 +134,8 @@ public class LivestreamService {
     public LivestreamTokenResponse startLivestream(StartLivestreamRequest request, UUID guideId) {
         UUID tourId = request.tourId();
         // Kiểm tra conflict: guide này đã có stream active cho tour này chưa
-        Optional<LivestreamSession> activeOpt = sessionRepository.findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(tourId, guideId, LivestreamStatus.LIVE);
-        if (activeOpt.isPresent()) {
-            LivestreamSession activeSession = activeOpt.get();
-            if (isLiveKitRoomActive(activeSession.getLivekitRoomId())) {
-                log.info("[LivestreamService] Room {} is still active on LiveKit. Resuming session.", activeSession.getLivekitRoomId());
-                String token = buildToken(guideId.toString(), activeSession.getLivekitRoomId(), true, false);
-                return new LivestreamTokenResponse(activeSession.getId(), token, livekitServerUrl);
-            } else {
-                log.info("[LivestreamService] Room {} is dead. Cleaning up zombie session.", activeSession.getLivekitRoomId());
-                activeSession.setStatus(LivestreamStatus.ENDED);
-                activeSession.setEndedAt(Instant.now());
-                sessionRepository.save(activeSession);
-            }
+        if (sessionRepository.existsByTourIdAndGuideIdAndStatus(tourId, guideId, LivestreamStatus.LIVE)) {
+            throw new AppException("LIV-003", "Livestream already running for this tour", HttpStatus.CONFLICT);
         }
 
         String roomName = java.util.UUID.randomUUID().toString();

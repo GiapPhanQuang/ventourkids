@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.UUID;
 
 public record SubmitSchoolRepresentativeRegistrationRequest(
     @NotBlank @Size(max = 150) String fullName,
@@ -12,9 +13,10 @@ public record SubmitSchoolRepresentativeRegistrationRequest(
     @NotBlank @Pattern(regexp = "^[0-9+ ]{9,20}$") String phone,
     @NotBlank @Size(min = 8, max = 72) String password,
 
-    @NotBlank @Size(max = 255) String schoolName,
-    @NotBlank @Size(max = 500) String schoolAddressLine,
-    @NotBlank @Pattern(regexp = "^[0-9+ ]{9,30}$") String schoolPhone,
+    UUID existingSchoolId,
+    @Size(max = 255) String schoolName,
+    @Size(max = 500) String schoolAddressLine,
+    @Pattern(regexp = "^[0-9+ ]{9,30}$") String schoolPhone,
     @Email @Size(max = 255) String schoolEmail,
     @Size(max = 500) String schoolWebsiteUrl,
 

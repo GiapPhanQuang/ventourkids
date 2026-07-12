@@ -15,8 +15,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -27,7 +27,6 @@ public class SchoolRepresentativeRegistrationService {
     private final AccountRepository accountRepository;
     private final SchoolRepresentativeProfileRepository profileRepository;
     private final ProofDocumentStorageService storageService;
-    private final SchoolDeduplicationService deduplicationService;
     private final RateLimitService rateLimitService;
     private final OtpService otpService;
     private final SmsClient smsClient;
@@ -40,7 +39,6 @@ public class SchoolRepresentativeRegistrationService {
             AccountRepository accountRepository,
             SchoolRepresentativeProfileRepository profileRepository,
             ProofDocumentStorageService storageService,
-            SchoolDeduplicationService deduplicationService,
             RateLimitService rateLimitService,
             OtpService otpService,
             SmsClient smsClient,
@@ -51,7 +49,6 @@ public class SchoolRepresentativeRegistrationService {
         this.accountRepository = accountRepository;
         this.profileRepository = profileRepository;
         this.storageService = storageService;
-        this.deduplicationService = deduplicationService;
         this.rateLimitService = rateLimitService;
         this.otpService = otpService;
         this.smsClient = smsClient;
@@ -71,6 +68,12 @@ public class SchoolRepresentativeRegistrationService {
         if (accountRepository.existsByPhoneNumber(normalizedPhone)) {
             throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
         }
+        if (accountRepository.existsByEmailIgnoreCase(command.email())) {
+            throw new AppException("AUTH_EMAIL_EXISTS", "Email already registered", HttpStatus.CONFLICT);
+        }
+
+        boolean existingSchoolSelected = command.existingSchoolId() != null;
+        School school = resolveSchool(command);
 
         // 2. Upload Document
         DocumentMetadata document = storageService.uploadDocument(proofDocument);
@@ -85,17 +88,7 @@ public class SchoolRepresentativeRegistrationService {
         account.setStatus(AccountStatus.PHONE_VERIFICATION_PENDING);
         accountRepository.save(account);
 
-        // 4. Save School
-        School school = new School();
-        school.setName(command.schoolName());
-        school.setAddressLine(command.schoolAddressLine());
-        school.setPhone(command.schoolPhone());
-        school.setEmail(command.schoolEmail());
-        school.setWebsiteUrl(command.schoolWebsiteUrl());
-        school.setStatus(SchoolStatus.PENDING_VERIFICATION);
-        schoolRepository.save(school);
-
-        // 5. Save Profile
+        // 4. Save Profile
         SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
         profile.setAccount(account);
         profile.setSchool(school);
@@ -107,26 +100,18 @@ public class SchoolRepresentativeRegistrationService {
         profile.setContactPhone(normalizedPhone);
         profileRepository.save(profile);
 
-        // 6. Deduplication Check
-        Optional<School> duplicate = deduplicationService.findPotentialDuplicate(school);
-        boolean duplicateReviewRequired = duplicate.isPresent();
-
-        // 7. Save Request
+        // 5. Save Request
         SchoolRepresentativeRegistrationRequest request = new SchoolRepresentativeRegistrationRequest();
         request.setAccount(account);
         request.setProfile(profile);
         request.setSchool(school);
         request.setProofDocument(document);
         request.setStatus(RegistrationRequestStatus.PENDING_PHONE_VERIFICATION);
-        request.setDuplicateReviewRequired(duplicateReviewRequired);
-        duplicate.ifPresent(request::setCandidateSchool);
+        request.setExistingSchoolSelected(existingSchoolSelected);
         
         request = requestRepository.save(request);
 
-        // Generate dedupe keys for the new school to allow future matches against it
-        deduplicationService.generateAndSaveKeys(school);
-
-        // 8. Generate and Send OTP
+        // 6. Generate and Send OTP
         String otp = otpService.createRegisterOtp(normalizedPhone);
         try {
             smsClient.sendOtp(normalizedPhone, otp);
@@ -136,6 +121,41 @@ public class SchoolRepresentativeRegistrationService {
         }
 
         return new RegistrationRequestResponse(request.getId(), request.getStatus(), "OTP sent to phone");
+    }
+
+    private School resolveSchool(SubmitSchoolRepresentativeRegistrationRequest command) {
+        if (command.existingSchoolId() != null) {
+            if (StringUtils.hasText(command.schoolName())
+                    || StringUtils.hasText(command.schoolAddressLine())
+                    || StringUtils.hasText(command.schoolPhone())) {
+                throw new AppException("SCHOOL_SELECTION_CONFLICT",
+                        "Choose an existing school or create a new school, not both",
+                        HttpStatus.BAD_REQUEST);
+            }
+            School school = schoolRepository.findById(command.existingSchoolId())
+                    .orElseThrow(() -> new AppException("SCHOOL_NOT_FOUND", "School not found", HttpStatus.NOT_FOUND));
+            if (school.getStatus() != SchoolStatus.ACTIVE) {
+                throw new AppException("SCHOOL_NOT_ACTIVE", "Selected school is not active", HttpStatus.BAD_REQUEST);
+            }
+            return school;
+        }
+
+        if (!StringUtils.hasText(command.schoolName())
+                || !StringUtils.hasText(command.schoolAddressLine())
+                || !StringUtils.hasText(command.schoolPhone())) {
+            throw new AppException("SCHOOL_REQUIRED",
+                    "School name, address, and phone are required when creating a new school",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        School school = new School();
+        school.setName(command.schoolName().trim());
+        school.setAddressLine(command.schoolAddressLine().trim());
+        school.setPhone(command.schoolPhone().trim());
+        school.setEmail(command.schoolEmail());
+        school.setWebsiteUrl(command.schoolWebsiteUrl());
+        school.setStatus(SchoolStatus.PENDING_VERIFICATION);
+        return schoolRepository.save(school);
     }
 
     @Transactional

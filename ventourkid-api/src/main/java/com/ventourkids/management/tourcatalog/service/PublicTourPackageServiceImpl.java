@@ -79,6 +79,12 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         return toResponse(tourPackage);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public long countPublished() {
+        return tourPackageRepository.countByStatus(TourPackageStatus.PUBLISHED);
+    }
+
     private PublicTourPackageResponse toResponse(TourPackage tourPackage) {
         List<TourPackageItineraryItem> items = itineraryItemRepository
                 .findByTourPackage_IdOrderByStartTimeAsc(tourPackage.getId());

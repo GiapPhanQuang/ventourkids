@@ -1,6 +1,7 @@
 package com.ventourkids.features.schoolregistration.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.identity.entity.RegistrationRequestStatus;
 import com.ventourkids.features.schoolregistration.dto.AdminFinalRejectRequest;
 import com.ventourkids.features.schoolregistration.dto.AdminRequestRevisionRequest;
@@ -11,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -39,17 +40,20 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private AdminSchoolRepresentativeApprovalService service;
 
-    @MockBean
+    @MockitoBean
     private com.ventourkids.features.identity.repository.AccountRepository accountRepository;
     
-    @MockBean
+    @MockitoBean
     private com.ventourkids.security.jwt.JwtTokenProvider jwtTokenProvider;
 
-    @MockBean
+    @MockitoBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
+
+    @MockitoBean
+    private CustomErrorResponseWriter customErrorResponseWriter;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -68,13 +72,14 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void getRegistrations_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         SchoolRepRegistrationDto dto = new SchoolRepRegistrationDto(
                 requestId, "John Doe", "Test School", "test@test.com", "123",
                 RegistrationRequestStatus.PENDING_ADMIN_APPROVAL, Instant.now(),
-                "Principal", "Admin", null, "123 Main St", "123456789", "school@test.com", "www.test.com");
+                "Principal", "Admin", null, "123 Main St", "123456789", "school@test.com", "www.test.com",
+                com.ventourkids.features.identity.entity.SchoolStatus.PENDING_VERIFICATION, false);
                 
         when(service.getRegistrations(any(), any())).thenReturn(new PageImpl<>(List.of(dto)));
 
@@ -85,7 +90,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void approveRegistration_success() throws Exception {
         UUID requestId = UUID.randomUUID();
 
@@ -98,7 +103,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void requestRevision_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         
@@ -115,7 +120,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     }
 
     @Test
-    @WithMockUser(roles = "ADMIN")
+    @WithMockUser(authorities = "APPROVAL_VIEW")
     void rejectRegistration_success() throws Exception {
         UUID requestId = UUID.randomUUID();
         

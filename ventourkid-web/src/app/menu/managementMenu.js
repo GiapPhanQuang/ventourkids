@@ -25,6 +25,16 @@ export const managementMenu = [
     permission: 'SYSTEM_POLICY_MANAGE',
   },
   {
+    label: 'Trợ lý AI',
+    path: '/management/ai-assistant',
+    permission: 'AI_CHATBOT_MANAGE',
+  },
+  {
+    label: 'Knowledge chunks',
+    path: '/management/ai-knowledge-chunks',
+    permission: 'AI_CHATBOT_MANAGE',
+  },
+  {
     label: 'Data Retention',
     path: '/management/retention-policies',
     permission: 'DATA_RETENTION_MANAGE',

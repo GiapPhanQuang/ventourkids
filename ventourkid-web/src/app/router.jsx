@@ -17,6 +17,7 @@ import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
@@ -27,6 +28,9 @@ import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPa
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
+import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
+import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
+import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
 import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
@@ -51,6 +55,7 @@ import TourPackageListPage from '../features/tourpackage/pages/TourPackageListPa
 import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDetailPage'
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
+import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -163,8 +168,12 @@ export const router = createBrowserRouter([
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
               },
               {
+                path: '/face-ops',
+                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT]}><FaceOpsConsolePage /></AccessRoute>,
+              },
+              {
                 path: '/students',
-                element: schoolOnly(<ModulePlaceholderPage title="Danh sách học sinh" description="Quản lý roster và trạng thái liên kết phụ huynh." />, PERMISSIONS.ROSTER_VIEW),
+                element: schoolOnly(<StudentRosterPage />, PERMISSIONS.ROSTER_VIEW),
               },
               {
                 path: '/documents',
@@ -184,7 +193,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/management/users',
-                element: adminOnly(<UserManagementPage />, PERMISSIONS.USER_MANAGE),
+                element: adminOnly(<UserManagementPage />, PERMISSIONS.ACCOUNT_MANAGE),
               },
               {
                 path: '/management/roles',
@@ -205,6 +214,18 @@ export const router = createBrowserRouter([
               {
                 path: '/management/system-policies',
                 element: adminOnly(<SystemPoliciesPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
+              },
+              {
+                path: '/management/ai-assistant',
+                element: adminOnly(<AiChatbotManagementPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
+              },
+              {
+                path: '/management/media',
+                element: adminOnly(<MediaManagementPage />, PERMISSIONS.MEDIA_MANAGE),
+              },
+              {
+                path: '/management/ai-knowledge-chunks',
+                element: adminOnly(<AiKnowledgeChunksPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
               },
               {
                 path: '/management/retention-policies',

@@ -1,72 +1,340 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.config.AiConstants;
+import com.ventourkids.features.aiassistant.config.AiProperties;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
 import com.ventourkids.features.aiassistant.dto.AiSourceItem;
+import com.ventourkids.features.aiassistant.model.AiChatResponseType;
+import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
+import com.ventourkids.features.aiassistant.model.AiQueryPipelineResult;
+import com.ventourkids.features.aiassistant.model.RagRetrievalResult;
 import com.ventourkids.features.aiassistant.model.ScoredChunk;
+import com.ventourkids.features.aiassistant.tool.AiDataToolResult;
+import com.ventourkids.features.aiassistant.tool.AiDataToolRouter;
+import com.ventourkids.features.aiassistant.tool.ParentAssignedToursDataTool;
+import com.ventourkids.features.aiassistant.tool.SchoolTourRequestSummaryDataTool;
 import com.ventourkids.integration.openai.OpenAiChatClient;
+import com.ventourkids.integration.openai.OpenAiChatModels;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Orchestrates RAG retrieval and grounded answer generation.
+ * Orchestrates guardrails, intents, FAQ, RAG retrieval and grounded answer generation.
  */
 @Service
 @RequiredArgsConstructor
 public class AiQueryService {
-    private static final String SYSTEM_PROMPT = """
-            You are the VentourKids AI Assistant.
-            Answer ONLY using the approved knowledge base context provided below.
-            Do not use outside knowledge.
-            Do not invent facts.
-            If the context does not contain enough information to answer the question, respond exactly with:
-            Sorry, I cannot find this information in the VentourKids knowledge base.
-            """;
-
     private final RagRetrievalService ragRetrievalService;
     private final OpenAiChatClient openAiChatClient;
+    private final AiPolicyService aiPolicyService;
+    private final AiChatbotConfigService chatbotConfigService;
+    private final AiFaqService faqService;
+    private final AiChatIntentService chatIntentService;
+    private final AiGuardrailService guardrailService;
+    private final AiChatQueryLogService queryLogService;
+    private final AiChatRoleService chatRoleService;
+    private final AiProperties aiProperties;
+    private final AiDataToolRouter dataToolRouter;
 
-    public AiQueryResponse answerQuestion(String question) {
-        List<ScoredChunk> scoredChunks = ragRetrievalService.retrieve(question);
-        if (scoredChunks.isEmpty()) {
-            return ungroundedResponse(AiConstants.FALLBACK_MESSAGE);
+    public AiQueryResponse answerQuestion(String question, AiQueryClientContext context) {
+        long startedAt = System.currentTimeMillis();
+        ResolvedQuery resolved = resolveQuestion(question, List.of(), context);
+        AiQueryResponse response = toResponse(question, resolved);
+        queryLogService.log(
+                context,
+                question,
+                response,
+                resolved.responseType(),
+                System.currentTimeMillis() - startedAt,
+                resolved.toolCode()
+        );
+        return response;
+    }
+
+    public AiQueryPipelineResult evaluateQuestion(
+            String question,
+            List<OpenAiChatModels.ChatMessage> history,
+            AiQueryClientContext context) {
+        ResolvedQuery resolved = resolveQuestion(question, history, context);
+        if (resolved.llmRequest() != null) {
+            return resolved.llmRequest();
         }
+        return new AiQueryPipelineResult.Instant(resolved.response(), resolved.responseType());
+    }
 
-        String context = ragRetrievalService.buildContext(scoredChunks);
-        String userPrompt = """
-                Approved knowledge base context:
-                %s
+    public QueryResult finalizeLlmAnswer(String question, String answer, List<ScoredChunk> scoredChunks) {
+        return finalizeLlmAnswer(question, answer, scoredChunks, AiChatResponseType.RAG);
+    }
 
-                User question:
-                %s
-                """.formatted(context, question.trim());
-
-        String answer = openAiChatClient.generate(SYSTEM_PROMPT, userPrompt);
+    public QueryResult finalizeLlmAnswer(
+            String question,
+            String answer,
+            List<ScoredChunk> scoredChunks,
+            AiChatResponseType pipelineType) {
+        String fallbackMessage = chatbotConfigService.getFallbackMessage();
         if (!StringUtils.hasText(answer)) {
-            return ungroundedResponse(AiConstants.FALLBACK_MESSAGE);
+            return new QueryResult(ungroundedResponse(fallbackMessage), AiChatResponseType.FALLBACK);
         }
 
         String trimmedAnswer = answer.trim();
-        if (AiConstants.FALLBACK_MESSAGE.equals(trimmedAnswer)) {
-            return ungroundedResponse(trimmedAnswer);
+        if (fallbackMessage.equals(trimmedAnswer) || AiConstants.FALLBACK_MESSAGE.equals(trimmedAnswer)) {
+            return new QueryResult(ungroundedResponse(fallbackMessage), AiChatResponseType.FALLBACK);
         }
 
-        return new AiQueryResponse(
-                trimmedAnswer,
-                true,
-                AiConstants.SOURCE_DISCLAIMER,
-                toSources(scoredChunks)
+        if (pipelineType == AiChatResponseType.DATA_TOOL) {
+            return new QueryResult(
+                    new AiQueryResponse(trimmedAnswer, true, null, List.of()),
+                    AiChatResponseType.DATA_TOOL
+            );
+        }
+
+        boolean grounded = isGrounded(scoredChunks);
+        return new QueryResult(
+                new AiQueryResponse(
+                        trimmedAnswer,
+                        grounded,
+                        grounded && aiPolicyService.showSourceReference() ? AiConstants.SOURCE_DISCLAIMER : null,
+                        grounded && aiPolicyService.showSourceReference() ? toSources(scoredChunks) : List.of()
+                ),
+                grounded ? AiChatResponseType.RAG : AiChatResponseType.FALLBACK
         );
     }
 
+    private AiQueryResponse toResponse(String question, ResolvedQuery resolved) {
+        if (resolved.llmRequest() != null) {
+            AiQueryPipelineResult.Llm llm = resolved.llmRequest();
+            String answer = openAiChatClient.generate(llm.systemPrompt(), llm.userPrompt());
+            return finalizeLlmAnswer(question, answer, llm.scoredChunks(), llm.responseType()).response();
+        }
+        return resolved.response();
+    }
+
+    private ResolvedQuery resolveQuestion(
+            String question,
+            List<OpenAiChatModels.ChatMessage> history,
+            AiQueryClientContext context) {
+        AiQueryClientContext safeContext = context != null ? context : AiQueryClientContext.anonymous("unknown");
+
+        if (!aiPolicyService.isChatbotEnabled()) {
+            return instant(ungroundedResponse(AiConstants.CHATBOT_DISABLED_MESSAGE), AiChatResponseType.DISABLED);
+        }
+
+        if (guardrailService.isBlocked(question)) {
+            return instant(
+                    new AiQueryResponse(AiConstants.GUARDRAIL_MESSAGE, true, null, List.of()),
+                    AiChatResponseType.GUARDRAIL
+            );
+        }
+
+        Optional<AiChatIntentService.Intent> intent = chatIntentService.detect(question);
+        if (intent.isPresent()) {
+            return switch (intent.get()) {
+                case GREETING -> instant(
+                        new AiQueryResponse(chatbotConfigService.getWelcomeMessage(safeContext), true, null, List.of()),
+                        AiChatResponseType.GREETING
+                );
+                case POLITE -> instant(
+                        new AiQueryResponse(AiConstants.POLITE_MESSAGE, true, null, List.of()),
+                        AiChatResponseType.POLITE
+                );
+                case THANKS -> instant(
+                        new AiQueryResponse(AiConstants.THANKS_MESSAGE, true, null, List.of()),
+                        AiChatResponseType.THANKS
+                );
+                case GOODBYE -> instant(
+                        new AiQueryResponse(AiConstants.GOODBYE_MESSAGE, true, null, List.of()),
+                        AiChatResponseType.GOODBYE
+                );
+            };
+        }
+
+        Optional<AiDataToolResult> dataToolResult = dataToolRouter.route(question, safeContext);
+        if (dataToolResult.isPresent()) {
+            return dataToolLlm(question, history, dataToolResult.get(), safeContext);
+        }
+
+        Optional<String> instantAnswer = Optional.empty();
+        boolean roleBased = aiPolicyService.roleBasedContextEnabled(safeContext);
+        boolean roleCapabilityQuestion = chatRoleService.isRoleCapabilityQuestion(question);
+
+        if (roleCapabilityQuestion && roleBased && safeContext.audience() != com.ventourkids.features.aiassistant.model.AiChatAudience.GUEST) {
+            Optional<String> capabilityAnswer = chatRoleService.directCapabilityAnswer(safeContext.audience());
+            if (capabilityAnswer.isPresent()) {
+                return instant(
+                        new AiQueryResponse(capabilityAnswer.get(), true, null, List.of()),
+                        AiChatResponseType.FAQ
+                );
+            }
+        }
+
+        if (!roleBased || !roleCapabilityQuestion) {
+            instantAnswer = faqService.findInstantAnswer(question);
+        }
+        if (instantAnswer.isPresent()) {
+            return instant(
+                    new AiQueryResponse(instantAnswer.get(), true, null, List.of()),
+                    AiChatResponseType.FAQ
+            );
+        }
+
+        String fallbackMessage = chatbotConfigService.getFallbackMessage();
+        String retrievalQuestion = chatRoleService.rewriteForRoleRetrieval(
+                question,
+                safeContext.audience(),
+                roleBased
+        ).orElse(question);
+        RagRetrievalResult retrieval = ragRetrievalService.retrieveForGeneration(retrievalQuestion, safeContext);
+
+        if (!retrieval.hasChunks()) {
+            if (chatIntentService.isConversational(question) && !roleCapabilityQuestion) {
+                return conversationalLlm(question, history, fallbackMessage, safeContext);
+            }
+            return instant(ungroundedResponse(fallbackMessage), AiChatResponseType.FALLBACK);
+        }
+
+        String ragContext = ragRetrievalService.buildContext(retrieval.chunks());
+        String systemPrompt = buildSystemPrompt(fallbackMessage, safeContext);
+        String userPrompt = buildUserPrompt(ragContext, question, safeContext, roleBased);
+        return new ResolvedQuery(
+                null,
+                AiChatResponseType.RAG,
+                new AiQueryPipelineResult.Llm(systemPrompt, userPrompt, history, retrieval.chunks()),
+                null
+        );
+    }
+
+    private ResolvedQuery dataToolLlm(
+            String question,
+            List<OpenAiChatModels.ChatMessage> history,
+            AiDataToolResult toolResult,
+            AiQueryClientContext context) {
+        String fallbackMessage = chatbotConfigService.getFallbackMessage();
+        String systemPrompt = buildSystemPrompt(fallbackMessage, context) + """
+
+                Bổ sung cho câu trả lời từ data tool đã được backend xác minh:
+                - Chỉ diễn đạt lại các số liệu/facts trong user message; không bịa thêm.
+                - Ghi rõ đây là số liệu tại thời điểm truy vấn; nếu facts có phạm vi theo vai trò thì chỉ áp dụng cho tài khoản đang đăng nhập.
+                - Không đề cập SQL, database hay cơ chế nội bộ.
+                - Không tiết lộ email, số điện thoại, mã UUID, hay dữ liệu của người dùng/học sinh khác.
+                """
+                + dataToolPrivacyInstruction(toolResult.toolCode());
+        String userPrompt = """
+                Dữ liệu đã được backend truy vấn an toàn (tool=%s):
+                %s
+
+                Câu hỏi người dùng:
+                %s
+                """.formatted(toolResult.toolCode(), toolResult.factsSummary(), question.trim());
+        return new ResolvedQuery(
+                null,
+                AiChatResponseType.DATA_TOOL,
+                new AiQueryPipelineResult.Llm(
+                        systemPrompt,
+                        userPrompt,
+                        history,
+                        List.of(),
+                        AiChatResponseType.DATA_TOOL,
+                        toolResult.toolCode()
+                ),
+                toolResult.toolCode()
+        );
+    }
+
+    private ResolvedQuery conversationalLlm(
+            String question,
+            List<OpenAiChatModels.ChatMessage> history,
+            String fallbackMessage,
+            AiQueryClientContext context) {
+        String systemPrompt = buildSystemPrompt(fallbackMessage, context) + """
+
+                Bổ sung cho câu hỏi xã giao / lịch sự:
+                - Trả lời ngắn gọn, thân thiện bằng tiếng Việt.
+                - Không dùng câu fallback khi người dùng chỉ đang chào hỏi hoặc hỏi phép lịch sự.
+                - Mời người dùng đặt câu hỏi cụ thể về VentourKids.
+                """;
+        String userPrompt = """
+                Câu hỏi xã giao của người dùng (không có ngữ cảnh KB phù hợp):
+                %s
+                """.formatted(question.trim());
+        return new ResolvedQuery(
+                null,
+                AiChatResponseType.RAG,
+                new AiQueryPipelineResult.Llm(systemPrompt, userPrompt, history, List.of()),
+                null
+        );
+    }
+
+    private boolean isGrounded(List<ScoredChunk> scoredChunks) {
+        if (scoredChunks == null || scoredChunks.isEmpty()) {
+            return true;
+        }
+        double topScore = scoredChunks.stream()
+                .mapToDouble(ScoredChunk::score)
+                .max()
+                .orElse(0d);
+        return topScore >= aiProperties.retrieval().similarityThreshold();
+    }
+
+    private ResolvedQuery instant(AiQueryResponse response, AiChatResponseType responseType) {
+        return new ResolvedQuery(response, responseType, null, null);
+    }
+
+    private String dataToolPrivacyInstruction(String toolCode) {
+        if (ParentAssignedToursDataTool.CODE.equals(toolCode)) {
+            return """
+                    
+                    Tool phụ huynh — bảo mật:
+                    - Chỉ nói về tour của con đã liên kết trong facts; không suy đoán tour trường khác.
+                    - Có thể dùng tên hiển thị con trong facts; không nhắc mã định danh nội bộ.
+                    """;
+        }
+        if (SchoolTourRequestSummaryDataTool.CODE.equals(toolCode)) {
+            return """
+                    
+                    Tool đại diện trường — bảo mật:
+                    - Chỉ tổng hợp yêu cầu booking của trường đang đăng nhập; không so sánh trường khác.
+                    """;
+        }
+        return """
+                
+                Tool công khai — chỉ số lượng gói tour PUBLISHED; không suy đoán booking nội bộ.
+                """;
+    }
+
+    String buildUserPrompt(String context, String question) {
+        return buildUserPrompt(context, question, null, false);
+    }
+
+    String buildUserPrompt(
+            String context,
+            String question,
+            AiQueryClientContext clientContext,
+            boolean roleBased) {
+        String roleLine = roleBased && clientContext != null
+                ? "Active user audience: " + chatRoleService.audienceLabel(clientContext.audience()) + ".\n"
+                : "";
+        return """
+                Approved knowledge base context:
+                %s
+
+                %sUser question:
+                %s
+                """.formatted(context, roleLine, question.trim());
+    }
+
     private AiQueryResponse ungroundedResponse(String answer) {
+        String enriched = answer;
+        if (StringUtils.hasText(answer) && !answer.contains(AiConstants.UNGROUNDED_GUIDANCE)) {
+            enriched = answer.trim() + " " + AiConstants.UNGROUNDED_GUIDANCE;
+        }
         return new AiQueryResponse(
-                answer,
+                enriched,
                 false,
-                AiConstants.UNGROUNDED_GUIDANCE,
+                null,
                 List.of()
         );
     }
@@ -78,5 +346,45 @@ public class AiQueryService {
                         scoredChunk.chunk().question()
                 ))
                 .toList();
+    }
+
+    private String buildSystemPrompt(String fallbackMessage, AiQueryClientContext context) {
+        String languageInstruction = aiPolicyService.responseLanguage().equalsIgnoreCase("vi")
+                ? "Luôn trả lời bằng tiếng Việt."
+                : "Always answer in the language configured by admin policy.";
+
+        String roleContextInstruction = aiPolicyService.roleBasedContextEnabled(context)
+                ? chatRoleService.buildRolePrompt(context.audience())
+                : "Không dùng ngữ cảnh riêng theo vai trò. Mọi người dùng và khách dùng chung kho tri thức công khai.";
+
+        return """
+                %s
+
+                Ràng buộc bắt buộc:
+                - Ưu tiên trả lời dựa trên ngữ cảnh knowledge base được cung cấp trong user message.
+                - Có thể diễn đạt lại (paraphrase) thông tin từ ngữ cảnh; không cần khớp từng chữ.
+                - Không bịa thông tin ngoài ngữ cảnh.
+                - Không đưa chẩn đoán y tế, tư vấn pháp lý hoặc khuyến nghị điều trị.
+                - %s
+                - %s
+                - Chỉ dùng câu fallback sau khi ngữ cảnh thực sự không đủ cho câu hỏi thông tin cụ thể:
+                %s
+                """.formatted(
+                chatbotConfigService.getSystemPrompt(),
+                languageInstruction,
+                roleContextInstruction,
+                fallbackMessage
+        );
+    }
+
+    public record QueryResult(AiQueryResponse response, AiChatResponseType responseType) {
+    }
+
+    private record ResolvedQuery(
+            AiQueryResponse response,
+            AiChatResponseType responseType,
+            AiQueryPipelineResult.Llm llmRequest,
+            String toolCode
+    ) {
     }
 }

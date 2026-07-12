@@ -1,17 +1,19 @@
 spring:
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
   config:
     import:
       - optional:file:.env[.properties]
       - optional:file:../../.env[.properties]
   application:
     name: ventourkid-api
+  elasticsearch:
+    uris: ${SPRING_ELASTICSEARCH_URIS:http://localhost:9200}
   messages:
     basename: messages
     encoding: UTF-8
-  servlet:
-    multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
   datasource:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
@@ -24,12 +26,31 @@ spring:
       password: ${REDIS_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     open-in-view: false
     properties:
       hibernate:
         jdbc:
           time_zone: UTC
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      retries: 3
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 3000
+    consumer:
+      group-id: ventourkid-api
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.ventourkids.*"
+        spring.json.value.default.type: com.ventourkids.integration.kafka.DomainEvent
 
 supabase:
   url: ${SUPABASE_URL}
@@ -41,6 +62,13 @@ security:
     refresh-secret: ${JWT_REFRESH_SECRET:default-refresh-secret-key-that-is-at-least-32-bytes-long}
     access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:3600}
     refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:604800}
+
+roster:
+  encryption:
+    key: ${VENTOURKIDS_ROSTER_ENCRYPTION_KEY:${APP_ENCRYPTION_KEY:}}
+  retention:
+    days: ${ROSTER_RETENTION_DAYS:30}
+    cleanup-mode: ${ROSTER_RETENTION_CLEANUP_MODE:ANONYMIZE}
 
 auth:
   otp:
@@ -59,6 +87,7 @@ app:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}
 
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
@@ -74,12 +103,12 @@ email:
     subject: ${EMAIL_OTP_SUBJECT:Mã xác thực VentourKids}
     text-template: ${EMAIL_OTP_TEXT_TEMPLATE:Mã xác thực VentourKids của bạn là %s.}
     logo-url: ${EMAIL_OTP_LOGO_URL:}
-    hero-image-url: '${EMAIL_OTP_HERO_IMAGE_URL:https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80}'
-    parent-image-url: '${EMAIL_OTP_PARENT_IMAGE_URL:https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=480&q=80}'
-    school-image-url: '${EMAIL_OTP_SCHOOL_IMAGE_URL:https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=480&q=80}'
-    operations-image-url: '${EMAIL_OTP_OPERATIONS_IMAGE_URL:https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=480&q=80}'
-    safety-image-url: '${EMAIL_OTP_SAFETY_IMAGE_URL:https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=760&q=80}'
-    tracking-image-url: '${EMAIL_OTP_TRACKING_IMAGE_URL:https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&w=760&q=80}'
+    hero-image-url: "${EMAIL_OTP_HERO_IMAGE_URL:https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80}"
+    parent-image-url: "${EMAIL_OTP_PARENT_IMAGE_URL:https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=480&q=80}"
+    school-image-url: "${EMAIL_OTP_SCHOOL_IMAGE_URL:https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=480&q=80}"
+    operations-image-url: "${EMAIL_OTP_OPERATIONS_IMAGE_URL:https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=480&q=80}"
+    safety-image-url: "${EMAIL_OTP_SAFETY_IMAGE_URL:https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=760&q=80}"
+    tracking-image-url: "${EMAIL_OTP_TRACKING_IMAGE_URL:https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&w=760&q=80}"
   sendgrid:
     api-key: ${EMAIL_SENDGRID_API_KEY:}
     data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
@@ -88,13 +117,33 @@ aws:
   secret-key: ${AWS_SECRET_KEY}
   region: ${AWS_REGION}
   bucket-name: ${AWS_BUCKET_NAME}
+  s3:
+    accessKey: ${AWS_ACCESS_KEY}
+    secretKey: ${AWS_SECRET_KEY}
+    region: ${AWS_REGION}
+    bucket: ${AWS_BUCKET_NAME}
+
+media:
+  insightface:
+    enabled: ${INSIGHTFACE_ENABLED:false}
+    base-url: ${INSIGHTFACE_BASE_URL:}
+    api-key: ${INSIGHTFACE_API_KEY:}
+    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.72}
+
+elasticsearch:
+  enabled: ${ELASTICSEARCH_ENABLED:false}
+  host: ${ELASTICSEARCH_HOST:localhost}
+  port: ${ELASTICSEARCH_PORT:9200}
+  scheme: ${ELASTICSEARCH_SCHEME:http}
+  indexes:
+    students: ${ELASTICSEARCH_STUDENTS_INDEX:ventourkids-students}
+    face-samples: ${ELASTICSEARCH_FACE_SAMPLES_INDEX:ventourkids-face-samples}
+    media: ${ELASTICSEARCH_MEDIA_INDEX:ventourkids-media}
 
 livekit:
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
   server-url: ${LIVEKIT_SERVER_URL}
-
-
 
 springdoc:
   swagger-ui:
@@ -104,17 +153,64 @@ springdoc:
     enabled: ${SWAGGER_ENABLED:true}
     path: /v3/api-docs
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers
+  endpoint:
+    health:
+      show-details: when-authorized
+    prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: ventourkid-api
+      env: ${APP_ENV:local}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        ventourkids.face.processing: true
+      percentiles:
+        http.server.requests: 0.5,0.90,0.95,0.99
+        ventourkids.face.processing: 0.5,0.90,0.95,0.99
+
+ventourkids:
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topics:
+      media-events: media.events
+      attendance-events: attendance.events
+      notification-events: notification.events
+      audit-events: audit.events
+      incident-events: incident.events
+      operation-events: operation.events
+      elasticsearch-sync-events: elasticsearch.sync.events
+      parent-events: parent.events
+      consent-events: consent.events
+
 ai:
   knowledge-base:
     classpath-location: classpath:ai/VentourKids_AI_Knowledge_Base.md
     exclude-placeholders: true
+    upload-directory: ${AI_KNOWLEDGE_UPLOAD_DIR:./data/ai-knowledge}
   retrieval:
-    top-k: ${AI_RETRIEVAL_TOP_K:3}
-    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.55}
+    top-k: ${AI_RETRIEVAL_TOP_K:5}
+    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.38}
+    llm-floor-threshold: ${AI_RETRIEVAL_LLM_FLOOR_THRESHOLD:0.18}
+    absolute-min-score: ${AI_RETRIEVAL_ABSOLUTE_MIN_SCORE:0.12}
+    faq-similarity-threshold: ${AI_FAQ_SIMILARITY_THRESHOLD:0.70}
     max-question-length: 500
   cache:
     enabled: ${AI_CACHE_ENABLED:true}
     file-path: ${AI_CACHE_FILE_PATH:./data/ai-knowledge-vectors.json}
+  rate-limit:
+    limit: ${AI_RATE_LIMIT:30}
+    window-seconds: ${AI_RATE_LIMIT_WINDOW_SECONDS:60}
+  vector-store:
+    mode: ${AI_VECTOR_STORE_MODE:auto}
+    auto-threshold: ${AI_VECTOR_STORE_AUTO_THRESHOLD:500}
+    snapshot-fallback: ${AI_VECTOR_STORE_SNAPSHOT_FALLBACK:true}
 
 openai:
   api-key: ${OPENAI_API_KEY:}

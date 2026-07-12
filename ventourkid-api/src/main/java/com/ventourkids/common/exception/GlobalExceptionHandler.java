@@ -78,7 +78,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(io.jsonwebtoken.JwtException.class)
     public ResponseEntity<ErrorResponse> handleJwtException(io.jsonwebtoken.JwtException exception, Locale locale) {
         return ResponseEntity
-                .ok(ErrorResponse.of(
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(ErrorResponse.of(
                         "AUTH_INVALID_TOKEN",
                         resolve("AUTH_INVALID_TOKEN", "Invalid authentication token", locale),
                         HttpStatus.UNAUTHORIZED));
@@ -120,18 +121,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale) {
         exception.printStackTrace(); // Added for debugging
         return ResponseEntity
-                .ok(ErrorResponse.of(
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ErrorResponse.of(
                         "INTERNAL_ERROR",
                         resolve("INTERNAL_ERROR", "Unexpected server error", locale),
                         HttpStatus.INTERNAL_SERVER_ERROR));
     }
 
     private HttpStatus responseStatus(HttpStatus status) {
-        if (status == HttpStatus.UNAUTHORIZED
-                || status == HttpStatus.FORBIDDEN
-                || status == HttpStatus.INTERNAL_SERVER_ERROR) {
-            return HttpStatus.OK;
-        }
         return status;
     }
 

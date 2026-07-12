@@ -1,1046 +1,349 @@
 # VentourKids AI Knowledge Base
 
-This knowledge base is intended for the VentourKids AI Assistant.
+Kho tri thức công khai dành cho Trợ lý AI VentourKids.
 
-Target users: - Guest - Parent - School Representative
+Đối tượng: Khách (Guest), Phụ huynh (Parent), Đại diện nhà trường (School Representative).
 
-The AI should answer only based on the approved knowledge in this
-document.
+Trợ lý AI chỉ được trả lời dựa trên nội dung đã được phê duyệt trong tài liệu này.
+Không bịa thông tin. Không nêu dữ liệu học sinh cá nhân, mật khẩu, khóa kỹ thuật,
+cấu hình hạ tầng, hay quy trình vận hành nội bộ ngoài phạm vi công khai.
+
+Nguồn tham chiếu nghiệp vụ: báo cáo giới thiệu dự án và đặc tả yêu cầu phần mềm
+VentourKids (KTBMS). Tài liệu này chỉ chứa thông tin phù hợp hỏi đáp công khai.
 
 # About VentourKids
 
-General information about the platform.
+Thông tin tổng quan về nền tảng.
 
-## Q: What is VentourKids?
+## Q: VentourKids là gì?
 
-**A:** VentourKids is an experiential learning booking and monitoring
-platform for schools.
+**A:** VentourKids (Kids' Tour Booking and Monitoring System) là nền tảng số hỗ trợ
+đặt lịch và giám sát tour trải nghiệm giáo dục cho trẻ em. Nền tảng giúp nhà trường,
+phụ huynh và đơn vị tổ chức tour phối hợp an toàn hơn từ yêu cầu tour, chuẩn bị
+hành trình đến theo dõi chuyến đi và liên lạc.
 
-## Q: Who can use VentourKids?
+## Q: VentourKids không phải là gì?
 
-**A:** Guests, parents, school representatives and authorized staff.
+**A:** VentourKids không phải chợ mua tour để phụ huynh tự mua ghế cá nhân. Hệ thống
+không thay thế quyết định giám sát của nhà trường hoặc hướng dẫn viên, không tự gọi
+cảnh sát hay cấp cứu, không chẩn đoán y tế và không chuyển trách nhiệm pháp lý từ
+các bên tham gia sang nền tảng.
 
-## Q: Can parents buy tours directly?
+## Q: Ai có thể sử dụng VentourKids?
 
-**A:** No. Tours are organized through schools.
+**A:** Khách chưa đăng nhập có thể xem thông tin công khai. Phụ huynh và đại diện
+nhà trường dùng các chức năng sau khi đăng ký và được cấp quyền phù hợp. Hệ thống
+còn phục vụ các vai trò vận hành nội bộ như giáo viên, hướng dẫn viên, nhân viên
+bán hàng và quản lý tour.
 
-## Q: Why use VentourKids?
+## Q: Phụ huynh có mua tour trực tiếp trên hệ thống không?
 
-**A:** To improve safety, communication and tour management.
+**A:** Không trong phạm vi hiện tại. Tour được tổ chức theo nhóm do nhà trường hoặc
+đại diện nhà trường yêu cầu và xác nhận.
+
+## Q: VentourKids hỗ trợ nền tảng nào?
+
+**A:** Hệ thống gồm cổng web cho trường, vận hành và quản trị, cùng ứng dụng
+mobile/PWA cho phụ huynh và nhân sự hiện trường. Phạm vi MVP ưu tiên web và
+Android/PWA.
+
+## Q: Vì sao nhà trường và phụ huynh dùng VentourKids?
+
+**A:** Để chuẩn hóa đặt tour theo nhóm trường, quản lý danh sách học sinh tham gia,
+theo dõi trạng thái giấy tờ và ủy quyền, hỗ trợ điểm danh, theo dõi hành trình
+xe, nhận thông báo, xem media hoặc livestream khi được phép, và tăng tính minh bạch
+khi trẻ đi ngoại khóa.
 
 # Guest FAQ
 
-Information for visitors.
+Thông tin dành cho khách chưa đăng nhập hoặc mới tìm hiểu dịch vụ.
 
-## Q: Can I browse tour packages without logging in?
+## Q: Khách chưa đăng nhập xem được gì?
 
-**A:** Yes.
+**A:** Khách có thể xem trang chủ, tổng quan dịch vụ, điểm nổi bật về an toàn,
+danh sách gói tour đã công bố, tin tức hoặc thông báo công khai và thông tin liên hệ.
 
-## Q: Can I register an account?
+## Q: Có tìm và xem chi tiết gói tour không?
 
-**A:** Yes.
+**A:** Có. Khách có thể xem danh sách gói tour đã công bố, tìm hoặc lọc theo tiêu chí
+như điểm đến, độ tuổi hoặc khối lớp, thời lượng, chủ đề, sức chứa, khoảng giá và điều
+kiện an toàn; xem lịch trình sơ bộ, hoạt động, đối tượng, nội dung bao gồm và ghi chú
+an toàn công khai.
 
-## Q: Can I contact the company?
+## Q: Có đăng ký tài khoản được không?
 
-**A:** Yes, through the contact page.
+**A:** Có. Khách có thể đăng ký tài khoản theo luồng phù hợp vai trò, ví dụ phụ huynh
+hoặc đại diện nhà trường.
 
-## Q: Can I request consultation?
+## Q: Có đăng nhập và quên mật khẩu không?
 
-**A:** Yes.
+**A:** Có. Người dùng có thể đăng nhập bằng thông tin tài khoản hợp lệ và dùng chức
+năng đặt lại mật khẩu theo quy trình bảo mật của hệ thống.
+
+## Q: Có liên hệ hoặc yêu cầu tư vấn không?
+
+**A:** Có. Khách có thể xem thông tin liên hệ, kênh hỗ trợ và hướng dẫn gửi yêu cầu
+tư vấn trên trang công khai.
+
+## Q: Khách có hỏi trợ lý AI được không?
+
+**A:** Có. Trợ lý AI trả lời câu hỏi về tour, chuẩn bị, chính sách và hướng dẫn sử dụng
+chỉ dựa trên nội dung đã duyệt hoặc ngữ cảnh được phép. AI không thay quyết định
+vận hành.
+
+## Q: Khách có tạo yêu cầu đặt tour cho trường không?
+
+**A:** Không. Việc tạo và xác nhận yêu cầu đặt tour theo trường do đại diện nhà trường
+thực hiện sau khi có tài khoản và quyền tương ứng.
 
 # School Representative FAQ
 
-Booking related questions.
+Thông tin dành cho đại diện nhà trường.
 
-## Q: How do I request a tour?
+## Q: Đại diện nhà trường làm gì trên VentourKids?
 
-**A:** Submit a booking request with school information and expected
-number of students.
+**A:** Đại diện nhà trường có thể tạo và theo dõi yêu cầu tour theo nhóm, xem trạng thái
+báo giá hoặc đề xuất, tải danh sách học sinh tham gia, yêu cầu tài khoản giáo viên
+giám sát, xem kế hoạch vận hành được phép, xác nhận số học sinh cuối trước khi khóa
+kế hoạch và gửi phản hồi sau tour.
 
-## Q: Can I upload the student roster?
+## Q: Quy trình đặt tour cấp trường diễn ra thế nào?
 
-**A:** Yes.
+**A:** Ở mức tổng quan: trường gửi yêu cầu, đơn vị tổ chức xử lý đề xuất hoặc báo giá,
+trường xem và phản hồi, hoàn tất thỏa thuận cần thiết, tạo chuyến tour cụ thể, chuẩn bị
+danh sách học sinh và kế hoạch, khóa kế hoạch trước giờ chạy, thực hiện tour và gửi
+phản hồi sau tour.
 
-## Q: Can I review quotations?
+## Q: Khi tạo yêu cầu tour cần thông tin gì?
 
-**A:** Yes.
+**A:** Thông tin trường, người liên hệ, ngày dự kiến, số học sinh dự kiến, khối hoặc
+đối tượng, gói quan tâm và các yêu cầu đặc biệt liên quan đến chuyến đi.
 
-## Q: Can I confirm the final student count?
+## Q: Có theo dõi trạng thái yêu cầu và đề xuất không?
 
-**A:** Yes before the operation plan is locked.
+**A:** Có. Đại diện nhà trường có thể xem trạng thái yêu cầu đặt tour, báo giá hoặc đề
+xuất, hợp đồng và các trạng thái theo dõi liên quan trong phạm vi được phép.
 
-## Q: Can I provide tour feedback?
+## Q: Có tải danh sách học sinh tham gia không?
 
-**A:** Yes after the tour.
+**A:** Có. Nhà trường có thể tải danh sách học sinh theo mẫu và chính sách bảo mật.
+Danh sách cần sẵn sàng trước khi hoàn tất chuẩn bị vận hành.
+
+## Q: Ai xác nhận đặt tour chính thức?
+
+**A:** Đại diện nhà trường là bên chính thức gửi và xác nhận booking theo trường. Nhân
+viên bán hàng có thể hỗ trợ soạn thảo nhưng xác nhận chính thức thuộc về phía nhà trường.
+
+## Q: Có yêu cầu tài khoản giáo viên giám sát không?
+
+**A:** Có. Đại diện nhà trường có thể gửi yêu cầu tạo tài khoản giáo viên kèm thông tin
+cần thiết để phục vụ giám sát lớp hoặc nhóm trong chuyến đi.
+
+## Q: Có xem kế hoạch vận hành trước khi đi không?
+
+**A:** Có. Nhà trường có thể xem các thông tin được phép như lịch trình, phân công xe,
+hướng dẫn viên, mốc điểm danh, quy trình an toàn và thông tin liên hệ khẩn cấp liên quan.
+
+## Q: Khi nào xác nhận số học sinh cuối?
+
+**A:** Trước khi kế hoạch vận hành bị khóa. Sau khi khóa, các thay đổi quan trọng cần
+được xử lý theo quy trình điều chỉnh có lý do và ghi nhận.
+
+## Q: Giấy ủy quyền hoặc cam kết tham gia do ai thu?
+
+**A:** Chủ yếu nhà trường thu và quản lý bản giấy. Hệ thống lưu trạng thái ủy quyền đã
+được nhà trường xác nhận để phục vụ kiểm soát vận hành.
+
+## Q: Có gửi phản hồi sau tour không?
+
+**A:** Có. Đại diện nhà trường có thể đánh giá tổ chức, vận chuyển, điểm đến, hướng dẫn
+viên, an toàn học sinh, hoạt động học tập và mức hài lòng chung sau chuyến đi.
 
 # Parent FAQ
 
-Information for parents.
+Thông tin dành cho phụ huynh.
 
-## Q: How do I link my child?
+## Q: Phụ huynh dùng VentourKids để làm gì?
 
-**A:** Use the child's verified identifiers.
+**A:** Phụ huynh tạo tài khoản, liên kết với con, xem thông tin chuyến đi được gán, xem
+trạng thái giấy tờ và ủy quyền do nhà trường quản lý, nhận thông báo, theo dõi tiến độ
+tour, xem tóm tắt điểm danh, xem media hoặc livestream đã được phép, và xem lịch sử
+sau tour trong thời gian lưu trữ.
 
-## Q: What documents are required?
+## Q: Làm sao để liên kết tài khoản với con?
 
-**A:** Consent forms and medical information if required.
+**A:** Phụ huynh nhập thông tin định danh học sinh đã được xác minh theo hướng dẫn của
+nhà trường và hệ thống. Hệ thống đối chiếu với danh sách học sinh do trường cung cấp
+trước khi hiển thị dữ liệu liên quan đến con.
 
-## Q: Can I view attendance?
+## Q: Sau khi liên kết, phụ huynh xem được gì về con?
 
-**A:** Yes.
+**A:** Tóm tắt hồ sơ cơ bản được phép, lớp hoặc trường, trạng thái ủy quyền, thông tin
+sức khỏe nếu được phép hiển thị, và các chuyến đi đã được gán.
 
-## Q: Can I watch livestreams?
+## Q: Giấy tờ tham gia được xử lý thế nào?
 
-**A:** Yes when available and permitted.
+**A:** Giấy ủy quyền hoặc cam kết tham gia bắt buộc chủ yếu do nhà trường thu. Phụ huynh
+xem trạng thái sẵn sàng và ghi chú xét duyệt. Phụ huynh có thể gửi ghi chú phúc lợi tùy
+chọn chỉ khi nhà trường bật chức năng này.
 
-## Q: Can I receive notifications?
+## Q: Phụ huynh có tự bật tắt ủy quyền trên ứng dụng trong MVP không?
 
-**A:** Yes.
+**A:** Không. Trong phạm vi MVP, phụ huynh chủ yếu xem trạng thái ủy quyền do nhà trường
+xác nhận từ thủ tục giấy. Việc cấp hoặc thu hồi ủy quyền động trên ứng dụng không phải
+luồng mặc định của MVP.
 
-## Q: Can I revoke consent?
+## Q: Phụ huynh xem được những phạm vi ủy quyền nào?
 
-**A:** Yes according to policy.
+**A:** Các phạm vi phổ biến gồm tham gia tour, điểm danh khuôn mặt, media hoặc livestream,
+và tracker cá nhân chọn lọc nếu áp dụng. Các phạm vi độc lập với nhau.
+
+## Q: Phụ huynh xem thông tin chuyến đi gồm những gì?
+
+**A:** Lịch trình, lịch, phân xe, tóm tắt vị trí được phép, media đã duyệt, livestream nếu
+có, cập nhật điểm danh, thông báo và thông tin liên hệ tour liên quan đến con đã liên kết.
+
+## Q: Có xem livestream hoặc media không?
+
+**A:** Có khi được phép. Phụ huynh có thể xem livestream đang diễn ra hoặc bản ghi trong
+thời gian lưu trữ, cùng media đã được duyệt theo quyền của tour và của con.
+
+## Q: Phụ huynh đi cùng làm thêm được gì?
+
+**A:** Nếu được gán vai trò phụ huynh đi cùng, có thể tải ảnh hoặc video và bắt livestream
+cho hoạt động được phép. Nội dung thường cần duyệt trước khi hiển thị rộng.
+
+## Q: Có nhận thông báo không?
+
+**A:** Có. Phụ huynh xem danh sách thông báo và đánh dấu đã đọc. Thông báo quan trọng có
+thể được gửi đẩy; sự kiện nghiêm trọng có thể kèm kênh dự phòng nếu được cấu hình.
+
+## Q: Có xem sự cố liên quan đến con không?
+
+**A:** Có ở mức được phép, ví dụ thời gian, địa điểm, mức độ, trạng thái xử lý, bằng chứng
+đã duyệt và ghi chú theo chính sách. Hệ thống không tự điều phối lực lượng cứu hộ bên ngoài.
+
+## Q: Sau tour phụ huynh còn xem được gì?
+
+**A:** Lịch sử hạn chế trong cửa sổ lưu trữ. Sau khi tour kết thúc, vị trí thời gian thực
+và livestream sống không còn; dữ liệu vận hành được lưu hoặc khóa theo chính sách.
+
+## Q: Có yêu cầu ẩn danh hoặc xử lý dữ liệu tài khoản không?
+
+**A:** Có theo chính sách bảo mật. Yêu cầu của phụ huynh áp dụng cho tài khoản phụ huynh
+và liên kết phụ huynh–con. Dữ liệu danh sách học sinh do nhà trường quản lý không bị xóa
+tự động theo yêu cầu phụ huynh.
+
+## Q: Có hủy liên kết con không?
+
+**A:** Có. Hủy liên kết khỏi tài khoản phụ huynh không xóa danh sách học sinh của trường
+hay lịch sử vận hành. Trong tour đang chạy, một số thông báo an toàn quan trọng vẫn có thể
+được gửi đến hết tour theo chính sách.
 
 # Safety
 
-Safety information.
+Thông tin an toàn và theo dõi công khai.
 
-## Q: How is attendance recorded?
+## Q: Mô hình theo dõi an toàn mặc định là gì?
 
-**A:** Using face attendance and manual headcount.
+**A:** Mặc định theo vị trí xe bằng GPS hoặc LBS. Điểm danh được hỗ trợ bằng nhận diện
+khuôn mặt và xác nhận thủ công hoặc headcount. Tracker cá nhân chỉ dùng cho học sinh được
+chọn lọc khi cần giám sát cao hơn, có lý do vận hành và ủy quyền nhà trường hợp lệ.
 
-## Q: Is every child tracked individually?
+## Q: Có gắn thiết bị định vị cho mọi học sinh không?
 
-**A:** No. Vehicle GPS is the default.
+**A:** Không. Hệ thống không mặc định theo dõi GPS từng học sinh hoặc mọi nhóm học sinh.
+Không phải mỗi trẻ mang một thiết bị.
 
-## Q: When is an individual tracker used?
+## Q: Khi nào dùng tracker cá nhân?
 
-**A:** Only for selected students requiring additional supervision.
+**A:** Chỉ với học sinh cần giám sát bổ sung theo lý do vận hành hợp lệ và trạng thái ủy
+quyền do nhà trường xác nhận. Đây là giải pháp chọn lọc, không phải tiêu chuẩn cho toàn bộ
+học sinh.
 
-## Q: What happens during an incident?
+## Q: Phụ huynh xem vị trí thế nào?
 
-**A:** Authorized staff manage the incident and parents receive updates
-when appropriate.
+**A:** Mặc định phụ huynh có thể xem vị trí xe của tour liên quan đến con khi được phép.
+Vị trí tracker cá nhân chỉ hiển thị khi con được gán tracker chọn lọc và phụ huynh được
+ủy quyền tương ứng.
+
+## Q: Điểm danh bằng mã QR có không?
+
+**A:** Không trong phạm vi điểm danh hiện tại. Mã QR chỉ dùng để nhận dạng thiết bị tracker
+khi gán hoặc thay thiết bị.
+
+## Q: Điểm danh khuôn mặt có phải nguồn duy nhất không?
+
+**A:** Không. Kết quả nhận diện khuôn mặt chỉ mang tính hỗ trợ. Nếu kết quả không chắc chắn
+hoặc không dùng được, giáo viên hoặc hướng dẫn viên xác nhận thủ công.
+
+## Q: Khi có sự cố hoặc nghi mất học sinh thì sao?
+
+**A:** Nhân sự hiện trường ghi nhận và xử lý theo quy trình. Phụ huynh nhận cập nhật khi
+được phép. Hệ thống hỗ trợ báo cáo và leo thang nội bộ nhưng không tự gọi hoặc điều phối
+lực lượng cứu hộ bên ngoài.
+
+## Q: Hệ thống có tự quyết định giám sát thay con người không?
+
+**A:** Không. Hệ thống cung cấp dữ liệu, cảnh báo và hỗ trợ phối hợp. Quyết định giám sát
+thuộc nhà trường, giáo viên, hướng dẫn viên và quản lý tour.
+
+## Q: Vị trí GPS có luôn chính xác tuyệt đối không?
+
+**A:** Không. Hệ thống có thể hiển thị nguồn định vị, thời điểm cập nhật và mức tin cậy khi
+có. Định vị ước lượng không được hiểu là vị trí chính xác tuyệt đối của từng trẻ.
 
 # Policies
 
-General policies.
+Chính sách công khai liên quan đến quyền riêng tư, media và trợ lý AI.
 
-## Q: Does AI access private student data?
+## Q: Nguyên tắc bảo mật và ủy quyền cơ bản là gì?
 
-**A:** No.
+**A:** Thông tin trẻ em như định danh, sức khỏe, giấy tờ, sinh trắc học và vị trí được coi
+là dữ liệu nhạy cảm. Hệ thống áp dụng hạn chế mục đích, tối thiểu hóa dữ liệu, kiểm soát
+quyền truy cập và ghi nhật ký khi cần. Ủy quyền theo từng phạm vi và do nhà trường xác nhận
+từ thủ tục giấy tờ.
 
-## Q: Can AI approve bookings?
+## Q: Media và livestream tuân thủ gì?
 
-**A:** No.
+**A:** Người dùng chỉ xem nội dung đã duyệt và thuộc tour được phép. Ủy quyền điểm danh
+khuôn mặt khác với ủy quyền media hoặc livestream. Livestream không mặc định ghi lại; nếu
+có ghi thì lưu có thời hạn và hạn chế truy cập theo chính sách.
 
-## Q: Can AI change documents?
+## Q: Yêu cầu ẩn danh của phụ huynh có tự xóa ảnh tour nhóm không?
 
-**A:** No.
+**A:** Không tự động. Media tour đã duyệt thuộc dữ liệu vận hành của chuyến đi. Việc ẩn,
+xóa hoặc che nội dung được xử lý theo yêu cầu xét duyệt của nhà trường hoặc quản trị và
+cơ sở pháp lý phù hợp.
 
-## Q: What if AI does not know the answer?
+## Q: Trợ lý AI được hỏi những gì?
 
-**A:** It informs the user that the information is unavailable in the
-approved knowledge base.
+**A:** Câu hỏi về tour, chuẩn bị, chính sách, hành lý, an toàn, đặt tour và thông tin chuyến
+đi được phép, chỉ dựa trên nội dung đã duyệt hoặc ngữ cảnh được phép.
 
-# Extended Frequently Asked Questions
+## Q: Trợ lý AI không được làm gì?
 
-## Q1: Sample Question 1
+**A:** AI không duyệt booking, không thay đổi giấy tờ, không thay kế hoạch chính thức, không
+đưa khuyến cáo y tế và không hướng dẫn xử lý khẩn cấp thay nhân sự. AI không dùng dữ liệu
+như vị trí thời gian thực, ảnh khuôn mặt thô, hồ sơ sức khỏe chi tiết, giấy tờ phụ huynh,
+chi tiết sự cố nhạy cảm hoặc danh sách học sinh ngoài phạm vi được phép.
 
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
+## Q: Nếu AI không tìm thấy thông tin thì sao?
 
-## Q2: Sample Question 2
+**A:** AI thông báo không có đủ thông tin trong kho tri thức đã duyệt và hướng người dùng
+liên hệ đại diện nhà trường, nhân viên hỗ trợ đặt tour, hướng dẫn viên hoặc quản lý tour
+thay vì bịa thông tin.
 
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
+## Q: AI có thay quyết định vận hành không?
 
-## Q3: Sample Question 3
+**A:** Không. Câu trả lời của AI chỉ mang tính hỗ trợ thông tin.
 
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
+## Q: Sau khi tour kết thúc, dữ liệu theo dõi thế nào?
 
-## Q4: Sample Question 4
+**A:** Hệ thống dừng theo dõi thời gian thực và livestream sống, khóa điểm danh khi hoàn
+tất quy trình, hoàn tất sự cố theo quy định và lưu trữ theo chính sách retention.
 
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
+## Q: Hệ thống có chứng nhận pháp lý hoặc chuyển trách nhiệm pháp lý không?
 
-## Q5: Sample Question 5
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q6: Sample Question 6
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q7: Sample Question 7
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q8: Sample Question 8
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q9: Sample Question 9
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q10: Sample Question 10
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q11: Sample Question 11
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q12: Sample Question 12
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q13: Sample Question 13
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q14: Sample Question 14
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q15: Sample Question 15
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q16: Sample Question 16
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q17: Sample Question 17
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q18: Sample Question 18
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q19: Sample Question 19
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q20: Sample Question 20
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q21: Sample Question 21
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q22: Sample Question 22
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q23: Sample Question 23
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q24: Sample Question 24
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q25: Sample Question 25
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q26: Sample Question 26
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q27: Sample Question 27
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q28: Sample Question 28
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q29: Sample Question 29
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q30: Sample Question 30
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q31: Sample Question 31
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q32: Sample Question 32
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q33: Sample Question 33
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q34: Sample Question 34
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q35: Sample Question 35
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q36: Sample Question 36
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q37: Sample Question 37
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q38: Sample Question 38
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q39: Sample Question 39
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q40: Sample Question 40
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q41: Sample Question 41
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q42: Sample Question 42
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q43: Sample Question 43
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q44: Sample Question 44
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q45: Sample Question 45
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q46: Sample Question 46
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q47: Sample Question 47
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q48: Sample Question 48
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q49: Sample Question 49
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q50: Sample Question 50
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q51: Sample Question 51
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q52: Sample Question 52
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q53: Sample Question 53
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q54: Sample Question 54
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q55: Sample Question 55
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q56: Sample Question 56
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q57: Sample Question 57
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q58: Sample Question 58
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q59: Sample Question 59
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q60: Sample Question 60
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q61: Sample Question 61
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q62: Sample Question 62
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q63: Sample Question 63
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q64: Sample Question 64
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q65: Sample Question 65
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q66: Sample Question 66
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q67: Sample Question 67
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q68: Sample Question 68
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q69: Sample Question 69
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q70: Sample Question 70
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q71: Sample Question 71
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q72: Sample Question 72
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q73: Sample Question 73
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q74: Sample Question 74
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q75: Sample Question 75
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q76: Sample Question 76
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q77: Sample Question 77
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q78: Sample Question 78
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q79: Sample Question 79
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q80: Sample Question 80
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q81: Sample Question 81
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q82: Sample Question 82
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q83: Sample Question 83
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q84: Sample Question 84
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q85: Sample Question 85
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q86: Sample Question 86
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q87: Sample Question 87
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q88: Sample Question 88
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q89: Sample Question 89
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q90: Sample Question 90
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q91: Sample Question 91
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q92: Sample Question 92
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q93: Sample Question 93
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q94: Sample Question 94
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q95: Sample Question 95
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q96: Sample Question 96
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q97: Sample Question 97
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q98: Sample Question 98
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q99: Sample Question 99
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q100: Sample Question 100
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q101: Sample Question 101
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q102: Sample Question 102
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q103: Sample Question 103
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q104: Sample Question 104
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q105: Sample Question 105
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q106: Sample Question 106
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q107: Sample Question 107
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q108: Sample Question 108
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q109: Sample Question 109
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q110: Sample Question 110
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q111: Sample Question 111
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q112: Sample Question 112
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q113: Sample Question 113
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q114: Sample Question 114
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q115: Sample Question 115
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q116: Sample Question 116
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q117: Sample Question 117
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q118: Sample Question 118
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q119: Sample Question 119
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q120: Sample Question 120
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q121: Sample Question 121
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q122: Sample Question 122
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q123: Sample Question 123
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q124: Sample Question 124
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q125: Sample Question 125
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q126: Sample Question 126
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q127: Sample Question 127
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q128: Sample Question 128
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q129: Sample Question 129
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q130: Sample Question 130
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q131: Sample Question 131
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q132: Sample Question 132
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q133: Sample Question 133
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q134: Sample Question 134
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q135: Sample Question 135
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q136: Sample Question 136
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q137: Sample Question 137
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q138: Sample Question 138
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q139: Sample Question 139
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q140: Sample Question 140
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q141: Sample Question 141
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q142: Sample Question 142
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q143: Sample Question 143
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q144: Sample Question 144
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q145: Sample Question 145
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q146: Sample Question 146
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q147: Sample Question 147
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q148: Sample Question 148
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q149: Sample Question 149
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
-
-## Q150: Sample Question 150
-
-**A:** This is a placeholder answer representing approved VentourKids
-knowledge. Replace this answer with project-specific information as the
-system evolves.
+**A:** Không. VentourKids không cam kết chứng nhận pháp lý và không chuyển trách nhiệm
+pháp lý từ nhà trường, phụ huynh hay đơn vị tổ chức sang nền tảng.
