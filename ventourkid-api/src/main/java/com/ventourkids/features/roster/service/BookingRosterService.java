@@ -63,6 +63,7 @@ public class BookingRosterService {
                 row.normalizedClassName(),
                 row.rosterRow().parentName(),
                 row.rosterRow().parentPhone(),
+                row.parentPhoneHash(),
                 row.rosterRow().notes(),
                 row.retentionExpiresAt());
     }
@@ -80,6 +81,7 @@ public class BookingRosterService {
                 row.normalizedClassName(),
                 row.rosterRow().parentName(),
                 row.rosterRow().parentPhone(),
+                row.parentPhoneHash(),
                 row.rosterRow().notes(),
                 row.retentionExpiresAt());
     }
@@ -92,6 +94,7 @@ public class BookingRosterService {
             String normalizedClassName,
             String studentCodeHash,
             String rosterIdentityHash,
+            String parentPhoneHash,
             Instant retentionExpiresAt) {
     }
 

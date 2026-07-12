@@ -17,16 +17,24 @@ const queryClient = new QueryClient({
   },
 })
 
+function GoogleProvider({ children }) {
+  return (
+    <GoogleOAuthProvider clientId={env.googleClientId || 'ventourkids-google-oauth-disabled'}>
+      {children}
+    </GoogleOAuthProvider>
+  )
+}
+
 export function AppProviders({ children }) {
   return (
     <QueryClientProvider client={queryClient}>
       <LocalizationProvider dateAdapter={AdapterDayjs}>
         <ThemeProvider theme={theme}>
-          <GoogleOAuthProvider clientId={env.googleClientId}>
+          <GoogleProvider>
             <CssBaseline />
             {children}
             <Toaster richColors position="top-right" />
-          </GoogleOAuthProvider>
+          </GoogleProvider>
         </ThemeProvider>
       </LocalizationProvider>
     </QueryClientProvider>

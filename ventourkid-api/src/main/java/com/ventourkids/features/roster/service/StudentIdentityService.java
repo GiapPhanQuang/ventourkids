@@ -38,6 +38,14 @@ public class StudentIdentityService {
         return sha256(schoolId + "|CODE|" + row.studentCode().trim().toUpperCase(Locale.ROOT));
     }
 
+    public String parentPhoneHash(UUID schoolId, String parentPhone) {
+        String digits = digits(parentPhone);
+        if (digits.isBlank()) {
+            return null;
+        }
+        return sha256(schoolId + "|PARENT_PHONE|" + digits);
+    }
+
     public String rosterIdentityHash(UUID bookingId, UUID schoolId, RosterRow row) {
         if (!isBlank(row.studentCode())) {
             return sha256(bookingId + "|CODE|" + row.studentCode().trim().toUpperCase(Locale.ROOT));

@@ -39,7 +39,8 @@ class BookingRosterServiceTest {
                 "M", "Jane Doe", "0901234567", "6A1", "Needs support");
 
         bookingRosterService.createRows(List.of(new BookingRosterService.BookingRosterRow(
-                booking, schoolId, importBatch, row, "6a1", "code-hash", "identity-hash", retention)));
+                booking, schoolId, importBatch, row, "6a1", "code-hash", "identity-hash", "phone-hash",
+                retention)));
 
         ArgumentCaptor<List<BookingRosterStudent>> captor = ArgumentCaptor.forClass(List.class);
         verify(bookingRosterStudentRepository).saveAll(captor.capture());
@@ -48,5 +49,6 @@ class BookingRosterServiceTest {
         assertThat(saved.getId()).isNotNull();
         assertThat(saved.getSchoolId()).isEqualTo(schoolId);
         assertThat(saved.getNormalizedClassName()).isEqualTo("6a1");
+        assertThat(saved.getParentPhoneHash()).isEqualTo("phone-hash");
     }
 }

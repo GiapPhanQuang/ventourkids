@@ -85,11 +85,13 @@ class RosterImportServiceTest {
 
         RosterImportResponse response = service.importRoster(request());
 
+        String expectedPhoneHash = identityService.parentPhoneHash(schoolId, "0901234567");
         assertThat(response.status()).isEqualTo(RosterImportStatus.SUCCESS);
         assertThat(response.successCount()).isEqualTo(2);
         assertThat(response.classSummary()).hasSize(1);
         assertThat(response.classSummary().get(0).studentCount()).isEqualTo(2);
-        verify(bookingRosterService).createRows(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 2));
+        verify(bookingRosterService).createRows(org.mockito.ArgumentMatchers.argThat(rows ->
+                rows.size() == 2 && rows.stream().allMatch(row -> expectedPhoneHash.equals(row.parentPhoneHash()))));
         verify(auditService).record(eq(batch), any());
     }
 

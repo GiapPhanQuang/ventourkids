@@ -76,6 +76,9 @@ public class BookingRosterStudent {
     @Column(name = "parent_phone_masked", length = 32)
     private String parentPhoneMasked;
 
+    @Column(name = "parent_phone_hash", length = 128)
+    private String parentPhoneHash;
+
     @Convert(converter = AesStringConverter.class)
     @Column(name = "notes_encrypted", length = 1000)
     private String notesEncrypted;
@@ -112,6 +115,7 @@ public class BookingRosterStudent {
                                 String normalizedClassName,
                                 String parentName,
                                 String parentPhone,
+                                String parentPhoneHash,
                                 String notes,
                                 Instant retentionExpiresAt) {
         this.id = UUID.randomUUID();
@@ -130,8 +134,29 @@ public class BookingRosterStudent {
         this.parentNameEncrypted = blankToNull(parentName);
         this.parentPhoneEncrypted = blankToNull(parentPhone);
         this.parentPhoneMasked = maskPhone(parentPhone);
+        this.parentPhoneHash = blankToNull(parentPhoneHash);
         this.notesEncrypted = blankToNull(notes);
         this.retentionExpiresAt = retentionExpiresAt;
+    }
+
+    public BookingRosterStudent(Booking booking,
+                                UUID schoolId,
+                                RosterImportBatch importBatch,
+                                int rowNumber,
+                                String fullName,
+                                String dateOfBirth,
+                                String gender,
+                                String studentCodeHash,
+                                String rosterIdentityHash,
+                                String className,
+                                String normalizedClassName,
+                                String parentName,
+                                String parentPhone,
+                                String notes,
+                                Instant retentionExpiresAt) {
+        this(booking, schoolId, importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash,
+                rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, notes,
+                retentionExpiresAt);
     }
 
     public void anonymize(Instant anonymizedAt) {
@@ -143,6 +168,7 @@ public class BookingRosterStudent {
         this.parentNameEncrypted = null;
         this.parentPhoneEncrypted = null;
         this.parentPhoneMasked = null;
+        this.parentPhoneHash = null;
         this.notesEncrypted = null;
         this.rosterStatus = RosterStatus.ANONYMIZED;
         this.anonymizedAt = anonymizedAt;
@@ -165,6 +191,7 @@ public class BookingRosterStudent {
                                  String normalizedClassName,
                                  String parentName,
                                  String parentPhone,
+                                 String parentPhoneHash,
                                  String notes,
                                  Instant retentionExpiresAt) {
         this.importBatch = importBatch;
@@ -180,9 +207,27 @@ public class BookingRosterStudent {
         this.parentNameEncrypted = blankToNull(parentName);
         this.parentPhoneEncrypted = blankToNull(parentPhone);
         this.parentPhoneMasked = maskPhone(parentPhone);
+        this.parentPhoneHash = blankToNull(parentPhoneHash);
         this.notesEncrypted = blankToNull(notes);
         this.retentionExpiresAt = retentionExpiresAt;
         this.updatedAt = Instant.now();
+    }
+
+    public void updateFromImport(RosterImportBatch importBatch,
+                                 int rowNumber,
+                                 String fullName,
+                                 String dateOfBirth,
+                                 String gender,
+                                 String studentCodeHash,
+                                 String rosterIdentityHash,
+                                 String className,
+                                 String normalizedClassName,
+                                 String parentName,
+                                 String parentPhone,
+                                 String notes,
+                                 Instant retentionExpiresAt) {
+        updateFromImport(importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash, rosterIdentityHash,
+                className, normalizedClassName, parentName, parentPhone, null, notes, retentionExpiresAt);
     }
 
     public UUID getId() {
@@ -251,6 +296,10 @@ public class BookingRosterStudent {
 
     public String getParentPhoneMasked() {
         return parentPhoneMasked;
+    }
+
+    public String getParentPhoneHash() {
+        return parentPhoneHash;
     }
 
     public String getNotes() {
