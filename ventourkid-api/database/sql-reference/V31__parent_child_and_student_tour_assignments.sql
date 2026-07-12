@@ -1,4 +1,5 @@
--- Minimal pilot tables for PARENT_ASSIGNED_TOURS data tool (ADR-01 parent_child_links).
+-- Minimal pilot table for PARENT_ASSIGNED_TOURS data tool (ADR-01 parent_child_links).
+-- Tour assignments are resolved from the canonical booking_roster_students table.
 CREATE TABLE IF NOT EXISTS parent_child_links (
     id UUID PRIMARY KEY,
     parent_profile_id UUID NOT NULL,
@@ -13,16 +14,3 @@ CREATE TABLE IF NOT EXISTS parent_child_links (
 );
 
 CREATE INDEX IF NOT EXISTS idx_parent_child_links_parent ON parent_child_links (parent_profile_id);
-
-CREATE TABLE IF NOT EXISTS student_tour_assignments (
-    id UUID PRIMARY KEY,
-    student_id UUID NOT NULL,
-    tour_id UUID NOT NULL,
-    tour_name VARCHAR(200) NOT NULL,
-    status VARCHAR(40) NOT NULL DEFAULT 'SCHEDULED',
-    tour_start_date DATE,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_student_tour_assignments_student ON student_tour_assignments (student_id);

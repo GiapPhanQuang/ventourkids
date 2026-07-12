@@ -13,6 +13,7 @@ public record ChildProfileResponse(
         String grade,
         String schoolName,
         String className,
+        String profileImageUrl,
         String teacherName,
         String medicalNotes,
         FaceEnrollment faceEnrollment,

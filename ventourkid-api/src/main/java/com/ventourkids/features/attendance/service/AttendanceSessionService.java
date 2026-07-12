@@ -3,8 +3,10 @@ package com.ventourkids.features.attendance.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.OfflineSyncRequest;
 import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
@@ -22,6 +24,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +47,70 @@ public class AttendanceSessionService {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceTourResponse> listActiveTours() {
+        return jdbcTemplate.query("""
+                SELECT
+                    b.id AS tour_id,
+                    COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
+                    b.status,
+                    b.desired_tour_date,
+                    srp.school_id,
+                    s.name AS school_name,
+                    count(DISTINCT COALESCE(brs.student_id, brs.id))::int AS roster_count
+                FROM bookings b
+                LEFT JOIN school_representative_profiles srp
+                    ON srp.id = b.school_representative_profile_id
+                LEFT JOIN schools s
+                    ON s.id = srp.school_id
+                LEFT JOIN tour_packages tp
+                    ON tp.id = b.tour_package_id
+                LEFT JOIN booking_roster_students brs
+                    ON brs.booking_id = b.id
+                   AND brs.roster_status = 'ACTIVE'
+                WHERE b.status = 'ONGOING'
+                   OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                GROUP BY b.id, tp.name, b.status, b.desired_tour_date, srp.school_id, s.name
+                ORDER BY b.desired_tour_date ASC, tour_name ASC
+                """,
+                (rs, rowNum) -> new ActiveAttendanceTourResponse(
+                        rs.getObject("tour_id", UUID.class),
+                        rs.getString("tour_name"),
+                        rs.getString("status"),
+                        rs.getObject("desired_tour_date", LocalDate.class),
+                        rs.getObject("school_id", UUID.class),
+                        rs.getString("school_name"),
+                        rs.getInt("roster_count")));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceStudentResponse> listActiveTourStudents(UUID tourId) {
+        ensureActiveTour(tourId);
+        return jdbcTemplate.query("""
+                SELECT DISTINCT
+                    COALESCE(brs.student_id, brs.id) AS student_id,
+                    brs.student_code_hash AS student_code,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                    NULL::date AS date_of_birth,
+                    brs.gender,
+                    brs.class_id,
+                    brs.class_name
+                FROM booking_roster_students brs
+                WHERE brs.booking_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                ORDER BY brs.class_name, full_name
+                """,
+                (rs, rowNum) -> new ActiveAttendanceStudentResponse(
+                        rs.getObject("student_id", UUID.class),
+                        rs.getString("student_code"),
+                        rs.getString("full_name"),
+                        rs.getObject("date_of_birth", LocalDate.class),
+                        rs.getString("gender"),
+                        rs.getObject("class_id", UUID.class),
+                        rs.getString("class_name")),
+                tourId);
     }
 
     @Transactional
@@ -93,11 +160,19 @@ public class AttendanceSessionService {
     public AttendanceSessionResultsResponse getResults(UUID sessionId) {
         String status = sessionStatus(sessionId);
         List<AttendanceSessionResultsResponse.RecordItem> records = jdbcTemplate.query("""
-                SELECT r.student_id, s.full_name, r.final_status, r.method, r.confidence
+                SELECT
+                    r.student_id,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.student_id::text) AS full_name,
+                    r.final_status,
+                    r.method,
+                    r.confidence
                 FROM attendance_records r
-                JOIN students s ON s.id = r.student_id
+                JOIN attendance_sessions sess ON sess.id = r.session_id
+                LEFT JOIN booking_roster_students brs
+                    ON brs.booking_id = sess.tour_id
+                   AND COALESCE(brs.student_id, brs.id) = r.student_id
                 WHERE r.session_id = ?
-                ORDER BY s.full_name ASC
+                ORDER BY full_name ASC
                 """,
                 (rs, rowNum) -> new AttendanceSessionResultsResponse.RecordItem(
                         rs.getObject("student_id", UUID.class),
@@ -231,12 +306,14 @@ public class AttendanceSessionService {
             params.add(tourId);
             params.addAll(groupIds);
             return jdbcTemplate.query("""
-                    SELECT DISTINCT s.id AS student_id, s.school_id
+                    SELECT DISTINCT
+                        COALESCE(brs.student_id, brs.id) AS student_id,
+                        brs.school_id
                     FROM booking_roster_students brs
-                    JOIN students s ON s.id = brs.student_id
                     WHERE brs.booking_id = ?
                       AND brs.class_id IN (%s)
-                    ORDER BY s.id
+                      AND brs.roster_status = 'ACTIVE'
+                    ORDER BY student_id
                     """.formatted(placeholders),
                     (rs, rowNum) -> new StudentRosterItem(
                             rs.getObject("student_id", UUID.class),
@@ -245,16 +322,41 @@ public class AttendanceSessionService {
         }
 
         return jdbcTemplate.query("""
-                SELECT DISTINCT s.id AS student_id, s.school_id
+                SELECT DISTINCT
+                    COALESCE(brs.student_id, brs.id) AS student_id,
+                    brs.school_id
                 FROM booking_roster_students brs
-                JOIN students s ON s.id = brs.student_id
                 WHERE brs.booking_id = ?
-                ORDER BY s.id
+                  AND brs.roster_status = 'ACTIVE'
+                ORDER BY student_id
                 """,
                 (rs, rowNum) -> new StudentRosterItem(
                         rs.getObject("student_id", UUID.class),
                         rs.getObject("school_id", UUID.class)),
                 tourId);
+    }
+
+    private void ensureActiveTour(UUID tourId) {
+        try {
+            Boolean active = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM bookings
+                        WHERE id = ?
+                          AND (
+                              status = 'ONGOING'
+                              OR (status = 'CONFIRMED' AND desired_tour_date = current_date)
+                          )
+                    )
+                    """,
+                    Boolean.class,
+                    tourId);
+            if (!Boolean.TRUE.equals(active)) {
+                throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
+        }
     }
 
     private AttendanceRecordResponse loadRecord(UUID sessionId, UUID studentId) {
@@ -319,7 +421,10 @@ public class AttendanceSessionService {
     }
 
     private void ensureStudentExists(UUID studentId) {
-        Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM students WHERE id = ?", Integer.class, studentId);
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM booking_roster_students WHERE COALESCE(student_id, id) = ? AND roster_status = 'ACTIVE'",
+                Integer.class,
+                studentId);
         if (count == null || count == 0) {
             throw new AppException("ATT-002", "Student not found", HttpStatus.NOT_FOUND);
         }

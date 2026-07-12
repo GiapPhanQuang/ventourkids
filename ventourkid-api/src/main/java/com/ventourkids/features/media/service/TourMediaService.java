@@ -291,6 +291,44 @@ public class TourMediaService {
     }
 
     @Transactional
+    public MediaItemResponse retryFaceProcessing(UUID actorId, Set<String> authorities, UUID mediaId) {
+        accessPolicyService.assertCanModerate(actorId, authorities);
+        TourMedia media = findMedia(mediaId);
+        if (media.getMediaType() != MediaType.IMAGE) {
+            throw new AppException("MED-019", "Only image media can be processed by InsightFace", HttpStatus.CONFLICT);
+        }
+
+        byte[] bytes;
+        try {
+            bytes = mediaStorageService.download(media.getDocumentMetadataId());
+        } catch (RuntimeException exception) {
+            throw new AppException("MED-020", "Unable to reload media file for face processing", HttpStatus.BAD_GATEWAY);
+        }
+
+        mediaFaceMatchRepository.deleteByMedia_Id(media.getId());
+        media.getFaceMatches().clear();
+        media.setFaceProcessingStatus(FaceProcessingStatus.PROCESSING);
+        media.setFaceProcessingError(null);
+        TourMedia saved = tourMediaRepository.save(media);
+
+        processFaces(saved, bytes, "media-" + mediaId + ".jpg");
+        recordAudit(saved.getId(), actorId, "RETRY_FACE_PROCESSING", "Retried InsightFace processing");
+        List<MediaFaceMatch> matches = mediaFaceMatchRepository.findByMedia_IdOrderByConfidenceDesc(saved.getId());
+
+        kafkaEventPublisher.publishMediaEvent("FACE_MATCH_COMPLETED",
+                MediaEventPayload.builder()
+                        .mediaId(saved.getId())
+                        .tourId(saved.getTourId())
+                        .mediaType(saved.getMediaType().name())
+                        .status(saved.getStatus().name())
+                        .faceProcessingStatus(saved.getFaceProcessingStatus().name())
+                        .detectedFaceCount(matches.size())
+                        .build());
+
+        return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), matches);
+    }
+
+    @Transactional
     public MediaItemResponse hideByPolicy(UUID actorId, Set<String> authorities, UUID mediaId, PolicyMediaActionRequest request) {
         accessPolicyService.assertCanHideByPolicy(actorId, authorities);
         requirePolicyReason(request);

@@ -20,8 +20,6 @@ write_value() {
   write_value API_BASE_URL "${API_BASE_URL:-}"
   write_value WEB_API_BASE_URL "${WEB_API_BASE_URL:-}"
   write_value GOOGLE_CLIENT_ID "${GOOGLE_CLIENT_ID:-}"
-  write_value WEB_GOOGLE_CLIENT_ID "${WEB_GOOGLE_CLIENT_ID:-}"
-  write_value VITE_GOOGLE_CLIENT_ID "${VITE_GOOGLE_CLIENT_ID:-}"
   write_value SUPABASE_URL "${SUPABASE_URL:-}"
   write_value SUPABASE_ANON_KEY "${SUPABASE_ANON_KEY:-}"
   write_value SUPABASE_PUBLISHABLE_KEY "${SUPABASE_PUBLISHABLE_KEY:-}"

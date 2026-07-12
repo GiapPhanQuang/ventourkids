@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.StringUtils;
@@ -27,7 +28,10 @@ public class HttpInsightFaceClient implements InsightFaceClient {
             @Value("${media.insightface.enabled:false}") boolean enabled,
             @Value("${media.insightface.base-url:}") String baseUrl,
             @Value("${media.insightface.api-key:}") String apiKey) {
-        this.restClient = restClientBuilder.build();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(10_000);
+        requestFactory.setReadTimeout(60_000);
+        this.restClient = restClientBuilder.requestFactory(requestFactory).build();
         this.enabled = enabled;
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
@@ -52,7 +56,7 @@ public class HttpInsightFaceClient implements InsightFaceClient {
                     .body(InsightFaceEmbeddingResponse.class);
             return response == null ? new InsightFaceEmbeddingResponse(List.of()) : response;
         } catch (RestClientException exception) {
-            throw new InsightFaceUnavailableException("InsightFace embedding failed", exception);
+            throw new InsightFaceUnavailableException("InsightFace không xử lý được ảnh enrollment", exception);
         }
     }
 
@@ -76,7 +80,7 @@ public class HttpInsightFaceClient implements InsightFaceClient {
                     .body(InsightFaceRecognitionResponse.class);
             return response == null ? new InsightFaceRecognitionResponse(List.of()) : response;
         } catch (RestClientException exception) {
-            throw new InsightFaceUnavailableException("InsightFace recognition failed", exception);
+            throw new InsightFaceUnavailableException("InsightFace không nhận diện được khuôn mặt trong media", exception);
         }
     }
 

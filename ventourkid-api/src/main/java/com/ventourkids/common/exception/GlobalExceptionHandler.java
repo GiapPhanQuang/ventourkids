@@ -69,6 +69,32 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("VALIDATION_FAILED", message, HttpStatus.BAD_REQUEST));
     }
 
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingRequestParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException exception,
+            Locale locale) {
+        String message = "Required query parameter is missing: " + exception.getParameterName();
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of(
+                        "VALIDATION_FAILED",
+                        resolve("VALIDATION_FAILED", message, locale),
+                        HttpStatus.BAD_REQUEST));
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleArgumentTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception,
+            Locale locale) {
+        String message = "Invalid value for parameter: " + exception.getName();
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of(
+                        "VALIDATION_FAILED",
+                        resolve("VALIDATION_FAILED", message, locale),
+                        HttpStatus.BAD_REQUEST));
+    }
+
     /**
      * Handles JWT exceptions and returns a structured error response.
      * @param exception

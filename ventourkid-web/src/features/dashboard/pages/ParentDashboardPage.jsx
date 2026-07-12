@@ -1,9 +1,13 @@
+import { useEffect, useState } from 'react'
 import {
+  Alert,
+  Avatar,
   Box,
   Button,
   Card,
   CardContent,
   Chip,
+  CircularProgress,
   Grid,
   List,
   ListItem,
@@ -22,6 +26,7 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 
 import { useAuthStore } from '../../auth/store/authStore'
+import { getLinkedChildren } from '../api/parentDashboardApi'
 
 const _previewData = {
   updatedLabel: 'Đã cập nhật 2 phút trước',
@@ -95,6 +100,26 @@ function SectionHeader({ title, action }) {
 function ParentDashboardPage() {
   const user = useAuthStore((state) => state.user)
   const data = _previewData
+  const [children, setChildren] = useState([])
+  const [loadingChildren, setLoadingChildren] = useState(true)
+  const [childrenError, setChildrenError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    setLoadingChildren(true)
+    setChildrenError('')
+    getLinkedChildren()
+      .then((items) => {
+        if (active) setChildren(Array.isArray(items) ? items : [])
+      })
+      .catch((error) => {
+        if (active) setChildrenError(error.message || 'Khong the tai danh sach con da lien ket')
+      })
+      .finally(() => {
+        if (active) setLoadingChildren(false)
+      })
+    return () => { active = false }
+  }, [])
 
   return (
     <Box sx={{ p: 3, maxWidth: 1200, mx: 'auto' }}>
@@ -116,6 +141,67 @@ function ParentDashboardPage() {
       <Grid container spacing={4}>
         {/* Left Column: Current Journey & Quick Actions */}
         <Grid item xs={12} md={8}>
+          <SectionHeader title="Con da lien ket" />
+          <Card
+            elevation={0}
+            sx={{
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 2,
+              mb: 4,
+            }}
+          >
+            <CardContent sx={{ p: 2.5 }}>
+              {loadingChildren ? (
+                <Stack alignItems="center" direction="row" spacing={1.5}>
+                  <CircularProgress size={20} />
+                  <Typography color="text.secondary" variant="body2">Dang tai danh sach con...</Typography>
+                </Stack>
+              ) : childrenError ? (
+                <Alert severity="warning">{childrenError}</Alert>
+              ) : children.length === 0 ? (
+                <Alert severity="info">Chua co hoc sinh nao duoc lien ket voi tai khoan phu huynh nay.</Alert>
+              ) : (
+                <Grid container spacing={2}>
+                  {children.map((child) => (
+                    <Grid item xs={12} sm={6} key={child.studentId}>
+                      <Paper
+                        elevation={0}
+                        sx={{
+                          border: '1px solid',
+                          borderColor: 'divider',
+                          borderRadius: 2,
+                          p: 2,
+                        }}
+                      >
+                        <Stack direction="row" spacing={1.5} alignItems="center">
+                          <Avatar
+                            alt={child.fullName}
+                            src={child.profileImageUrl || undefined}
+                            sx={{ height: 64, width: 64 }}
+                          >
+                            {child.displayName?.charAt(0) || child.fullName?.charAt(0) || '?'}
+                          </Avatar>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography fontWeight={800} noWrap>{child.fullName}</Typography>
+                            <Typography color="text.secondary" variant="body2">
+                              {child.className || child.grade || '-'} - {child.schoolName || '-'}
+                            </Typography>
+                            <Chip
+                              label={child.faceEnrollment?.status || 'NOT_ENROLLED'}
+                              size="small"
+                              sx={{ mt: 1 }}
+                              variant="outlined"
+                            />
+                          </Box>
+                        </Stack>
+                      </Paper>
+                    </Grid>
+                  ))}
+                </Grid>
+              )}
+            </CardContent>
+          </Card>
           <SectionHeader title="Hành trình hiện tại" />
           <Card
             elevation={0}

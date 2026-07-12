@@ -5,6 +5,12 @@ const unwrap = (response) => response.data?.data ?? response.data
 export const startAttendanceSession = async (payload) =>
   unwrap(await axiosClient.post('/v1/attendance/sessions/start', payload))
 
+export const listActiveAttendanceTours = async () =>
+  unwrap(await axiosClient.get('/v1/attendance/active-tours'))
+
+export const listActiveAttendanceTourStudents = async (tourId) =>
+  unwrap(await axiosClient.get(`/v1/attendance/active-tours/${tourId}/students`))
+
 export const getAttendanceResults = async (sessionId) =>
   unwrap(await axiosClient.get(`/v1/attendance/sessions/${sessionId}/results`))
 
@@ -51,6 +57,12 @@ export const enrollFaceWithImage = async (payload, file) => {
 export const linkChild = async (payload) =>
   unwrap(await axiosClient.post('/v1/parents/link-child', payload))
 
+export const searchParentChildren = async (params) =>
+  unwrap(await axiosClient.get('/v1/parents/link-child/search', { params }))
+
+export const linkChildByStudentId = async (studentId, payload = {}) =>
+  unwrap(await axiosClient.post(`/v1/parents/link-child/${studentId}`, payload))
+
 export const linkChildByFace = async (payload) =>
   unwrap(await axiosClient.post('/v1/parents/link-child/face', payload))
 
@@ -62,6 +74,15 @@ export const revokeFaceConsent = async (studentId, payload) =>
 
 export const submitParentFaceSample = async (studentId, payload) =>
   unwrap(await axiosClient.post(`/v1/parents/children/${studentId}/face/samples`, payload))
+
+export const uploadParentFaceSample = async (studentId, file) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('capturedAt', new Date().toISOString())
+  return unwrap(await axiosClient.post(`/v1/parents/children/${studentId}/face/samples/upload`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }))
+}
 
 export const getChildCurrentTour = async (studentId) =>
   unwrap(await axiosClient.get(`/v1/parents/children/${studentId}/tours/current`))
@@ -77,3 +98,18 @@ export const searchStudentImages = async (params) =>
 
 export const searchMedia = async (params) =>
   unwrap(await axiosClient.get('/v1/search/media', { params }))
+
+export const uploadTripMedia = async (payload, file) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return unwrap(await axiosClient.post('/v1/media/uploads', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    params: payload,
+  }))
+}
+
+export const listTripMedia = async (tourId, params = {}) =>
+  unwrap(await axiosClient.get(`/v1/media/tours/${tourId}`, { params }))
+
+export const getTripMedia = async (mediaId) =>
+  unwrap(await axiosClient.get(`/v1/media/${mediaId}`))

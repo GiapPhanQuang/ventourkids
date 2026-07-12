@@ -58,3 +58,12 @@ export const uploadS3Object = async ({ file, prefix }) => {
 
 export const deleteS3Object = async (key) =>
   unwrap(await axiosClient.delete(`${BASE_URL}/media/s3/objects`, { params: { key } }))
+
+export const getMediaReviewQueue = async (params) =>
+  unwrap(await axiosClient.get('/v1/media/review-queue', { params }))
+
+export const moderateMedia = async (mediaId, payload) =>
+  unwrap(await axiosClient.post(`/v1/media/${mediaId}/moderation`, payload))
+
+export const retryMediaFaceProcessing = async (mediaId) =>
+  unwrap(await axiosClient.post(`/v1/media/${mediaId}/face-processing/retry`))

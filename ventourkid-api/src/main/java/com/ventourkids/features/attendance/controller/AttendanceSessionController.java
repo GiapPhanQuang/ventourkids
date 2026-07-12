@@ -1,6 +1,8 @@
 package com.ventourkids.features.attendance.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import java.util.List;
 
 @Tag(name = "Attendance", description = "Face-assisted attendance session workflow")
 @RestController
@@ -32,6 +35,18 @@ public class AttendanceSessionController {
 
     public AttendanceSessionController(AttendanceSessionService attendanceSessionService) {
         this.attendanceSessionService = attendanceSessionService;
+    }
+
+    @Operation(summary = "List active tours available for attendance")
+    @GetMapping("/attendance/active-tours")
+    public ApiResponse<List<ActiveAttendanceTourResponse>> listActiveTours() {
+        return ApiResponse.success("Active attendance tours retrieved", attendanceSessionService.listActiveTours());
+    }
+
+    @Operation(summary = "List students assigned to an active attendance tour")
+    @GetMapping("/attendance/active-tours/{tourId}/students")
+    public ApiResponse<List<ActiveAttendanceStudentResponse>> listActiveTourStudents(@PathVariable UUID tourId) {
+        return ApiResponse.success("Active tour students retrieved", attendanceSessionService.listActiveTourStudents(tourId));
     }
 
     @Operation(summary = "Start a checkpoint attendance session")

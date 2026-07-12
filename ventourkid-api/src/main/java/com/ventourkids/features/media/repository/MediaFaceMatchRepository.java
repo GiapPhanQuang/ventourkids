@@ -10,4 +10,6 @@ import java.util.UUID;
 @Repository
 public interface MediaFaceMatchRepository extends JpaRepository<MediaFaceMatch, UUID> {
     List<MediaFaceMatch> findByMedia_IdOrderByConfidenceDesc(UUID mediaId);
+
+    long deleteByMedia_Id(UUID mediaId);
 }

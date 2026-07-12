@@ -113,20 +113,20 @@ public class ElasticsearchSyncService {
             return;
         }
         Map<String, Object> doc = jdbcTemplate.queryForObject("""
-                SELECT s.id AS student_id,
-                       s.school_id,
-                       sc.id AS class_id,
-                       sc.class_name,
-                       s.full_name,
+                SELECT COALESCE(brs.student_id, brs.id) AS student_id,
+                       brs.school_id,
+                       brs.class_id,
+                       brs.booking_id AS tour_id,
+                       brs.class_name,
+                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
                        fp.status AS face_status,
-                       fs.image_url
-                FROM students s
-                LEFT JOIN student_class_memberships scm ON scm.student_id = s.id
-                LEFT JOIN school_classes sc ON sc.id = scm.class_id
-                LEFT JOIN face_profile fp ON fp.student_id = s.id
+                       COALESCE(fs.image_url, brs.profile_image_url) AS image_url
+                FROM booking_roster_students brs
+                LEFT JOIN face_profile fp ON fp.student_id = COALESCE(brs.student_id, brs.id)
                 LEFT JOIN face_sample fs ON fs.face_profile_id = fp.id AND fs.is_accepted = true
-                WHERE s.id = ?
-                ORDER BY fs.captured_at DESC NULLS LAST, scm.updated_at DESC NULLS LAST
+                WHERE COALESCE(brs.student_id, brs.id) = ?
+                  AND brs.roster_status = 'ACTIVE'
+                ORDER BY fs.captured_at DESC NULLS LAST, brs.updated_at DESC NULLS LAST
                 LIMIT 1
                 """,
                 (rs, rowNum) -> {
@@ -134,6 +134,7 @@ public class ElasticsearchSyncService {
                     map.put("studentId", rs.getString("student_id"));
                     map.put("schoolId", rs.getString("school_id"));
                     map.put("classId", rs.getString("class_id"));
+                    map.put("tourId", rs.getString("tour_id"));
                     map.put("fullName", rs.getString("full_name"));
                     map.put("displayName", displayName(rs.getString("full_name")));
                     map.put("grade", rs.getString("class_name"));

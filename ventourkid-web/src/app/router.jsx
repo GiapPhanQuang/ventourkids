@@ -30,6 +30,7 @@ import SessionManagementPage from '../management/admin/pages/SessionManagementPa
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
 import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
+import MediaReviewPage from '../management/admin/pages/MediaReviewPage'
 import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
@@ -166,7 +167,7 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/face-ops',
-                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT]}><FaceOpsConsolePage /></AccessRoute>,
+                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT, USER_ROLES.SCHOOL_REPRESENTATIVE]}><FaceOpsConsolePage /></AccessRoute>,
               },
               {
                 path: '/students',
@@ -219,6 +220,14 @@ export const router = createBrowserRouter([
               {
                 path: '/management/media',
                 element: adminOnly(<MediaManagementPage />, PERMISSIONS.MEDIA_MANAGE),
+              },
+              {
+                path: '/management/media-review',
+                element: (
+                  <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER]} permissions={[PERMISSIONS.MEDIA_MODERATE]}>
+                    <MediaReviewPage />
+                  </AccessRoute>
+                ),
               },
               {
                 path: '/management/ai-knowledge-chunks',
