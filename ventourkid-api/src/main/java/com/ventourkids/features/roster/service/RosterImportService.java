@@ -180,6 +180,8 @@ public class RosterImportService {
                 fileUploadSecurityValidator.safeFilename(request.file().getOriginalFilename()),
                 fileHash,
                 retentionExpiresAt);
+        LOGGER.info("Roster import accepted batchId={} bookingId={} operationPlanId={} mode={} fileSizeBytes={}",
+                batch.getId(), booking.getId(), operationPlan.getId(), request.reImportMode(), fileBytes.length);
 
         return new RosterImportWork(
                 request.bookingId(),
@@ -243,7 +245,22 @@ public class RosterImportService {
                 .orElseThrow(() -> new AppException("OPPLAN_ROSTER_PLAN_MISSING",
                         "Operation plan is not available for roster import", HttpStatus.CONFLICT));
 
-        List<RosterRow> rows = parseRows(request, batch);
+        long importStartedNanos = System.nanoTime();
+        LOGGER.info("Roster import processing started batchId={} bookingId={} operationPlanId={} mode={} fileSizeBytes={}",
+                batch.getId(), work.bookingId(), operationPlan.getId(), request.reImportMode(), work.fileBytes().length);
+        List<RosterRow> rows;
+        try {
+            rows = parseRows(request, batch);
+        } catch (RosterImportException exception) {
+            long failedNanos = System.nanoTime();
+            LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} parseFailed=true parseMs={} totalMs={}",
+                    batch.getId(), work.bookingId(), operationPlan.getId(), request.reImportMode(),
+                    exception.getResponse().status(),
+                    elapsedMillis(importStartedNanos, failedNanos),
+                    elapsedMillis(importStartedNanos, failedNanos));
+            throw exception;
+        }
+        long parsedNanos = System.nanoTime();
         List<RosterRowError> errors = new ArrayList<>();
         Set<Integer> failedRowNumbers = new HashSet<>();
         Set<String> seenKeys = new HashSet<>();
@@ -255,6 +272,7 @@ public class RosterImportService {
         RosterDuplicateDetector.ExistingRosterIndex existingRosterIndex = mode == RosterReImportMode.REPLACE
                 ? RosterDuplicateDetector.ExistingRosterIndex.empty()
                 : duplicateDetector.loadExistingActive(operationPlan.getId());
+        long existingIndexLoadedNanos = System.nanoTime();
 
         for (RosterRow row : rows) {
             List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
@@ -285,7 +303,8 @@ public class RosterImportService {
                     continue;
                 }
                 if (existing.isPresent() && mode == RosterReImportMode.UPDATE_EXISTING) {
-                    rosterUpdates.add(new BookingRosterService.BookingRosterUpdate(existing.get(), rosterRow));
+                    rosterUpdates.add(new BookingRosterService.BookingRosterUpdate(
+                            bookingRosterService.referenceById(existing.get()), rosterRow));
                     incrementClassSummary(classSummary, row, normalizedClassName);
                     continue;
                 }
@@ -294,6 +313,7 @@ public class RosterImportService {
             rosterRows.add(rosterRow);
             incrementClassSummary(classSummary, row, normalizedClassName);
         }
+        long rowsPreparedNanos = System.nanoTime();
 
         if (mode == RosterReImportMode.REPLACE && !rosterRows.isEmpty()) {
             bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), Instant.now());
@@ -301,6 +321,7 @@ public class RosterImportService {
 
         bookingRosterService.updateRows(rosterUpdates);
         bookingRosterService.createRows(rosterRows);
+        long rowsPersistedNanos = System.nanoTime();
         int insertedRows = rosterRows.size();
         int updatedRows = rosterUpdates.size();
         int successRows = insertedRows + updatedRows + skippedRows;
@@ -321,6 +342,14 @@ public class RosterImportService {
                 List.copyOf(classSummary.values()),
                 List.copyOf(errors));
         auditService.record(completed, response);
+        LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} totalRows={} successRows={} failedRows={} insertRows={} updateRows={} skipRows={} parseMs={} existingIndexMs={} prepareMs={} persistMs={} totalMs={}",
+                completed.getId(), work.bookingId(), operationPlan.getId(), mode, status, rows.size(), successRows,
+                failedRows, insertedRows, updatedRows, skippedRows,
+                elapsedMillis(importStartedNanos, parsedNanos),
+                elapsedMillis(parsedNanos, existingIndexLoadedNanos),
+                elapsedMillis(existingIndexLoadedNanos, rowsPreparedNanos),
+                elapsedMillis(rowsPreparedNanos, rowsPersistedNanos),
+                elapsedMillis(importStartedNanos, System.nanoTime()));
         if (status == RosterImportStatus.FAILED) {
             throw new RosterImportException("All roster rows are invalid", HttpStatus.BAD_REQUEST, response);
         }
@@ -397,6 +426,10 @@ public class RosterImportService {
             return RosterImportStatus.SUCCESS;
         }
         return RosterImportStatus.PARTIAL_SUCCESS;
+    }
+
+    private long elapsedMillis(long startedNanos, long finishedNanos) {
+        return (finishedNanos - startedNanos) / 1_000_000L;
     }
 
     private RosterImportResponse toBatchResponse(RosterImportBatch batch) {

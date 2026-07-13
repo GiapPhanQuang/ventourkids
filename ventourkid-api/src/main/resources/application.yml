@@ -18,6 +18,9 @@ spring:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      data-source-properties:
+        reWriteBatchedInserts: true
   data:
     redis.repositories.enabled: false
     redis:
@@ -32,6 +35,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+          batch_size: ${HIBERNATE_JDBC_BATCH_SIZE:50}
+        order_inserts: true
+        order_updates: true
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}

@@ -6,8 +6,13 @@ import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -17,17 +22,60 @@ import java.util.UUID;
  */
 @Service
 public class BookingRosterService {
-    private final BookingRosterStudentRepository bookingRosterStudentRepository;
+    private static final String INSERT_ROSTER_ROW_SQL = """
+            insert into booking_roster_students (
+                id,
+                operation_plan_id,
+                school_id,
+                import_batch_id,
+                row_number,
+                full_name_encrypted,
+                full_name_masked,
+                date_of_birth_encrypted,
+                gender,
+                student_code_hash,
+                roster_identity_hash,
+                class_name,
+                normalized_class_name,
+                parent_name_encrypted,
+                parent_phone_encrypted,
+                parent_phone_masked,
+                parent_phone_hash,
+                identity_number_hash,
+                fallback_key_hash,
+                notes_encrypted,
+                roster_status,
+                retention_expires_at,
+                created_at,
+                updated_at
+            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """;
 
-    public BookingRosterService(BookingRosterStudentRepository bookingRosterStudentRepository) {
+    private final BookingRosterStudentRepository bookingRosterStudentRepository;
+    private final JdbcTemplate jdbcTemplate;
+    private final AesStringConverter stringConverter = new AesStringConverter();
+
+    public BookingRosterService(BookingRosterStudentRepository bookingRosterStudentRepository,
+                                JdbcTemplate jdbcTemplate) {
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public void createRows(List<BookingRosterRow> rows) {
         if (rows == null || rows.isEmpty()) {
             return;
         }
-        bookingRosterStudentRepository.saveAll(rows.stream().map(this::toEntity).toList());
+        jdbcTemplate.batchUpdate(INSERT_ROSTER_ROW_SQL, new BatchPreparedStatementSetter() {
+            @Override
+            public void setValues(PreparedStatement ps, int index) throws SQLException {
+                setInsertValues(ps, rows.get(index), Instant.now());
+            }
+
+            @Override
+            public int getBatchSize() {
+                return rows.size();
+            }
+        });
     }
 
     public void updateRows(List<BookingRosterUpdate> updates) {
@@ -39,35 +87,70 @@ public class BookingRosterService {
     }
 
     public void markActiveRowsDeleted(UUID operationPlanId, Instant deletedAt) {
-        List<BookingRosterStudent> activeRows =
-                bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, RosterStatus.ACTIVE);
-        if (activeRows.isEmpty()) {
-            return;
-        }
-        activeRows.forEach(row -> row.markDeleted(deletedAt));
-        bookingRosterStudentRepository.saveAll(activeRows);
+        bookingRosterStudentRepository.markRowsDeletedByOperationPlanId(
+                operationPlanId, RosterStatus.ACTIVE, RosterStatus.DELETED, deletedAt);
     }
 
-    private BookingRosterStudent toEntity(BookingRosterRow row) {
-        return new BookingRosterStudent(
-                row.operationPlan(),
-                row.schoolId(),
-                row.importBatch(),
-                row.rosterRow().rowNumber(),
-                row.rosterRow().fullName(),
-                row.rosterRow().dateOfBirth() == null ? null : row.rosterRow().dateOfBirth().toString(),
-                row.rosterRow().gender(),
-                row.studentCodeHash(),
-                row.rosterIdentityHash(),
-                row.rosterRow().className().trim(),
-                row.normalizedClassName(),
-                row.rosterRow().parentName(),
-                row.rosterRow().parentPhone(),
-                row.parentPhoneHash(),
-                row.identityNumberHash(),
-                row.fallbackKeyHash(),
-                row.rosterRow().notes(),
-                row.retentionExpiresAt());
+    public BookingRosterStudent referenceById(UUID rosterStudentId) {
+        return bookingRosterStudentRepository.getReferenceById(rosterStudentId);
+    }
+
+    private void setInsertValues(PreparedStatement ps, BookingRosterRow row, Instant now) throws SQLException {
+        RosterRow rosterRow = row.rosterRow();
+        ps.setObject(1, UUID.randomUUID());
+        ps.setObject(2, row.operationPlan().getId());
+        ps.setObject(3, row.schoolId());
+        ps.setObject(4, row.importBatch().getId());
+        ps.setInt(5, rosterRow.rowNumber());
+        ps.setString(6, encrypt(rosterRow.fullName()));
+        ps.setString(7, maskName(rosterRow.fullName()));
+        ps.setString(8, encrypt(rosterRow.dateOfBirth() == null ? null : rosterRow.dateOfBirth().toString()));
+        ps.setString(9, blankToNull(rosterRow.gender()));
+        ps.setString(10, blankToNull(row.studentCodeHash()));
+        ps.setString(11, row.rosterIdentityHash());
+        ps.setString(12, rosterRow.className().trim());
+        ps.setString(13, row.normalizedClassName());
+        ps.setString(14, encrypt(rosterRow.parentName()));
+        ps.setString(15, encrypt(rosterRow.parentPhone()));
+        ps.setString(16, maskPhone(rosterRow.parentPhone()));
+        ps.setString(17, blankToNull(row.parentPhoneHash()));
+        ps.setString(18, blankToNull(row.identityNumberHash()));
+        ps.setString(19, blankToNull(row.fallbackKeyHash()));
+        ps.setString(20, encrypt(rosterRow.notes()));
+        ps.setString(21, RosterStatus.ACTIVE.name());
+        ps.setTimestamp(22, Timestamp.from(row.retentionExpiresAt()));
+        ps.setTimestamp(23, Timestamp.from(now));
+        ps.setTimestamp(24, Timestamp.from(now));
+    }
+
+    private String encrypt(String value) {
+        return stringConverter.convertToDatabaseColumn(blankToNull(value));
+    }
+
+    private String maskName(String fullName) {
+        if (fullName == null || fullName.isBlank()) {
+            return null;
+        }
+        String normalized = fullName.trim().replaceAll("\\s+", " ");
+        if (normalized.length() <= 2) {
+            return "*".repeat(normalized.length());
+        }
+        return normalized.charAt(0) + "***" + normalized.charAt(normalized.length() - 1);
+    }
+
+    private String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        String digits = phone.replaceAll("\\D", "");
+        if (digits.length() <= 4) {
+            return "****";
+        }
+        return "*".repeat(Math.max(0, digits.length() - 4)) + digits.substring(digits.length() - 4);
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private void apply(BookingRosterStudent existing, BookingRosterRow row) {

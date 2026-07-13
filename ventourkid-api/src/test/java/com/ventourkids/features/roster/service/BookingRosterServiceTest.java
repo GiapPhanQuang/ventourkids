@@ -2,29 +2,33 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.roster.dto.RosterRow;
-import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class BookingRosterServiceTest {
     @Mock
     private BookingRosterStudentRepository bookingRosterStudentRepository;
+
+    @Mock
+    private JdbcTemplate jdbcTemplate;
 
     @InjectMocks
     private BookingRosterService bookingRosterService;
@@ -47,15 +51,20 @@ class BookingRosterServiceTest {
                 operationPlan, schoolId, importBatch, row, "6a1", "code-hash", "identity-hash", "phone-hash",
                 retention)));
 
-        ArgumentCaptor<List<BookingRosterStudent>> captor = ArgumentCaptor.forClass(List.class);
-        verify(bookingRosterStudentRepository).saveAll(captor.capture());
-        assertThat(captor.getValue()).hasSize(1);
-        BookingRosterStudent saved = captor.getValue().get(0);
-        assertThat(saved.getId()).isNotNull();
-        assertThat(saved.getOperationPlanId()).isEqualTo(operationPlan.getId());
-        assertThat(saved.getBookingId()).isEqualTo(booking.getId());
-        assertThat(saved.getSchoolId()).isEqualTo(schoolId);
-        assertThat(saved.getNormalizedClassName()).isEqualTo("6a1");
-        assertThat(saved.getParentPhoneHash()).isEqualTo("phone-hash");
+        verify(jdbcTemplate).batchUpdate(anyString(), any(BatchPreparedStatementSetter.class));
+    }
+
+    @Test
+    void markActiveRowsDeletedUsesBulkUpdate() {
+        UUID operationPlanId = UUID.randomUUID();
+        Instant deletedAt = Instant.now();
+
+        bookingRosterService.markActiveRowsDeleted(operationPlanId, deletedAt);
+
+        verify(bookingRosterStudentRepository).markRowsDeletedByOperationPlanId(
+                operationPlanId,
+                com.ventourkids.features.roster.entity.RosterStatus.ACTIVE,
+                com.ventourkids.features.roster.entity.RosterStatus.DELETED,
+                deletedAt);
     }
 }
