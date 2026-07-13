@@ -36,6 +36,12 @@ public record BookingResponse(
         /** Tên NV kinh doanh đang phụ trách (null nếu chưa phân). */
         String salesStaffName,
 
+        // --- Activity đón/trả HS (điểm-neo của trường) — FE hiển thị 2 dòng khoá trong đề xuất ---
+        UUID pickupActivityId,
+        String pickupActivityName,
+        UUID dropoffActivityId,
+        String dropoffActivityName,
+
         int expectedStudentCount,
         String targetGrade,
         LocalDate desiredTourDate,

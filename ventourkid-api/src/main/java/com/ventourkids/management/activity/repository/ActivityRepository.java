@@ -1,10 +1,12 @@
 package com.ventourkids.management.activity.repository;
 
 import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.entity.ActivityStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -30,4 +32,7 @@ public interface ActivityRepository extends JpaRepository<Activity, UUID> {
             UUID destinationId, ActivityStatus status, String keyword);
 
     List<Activity> findAllByOrderByNameAsc();
+
+    /** Activity hệ thống đón/trả gắn với destination-neo. */
+    Optional<Activity> findFirstByDestination_IdAndKind(UUID destinationId, ActivityKind kind);
 }

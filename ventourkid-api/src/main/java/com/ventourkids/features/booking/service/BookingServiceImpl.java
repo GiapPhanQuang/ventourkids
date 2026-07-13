@@ -23,6 +23,7 @@ import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +47,7 @@ public class BookingServiceImpl implements BookingService {
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final SalesStaffProfileRepository salesStaffProfileRepository;
     private final ActivityRepository activityRepository;
+    private final SchoolAnchorService schoolAnchorService;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
@@ -55,7 +57,8 @@ public class BookingServiceImpl implements BookingService {
             BookingItineraryItemRepository bookingItineraryItemRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             SalesStaffProfileRepository salesStaffProfileRepository,
-            ActivityRepository activityRepository) {
+            ActivityRepository activityRepository,
+            SchoolAnchorService schoolAnchorService) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -65,6 +68,7 @@ public class BookingServiceImpl implements BookingService {
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.salesStaffProfileRepository = salesStaffProfileRepository;
         this.activityRepository = activityRepository;
+        this.schoolAnchorService = schoolAnchorService;
     }
 
     @Override
@@ -355,6 +359,10 @@ public class BookingServiceImpl implements BookingService {
                         .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : null)
                         .orElse(null);
 
+        // Activity đón/trả của trường (chỉ ĐỌC — không tạo ở đây). Có sau khi neo được ensure lúc
+        // tạo trường/đề xuất/backfill. Null → FE không hiện dòng khoá; createProposal sẽ tự ensure.
+        var anchor = school != null ? schoolAnchorService.findAnchor(school.getId()).orElse(null) : null;
+
         return new BookingResponse(
                 booking.getId(),
                 computeDisplayName(booking),
@@ -374,6 +382,10 @@ public class BookingServiceImpl implements BookingService {
                 profile != null ? profile.getContactEmail() : null,
                 profile != null && profile.getAccount() != null,
                 salesStaffName,
+                anchor != null ? anchor.pickupActivityId() : null,
+                anchor != null ? anchor.pickupActivityName() : null,
+                anchor != null ? anchor.dropoffActivityId() : null,
+                anchor != null ? anchor.dropoffActivityName() : null,
                 booking.getExpectedStudentCount(),
                 booking.getTargetGrade(),
                 booking.getDesiredTourDate(),

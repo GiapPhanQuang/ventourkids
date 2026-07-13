@@ -16,12 +16,16 @@ import com.ventourkids.features.booking.repository.BookingVersionVehicleReposito
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +42,9 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     private final ActivityRepository activityRepository;
     private final BookingStateMachine bookingStateMachine;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    private final SchoolAnchorService schoolAnchorService;
+
+    private static final ZoneId ZONE_VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     public BookingVersionServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
@@ -45,13 +52,15 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             BookingVersionVehicleRepository bookingVersionVehicleRepository,
             ActivityRepository activityRepository,
             BookingStateMachine bookingStateMachine,
-            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository) {
+            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
+            SchoolAnchorService schoolAnchorService) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingItineraryItemRepository = bookingItineraryItemRepository;
         this.bookingVersionVehicleRepository = bookingVersionVehicleRepository;
         this.activityRepository = activityRepository;
         this.bookingStateMachine = bookingStateMachine;
+        this.schoolAnchorService = schoolAnchorService;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
     }
 
@@ -123,10 +132,14 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 entity.setActivityId(item.getActivityId());
                 // start_datetime is NOT NULL — default to now() when the proposal doesn't specify a
                 // per-activity time (Sales Staff can schedule precise times during operation planning).
-                entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : java.time.Instant.now());
+                entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : Instant.now());
                 version.getItineraryItems().add(entity);
             }
         }
+
+        // Đón/trả HS luôn có mặt (ADR-BOOKING-student-pickup-dropoff-and-school-anchor): FE gửi kèm 2 dòng
+        // khoá; nếu thiếu (client cũ/API) thì tự chèn với giờ mặc định để chuyến nào cũng đủ mốc.
+        injectAnchorActivities(version, booking);
 
         BookingVersion saved = bookingVersionRepository.save(version);
         bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
@@ -136,7 +149,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     /**
-     * Nhiều loại xe (ADR-BOOKING-de-xuat-nhieu-loai-xe): dựng các dòng {@link BookingVersionVehicle},
+     * Nhiều loại xe (ADR-BOOKING-multiple-vehicle-types-in-proposal): dựng các dòng {@link BookingVersionVehicle},
      * đồng thời tổng hợp lại 2 cột legacy (numberOfVehicles = tổng số lượng, vehicleType = tóm tắt)
      * để template còn dùng {{so_xe}}/{{loai_xe}} và hiển thị cũ vẫn đúng. Nếu client cũ chỉ gửi
      * numberOfVehicles+vehicleType thì quy về một dòng xe duy nhất.
@@ -179,6 +192,49 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         String summaryText = summary.toString();
         version.setVehicleType(summaryText.isBlank() ? null
                 : summaryText.length() > 100 ? summaryText.substring(0, 100) : summaryText);
+    }
+
+    /**
+     * Đảm bảo đề xuất có activity đón (đầu) + trả (cuối) tại điểm-neo của trường. Idempotent:
+     * nếu FE đã gửi kèm (theo id lấy từ BookingResponse) thì không chèn trùng. Giờ mặc định khi
+     * tự chèn: ngày đi 06:30 (đón) và 18:00 (trả) để bao 2 đầu; không có ngày → now().
+     */
+    private void injectAnchorActivities(BookingVersion version, Booking booking) {
+        if (booking.getSchoolRepresentativeProfileId() == null) {
+            return;
+        }
+        var profile = schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
+                .orElse(null);
+        if (profile == null || profile.getSchool() == null) {
+            return;
+        }
+        var school = profile.getSchool();
+        SchoolAnchorService.AnchorRef anchor =
+                schoolAnchorService.ensureAnchor(school.getId(), school.getName(), school.getAddressLine());
+
+        Set<UUID> present = version.getItineraryItems().stream()
+                .map(BookingItineraryItem::getActivityId)
+                .collect(Collectors.toSet());
+        if (!present.contains(anchor.pickupActivityId())) {
+            addItineraryItem(version, anchor.pickupActivityId(), anchorTime(booking, LocalTime.of(6, 30)));
+        }
+        if (!present.contains(anchor.dropoffActivityId())) {
+            addItineraryItem(version, anchor.dropoffActivityId(), anchorTime(booking, LocalTime.of(18, 0)));
+        }
+    }
+
+    private Instant anchorTime(Booking booking, LocalTime time) {
+        return booking.getDesiredTourDate() != null
+                ? booking.getDesiredTourDate().atTime(time).atZone(ZONE_VN).toInstant()
+                : Instant.now();
+    }
+
+    private void addItineraryItem(BookingVersion version, UUID activityId, Instant startDatetime) {
+        BookingItineraryItem entity = new BookingItineraryItem();
+        entity.setBookingVersion(version);
+        entity.setActivityId(activityId);
+        entity.setStartDatetime(startDatetime);
+        version.getItineraryItems().add(entity);
     }
 
     /** depositAmount = pricePerStudent × numberOfStudents × depositPercent/100 (2dp), computed server-side. */

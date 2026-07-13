@@ -57,7 +57,7 @@ public class BookingVersion {
     private int numberOfTrackers;
 
     /**
-     * @deprecated Từ ADR-BOOKING-de-xuat-nhieu-loai-xe: một chuyến có thể có nhiều loại xe —
+     * @deprecated Từ ADR-BOOKING-multiple-vehicle-types-in-proposal: một chuyến có thể có nhiều loại xe —
      *     dùng {@link #vehicles}. Cột này giữ lại để đọc dữ liệu cũ và cho template còn dùng
      *     {{so_xe}}; khi tạo đề xuất mới nó = tổng số lượng các dòng xe (back-compat hiển thị).
      */
@@ -112,7 +112,7 @@ public class BookingVersion {
     @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<BookingAdditionalItem> additionalItems = new ArrayList<>();
 
-    /** Nhiều loại xe cho một chuyến (ADR-BOOKING-de-xuat-nhieu-loai-xe). */
+    /** Nhiều loại xe cho một chuyến (ADR-BOOKING-multiple-vehicle-types-in-proposal). */
     @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<BookingVersionVehicle> vehicles = new ArrayList<>();
 

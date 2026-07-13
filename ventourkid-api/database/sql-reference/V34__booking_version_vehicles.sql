@@ -1,4 +1,4 @@
--- V34 — Nhiều loại xe trong một đề xuất (ADR-BOOKING-de-xuat-nhieu-loai-xe, Option B).
+-- V34 — Nhiều loại xe trong một đề xuất (ADR-BOOKING-multiple-vehicle-types-in-proposal, Option B).
 -- ddl-auto: none → tạo bảng con TAY. Idempotent. Chạy xong RESTART BE.
 --
 -- Một chuyến có thể đặt nhiều xe khác loại (vd 2 xe 45 chỗ cho HS + 1 xe 16 chỗ cho giáo viên).

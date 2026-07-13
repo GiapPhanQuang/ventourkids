@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /**
  * Một dòng xe trong đề xuất — cho phép NHIỀU loại xe khác nhau trong cùng một chuyến
- * (ADR-BOOKING-de-xuat-nhieu-loai-xe, Option B). Ví dụ: 2 xe 45 chỗ cho học sinh +
+ * (ADR-BOOKING-multiple-vehicle-types-in-proposal, Option B). Ví dụ: 2 xe 45 chỗ cho học sinh +
  * 1 xe 16 chỗ cho giáo viên. Snapshot theo version (bất biến như các field đề xuất khác).
  *
  * <p>{@code vehicleType} là text tự do ở Phase này (nhất quán với quyết định grade tự do);

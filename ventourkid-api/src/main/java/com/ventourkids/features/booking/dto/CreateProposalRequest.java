@@ -35,7 +35,7 @@ public class CreateProposalRequest {
     @Deprecated
     private String vehicleType;
 
-    /** Danh sách xe (nhiều loại) — ADR-BOOKING-de-xuat-nhieu-loai-xe. Có thể rỗng. */
+    /** Danh sách xe (nhiều loại) — ADR-BOOKING-multiple-vehicle-types-in-proposal. Có thể rỗng. */
     @Valid
     private List<VehicleLine> vehicles;
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, MapPin, Plus, Trash2, X } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -41,6 +41,9 @@ function CreateProposalPage() {
   const [newDestinationName, setNewDestinationName] = useState('')
   // Nhiều loại xe/chuyến (vd: 2 xe 45 chỗ cho HS + 1 xe 16 chỗ cho giáo viên). Mỗi dòng {vehicleType, quantity, note}.
   const [vehicles, setVehicles] = useState([])
+  // Đón/trả HS tại trường — 2 activity hệ thống luôn có, khoá, chỉ sửa giờ (điểm-neo của trường).
+  const [pickupTime, setPickupTime] = useState('')
+  const [dropoffTime, setDropoffTime] = useState('')
 
   const {
     register,
@@ -71,6 +74,11 @@ function CreateProposalPage() {
         setBooking(b)
         reset((prev) => ({ ...prev, numberOfStudents: b.expectedStudentCount }))
         setDesiredDate(b.desiredTourDate || '')
+        // Giờ đón/trả mặc định: ngày đi 07:00 và 17:00 (chỉ set khi chưa có, tránh đè khi dùng lại đề xuất).
+        if (b.desiredTourDate) {
+          setPickupTime((prev) => prev || `${b.desiredTourDate}T07:00`)
+          setDropoffTime((prev) => prev || `${b.desiredTourDate}T17:00`)
+        }
       })
       .catch(() => {})
     listProposalVersions(bookingId).then(setVersions).catch(() => setVersions([]))
@@ -183,13 +191,21 @@ function CreateProposalPage() {
     } else {
       setVehicles([])
     }
+    // Tách đón/trả (activity hệ thống) khỏi hoạt động giữa; nạp lại giờ đón/trả từ bản cũ.
+    const items = v.itineraryItems || []
+    const pickup = items.find((it) => it.activityId === booking?.pickupActivityId)
+    const dropoff = items.find((it) => it.activityId === booking?.dropoffActivityId)
+    if (pickup?.startDatetime) setPickupTime(toLocalInput(new Date(pickup.startDatetime)))
+    if (dropoff?.startDatetime) setDropoffTime(toLocalInput(new Date(dropoff.startDatetime)))
     setSelected(
-      (v.itineraryItems || []).map((it) => ({
-        activityId: it.activityId,
-        activityName: it.activityName,
-        destinationName: it.destinationName,
-        startDatetime: it.startDatetime ? toLocalInput(new Date(it.startDatetime)) : '',
-      })),
+      items
+        .filter((it) => it.activityId !== booking?.pickupActivityId && it.activityId !== booking?.dropoffActivityId)
+        .map((it) => ({
+          activityId: it.activityId,
+          activityName: it.activityName,
+          destinationName: it.destinationName,
+          startDatetime: it.startDatetime ? toLocalInput(new Date(it.startDatetime)) : '',
+        })),
     )
     toast.success(`Đã nạp lại thông tin từ phiên bản #${v.versionNo}. Điều chỉnh rồi gửi bản mới.`)
   }
@@ -202,12 +218,21 @@ function CreateProposalPage() {
         vehicles: vehicles
           .filter((v) => v.vehicleType?.trim() && Number(v.quantity) > 0)
           .map((v) => ({ vehicleType: v.vehicleType.trim(), quantity: Number(v.quantity), note: v.note?.trim() || undefined })),
-        // Gửi theo đúng thứ tự thời gian đã sắp xếp.
-        itineraryItems: sortByTime(selected).map((s) => ({
-          activityId: s.activityId,
-          // datetime-local (giờ địa phương) → ISO UTC cho backend (Instant). Bỏ trống nếu chưa nhập.
-          startDatetime: s.startDatetime ? new Date(s.startDatetime).toISOString() : undefined,
-        })),
+        // Đón (đầu) + hoạt động giữa theo thứ tự thời gian + Trả (cuối). Đón/trả là activity hệ thống
+        // của trường (booking.pickup/dropoffActivityId) — luôn gửi kèm để chuyến nào cũng đủ mốc.
+        itineraryItems: [
+          ...(booking?.pickupActivityId
+            ? [{ activityId: booking.pickupActivityId, startDatetime: pickupTime ? new Date(pickupTime).toISOString() : undefined }]
+            : []),
+          ...sortByTime(selected).map((s) => ({
+            activityId: s.activityId,
+            // datetime-local (giờ địa phương) → ISO UTC cho backend (Instant). Bỏ trống nếu chưa nhập.
+            startDatetime: s.startDatetime ? new Date(s.startDatetime).toISOString() : undefined,
+          })),
+          ...(booking?.dropoffActivityId
+            ? [{ activityId: booking.dropoffActivityId, startDatetime: dropoffTime ? new Date(dropoffTime).toISOString() : undefined }]
+            : []),
+        ],
       }
       await createProposal(bookingId, payload)
       toast.success('Đã gửi đề xuất.')
@@ -239,8 +264,28 @@ function CreateProposalPage() {
             Chọn hoạt động có sẵn hoặc tạo mới. Mốc thời gian được điền sẵn theo ngày chuyến tham quan dự kiến — chỉnh lại nếu
             cần. Số thứ tự là vị trí dự kiến sau khi sắp theo thời gian; mũi tên báo hoạt động sẽ{' '}
             <span className="text-emerald-600">lên trên ↑</span> / <span className="text-amber-600">xuống dưới ↓</span>.
-            Danh sách chỉ đổi vị trí khi bạn rời ô hoặc nhấn Enter.
+            Danh sách chỉ đổi vị trí khi bạn rời ô hoặc nhấn Enter. Hoạt động{' '}
+            <span className="font-medium text-neutral-500">đón</span> và{' '}
+            <span className="font-medium text-neutral-500">trả</span> học sinh tại trường luôn có sẵn (khoá) — chỉ chỉnh giờ.
           </p>
+
+          {booking?.pickupActivityId ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50/60 px-3.5 py-2.5">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700">
+                <MapPin size={13} />
+              </span>
+              <div className="min-w-[140px] flex-1 text-sm">
+                <span className="font-medium text-neutral-900">{booking.pickupActivityName || 'Đón học sinh tại trường'}</span>
+                <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">Cố định · đầu</span>
+              </div>
+              <input
+                type="datetime-local"
+                value={pickupTime}
+                onChange={(e) => setPickupTime(e.target.value)}
+                className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"
+              />
+            </div>
+          ) : null}
 
           {selected.length > 0 ? (
             <div className="mt-3 space-y-2">
@@ -295,8 +340,26 @@ function CreateProposalPage() {
               })}
             </div>
           ) : (
-            <p className="mt-3 text-sm text-neutral-400">Chưa có hoạt động nào.</p>
+            <p className="mt-3 text-sm text-neutral-400">Chưa có hoạt động giữa. Đón/trả đã có sẵn ở trên/dưới.</p>
           )}
+
+          {booking?.dropoffActivityId ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-3.5 py-2.5">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
+                <MapPin size={13} />
+              </span>
+              <div className="min-w-[140px] flex-1 text-sm">
+                <span className="font-medium text-neutral-900">{booking.dropoffActivityName || 'Trả học sinh tại trường'}</span>
+                <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">Cố định · cuối</span>
+              </div>
+              <input
+                type="datetime-local"
+                value={dropoffTime}
+                onChange={(e) => setDropoffTime(e.target.value)}
+                className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"
+              />
+            </div>
+          ) : null}
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <select

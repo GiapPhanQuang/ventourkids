@@ -6,6 +6,7 @@ import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.entity.SchoolStatus;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,11 +25,14 @@ public class ManagedSchoolService {
 
     private final SchoolRepository schoolRepository;
     private final SchoolRepresentativeProfileRepository profileRepository;
+    private final SchoolAnchorService schoolAnchorService;
 
     public ManagedSchoolService(SchoolRepository schoolRepository,
-            SchoolRepresentativeProfileRepository profileRepository) {
+            SchoolRepresentativeProfileRepository profileRepository,
+            SchoolAnchorService schoolAnchorService) {
         this.schoolRepository = schoolRepository;
         this.profileRepository = profileRepository;
+        this.schoolAnchorService = schoolAnchorService;
     }
 
     public record CreateManagedSchoolRequest(String name, String addressLine, String phone, String email,
@@ -73,6 +77,9 @@ public class ManagedSchoolService {
         profile.setContactPhone(req.contactPhone().trim());
         profile.setContactEmail(blankToNull(req.contactEmail()));
         profile = profileRepository.save(profile);
+
+        // Tạo điểm-neo đón/trả cho trường ngay khi tạo (ADR-BOOKING-student-pickup-dropoff-and-school-anchor).
+        schoolAnchorService.ensureAnchor(school.getId(), school.getName(), school.getAddressLine());
 
         return toResponse(school, profile);
     }
