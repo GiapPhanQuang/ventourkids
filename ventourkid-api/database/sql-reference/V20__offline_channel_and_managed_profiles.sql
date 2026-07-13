@@ -1,6 +1,6 @@
 -- V20 — Kênh booking OFFLINE + profile đại diện trường "managed" (ADR-ALT-01/02).
--- THAM KHẢO/CHẠY TAY: dự án dùng ddl-auto:update (không Flyway). Hibernate TỰ tạo cột mới,
--- nhưng KHÔNG nới NOT NULL — dòng (2) BẮT BUỘC chạy tay trước khi test tạo trường managed.
+-- ⚠️ LỖI THỜI MỘT PHẦN: từ merge origin/dev 2026-07-12 ddl-auto đã đổi update → none,
+-- nên phần (1) không còn được Hibernate tự tạo. Dùng V33 (gộp toàn bộ, idempotent) thay file này.
 
 -- (1) Cột mới (ddl-auto tự tạo — liệt kê để đối chiếu):
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS channel VARCHAR(20) NOT NULL DEFAULT 'ONLINE';

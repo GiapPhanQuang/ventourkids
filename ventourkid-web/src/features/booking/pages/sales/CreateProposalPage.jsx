@@ -9,6 +9,7 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
+import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import { createProposal, getBooking, listProposalVersions } from '../../api/bookingApi'
 import { createProposalSchema } from '../../schemas/bookingSchemas'
 import { createActivity, listActivities } from '../../../activity/api/activityApi'
@@ -38,6 +39,8 @@ function CreateProposalPage() {
   const [newActivity, setNewActivity] = useState({ name: '', destinationId: '' })
   const [creatingDestination, setCreatingDestination] = useState(false)
   const [newDestinationName, setNewDestinationName] = useState('')
+  // Nhiều loại xe/chuyến (vd: 2 xe 45 chỗ cho HS + 1 xe 16 chỗ cho giáo viên). Mỗi dòng {vehicleType, quantity, note}.
+  const [vehicles, setVehicles] = useState([])
 
   const {
     register,
@@ -51,13 +54,16 @@ function CreateProposalPage() {
       numberOfStudents: '',
       numberOfTourGuides: 0,
       numberOfTrackers: 0,
-      numberOfVehicles: 0,
-      vehicleType: '',
       pricePerStudent: '',
       depositPercent: 30,
       otherInfo: '',
     },
   })
+
+  const addVehicle = () => setVehicles((prev) => [...prev, { vehicleType: '', quantity: 1, note: '' }])
+  const setVehicleField = (index, field, value) =>
+    setVehicles((prev) => prev.map((v, i) => (i === index ? { ...v, [field]: value } : v)))
+  const removeVehicle = (index) => setVehicles((prev) => prev.filter((_, i) => i !== index))
 
   useEffect(() => {
     getBooking(bookingId)
@@ -165,12 +171,18 @@ function CreateProposalPage() {
       numberOfStudents: v.numberOfStudents ?? '',
       numberOfTourGuides: v.numberOfTourGuides ?? 0,
       numberOfTrackers: v.numberOfTrackers ?? 0,
-      numberOfVehicles: v.numberOfVehicles ?? 0,
-      vehicleType: v.vehicleType ?? '',
       pricePerStudent: v.pricePerStudent ?? '',
       depositPercent: v.depositPercent ?? 30,
       otherInfo: v.otherInfo ?? '',
     })
+    // Danh sách xe: ưu tiên v.vehicles (bản mới); nếu là bản cũ chỉ có vehicleType/numberOfVehicles thì quy về 1 dòng.
+    if (Array.isArray(v.vehicles) && v.vehicles.length) {
+      setVehicles(v.vehicles.map((x) => ({ vehicleType: x.vehicleType ?? '', quantity: x.quantity ?? 1, note: x.note ?? '' })))
+    } else if (v.vehicleType) {
+      setVehicles([{ vehicleType: v.vehicleType, quantity: v.numberOfVehicles || 1, note: '' }])
+    } else {
+      setVehicles([])
+    }
     setSelected(
       (v.itineraryItems || []).map((it) => ({
         activityId: it.activityId,
@@ -186,6 +198,10 @@ function CreateProposalPage() {
     try {
       const payload = {
         ...values,
+        // Nhiều loại xe — chỉ gửi dòng hợp lệ (có loại + số lượng > 0).
+        vehicles: vehicles
+          .filter((v) => v.vehicleType?.trim() && Number(v.quantity) > 0)
+          .map((v) => ({ vehicleType: v.vehicleType.trim(), quantity: Number(v.quantity), note: v.note?.trim() || undefined })),
         // Gửi theo đúng thứ tự thời gian đã sắp xếp.
         itineraryItems: sortByTime(selected).map((s) => ({
           activityId: s.activityId,
@@ -211,6 +227,8 @@ function CreateProposalPage() {
         ]}
         title="Tạo Đề xuất / Báo giá"
       />
+
+      <BookingSummaryHeader booking={booking} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -376,14 +394,48 @@ function CreateProposalPage() {
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số thiết bị theo dõi (tracker)</span>
               <input type="number" onWheel={noWheel} className={inputClass()} {...register('numberOfTrackers')} />
             </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số xe</span>
-              <input type="number" onWheel={noWheel} className={inputClass()} {...register('numberOfVehicles')} />
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Loại xe</span>
-              <input placeholder="Vd: Xe 45 chỗ" className={inputClass()} {...register('vehicleType')} />
-            </label>
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-neutral-500">Phương tiện (nhiều loại xe)</span>
+                <Button type="button" variant="ghost" size="sm" icon={<Plus size={13} />} onClick={addVehicle}>
+                  Thêm loại xe
+                </Button>
+              </div>
+              {vehicles.length === 0 ? (
+                <p className="mt-1 text-xs text-neutral-400">Chưa có xe. Thêm từng loại xe với số lượng riêng (vd: 2 xe 45 chỗ + 1 xe 16 chỗ).</p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  {vehicles.map((v, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-50 px-3 py-2">
+                      <input
+                        placeholder="Loại xe (vd: Xe 45 chỗ)"
+                        value={v.vehicleType}
+                        onChange={(e) => setVehicleField(i, 'vehicleType', e.target.value)}
+                        className="min-w-[150px] flex-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        onWheel={noWheel}
+                        value={v.quantity}
+                        onChange={(e) => setVehicleField(i, 'quantity', e.target.value)}
+                        className="w-16 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                      />
+                      <span className="text-xs text-neutral-400">xe</span>
+                      <input
+                        placeholder="Ghi chú (tuỳ chọn, vd: cho giáo viên)"
+                        value={v.note}
+                        onChange={(e) => setVehicleField(i, 'note', e.target.value)}
+                        className="min-w-[150px] flex-[2] rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                      />
+                      <button type="button" onClick={() => removeVehicle(i)} className="text-neutral-400 hover:text-red-500">
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Giá / học sinh (đ)</span>
               <input type="number" onWheel={noWheel} className={inputClass(errors.pricePerStudent)} {...register('pricePerStudent')} />
@@ -428,24 +480,10 @@ function CreateProposalPage() {
       {/* Bảng bên phải: ghi chú booking + các đề xuất đã gửi (mới nhất trước) để tham chiếu & dùng lại */}
       <aside className="space-y-4 lg:sticky lg:top-6">
         <Card>
-          <p className="text-sm font-semibold text-neutral-900">Ghi chú booking</p>
-          <div className="mt-2 space-y-1.5 text-sm text-neutral-700">
-            <p>
-              Số học sinh dự kiến: <span className="font-medium">{booking?.expectedStudentCount ?? '—'}</span>
-            </p>
-            <p>
-              Khối lớp: <span className="font-medium">{booking?.targetGrade || '—'}</span>
-            </p>
-            <p>
-              Ngày chuyến tham quan dự kiến: <span className="font-medium">{booking?.desiredTourDate || '—'}</span>
-            </p>
-          </div>
-          <div className="mt-3 border-t border-neutral-100 pt-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Yêu cầu đặc biệt</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-700">
-              {booking?.specialRequirements || 'Không có ghi chú.'}
-            </p>
-          </div>
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Yêu cầu đặc biệt</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-700">
+            {booking?.specialRequirements || 'Không có ghi chú.'}
+          </p>
         </Card>
 
         {versions.length > 0 ? (

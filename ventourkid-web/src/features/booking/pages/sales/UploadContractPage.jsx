@@ -7,11 +7,13 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
+import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import {
   attachSignedFile,
   createContractDraft,
   exportContractDoc,
   getActiveProposal,
+  getBooking,
   getContractForVersion,
   submitContractReview,
 } from '../../api/bookingApi'
@@ -28,6 +30,7 @@ const MAX_SIZE_BYTES = 10 * 1024 * 1024
 function UploadContractPage() {
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
+  const [booking, setBooking] = useState(null)
   const [bookingVersionId, setBookingVersionId] = useState(null)
   const [contract, setContract] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -35,6 +38,7 @@ function UploadContractPage() {
   const [fileError, setFileError] = useState('')
 
   const reload = () => {
+    getBooking(bookingId).then(setBooking).catch(() => setBooking(null))
     getActiveProposal(bookingId)
       .then((proposal) => {
         setBookingVersionId(proposal.id)
@@ -115,6 +119,8 @@ function UploadContractPage() {
         description="Tạo từ mẫu chuẩn → gửi duyệt nội dung → xuất Word, ký với trường → đính bản scan."
         actions={contract ? <StatusPill status={contract.status} /> : null}
       />
+
+      <BookingSummaryHeader booking={booking} />
 
       {/* Bước 1 — Nội dung từ mẫu chuẩn */}
       <Card className="max-w-2xl">

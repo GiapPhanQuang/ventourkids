@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Calendar, FileText, Plus, Upload, Users } from 'lucide-react'
+import { Building2, Calendar, FileText, Phone, Plus, Upload, User, Users } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -9,6 +9,7 @@ import EmptyState from '../../../../shared/components/ui/EmptyState'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import Tabs from '../../../../shared/components/ui/Tabs'
+import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import ProposalVersionsCard from '../../components/ProposalVersionsCard'
 import {
   declineBooking,
@@ -97,7 +98,7 @@ function BookingDetailPage() {
     <>
       <PageHeader
         crumbs={[{ label: 'Danh sách booking', to: '/sales/bookings' }, { label: booking.id }]}
-        title={booking.tourPackageId ?? 'Booking chưa gắn gói chuyến tham quan'}
+        title={booking.displayName || booking.schoolName || 'Booking chưa có tên'}
         description={`${booking.expectedStudentCount} học sinh · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
         actions={
           <>
@@ -116,6 +117,8 @@ function BookingDetailPage() {
         }
       />
 
+      <BookingSummaryHeader booking={booking} />
+
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
       <div className="mt-6">
@@ -123,11 +126,53 @@ function BookingDetailPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Card>
               <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
+                <Building2 size={13} /> Nhà trường
+              </p>
+              <div className="mt-3 space-y-2 text-sm text-neutral-700">
+                <p>
+                  Tên trường: <span className="font-medium">{booking.schoolName || '—'}</span>
+                </p>
+                <p>
+                  Địa chỉ: <span className="font-medium">{booking.schoolAddress || '—'}</span>
+                </p>
+                <p>
+                  SĐT trường: <span className="font-medium">{booking.schoolPhone || '—'}</span>
+                </p>
+                {booking.schoolEmail ? (
+                  <p>
+                    Email trường: <span className="font-medium">{booking.schoolEmail}</span>
+                  </p>
+                ) : null}
+              </div>
+            </Card>
+            <Card>
+              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
+                <User size={13} /> Người liên hệ / đại diện
+              </p>
+              <div className="mt-3 space-y-2 text-sm text-neutral-700">
+                <p>
+                  Họ tên: <span className="font-medium">{booking.representativeName || '—'}</span>
+                </p>
+                <p>
+                  Chức danh: <span className="font-medium">{booking.representativePositionTitle || '—'}</span>
+                </p>
+                <p className="flex items-center gap-1.5">
+                  <Phone size={12} className="text-neutral-400" />
+                  <span className="font-medium">{booking.contactPhone || '—'}</span>
+                  {booking.contactEmail ? <span className="text-neutral-400">· {booking.contactEmail}</span> : null}
+                </p>
+                {!booking.representativeHasAccount ? (
+                  <p className="text-xs text-amber-600">Người liên hệ do sale quản lý — trường chưa dùng hệ thống.</p>
+                ) : null}
+              </div>
+            </Card>
+            <Card>
+              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
                 <Calendar size={13} /> Thông tin chuyến tham quan
               </p>
               <div className="mt-3 space-y-2 text-sm text-neutral-700">
                 <p>
-                  Khối lớp: <span className="font-medium">{booking.targetGrade}</span>
+                  Khối lớp: <span className="font-medium">{booking.targetGrade || '—'}</span>
                 </p>
                 <p>
                   Ngày chuyến tham quan dự kiến: <span className="font-medium">{booking.desiredTourDate}</span>
@@ -141,11 +186,18 @@ function BookingDetailPage() {
             </Card>
             <Card>
               <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                <Users size={13} /> Số lượng
+                <Users size={13} /> Số lượng & phụ trách
               </p>
               <div className="mt-3 space-y-2 text-sm text-neutral-700">
                 <p>
                   Số học sinh dự kiến: <span className="font-medium">{booking.expectedStudentCount}</span>
+                </p>
+                <p>
+                  NV kinh doanh phụ trách: <span className="font-medium">{booking.salesStaffName || 'Chưa phân'}</span>
+                </p>
+                <p>
+                  Kênh:{' '}
+                  <span className="font-medium">{booking.channel === 'OFFLINE' ? 'Trường chưa dùng hệ thống (OFFLINE)' : 'Trực tuyến (ONLINE)'}</span>
                 </p>
               </div>
             </Card>

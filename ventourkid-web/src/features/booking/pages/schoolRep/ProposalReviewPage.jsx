@@ -76,11 +76,17 @@ function ProposalReviewPage() {
             <dd className="mt-1 font-medium text-neutral-900">{proposal.numberOfStudents}</dd>
           </div>
           <div>
-            <dt className="text-neutral-400">Hướng dẫn viên / xe</dt>
+            <dt className="text-neutral-400">Hướng dẫn viên</dt>
+            <dd className="mt-1 font-medium text-neutral-900">{proposal.numberOfTourGuides} HDV</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-neutral-400">Phương tiện</dt>
             <dd className="mt-1 font-medium text-neutral-900">
-              {proposal.numberOfTourGuides} HDV
-              {proposal.numberOfVehicles ? ` · ${proposal.numberOfVehicles} xe` : ''}
-              {proposal.vehicleType ? ` (${proposal.vehicleType})` : ''}
+              {Array.isArray(proposal.vehicles) && proposal.vehicles.length
+                ? proposal.vehicles.map((v) => `${v.quantity} ${v.vehicleType}${v.note ? ` (${v.note})` : ''}`).join(', ')
+                : proposal.numberOfVehicles || proposal.vehicleType
+                  ? `${proposal.numberOfVehicles || ''} ${proposal.vehicleType || 'xe'}`.trim()
+                  : '—'}
             </dd>
           </div>
           <div>

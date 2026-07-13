@@ -8,7 +8,9 @@ import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractTemplate;
 import com.ventourkids.features.booking.entity.ContractTemplateClause;
 import com.ventourkids.features.booking.entity.ContractTemplateStatus;
+import com.ventourkids.features.booking.entity.BookingVersionVehicle;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
+import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
 import com.ventourkids.features.booking.repository.ContractTemplateClauseRepository;
 import com.ventourkids.features.booking.repository.ContractTemplateRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
@@ -42,7 +44,7 @@ public class ContractTemplateService {
     /** Catalog placeholder cố định — template chứa key ngoài danh sách này bị từ chối (BR-ALT-08). */
     public static final Set<String> PLACEHOLDER_CATALOG = Set.of(
             "ten_truong", "nguoi_lien_he", "khoi_lop", "so_hoc_sinh", "so_hdv", "so_tracker",
-            "so_xe", "loai_xe", "ngay_tham_quan", "don_gia", "tong_gia_tri", "phan_tram_coc",
+            "so_xe", "loai_xe", "danh_sach_xe", "ngay_tham_quan", "don_gia", "tong_gia_tri", "phan_tram_coc",
             "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac");
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-z_]+)}}");
@@ -53,17 +55,20 @@ public class ContractTemplateService {
     private final ContractTemplateClauseRepository contractTemplateClauseRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final BookingItineraryItemRepository bookingItineraryItemRepository;
+    private final BookingVersionVehicleRepository bookingVersionVehicleRepository;
     private final ActivityRepository activityRepository;
 
     public ContractTemplateService(ContractTemplateRepository contractTemplateRepository,
             ContractTemplateClauseRepository contractTemplateClauseRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             BookingItineraryItemRepository bookingItineraryItemRepository,
+            BookingVersionVehicleRepository bookingVersionVehicleRepository,
             ActivityRepository activityRepository) {
         this.contractTemplateRepository = contractTemplateRepository;
         this.contractTemplateClauseRepository = contractTemplateClauseRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.bookingItineraryItemRepository = bookingItineraryItemRepository;
+        this.bookingVersionVehicleRepository = bookingVersionVehicleRepository;
         this.activityRepository = activityRepository;
     }
 
@@ -108,6 +113,7 @@ public class ContractTemplateService {
         vars.put("so_tracker", String.valueOf(version.getNumberOfTrackers()));
         vars.put("so_xe", String.valueOf(version.getNumberOfVehicles()));
         putIfNotNull(vars, "loai_xe", version.getVehicleType());
+        putIfNotNull(vars, "danh_sach_xe", vehicleSummary(version.getId()));
         if (booking.getDesiredTourDate() != null) {
             vars.put("ngay_tham_quan", booking.getDesiredTourDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
         }
@@ -128,6 +134,19 @@ public class ContractTemplateService {
         }
         putIfNotNull(vars, "thong_tin_khac", version.getOtherInfo());
         return vars;
+    }
+
+    /** "2 xe 45 chỗ; 1 xe 16 chỗ (dành cho giáo viên)" — theo thứ tự sale nhập. */
+    private String vehicleSummary(UUID versionId) {
+        List<BookingVersionVehicle> vehicles =
+                bookingVersionVehicleRepository.findByBookingVersion_IdOrderBySortOrderAsc(versionId);
+        if (vehicles.isEmpty()) {
+            return null;
+        }
+        return vehicles.stream()
+                .map(v -> v.getQuantity() + " " + v.getVehicleType()
+                        + (v.getNote() != null && !v.getNote().isBlank() ? " (" + v.getNote() + ")" : ""))
+                .collect(Collectors.joining("; "));
     }
 
     /** "Tham quan bảo tàng (Lăng Bác); Trải nghiệm làm gốm (Bát Tràng)" — theo thứ tự thời gian. */

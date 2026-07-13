@@ -17,6 +17,25 @@ public record BookingResponse(
         UUID tourPackageId,
         UUID schoolRepresentativeProfileId,
         UUID salesStaffProfileId,
+
+        // --- Nhà trường (party — giải quyết từ profile → school để sale xem đủ khi mở booking) ---
+        UUID schoolId,
+        String schoolName,
+        String schoolAddress,
+        String schoolPhone,
+        String schoolEmail,
+
+        // --- Người liên hệ / đại diện hiện tại của trường (seat) ---
+        String representativeName,
+        String representativePositionTitle,
+        String contactPhone,
+        String contactEmail,
+        /** false = người liên hệ do sale quản lý, trường chưa có tài khoản hệ thống (kênh OFFLINE). */
+        boolean representativeHasAccount,
+
+        /** Tên NV kinh doanh đang phụ trách (null nếu chưa phân). */
+        String salesStaffName,
+
         int expectedStudentCount,
         String targetGrade,
         LocalDate desiredTourDate,

@@ -49,7 +49,7 @@ public class ContractTemplateSeeder implements ApplicationRunner {
                 - Số học sinh dự kiến: {{so_hoc_sinh}}
                 - Số hướng dẫn viên: {{so_hdv}}
                 - Số thiết bị theo dõi (tracker): {{so_tracker}}
-                - Phương tiện: {{so_xe}} xe ({{loai_xe}})
+                - Phương tiện: {{danh_sach_xe}}
                 - Ngày dự kiến: {{ngay_tham_quan}}
                 - Hoạt động trong chuyến đi: {{danh_sach_hoat_dong}}""", false, true);
         seedClause(template, order++, "GIÁ TRỊ HỢP ĐỒNG VÀ PHƯƠNG THỨC THANH TOÁN", """

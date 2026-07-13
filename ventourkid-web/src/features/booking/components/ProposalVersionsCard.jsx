@@ -15,6 +15,19 @@ function formatMoney(value) {
   return value != null ? `${Number(value).toLocaleString('vi-VN')} đ` : '—'
 }
 
+// Nhiều loại xe: "2 Xe 45 chỗ (HS), 1 Xe 16 chỗ (GV)"; fallback dữ liệu cũ chỉ có vehicleType/numberOfVehicles.
+function formatVehicles(version) {
+  if (Array.isArray(version.vehicles) && version.vehicles.length) {
+    return version.vehicles
+      .map((v) => `${v.quantity} ${v.vehicleType}${v.note ? ` (${v.note})` : ''}`)
+      .join(', ')
+  }
+  if (version.numberOfVehicles || version.vehicleType) {
+    return `${version.numberOfVehicles || ''} ${version.vehicleType || 'xe'}`.trim()
+  }
+  return '—'
+}
+
 function VersionRow({ version, defaultOpen }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
@@ -46,12 +59,14 @@ function VersionRow({ version, defaultOpen }) {
               <dd className="mt-1 font-medium text-neutral-900">{version.numberOfStudents ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-neutral-400">Hướng dẫn viên / tracker / xe</dt>
+              <dt className="text-neutral-400">Hướng dẫn viên / tracker</dt>
               <dd className="mt-1 font-medium text-neutral-900">
                 {version.numberOfTourGuides ?? 0} HDV · {version.numberOfTrackers ?? 0} tracker
-                {version.numberOfVehicles ? ` · ${version.numberOfVehicles} xe` : ''}
-                {version.vehicleType ? ` (${version.vehicleType})` : ''}
               </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-neutral-400">Phương tiện</dt>
+              <dd className="mt-1 font-medium text-neutral-900">{formatVehicles(version)}</dd>
             </div>
             <div>
               <dt className="text-neutral-400">Giá / học sinh</dt>

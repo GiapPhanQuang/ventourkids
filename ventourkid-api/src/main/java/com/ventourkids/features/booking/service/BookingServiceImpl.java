@@ -112,6 +112,16 @@ public class BookingServiceImpl implements BookingService {
             booking.setSchoolRepresentativeProfileId(req.getSchoolRepresentativeProfileId());
         }
 
+        // Seat+snapshot (ADR-BOOKING roster/op-plan + thảo luận 2026-07-12): booking mang school_id
+        // (party — quan hệ pháp lý với TRƯỜNG); profile chỉ là actor/seat. Đây cũng là cột roster
+        // dùng để authorize upload (RosterAuthorizationService) — thiếu nó school rep hợp lệ bị 403.
+        // Null-safe: profile không resolve được thì để null (row cũ backfill bằng V32 reference).
+        if (booking.getSchoolRepresentativeProfileId() != null) {
+            schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
+                    .map(p -> p.getSchool() != null ? p.getSchool().getId() : null)
+                    .ifPresent(booking::setSchoolId);
+        }
+
         Booking saved = bookingRepository.save(booking);
         bookingStateMachine.transition(saved, BookingTransitionEvent.SUBMIT, Set.of(actorRole), actorAccountId, null);
         Booking submitted = bookingRepository.save(saved);
@@ -136,7 +146,14 @@ public class BookingServiceImpl implements BookingService {
             // Only bookings round-robin assigned to me (no shared unclaimed pool anymore).
             bookings = bookingRepository.findBySalesStaffProfileId(actorProfileId);
         } else {
-            bookings = bookingRepository.findBySchoolRepresentativeProfileId(actorProfileId);
+            // Seat+snapshot: danh sách theo TRƯỜNG (mọi booking của trường, kể cả do seat cũ tạo) —
+            // fallback theo profileId khi actor chưa resolve được trường hoặc booking cũ chưa backfill.
+            UUID actorSchoolId = schoolRepresentativeProfileRepository.findById(actorProfileId)
+                    .map(p -> p.getSchool() != null ? p.getSchool().getId() : null)
+                    .orElse(null);
+            bookings = actorSchoolId != null
+                    ? bookingRepository.findBySchoolIdOrSchoolRepresentativeProfileId(actorSchoolId, actorProfileId)
+                    : bookingRepository.findBySchoolRepresentativeProfileId(actorProfileId);
         }
         return bookings.stream().map(this::toResponse).toList();
     }
@@ -270,11 +287,25 @@ public class BookingServiceImpl implements BookingService {
         if (actorRoles.contains("SALES_STAFF")) {
             owns = actorProfileId.equals(booking.getSalesStaffProfileId());
         } else {
-            owns = actorProfileId.equals(booking.getSchoolRepresentativeProfileId());
+            // Seat+snapshot: quyền là CỦA TRƯỜNG, không của cá nhân seat — trường bàn giao người đại
+            // diện thì seat mới vẫn phải mở được booking cũ của trường mình. So profileId trước
+            // (nhanh, khớp đa số), fallback so school_id (booking cũ chưa backfill school_id → false).
+            owns = actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
+                    || isSameSchool(actorProfileId, booking.getSchoolId());
         }
         if (!owns) {
             throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this booking", HttpStatus.FORBIDDEN);
         }
+    }
+
+    /** Actor (school rep) có thuộc đúng trường của booking không — null-safe cả hai phía. */
+    private boolean isSameSchool(UUID actorProfileId, UUID bookingSchoolId) {
+        if (bookingSchoolId == null) {
+            return false;
+        }
+        return schoolRepresentativeProfileRepository.findById(actorProfileId)
+                .map(p -> p.getSchool() != null && bookingSchoolId.equals(p.getSchool().getId()))
+                .orElse(false);
     }
 
     /**
@@ -312,6 +343,18 @@ public class BookingServiceImpl implements BookingService {
     }
 
     private BookingResponse toResponse(Booking booking) {
+        // Người liên hệ (seat) + trường (party) — sale cần xem đủ khi mở booking. Chạy trong
+        // read transaction (School/Account lazy). Snapshot người đứng tên NẰM ở booking_versions;
+        // ở đây trả thông tin SỐNG hiện tại của trường/người liên hệ để làm việc.
+        var profile = booking.getSchoolRepresentativeProfileId() == null ? null
+                : schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId()).orElse(null);
+        var school = profile != null ? profile.getSchool() : null;
+
+        String salesStaffName = booking.getSalesStaffProfileId() == null ? null
+                : salesStaffProfileRepository.findById(booking.getSalesStaffProfileId())
+                        .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : null)
+                        .orElse(null);
+
         return new BookingResponse(
                 booking.getId(),
                 computeDisplayName(booking),
@@ -320,6 +363,17 @@ public class BookingServiceImpl implements BookingService {
                 booking.getTourPackageId(),
                 booking.getSchoolRepresentativeProfileId(),
                 booking.getSalesStaffProfileId(),
+                school != null ? school.getId() : booking.getSchoolId(),
+                school != null ? school.getName() : null,
+                school != null ? school.getAddressLine() : null,
+                school != null ? school.getPhone() : null,
+                school != null ? school.getEmail() : null,
+                profile != null ? profile.getFullName() : null,
+                profile != null ? profile.getPositionTitle() : null,
+                profile != null ? profile.getContactPhone() : null,
+                profile != null ? profile.getContactEmail() : null,
+                profile != null && profile.getAccount() != null,
+                salesStaffName,
                 booking.getExpectedStudentCount(),
                 booking.getTargetGrade(),
                 booking.getDesiredTourDate(),
@@ -339,7 +393,7 @@ public class BookingServiceImpl implements BookingService {
                         .map(p -> p.getSchool() != null ? p.getSchool().getName() : null)
                         .orElse(null);
 
-        String destinations = latestProposalDestinations(booking.getId());
+        String destinations = latestProposalDestinations(booking.getId(), schoolName);
 
         if (schoolName != null && destinations != null) {
             return schoolName + " · " + destinations;
@@ -350,8 +404,12 @@ public class BookingServiceImpl implements BookingService {
         return destinations; // may be null — FE shows a placeholder
     }
 
-    /** Up to 2 distinct destination names from the newest booking version's itinerary activities. */
-    private String latestProposalDestinations(UUID bookingId) {
+    /**
+     * Up to 2 distinct destination names from the newest booking version's itinerary activities.
+     * Bỏ qua điểm đến trùng tên trường (vd hoạt động "đón/trả HS tại trường" lấy điểm đến = trường)
+     * để tên nhận diện không lặp "Trường X · Trường X, ...".
+     */
+    private String latestProposalDestinations(UUID bookingId, String schoolName) {
         BookingVersion latest = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(bookingId).stream()
                 .findFirst().orElse(null);
         if (latest == null) {
@@ -365,11 +423,19 @@ public class BookingServiceImpl implements BookingService {
         Map<UUID, Activity> byId = activityRepository
                 .findAllById(items.stream().map(BookingItineraryItem::getActivityId).toList())
                 .stream().collect(Collectors.toMap(Activity::getId, a -> a));
+        String normalizedSchool = schoolName == null ? null : schoolName.trim().toLowerCase();
         Set<String> names = new LinkedHashSet<>();
         for (BookingItineraryItem item : items) {
             Activity activity = byId.get(item.getActivityId());
             if (activity != null && activity.getDestination() != null) {
-                names.add(activity.getDestination().getName());
+                String destName = activity.getDestination().getName();
+                // Bỏ điểm đến chính là trường (đón/trả HS) để không lặp với tên trường ở đầu.
+                boolean sameAsSchool = normalizedSchool != null && destName != null
+                        && (destName.trim().toLowerCase().contains(normalizedSchool)
+                                || normalizedSchool.contains(destName.trim().toLowerCase()));
+                if (!sameAsSchool) {
+                    names.add(destName);
+                }
             }
             if (names.size() >= 2) {
                 break;

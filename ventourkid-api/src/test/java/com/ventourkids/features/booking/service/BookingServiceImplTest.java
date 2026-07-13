@@ -17,6 +17,8 @@ import com.ventourkids.features.booking.repository.BookingStatusHistoryRepositor
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.entity.School;
+import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
@@ -295,6 +297,46 @@ class BookingServiceImplTest {
 
         assertThat(result).hasSize(1);
         org.mockito.Mockito.verify(bookingRepository).findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+    }
+
+    // === Seat+snapshot (2026-07-12): booking mang school_id (party), quyền theo TRƯỜNG ===
+    private SchoolRepresentativeProfile profileOfSchool(UUID schoolId) {
+        School school = new School();
+        school.setId(schoolId);
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setSchool(school);
+        return profile;
+    }
+
+    @Test
+    void create_shouldSetSchoolIdResolvedFromProfile() {
+        UUID schoolId = UUID.randomUUID();
+        when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE_ID))
+                .thenReturn(Optional.of(profileOfSchool(schoolId)));
+        org.mockito.ArgumentCaptor<Booking> captor = org.mockito.ArgumentCaptor.forClass(Booking.class);
+        when(bookingRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID, "SCHOOL_REPRESENTATIVE",
+                ACTOR_ACCOUNT_ID);
+
+        assertThat(captor.getAllValues().get(0).getSchoolId()).isEqualTo(schoolId);
+    }
+
+    @Test
+    void findById_withDifferentSeatOfSameSchool_shouldReturnBooking() {
+        // Trường bàn giao người đại diện: seat mới (profile khác) vẫn mở được booking cũ của trường.
+        UUID schoolId = UUID.randomUUID();
+        UUID newSeatProfileId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSchoolId(schoolId);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(schoolRepresentativeProfileRepository.findById(newSeatProfileId))
+                .thenReturn(Optional.of(profileOfSchool(schoolId)));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, newSeatProfileId,
+                Set.of("SCHOOL_REPRESENTATIVE"));
+
+        assertThat(response.id()).isEqualTo(BOOKING_ID);
     }
 
     // === create() — kênh OFFLINE (ADR-ALT-01): sale tạo hộ, tự sở hữu, không round-robin ===

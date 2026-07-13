@@ -12,6 +12,12 @@ import java.util.UUID;
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findBySchoolRepresentativeProfileId(UUID schoolRepresentativeProfileId);
 
+    /**
+     * Seat+snapshot: booking của một TRƯỜNG (mọi seat) — OR profileId để không rớt booking cũ
+     * chưa backfill school_id (V32 reference).
+     */
+    List<Booking> findBySchoolIdOrSchoolRepresentativeProfileId(UUID schoolId, UUID schoolRepresentativeProfileId);
+
     // Thống kê dashboard phía trường (từ origin/dev — roster/school workstream).
     long countBySchoolRepresentativeProfileId(UUID schoolRepresentativeProfileId);
 

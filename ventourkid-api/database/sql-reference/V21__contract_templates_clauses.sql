@@ -1,6 +1,7 @@
 -- V21 — Contract template versioned + clause-structured + vòng đời Contract mới (ADR-ALT-02/03).
--- THAM KHẢO/CHẠY TAY: ddl-auto tự tạo bảng contract_template_clauses và các cột mới;
--- phần (2) map dữ liệu status cũ BẮT BUỘC chạy tay nếu DB đã có contract từ vòng đời cũ.
+-- ⚠️ LỖI THỜI MỘT PHẦN: từ merge origin/dev 2026-07-12 ddl-auto đã đổi update → none,
+-- nên phần (1) không còn được Hibernate tự tạo. Dùng V33 (gộp toàn bộ, idempotent — kèm cả
+-- CHECK/index status mới và nới NOT NULL content mà file này còn thiếu) thay file này.
 -- Seed template mặc định KHÔNG cần SQL — ContractTemplateSeeder (ApplicationRunner) tự seed khi khởi động.
 
 -- (1) Schema (ddl-auto tự tạo — liệt kê để đối chiếu):
