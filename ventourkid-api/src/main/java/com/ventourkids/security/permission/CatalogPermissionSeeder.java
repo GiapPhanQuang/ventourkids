@@ -63,6 +63,10 @@ public class CatalogPermissionSeeder implements ApplicationRunner {
 
         grant("TOUR_MANAGER", destinationAndActivity, permissions);
         grant("TOUR_OPERATOR_STAFF", tourPackage, permissions);
+        // Sales Staff soạn lịch trình khi tạo đề xuất (CreateProposalPage): cần VIEW để chọn
+        // activity/destination có sẵn, và MANAGE để thêm mới inline khi catalog còn thiếu
+        // (luồng offline sale tự quản — quyết định BA/SA 2026-07-13).
+        grant("SALES_STAFF", destinationAndActivity, permissions);
         grant("ADMIN", destinationAndActivity, permissions);
         grant("ADMIN", tourPackage, permissions);
     }

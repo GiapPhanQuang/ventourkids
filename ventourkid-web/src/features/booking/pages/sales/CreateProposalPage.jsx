@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, MapPin, Plus, Trash2, X } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -8,24 +8,42 @@ import { toast } from 'sonner'
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
-import { createProposal, getBooking } from '../../api/bookingApi'
+import StatusPill from '../../../../shared/components/ui/StatusPill'
+import BookingSummaryHeader from '../../components/BookingSummaryHeader'
+import { createProposal, getBooking, listProposalVersions } from '../../api/bookingApi'
 import { createProposalSchema } from '../../schemas/bookingSchemas'
 import { createActivity, listActivities } from '../../../activity/api/activityApi'
-import { listDestinations } from '../../../destination/api/destinationApi'
+import { createDestination, listDestinations } from '../../../destination/api/destinationApi'
 
 const inputClass = (hasError) =>
   `w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${hasError ? 'border-red-400' : 'border-neutral-200'}`
+
+// Nhãn tiếng Việt cho trạng thái phiên bản đề xuất.
+const VERSION_STATUS_LABELS = { SENT: 'Đã gửi', ACCEPTED: 'Đã chấp nhận', VOID: 'Đã từ chối' }
+
+// Chặn con lăn chuột làm đổi giá trị ô nhập số (blur khi lăn).
+const noWheel = (e) => e.currentTarget.blur()
 
 function CreateProposalPage() {
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
 
+  const [booking, setBooking] = useState(null)
+  const [versions, setVersions] = useState([]) // các đề xuất đã gửi (mới nhất trước) — để xem lại & dùng lại
   const [activities, setActivities] = useState([])
   const [destinations, setDestinations] = useState([])
-  const [selected, setSelected] = useState([]) // [{activityId, activityName, destinationName}]
+  const [selected, setSelected] = useState([]) // [{activityId, activityName, destinationName, startDatetime}]
+  const [desiredDate, setDesiredDate] = useState('') // ngày chuyến tham quan dự kiến (YYYY-MM-DD) từ booking
   const [pickerId, setPickerId] = useState('')
   const [creatingActivity, setCreatingActivity] = useState(false)
   const [newActivity, setNewActivity] = useState({ name: '', destinationId: '' })
+  const [creatingDestination, setCreatingDestination] = useState(false)
+  const [newDestinationName, setNewDestinationName] = useState('')
+  // Nhiều loại xe/chuyến (vd: 2 xe 45 chỗ cho HS + 1 xe 16 chỗ cho giáo viên). Mỗi dòng {vehicleType, quantity, note}.
+  const [vehicles, setVehicles] = useState([])
+  // Đón/trả HS tại trường — 2 activity hệ thống luôn có, khoá, chỉ sửa giờ (điểm-neo của trường).
+  const [pickupTime, setPickupTime] = useState('')
+  const [dropoffTime, setDropoffTime] = useState('')
 
   const {
     register,
@@ -39,19 +57,31 @@ function CreateProposalPage() {
       numberOfStudents: '',
       numberOfTourGuides: 0,
       numberOfTrackers: 0,
-      numberOfVehicles: 0,
-      vehicleType: '',
       pricePerStudent: '',
       depositPercent: 30,
       otherInfo: '',
     },
   })
 
+  const addVehicle = () => setVehicles((prev) => [...prev, { vehicleType: '', quantity: 1, note: '' }])
+  const setVehicleField = (index, field, value) =>
+    setVehicles((prev) => prev.map((v, i) => (i === index ? { ...v, [field]: value } : v)))
+  const removeVehicle = (index) => setVehicles((prev) => prev.filter((_, i) => i !== index))
+
   useEffect(() => {
-    // Prefill số học sinh từ thông tin booking.
     getBooking(bookingId)
-      .then((b) => reset((prev) => ({ ...prev, numberOfStudents: b.expectedStudentCount })))
+      .then((b) => {
+        setBooking(b)
+        reset((prev) => ({ ...prev, numberOfStudents: b.expectedStudentCount }))
+        setDesiredDate(b.desiredTourDate || '')
+        // Giờ đón/trả mặc định: ngày đi 07:00 và 17:00 (chỉ set khi chưa có, tránh đè khi dùng lại đề xuất).
+        if (b.desiredTourDate) {
+          setPickupTime((prev) => prev || `${b.desiredTourDate}T07:00`)
+          setDropoffTime((prev) => prev || `${b.desiredTourDate}T17:00`)
+        }
+      })
       .catch(() => {})
+    listProposalVersions(bookingId).then(setVersions).catch(() => setVersions([]))
     listActivities({ status: 'ACTIVE' }).then(setActivities).catch(() => setActivities([]))
     listDestinations({ status: 'ACTIVE' }).then(setDestinations).catch(() => setDestinations([]))
   }, [bookingId, reset])
@@ -63,19 +93,69 @@ function CreateProposalPage() {
 
   const availableActivities = activities.filter((a) => !selected.some((s) => s.activityId === a.id))
 
+  // Thứ tự chuẩn theo thời gian (hoạt động chưa đặt giờ xếp cuối) — dùng để hiển thị số thứ tự dự kiến và
+  // để sắp xếp lại khi người dùng rời ô/nhấn Enter. KHÔNG sắp xếp lại danh sách hiển thị ngay lúc gõ để tránh
+  // các dòng nhảy loạn xạ; chỉ badge số + mũi tên cập nhật để báo trước hoạt động sẽ lên trên/xuống dưới.
+  const sortByTime = (items) =>
+    [...items].sort((a, b) => {
+      if (!a.startDatetime) return 1
+      if (!b.startDatetime) return -1
+      return new Date(a.startDatetime) - new Date(b.startDatetime)
+    })
+
+  const targetIndex = new Map(sortByTime(selected).map((s, i) => [s.activityId, i]))
+  const commitSort = () => setSelected((prev) => sortByTime(prev))
+
+  const pad = (n) => String(n).padStart(2, '0')
+  const toLocalInput = (d) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+
+  // Prefill giờ cho hoạt động mới thêm: lấy giờ muộn nhất hiện có +1 tiếng; nếu chưa có, dùng ngày tour dự
+  // kiến của booking lúc 08:00. Sale không phải tự gõ ngày mỗi lần, chỉ chỉnh lại nếu cần.
+  const nextDefaultTime = () => {
+    const times = selected.map((s) => s.startDatetime).filter(Boolean).map((t) => new Date(t))
+    if (times.length) {
+      const latest = new Date(Math.max(...times))
+      latest.setHours(latest.getHours() + 1)
+      return toLocalInput(latest)
+    }
+    return desiredDate ? `${desiredDate}T08:00` : ''
+  }
+
   const addActivity = () => {
     const found = activities.find((a) => a.id === pickerId)
     if (!found) return
     setSelected((prev) => [
       ...prev,
-      { activityId: found.id, activityName: found.name, destinationName: found.destinationName },
+      { activityId: found.id, activityName: found.name, destinationName: found.destinationName, startDatetime: nextDefaultTime() },
     ])
     setPickerId('')
   }
 
+  const setItemTime = (activityId, value) => {
+    setSelected((prev) => prev.map((s) => (s.activityId === activityId ? { ...s, startDatetime: value } : s)))
+  }
+
+  const handleCreateDestination = async () => {
+    if (!newDestinationName.trim()) {
+      toast.error('Nhập tên điểm đến.')
+      return
+    }
+    try {
+      const created = await createDestination({ name: newDestinationName.trim() })
+      setDestinations((prev) => [...prev, created])
+      setNewActivity((p) => ({ ...p, destinationId: created.id }))
+      setNewDestinationName('')
+      setCreatingDestination(false)
+      toast.success('Đã tạo điểm đến mới.')
+    } catch (error) {
+      toast.error(error?.message || 'Không thể tạo điểm đến.')
+    }
+  }
+
   const handleCreateActivity = async () => {
     if (!newActivity.name.trim() || !newActivity.destinationId) {
-      toast.error('Nhập tên hoạt động và chọn điểm đến.')
+      toast.error('Nhập tên hoạt động và chọn (hoặc tạo) điểm đến.')
       return
     }
     try {
@@ -83,7 +163,7 @@ function CreateProposalPage() {
       setActivities((prev) => [...prev, created])
       setSelected((prev) => [
         ...prev,
-        { activityId: created.id, activityName: created.name, destinationName: created.destinationName },
+        { activityId: created.id, activityName: created.name, destinationName: created.destinationName, startDatetime: nextDefaultTime() },
       ])
       setNewActivity({ name: '', destinationId: '' })
       setCreatingActivity(false)
@@ -93,11 +173,66 @@ function CreateProposalPage() {
     }
   }
 
+  // Nạp lại toàn bộ thông tin từ một đề xuất cũ để chỉnh sửa nhanh cho bản mới (Task: dùng lại đề xuất cũ).
+  const applyVersion = (v) => {
+    reset({
+      numberOfStudents: v.numberOfStudents ?? '',
+      numberOfTourGuides: v.numberOfTourGuides ?? 0,
+      numberOfTrackers: v.numberOfTrackers ?? 0,
+      pricePerStudent: v.pricePerStudent ?? '',
+      depositPercent: v.depositPercent ?? 30,
+      otherInfo: v.otherInfo ?? '',
+    })
+    // Danh sách xe: ưu tiên v.vehicles (bản mới); nếu là bản cũ chỉ có vehicleType/numberOfVehicles thì quy về 1 dòng.
+    if (Array.isArray(v.vehicles) && v.vehicles.length) {
+      setVehicles(v.vehicles.map((x) => ({ vehicleType: x.vehicleType ?? '', quantity: x.quantity ?? 1, note: x.note ?? '' })))
+    } else if (v.vehicleType) {
+      setVehicles([{ vehicleType: v.vehicleType, quantity: v.numberOfVehicles || 1, note: '' }])
+    } else {
+      setVehicles([])
+    }
+    // Tách đón/trả (activity hệ thống) khỏi hoạt động giữa; nạp lại giờ đón/trả từ bản cũ.
+    const items = v.itineraryItems || []
+    const pickup = items.find((it) => it.activityId === booking?.pickupActivityId)
+    const dropoff = items.find((it) => it.activityId === booking?.dropoffActivityId)
+    if (pickup?.startDatetime) setPickupTime(toLocalInput(new Date(pickup.startDatetime)))
+    if (dropoff?.startDatetime) setDropoffTime(toLocalInput(new Date(dropoff.startDatetime)))
+    setSelected(
+      items
+        .filter((it) => it.activityId !== booking?.pickupActivityId && it.activityId !== booking?.dropoffActivityId)
+        .map((it) => ({
+          activityId: it.activityId,
+          activityName: it.activityName,
+          destinationName: it.destinationName,
+          startDatetime: it.startDatetime ? toLocalInput(new Date(it.startDatetime)) : '',
+        })),
+    )
+    toast.success(`Đã nạp lại thông tin từ phiên bản #${v.versionNo}. Điều chỉnh rồi gửi bản mới.`)
+  }
+
   const onSubmit = async (values) => {
     try {
       const payload = {
         ...values,
-        itineraryItems: selected.map((s) => ({ activityId: s.activityId })),
+        // Nhiều loại xe — chỉ gửi dòng hợp lệ (có loại + số lượng > 0).
+        vehicles: vehicles
+          .filter((v) => v.vehicleType?.trim() && Number(v.quantity) > 0)
+          .map((v) => ({ vehicleType: v.vehicleType.trim(), quantity: Number(v.quantity), note: v.note?.trim() || undefined })),
+        // Đón (đầu) + hoạt động giữa theo thứ tự thời gian + Trả (cuối). Đón/trả là activity hệ thống
+        // của trường (booking.pickup/dropoffActivityId) — luôn gửi kèm để chuyến nào cũng đủ mốc.
+        itineraryItems: [
+          ...(booking?.pickupActivityId
+            ? [{ activityId: booking.pickupActivityId, startDatetime: pickupTime ? new Date(pickupTime).toISOString() : undefined }]
+            : []),
+          ...sortByTime(selected).map((s) => ({
+            activityId: s.activityId,
+            // datetime-local (giờ địa phương) → ISO UTC cho backend (Instant). Bỏ trống nếu chưa nhập.
+            startDatetime: s.startDatetime ? new Date(s.startDatetime).toISOString() : undefined,
+          })),
+          ...(booking?.dropoffActivityId
+            ? [{ activityId: booking.dropoffActivityId, startDatetime: dropoffTime ? new Date(dropoffTime).toISOString() : undefined }]
+            : []),
+        ],
       }
       await createProposal(bookingId, payload)
       toast.success('Đã gửi đề xuất.')
@@ -111,40 +246,120 @@ function CreateProposalPage() {
     <>
       <PageHeader
         crumbs={[
-          { label: 'Booking Queue', to: '/sales/bookings' },
+          { label: 'Danh sách booking', to: '/sales/bookings' },
           { label: bookingId, to: `/sales/bookings/${bookingId}` },
           { label: 'Tạo đề xuất' },
         ]}
         title="Tạo Đề xuất / Báo giá"
       />
 
+      <BookingSummaryHeader booking={booking} />
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         {/* Hoạt động / lịch trình */}
-        <Card className="max-w-2xl">
+        <Card>
           <p className="text-sm font-semibold text-neutral-900">Hoạt động trong chuyến đi</p>
-          <p className="mt-1 text-xs text-neutral-400">Chọn hoạt động có sẵn hoặc tạo mới ngay tại đây.</p>
+          <p className="mt-1 text-xs text-neutral-400">
+            Chọn hoạt động có sẵn hoặc tạo mới. Mốc thời gian được điền sẵn theo ngày chuyến tham quan dự kiến — chỉnh lại nếu
+            cần. Số thứ tự là vị trí dự kiến sau khi sắp theo thời gian; mũi tên báo hoạt động sẽ{' '}
+            <span className="text-emerald-600">lên trên ↑</span> / <span className="text-amber-600">xuống dưới ↓</span>.
+            Danh sách chỉ đổi vị trí khi bạn rời ô hoặc nhấn Enter. Hoạt động{' '}
+            <span className="font-medium text-neutral-500">đón</span> và{' '}
+            <span className="font-medium text-neutral-500">trả</span> học sinh tại trường luôn có sẵn (khoá) — chỉ chỉnh giờ.
+          </p>
+
+          {booking?.pickupActivityId ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50/60 px-3.5 py-2.5">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-semibold text-emerald-700">
+                <MapPin size={13} />
+              </span>
+              <div className="min-w-[140px] flex-1 text-sm">
+                <span className="font-medium text-neutral-900">{booking.pickupActivityName || 'Đón học sinh tại trường'}</span>
+                <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">Cố định · đầu</span>
+              </div>
+              <input
+                type="datetime-local"
+                value={pickupTime}
+                onChange={(e) => setPickupTime(e.target.value)}
+                className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"
+              />
+            </div>
+          ) : null}
 
           {selected.length > 0 ? (
             <div className="mt-3 space-y-2">
-              {selected.map((s) => (
-                <div key={s.activityId} className="flex items-center justify-between rounded-lg bg-neutral-50 px-3.5 py-2.5">
-                  <div className="text-sm">
-                    <span className="font-medium text-neutral-900">{s.activityName}</span>
-                    {s.destinationName ? <span className="text-neutral-400"> · {s.destinationName}</span> : null}
+              {selected.map((s, i) => {
+                const ti = targetIndex.get(s.activityId) ?? i
+                const dir = ti < i ? 'up' : ti > i ? 'down' : 'same'
+                return (
+                  <div key={s.activityId} className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-50 px-3.5 py-2.5">
+                    <span
+                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                        dir === 'up'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : dir === 'down'
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-neutral-200 text-neutral-600'
+                      }`}
+                    >
+                      {ti + 1}
+                    </span>
+                    {dir === 'up' ? (
+                      <ArrowUp size={13} className="shrink-0 text-emerald-600" />
+                    ) : dir === 'down' ? (
+                      <ArrowDown size={13} className="shrink-0 text-amber-600" />
+                    ) : null}
+                    <div className="min-w-[140px] flex-1 text-sm">
+                      <span className="font-medium text-neutral-900">{s.activityName}</span>
+                      {s.destinationName ? <span className="text-neutral-400"> · {s.destinationName}</span> : null}
+                    </div>
+                    <input
+                      type="datetime-local"
+                      value={s.startDatetime}
+                      onChange={(e) => setItemTime(s.activityId, e.target.value)}
+                      onBlur={commitSort}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          commitSort()
+                          e.currentTarget.blur()
+                        }
+                      }}
+                      className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSelected((prev) => prev.filter((x) => x.activityId !== s.activityId))}
+                      className="text-neutral-400 hover:text-red-500"
+                    >
+                      <Trash2 size={15} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelected((prev) => prev.filter((x) => x.activityId !== s.activityId))}
-                    className="text-neutral-400 hover:text-red-500"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ))}
+                )
+              })}
             </div>
           ) : (
-            <p className="mt-3 text-sm text-neutral-400">Chưa có hoạt động nào.</p>
+            <p className="mt-3 text-sm text-neutral-400">Chưa có hoạt động giữa. Đón/trả đã có sẵn ở trên/dưới.</p>
           )}
+
+          {booking?.dropoffActivityId ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-100 bg-amber-50/60 px-3.5 py-2.5">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
+                <MapPin size={13} />
+              </span>
+              <div className="min-w-[140px] flex-1 text-sm">
+                <span className="font-medium text-neutral-900">{booking.dropoffActivityName || 'Trả học sinh tại trường'}</span>
+                <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">Cố định · cuối</span>
+              </div>
+              <input
+                type="datetime-local"
+                value={dropoffTime}
+                onChange={(e) => setDropoffTime(e.target.value)}
+                className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"
+              />
+            </div>
+          ) : null}
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <select
@@ -163,12 +378,7 @@ function CreateProposalPage() {
             <Button type="button" variant="outline" size="sm" icon={<Plus size={14} />} onClick={addActivity}>
               Thêm
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setCreatingActivity((v) => !v)}
-            >
+            <Button type="button" variant="ghost" size="sm" onClick={() => setCreatingActivity((v) => !v)}>
               {creatingActivity ? 'Đóng' : 'Tạo hoạt động mới'}
             </Button>
           </div>
@@ -187,23 +397,43 @@ function CreateProposalPage() {
                 onChange={(e) => setNewActivity((p) => ({ ...p, name: e.target.value }))}
                 className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-sm outline-none"
               />
-              <select
-                value={newActivity.destinationId}
-                onChange={(e) => setNewActivity((p) => ({ ...p, destinationId: e.target.value }))}
-                className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-sm outline-none"
-              >
-                <option value="">— Chọn điểm đến —</option>
-                {destinations.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.destinationName || d.name}
-                  </option>
-                ))}
-              </select>
-              {destinations.length === 0 ? (
-                <p className="text-xs text-amber-600">
-                  Chưa có điểm đến nào — cần tạo điểm đến trong mục Quản lý danh mục trước.
-                </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={newActivity.destinationId}
+                  onChange={(e) => setNewActivity((p) => ({ ...p, destinationId: e.target.value }))}
+                  className="min-w-[200px] flex-1 rounded-xl border border-neutral-200 px-3 py-2 text-sm outline-none"
+                >
+                  <option value="">— Chọn điểm đến —</option>
+                  {destinations.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.destinationName || d.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCreatingDestination((v) => !v)}
+                >
+                  {creatingDestination ? 'Đóng' : 'Tạo điểm đến mới'}
+                </Button>
+              </div>
+
+              {creatingDestination ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-50 p-2.5">
+                  <input
+                    placeholder="Tên điểm đến (vd: Lăng Bác)"
+                    value={newDestinationName}
+                    onChange={(e) => setNewDestinationName(e.target.value)}
+                    className="min-w-[200px] flex-1 rounded-xl border border-neutral-200 px-3 py-2 text-sm outline-none"
+                  />
+                  <Button type="button" size="sm" onClick={handleCreateDestination}>
+                    Tạo điểm đến
+                  </Button>
+                </div>
               ) : null}
+
               <Button type="button" size="sm" onClick={handleCreateActivity}>
                 Tạo & thêm vào đề xuất
               </Button>
@@ -212,33 +442,71 @@ function CreateProposalPage() {
         </Card>
 
         {/* Số lượng & giá */}
-        <Card className="max-w-2xl">
+        <Card>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số học sinh</span>
-              <input type="number" className={inputClass(errors.numberOfStudents)} {...register('numberOfStudents')} />
+              <input type="number" onWheel={noWheel} className={inputClass(errors.numberOfStudents)} {...register('numberOfStudents')} />
               {errors.numberOfStudents && <p className="mt-1 text-xs text-red-500">{errors.numberOfStudents.message}</p>}
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số hướng dẫn viên</span>
-              <input type="number" className={inputClass()} {...register('numberOfTourGuides')} />
+              <input type="number" onWheel={noWheel} className={inputClass()} {...register('numberOfTourGuides')} />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số xe</span>
-              <input type="number" className={inputClass()} {...register('numberOfVehicles')} />
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số thiết bị theo dõi (tracker)</span>
+              <input type="number" onWheel={noWheel} className={inputClass()} {...register('numberOfTrackers')} />
             </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Loại xe</span>
-              <input placeholder="Vd: Xe 45 chỗ" className={inputClass()} {...register('vehicleType')} />
-            </label>
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-neutral-500">Phương tiện (nhiều loại xe)</span>
+                <Button type="button" variant="ghost" size="sm" icon={<Plus size={13} />} onClick={addVehicle}>
+                  Thêm loại xe
+                </Button>
+              </div>
+              {vehicles.length === 0 ? (
+                <p className="mt-1 text-xs text-neutral-400">Chưa có xe. Thêm từng loại xe với số lượng riêng (vd: 2 xe 45 chỗ + 1 xe 16 chỗ).</p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  {vehicles.map((v, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-50 px-3 py-2">
+                      <input
+                        placeholder="Loại xe (vd: Xe 45 chỗ)"
+                        value={v.vehicleType}
+                        onChange={(e) => setVehicleField(i, 'vehicleType', e.target.value)}
+                        className="min-w-[150px] flex-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        onWheel={noWheel}
+                        value={v.quantity}
+                        onChange={(e) => setVehicleField(i, 'quantity', e.target.value)}
+                        className="w-16 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                      />
+                      <span className="text-xs text-neutral-400">xe</span>
+                      <input
+                        placeholder="Ghi chú (tuỳ chọn, vd: cho giáo viên)"
+                        value={v.note}
+                        onChange={(e) => setVehicleField(i, 'note', e.target.value)}
+                        className="min-w-[150px] flex-[2] rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                      />
+                      <button type="button" onClick={() => removeVehicle(i)} className="text-neutral-400 hover:text-red-500">
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Giá / học sinh (đ)</span>
-              <input type="number" className={inputClass(errors.pricePerStudent)} {...register('pricePerStudent')} />
+              <input type="number" onWheel={noWheel} className={inputClass(errors.pricePerStudent)} {...register('pricePerStudent')} />
               {errors.pricePerStudent && <p className="mt-1 text-xs text-red-500">{errors.pricePerStudent.message}</p>}
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Đặt cọc (%)</span>
-              <input type="number" step="0.1" className={inputClass(errors.depositPercent)} {...register('depositPercent')} />
+              <input type="number" step="0.1" onWheel={noWheel} className={inputClass(errors.depositPercent)} {...register('depositPercent')} />
               {errors.depositPercent && <p className="mt-1 text-xs text-red-500">{errors.depositPercent.message}</p>}
             </label>
             <div className="sm:col-span-2 rounded-xl bg-neutral-50 px-4 py-3">
@@ -271,6 +539,51 @@ function CreateProposalPage() {
           </div>
         </Card>
       </form>
+
+      {/* Bảng bên phải: ghi chú booking + các đề xuất đã gửi (mới nhất trước) để tham chiếu & dùng lại */}
+      <aside className="space-y-4 lg:sticky lg:top-6">
+        <Card>
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Yêu cầu đặc biệt</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-neutral-700">
+            {booking?.specialRequirements || 'Không có ghi chú.'}
+          </p>
+        </Card>
+
+        {versions.length > 0 ? (
+          <Card>
+            <p className="text-sm font-semibold text-neutral-900">
+              Đề xuất đã gửi <span className="font-normal text-neutral-400">({versions.length})</span>
+            </p>
+            <p className="mt-1 text-xs text-neutral-400">Dùng lại một bản cũ để chỉnh sửa nhanh cho bản mới.</p>
+            <div className="mt-3 space-y-2">
+              {versions.map((v) => (
+                <div key={v.id} className="rounded-xl border border-neutral-200 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-neutral-900">Phiên bản #{v.versionNo}</span>
+                    <StatusPill status={v.status} label={VERSION_STATUS_LABELS[v.status]} />
+                  </div>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    {Number(v.pricePerStudent).toLocaleString('vi-VN')}đ/HS
+                    {v.depositPercent ? ` · Đặt cọc ${v.depositPercent}%` : ''}
+                  </p>
+                  {v.otherInfo ? <p className="mt-1 line-clamp-2 text-xs text-neutral-400">{v.otherInfo}</p> : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    icon={<Copy size={13} />}
+                    className="mt-2"
+                    onClick={() => applyVersion(v)}
+                  >
+                    Dùng lại
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+      </aside>
+      </div>
     </>
   )
 }

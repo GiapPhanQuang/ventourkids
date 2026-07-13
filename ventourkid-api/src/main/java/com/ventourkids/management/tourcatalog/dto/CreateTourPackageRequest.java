@@ -1,16 +1,26 @@
 package com.ventourkids.management.tourcatalog.dto;
 
+import com.ventourkids.management.activity.entity.ActivityKind;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Request body for creating a tour package (KTBMS-TOURPACKAGE-EDS-001 §8.2).
  * Gap fields (duration/capacity/price) are optional — publish never hard-requires
  * them (ADR-09 §Consequences).
+ *
+ * <p>The itinerary is captured inline at creation (mirrors the booking proposal
+ * flow {@code CreateProposalRequest}), so a package is built in one submit rather
+ * than an empty shell + per-item calls. The list may be empty — ADR-09 never
+ * hard-requires an itinerary. Each line carries a {@code kind}: NORMAL lines need
+ * an {@code activityId}; PICKUP/DROPOFF are generic anchor slots (time only).</p>
  */
 public class CreateTourPackageRequest {
 
@@ -35,6 +45,50 @@ public class CreateTourPackageRequest {
 
     @Positive
     private BigDecimal basePrice;
+
+    /** Itinerary stops entered together with the package (may be empty/null). */
+    private List<ItineraryLine> itinerary;
+
+    /** One itinerary stop at create time — same shape as {@code AddItineraryItemRequest}. */
+    public static class ItineraryLine {
+        /** Defaults to NORMAL when omitted. */
+        private ActivityKind kind;
+        private Instant startTime;
+        /** Required only for NORMAL; ignored for PICKUP/DROPOFF. */
+        private UUID activityId;
+
+        public ActivityKind getKind() {
+            return kind;
+        }
+
+        public void setKind(ActivityKind kind) {
+            this.kind = kind;
+        }
+
+        public Instant getStartTime() {
+            return startTime;
+        }
+
+        public void setStartTime(Instant startTime) {
+            this.startTime = startTime;
+        }
+
+        public UUID getActivityId() {
+            return activityId;
+        }
+
+        public void setActivityId(UUID activityId) {
+            this.activityId = activityId;
+        }
+    }
+
+    public List<ItineraryLine> getItinerary() {
+        return itinerary;
+    }
+
+    public void setItinerary(List<ItineraryLine> itinerary) {
+        this.itinerary = itinerary;
+    }
 
     public String getName() {
         return name;

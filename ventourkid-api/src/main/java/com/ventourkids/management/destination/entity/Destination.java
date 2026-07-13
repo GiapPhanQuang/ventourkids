@@ -30,6 +30,15 @@ public class Destination {
     @Column(name = "destination_name", nullable = false, length = 200)
     private String name;
 
+    /**
+     * Nếu != null: đây là "destination-neo" của một trường (giữ toạ độ trường cho đón/trả + tracking)
+     * — không phải điểm đến đối tác, KHÔNG hiện trong danh mục chọn. Raw UUID (cross-context tới
+     * Identity.schools, không FK cứng — nhất quán ADR-02).
+     * ADR-BOOKING-student-pickup-dropoff-and-school-anchor.
+     */
+    @Column(name = "school_id")
+    private UUID schoolId;
+
     @Column(name = "contact_full_name", length = 200)
     private String contactFullName;
 
@@ -91,6 +100,14 @@ public class Destination {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public UUID getSchoolId() {
+        return schoolId;
+    }
+
+    public void setSchoolId(UUID schoolId) {
+        this.schoolId = schoolId;
     }
 
     public String getContactFullName() {

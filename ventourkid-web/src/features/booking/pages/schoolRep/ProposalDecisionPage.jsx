@@ -59,7 +59,7 @@ function ProposalDecisionPage() {
     <>
       <PageHeader
         crumbs={[
-          { label: 'Booking List', to: '/school-rep/bookings' },
+          { label: 'Danh sách booking', to: '/school-rep/bookings' },
           { label: bookingId, to: `/school-rep/bookings/${bookingId}` },
           { label: 'Đề xuất', to: `/school-rep/bookings/${bookingId}/proposal` },
           { label: 'Phản hồi' },
@@ -89,7 +89,7 @@ function ProposalDecisionPage() {
           >
             <XCircle size={22} className="text-red-500" />
             <span className="text-sm font-semibold text-neutral-900">Từ chối đề xuất</span>
-            <span className="text-xs text-neutral-500">Sales Staff sẽ nhận thông báo</span>
+            <span className="text-xs text-neutral-500">Nhân viên kinh doanh sẽ nhận thông báo</span>
           </button>
         </div>
 

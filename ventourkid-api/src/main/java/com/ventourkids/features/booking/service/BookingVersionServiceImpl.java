@@ -8,17 +8,24 @@ import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.booking.entity.BookingVersionVehicle;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,19 +38,30 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     private final BookingRepository bookingRepository;
     private final BookingVersionRepository bookingVersionRepository;
     private final BookingItineraryItemRepository bookingItineraryItemRepository;
+    private final BookingVersionVehicleRepository bookingVersionVehicleRepository;
     private final ActivityRepository activityRepository;
     private final BookingStateMachine bookingStateMachine;
+    private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    private final SchoolAnchorService schoolAnchorService;
+
+    private static final ZoneId ZONE_VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     public BookingVersionServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
             BookingItineraryItemRepository bookingItineraryItemRepository,
+            BookingVersionVehicleRepository bookingVersionVehicleRepository,
             ActivityRepository activityRepository,
-            BookingStateMachine bookingStateMachine) {
+            BookingStateMachine bookingStateMachine,
+            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
+            SchoolAnchorService schoolAnchorService) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingItineraryItemRepository = bookingItineraryItemRepository;
+        this.bookingVersionVehicleRepository = bookingVersionVehicleRepository;
         this.activityRepository = activityRepository;
         this.bookingStateMachine = bookingStateMachine;
+        this.schoolAnchorService = schoolAnchorService;
+        this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
     }
 
     @Override
@@ -53,7 +71,12 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
 
-        // BR-08
+        // Chỉ NV kinh doanh được gán (round-robin) mới tạo được đề xuất cho booking này.
+        if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
+            throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
+        }
+
+        // BR-08 — booking phải đang chờ xử lý (sẽ tự nhận bên dưới) hoặc đang tư vấn (sau khi đề xuất trước bị từ chối).
         if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.IN_CONSULTATION) {
             throw new AppException("BKG_INVALID_STATUS_TRANSITION",
                     "Booking must be PENDING or IN_CONSULTATION to create a proposal", HttpStatus.CONFLICT);
@@ -65,6 +88,13 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                     "An active proposal already exists for this booking", HttpStatus.CONFLICT);
         }
 
+        // Không còn bước "nhận xử lý" riêng: tạo đề xuất từ booking PENDING = tự nhận booking (CLAIM →
+        // IN_CONSULTATION). Máy trạng thái tự xác thực tính hợp lệ của bước chuyển này.
+        if (booking.getStatus() == BookingStatus.PENDING) {
+            bookingStateMachine.transition(booking, BookingTransitionEvent.CLAIM,
+                    Set.of("SALES_STAFF"), actorAccountId, null);
+        }
+
         int nextVersionNo = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(bookingId).stream()
                 .findFirst()
                 .map(v -> v.getVersionNo() + 1)
@@ -73,11 +103,21 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         BookingVersion version = new BookingVersion();
         version.setBooking(booking);
         version.setVersionNo(nextVersionNo);
+        // Seat+snapshot (thảo luận 2026-07-12): "ai đứng tên đề xuất" đông lạnh tại thời điểm gửi —
+        // profile là dữ liệu SỐNG (đổi khi trường bàn giao người đại diện), tài liệu giữ người tại
+        // thời điểm. 3 cột này có sẵn từ erd_v1 nhưng trước nay chưa được điền. Gender không có
+        // trên profile — để null cho tới khi form đăng ký thu thập.
+        if (booking.getSchoolRepresentativeProfileId() != null) {
+            schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
+                    .ifPresent(profile -> {
+                        version.setRepresentativeFullName(profile.getFullName());
+                        version.setPositionTitle(profile.getPositionTitle());
+                    });
+        }
         version.setNumberOfStudents(req.getNumberOfStudents());
         version.setNumberOfTourGuides(req.getNumberOfTourGuides());
         version.setNumberOfTrackers(req.getNumberOfTrackers());
-        version.setNumberOfVehicles(req.getNumberOfVehicles());
-        version.setVehicleType(req.getVehicleType());
+        applyVehicles(version, req);
         version.setPricePerStudent(req.getPricePerStudent());
         version.setDepositPercent(req.getDepositPercent());
         version.setDepositAmount(computeDepositAmount(req));
@@ -92,16 +132,109 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 entity.setActivityId(item.getActivityId());
                 // start_datetime is NOT NULL — default to now() when the proposal doesn't specify a
                 // per-activity time (Sales Staff can schedule precise times during operation planning).
-                entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : java.time.Instant.now());
+                entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : Instant.now());
                 version.getItineraryItems().add(entity);
             }
         }
+
+        // Đón/trả HS luôn có mặt (ADR-BOOKING-student-pickup-dropoff-and-school-anchor): FE gửi kèm 2 dòng
+        // khoá; nếu thiếu (client cũ/API) thì tự chèn với giờ mặc định để chuyến nào cũng đủ mốc.
+        injectAnchorActivities(version, booking);
 
         BookingVersion saved = bookingVersionRepository.save(version);
         bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
                 Set.of("SALES_STAFF"), actorAccountId, null);
         bookingRepository.save(booking);
         return toResponse(saved);
+    }
+
+    /**
+     * Nhiều loại xe (ADR-BOOKING-multiple-vehicle-types-in-proposal): dựng các dòng {@link BookingVersionVehicle},
+     * đồng thời tổng hợp lại 2 cột legacy (numberOfVehicles = tổng số lượng, vehicleType = tóm tắt)
+     * để template còn dùng {{so_xe}}/{{loai_xe}} và hiển thị cũ vẫn đúng. Nếu client cũ chỉ gửi
+     * numberOfVehicles+vehicleType thì quy về một dòng xe duy nhất.
+     */
+    private void applyVehicles(BookingVersion version, CreateProposalRequest req) {
+        List<CreateProposalRequest.VehicleLine> lines = req.getVehicles();
+        if ((lines == null || lines.isEmpty())
+                && req.getVehicleType() != null && !req.getVehicleType().isBlank() && req.getNumberOfVehicles() > 0) {
+            CreateProposalRequest.VehicleLine legacy = new CreateProposalRequest.VehicleLine();
+            legacy.setVehicleType(req.getVehicleType().trim());
+            legacy.setQuantity(req.getNumberOfVehicles());
+            lines = List.of(legacy);
+        }
+
+        int totalQuantity = 0;
+        int sortOrder = 0;
+        StringBuilder summary = new StringBuilder();
+        if (lines != null) {
+            for (CreateProposalRequest.VehicleLine line : lines) {
+                if (line.getVehicleType() == null || line.getVehicleType().isBlank() || line.getQuantity() <= 0) {
+                    continue;
+                }
+                BookingVersionVehicle vehicle = new BookingVersionVehicle();
+                vehicle.setBookingVersion(version);
+                vehicle.setVehicleType(line.getVehicleType().trim());
+                vehicle.setQuantity(line.getQuantity());
+                vehicle.setNote(line.getNote() != null && !line.getNote().isBlank() ? line.getNote().trim() : null);
+                vehicle.setSortOrder(sortOrder++);
+                version.getVehicles().add(vehicle);
+
+                totalQuantity += line.getQuantity();
+                if (summary.length() > 0) {
+                    summary.append(", ");
+                }
+                summary.append(line.getQuantity()).append(" ").append(line.getVehicleType().trim());
+            }
+        }
+
+        version.setNumberOfVehicles(totalQuantity);
+        String summaryText = summary.toString();
+        version.setVehicleType(summaryText.isBlank() ? null
+                : summaryText.length() > 100 ? summaryText.substring(0, 100) : summaryText);
+    }
+
+    /**
+     * Đảm bảo đề xuất có activity đón (đầu) + trả (cuối) tại điểm-neo của trường. Idempotent:
+     * nếu FE đã gửi kèm (theo id lấy từ BookingResponse) thì không chèn trùng. Giờ mặc định khi
+     * tự chèn: ngày đi 06:30 (đón) và 18:00 (trả) để bao 2 đầu; không có ngày → now().
+     */
+    private void injectAnchorActivities(BookingVersion version, Booking booking) {
+        if (booking.getSchoolRepresentativeProfileId() == null) {
+            return;
+        }
+        var profile = schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
+                .orElse(null);
+        if (profile == null || profile.getSchool() == null) {
+            return;
+        }
+        var school = profile.getSchool();
+        SchoolAnchorService.AnchorRef anchor =
+                schoolAnchorService.ensureAnchor(school.getId(), school.getName(), school.getAddressLine());
+
+        Set<UUID> present = version.getItineraryItems().stream()
+                .map(BookingItineraryItem::getActivityId)
+                .collect(Collectors.toSet());
+        if (!present.contains(anchor.pickupActivityId())) {
+            addItineraryItem(version, anchor.pickupActivityId(), anchorTime(booking, LocalTime.of(6, 30)));
+        }
+        if (!present.contains(anchor.dropoffActivityId())) {
+            addItineraryItem(version, anchor.dropoffActivityId(), anchorTime(booking, LocalTime.of(18, 0)));
+        }
+    }
+
+    private Instant anchorTime(Booking booking, LocalTime time) {
+        return booking.getDesiredTourDate() != null
+                ? booking.getDesiredTourDate().atTime(time).atZone(ZONE_VN).toInstant()
+                : Instant.now();
+    }
+
+    private void addItineraryItem(BookingVersion version, UUID activityId, Instant startDatetime) {
+        BookingItineraryItem entity = new BookingItineraryItem();
+        entity.setBookingVersion(version);
+        entity.setActivityId(activityId);
+        entity.setStartDatetime(startDatetime);
+        version.getItineraryItems().add(entity);
     }
 
     /** depositAmount = pricePerStudent × numberOfStudents × depositPercent/100 (2dp), computed server-side. */
@@ -118,6 +251,8 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.ACCEPTED); // BR-112 — from here on, immutable
+        version.setDecisionSource(com.ventourkids.features.booking.entity.ProposalDecisionSource.SCHOOL_ONLINE);
+        version.setDecidedAt(java.time.Instant.now());
         BookingVersion saved = bookingVersionRepository.save(version);
 
         bookingStateMachine.transition(version.getBooking(), BookingTransitionEvent.PROPOSAL_ACCEPTED,
@@ -133,6 +268,9 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.VOID); // BR-110
+        version.setDecisionSource(com.ventourkids.features.booking.entity.ProposalDecisionSource.SCHOOL_ONLINE);
+        version.setDecisionNote(reason);
+        version.setDecidedAt(java.time.Instant.now());
         BookingVersion saved = bookingVersionRepository.save(version);
 
         bookingStateMachine.transition(version.getBooking(), BookingTransitionEvent.PROPOSAL_REJECTED,
@@ -147,12 +285,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
 
-        boolean owns = actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")
-                || actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
-                || actorProfileId.equals(booking.getSalesStaffProfileId());
-        if (!owns) {
-            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this booking", HttpStatus.FORBIDDEN);
-        }
+        assertCanView(booking, actorProfileId, actorRoles);
 
         List<BookingVersion> versions = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(bookingId);
         BookingVersion active = versions.stream()
@@ -172,16 +305,35 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
 
-        boolean owns = actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")
-                || actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
-                || actorProfileId.equals(booking.getSalesStaffProfileId());
-        if (!owns) {
-            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this booking", HttpStatus.FORBIDDEN);
-        }
+        assertCanView(booking, actorProfileId, actorRoles);
 
         return bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(bookingId).stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    /**
+     * Quyền xem đề xuất: TM/Admin, sale được gán, seat tạo booking, hoặc seat CÙNG TRƯỜNG
+     * (seat+snapshot — trường bàn giao người đại diện thì seat mới vẫn xem được đề xuất cũ;
+     * booking cũ chưa backfill school_id → fallback so profileId như trước).
+     */
+    private void assertCanView(Booking booking, UUID actorProfileId, Set<String> actorRoles) {
+        boolean owns = actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")
+                || actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
+                || actorProfileId.equals(booking.getSalesStaffProfileId())
+                || isSameSchool(actorProfileId, booking.getSchoolId());
+        if (!owns) {
+            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this booking", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private boolean isSameSchool(UUID actorProfileId, UUID bookingSchoolId) {
+        if (bookingSchoolId == null) {
+            return false;
+        }
+        return schoolRepresentativeProfileRepository.findById(actorProfileId)
+                .map(p -> p.getSchool() != null && bookingSchoolId.equals(p.getSchool().getId()))
+                .orElse(false);
     }
 
     private BookingVersion getOrThrow(UUID versionId) {
@@ -216,6 +368,10 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                             it.getStartDatetime());
                 })
                 .toList();
+        List<BookingVersionResponse.VehicleLine> vehicles =
+                bookingVersionVehicleRepository.findByBookingVersion_IdOrderBySortOrderAsc(version.getId()).stream()
+                        .map(v -> new BookingVersionResponse.VehicleLine(v.getVehicleType(), v.getQuantity(), v.getNote()))
+                        .toList();
         return new BookingVersionResponse(
                 version.getId(),
                 version.getBooking() != null ? version.getBooking().getId() : null,
@@ -230,6 +386,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 version.getDepositPercent(),
                 version.getDepositAmount(),
                 version.getOtherInfo(),
+                vehicles,
                 itineraryItems,
                 version.getCreatedAt(),
                 version.getUpdatedAt());

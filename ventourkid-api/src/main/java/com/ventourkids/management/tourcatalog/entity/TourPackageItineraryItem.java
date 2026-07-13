@@ -1,8 +1,11 @@
 package com.ventourkids.management.tourcatalog.entity;
 
 import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -15,9 +18,21 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One stop in a tour package itinerary — references a catalog Activity via a
- * REAL JPA FK (same bounded context, ADR-09). Maps ERD table
+ * One stop in a tour package itinerary. Maps ERD table
  * {@code tour_package_itinerary_item}.
+ *
+ * <p>Two kinds of stop (ADR-BOOKING-student-pickup-dropoff-and-school-anchor,
+ * "Lưu ý cho Tour Package", option B):</p>
+ * <ul>
+ *   <li>{@code kind = NORMAL} — a real catalog Activity via a REAL JPA FK
+ *       (same bounded context, ADR-09); {@code activity} is non-null.</li>
+ *   <li>{@code kind = PICKUP/DROPOFF} — a GENERIC anchor slot that only carries
+ *       the departure/return time. It holds NO activity ({@code activity} is
+ *       null) because pickup/dropoff activities are per-school; the concrete
+ *       school anchor is resolved by {@link ActivityKind} when a booking is
+ *       later created from this package. A reusable template must not embed one
+ *       specific school's pickup/dropoff activity.</li>
+ * </ul>
  */
 @Entity
 @Table(name = "tour_package_itinerary_item")
@@ -32,8 +47,14 @@ public class TourPackageItineraryItem {
     @Column(name = "start_time", nullable = false)
     private Instant startTime;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "activity_id", nullable = false)
+    /** Slot type — NORMAL carries an activity; PICKUP/DROPOFF are generic anchor slots. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "kind", nullable = false, length = 20)
+    private ActivityKind kind = ActivityKind.NORMAL;
+
+    /** Non-null only when {@link #kind} == NORMAL; null for generic anchor slots. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "activity_id")
     private Activity activity;
 
     @Column(name = "created_at", nullable = false)
@@ -79,6 +100,14 @@ public class TourPackageItineraryItem {
 
     public void setStartTime(Instant startTime) {
         this.startTime = startTime;
+    }
+
+    public ActivityKind getKind() {
+        return kind;
+    }
+
+    public void setKind(ActivityKind kind) {
+        this.kind = kind;
     }
 
     public Activity getActivity() {

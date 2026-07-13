@@ -1,45 +1,81 @@
 import { useEffect, useState } from 'react'
-import { FileUp, Printer } from 'lucide-react'
+import { CheckCircle2, Clock, FileDown, FileUp, RefreshCw } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
-import { attachSignedFile, createContractDraft, getActiveProposal } from '../../api/bookingApi'
+import StatusPill from '../../../../shared/components/ui/StatusPill'
+import BookingSummaryHeader from '../../components/BookingSummaryHeader'
+import {
+  attachSignedFile,
+  createContractDraft,
+  exportContractDoc,
+  getActiveProposal,
+  getBooking,
+  getContractForVersion,
+  submitContractReview,
+} from '../../api/bookingApi'
 
 const MAX_SIZE_BYTES = 10 * 1024 * 1024
 
+/**
+ * Luồng hợp đồng mới (ADR-ALT-02/03) — duyệt NỘI DUNG trước khi ký:
+ * 1. Tạo từ mẫu chuẩn (snapshot điều khoản + tự merge số liệu từ đề xuất)
+ * 2. Gửi duyệt — khớp mẫu + dưới ngưỡng + kênh ONLINE → tự duyệt; ngược lại chờ Quản lý
+ * 3. Xuất Word bản ĐÃ DUYỆT, in, ký + đóng dấu với trường, đính bản scan (PDF)
+ * 4. Hoàn tất — kênh OFFLINE: bản ký = trường chấp nhận đề xuất
+ */
 function UploadContractPage() {
-  // Route /sales/bookings/:id/contract/upload cung cấp bookingId — hợp đồng gắn với
-  // BookingVersion (ADR-02/04), nên phải resolve version active của booking này trước.
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
+  const [booking, setBooking] = useState(null)
   const [bookingVersionId, setBookingVersionId] = useState(null)
   const [contract, setContract] = useState(null)
-  const [draftContent, setDraftContent] = useState('')
-  const [creating, setCreating] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [file, setFile] = useState(null)
   const [fileError, setFileError] = useState('')
-  const [attaching, setAttaching] = useState(false)
 
-  useEffect(() => {
+  const reload = () => {
+    getBooking(bookingId).then(setBooking).catch(() => setBooking(null))
     getActiveProposal(bookingId)
-      .then((proposal) => setBookingVersionId(proposal.id))
-      .catch((err) => toast.error(err?.message || 'Không tìm thấy đề xuất đã chấp nhận cho booking này.'))
-  }, [bookingId])
+      .then((proposal) => {
+        setBookingVersionId(proposal.id)
+        getContractForVersion(proposal.id).then(setContract).catch(() => setContract(null))
+      })
+      .catch((err) => toast.error(err?.message || 'Không tìm thấy đề xuất của booking này.'))
+  }
+
+  useEffect(reload, [bookingId])
 
   const handleCreateDraft = async () => {
-    setCreating(true)
+    setBusy(true)
     try {
-      // Để trống nội dung -> backend tự sinh từ thông tin booking/đề xuất đã chấp nhận.
-      const created = await createContractDraft(bookingVersionId, { content: draftContent })
+      const created = await createContractDraft(bookingVersionId, {})
       setContract(created)
-      toast.success('Đã tạo hợp đồng nháp. In ra để ký với nhà trường, sau đó đính kèm bản scan bên dưới.')
+      toast.success('Đã tạo hợp đồng từ mẫu chuẩn. Kiểm tra nội dung rồi gửi duyệt.')
     } catch (err) {
       toast.error(err?.message || 'Không thể tạo hợp đồng.')
     } finally {
-      setCreating(false)
+      setBusy(false)
+    }
+  }
+
+  const handleSubmitReview = async () => {
+    setBusy(true)
+    try {
+      const updated = await submitContractReview(contract.id)
+      setContract(updated)
+      if (updated.status === 'APPROVED_FOR_SIGNING') {
+        toast.success('Hợp đồng khớp mẫu chuẩn — duyệt tự động. Xuất Word để in và ký với trường.')
+      } else {
+        toast.info('Hợp đồng cần Quản lý chuyến tham quan duyệt nội dung trước khi ký.')
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Không thể gửi duyệt.')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -55,90 +91,143 @@ function UploadContractPage() {
     setFile(selected)
   }
 
-  const handleAttachAndContinue = async () => {
-    setAttaching(true)
+  const handleAttach = async () => {
+    setBusy(true)
     try {
       const updated = await attachSignedFile(contract.id, file)
+      setContract(updated)
       toast.success('Đã đính kèm bản hợp đồng đã ký.')
       navigate(`/sales/contracts/${updated.id}/submit`)
     } catch (err) {
       toast.error(err?.message || 'Đính kèm file thất bại.')
     } finally {
-      setAttaching(false)
+      setBusy(false)
     }
   }
+
+  const status = contract?.status
 
   return (
     <>
       <PageHeader
         crumbs={[
-          { label: 'Booking Queue', to: '/sales/bookings' },
+          { label: 'Danh sách booking', to: '/sales/bookings' },
           { label: bookingId, to: `/sales/bookings/${bookingId}` },
           { label: 'Hợp đồng' },
         ]}
-        title="Tạo & Upload Hợp đồng"
-        description="Đề xuất đã được nhà trường chấp nhận. Tạo nội dung hợp đồng, in ra ký với nhà trường, rồi đính kèm bản scan đã ký."
+        title="Hợp đồng chuyến tham quan"
+        description="Tạo từ mẫu chuẩn → gửi duyệt nội dung → xuất Word, ký với trường → đính bản scan."
+        actions={contract ? <StatusPill status={contract.status} /> : null}
       />
 
+      <BookingSummaryHeader booking={booking} />
+
+      {/* Bước 1 — Nội dung từ mẫu chuẩn */}
       <Card className="max-w-2xl">
-        <p className="text-sm font-semibold text-neutral-900">Bước 1 — Nội dung hợp đồng</p>
+        <p className="text-sm font-semibold text-neutral-900">Bước 1 — Nội dung hợp đồng (mẫu chuẩn)</p>
         {!contract ? (
           <>
-            <textarea
-              rows={8}
-              className="mt-3 w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none"
-              placeholder="Để trống để hệ thống tự sinh nội dung từ thông tin booking/đề xuất đã chấp nhận — bạn có thể tự viết nội dung khác nếu muốn."
-              value={draftContent}
-              onChange={(event) => setDraftContent(event.target.value)}
-            />
+            <p className="mt-1 text-xs text-neutral-400">
+              Hợp đồng sinh từ mẫu chuẩn của công ty, số liệu tự điền từ đề xuất — không cần soạn tay.
+            </p>
             <div className="mt-3">
-              <Button disabled={!bookingVersionId || creating} onClick={handleCreateDraft}>
-                Tạo hợp đồng nháp
+              <Button disabled={!bookingVersionId || busy} onClick={handleCreateDraft}>
+                Tạo hợp đồng từ mẫu chuẩn
               </Button>
             </div>
           </>
         ) : (
           <>
-            <pre className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-sm text-neutral-700">
+            {contract.rejectionReason && status === 'DRAFT' ? (
+              <p className="mt-2 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">
+                Quản lý đã từ chối bản trước: {contract.rejectionReason}
+              </p>
+            ) : null}
+            <pre className="mt-3 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-sm text-neutral-700">
               {contract.content}
             </pre>
-            <div className="mt-3">
-              <Button variant="outline" icon={<Printer size={14} />} onClick={() => window.print()}>
-                In hợp đồng
-              </Button>
-            </div>
           </>
         )}
       </Card>
 
-      {contract && (
+      {/* Bước 2 — Gửi duyệt nội dung */}
+      {contract ? (
         <Card className="mt-6 max-w-2xl">
-          <p className="text-sm font-semibold text-neutral-900">Bước 2 — Đính kèm bản đã ký</p>
-          <p className="mt-1 text-xs text-neutral-400">
-            Sau khi in và ký tay với nhà trường, scan lại và upload file PDF tại đây.
-          </p>
-          <label className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-200 px-6 py-14 text-center hover:bg-neutral-50/60">
-            <span className="mb-4 flex size-12 items-center justify-center rounded-full bg-neutral-100">
-              <FileUp size={20} className="text-neutral-500" />
-            </span>
-            <p className="text-sm font-medium text-neutral-800">{file ? file.name : 'Bấm để chọn file PDF hợp đồng'}</p>
-            <p className="mt-1 text-xs text-neutral-400">tối đa 10MB</p>
-            <input hidden type="file" accept="application/pdf" onChange={handleFileChange} />
-            <span className="mt-4 inline-flex items-center justify-center gap-2 rounded-full border border-neutral-300 px-4 py-2 text-xs font-medium text-neutral-950">
-              Chọn file
-            </span>
-          </label>
-          {fileError && <p className="mt-2 text-xs text-red-500">{fileError}</p>}
-          <div className="mt-5 flex gap-2">
-            <Button disabled={!file || attaching} onClick={handleAttachAndContinue}>
-              Đính kèm & tiếp tục
-            </Button>
-            <Button to={`/sales/bookings/${bookingId}`} variant="ghost">
-              Huỷ
-            </Button>
-          </div>
+          <p className="text-sm font-semibold text-neutral-900">Bước 2 — Duyệt nội dung (trước khi ký)</p>
+          {status === 'DRAFT' ? (
+            <>
+              <p className="mt-1 text-xs text-neutral-400">
+                Hợp đồng khớp mẫu chuẩn và dưới ngưỡng giá trị sẽ được duyệt tự động; hợp đồng của trường
+                chưa dùng hệ thống luôn cần Quản lý duyệt.
+              </p>
+              <div className="mt-3">
+                <Button disabled={busy} onClick={handleSubmitReview}>
+                  Gửi duyệt
+                </Button>
+              </div>
+            </>
+          ) : status === 'PENDING_REVIEW' ? (
+            <div className="mt-2 flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3">
+              <p className="flex items-center gap-2 text-sm text-amber-700">
+                <Clock size={15} /> Đang chờ Quản lý chuyến tham quan duyệt nội dung.
+              </p>
+              <Button variant="ghost" size="sm" icon={<RefreshCw size={13} />} onClick={reload}>
+                Kiểm tra lại
+              </Button>
+            </div>
+          ) : (
+            <p className="mt-2 flex items-center gap-2 text-sm text-emerald-600">
+              <CheckCircle2 size={15} /> Nội dung đã được duyệt — được phép in và ký.
+            </p>
+          )}
         </Card>
-      )}
+      ) : null}
+
+      {/* Bước 3 — Ký & đính bản scan */}
+      {contract && (status === 'APPROVED_FOR_SIGNING' || status === 'SIGNED') ? (
+        <Card className="mt-6 max-w-2xl">
+          <p className="text-sm font-semibold text-neutral-900">Bước 3 — In, ký với trường & đính bản scan</p>
+          <div className="mt-3">
+            <Button variant="outline" icon={<FileDown size={14} />} onClick={() => exportContractDoc(contract.id)}>
+              Xuất file Word (bản đã duyệt)
+            </Button>
+            <p className="mt-1.5 text-xs text-neutral-400">
+              Mở bằng Word, điền số hợp đồng, in ra ký + đóng dấu với nhà trường, scan lại thành PDF.
+            </p>
+          </div>
+
+          {status === 'APPROVED_FOR_SIGNING' ? (
+            <>
+              <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-200 px-6 py-10 text-center hover:bg-neutral-50/60">
+                <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-neutral-100">
+                  <FileUp size={20} className="text-neutral-500" />
+                </span>
+                <p className="text-sm font-medium text-neutral-800">{file ? file.name : 'Bấm để chọn bản scan PDF đã ký'}</p>
+                <p className="mt-1 text-xs text-neutral-400">tối đa 10MB</p>
+                <input hidden type="file" accept="application/pdf" onChange={handleFileChange} />
+              </label>
+              {fileError && <p className="mt-2 text-xs text-red-500">{fileError}</p>}
+              <div className="mt-4 flex gap-2">
+                <Button disabled={!file || busy} onClick={handleAttach}>
+                  Đính kèm & tiếp tục
+                </Button>
+                <Button to={`/sales/bookings/${bookingId}`} variant="ghost">
+                  Quay lại
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3">
+              <p className="flex items-center gap-2 text-sm text-emerald-700">
+                <CheckCircle2 size={15} /> Bản ký đã đính kèm — sang bước hoàn tất.
+              </p>
+              <Button to={`/sales/contracts/${contract.id}/submit`} size="sm">
+                Hoàn tất & xác nhận
+              </Button>
+            </div>
+          )}
+        </Card>
+      ) : null}
     </>
   )
 }

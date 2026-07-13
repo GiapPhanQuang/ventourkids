@@ -59,6 +59,18 @@ function Field({ label, error, children }) {
 const inputClasses =
   'w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none focus:border-neutral-400 disabled:bg-neutral-50 disabled:text-neutral-400'
 
+// PICKUP always first, DROPOFF always last, NORMAL in the middle by time
+// (mirrors TourPackageServiceImpl.findItineraryItems).
+const KIND_RANK = { PICKUP: 0, NORMAL: 1, DROPOFF: 2 }
+function sortItinerary(items) {
+  return [...items].sort((a, b) => {
+    const rank = (KIND_RANK[a.kind] ?? 1) - (KIND_RANK[b.kind] ?? 1)
+    return rank !== 0 ? rank : new Date(a.startTime) - new Date(b.startTime)
+  })
+}
+const anchorLabel = (kind) =>
+  kind === 'PICKUP' ? 'Đón học sinh (điểm-neo trường)' : 'Trả học sinh (điểm-neo trường)'
+
 // KTBMS-TOURPACKAGE-EDS-002 §4.2 — 3-tab detail. Action buttons follow the
 // ADR-09 state machine (ARCHIVED is terminal → read-only, no actions).
 // Publish shows a soft warning (never a hard block) when duration/price are
@@ -81,6 +93,7 @@ function TourPackageDetailPage() {
   const [activities, setActivities] = useState([])
   const [newItemStartTime, setNewItemStartTime] = useState('')
   const [newItemActivityId, setNewItemActivityId] = useState('')
+  const [newItemKind, setNewItemKind] = useState('NORMAL')
   const [itineraryError, setItineraryError] = useState(null)
   const [removingItemId, setRemovingItemId] = useState(null)
 
@@ -124,7 +137,14 @@ function TourPackageDetailPage() {
 
   // Lazy-load tab data on first visit of each tab.
   useEffect(() => {
-    if (isNew || activeTab !== TAB_ITINERARY) return
+    if (activeTab !== TAB_ITINERARY) return
+    // The activity picker is needed in both create and edit modes.
+    if (isNew) {
+      listActivities({ status: 'ACTIVE' })
+        .then(setActivities)
+        .catch((error) => toast.error(error?.message || 'Không tải được hoạt động.'))
+      return
+    }
     Promise.all([listItineraryItems(id), listActivities({ status: 'ACTIVE' })])
       .then(([items, activeActivities]) => {
         setItineraryItems(items)
@@ -144,7 +164,15 @@ function TourPackageDetailPage() {
     setSaving(true)
     try {
       if (isNew) {
-        const created = await createTourPackage(toTourPackagePayload(values))
+        // Itinerary is captured inline and submitted together (like the booking proposal flow).
+        const created = await createTourPackage({
+          ...toTourPackagePayload(values),
+          itinerary: sortItinerary(itineraryItems).map((it) => ({
+            kind: it.kind,
+            startTime: it.startTime,
+            activityId: it.kind === 'NORMAL' ? it.activityId : null,
+          })),
+        })
         toast.success('Đã tạo gói tour (bản nháp).')
         navigate(`/management/tour-packages/${created.id}`)
       } else {
@@ -200,19 +228,56 @@ function TourPackageDetailPage() {
 
   const onAddItineraryItem = async () => {
     setItineraryError(null)
-    if (!newItemStartTime || !newItemActivityId) {
-      setItineraryError('Vui lòng chọn thời điểm và hoạt động.')
+    if (!newItemStartTime) {
+      setItineraryError('Vui lòng chọn thời điểm.')
       return
     }
+    if (newItemKind === 'NORMAL' && !newItemActivityId) {
+      setItineraryError('Vui lòng chọn hoạt động.')
+      return
+    }
+    // At most one PICKUP and one DROPOFF per package (matches the backend guard).
+    if (newItemKind !== 'NORMAL' && itineraryItems.some((it) => it.kind === newItemKind)) {
+      setItineraryError('Gói tour đã có điểm đón/trả loại này.')
+      return
+    }
+    const startIso = new Date(newItemStartTime).toISOString()
+
+    // Create mode: accumulate locally and submit the whole itinerary with the package.
+    if (isNew) {
+      const activity =
+        newItemKind === 'NORMAL' ? activities.find((a) => a.id === newItemActivityId) : null
+      setItineraryItems((items) => [
+        ...items,
+        {
+          id: `tmp-${crypto.randomUUID()}`,
+          kind: newItemKind,
+          startTime: startIso,
+          activityId: newItemKind === 'NORMAL' ? newItemActivityId : null,
+          activityName: activity ? activity.name : anchorLabel(newItemKind),
+          destinationName: activity ? activity.destinationName : null,
+        },
+      ])
+      setNewItemStartTime('')
+      setNewItemActivityId('')
+      setNewItemKind('NORMAL')
+      return
+    }
+
+    // Edit mode: persist immediately against the existing package.
     try {
       await addItineraryItem(id, {
-        startTime: new Date(newItemStartTime).toISOString(),
-        activityId: newItemActivityId,
+        startTime: startIso,
+        kind: newItemKind,
+        // Anchor slots (PICKUP/DROPOFF) are generic — no activity; the real
+        // school activity is resolved by kind when a booking is created.
+        activityId: newItemKind === 'NORMAL' ? newItemActivityId : null,
       })
       const items = await listItineraryItems(id)
       setItineraryItems(items)
       setNewItemStartTime('')
       setNewItemActivityId('')
+      setNewItemKind('NORMAL')
       toast.success('Đã thêm điểm dừng.')
     } catch (error) {
       // PKG_ACTIVITY_NOT_USABLE attaches under the activity select (EDS-002 §4.2).
@@ -252,7 +317,8 @@ function TourPackageDetailPage() {
 
   const status = tourPackage?.status
   const readOnly = !canManage || status === 'ARCHIVED'
-  const tabs = isNew ? [TAB_INFO] : [TAB_INFO, TAB_ITINERARY, TAB_TAGS]
+  // Itinerary is now part of creation; tags stay edit-only (attach after the package exists).
+  const tabs = isNew ? [TAB_INFO, TAB_ITINERARY] : [TAB_INFO, TAB_ITINERARY, TAB_TAGS]
 
   // Action buttons per state (KTBMS-TOURPACKAGE-EDS-002 §4.2 state table).
   const lifecycleActions = []
@@ -391,29 +457,52 @@ function TourPackageDetailPage() {
           {!readOnly ? (
             <Card>
               <p className="text-sm font-semibold text-neutral-900">Thêm điểm dừng</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-[220px_1fr_auto]">
-                <input
-                  type="datetime-local"
-                  className={inputClasses}
-                  value={newItemStartTime}
-                  onChange={(event) => setNewItemStartTime(event.target.value)}
-                />
-                <select
-                  className={inputClasses}
-                  value={newItemActivityId}
-                  aria-invalid={Boolean(itineraryError)}
-                  onChange={(event) => setNewItemActivityId(event.target.value)}
-                >
-                  <option value="">— Chọn hoạt động (chỉ hoạt động đang cung cấp) —</option>
-                  {activities.map((activity) => (
-                    <option key={activity.id} value={activity.id}>
-                      {activity.name} · {activity.destinationName}
-                    </option>
-                  ))}
-                </select>
-                <Button type="button" onClick={onAddItineraryItem}>
-                  Thêm điểm dừng
-                </Button>
+              <div className="mt-3 grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-[minmax(190px,230px)_1fr]">
+                  <select
+                    className={inputClasses}
+                    value={newItemKind}
+                    onChange={(event) => {
+                      setNewItemKind(event.target.value)
+                      setItineraryError(null)
+                    }}
+                  >
+                    <option value="NORMAL">Điểm tham quan</option>
+                    <option value="PICKUP">Đón học sinh (đầu lịch trình)</option>
+                    <option value="DROPOFF">Trả học sinh (cuối lịch trình)</option>
+                  </select>
+                  <input
+                    type="datetime-local"
+                    className={inputClasses}
+                    value={newItemStartTime}
+                    onChange={(event) => setNewItemStartTime(event.target.value)}
+                  />
+                </div>
+                {newItemKind === 'NORMAL' ? (
+                  <select
+                    className={inputClasses}
+                    value={newItemActivityId}
+                    aria-invalid={Boolean(itineraryError)}
+                    onChange={(event) => setNewItemActivityId(event.target.value)}
+                  >
+                    <option value="">— Chọn hoạt động (chỉ hoạt động đang cung cấp) —</option>
+                    {activities.map((activity) => (
+                      <option key={activity.id} value={activity.id}>
+                        {activity.name} · {activity.destinationName}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-500">
+                    Điểm đón/trả là mốc chung của gói (chỉ cần giờ). Hoạt động đón/trả thật sẽ tự gắn
+                    theo điểm-neo của từng trường khi tạo booking từ gói này.
+                  </p>
+                )}
+                <div className="flex justify-end">
+                  <Button type="button" onClick={onAddItineraryItem}>
+                    Thêm điểm dừng
+                  </Button>
+                </div>
               </div>
               {itineraryError ? <p className="mt-2 text-xs text-red-500">{itineraryError}</p> : null}
             </Card>
@@ -422,18 +511,30 @@ function TourPackageDetailPage() {
           <Card padded={false}>
             {itineraryItems.length > 0 ? (
               <ul className="divide-y divide-neutral-100">
-                {itineraryItems.map((item) => (
+                {sortItinerary(itineraryItems).map((item) => (
                   <li key={item.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                     <div>
-                      <p className="text-sm font-medium text-neutral-900">{item.activityName}</p>
+                      <p className="flex items-center gap-2 text-sm font-medium text-neutral-900">
+                        {item.kind !== 'NORMAL' ? (
+                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-600">
+                            {item.kind === 'PICKUP' ? 'Đón' : 'Trả'}
+                          </span>
+                        ) : null}
+                        {item.activityName}
+                      </p>
                       <p className="text-xs text-neutral-400">
-                        {new Date(item.startTime).toLocaleString('vi-VN')} · {item.destinationName}
+                        {new Date(item.startTime).toLocaleString('vi-VN')}
+                        {item.destinationName ? ` · ${item.destinationName}` : ''}
                       </p>
                     </div>
                     {!readOnly ? (
                       <button
                         className="flex size-8 items-center justify-center rounded-full text-neutral-400 hover:bg-red-50 hover:text-red-500"
-                        onClick={() => setRemovingItemId(item.id)}
+                        onClick={() =>
+                          isNew
+                            ? setItineraryItems((items) => items.filter((it) => it.id !== item.id))
+                            : setRemovingItemId(item.id)
+                        }
                         aria-label="Xoá điểm dừng"
                       >
                         <Trash2 size={14} />
@@ -446,6 +547,24 @@ function TourPackageDetailPage() {
               <p className="px-5 py-6 text-sm text-neutral-500">Chưa có điểm dừng nào trong lịch trình.</p>
             )}
           </Card>
+
+          {isNew ? (
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => navigate('/management/tour-packages')}>
+                Huỷ
+              </Button>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={handleSubmit(onSubmit, () => {
+                  setActiveTab(TAB_INFO)
+                  toast.error('Vui lòng điền thông tin bắt buộc ở tab Thông tin chung.')
+                })}
+              >
+                {saving ? 'Đang tạo…' : 'Tạo gói tour (bản nháp)'}
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

@@ -5,6 +5,7 @@ import com.ventourkids.management.activity.dto.ActivityResponse;
 import com.ventourkids.management.activity.dto.CreateActivityRequest;
 import com.ventourkids.management.activity.dto.UpdateActivityRequest;
 import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.event.ActivityCreatedEvent;
 import com.ventourkids.management.activity.event.ActivityStatusChangedEvent;
@@ -107,7 +108,11 @@ public class ActivityServiceImpl implements ActivityService {
         } else {
             activities = activityRepository.findAllByOrderByNameAsc();
         }
-        return activities.stream().map(this::toResponse).toList();
+        // Activity hệ thống đón/trả (PICKUP/DROPOFF) không thuộc danh mục chọn — ẩn khỏi listing/picker.
+        return activities.stream()
+                .filter(a -> a.getKind() == ActivityKind.NORMAL)
+                .map(this::toResponse)
+                .toList();
     }
 
     @Override

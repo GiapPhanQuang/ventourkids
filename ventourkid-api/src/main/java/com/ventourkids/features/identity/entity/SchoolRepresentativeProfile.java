@@ -16,6 +16,12 @@ import java.util.UUID;
 
 /**
  * Represents the school representative-specific profile for an account.
+ *
+ * ADR-ALT-01 (2026-07-09, thử nghiệm — chờ auth-dev sign-off): {@code account} giờ NULLABLE.
+ * Profile không tài khoản ("managed") = người liên hệ của trường KHÔNG dùng hệ thống, do Sales
+ * tạo cho luồng booking kênh OFFLINE; dữ liệu người liên hệ (fullName/positionTitle/phone/email)
+ * vốn đã nằm trên bảng này. Khi trường onboard: gắn account vào profile có sẵn (không migrate).
+ * LƯU Ý consumer: mọi query giả định account non-null phải tự lọc {@code account IS NOT NULL}.
  */
 @Entity
 @Table(name = "school_representative_profiles")
@@ -23,9 +29,13 @@ public class SchoolRepresentativeProfile {
     @Id
     private UUID id;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, unique = true)
+    @OneToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "account_id", nullable = true, unique = true)
     private Account account;
+
+    /** Audit: account (sale) đã tạo profile managed này — null với profile thường (tự đăng ký). */
+    @Column(name = "created_by_account_id")
+    private UUID createdByAccountId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "school_id", nullable = false)
@@ -84,6 +94,14 @@ public class SchoolRepresentativeProfile {
 
     public void setAccount(Account account) {
         this.account = account;
+    }
+
+    public UUID getCreatedByAccountId() {
+        return createdByAccountId;
+    }
+
+    public void setCreatedByAccountId(UUID createdByAccountId) {
+        this.createdByAccountId = createdByAccountId;
     }
 
     public School getSchool() {

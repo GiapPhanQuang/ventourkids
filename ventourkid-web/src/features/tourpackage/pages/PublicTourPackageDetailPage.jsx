@@ -125,8 +125,7 @@ function PublicTourPackageDetailPage() {
                     </span>
                     <p className="text-neutral-600">
                       <span className="font-medium text-neutral-800">{item.activityName}</span>
-                      {' · '}
-                      {item.destinationName}
+                      {item.destinationName ? ` · ${item.destinationName}` : ''}
                     </p>
                   </div>
                 ))}
