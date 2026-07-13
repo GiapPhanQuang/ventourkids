@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Detects duplicate roster rows within an uploaded file and within the same booking.
+ * Detects duplicate roster rows within an uploaded file and within the same operation plan.
  */
 @Component
 public class RosterDuplicateDetector {
@@ -29,26 +29,26 @@ public class RosterDuplicateDetector {
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
     }
 
-    public Optional<RosterRowError> duplicateInFile(UUID bookingId, UUID schoolId, RosterRow row, Set<String> seenKeys) {
-        String key = identityService.rosterIdentityHash(bookingId, schoolId, row);
+    public Optional<RosterRowError> duplicateInFile(UUID operationPlanId, UUID schoolId, RosterRow row, Set<String> seenKeys) {
+        String key = identityService.rosterIdentityHash(operationPlanId, schoolId, row);
         if (!seenKeys.add(key)) {
             return Optional.of(duplicateError(row));
         }
         return Optional.empty();
     }
 
-    public Optional<RosterRowError> duplicateInBooking(UUID bookingId, UUID schoolId, RosterRow row) {
-        if (findExistingActive(bookingId, schoolId, row).isPresent()) {
+    public Optional<RosterRowError> duplicateInOperationPlan(UUID operationPlanId, UUID schoolId, RosterRow row) {
+        if (findExistingActive(operationPlanId, schoolId, row).isPresent()) {
             return Optional.of(duplicateError(row));
         }
         return Optional.empty();
     }
 
-    public Optional<BookingRosterStudent> findExistingActive(UUID bookingId, UUID schoolId, RosterRow row) {
-        String rosterIdentityHash = identityService.rosterIdentityHash(bookingId, schoolId, row);
+    public Optional<BookingRosterStudent> findExistingActive(UUID operationPlanId, UUID schoolId, RosterRow row) {
+        String rosterIdentityHash = identityService.rosterIdentityHash(operationPlanId, schoolId, row);
         Optional<BookingRosterStudent> byIdentity =
-                bookingRosterStudentRepository.findFirstByBooking_IdAndRosterIdentityHashAndRosterStatus(
-                        bookingId, rosterIdentityHash, RosterStatus.ACTIVE);
+                bookingRosterStudentRepository.findFirstByOperationPlan_IdAndRosterIdentityHashAndRosterStatus(
+                        operationPlanId, rosterIdentityHash, RosterStatus.ACTIVE);
         if (byIdentity.isPresent()) {
             return byIdentity;
         }
@@ -56,13 +56,13 @@ public class RosterDuplicateDetector {
         if (studentCodeHash == null) {
             return Optional.empty();
         }
-        return bookingRosterStudentRepository.findFirstByBooking_IdAndStudentCodeHashAndRosterStatus(
-                bookingId, studentCodeHash, RosterStatus.ACTIVE);
+        return bookingRosterStudentRepository.findFirstByOperationPlan_IdAndStudentCodeHashAndRosterStatus(
+                operationPlanId, studentCodeHash, RosterStatus.ACTIVE);
     }
 
-    public ExistingRosterIndex loadExistingActive(UUID bookingId) {
+    public ExistingRosterIndex loadExistingActive(UUID operationPlanId) {
         List<BookingRosterStudent> activeRows =
-                bookingRosterStudentRepository.findByBooking_IdAndRosterStatus(bookingId, RosterStatus.ACTIVE);
+                bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, RosterStatus.ACTIVE);
         Map<String, BookingRosterStudent> byIdentityHash = new HashMap<>();
         Map<String, BookingRosterStudent> byStudentCodeHash = new HashMap<>();
         for (BookingRosterStudent row : activeRows) {
@@ -76,7 +76,7 @@ public class RosterDuplicateDetector {
 
     private RosterRowError duplicateError(RosterRow row) {
         return new RosterRowError(row.rowNumber(), "student", RosterErrorCode.ROSTER_DUPLICATE_STUDENT,
-                "Student is duplicated in this booking roster");
+                "Student is duplicated in this operation plan roster");
     }
 
     public record ExistingRosterIndex(

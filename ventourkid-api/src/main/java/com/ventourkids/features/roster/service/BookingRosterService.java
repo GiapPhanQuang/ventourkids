@@ -1,11 +1,11 @@
 package com.ventourkids.features.roster.service;
 
-import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Persists booking-scoped roster rows.
+ * Persists operation-plan-scoped roster rows.
  */
 @Service
 public class BookingRosterService {
@@ -38,9 +38,9 @@ public class BookingRosterService {
         bookingRosterStudentRepository.saveAll(updates.stream().map(BookingRosterUpdate::existing).toList());
     }
 
-    public void markActiveRowsDeleted(UUID bookingId, Instant deletedAt) {
+    public void markActiveRowsDeleted(UUID operationPlanId, Instant deletedAt) {
         List<BookingRosterStudent> activeRows =
-                bookingRosterStudentRepository.findByBooking_IdAndRosterStatus(bookingId, RosterStatus.ACTIVE);
+                bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, RosterStatus.ACTIVE);
         if (activeRows.isEmpty()) {
             return;
         }
@@ -50,7 +50,7 @@ public class BookingRosterService {
 
     private BookingRosterStudent toEntity(BookingRosterRow row) {
         return new BookingRosterStudent(
-                row.booking(),
+                row.operationPlan(),
                 row.schoolId(),
                 row.importBatch(),
                 row.rosterRow().rowNumber(),
@@ -91,7 +91,7 @@ public class BookingRosterService {
     }
 
     public record BookingRosterRow(
-            Booking booking,
+            OperationPlan operationPlan,
             UUID schoolId,
             RosterImportBatch importBatch,
             RosterRow rosterRow,
@@ -103,7 +103,7 @@ public class BookingRosterService {
             String fallbackKeyHash,
             Instant retentionExpiresAt) {
         public BookingRosterRow(
-                Booking booking,
+                OperationPlan operationPlan,
                 UUID schoolId,
                 RosterImportBatch importBatch,
                 RosterRow rosterRow,
@@ -112,7 +112,7 @@ public class BookingRosterService {
                 String rosterIdentityHash,
                 String parentPhoneHash,
                 Instant retentionExpiresAt) {
-            this(booking, schoolId, importBatch, rosterRow, normalizedClassName, studentCodeHash, rosterIdentityHash,
+            this(operationPlan, schoolId, importBatch, rosterRow, normalizedClassName, studentCodeHash, rosterIdentityHash,
                     parentPhoneHash, null, null, retentionExpiresAt);
         }
     }

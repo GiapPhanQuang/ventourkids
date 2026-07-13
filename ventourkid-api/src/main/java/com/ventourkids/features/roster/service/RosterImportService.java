@@ -2,7 +2,10 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.ClassImportSummary;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
@@ -13,6 +16,9 @@ import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import jakarta.annotation.PreDestroy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -59,6 +65,9 @@ public class RosterImportService {
     private final RosterAuthorizationService authorizationService;
     private final RosterRetentionProperties retentionProperties;
     private final TransactionTemplate transactionTemplate;
+    private final BookingVersionRepository bookingVersionRepository;
+    private final OperationPlanRepository operationPlanRepository;
+    private final OperationPlanService operationPlanService;
     private final ExecutorService asyncImportExecutor = Executors.newFixedThreadPool(2);
     private final Map<UUID, RosterImportResponse> asyncResults = new ConcurrentHashMap<>();
 
@@ -74,7 +83,10 @@ public class RosterImportService {
                                RosterAuditService auditService,
                                RosterAuthorizationService authorizationService,
                                RosterRetentionProperties retentionProperties,
-                               org.springframework.transaction.PlatformTransactionManager transactionManager) {
+                               org.springframework.transaction.PlatformTransactionManager transactionManager,
+                               BookingVersionRepository bookingVersionRepository,
+                               OperationPlanRepository operationPlanRepository,
+                               OperationPlanService operationPlanService) {
         this.fileUploadSecurityValidator = fileUploadSecurityValidator;
         this.rosterFileParser = rosterFileParser;
         this.identityService = identityService;
@@ -88,6 +100,9 @@ public class RosterImportService {
         this.authorizationService = authorizationService;
         this.retentionProperties = retentionProperties;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.bookingVersionRepository = bookingVersionRepository;
+        this.operationPlanRepository = operationPlanRepository;
+        this.operationPlanService = operationPlanService;
     }
 
     @Transactional(noRollbackFor = RosterImportException.class)
@@ -143,7 +158,17 @@ public class RosterImportService {
                     "Booking is not available for roster import")));
             throw new RosterImportException("Booking is not available for roster import", HttpStatus.FORBIDDEN, response);
         }
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            auditService.recordDenied(booking, request.uploadedByUserId());
+            RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
+                    0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "bookingId", RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED,
+                    "Roster import is only allowed after booking confirmation")));
+            throw new RosterImportException("Roster import is only allowed after booking confirmation",
+                    HttpStatus.CONFLICT, response);
+        }
 
+        OperationPlan operationPlan = ensureOperationPlan(booking);
         UUID schoolId = booking.getSchoolId();
         Instant retentionExpiresAt = retentionDeadline(booking);
         byte[] fileBytes = readFileBytes(request);
@@ -163,6 +188,7 @@ public class RosterImportService {
                 request.file().getOriginalFilename(),
                 request.file().getContentType(),
                 request.reImportMode(),
+                operationPlan.getId(),
                 booking,
                 schoolId,
                 retentionExpiresAt,
@@ -213,6 +239,9 @@ public class RosterImportService {
         UUID schoolId = work.schoolId();
         Instant retentionExpiresAt = work.retentionExpiresAt();
         RosterImportBatch batch = batchService.findById(work.batch().getId());
+        OperationPlan operationPlan = operationPlanRepository.findById(work.operationPlanId())
+                .orElseThrow(() -> new AppException("OPPLAN_ROSTER_PLAN_MISSING",
+                        "Operation plan is not available for roster import", HttpStatus.CONFLICT));
 
         List<RosterRow> rows = parseRows(request, batch);
         List<RosterRowError> errors = new ArrayList<>();
@@ -225,12 +254,12 @@ public class RosterImportService {
         RosterReImportMode mode = request.reImportMode();
         RosterDuplicateDetector.ExistingRosterIndex existingRosterIndex = mode == RosterReImportMode.REPLACE
                 ? RosterDuplicateDetector.ExistingRosterIndex.empty()
-                : duplicateDetector.loadExistingActive(booking.getId());
+                : duplicateDetector.loadExistingActive(operationPlan.getId());
 
         for (RosterRow row : rows) {
             List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
             if (rowErrors.isEmpty()) {
-                duplicateDetector.duplicateInFile(booking.getId(), schoolId, row, seenKeys).ifPresent(rowErrors::add);
+                duplicateDetector.duplicateInFile(operationPlan.getId(), schoolId, row, seenKeys).ifPresent(rowErrors::add);
             }
             if (!rowErrors.isEmpty()) {
                 errors.addAll(rowErrors);
@@ -240,12 +269,12 @@ public class RosterImportService {
 
             String normalizedClassName = classNameNormalizer.normalize(row.className());
             String studentCodeHash = identityService.studentCodeHash(schoolId, row);
-            String rosterIdentityHash = identityService.rosterIdentityHash(booking.getId(), schoolId, row);
+            String rosterIdentityHash = identityService.rosterIdentityHash(operationPlan.getId(), schoolId, row);
             String parentPhoneHash = identityService.parentPhoneHash(schoolId, row.parentPhone());
             String identityNumberHash = identityService.identityNumberHash(schoolId, row);
-            String fallbackKeyHash = identityService.fallbackKeyHash(booking.getId(), row);
+            String fallbackKeyHash = identityService.fallbackKeyHash(operationPlan.getId(), row);
             BookingRosterService.BookingRosterRow rosterRow = new BookingRosterService.BookingRosterRow(
-                    booking, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
+                    operationPlan, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
                     parentPhoneHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
 
             if (mode != RosterReImportMode.REPLACE) {
@@ -267,7 +296,7 @@ public class RosterImportService {
         }
 
         if (mode == RosterReImportMode.REPLACE && !rosterRows.isEmpty()) {
-            bookingRosterService.markActiveRowsDeleted(booking.getId(), Instant.now());
+            bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), Instant.now());
         }
 
         bookingRosterService.updateRows(rosterUpdates);
@@ -296,6 +325,17 @@ public class RosterImportService {
             throw new RosterImportException("All roster rows are invalid", HttpStatus.BAD_REQUEST, response);
         }
         return response;
+    }
+
+    private OperationPlan ensureOperationPlan(Booking booking) {
+        return operationPlanRepository.findByBookingId(booking.getId()).orElseGet(() -> {
+            UUID bookingVersionId = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(booking.getId()).stream()
+                    .findFirst()
+                    .map(BookingVersion::getId)
+                    .orElseThrow(() -> new AppException("OPPLAN_ROSTER_VERSION_MISSING",
+                            "Booking version is missing for roster import", HttpStatus.CONFLICT));
+            return operationPlanService.ensureForConfirmedBooking(booking.getId(), bookingVersionId);
+        });
     }
 
     private void incrementClassSummary(Map<String, ClassImportSummary> classSummary, RosterRow row,
@@ -371,6 +411,7 @@ public class RosterImportService {
             String fileName,
             String contentType,
             RosterReImportMode reImportMode,
+            UUID operationPlanId,
             Booking booking,
             UUID schoolId,
             Instant retentionExpiresAt,

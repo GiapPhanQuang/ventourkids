@@ -275,7 +275,7 @@ class ContractServiceImplTest {
 
     // === finalizeSignedContract() — TEMP skip TM approval + operation plan ===
     @Test
-    void finalizeSignedContract_shouldApproveConfirmAndCreateOperationPlan() {
+    void finalizeSignedContract_shouldApproveConfirmAndEnsureOperationPlan() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = versionOf(booking);
         Contract contract = new Contract();
@@ -292,7 +292,7 @@ class ContractServiceImplTest {
         assertThat(contract.getStatus()).isEqualTo(ContractStatus.APPROVED);
         verify(bookingStateMachine).transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
                 Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
-        verify(operationPlanService).createForConfirmedBooking(booking.getId(), BOOKING_VERSION_ID);
+        verify(operationPlanService).ensureForConfirmedBooking(booking.getId(), BOOKING_VERSION_ID);
     }
 
     @Test
@@ -307,7 +307,7 @@ class ContractServiceImplTest {
                 contractService.finalizeSignedContract(CONTRACT_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
         assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_MISSING_FILE");
-        verify(operationPlanService, never()).createForConfirmedBooking(any(), any());
+        verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
     // === approve() — BR-12 ===

@@ -17,6 +17,7 @@ import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingItineraryItemRepository bookingItineraryItemRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final ActivityRepository activityRepository;
+    private final OperationPlanService operationPlanService;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
@@ -47,7 +49,8 @@ public class BookingServiceImpl implements BookingService {
             BookingStatusHistoryRepository bookingStatusHistoryRepository,
             BookingItineraryItemRepository bookingItineraryItemRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
-            ActivityRepository activityRepository) {
+            ActivityRepository activityRepository,
+            OperationPlanService operationPlanService) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -56,6 +59,7 @@ public class BookingServiceImpl implements BookingService {
         this.bookingItineraryItemRepository = bookingItineraryItemRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.activityRepository = activityRepository;
+        this.operationPlanService = operationPlanService;
     }
 
     @Override
@@ -126,13 +130,10 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = getOrThrow(id);
 
         List<BookingVersion> versions = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(id);
-        boolean hasApprovedContract = versions.stream()
-                .findFirst()
-                .map(BookingVersion::getId)
-                .map(contractRepository::findByBookingVersion_Id)
-                .orElseGet(List::of)
-                .stream()
-                .anyMatch(contract -> contract.getStatus() == ContractStatus.APPROVED);
+        BookingVersion latestVersion = versions.stream().findFirst().orElse(null);
+        boolean hasApprovedContract = latestVersion != null
+                && contractRepository.findByBookingVersion_Id(latestVersion.getId()).stream()
+                        .anyMatch(contract -> contract.getStatus() == ContractStatus.APPROVED);
 
         if (!hasApprovedContract) {
             // BR-13
@@ -142,7 +143,9 @@ public class BookingServiceImpl implements BookingService {
 
         bookingStateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
                 Set.of("TOUR_MANAGER"), actorAccountId, null);
-        return toResponse(bookingRepository.save(booking));
+        Booking saved = bookingRepository.save(booking);
+        operationPlanService.ensureForConfirmedBooking(saved.getId(), latestVersion.getId());
+        return toResponse(saved);
     }
 
     @Override

@@ -116,12 +116,13 @@ public class ElasticsearchSyncService {
                 SELECT COALESCE(brs.student_id, brs.id) AS student_id,
                        brs.school_id,
                        brs.class_id,
-                       brs.booking_id AS tour_id,
+                       op.booking_id AS tour_id,
                        brs.class_name,
                        COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
                        fp.status AS face_status,
                        COALESCE(fs.image_url, brs.profile_image_url) AS image_url
                 FROM booking_roster_students brs
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
                 LEFT JOIN face_profile fp ON fp.student_id = COALESCE(brs.student_id, brs.id)
                 LEFT JOIN face_sample fs ON fs.face_profile_id = fp.id AND fs.is_accepted = true
                 WHERE COALESCE(brs.student_id, brs.id) = ?

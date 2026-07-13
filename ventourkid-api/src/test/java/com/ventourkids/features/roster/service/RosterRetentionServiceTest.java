@@ -8,6 +8,7 @@ import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.roster.repository.RosterImportBatchRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -32,10 +33,14 @@ class RosterRetentionServiceTest {
         Instant now = Instant.now();
         UUID schoolId = UUID.randomUUID();
         Booking booking = new Booking(UUID.randomUUID(), schoolId, "2026-2027");
+        OperationPlan operationPlan = new OperationPlan();
+        operationPlan.setId(UUID.randomUUID());
+        operationPlan.setBookingId(booking.getId());
+        operationPlan.setBookingVersionId(UUID.randomUUID());
         RosterImportBatch batch = new RosterImportBatch(
                 booking, schoolId, UUID.randomUUID(), "file.csv", "hash", now.minusSeconds(1));
         BookingRosterStudent row = new BookingRosterStudent(
-                booking,
+                operationPlan,
                 schoolId,
                 batch,
                 2,

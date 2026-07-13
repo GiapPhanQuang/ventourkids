@@ -1,7 +1,7 @@
 package com.ventourkids.features.roster.entity;
 
-import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.roster.service.AesStringConverter;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -17,7 +17,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Booking-scoped roster row. Student PII is retained only for the booking retention window.
+ * Operation-plan-scoped roster row. Student PII is retained only for the booking retention window.
  */
 @Entity
 @Table(name = "booking_roster_students")
@@ -26,8 +26,8 @@ public class BookingRosterStudent {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "booking_id", nullable = false)
-    private Booking booking;
+    @JoinColumn(name = "operation_plan_id", nullable = false)
+    private OperationPlan operationPlan;
 
     @Column(name = "school_id", nullable = false)
     private UUID schoolId;
@@ -108,7 +108,7 @@ public class BookingRosterStudent {
     protected BookingRosterStudent() {
     }
 
-    public BookingRosterStudent(Booking booking,
+    public BookingRosterStudent(OperationPlan operationPlan,
                                 UUID schoolId,
                                 RosterImportBatch importBatch,
                                 int rowNumber,
@@ -127,7 +127,7 @@ public class BookingRosterStudent {
                                 String notes,
                                 Instant retentionExpiresAt) {
         this.id = UUID.randomUUID();
-        this.booking = booking;
+        this.operationPlan = operationPlan;
         this.schoolId = schoolId;
         this.importBatch = importBatch;
         this.rowNumber = rowNumber;
@@ -149,7 +149,7 @@ public class BookingRosterStudent {
         this.retentionExpiresAt = retentionExpiresAt;
     }
 
-    public BookingRosterStudent(Booking booking,
+    public BookingRosterStudent(OperationPlan operationPlan,
                                 UUID schoolId,
                                 RosterImportBatch importBatch,
                                 int rowNumber,
@@ -164,7 +164,7 @@ public class BookingRosterStudent {
                                 String parentPhone,
                                 String notes,
                                 Instant retentionExpiresAt) {
-        this(booking, schoolId, importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash,
+        this(operationPlan, schoolId, importBatch, rowNumber, fullName, dateOfBirth, gender, studentCodeHash,
                 rosterIdentityHash, className, normalizedClassName, parentName, parentPhone, null, null, null, notes,
                 retentionExpiresAt);
     }
@@ -251,7 +251,11 @@ public class BookingRosterStudent {
     }
 
     public UUID getBookingId() {
-        return booking.getId();
+        return operationPlan.getBookingId();
+    }
+
+    public UUID getOperationPlanId() {
+        return operationPlan.getId();
     }
 
     public UUID getSchoolId() {

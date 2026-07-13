@@ -55,8 +55,10 @@ public class ParentAssignedTourQueryService {
                             b.status,
                             b.desired_tour_date
                         FROM booking_roster_students brs
+                        JOIN operation_plans op
+                            ON op.id = brs.operation_plan_id
                         JOIN bookings b
-                            ON b.id = brs.booking_id
+                            ON b.id = op.booking_id
                         LEFT JOIN tour_packages tp
                             ON tp.id = b.tour_package_id
                         WHERE brs.student_id IN (:studentIds)

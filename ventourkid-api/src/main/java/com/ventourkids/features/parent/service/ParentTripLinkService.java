@@ -68,11 +68,8 @@ public class ParentTripLinkService {
                        COUNT(DISTINCT brs.id) AS pending_student_count
                 FROM booking_roster_students brs
                 JOIN schools sch ON sch.id = brs.school_id
-                JOIN bookings b ON b.id = brs.booking_id
-                JOIN operation_plans op ON op.booking_id = b.id
-                LEFT JOIN operation_plan_students ops
-                       ON ops.operation_plan_id = op.id
-                      AND ops.roster_student_id = brs.id
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
+                JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                 LEFT JOIN parent_trip_links ptl
                        ON ptl.parent_profile_id = ?
@@ -86,7 +83,6 @@ public class ParentTripLinkService {
                   AND brs.anonymized_at IS NULL
                   AND b.status IN ('CONFIRMED', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                  AND (ops.id IS NULL OR ops.participation_status = 'REGISTERED')
                 GROUP BY op.id, b.id, sch.name, tp.name, b.desired_tour_date
                 ORDER BY b.desired_tour_date ASC, MAX(brs.updated_at) DESC NULLS LAST
                 LIMIT 50
@@ -207,11 +203,8 @@ public class ParentTripLinkService {
                            ELSE 'NOT_LINKED'
                        END AS link_status
                 FROM booking_roster_students brs
-                JOIN bookings b ON b.id = brs.booking_id
-                JOIN operation_plans op ON op.booking_id = b.id
-                LEFT JOIN operation_plan_students ops
-                       ON ops.operation_plan_id = op.id
-                      AND ops.roster_student_id = brs.id
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
+                JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN parent_trip_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
@@ -224,7 +217,6 @@ public class ParentTripLinkService {
                   AND brs.anonymized_at IS NULL
                   AND b.status IN ('CONFIRMED', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                  AND (ops.id IS NULL OR ops.participation_status = 'REGISTERED')
                 ORDER BY b.desired_tour_date ASC, brs.updated_at DESC NULLS LAST
                 LIMIT 1
                 """,
@@ -261,9 +253,8 @@ public class ParentTripLinkService {
             fallbackKeyHash = "__NO_FALLBACK_MATCH__";
         } else {
             identityNumberHash = "__NO_IDENTITY_MATCH__";
-            UUID bookingId = findOperationPlanBooking(parent, operationPlanId);
             fallbackKeyHash = studentIdentityService.fallbackKeyHash(
-                    bookingId,
+                    operationPlanId,
                     request.fullName(),
                     request.dateOfBirth(),
                     parent.phoneNumber());
@@ -284,11 +275,8 @@ public class ParentTripLinkService {
                            ELSE 'NOT_LINKED'
                        END AS link_status
                 FROM booking_roster_students brs
-                JOIN bookings b ON b.id = brs.booking_id
-                JOIN operation_plans op ON op.booking_id = b.id
-                LEFT JOIN operation_plan_students ops
-                       ON ops.operation_plan_id = op.id
-                      AND ops.roster_student_id = brs.id
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
+                JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN parent_trip_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
@@ -301,7 +289,6 @@ public class ParentTripLinkService {
                   AND brs.anonymized_at IS NULL
                   AND b.status IN ('CONFIRMED', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                  AND (ops.id IS NULL OR ops.participation_status = 'REGISTERED')
                   AND (brs.identity_number_hash = ? OR brs.fallback_key_hash = ?)
                 ORDER BY b.desired_tour_date ASC, brs.updated_at DESC NULLS LAST
                 LIMIT 1
@@ -333,20 +320,13 @@ public class ParentTripLinkService {
         return findOperationPlanScope(parent, operationPlanId).schoolId();
     }
 
-    private UUID findOperationPlanBooking(ParentContext parent, UUID operationPlanId) {
-        return findOperationPlanScope(parent, operationPlanId).bookingId();
-    }
-
     private OperationPlanScope findOperationPlanScope(ParentContext parent, UUID operationPlanId) {
         List<OperationPlanScope> rows = jdbcTemplate.query("""
                 SELECT b.id AS booking_id,
                        brs.school_id
                 FROM operation_plans op
                 JOIN bookings b ON b.id = op.booking_id
-                JOIN booking_roster_students brs ON brs.booking_id = b.id
-                LEFT JOIN operation_plan_students ops
-                       ON ops.operation_plan_id = op.id
-                      AND ops.roster_student_id = brs.id
+                JOIN booking_roster_students brs ON brs.operation_plan_id = op.id
                 LEFT JOIN parent_trip_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
@@ -360,7 +340,6 @@ public class ParentTripLinkService {
                   AND brs.anonymized_at IS NULL
                   AND b.status IN ('CONFIRMED', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                  AND (ops.id IS NULL OR ops.participation_status = 'REGISTERED')
                 ORDER BY brs.updated_at DESC NULLS LAST
                 LIMIT 1
                 """,

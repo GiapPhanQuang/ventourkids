@@ -4,6 +4,7 @@ import com.ventourkids.features.roster.dto.RosterStudentResponse;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -19,16 +20,25 @@ import java.util.UUID;
 @Service
 public class RosterStudentQueryService {
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
+    private final OperationPlanRepository operationPlanRepository;
 
-    public RosterStudentQueryService(BookingRosterStudentRepository bookingRosterStudentRepository) {
+    public RosterStudentQueryService(BookingRosterStudentRepository bookingRosterStudentRepository,
+            OperationPlanRepository operationPlanRepository) {
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
+        this.operationPlanRepository = operationPlanRepository;
     }
 
     @Transactional(readOnly = true)
     public List<RosterStudentResponse> list(UUID bookingId, RosterStatus status, String className, String query) {
+        UUID operationPlanId = operationPlanRepository.findByBookingId(bookingId)
+                .map(plan -> plan.getId())
+                .orElse(null);
+        if (operationPlanId == null) {
+            return List.of();
+        }
         List<BookingRosterStudent> students = status == null
-                ? bookingRosterStudentRepository.findByBooking_Id(bookingId)
-                : bookingRosterStudentRepository.findByBooking_IdAndRosterStatus(bookingId, status);
+                ? bookingRosterStudentRepository.findByOperationPlan_Id(operationPlanId)
+                : bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, status);
         String normalizedClass = normalize(className);
         String normalizedQuery = normalize(query);
 

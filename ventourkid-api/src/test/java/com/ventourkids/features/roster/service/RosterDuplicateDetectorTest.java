@@ -2,12 +2,14 @@ package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.RosterRow;
+import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,25 +37,26 @@ class RosterDuplicateDetectorTest {
     }
 
     @Test
-    void detectsDuplicateAgainstExistingBookingRosterByStudentCodeHash() {
-        UUID bookingId = UUID.randomUUID();
+    void detectsDuplicateAgainstExistingOperationPlanRosterByStudentCodeHash() {
+        UUID operationPlanId = UUID.randomUUID();
         UUID schoolId = UUID.randomUUID();
         String studentCodeHash = identityService.studentCodeHash(schoolId, row("S001"));
-        when(bookingRosterStudentRepository.existsByBooking_IdAndStudentCodeHashAndRosterStatus(
-                bookingId, studentCodeHash, RosterStatus.ACTIVE)).thenReturn(true);
+        when(bookingRosterStudentRepository.findFirstByOperationPlan_IdAndStudentCodeHashAndRosterStatus(
+                operationPlanId, studentCodeHash, RosterStatus.ACTIVE))
+                .thenReturn(Optional.of(mock(BookingRosterStudent.class)));
 
-        assertThat(detector.duplicateInBooking(bookingId, schoolId, row("S001")))
+        assertThat(detector.duplicateInOperationPlan(operationPlanId, schoolId, row("S001")))
                 .get()
                 .extracting("code")
                 .isEqualTo(RosterErrorCode.ROSTER_DUPLICATE_STUDENT);
     }
 
     @Test
-    void allowsSameStudentCodeInDifferentBooking() {
-        UUID bookingId = UUID.randomUUID();
+    void allowsSameStudentCodeInDifferentOperationPlan() {
+        UUID operationPlanId = UUID.randomUUID();
         UUID schoolId = UUID.randomUUID();
 
-        assertThat(detector.duplicateInBooking(bookingId, schoolId, row("S001"))).isEmpty();
+        assertThat(detector.duplicateInOperationPlan(operationPlanId, schoolId, row("S001"))).isEmpty();
     }
 
     private RosterRow row(String studentCode) {

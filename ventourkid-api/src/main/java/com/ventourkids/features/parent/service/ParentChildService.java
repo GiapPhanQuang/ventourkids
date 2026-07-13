@@ -198,17 +198,13 @@ public class ParentChildService {
                        ) AS already_linked
                 FROM booking_roster_students brs
                 JOIN schools sch ON sch.id = brs.school_id
-                JOIN bookings b ON b.id = brs.booking_id
-                JOIN operation_plans op ON op.booking_id = b.id
-                LEFT JOIN operation_plan_students ops
-                       ON ops.operation_plan_id = op.id
-                      AND ops.roster_student_id = brs.id
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
+                JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                 %s
                   AND brs.roster_status = 'ACTIVE'
                   AND b.status IN ('CONFIRMED', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                  AND (ops.id IS NULL OR ops.participation_status = 'REGISTERED')
                 ORDER BY full_name ASC, brs.updated_at DESC NULLS LAST
                 LIMIT ?
                 """.formatted(where),
@@ -1067,16 +1063,12 @@ public class ParentChildService {
                        brs.class_name
                 FROM booking_roster_students brs
                 JOIN schools sch ON sch.id = brs.school_id
-                JOIN bookings b ON b.id = brs.booking_id
-                JOIN operation_plans op ON op.booking_id = b.id
-                LEFT JOIN operation_plan_students ops
-                       ON ops.operation_plan_id = op.id
-                      AND ops.roster_student_id = brs.id
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
+                JOIN bookings b ON b.id = op.booking_id
                 WHERE brs.parent_phone_hash = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND b.status IN ('CONFIRMED', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                  AND (ops.id IS NULL OR ops.participation_status = 'REGISTERED')
                 %s
                 ORDER BY b.desired_tour_date ASC, brs.updated_at DESC NULLS LAST
                 LIMIT 1
@@ -1124,7 +1116,7 @@ public class ParentChildService {
                        ptl.operation_plan_id,
                        ptl.roster_student_id,
                        brs.id AS student_id,
-                       brs.booking_id,
+                       op.booking_id,
                        brs.school_id
                 FROM parent_trip_links ptl
                 JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id

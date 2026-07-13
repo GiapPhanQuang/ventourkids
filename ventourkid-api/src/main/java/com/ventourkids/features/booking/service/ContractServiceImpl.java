@@ -188,7 +188,7 @@ public class ContractServiceImpl implements ContractService {
         bookingRepository.save(booking);
 
         // Hand off to operation planning (BR-30 — plan only for a CONFIRMED booking).
-        operationPlanService.createForConfirmedBooking(booking.getId(), contract.getBookingVersion().getId());
+        operationPlanService.ensureForConfirmedBooking(booking.getId(), contract.getBookingVersion().getId());
 
         return toResponse(saved);
     }

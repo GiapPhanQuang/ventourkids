@@ -1,15 +1,21 @@
 package com.ventourkids.features.roster.service;
 
+import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.RosterImportRequest;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
+import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -28,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,11 +49,15 @@ class RosterImportServiceTest {
     private final BookingRosterService bookingRosterService = mock(BookingRosterService.class);
     private final RosterAuditService auditService = mock(RosterAuditService.class);
     private final RosterAuthorizationService authorizationService = mock(RosterAuthorizationService.class);
+    private final BookingVersionRepository bookingVersionRepository = mock(BookingVersionRepository.class);
+    private final OperationPlanRepository operationPlanRepository = mock(OperationPlanRepository.class);
+    private final OperationPlanService operationPlanService = mock(OperationPlanService.class);
     private final RosterRetentionProperties retentionProperties = new RosterRetentionProperties();
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
     private RosterImportService service;
     private Booking booking;
+    private OperationPlan operationPlan;
     private UUID schoolId;
     private RosterImportBatch batch;
 
@@ -54,20 +65,28 @@ class RosterImportServiceTest {
     void setUp() {
         schoolId = UUID.randomUUID();
         booking = new Booking(UUID.randomUUID(), schoolId, "2026-2027");
+        booking.setStatus(BookingStatus.CONFIRMED);
         booking.setDesiredTourDate(LocalDate.of(2026, 7, 20));
+        operationPlan = new OperationPlan();
+        operationPlan.setId(UUID.randomUUID());
+        operationPlan.setBookingId(booking.getId());
+        operationPlan.setBookingVersionId(UUID.randomUUID());
         batch = new RosterImportBatch(booking, schoolId, UUID.randomUUID(), "file.csv", "hash",
                 Instant.now().plusSeconds(86400));
         service = new RosterImportService(fileValidator, parser, identityService, bookingRepository, batchService,
                 rowValidator, duplicateDetector, new ClassNameNormalizer(), bookingRosterService, auditService,
-                authorizationService, retentionProperties, transactionManager);
+                authorizationService, retentionProperties, transactionManager,
+                bookingVersionRepository, operationPlanRepository, operationPlanService);
         when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
+        when(operationPlanRepository.findByBookingId(booking.getId())).thenReturn(Optional.of(operationPlan));
+        when(operationPlanRepository.findById(operationPlan.getId())).thenReturn(Optional.of(operationPlan));
         when(authorizationService.canImportRosterForBooking(any(), any(), eq(booking))).thenReturn(true);
         when(fileValidator.safeFilename(any())).thenReturn("file.csv");
         when(batchService.createStartedBatch(eq(booking), eq(schoolId), any(), eq("file.csv"), any(), any()))
                 .thenReturn(batch);
         when(batchService.findById(batch.getId())).thenReturn(batch);
         when(duplicateDetector.duplicateInFile(any(), any(), any(), any())).thenReturn(Optional.empty());
-        when(duplicateDetector.loadExistingActive(booking.getId()))
+        when(duplicateDetector.loadExistingActive(operationPlan.getId()))
                 .thenReturn(RosterDuplicateDetector.ExistingRosterIndex.empty());
         when(batchService.complete(any(), any(), anyInt(), anyInt(), anyInt(), any()))
                 .thenAnswer(invocation -> {
@@ -79,7 +98,7 @@ class RosterImportServiceTest {
     }
 
     @Test
-    void importsValidRowsIntoBookingScopedRoster() {
+    void importsValidRowsIntoOperationPlanScopedRoster() {
         when(parser.parse(any())).thenReturn(List.of(row(2, "S001", "6A1"), row(3, "S002", "6A1")));
         when(rowValidator.validate(any())).thenReturn(List.of());
 
@@ -91,7 +110,9 @@ class RosterImportServiceTest {
         assertThat(response.classSummary()).hasSize(1);
         assertThat(response.classSummary().get(0).studentCount()).isEqualTo(2);
         verify(bookingRosterService).createRows(org.mockito.ArgumentMatchers.argThat(rows ->
-                rows.size() == 2 && rows.stream().allMatch(row -> expectedPhoneHash.equals(row.parentPhoneHash()))));
+                rows.size() == 2 && rows.stream().allMatch(row ->
+                        operationPlan.getId().equals(row.operationPlan().getId())
+                                && expectedPhoneHash.equals(row.parentPhoneHash()))));
         verify(auditService).record(eq(batch), any());
     }
 
@@ -109,6 +130,8 @@ class RosterImportServiceTest {
         assertThat(response.status()).isEqualTo(RosterImportStatus.PARTIAL_SUCCESS);
         assertThat(response.successCount()).isEqualTo(1);
         assertThat(response.failedCount()).isEqualTo(1);
+        verify(bookingRosterService).createRows(org.mockito.ArgumentMatchers.argThat(rows ->
+                rows.size() == 1 && operationPlan.getId().equals(rows.get(0).operationPlan().getId())));
     }
 
     @Test
@@ -122,6 +145,23 @@ class RosterImportServiceTest {
                 .isInstanceOf(RosterImportException.class)
                 .hasMessageContaining("All roster rows are invalid");
         verify(bookingRosterService).createRows(List.of());
+    }
+
+    @Test
+    void rejectsImportWhenBookingIsNotConfirmed() {
+        booking.setStatus(BookingStatus.ACCEPTED);
+
+        assertThatThrownBy(() -> service.importRoster(request()))
+                .isInstanceOfSatisfying(RosterImportException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(exception.getResponse().errors()).singleElement()
+                            .satisfies(error -> assertThat(error.code())
+                                    .isEqualTo(RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED));
+                });
+
+        verify(batchService, never()).createStartedBatch(any(), any(), any(), any(), any(), any());
+        verify(bookingRosterService, never()).createRows(any());
+        verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
     private RosterImportRequest request() {

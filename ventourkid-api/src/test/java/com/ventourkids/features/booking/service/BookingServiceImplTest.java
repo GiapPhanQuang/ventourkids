@@ -16,6 +16,7 @@ import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,6 +63,8 @@ class BookingServiceImplTest {
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     @Mock
     private ActivityRepository activityRepository;
+    @Mock
+    private OperationPlanService operationPlanService;
 
     private BookingService bookingService;
 
@@ -69,7 +72,8 @@ class BookingServiceImplTest {
     void setUp() {
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
                 contractRepository, bookingStateMachine, bookingStatusHistoryRepository,
-                bookingItineraryItemRepository, schoolRepresentativeProfileRepository, activityRepository);
+                bookingItineraryItemRepository, schoolRepresentativeProfileRepository, activityRepository,
+                operationPlanService);
     }
 
     private CreateBookingRequest validCreateRequest() {
@@ -156,7 +160,7 @@ class BookingServiceImplTest {
     }
 
     @Test
-    void confirm_whenActiveVersionHasApprovedContract_shouldTransitionToConfirmed() {
+    void confirm_whenActiveVersionHasApprovedContract_shouldTransitionAndEnsureOperationPlan() {
         Booking booking = bookingWithStatus(BookingStatus.CONTRACT_APPROVED);
         BookingVersion version = new BookingVersion();
         version.setId(UUID.randomUUID());
@@ -174,6 +178,26 @@ class BookingServiceImplTest {
 
         org.mockito.Mockito.verify(bookingStateMachine).transition(
                 booking, BookingTransitionEvent.TOUR_CONFIRMED, Set.of("TOUR_MANAGER"), ACTOR_ACCOUNT_ID, null);
+        org.mockito.Mockito.verify(operationPlanService).ensureForConfirmedBooking(BOOKING_ID, version.getId());
+    }
+
+    @Test
+    void confirm_whenActiveVersionHasNoApprovedContract_shouldNotEnsureOperationPlan() {
+        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_APPROVED);
+        BookingVersion version = new BookingVersion();
+        version.setId(UUID.randomUUID());
+        version.setStatus(BookingVersionStatus.ACCEPTED);
+        Contract draftContract = new Contract();
+        draftContract.setStatus(ContractStatus.DRAFT);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID))
+                .thenReturn(List.of(version));
+        when(contractRepository.findByBookingVersion_Id(version.getId())).thenReturn(List.of(draftContract));
+
+        assertThrows(AppException.class, () ->
+                bookingService.confirm(BOOKING_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        org.mockito.Mockito.verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
     // === findById() — BR-49 ownership ===

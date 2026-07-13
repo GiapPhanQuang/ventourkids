@@ -10,24 +10,24 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Persists the students attached to a booking roster.
+ * Persists the students attached to an operation plan roster.
  */
 public interface BookingRosterStudentRepository extends JpaRepository<BookingRosterStudent, UUID> {
-    boolean existsByBooking_IdAndRosterIdentityHashAndRosterStatus(
-            UUID bookingId, String rosterIdentityHash, RosterStatus rosterStatus);
+    boolean existsByOperationPlan_IdAndRosterIdentityHashAndRosterStatus(
+            UUID operationPlanId, String rosterIdentityHash, RosterStatus rosterStatus);
 
-    boolean existsByBooking_IdAndStudentCodeHashAndRosterStatus(
-            UUID bookingId, String studentCodeHash, RosterStatus rosterStatus);
+    boolean existsByOperationPlan_IdAndStudentCodeHashAndRosterStatus(
+            UUID operationPlanId, String studentCodeHash, RosterStatus rosterStatus);
 
-    Optional<BookingRosterStudent> findFirstByBooking_IdAndRosterIdentityHashAndRosterStatus(
-            UUID bookingId, String rosterIdentityHash, RosterStatus rosterStatus);
+    Optional<BookingRosterStudent> findFirstByOperationPlan_IdAndRosterIdentityHashAndRosterStatus(
+            UUID operationPlanId, String rosterIdentityHash, RosterStatus rosterStatus);
 
-    Optional<BookingRosterStudent> findFirstByBooking_IdAndStudentCodeHashAndRosterStatus(
-            UUID bookingId, String studentCodeHash, RosterStatus rosterStatus);
+    Optional<BookingRosterStudent> findFirstByOperationPlan_IdAndStudentCodeHashAndRosterStatus(
+            UUID operationPlanId, String studentCodeHash, RosterStatus rosterStatus);
 
-    List<BookingRosterStudent> findByBooking_Id(UUID bookingId);
+    List<BookingRosterStudent> findByOperationPlan_Id(UUID operationPlanId);
 
-    List<BookingRosterStudent> findByBooking_IdAndRosterStatus(UUID bookingId, RosterStatus rosterStatus);
+    List<BookingRosterStudent> findByOperationPlan_IdAndRosterStatus(UUID operationPlanId, RosterStatus rosterStatus);
 
     List<BookingRosterStudent> findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
             Instant cutoff, RosterStatus rosterStatus);

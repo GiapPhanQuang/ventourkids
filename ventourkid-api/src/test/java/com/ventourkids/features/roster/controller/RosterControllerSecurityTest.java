@@ -4,7 +4,9 @@ import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.RosterImportService;
+import com.ventourkids.features.roster.service.RosterStudentQueryService;
 import com.ventourkids.common.exception.CustomErrorResponseWriter;
+import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +43,12 @@ class RosterControllerSecurityTest {
     private RosterAuthorizationService authorizationService;
 
     @MockBean
+    private RosterStudentQueryService rosterStudentQueryService;
+
+    @MockBean
+    private BookingRepository bookingRepository;
+
+    @MockBean
     private AccountRepository accountRepository;
 
     @MockBean
@@ -59,12 +67,12 @@ class RosterControllerSecurityTest {
         MockMultipartFile file = new MockMultipartFile("file", "test.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "data".getBytes());
 
         when(authorizationService.canImportRoster(any())).thenReturn(true);
-        when(rosterImportService.importRoster(any())).thenReturn(new RosterImportResponse(UUID.randomUUID(),
-                RosterImportStatus.SUCCESS, 1, 1, 0, Collections.emptyList(), Collections.emptyList()));
+        when(rosterImportService.startAsyncImport(any())).thenReturn(new RosterImportResponse(UUID.randomUUID(),
+                RosterImportStatus.STARTED, 0, 0, 0, Collections.emptyList(), Collections.emptyList()));
 
         mockMvc.perform(multipart("/api/v1/bookings/{bookingId}/rosters/import", bookingId)
                         .file(file))
-                .andExpect(status().isCreated())
+                .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.success").value(true));
     }
 

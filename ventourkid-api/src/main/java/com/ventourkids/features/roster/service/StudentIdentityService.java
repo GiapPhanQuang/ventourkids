@@ -60,16 +60,16 @@ public class StudentIdentityService {
         return sha256(schoolId + "|IDENTITY_NUMBER|" + identityNumber.trim().toUpperCase(Locale.ROOT));
     }
 
-    public String fallbackKeyHash(UUID bookingId, RosterRow row) {
-        return fallbackKeyHash(bookingId, row.fullName(), row.dateOfBirth(), row.parentPhone());
+    public String fallbackKeyHash(UUID operationPlanId, RosterRow row) {
+        return fallbackKeyHash(operationPlanId, row.fullName(), row.dateOfBirth(), row.parentPhone());
     }
 
-    public String fallbackKeyHash(UUID bookingId, String fullName, java.time.LocalDate dateOfBirth, String parentPhone) {
+    public String fallbackKeyHash(UUID operationPlanId, String fullName, java.time.LocalDate dateOfBirth, String parentPhone) {
         String normalizedPhone = normalizePhoneForLookup(parentPhone);
         if (isBlank(fullName) || dateOfBirth == null || normalizedPhone.isBlank()) {
             return null;
         }
-        String source = bookingId + "|"
+        String source = operationPlanId + "|"
                 + normalize(fullName) + "|"
                 + dateOfBirth + "|"
                 + normalizedPhone;
@@ -95,14 +95,14 @@ public class StudentIdentityService {
         return digits;
     }
 
-    public String rosterIdentityHash(UUID bookingId, UUID schoolId, RosterRow row) {
+    public String rosterIdentityHash(UUID operationPlanId, UUID schoolId, RosterRow row) {
         if (!isBlank(row.studentCode())) {
-            return sha256(bookingId + "|CODE|" + row.studentCode().trim().toUpperCase(Locale.ROOT));
+            return sha256(operationPlanId + "|CODE|" + row.studentCode().trim().toUpperCase(Locale.ROOT));
         }
         if (!isBlank(row.identityNumber())) {
-            return sha256(bookingId + "|IDENTITY|" + row.identityNumber().trim().toUpperCase(Locale.ROOT));
+            return sha256(operationPlanId + "|IDENTITY|" + row.identityNumber().trim().toUpperCase(Locale.ROOT));
         }
-        String source = bookingId + "|"
+        String source = operationPlanId + "|"
                 + schoolId + "|"
                 + normalize(row.fullName()) + "|"
                 + (row.dateOfBirth() == null ? "" : row.dateOfBirth()) + "|"

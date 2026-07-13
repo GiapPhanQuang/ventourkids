@@ -67,8 +67,10 @@ public class AttendanceSessionService {
                     ON s.id = srp.school_id
                 LEFT JOIN tour_packages tp
                     ON tp.id = b.tour_package_id
+                LEFT JOIN operation_plans op
+                    ON op.booking_id = b.id
                 LEFT JOIN booking_roster_students brs
-                    ON brs.booking_id = b.id
+                    ON brs.operation_plan_id = op.id
                    AND brs.roster_status = 'ACTIVE'
                 WHERE b.status = 'ONGOING'
                    OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
@@ -98,7 +100,8 @@ public class AttendanceSessionService {
                     brs.class_id,
                     brs.class_name
                 FROM booking_roster_students brs
-                WHERE brs.booking_id = ?
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
+                WHERE op.booking_id = ?
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY brs.class_name, full_name
                 """,
@@ -168,8 +171,10 @@ public class AttendanceSessionService {
                     r.confidence
                 FROM attendance_records r
                 JOIN attendance_sessions sess ON sess.id = r.session_id
+                LEFT JOIN operation_plans op
+                    ON op.booking_id = sess.tour_id
                 LEFT JOIN booking_roster_students brs
-                    ON brs.booking_id = sess.tour_id
+                    ON brs.operation_plan_id = op.id
                    AND COALESCE(brs.student_id, brs.id) = r.student_id
                 WHERE r.session_id = ?
                 ORDER BY full_name ASC
@@ -310,7 +315,8 @@ public class AttendanceSessionService {
                         COALESCE(brs.student_id, brs.id) AS student_id,
                         brs.school_id
                     FROM booking_roster_students brs
-                    WHERE brs.booking_id = ?
+                    JOIN operation_plans op ON op.id = brs.operation_plan_id
+                    WHERE op.booking_id = ?
                       AND brs.class_id IN (%s)
                       AND brs.roster_status = 'ACTIVE'
                     ORDER BY student_id
@@ -326,7 +332,8 @@ public class AttendanceSessionService {
                     COALESCE(brs.student_id, brs.id) AS student_id,
                     brs.school_id
                 FROM booking_roster_students brs
-                WHERE brs.booking_id = ?
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
+                WHERE op.booking_id = ?
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY student_id
                 """,
