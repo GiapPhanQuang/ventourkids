@@ -1,6 +1,7 @@
 package com.ventourkids.management.tourcatalog.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
@@ -89,7 +90,9 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         List<TourPackageItineraryItem> items = itineraryItemRepository
                 .findByTourPackage_IdOrderByStartTimeAsc(tourPackage.getId());
 
+        // Anchor slots (PICKUP/DROPOFF) have no partner destination — exclude them here.
         List<String> destinationNames = items.stream()
+                .filter(item -> item.getActivity() != null)
                 .map(item -> item.getActivity().getDestination().getName())
                 .distinct()
                 .toList();
@@ -100,10 +103,17 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
                 .toList();
 
         List<PublicTourPackageResponse.PublicItineraryItemResponse> itinerary = items.stream()
-                .map(item -> new PublicTourPackageResponse.PublicItineraryItemResponse(
-                        item.getStartTime(),
-                        item.getActivity().getName(),
-                        item.getActivity().getDestination().getName()))
+                .map(item -> item.getActivity() != null
+                        ? new PublicTourPackageResponse.PublicItineraryItemResponse(
+                                item.getStartTime(),
+                                item.getActivity().getName(),
+                                item.getActivity().getDestination().getName())
+                        : new PublicTourPackageResponse.PublicItineraryItemResponse(
+                                item.getStartTime(),
+                                item.getKind() == ActivityKind.PICKUP
+                                        ? "Đón học sinh tại trường"
+                                        : "Trả học sinh tại trường",
+                                null))
                 .toList();
 
         // NOTE: no status / createdBy / updatedBy fields here — public payload (ADR-09).

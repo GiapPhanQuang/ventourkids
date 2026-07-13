@@ -2,6 +2,7 @@ package com.ventourkids.management.tourcatalog.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.destination.entity.DestinationStatus;
@@ -32,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -71,8 +74,30 @@ public class TourPackageServiceImpl implements TourPackageService {
         tourPackage.setCreatedByStaffProfileId(actorStaffProfileId);
 
         TourPackage saved = tourPackageRepository.save(tourPackage);
+        persistInlineItinerary(saved, req.getItinerary());
         eventPublisher.publishEvent(new TourPackageCreatedEvent(saved.getId(), actorAccountId, Instant.now()));
         return toResponse(saved);
+    }
+
+    /**
+     * Persists the itinerary captured together with the package at create time.
+     * Enforces the same rules as {@link #addItineraryItem} plus the single
+     * PICKUP/single DROPOFF invariant across the submitted list (in-memory,
+     * since the rows are not yet flushed).
+     */
+    private void persistInlineItinerary(TourPackage tourPackage, List<CreateTourPackageRequest.ItineraryLine> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        EnumSet<ActivityKind> seenAnchors = EnumSet.noneOf(ActivityKind.class);
+        for (CreateTourPackageRequest.ItineraryLine line : lines) {
+            ActivityKind kind = line.getKind() != null ? line.getKind() : ActivityKind.NORMAL;
+            if (kind != ActivityKind.NORMAL && !seenAnchors.add(kind)) {
+                throw new AppException("PKG_ANCHOR_SLOT_EXISTS",
+                        "This package already has a " + kind + " slot", HttpStatus.CONFLICT);
+            }
+            buildAndSaveItineraryLine(tourPackage, kind, line.getStartTime(), line.getActivityId());
+        }
     }
 
     @Override
@@ -156,26 +181,59 @@ public class TourPackageServiceImpl implements TourPackageService {
     public TourPackageItineraryItemResponse addItineraryItem(UUID packageId, AddItineraryItemRequest req,
             UUID actorAccountId) {
         TourPackage tourPackage = getOrThrow(packageId);
-        Activity activity = activityRepository.findById(req.getActivityId())
-                .orElseThrow(() -> new AppException("PKG_ACTIVITY_NOT_FOUND", "Referenced activity not found",
-                        HttpStatus.NOT_FOUND));
+        ActivityKind kind = req.getKind() != null ? req.getKind() : ActivityKind.NORMAL;
 
-        // Two-level usability check — the gap ADR-08 left to this module:
-        // the activity itself AND its destination must both be ACTIVE.
-        if (activity.getStatus() != ActivityStatus.ACTIVE
-                || activity.getDestination().getStatus() != DestinationStatus.ACTIVE) {
-            throw new AppException("PKG_ACTIVITY_NOT_USABLE",
-                    "Activity is not usable (inactive activity or inactive destination)", HttpStatus.CONFLICT);
+        // Generic anchor slot: a package holds at most one PICKUP and one DROPOFF.
+        if (kind != ActivityKind.NORMAL
+                && itineraryItemRepository.existsByTourPackage_IdAndKind(packageId, kind)) {
+            throw new AppException("PKG_ANCHOR_SLOT_EXISTS",
+                    "This package already has a " + kind + " slot", HttpStatus.CONFLICT);
         }
 
-        TourPackageItineraryItem item = new TourPackageItineraryItem();
-        item.setTourPackage(tourPackage);
-        item.setActivity(activity);
-        item.setStartTime(req.getStartTime());
-
-        TourPackageItineraryItem saved = itineraryItemRepository.save(item);
+        TourPackageItineraryItem saved = buildAndSaveItineraryLine(tourPackage, kind, req.getStartTime(),
+                req.getActivityId());
         eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
         return toItineraryResponse(saved);
+    }
+
+    /**
+     * Builds and saves one itinerary stop (shared by inline create and the
+     * incremental add endpoint). NORMAL requires a usable activity (two-level
+     * ACTIVE check — the gap ADR-08 left to this module); PICKUP/DROPOFF are
+     * generic anchor slots that carry only a time (activity resolved per-school
+     * at booking time, ADR-BOOKING-student-pickup-dropoff-and-school-anchor
+     * option B). The caller owns the single-anchor-per-kind guard.
+     */
+    private TourPackageItineraryItem buildAndSaveItineraryLine(TourPackage tourPackage, ActivityKind kind,
+            Instant startTime, UUID activityId) {
+        if (startTime == null) {
+            throw new AppException("PKG_VALIDATION_FAILED", "startTime is required for an itinerary stop",
+                    HttpStatus.BAD_REQUEST);
+        }
+        TourPackageItineraryItem item = new TourPackageItineraryItem();
+        item.setTourPackage(tourPackage);
+        item.setKind(kind);
+        item.setStartTime(startTime);
+
+        if (kind == ActivityKind.NORMAL) {
+            if (activityId == null) {
+                throw new AppException("PKG_ACTIVITY_REQUIRED", "activityId is required for a NORMAL itinerary stop",
+                        HttpStatus.BAD_REQUEST);
+            }
+            Activity activity = activityRepository.findById(activityId)
+                    .orElseThrow(() -> new AppException("PKG_ACTIVITY_NOT_FOUND", "Referenced activity not found",
+                            HttpStatus.NOT_FOUND));
+            if (activity.getStatus() != ActivityStatus.ACTIVE
+                    || activity.getDestination().getStatus() != DestinationStatus.ACTIVE) {
+                throw new AppException("PKG_ACTIVITY_NOT_USABLE",
+                        "Activity is not usable (inactive activity or inactive destination)", HttpStatus.CONFLICT);
+            }
+            item.setActivity(activity);
+        } else {
+            item.setActivity(null);
+        }
+
+        return itineraryItemRepository.save(item);
     }
 
     @Override
@@ -196,8 +254,19 @@ public class TourPackageServiceImpl implements TourPackageService {
     public List<TourPackageItineraryItemResponse> findItineraryItems(UUID packageId) {
         getOrThrow(packageId);
         return itineraryItemRepository.findByTourPackage_IdOrderByStartTimeAsc(packageId).stream()
+                // PICKUP always first, DROPOFF always last, NORMAL in the middle by time.
+                .sorted(Comparator.comparingInt(TourPackageServiceImpl::kindRank)
+                        .thenComparing(TourPackageItineraryItem::getStartTime))
                 .map(this::toItineraryResponse)
                 .toList();
+    }
+
+    private static int kindRank(TourPackageItineraryItem item) {
+        return switch (item.getKind()) {
+            case PICKUP -> 0;
+            case NORMAL -> 1;
+            case DROPOFF -> 2;
+        };
     }
 
     @Override
@@ -303,9 +372,18 @@ public class TourPackageServiceImpl implements TourPackageService {
 
     private TourPackageItineraryItemResponse toItineraryResponse(TourPackageItineraryItem item) {
         Activity activity = item.getActivity();
+        if (activity == null) {
+            // Generic anchor slot — no concrete activity/destination yet; render a label.
+            String label = item.getKind() == ActivityKind.PICKUP
+                    ? "Đón học sinh (điểm-neo trường)"
+                    : "Trả học sinh (điểm-neo trường)";
+            return new TourPackageItineraryItemResponse(
+                    item.getId(), item.getStartTime(), item.getKind(), null, label, null, null);
+        }
         return new TourPackageItineraryItemResponse(
                 item.getId(),
                 item.getStartTime(),
+                item.getKind(),
                 activity.getId(),
                 activity.getName(),
                 activity.getDestination().getId(),
