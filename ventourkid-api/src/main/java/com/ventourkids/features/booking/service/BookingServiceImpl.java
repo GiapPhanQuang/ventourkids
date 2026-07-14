@@ -24,7 +24,6 @@ import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileR
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
-import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +48,6 @@ public class BookingServiceImpl implements BookingService {
     private final SalesStaffProfileRepository salesStaffProfileRepository;
     private final ActivityRepository activityRepository;
     private final OperationPlanService operationPlanService;
-    private final SchoolAnchorService schoolAnchorService;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
@@ -60,8 +58,7 @@ public class BookingServiceImpl implements BookingService {
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             SalesStaffProfileRepository salesStaffProfileRepository,
             ActivityRepository activityRepository,
-            OperationPlanService operationPlanService,
-            SchoolAnchorService schoolAnchorService) {
+            OperationPlanService operationPlanService) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -72,7 +69,6 @@ public class BookingServiceImpl implements BookingService {
         this.salesStaffProfileRepository = salesStaffProfileRepository;
         this.activityRepository = activityRepository;
         this.operationPlanService = operationPlanService;
-        this.schoolAnchorService = schoolAnchorService;
     }
 
     @Override
@@ -362,10 +358,6 @@ public class BookingServiceImpl implements BookingService {
                         .map(s -> s.getAccount() != null ? s.getAccount().getFullName() : null)
                         .orElse(null);
 
-        // Activity đón/trả của trường (chỉ ĐỌC — không tạo ở đây). Có sau khi neo được ensure lúc
-        // tạo trường/đề xuất/backfill. Null → FE không hiện dòng khoá; createProposal sẽ tự ensure.
-        var anchor = school != null ? schoolAnchorService.findAnchor(school.getId()).orElse(null) : null;
-
         return new BookingResponse(
                 booking.getId(),
                 computeDisplayName(booking),
@@ -385,10 +377,10 @@ public class BookingServiceImpl implements BookingService {
                 profile != null ? profile.getContactEmail() : null,
                 profile != null && profile.getAccount() != null,
                 salesStaffName,
-                anchor != null ? anchor.pickupActivityId() : null,
-                anchor != null ? anchor.pickupActivityName() : null,
-                anchor != null ? anchor.dropoffActivityId() : null,
-                anchor != null ? anchor.dropoffActivityName() : null,
+                null,
+                school != null ? "Đón học sinh tại " + school.getName() : "Đón học sinh tại trường",
+                null,
+                school != null ? "Trả học sinh tại " + school.getName() : "Trả học sinh tại trường",
                 booking.getExpectedStudentCount(),
                 booking.getTargetGrade(),
                 booking.getDesiredTourDate(),
@@ -436,7 +428,10 @@ public class BookingServiceImpl implements BookingService {
             return null;
         }
         Map<UUID, Activity> byId = activityRepository
-                .findAllById(items.stream().map(BookingItineraryItem::getActivityId).toList())
+                .findAllById(items.stream()
+                        .map(BookingItineraryItem::getActivityId)
+                        .filter(java.util.Objects::nonNull)
+                        .toList())
                 .stream().collect(Collectors.toMap(Activity::getId, a -> a));
         String normalizedSchool = schoolName == null ? null : schoolName.trim().toLowerCase();
         Set<String> names = new LinkedHashSet<>();

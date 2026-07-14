@@ -2,11 +2,14 @@ package com.ventourkids.management.tourcatalog.service;
 
 import com.ventourkids.management.tourcatalog.dto.AddItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.CreateTourPackageRequest;
+import com.ventourkids.management.tourcatalog.dto.ReorderTourPackageImagesRequest;
 import com.ventourkids.management.tourcatalog.dto.TagResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemResponse;
+import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
 import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +22,9 @@ import java.util.UUID;
 public interface TourPackageService {
 
     TourPackageResponse create(CreateTourPackageRequest req, UUID actorStaffProfileId, UUID actorAccountId);
+
+    TourPackageResponse createWithImages(CreateTourPackageRequest req, MultipartFile[] images, Integer coverIndex,
+            List<String> captions, UUID actorStaffProfileId, UUID actorAccountId);
 
     TourPackageResponse update(UUID id, UpdateTourPackageRequest req, UUID actorStaffProfileId, UUID actorAccountId);
 
@@ -54,4 +60,16 @@ public interface TourPackageService {
     void detachTag(UUID packageId, UUID tagId, UUID actorAccountId);
 
     List<TagResponse> findAllTags();
+
+    List<TourPackageImageResponse> findImages(UUID packageId);
+
+    List<TourPackageImageResponse> addImages(UUID packageId, MultipartFile[] images, Integer coverIndex,
+            List<String> captions, UUID actorAccountId);
+
+    List<TourPackageImageResponse> reorderImages(UUID packageId, ReorderTourPackageImagesRequest req,
+            UUID actorAccountId);
+
+    TourPackageImageResponse setCoverImage(UUID packageId, UUID imageId, UUID actorAccountId);
+
+    void deleteImage(UUID packageId, UUID imageId, UUID actorAccountId);
 }

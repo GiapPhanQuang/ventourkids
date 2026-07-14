@@ -49,13 +49,68 @@ public class CreateTourPackageRequest {
     /** Itinerary stops entered together with the package (may be empty/null). */
     private List<ItineraryLine> itinerary;
 
+    /** Activity templates created inline in the package draft form. */
+    private List<ActivityTemplateLine> activities;
+
+    public static class ActivityTemplateLine {
+        @NotBlank
+        @Size(max = 100)
+        private String clientKey;
+
+        @NotBlank
+        @Size(max = 200)
+        private String name;
+
+        private String detail;
+
+        private UUID destinationId;
+
+        public String getClientKey() {
+            return clientKey;
+        }
+
+        public void setClientKey(String clientKey) {
+            this.clientKey = clientKey;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public String getDetail() {
+            return detail;
+        }
+
+        public void setDetail(String detail) {
+            this.detail = detail;
+        }
+
+        public UUID getDestinationId() {
+            return destinationId;
+        }
+
+        public void setDestinationId(UUID destinationId) {
+            this.destinationId = destinationId;
+        }
+    }
+
     /** One itinerary stop at create time — same shape as {@code AddItineraryItemRequest}. */
     public static class ItineraryLine {
         /** Defaults to NORMAL when omitted. */
         private ActivityKind kind;
         private Instant startTime;
+        @Size(max = 200)
+        private String title;
+        private String description;
+        private Integer sortOrder;
         /** Required only for NORMAL; ignored for PICKUP/DROPOFF. */
         private UUID activityId;
+        /** References an inline activity template from {@link #activities}. */
+        private String activityClientKey;
 
         public ActivityKind getKind() {
             return kind;
@@ -73,6 +128,30 @@ public class CreateTourPackageRequest {
             this.startTime = startTime;
         }
 
+        public String getTitle() {
+            return title;
+        }
+
+        public void setTitle(String title) {
+            this.title = title;
+        }
+
+        public String getDescription() {
+            return description;
+        }
+
+        public void setDescription(String description) {
+            this.description = description;
+        }
+
+        public Integer getSortOrder() {
+            return sortOrder;
+        }
+
+        public void setSortOrder(Integer sortOrder) {
+            this.sortOrder = sortOrder;
+        }
+
         public UUID getActivityId() {
             return activityId;
         }
@@ -80,6 +159,22 @@ public class CreateTourPackageRequest {
         public void setActivityId(UUID activityId) {
             this.activityId = activityId;
         }
+
+        public String getActivityClientKey() {
+            return activityClientKey;
+        }
+
+        public void setActivityClientKey(String activityClientKey) {
+            this.activityClientKey = activityClientKey;
+        }
+    }
+
+    public List<ActivityTemplateLine> getActivities() {
+        return activities;
+    }
+
+    public void setActivities(List<ActivityTemplateLine> activities) {
+        this.activities = activities;
     }
 
     public List<ItineraryLine> getItinerary() {

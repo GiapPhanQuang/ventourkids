@@ -2,6 +2,7 @@ package com.ventourkids.management.tourcatalog.dto;
 
 import com.ventourkids.management.activity.entity.ActivityKind;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -24,6 +25,13 @@ public class AddItineraryItemRequest {
     @NotNull
     private Instant startTime;
 
+    @Size(max = 200)
+    private String title;
+
+    private String description;
+
+    private Integer sortOrder;
+
     /** Defaults to NORMAL when omitted (backward compatible with existing clients). */
     private ActivityKind kind;
 
@@ -36,6 +44,30 @@ public class AddItineraryItemRequest {
 
     public void setStartTime(Instant startTime) {
         this.startTime = startTime;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public Integer getSortOrder() {
+        return sortOrder;
+    }
+
+    public void setSortOrder(Integer sortOrder) {
+        this.sortOrder = sortOrder;
     }
 
     public ActivityKind getKind() {

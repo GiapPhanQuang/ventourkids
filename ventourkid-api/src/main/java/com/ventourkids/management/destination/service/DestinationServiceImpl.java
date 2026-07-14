@@ -80,9 +80,7 @@ public class DestinationServiceImpl implements DestinationService {
         } else {
             destinations = destinationRepository.findAllByOrderByNameAsc();
         }
-        // Destination-neo của trường (school_id != null) không phải điểm đến đối tác — ẩn khỏi danh mục.
         return destinations.stream()
-                .filter(d -> d.getSchoolId() == null)
                 .map(this::toResponse)
                 .toList();
     }

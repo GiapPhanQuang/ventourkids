@@ -23,7 +23,6 @@ import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
-import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,8 +73,6 @@ class BookingServiceImplTest {
     private ActivityRepository activityRepository;
     @Mock
     private OperationPlanService operationPlanService;
-    @Mock
-    private SchoolAnchorService schoolAnchorService;
 
     private BookingService bookingService;
 
@@ -84,7 +81,7 @@ class BookingServiceImplTest {
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
                 contractRepository, bookingStateMachine, bookingStatusHistoryRepository,
                 bookingItineraryItemRepository, schoolRepresentativeProfileRepository,
-                salesStaffProfileRepository, activityRepository, operationPlanService, schoolAnchorService);
+                salesStaffProfileRepository, activityRepository, operationPlanService);
     }
 
     private CreateBookingRequest validCreateRequest() {

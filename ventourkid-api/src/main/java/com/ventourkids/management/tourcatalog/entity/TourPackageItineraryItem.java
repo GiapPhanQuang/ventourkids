@@ -47,6 +47,15 @@ public class TourPackageItineraryItem {
     @Column(name = "start_time", nullable = false)
     private Instant startTime;
 
+    @Column(length = 200)
+    private String title;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "sort_order", nullable = false)
+    private int sortOrder;
+
     /** Slot type — NORMAL carries an activity; PICKUP/DROPOFF are generic anchor slots. */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 20)
@@ -100,6 +109,30 @@ public class TourPackageItineraryItem {
 
     public void setStartTime(Instant startTime) {
         this.startTime = startTime;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public int getSortOrder() {
+        return sortOrder;
+    }
+
+    public void setSortOrder(int sortOrder) {
+        this.sortOrder = sortOrder;
     }
 
     public ActivityKind getKind() {

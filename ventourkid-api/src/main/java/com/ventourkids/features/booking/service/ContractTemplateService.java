@@ -157,7 +157,10 @@ public class ContractTemplateService {
             return null;
         }
         Map<UUID, Activity> byId = activityRepository
-                .findAllById(items.stream().map(BookingItineraryItem::getActivityId).toList())
+                .findAllById(items.stream()
+                        .map(BookingItineraryItem::getActivityId)
+                        .filter(java.util.Objects::nonNull)
+                        .toList())
                 .stream().collect(Collectors.toMap(Activity::getId, a -> a));
         return items.stream()
                 .map(it -> {

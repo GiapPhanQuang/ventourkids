@@ -85,8 +85,8 @@ function VersionRow({ version, defaultOpen }) {
             <div className="mt-4 border-t border-neutral-100 pt-4">
               <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Hoạt động</p>
               <ul className="mt-1.5 space-y-1 text-sm text-neutral-700">
-                {version.itineraryItems.map((it) => (
-                  <li key={it.activityId}>
+                {version.itineraryItems.map((it, index) => (
+                  <li key={it.activityId || `${it.kind || 'SLOT'}-${index}`}>
                     • {it.activityName || 'Hoạt động'}
                     {it.destinationName ? <span className="text-neutral-400"> · {it.destinationName}</span> : null}
                     {it.startDatetime ? (

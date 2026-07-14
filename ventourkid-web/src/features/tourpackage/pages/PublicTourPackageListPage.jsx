@@ -117,13 +117,19 @@ function PublicTourPackageListPage() {
             {rows.map((tour) => (
               <Link key={tour.id} to={`/tour-packages/${tour.id}`}>
                 <Card padded={false} className="h-full overflow-hidden transition-shadow hover:shadow-md">
-                  <div
-                    className="flex h-32 w-full items-center justify-center bg-gradient-to-br from-neutral-100 to-neutral-200"
-                    aria-hidden
-                  >
-                    {/* No image field exists on TourPackage (known gap G1, EDS-003 §4) — placeholder block. */}
-                    <MapPin size={28} className="text-neutral-400" />
-                  </div>
+                  {(() => {
+                    const cover = (tour.images ?? []).find((image) => image.isCover) || tour.images?.[0]
+                    return cover ? (
+                      <img src={cover.url} alt={cover.caption || tour.name} className="h-32 w-full object-cover" />
+                    ) : (
+                      <div
+                        className="flex h-32 w-full items-center justify-center bg-gradient-to-br from-neutral-100 to-neutral-200"
+                        aria-hidden
+                      >
+                        <MapPin size={28} className="text-neutral-400" />
+                      </div>
+                    )
+                  })()}
                   <div className="p-4">
                     <p className="line-clamp-2 text-sm font-semibold text-neutral-900">{tour.name}</p>
                     <p className="mt-1.5 flex items-center gap-1.5 text-xs text-neutral-400">

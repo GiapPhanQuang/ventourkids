@@ -14,6 +14,8 @@ public interface TourPackageItineraryItemRepository extends JpaRepository<TourPa
 
     List<TourPackageItineraryItem> findByTourPackage_IdOrderByStartTimeAsc(UUID tourPackageId);
 
+    List<TourPackageItineraryItem> findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(UUID tourPackageId);
+
     /** Guard: a package may hold at most one PICKUP and one DROPOFF anchor slot. */
     boolean existsByTourPackage_IdAndKind(UUID tourPackageId, ActivityKind kind);
 }

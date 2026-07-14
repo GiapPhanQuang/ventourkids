@@ -36,7 +36,7 @@ public record BookingResponse(
         /** Tên NV kinh doanh đang phụ trách (null nếu chưa phân). */
         String salesStaffName,
 
-        // --- Activity đón/trả HS (điểm-neo của trường) — FE hiển thị 2 dòng khoá trong đề xuất ---
+        // --- Slot đón/trả HS tại trường. ID giữ legacy; mô hình mới dùng kind PICKUP/DROPOFF trong proposal. ---
         UUID pickupActivityId,
         String pickupActivityName,
         UUID dropoffActivityId,

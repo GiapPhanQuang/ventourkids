@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
+import com.ventourkids.management.activity.entity.ActivityKind;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -89,12 +91,21 @@ public class CreateProposalRequest {
         }
     }
 
-    /** One activity slot in the itinerary — references a catalog activity_templates row. */
+    /** One itinerary slot. NORMAL references catalog activity; PICKUP/DROPOFF are school slots. */
     public static class ItineraryItem {
-        @NotNull
+        private ActivityKind kind = ActivityKind.NORMAL;
+
         private UUID activityId;
 
         private Instant startDatetime;
+
+        public ActivityKind getKind() {
+            return kind;
+        }
+
+        public void setKind(ActivityKind kind) {
+            this.kind = kind;
+        }
 
         public UUID getActivityId() {
             return activityId;

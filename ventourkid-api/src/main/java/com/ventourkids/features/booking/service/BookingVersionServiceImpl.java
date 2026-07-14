@@ -15,8 +15,8 @@ import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
-import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +42,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     private final ActivityRepository activityRepository;
     private final BookingStateMachine bookingStateMachine;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
-    private final SchoolAnchorService schoolAnchorService;
 
     private static final ZoneId ZONE_VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -52,15 +51,13 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             BookingVersionVehicleRepository bookingVersionVehicleRepository,
             ActivityRepository activityRepository,
             BookingStateMachine bookingStateMachine,
-            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
-            SchoolAnchorService schoolAnchorService) {
+            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingItineraryItemRepository = bookingItineraryItemRepository;
         this.bookingVersionVehicleRepository = bookingVersionVehicleRepository;
         this.activityRepository = activityRepository;
         this.bookingStateMachine = bookingStateMachine;
-        this.schoolAnchorService = schoolAnchorService;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
     }
 
@@ -129,7 +126,13 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             for (CreateProposalRequest.ItineraryItem item : req.getItineraryItems()) {
                 BookingItineraryItem entity = new BookingItineraryItem();
                 entity.setBookingVersion(version);
-                entity.setActivityId(item.getActivityId());
+                ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
+                if (kind == ActivityKind.NORMAL && item.getActivityId() == null) {
+                    throw new AppException("BKG_PROPOSAL_MISSING_FIELDS",
+                            "Normal itinerary item requires activityId", HttpStatus.BAD_REQUEST);
+                }
+                entity.setKind(kind);
+                entity.setActivityId(kind == ActivityKind.NORMAL ? item.getActivityId() : null);
                 // start_datetime is NOT NULL — default to now() when the proposal doesn't specify a
                 // per-activity time (Sales Staff can schedule precise times during operation planning).
                 entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : Instant.now());
@@ -137,9 +140,8 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             }
         }
 
-        // Đón/trả HS luôn có mặt (ADR-BOOKING-student-pickup-dropoff-and-school-anchor): FE gửi kèm 2 dòng
-        // khoá; nếu thiếu (client cũ/API) thì tự chèn với giờ mặc định để chuyến nào cũng đủ mốc.
-        injectAnchorActivities(version, booking);
+        // Đón/trả HS luôn có mặt nhưng là slot của trường, không phải destination/activity trong danh mục.
+        injectSchoolSlots(version, booking);
 
         BookingVersion saved = bookingVersionRepository.save(version);
         bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
@@ -195,31 +197,19 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     /**
-     * Đảm bảo đề xuất có activity đón (đầu) + trả (cuối) tại điểm-neo của trường. Idempotent:
-     * nếu FE đã gửi kèm (theo id lấy từ BookingResponse) thì không chèn trùng. Giờ mặc định khi
-     * tự chèn: ngày đi 06:30 (đón) và 18:00 (trả) để bao 2 đầu; không có ngày → now().
+     * Đảm bảo đề xuất có slot đón (đầu) + trả (cuối) tại trường. Idempotent:
+     * nếu FE đã gửi kèm theo {@link ActivityKind} thì không chèn trùng. Giờ mặc định khi tự chèn:
+     * ngày đi 06:30 (đón) và 18:00 (trả); không có ngày → now().
      */
-    private void injectAnchorActivities(BookingVersion version, Booking booking) {
-        if (booking.getSchoolRepresentativeProfileId() == null) {
-            return;
-        }
-        var profile = schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
-                .orElse(null);
-        if (profile == null || profile.getSchool() == null) {
-            return;
-        }
-        var school = profile.getSchool();
-        SchoolAnchorService.AnchorRef anchor =
-                schoolAnchorService.ensureAnchor(school.getId(), school.getName(), school.getAddressLine());
-
-        Set<UUID> present = version.getItineraryItems().stream()
-                .map(BookingItineraryItem::getActivityId)
+    private void injectSchoolSlots(BookingVersion version, Booking booking) {
+        Set<ActivityKind> present = version.getItineraryItems().stream()
+                .map(BookingItineraryItem::getKind)
                 .collect(Collectors.toSet());
-        if (!present.contains(anchor.pickupActivityId())) {
-            addItineraryItem(version, anchor.pickupActivityId(), anchorTime(booking, LocalTime.of(6, 30)));
+        if (!present.contains(ActivityKind.PICKUP)) {
+            addSchoolSlot(version, ActivityKind.PICKUP, anchorTime(booking, LocalTime.of(6, 30)));
         }
-        if (!present.contains(anchor.dropoffActivityId())) {
-            addItineraryItem(version, anchor.dropoffActivityId(), anchorTime(booking, LocalTime.of(18, 0)));
+        if (!present.contains(ActivityKind.DROPOFF)) {
+            addSchoolSlot(version, ActivityKind.DROPOFF, anchorTime(booking, LocalTime.of(18, 0)));
         }
     }
 
@@ -229,10 +219,11 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 : Instant.now();
     }
 
-    private void addItineraryItem(BookingVersion version, UUID activityId, Instant startDatetime) {
+    private void addSchoolSlot(BookingVersion version, ActivityKind kind, Instant startDatetime) {
         BookingItineraryItem entity = new BookingItineraryItem();
         entity.setBookingVersion(version);
-        entity.setActivityId(activityId);
+        entity.setKind(kind);
+        entity.setActivityId(null);
         entity.setStartDatetime(startDatetime);
         version.getItineraryItems().add(entity);
     }
@@ -354,17 +345,30 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         List<BookingItineraryItem> items =
                 bookingItineraryItemRepository.findByBookingVersion_IdOrderByStartDatetimeAsc(version.getId());
         // Resolve activity + destination names in one batch (cross-context read into catalog).
-        Map<UUID, Activity> activitiesById = items.isEmpty() ? Map.of()
-                : activityRepository.findAllById(items.stream().map(BookingItineraryItem::getActivityId).toList())
+        List<UUID> activityIds = items.stream()
+                .map(BookingItineraryItem::getActivityId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, Activity> activitiesById = activityIds.isEmpty() ? Map.of()
+                : activityRepository.findAllById(activityIds)
                         .stream().collect(Collectors.toMap(Activity::getId, a -> a));
+        var school = version.getBooking() != null && version.getBooking().getSchoolRepresentativeProfileId() != null
+                ? schoolRepresentativeProfileRepository.findById(version.getBooking().getSchoolRepresentativeProfileId())
+                        .map(p -> p.getSchool())
+                        .orElse(null)
+                : null;
         List<BookingVersionResponse.ItineraryItem> itineraryItems = items.stream()
                 .map(it -> {
                     Activity activity = activitiesById.get(it.getActivityId());
+                    ActivityKind kind = it.getKind() != null ? it.getKind() : ActivityKind.NORMAL;
                     return new BookingVersionResponse.ItineraryItem(
+                            kind,
                             it.getActivityId(),
-                            activity != null ? activity.getName() : null,
+                            activity != null ? activity.getName() : schoolSlotName(kind, school != null ? school.getName() : null),
                             activity != null && activity.getDestination() != null ? activity.getDestination().getId() : null,
-                            activity != null && activity.getDestination() != null ? activity.getDestination().getName() : null,
+                            activity != null && activity.getDestination() != null ? activity.getDestination().getName()
+                                    : school != null ? school.getAddressLine() : null,
                             it.getStartDatetime());
                 })
                 .toList();
@@ -390,5 +394,16 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 itineraryItems,
                 version.getCreatedAt(),
                 version.getUpdatedAt());
+    }
+
+    private String schoolSlotName(ActivityKind kind, String schoolName) {
+        String suffix = schoolName != null && !schoolName.isBlank() ? " tại " + schoolName : " tại trường";
+        if (kind == ActivityKind.PICKUP) {
+            return "Đón học sinh" + suffix;
+        }
+        if (kind == ActivityKind.DROPOFF) {
+            return "Trả học sinh" + suffix;
+        }
+        return null;
     }
 }

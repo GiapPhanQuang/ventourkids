@@ -15,8 +15,8 @@ import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
-import com.ventourkids.management.schoolanchor.SchoolAnchorService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +31,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,8 +58,6 @@ class BookingVersionServiceImplTest {
     private BookingStateMachine bookingStateMachine;
     @Mock
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
-    @Mock
-    private SchoolAnchorService schoolAnchorService;
 
     private BookingVersionService bookingVersionService;
 
@@ -68,7 +65,7 @@ class BookingVersionServiceImplTest {
     void setUp() {
         bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
                 bookingItineraryItemRepository, bookingVersionVehicleRepository, activityRepository, bookingStateMachine,
-                schoolRepresentativeProfileRepository, schoolAnchorService);
+                schoolRepresentativeProfileRepository);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {
@@ -189,9 +186,9 @@ class BookingVersionServiceImplTest {
         assertThat(captor.getValue().getPositionTitle()).isEqualTo("Hiệu phó");
     }
 
-    /** Đón/trả HS (activity hệ thống của trường) luôn được tự chèn vào đề xuất. */
+    /** Đón/trả HS là slot của trường, không phải activity/destination trong danh mục. */
     @Test
-    void createProposal_shouldInjectPickupAndDropoffActivities() {
+    void createProposal_shouldInjectPickupAndDropoffSchoolSlots() {
         Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
         booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
         UUID schoolId = UUID.randomUUID();
@@ -202,23 +199,23 @@ class BookingVersionServiceImplTest {
         profile.setFullName("Cô B");
         profile.setPositionTitle("Hiệu phó");
         profile.setSchool(school);
-        UUID pickupId = UUID.randomUUID();
-        UUID dropoffId = UUID.randomUUID();
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
                 .thenReturn(Optional.empty());
         when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
         when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE_ID)).thenReturn(Optional.of(profile));
-        when(schoolAnchorService.ensureAnchor(eq(schoolId), any(), any())).thenReturn(
-                new SchoolAnchorService.AnchorRef(UUID.randomUUID(), pickupId, "Đón HS", dropoffId, "Trả HS"));
         org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
         when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
 
         bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
-        List<UUID> ids = captor.getValue().getItineraryItems().stream()
-                .map(BookingItineraryItem::getActivityId).toList();
-        assertThat(ids).contains(pickupId, dropoffId);
+        List<BookingItineraryItem> schoolSlots = captor.getValue().getItineraryItems().stream()
+                .filter(item -> item.getKind() == ActivityKind.PICKUP || item.getKind() == ActivityKind.DROPOFF)
+                .toList();
+        assertThat(schoolSlots).hasSize(2);
+        assertThat(schoolSlots).extracting(BookingItineraryItem::getKind)
+                .containsExactlyInAnyOrder(ActivityKind.PICKUP, ActivityKind.DROPOFF);
+        assertThat(schoolSlots).allMatch(item -> item.getActivityId() == null);
     }
 
     // === deposit computed from percent: 850000 × 80 × 30% = 20,400,000 ===

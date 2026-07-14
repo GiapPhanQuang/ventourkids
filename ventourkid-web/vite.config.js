@@ -7,6 +7,12 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   envPrefix: ['VITE_', 'GOOGLE_CLIENT_ID'],
   envDir: '../../',
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/test/setup.js',
+    css: false,
+  },
   server: {
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',

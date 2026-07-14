@@ -1,11 +1,15 @@
 package com.ventourkids.management.tourcatalog.service;
 
+import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
+import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
+import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageTagRepository;
@@ -30,13 +34,19 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
     private final TourPackageRepository tourPackageRepository;
     private final TourPackageItineraryItemRepository itineraryItemRepository;
     private final TourPackageTagRepository tourPackageTagRepository;
+    private final TourPackageImageRepository tourPackageImageRepository;
+    private final MediaStorageService mediaStorageService;
 
     public PublicTourPackageServiceImpl(TourPackageRepository tourPackageRepository,
             TourPackageItineraryItemRepository itineraryItemRepository,
-            TourPackageTagRepository tourPackageTagRepository) {
+            TourPackageTagRepository tourPackageTagRepository,
+            TourPackageImageRepository tourPackageImageRepository,
+            MediaStorageService mediaStorageService) {
         this.tourPackageRepository = tourPackageRepository;
         this.itineraryItemRepository = itineraryItemRepository;
         this.tourPackageTagRepository = tourPackageTagRepository;
+        this.tourPackageImageRepository = tourPackageImageRepository;
+        this.mediaStorageService = mediaStorageService;
     }
 
     @Override
@@ -88,7 +98,7 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
 
     private PublicTourPackageResponse toResponse(TourPackage tourPackage) {
         List<TourPackageItineraryItem> items = itineraryItemRepository
-                .findByTourPackage_IdOrderByStartTimeAsc(tourPackage.getId());
+                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId());
 
         // Anchor slots (PICKUP/DROPOFF) have no partner destination — exclude them here.
         List<String> destinationNames = items.stream()
@@ -126,9 +136,26 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
                 tourPackage.getMinCapacity(),
                 tourPackage.getMaxCapacity(),
                 tourPackage.getBasePrice(),
+                imageResponses(tourPackage.getId()),
                 destinationNames,
                 tagNames,
                 itinerary);
+    }
+
+    private List<TourPackageImageResponse> imageResponses(UUID packageId) {
+        return tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(packageId).stream()
+                .map(this::toImageResponse)
+                .toList();
+    }
+
+    private TourPackageImageResponse toImageResponse(TourPackageImage image) {
+        return new TourPackageImageResponse(
+                image.getId(),
+                image.getDocumentMetadataId(),
+                mediaStorageService.generatePresignedGetUrl(image.getDocumentMetadataId()),
+                image.getCaption(),
+                image.getSortOrder(),
+                image.isCover());
     }
 
     private String normalize(String value) {

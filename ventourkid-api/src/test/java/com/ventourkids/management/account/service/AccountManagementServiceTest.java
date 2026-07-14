@@ -7,11 +7,20 @@ import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountRoleAssignment;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.Role;
+import com.ventourkids.features.identity.entity.TourOperatorStaffProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
+import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.identity.repository.TourManagerProfileRepository;
+import com.ventourkids.features.identity.repository.TourOperatorStaffProfileRepository;
 import com.ventourkids.features.identity.service.AuditEventService;
 import com.ventourkids.features.identity.service.RefreshTokenService;
+import com.ventourkids.management.account.dto.CreateStaffAccountRequest;
+import com.ventourkids.management.account.dto.StaffAccountResponse;
+import com.ventourkids.common.validation.PhoneNumberValidator;
+import com.ventourkids.common.validation.PasswordValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -20,6 +29,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +45,13 @@ class AccountManagementServiceTest {
     private AuditEventService auditEventService;
     private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
     private RoleRepository roleRepository;
+    private SalesStaffProfileRepository salesStaffProfileRepository;
+    private TourManagerProfileRepository tourManagerProfileRepository;
+    private TourOperatorStaffProfileRepository tourOperatorStaffProfileRepository;
+    private TourGuideProfileRepository tourGuideProfileRepository;
+    private PasswordEncoder passwordEncoder;
+    private PasswordValidator passwordValidator;
+    private PhoneNumberValidator phoneNumberValidator;
     private AccountManagementService service;
 
     @BeforeEach
@@ -44,7 +61,17 @@ class AccountManagementServiceTest {
         auditEventService = mock(AuditEventService.class);
         accountRoleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
         roleRepository = mock(RoleRepository.class);
-        service = new AccountManagementService(accountRepository, refreshTokenService, auditEventService, accountRoleAssignmentRepository, roleRepository);
+        salesStaffProfileRepository = mock(SalesStaffProfileRepository.class);
+        tourManagerProfileRepository = mock(TourManagerProfileRepository.class);
+        tourOperatorStaffProfileRepository = mock(TourOperatorStaffProfileRepository.class);
+        tourGuideProfileRepository = mock(TourGuideProfileRepository.class);
+        passwordEncoder = mock(PasswordEncoder.class);
+        passwordValidator = new PasswordValidator();
+        phoneNumberValidator = new PhoneNumberValidator();
+        service = new AccountManagementService(accountRepository, refreshTokenService, auditEventService,
+                accountRoleAssignmentRepository, roleRepository, salesStaffProfileRepository,
+                tourManagerProfileRepository, tourOperatorStaffProfileRepository, tourGuideProfileRepository,
+                passwordEncoder, passwordValidator, phoneNumberValidator);
     }
 
     @Test
@@ -136,6 +163,89 @@ class AccountManagementServiceTest {
     }
 
     @Test
+    void createTourOperatorStaffCreatesAccountRoleAndProfile() {
+        UUID adminId = UUID.randomUUID();
+        Role operatorRole = role(AccountRole.TOUR_OPERATOR_STAFF);
+        UUID profileId = UUID.randomUUID();
+
+        when(accountRepository.existsByEmailIgnoreCase("operator@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("Temp@123456")).thenReturn("encoded");
+        when(roleRepository.findByCode("TOUR_OPERATOR_STAFF")).thenReturn(Optional.of(operatorRole));
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(tourOperatorStaffProfileRepository.findByAccount_Id(any())).thenReturn(Optional.empty());
+        when(tourOperatorStaffProfileRepository.save(any(TourOperatorStaffProfile.class))).thenAnswer(invocation -> {
+            TourOperatorStaffProfile profile = invocation.getArgument(0);
+            profile.setId(profileId);
+            return profile;
+        });
+
+        StaffAccountResponse response = service.createStaffAccount(adminId,
+                new CreateStaffAccountRequest("operator@example.com", null, "Tour Operator", "Temp@123456",
+                        AccountRole.TOUR_OPERATOR_STAFF));
+
+        assertEquals(AccountRole.TOUR_OPERATOR_STAFF, response.role());
+        assertEquals(profileId, response.staffProfileId());
+        assertEquals(AccountStatus.ACTIVE, response.status());
+
+        ArgumentCaptor<Account> accountCaptor = ArgumentCaptor.forClass(Account.class);
+        verify(accountRepository).save(accountCaptor.capture());
+        assertEquals("operator@example.com", accountCaptor.getValue().getEmail());
+        assertEquals("encoded", accountCaptor.getValue().getPasswordHash());
+
+        verify(accountRoleAssignmentRepository).save(any(AccountRoleAssignment.class));
+        verify(tourOperatorStaffProfileRepository).save(any(TourOperatorStaffProfile.class));
+        verify(auditEventService).write(adminId, response.accountId(), "STAFF_ACCOUNT_CREATED",
+                "TOUR_OPERATOR_STAFF");
+    }
+
+    @Test
+    void createStaffRejectsInvalidRole() {
+        AppException ex = assertThrows(AppException.class, () -> service.createStaffAccount(UUID.randomUUID(),
+                new CreateStaffAccountRequest("parent@example.com", null, "Parent", "Temp@123456",
+                        AccountRole.PARENT)));
+
+        assertEquals("IAM_STAFF_ROLE_INVALID", ex.getCode());
+        verifyNoInteractions(accountRepository);
+    }
+
+    @Test
+    void createStaffRejectsDuplicateEmail() {
+        when(accountRepository.existsByEmailIgnoreCase("operator@example.com")).thenReturn(true);
+
+        AppException ex = assertThrows(AppException.class, () -> service.createStaffAccount(UUID.randomUUID(),
+                new CreateStaffAccountRequest("operator@example.com", null, "Operator", "Temp@123456",
+                        AccountRole.TOUR_OPERATOR_STAFF)));
+
+        assertEquals("AUTH_EMAIL_EXISTS", ex.getCode());
+        verify(accountRepository, never()).save(any(Account.class));
+    }
+
+    @Test
+    void createStaffNormalizesLocalPhoneBeforePersisting() {
+        UUID adminId = UUID.randomUUID();
+        Role guideRole = role(AccountRole.TOUR_GUIDE);
+        com.ventourkids.features.identity.entity.TourGuideProfile profile =
+                new com.ventourkids.features.identity.entity.TourGuideProfile();
+        profile.setId(UUID.randomUUID());
+
+        when(accountRepository.existsByPhoneNumber("+84901234567")).thenReturn(false);
+        when(passwordEncoder.encode("Temp@123456")).thenReturn("encoded");
+        when(roleRepository.findByCode("TOUR_GUIDE")).thenReturn(Optional.of(guideRole));
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(tourGuideProfileRepository.findByAccount_Id(any())).thenReturn(Optional.empty());
+        when(tourGuideProfileRepository.save(any())).thenReturn(profile);
+
+        service.createStaffAccount(adminId,
+                new CreateStaffAccountRequest(null, "0901234567", "Tour Guide", "Temp@123456",
+                        AccountRole.TOUR_GUIDE));
+
+        ArgumentCaptor<Account> accountCaptor = ArgumentCaptor.forClass(Account.class);
+        verify(accountRepository).save(accountCaptor.capture());
+        assertEquals("+84901234567", accountCaptor.getValue().getPhoneNumber());
+        verify(accountRepository).existsByPhoneNumber("+84901234567");
+    }
+
+    @Test
     void accountNotFoundThrowsException() {
         // IAM-ADM-TC-008
         UUID accountId = UUID.randomUUID();
@@ -154,5 +264,12 @@ class AccountManagementServiceTest {
         account.setPasswordHash("hash");
         account.setStatus(status);
         return account;
+    }
+
+    private Role role(AccountRole accountRole) {
+        Role role = new Role();
+        role.setId(UUID.randomUUID());
+        role.setCode(accountRole.name());
+        return role;
     }
 }

@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.dto;
 
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.management.activity.entity.ActivityKind;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,6 +35,7 @@ public record BookingVersionResponse(
 
     /** Resolved itinerary slot: activity + destination names for display. */
     public record ItineraryItem(
+            ActivityKind kind,
             UUID activityId,
             String activityName,
             UUID destinationId,

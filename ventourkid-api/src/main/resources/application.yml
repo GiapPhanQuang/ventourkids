@@ -102,6 +102,12 @@ sms:
     token: ${SMS_GATEWAY_TOKEN:}
     timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
 
+trackasia:
+  api-key: ${TRACKASIA_API_KEY:${WEB_TRACKASIA_API_KEY:${VITE_TRACKASIA_API_KEY:}}}
+  base-url: ${TRACKASIA_BASE_URL:https://maps.track-asia.com/api/v2/place}
+  default-size: ${TRACKASIA_DEFAULT_SIZE:5}
+  timeout-seconds: ${TRACKASIA_TIMEOUT_SECONDS:10}
+
 email:
   otp:
     from: ${EMAIL_OTP_FROM:no-reply@ventourkids.com}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ImagePlus, Plus, Star, Trash2 } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -13,20 +13,25 @@ import StatusPill from '../../../shared/components/ui/StatusPill'
 import Tabs from '../../../shared/components/ui/Tabs'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
-import { listActivities } from '../../activity/api/activityApi'
+import { createActivity, listActivities } from '../../activity/api/activityApi'
+import { listDestinations } from '../../destination/api/destinationApi'
 import {
   addItineraryItem,
+  addTourPackageImages,
   archiveTourPackage,
   attachTag,
-  createTourPackage,
+  createTourPackageWithImages,
   deactivateTourPackage,
+  deleteTourPackageImage,
   detachTag,
   getTourPackage,
   listItineraryItems,
   listTags,
   publishTourPackage,
   reactivateTourPackage,
+  reorderTourPackageImages,
   removeItineraryItem,
+  setTourPackageCoverImage,
   updateTourPackage,
 } from '../api/tourPackageApi'
 import { TOUR_PACKAGE_STATUS_LABELS } from '../constants'
@@ -59,17 +64,21 @@ function Field({ label, error, children }) {
 const inputClasses =
   'w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none focus:border-neutral-400 disabled:bg-neutral-50 disabled:text-neutral-400'
 
+const MAX_PENDING_IMAGES = 10
+
 // PICKUP always first, DROPOFF always last, NORMAL in the middle by time
 // (mirrors TourPackageServiceImpl.findItineraryItems).
 const KIND_RANK = { PICKUP: 0, NORMAL: 1, DROPOFF: 2 }
 function sortItinerary(items) {
   return [...items].sort((a, b) => {
     const rank = (KIND_RANK[a.kind] ?? 1) - (KIND_RANK[b.kind] ?? 1)
-    return rank !== 0 ? rank : new Date(a.startTime) - new Date(b.startTime)
+    if (rank !== 0) return rank
+    const order = (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+    return order !== 0 ? order : new Date(a.startTime) - new Date(b.startTime)
   })
 }
 const anchorLabel = (kind) =>
-  kind === 'PICKUP' ? 'Đón học sinh (điểm-neo trường)' : 'Trả học sinh (điểm-neo trường)'
+  kind === 'PICKUP' ? 'Đón học sinh tại trường' : 'Trả học sinh tại trường'
 
 // KTBMS-TOURPACKAGE-EDS-002 §4.2 — 3-tab detail. Action buttons follow the
 // ADR-09 state machine (ARCHIVED is terminal → read-only, no actions).
@@ -90,15 +99,24 @@ function TourPackageDetailPage() {
 
   // Itinerary tab state
   const [itineraryItems, setItineraryItems] = useState([])
+  const [destinations, setDestinations] = useState([])
   const [activities, setActivities] = useState([])
+  const [itineraryDrafts, setItineraryDrafts] = useState({})
+  const [newItemDestinationId, setNewItemDestinationId] = useState('')
+  const [newActivityName, setNewActivityName] = useState('')
+  const [newActivityDetail, setNewActivityDetail] = useState('')
   const [newItemStartTime, setNewItemStartTime] = useState('')
-  const [newItemActivityId, setNewItemActivityId] = useState('')
   const [newItemKind, setNewItemKind] = useState('NORMAL')
   const [itineraryError, setItineraryError] = useState(null)
   const [removingItemId, setRemovingItemId] = useState(null)
 
   // Tags tab state
   const [allTags, setAllTags] = useState([])
+
+  // Catalog image state
+  const [pendingImages, setPendingImages] = useState([])
+  const [pendingCoverIndex, setPendingCoverIndex] = useState(0)
+  const [uploadingImages, setUploadingImages] = useState(false)
 
   const {
     register,
@@ -138,20 +156,41 @@ function TourPackageDetailPage() {
   // Lazy-load tab data on first visit of each tab.
   useEffect(() => {
     if (activeTab !== TAB_ITINERARY) return
-    // The activity picker is needed in both create and edit modes.
     if (isNew) {
-      listActivities({ status: 'ACTIVE' })
-        .then(setActivities)
-        .catch((error) => toast.error(error?.message || 'Không tải được hoạt động.'))
+      listDestinations({ status: 'ACTIVE' })
+        .then(setDestinations)
+        .catch((error) => toast.error(error?.message || 'Không tải được điểm đến.'))
       return
     }
-    Promise.all([listItineraryItems(id), listActivities({ status: 'ACTIVE' })])
-      .then(([items, activeActivities]) => {
+    Promise.all([listItineraryItems(id), listDestinations({ status: 'ACTIVE' })])
+      .then(([items, activeDestinations]) => {
         setItineraryItems(items)
-        setActivities(activeActivities)
+        setDestinations(activeDestinations)
       })
       .catch((error) => toast.error(error?.message || 'Không tải được lịch trình.'))
   }, [isNew, activeTab, id])
+
+  useEffect(() => {
+    if (activeTab !== TAB_ITINERARY || newItemKind !== 'NORMAL' || !newItemDestinationId) {
+      if (!isNew) setActivities([])
+      return
+    }
+    listActivities({ status: 'ACTIVE', destinationId: newItemDestinationId })
+      .then((loadedActivities) => {
+        setActivities((current) => {
+          if (!isNew) return loadedActivities
+          const inlineActivities = current.filter((activity) => activity.clientKey)
+          return [
+            ...loadedActivities,
+            ...inlineActivities,
+          ]
+        })
+      })
+      .catch((error) => {
+        if (!isNew) setActivities([])
+        toast.error(error?.message || 'Không tải được hoạt động của điểm đến.')
+      })
+  }, [activeTab, newItemKind, newItemDestinationId, isNew])
 
   useEffect(() => {
     if (isNew || activeTab !== TAB_TAGS) return
@@ -160,19 +199,151 @@ function TourPackageDetailPage() {
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách thẻ.'))
   }, [isNew, activeTab, id])
 
+  const clearPendingImages = useCallback(() => {
+    pendingImages.forEach((image) => URL.revokeObjectURL(image.previewUrl))
+    setPendingImages([])
+    setPendingCoverIndex(0)
+  }, [pendingImages])
+
+  const onSelectImages = (event) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (files.length === 0) return
+    setPendingImages((current) => {
+      const remainingSlots = MAX_PENDING_IMAGES - current.length
+      if (remainingSlots <= 0) {
+        toast.error('Mỗi lần chỉ được chọn tối đa 10 ảnh.')
+        return current
+      }
+      const selected = files.slice(0, remainingSlots).map((file) => ({
+        id: crypto.randomUUID(),
+        file,
+        previewUrl: URL.createObjectURL(file),
+        caption: '',
+      }))
+      if (files.length > remainingSlots) {
+        toast.error('Chỉ lấy 10 ảnh đầu tiên cho một lần upload.')
+      }
+      return [...current, ...selected]
+    })
+  }
+
+  const onRemovePendingImage = (imageId) => {
+    setPendingImages((current) => {
+      const index = current.findIndex((image) => image.id === imageId)
+      const image = current[index]
+      if (image) URL.revokeObjectURL(image.previewUrl)
+      const next = current.filter((item) => item.id !== imageId)
+      setPendingCoverIndex((cover) => {
+        if (next.length === 0) return 0
+        if (cover === index) return 0
+        if (cover > index) return cover - 1
+        return Math.min(cover, next.length - 1)
+      })
+      return next
+    })
+  }
+
+  const onPendingCaptionChange = (imageId, caption) => {
+    setPendingImages((current) => current.map((image) => (
+      image.id === imageId ? { ...image, caption } : image
+    )))
+  }
+
+  const onUploadImages = async () => {
+    if (isNew || pendingImages.length === 0) return
+    setUploadingImages(true)
+    try {
+      const updatedImages = await addTourPackageImages(id, {
+        images: pendingImages.map((image) => image.file),
+        coverIndex: pendingCoverIndex,
+        captions: pendingImages.map((image) => image.caption),
+      })
+      setTourPackage((current) => ({ ...current, images: updatedImages }))
+      clearPendingImages()
+      toast.success('Đã upload ảnh gói tour.')
+    } catch (error) {
+      toast.error(error?.message || 'Upload ảnh không thành công.')
+    } finally {
+      setUploadingImages(false)
+    }
+  }
+
+  const onSetCoverImage = async (imageId) => {
+    try {
+      await setTourPackageCoverImage(id, imageId)
+      const updated = await getTourPackage(id)
+      applyPackage(updated)
+      toast.success('Đã đặt ảnh bìa.')
+    } catch (error) {
+      toast.error(error?.message || 'Không đặt được ảnh bìa.')
+    }
+  }
+
+  const onDeleteImage = async (imageId) => {
+    try {
+      await deleteTourPackageImage(id, imageId)
+      const updated = await getTourPackage(id)
+      applyPackage(updated)
+      toast.success('Đã xoá ảnh.')
+    } catch (error) {
+      toast.error(error?.message || 'Không xoá được ảnh.')
+    }
+  }
+
+  const onMoveImage = async (imageId, direction) => {
+    const images = [...(tourPackage?.images ?? [])]
+    const index = images.findIndex((image) => image.id === imageId)
+    const targetIndex = index + direction
+    if (index < 0 || targetIndex < 0 || targetIndex >= images.length) return
+    const [image] = images.splice(index, 1)
+    images.splice(targetIndex, 0, image)
+    const reordered = images.map((item, sortOrder) => ({ id: item.id, sortOrder }))
+    try {
+      const updatedImages = await reorderTourPackageImages(id, reordered)
+      setTourPackage((current) => ({ ...current, images: updatedImages }))
+    } catch (error) {
+      toast.error(error?.message || 'Không sắp xếp được ảnh.')
+    }
+  }
+
   const onSubmit = async (values) => {
     setSaving(true)
     try {
       if (isNew) {
+        const inlineActivityKeys = new Set(
+          itineraryItems
+            .filter((item) => item.kind === 'NORMAL' && item.activityClientKey)
+            .map((item) => item.activityClientKey),
+        )
         // Itinerary is captured inline and submitted together (like the booking proposal flow).
-        const created = await createTourPackage({
+        const payload = {
           ...toTourPackagePayload(values),
+          activities: activities
+            .filter((activity) => activity.clientKey && inlineActivityKeys.has(activity.clientKey))
+            .map((activity) => ({
+              clientKey: activity.clientKey,
+              name: activity.name,
+              detail: activity.detail ?? null,
+              destinationId: activity.destinationId,
+            })),
           itinerary: sortItinerary(itineraryItems).map((it) => ({
             kind: it.kind,
             startTime: it.startTime,
+            title: it.title ?? null,
+            description: it.description ?? null,
+            sortOrder: it.sortOrder ?? 0,
             activityId: it.kind === 'NORMAL' ? it.activityId : null,
+            activityClientKey: it.kind === 'NORMAL' ? it.activityClientKey ?? null : null,
           })),
+        }
+        const created = await createTourPackageWithImages({
+          payload,
+          images: pendingImages.map((image) => image.file),
+          coverIndex: pendingImages.length > 0 ? pendingCoverIndex : undefined,
+          captions: pendingImages.map((image) => image.caption),
         })
+        clearPendingImages()
         toast.success('Đã tạo gói tour (bản nháp).')
         navigate(`/management/tour-packages/${created.id}`)
       } else {
@@ -226,14 +397,86 @@ function TourPackageDetailPage() {
     }
   }
 
-  const onAddItineraryItem = async () => {
+  const updateItineraryDraft = (activityId, patch) => {
+    setItineraryDrafts((drafts) => ({
+      ...drafts,
+      [activityId]: {
+        title: '',
+        description: '',
+        startTime: '',
+        ...(drafts[activityId] ?? {}),
+        ...patch,
+      },
+    }))
+  }
+
+  const clearItineraryDraft = (activityId) => {
+    setItineraryDrafts((drafts) => ({
+      ...drafts,
+      [activityId]: { title: '', description: '', startTime: '' },
+    }))
+  }
+
+  const onCreateActivityTemplate = async () => {
     setItineraryError(null)
-    if (!newItemStartTime) {
+    if (!newItemDestinationId) {
+      setItineraryError('Vui lòng chọn điểm đến.')
+      return
+    }
+    if (!newActivityName.trim()) {
+      setItineraryError('Vui lòng nhập tên activity.')
+      return
+    }
+    if (isNew) {
+      const destination = destinations.find((item) => item.id === newItemDestinationId)
+      const clientKey = `tmp-act-${crypto.randomUUID()}`
+      setActivities((items) => [
+        ...items,
+        {
+          id: clientKey,
+          clientKey,
+          name: newActivityName.trim(),
+          detail: newActivityDetail.trim() || null,
+          destinationId: newItemDestinationId,
+          destinationName: destination?.name ?? null,
+        },
+      ])
+      setNewActivityName('')
+      setNewActivityDetail('')
+      toast.success('Đã thêm activity vào bản nháp.')
+      return
+    }
+    try {
+      const created = await createActivity({
+        name: newActivityName.trim(),
+        detail: newActivityDetail.trim() || null,
+        destinationId: newItemDestinationId,
+      })
+      setActivities((items) => [...items, created])
+      setNewActivityName('')
+      setNewActivityDetail('')
+      toast.success('Đã thêm activity vào điểm đến.')
+    } catch (error) {
+      setItineraryError(error?.message || 'Tạo activity không thành công.')
+    }
+  }
+
+  const onAddItineraryItem = async (activity = null) => {
+    setItineraryError(null)
+    const draft = activity ? (itineraryDrafts[activity.id] ?? {}) : {}
+    const startTime = activity ? draft.startTime : newItemStartTime
+    const title = activity ? draft.title : ''
+    const description = activity ? draft.description : ''
+    if (newItemKind === 'NORMAL' && !activity) {
+      setItineraryError('Vui lòng chọn activity để thêm itinerary item.')
+      return
+    }
+    if (!startTime) {
       setItineraryError('Vui lòng chọn thời điểm.')
       return
     }
-    if (newItemKind === 'NORMAL' && !newItemActivityId) {
-      setItineraryError('Vui lòng chọn hoạt động.')
+    if (activity && !title?.trim()) {
+      setItineraryError('Vui lòng nhập tên itinerary item.')
       return
     }
     // At most one PICKUP and one DROPOFF per package (matches the backend guard).
@@ -241,26 +484,27 @@ function TourPackageDetailPage() {
       setItineraryError('Gói tour đã có điểm đón/trả loại này.')
       return
     }
-    const startIso = new Date(newItemStartTime).toISOString()
+    const startIso = new Date(startTime).toISOString()
 
     // Create mode: accumulate locally and submit the whole itinerary with the package.
     if (isNew) {
-      const activity =
-        newItemKind === 'NORMAL' ? activities.find((a) => a.id === newItemActivityId) : null
       setItineraryItems((items) => [
         ...items,
         {
           id: `tmp-${crypto.randomUUID()}`,
           kind: newItemKind,
           startTime: startIso,
-          activityId: newItemKind === 'NORMAL' ? newItemActivityId : null,
+          title: activity ? title.trim() : null,
+          description: description?.trim() || null,
+          sortOrder: items.length,
+          activityId: activity?.clientKey ? null : activity?.id ?? null,
+          activityClientKey: activity?.clientKey ?? null,
           activityName: activity ? activity.name : anchorLabel(newItemKind),
           destinationName: activity ? activity.destinationName : null,
         },
       ])
       setNewItemStartTime('')
-      setNewItemActivityId('')
-      setNewItemKind('NORMAL')
+      if (activity) clearItineraryDraft(activity.id)
       return
     }
 
@@ -271,13 +515,15 @@ function TourPackageDetailPage() {
         kind: newItemKind,
         // Anchor slots (PICKUP/DROPOFF) are generic — no activity; the real
         // school activity is resolved by kind when a booking is created.
-        activityId: newItemKind === 'NORMAL' ? newItemActivityId : null,
+        activityId: activity?.id ?? null,
+        title: activity ? title.trim() : null,
+        description: description?.trim() || null,
+        sortOrder: itineraryItems.length,
       })
       const items = await listItineraryItems(id)
       setItineraryItems(items)
       setNewItemStartTime('')
-      setNewItemActivityId('')
-      setNewItemKind('NORMAL')
+      if (activity) clearItineraryDraft(activity.id)
       toast.success('Đã thêm điểm dừng.')
     } catch (error) {
       // PKG_ACTIVITY_NOT_USABLE attaches under the activity select (EDS-002 §4.2).
@@ -317,6 +563,10 @@ function TourPackageDetailPage() {
 
   const status = tourPackage?.status
   const readOnly = !canManage || status === 'ARCHIVED'
+  const visibleActivities = newItemDestinationId
+    ? activities.filter((activity) => activity.destinationId === newItemDestinationId)
+    : []
+  const packageImages = tourPackage?.images ?? []
   // Itinerary is now part of creation; tags stay edit-only (attach after the package exists).
   const tabs = isNew ? [TAB_INFO, TAB_ITINERARY] : [TAB_INFO, TAB_ITINERARY, TAB_TAGS]
 
@@ -438,6 +688,112 @@ function TourPackageDetailPage() {
                 <input type="number" className={inputClasses} disabled={readOnly} {...register('maxCapacity')} />
               </Field>
             </div>
+            <div className="rounded-xl border border-neutral-200 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-neutral-900">Ảnh gói tour</p>
+                  <p className="mt-1 text-xs text-neutral-400">
+                    Chọn nhiều ảnh JPEG, PNG hoặc WebP; ảnh bìa sẽ hiển thị trên trang công khai.
+                  </p>
+                </div>
+                {!readOnly ? (
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-400">
+                    <ImagePlus size={14} />
+                    Chọn ảnh
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      className="sr-only"
+                      onChange={onSelectImages}
+                    />
+                  </label>
+                ) : null}
+              </div>
+
+              {!isNew && packageImages.length > 0 ? (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {packageImages.map((image, index) => (
+                    <div key={image.id} className="overflow-hidden rounded-lg border border-neutral-200">
+                      <img src={image.url} alt={image.caption || tourPackage?.name || 'Ảnh gói tour'} className="h-32 w-full object-cover" />
+                      <div className="flex items-center justify-between gap-2 px-3 py-2">
+                        <div>
+                          <p className="text-xs font-medium text-neutral-700">{image.isCover ? 'Ảnh bìa' : `Ảnh ${index + 1}`}</p>
+                          {image.caption ? <p className="text-xs text-neutral-400">{image.caption}</p> : null}
+                        </div>
+                        {!readOnly ? (
+                          <div className="flex items-center gap-1">
+                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-neutral-100" disabled={index === 0} onClick={() => onMoveImage(image.id, -1)} aria-label="Đưa ảnh lên trước">
+                              <ArrowUp size={14} />
+                            </button>
+                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-neutral-100" disabled={index === packageImages.length - 1} onClick={() => onMoveImage(image.id, 1)} aria-label="Đưa ảnh xuống sau">
+                              <ArrowDown size={14} />
+                            </button>
+                            <button type="button" className={`rounded-full p-1.5 ${image.isCover ? 'bg-amber-50 text-amber-500' : 'text-neutral-400 hover:bg-neutral-100'}`} onClick={() => onSetCoverImage(image.id)} aria-label="Đặt ảnh bìa">
+                              <Star size={14} />
+                            </button>
+                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500" onClick={() => onDeleteImage(image.id)} aria-label="Xoá ảnh">
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {pendingImages.length > 0 ? (
+                <div className="mt-4">
+                  <p className="mb-2 text-xs font-medium text-neutral-500">
+                    {isNew ? 'Ảnh sẽ upload khi tạo gói tour' : 'Ảnh chờ upload'}
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {pendingImages.map((image, index) => (
+                      <div key={image.id} className="overflow-hidden rounded-lg border border-neutral-200">
+                        <img src={image.previewUrl} alt={image.file.name} className="h-32 w-full object-cover" />
+                        <div className="space-y-2 p-3">
+                          <input
+                            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs outline-none focus:border-neutral-400"
+                            value={image.caption}
+                            onChange={(event) => onPendingCaptionChange(image.id, event.target.value)}
+                            placeholder="Chú thích ảnh"
+                          />
+                          <div className="flex items-center justify-between">
+                            <button
+                              type="button"
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                                pendingCoverIndex === index
+                                  ? 'bg-amber-50 text-amber-600'
+                                  : 'bg-neutral-100 text-neutral-500'
+                              }`}
+                              onClick={() => setPendingCoverIndex(index)}
+                            >
+                              <Star size={12} />
+                              {pendingCoverIndex === index ? 'Ảnh bìa' : 'Đặt bìa'}
+                            </button>
+                            <button type="button" className="text-xs font-medium text-red-500" onClick={() => onRemovePendingImage(image.id)}>
+                              Xoá
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {!isNew ? (
+                    <div className="mt-3 flex justify-end">
+                      <Button type="button" size="sm" disabled={uploadingImages} onClick={onUploadImages}>
+                        {uploadingImages ? 'Đang upload…' : 'Upload ảnh'}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {!isNew && packageImages.length === 0 && pendingImages.length === 0 ? (
+                <p className="mt-4 text-sm text-neutral-500">Chưa có ảnh nào cho gói tour.</p>
+              ) : null}
+            </div>
             <div className="mt-1 flex gap-2">
               {!readOnly ? (
                 <Button type="submit" disabled={saving}>
@@ -464,6 +820,13 @@ function TourPackageDetailPage() {
                     value={newItemKind}
                     onChange={(event) => {
                       setNewItemKind(event.target.value)
+                      if (event.target.value !== 'NORMAL') {
+                        setNewItemDestinationId('')
+                        setNewActivityName('')
+                        setNewActivityDetail('')
+                        setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
+                        setItineraryDrafts({})
+                      }
                       setItineraryError(null)
                     }}
                   >
@@ -471,38 +834,118 @@ function TourPackageDetailPage() {
                     <option value="PICKUP">Đón học sinh (đầu lịch trình)</option>
                     <option value="DROPOFF">Trả học sinh (cuối lịch trình)</option>
                   </select>
-                  <input
-                    type="datetime-local"
-                    className={inputClasses}
-                    value={newItemStartTime}
-                    onChange={(event) => setNewItemStartTime(event.target.value)}
-                  />
+                  {newItemKind === 'NORMAL' ? (
+                    <select
+                      className={inputClasses}
+                      value={newItemDestinationId}
+                      aria-invalid={Boolean(itineraryError)}
+                      onChange={(event) => {
+                        setNewItemDestinationId(event.target.value)
+                        setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
+                        setItineraryDrafts({})
+                        setItineraryError(null)
+                      }}
+                    >
+                      <option value="">— Chọn điểm đến —</option>
+                      {destinations.map((destination) => (
+                        <option key={destination.id} value={destination.id}>
+                          {destination.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="datetime-local"
+                      className={inputClasses}
+                      value={newItemStartTime}
+                      onChange={(event) => setNewItemStartTime(event.target.value)}
+                    />
+                  )}
                 </div>
                 {newItemKind === 'NORMAL' ? (
-                  <select
-                    className={inputClasses}
-                    value={newItemActivityId}
-                    aria-invalid={Boolean(itineraryError)}
-                    onChange={(event) => setNewItemActivityId(event.target.value)}
-                  >
-                    <option value="">— Chọn hoạt động (chỉ hoạt động đang cung cấp) —</option>
-                    {activities.map((activity) => (
-                      <option key={activity.id} value={activity.id}>
-                        {activity.name} · {activity.destinationName}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="grid gap-3">
+                    <div className="rounded-xl border border-neutral-200 p-3">
+                      <p className="mb-2 text-xs font-semibold uppercase text-neutral-400">Activity templates tại điểm đến</p>
+                      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                        <input
+                          className={inputClasses}
+                          value={newActivityName}
+                          aria-invalid={Boolean(itineraryError)}
+                          disabled={!newItemDestinationId}
+                          onChange={(event) => setNewActivityName(event.target.value)}
+                          placeholder={newItemDestinationId ? 'Viết tên activity rồi ấn +' : 'Chọn điểm đến trước'}
+                        />
+                        <Button type="button" size="sm" icon={<Plus size={14} />} disabled={!newItemDestinationId} onClick={onCreateActivityTemplate}>
+                          Activity
+                        </Button>
+                      </div>
+                      <textarea
+                        className={`${inputClasses} mt-2`}
+                        rows={2}
+                        value={newActivityDetail}
+                        disabled={!newItemDestinationId}
+                        onChange={(event) => setNewActivityDetail(event.target.value)}
+                        placeholder="Mô tả activity dùng lại cho các package khác..."
+                      />
+                    </div>
+
+                    {newItemDestinationId && visibleActivities.length === 0 ? (
+                      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                        Điểm đến này chưa có activity template. Hãy thêm activity trước.
+                      </p>
+                    ) : null}
+
+                    {visibleActivities.map((activity) => {
+                      const draft = itineraryDrafts[activity.id] ?? {}
+                      return (
+                        <div key={activity.id} className="rounded-xl border border-neutral-200 p-3">
+                          <div>
+                            <p className="text-sm font-semibold text-neutral-900">{activity.name}</p>
+                            {activity.detail ? <p className="mt-1 text-xs text-neutral-500">{activity.detail}</p> : null}
+                          </div>
+                          <div className="mt-3 grid gap-2">
+                            <div className="grid gap-2 sm:grid-cols-[1fr_190px_auto]">
+                              <input
+                                className={inputClasses}
+                                value={draft.title ?? ''}
+                                onChange={(event) => updateItineraryDraft(activity.id, { title: event.target.value })}
+                                placeholder="Viết tên itinerary item rồi ấn +"
+                              />
+                              <input
+                                type="datetime-local"
+                                className={inputClasses}
+                                value={draft.startTime ?? ''}
+                                onChange={(event) => updateItineraryDraft(activity.id, { startTime: event.target.value })}
+                              />
+                              <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => onAddItineraryItem(activity)}>
+                                Item
+                              </Button>
+                            </div>
+                            <textarea
+                              className={inputClasses}
+                              rows={2}
+                              value={draft.description ?? ''}
+                              onChange={(event) => updateItineraryDraft(activity.id, { description: event.target.value })}
+                              placeholder="Mô tả riêng cho bước lịch trình này trong package..."
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
                 ) : (
-                  <p className="rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-500">
-                    Điểm đón/trả là mốc chung của gói (chỉ cần giờ). Hoạt động đón/trả thật sẽ tự gắn
-                    theo điểm-neo của từng trường khi tạo booking từ gói này.
-                  </p>
+                  <div className="grid gap-3">
+                    <p className="rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-500">
+                      Điểm đón/trả là mốc chung của gói (chỉ cần giờ). Hoạt động đón/trả thật sẽ tự gắn
+                      theo địa chỉ của từng trường khi tạo booking từ gói này.
+                    </p>
+                    <div className="flex justify-end">
+                      <Button type="button" icon={<Plus size={14} />} onClick={() => onAddItineraryItem()}>
+                        Thêm điểm đón/trả
+                      </Button>
+                    </div>
+                  </div>
                 )}
-                <div className="flex justify-end">
-                  <Button type="button" onClick={onAddItineraryItem}>
-                    Thêm điểm dừng
-                  </Button>
-                </div>
               </div>
               {itineraryError ? <p className="mt-2 text-xs text-red-500">{itineraryError}</p> : null}
             </Card>
@@ -520,12 +963,16 @@ function TourPackageDetailPage() {
                             {item.kind === 'PICKUP' ? 'Đón' : 'Trả'}
                           </span>
                         ) : null}
-                        {item.activityName}
+                        {item.title || item.activityName}
                       </p>
                       <p className="text-xs text-neutral-400">
                         {new Date(item.startTime).toLocaleString('vi-VN')}
+                        {item.kind === 'NORMAL' && item.activityName ? ` · ${item.activityName}` : ''}
                         {item.destinationName ? ` · ${item.destinationName}` : ''}
                       </p>
+                      {item.description ? (
+                        <p className="mt-1 text-xs text-neutral-500">{item.description}</p>
+                      ) : null}
                     </div>
                     {!readOnly ? (
                       <button

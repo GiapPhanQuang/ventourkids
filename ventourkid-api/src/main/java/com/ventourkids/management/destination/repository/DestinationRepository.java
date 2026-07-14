@@ -5,7 +5,6 @@ import com.ventourkids.management.destination.entity.DestinationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -26,6 +25,4 @@ public interface DestinationRepository extends JpaRepository<Destination, UUID> 
 
     List<Destination> findAllByOrderByNameAsc();
 
-    /** Destination-neo của một trường (đón/trả + toạ độ). Một trường có tối đa một. */
-    Optional<Destination> findFirstBySchoolId(UUID schoolId);
 }
