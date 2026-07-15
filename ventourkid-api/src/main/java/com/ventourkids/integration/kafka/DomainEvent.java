@@ -13,7 +13,7 @@ import java.util.UUID;
  * <pre>
  * {
  *   "eventId":   "...",   // unique per event
- *   "eventType": "...",   // e.g. MEDIA_UPLOADED, FACE_MATCH_COMPLETED
+ *   "eventType": "...",   // e.g. MEDIA_UPLOADED, MEDIA_FACE_PROCESSED
  *   "domain":    "...",   // media | attendance | incident | ...
  *   "occurredAt": "...",  // ISO-8601 UTC
  *   "payload":   { ... }  // domain-specific data

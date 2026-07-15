@@ -53,28 +53,29 @@ public class AttendanceSessionService {
     public List<ActiveAttendanceTourResponse> listActiveTours() {
         return jdbcTemplate.query("""
                 SELECT
-                    b.id AS tour_id,
+                    op.id AS tour_id,
                     COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
                     b.status,
                     b.desired_tour_date,
                     srp.school_id,
                     s.name AS school_name,
-                    count(DISTINCT COALESCE(brs.student_id, brs.id))::int AS roster_count
-                FROM bookings b
+                    count(DISTINCT brs.id)::int AS roster_count
+                FROM operation_plans op
+                JOIN bookings b
+                    ON b.id = op.booking_id
                 LEFT JOIN school_representative_profiles srp
                     ON srp.id = b.school_representative_profile_id
                 LEFT JOIN schools s
                     ON s.id = srp.school_id
                 LEFT JOIN tour_packages tp
                     ON tp.id = b.tour_package_id
-                LEFT JOIN operation_plans op
-                    ON op.booking_id = b.id
                 LEFT JOIN booking_roster_students brs
                     ON brs.operation_plan_id = op.id
                    AND brs.roster_status = 'ACTIVE'
-                WHERE b.status = 'ONGOING'
-                   OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
-                GROUP BY b.id, tp.name, b.status, b.desired_tour_date, srp.school_id, s.name
+                WHERE (b.status = 'ONGOING'
+                   OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date))
+                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                GROUP BY op.id, b.id, tp.name, b.status, b.desired_tour_date, srp.school_id, s.name
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
                 """,
                 (rs, rowNum) -> new ActiveAttendanceTourResponse(
@@ -92,7 +93,7 @@ public class AttendanceSessionService {
         ensureActiveTour(tourId);
         return jdbcTemplate.query("""
                 SELECT DISTINCT
-                    COALESCE(brs.student_id, brs.id) AS student_id,
+                    brs.id AS roster_student_id,
                     brs.student_code_hash AS student_code,
                     COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
                     NULL::date AS date_of_birth,
@@ -100,13 +101,12 @@ public class AttendanceSessionService {
                     brs.class_id,
                     brs.class_name
                 FROM booking_roster_students brs
-                JOIN operation_plans op ON op.id = brs.operation_plan_id
-                WHERE op.booking_id = ?
+                WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY brs.class_name, full_name
                 """,
                 (rs, rowNum) -> new ActiveAttendanceStudentResponse(
-                        rs.getObject("student_id", UUID.class),
+                        rs.getObject("roster_student_id", UUID.class),
                         rs.getString("student_code"),
                         rs.getString("full_name"),
                         rs.getObject("date_of_birth", LocalDate.class),
@@ -138,13 +138,13 @@ public class AttendanceSessionService {
         for (StudentRosterItem student : students) {
             jdbcTemplate.update("""
                     INSERT INTO attendance_records
-                        (id, session_id, student_id, final_status, method, created_at, updated_at)
+                        (id, session_id, roster_student_id, final_status, method, created_at, updated_at)
                     VALUES (?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now())
-                    ON CONFLICT (session_id, student_id) DO NOTHING
+                    ON CONFLICT (session_id, roster_student_id) DO NOTHING
                     """,
                     UUID.randomUUID(),
                     sessionId,
-                    student.studentId());
+                    student.rosterStudentId());
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -164,23 +164,19 @@ public class AttendanceSessionService {
         String status = sessionStatus(sessionId);
         List<AttendanceSessionResultsResponse.RecordItem> records = jdbcTemplate.query("""
                 SELECT
-                    r.student_id,
-                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.student_id::text) AS full_name,
+                    r.roster_student_id,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.roster_student_id::text) AS full_name,
                     r.final_status,
                     r.method,
                     r.confidence
                 FROM attendance_records r
-                JOIN attendance_sessions sess ON sess.id = r.session_id
-                LEFT JOIN operation_plans op
-                    ON op.booking_id = sess.tour_id
                 LEFT JOIN booking_roster_students brs
-                    ON brs.operation_plan_id = op.id
-                   AND COALESCE(brs.student_id, brs.id) = r.student_id
+                    ON brs.id = r.roster_student_id
                 WHERE r.session_id = ?
                 ORDER BY full_name ASC
                 """,
                 (rs, rowNum) -> new AttendanceSessionResultsResponse.RecordItem(
-                        rs.getObject("student_id", UUID.class),
+                        rs.getObject("roster_student_id", UUID.class),
                         rs.getString("full_name"),
                         rs.getString("final_status"),
                         rs.getString("method"),
@@ -194,20 +190,20 @@ public class AttendanceSessionService {
     public AttendanceRecordResponse overrideRecord(
             UUID actorId,
             UUID sessionId,
-            UUID studentId,
+            UUID rosterStudentId,
             OverrideAttendanceRecordRequest request) {
         assertSessionOpen(sessionId);
         String finalStatus = normalizeFinalStatus(request.finalStatus());
         if (!StringUtils.hasText(request.reason())) {
             throw new AppException("ATT-004", "Override reason is required", HttpStatus.BAD_REQUEST);
         }
-        ensureStudentExists(studentId);
+        ensureRosterStudentInSession(sessionId, rosterStudentId);
 
         jdbcTemplate.update("""
                 INSERT INTO attendance_records
-                    (id, session_id, student_id, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
+                    (id, session_id, roster_student_id, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
-                ON CONFLICT (session_id, student_id) DO UPDATE SET
+                ON CONFLICT (session_id, roster_student_id) DO UPDATE SET
                     final_status = EXCLUDED.final_status,
                     method = 'MANUAL_OVERRIDE',
                     override_reason = EXCLUDED.override_reason,
@@ -218,21 +214,21 @@ public class AttendanceSessionService {
                 """,
                 UUID.randomUUID(),
                 sessionId,
-                studentId,
+                rosterStudentId,
                 finalStatus,
                 request.reason().trim(),
                 actorId);
 
         Map<String, Object> payload = Map.of(
                 "sessionId", sessionId,
-                "studentId", studentId,
+                "rosterStudentId", rosterStudentId,
                 "finalStatus", finalStatus,
                 "reason", request.reason().trim(),
                 "actorId", actorId);
-        writeAudit(sessionId, studentId, actorId, "RECORD_OVERRIDDEN", request.reason().trim(), payload);
+        writeAudit(sessionId, rosterStudentId, actorId, "RECORD_OVERRIDDEN", request.reason().trim(), payload);
         kafkaEventPublisher.publishAttendanceEvent("RECORD_OVERRIDDEN", payload);
 
-        return loadRecord(sessionId, studentId);
+        return loadRecord(sessionId, rosterStudentId);
     }
 
     @Transactional
@@ -282,10 +278,10 @@ public class AttendanceSessionService {
                 conflicts++;
                 results.add(new OfflineSyncResponse.RecordResult(
                         item.attendanceSessionId(),
-                        item.studentId(),
+                        item.rosterStudentId(),
                         "CONFLICT_SESSION_CLOSED"));
-                writeAudit(item.attendanceSessionId(), item.studentId(), actorId, "OFFLINE_SYNC_CONFLICT", item.reason(), Map.of(
-                        "studentId", item.studentId(),
+                writeAudit(item.attendanceSessionId(), item.rosterStudentId(), actorId, "OFFLINE_SYNC_CONFLICT", item.reason(), Map.of(
+                        "rosterStudentId", item.rosterStudentId(),
                         "recordedAt", item.recordedAt()));
                 continue;
             }
@@ -293,11 +289,11 @@ public class AttendanceSessionService {
             OverrideAttendanceRecordRequest overrideRequest = new OverrideAttendanceRecordRequest(
                     item.finalStatus(),
                     StringUtils.hasText(item.reason()) ? item.reason() : "Offline field sync");
-            overrideRecord(actorId, item.attendanceSessionId(), item.studentId(), overrideRequest);
+            overrideRecord(actorId, item.attendanceSessionId(), item.rosterStudentId(), overrideRequest);
             synced++;
             results.add(new OfflineSyncResponse.RecordResult(
                     item.attendanceSessionId(),
-                    item.studentId(),
+                    item.rosterStudentId(),
                     "SYNCED"));
         }
 
@@ -312,33 +308,31 @@ public class AttendanceSessionService {
             params.addAll(groupIds);
             return jdbcTemplate.query("""
                     SELECT DISTINCT
-                        COALESCE(brs.student_id, brs.id) AS student_id,
+                        brs.id AS roster_student_id,
                         brs.school_id
                     FROM booking_roster_students brs
-                    JOIN operation_plans op ON op.id = brs.operation_plan_id
-                    WHERE op.booking_id = ?
+                    WHERE brs.operation_plan_id = ?
                       AND brs.class_id IN (%s)
                       AND brs.roster_status = 'ACTIVE'
-                    ORDER BY student_id
+                    ORDER BY roster_student_id
                     """.formatted(placeholders),
                     (rs, rowNum) -> new StudentRosterItem(
-                            rs.getObject("student_id", UUID.class),
+                            rs.getObject("roster_student_id", UUID.class),
                             rs.getObject("school_id", UUID.class)),
                     params.toArray());
         }
 
         return jdbcTemplate.query("""
                 SELECT DISTINCT
-                    COALESCE(brs.student_id, brs.id) AS student_id,
+                    brs.id AS roster_student_id,
                     brs.school_id
                 FROM booking_roster_students brs
-                JOIN operation_plans op ON op.id = brs.operation_plan_id
-                WHERE op.booking_id = ?
+                WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
-                ORDER BY student_id
+                ORDER BY roster_student_id
                 """,
                 (rs, rowNum) -> new StudentRosterItem(
-                        rs.getObject("student_id", UUID.class),
+                        rs.getObject("roster_student_id", UUID.class),
                         rs.getObject("school_id", UUID.class)),
                 tourId);
     }
@@ -348,12 +342,14 @@ public class AttendanceSessionService {
             Boolean active = jdbcTemplate.queryForObject("""
                     SELECT EXISTS (
                         SELECT 1
-                        FROM bookings
-                        WHERE id = ?
+                        FROM operation_plans op
+                        JOIN bookings b ON b.id = op.booking_id
+                        WHERE op.id = ?
                           AND (
-                              status = 'ONGOING'
-                              OR (status = 'CONFIRMED' AND desired_tour_date = current_date)
+                              b.status = 'ONGOING'
+                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
                           )
+                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                     )
                     """,
                     Boolean.class,
@@ -366,22 +362,22 @@ public class AttendanceSessionService {
         }
     }
 
-    private AttendanceRecordResponse loadRecord(UUID sessionId, UUID studentId) {
+    private AttendanceRecordResponse loadRecord(UUID sessionId, UUID rosterStudentId) {
         return jdbcTemplate.queryForObject("""
-                SELECT session_id, student_id, final_status, method, confidence, override_reason, recorded_at
+                SELECT session_id, roster_student_id, final_status, method, confidence, override_reason, recorded_at
                 FROM attendance_records
-                WHERE session_id = ? AND student_id = ?
+                WHERE session_id = ? AND roster_student_id = ?
                 """,
                 (rs, rowNum) -> new AttendanceRecordResponse(
                         rs.getObject("session_id", UUID.class),
-                        rs.getObject("student_id", UUID.class),
+                        rs.getObject("roster_student_id", UUID.class),
                         rs.getString("final_status"),
                         rs.getString("method"),
                         rs.getBigDecimal("confidence"),
                         rs.getString("override_reason"),
                         rs.getTimestamp("recorded_at") == null ? null : rs.getTimestamp("recorded_at").toInstant()),
                 sessionId,
-                studentId);
+                rosterStudentId);
     }
 
     private Map<String, Integer> summarize(UUID sessionId) {
@@ -427,13 +423,22 @@ public class AttendanceSessionService {
         }
     }
 
-    private void ensureStudentExists(UUID studentId) {
+    private void ensureRosterStudentInSession(UUID sessionId, UUID rosterStudentId) {
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM booking_roster_students WHERE COALESCE(student_id, id) = ? AND roster_status = 'ACTIVE'",
+                """
+                SELECT count(*)
+                FROM attendance_sessions session_row
+                JOIN booking_roster_students brs
+                  ON brs.operation_plan_id = session_row.tour_id
+                WHERE session_row.id = ?
+                  AND brs.id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                """,
                 Integer.class,
-                studentId);
+                sessionId,
+                rosterStudentId);
         if (count == null || count == 0) {
-            throw new AppException("ATT-002", "Student not found", HttpStatus.NOT_FOUND);
+            throw new AppException("ATT-002", "Roster student not found in attendance session", HttpStatus.NOT_FOUND);
         }
     }
 
@@ -453,15 +458,15 @@ public class AttendanceSessionService {
         return normalized;
     }
 
-    private void writeAudit(UUID sessionId, UUID studentId, UUID actorId, String action, String reason, Object payload) {
+    private void writeAudit(UUID sessionId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
         jdbcTemplate.update("""
                 INSERT INTO attendance_audit_events
-                    (id, session_id, student_id, actor_id, action, reason, payload, created_at)
+                    (id, session_id, roster_student_id, actor_id, action, reason, payload, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, now())
                 """,
                 UUID.randomUUID(),
                 sessionId,
-                studentId,
+                rosterStudentId,
                 actorId,
                 action,
                 reason,
@@ -476,6 +481,6 @@ public class AttendanceSessionService {
         }
     }
 
-    private record StudentRosterItem(UUID studentId, UUID schoolId) {
+    private record StudentRosterItem(UUID rosterStudentId, UUID schoolId) {
     }
 }

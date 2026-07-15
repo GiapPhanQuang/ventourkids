@@ -10,7 +10,7 @@ public record OfflineSyncResponse(
 ) {
     public record RecordResult(
             UUID attendanceSessionId,
-            UUID studentId,
+            UUID rosterStudentId,
             String result
     ) {
     }

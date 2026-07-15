@@ -12,18 +12,13 @@ import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
 import com.ventourkids.features.facevector.entity.FaceAttendanceMatchLog;
-import com.ventourkids.features.facevector.entity.FaceModel;
-import com.ventourkids.features.facevector.entity.FaceProfile;
-import com.ventourkids.features.facevector.entity.FaceSample;
 import com.ventourkids.features.facevector.repository.FaceAttendanceMatchLogRepository;
-import com.ventourkids.features.facevector.repository.FaceModelRepository;
-import com.ventourkids.features.facevector.repository.FaceProfileRepository;
-import com.ventourkids.features.facevector.repository.FaceSampleRepository;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
 import com.ventourkids.features.media.service.InsightFaceClient;
 import com.ventourkids.features.media.service.InsightFaceUnavailableException;
+import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,6 +38,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -56,8 +52,6 @@ import java.util.UUID;
 @Service
 public class FaceVectorService {
     private static final Logger log = LoggerFactory.getLogger(FaceVectorService.class);
-    private static final String DEFAULT_MODEL_NAME = "InsightFace";
-    private static final String DEFAULT_MODEL_VERSION = "default";
     private static final BigDecimal DEFAULT_MATCH_THRESHOLD = new BigDecimal("0.72");
     private static final BigDecimal LOW_CONFIDENCE_THRESHOLD = new BigDecimal("0.50");
     private static final int DEFAULT_TOP_K = 5;
@@ -65,9 +59,6 @@ public class FaceVectorService {
     private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
 
-    private final FaceProfileRepository faceProfileRepository;
-    private final FaceSampleRepository faceSampleRepository;
-    private final FaceModelRepository faceModelRepository;
     private final FaceAttendanceMatchLogRepository attendanceMatchLogRepository;
     private final DocumentMetadataRepository documentMetadataRepository;
     private final InsightFaceClient insightFaceClient;
@@ -75,21 +66,17 @@ public class FaceVectorService {
     private final ObjectMapper objectMapper;
     private final S3Client s3Client;
     private final String bucketName;
+    private final KafkaEventPublisher kafkaEventPublisher;
 
     public FaceVectorService(
-            FaceProfileRepository faceProfileRepository,
-            FaceSampleRepository faceSampleRepository,
-            FaceModelRepository faceModelRepository,
             FaceAttendanceMatchLogRepository attendanceMatchLogRepository,
             DocumentMetadataRepository documentMetadataRepository,
             InsightFaceClient insightFaceClient,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             S3Client s3Client,
-            @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-local}}") String bucketName) {
-        this.faceProfileRepository = faceProfileRepository;
-        this.faceSampleRepository = faceSampleRepository;
-        this.faceModelRepository = faceModelRepository;
+            @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-local}}") String bucketName,
+            KafkaEventPublisher kafkaEventPublisher) {
         this.attendanceMatchLogRepository = attendanceMatchLogRepository;
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
@@ -97,74 +84,50 @@ public class FaceVectorService {
         this.objectMapper = objectMapper;
         this.s3Client = s3Client;
         this.bucketName = bucketName;
+        this.kafkaEventPublisher = kafkaEventPublisher;
     }
 
     @Transactional(readOnly = true)
     public FaceStatusResponse getStatus(UUID studentId) {
-        FaceProfile profile = faceProfileRepository.findByStudentId(studentId)
-                .orElseThrow(() -> new AppException("FACE-001", "Face profile not found", HttpStatus.NOT_FOUND));
-        return toStatusResponse(profile);
+        return toStatusResponse(resolveRosterStudent(studentId));
     }
 
     @Transactional
     public FaceEnrollmentResponse enroll(UUID actorId, FaceEnrollmentRequest request) {
         boolean accepted = request.accepted() == null || request.accepted();
-        FaceProfile profile = faceProfileRepository.findByStudentId(request.studentId())
-                .orElseGet(() -> newProfile(request));
-        profile.setSchoolId(request.schoolId());
-        profile.setConsentScope("FACE_ATTENDANCE");
-        profile.setConsentRecordId(request.consentRecordId());
-        profile.setStatus(accepted ? "ENROLLING" : "NOT_ENROLLED");
-        profile = faceProfileRepository.save(profile);
-
-        FaceSample sample = new FaceSample();
-        sample.setFaceProfileId(profile.getId());
-        sample.setImageUrl(request.imageUrl());
-        sample.setStorageProvider(StringUtils.hasText(request.storageProvider()) ? request.storageProvider() : "S3");
-        sample.setPose(request.pose());
-        sample.setQualityScore(request.qualityScore());
-        sample.setBlurScore(request.blurScore());
-        sample.setBrightnessScore(request.brightnessScore());
-        sample.setAccepted(accepted);
-        sample.setCapturedBy(actorId);
-        sample.setCapturedAt(request.capturedAt());
-        sample = faceSampleRepository.save(sample);
-        faceProfileRepository.flush();
-        faceSampleRepository.flush();
+        RosterFaceRow roster = resolveRosterStudent(request.studentId(), request.schoolId());
+        if (accepted) {
+            updateRosterProfileImage(roster.rosterStudentId(), request.imageUrl(), request.capturedAt());
+        }
 
         UUID embeddingId = null;
         int embeddingDimension = 0;
         if (accepted && request.embedding() != null && !request.embedding().isEmpty()) {
             List<Double> embedding = validateEmbedding(request.embedding());
             embeddingDimension = embedding.size();
-            FaceModel model = resolveModel(request, embeddingDimension);
             embeddingId = insertEmbedding(
-                    profile.getId(),
-                    sample.getId(),
-                    model.getId(),
+                    roster.rosterStudentId(),
                     vectorLiteral(embedding),
                     request.qualityScore(),
                     request.primaryEmbedding() == null || request.primaryEmbedding());
-            profile.setStatus("ACTIVE");
-            faceProfileRepository.save(profile);
         }
 
-        publishOutbox("FACE_ENROLLMENT_SAVED", "FACE_PROFILE", profile.getId(), Map.of(
-                "profileId", profile.getId(),
-                "sampleId", sample.getId(),
-                "studentId", profile.getStudentId(),
-                "schoolId", profile.getSchoolId(),
+        String status = embeddingId != null ? "ACTIVE" : (accepted ? "ENROLLING" : "NOT_ENROLLED");
+        publishOutbox("FACE_ENROLLMENT_SAVED", "ROSTER_STUDENT", roster.rosterStudentId(), Map.of(
+                "rosterStudentId", roster.rosterStudentId(),
+                "studentId", roster.rosterStudentId(),
+                "schoolId", roster.schoolId(),
                 "accepted", accepted,
+                "imageStoredOnRoster", StringUtils.hasText(request.imageUrl()),
                 "embeddingStored", embeddingId != null));
 
         return new FaceEnrollmentResponse(
-                profile.getId(),
-                sample.getId(),
+                roster.rosterStudentId(),
                 embeddingId,
-                profile.getStudentId(),
-                profile.getSchoolId(),
-                profile.getStatus(),
-                sample.isAccepted(),
+                roster.rosterStudentId(),
+                roster.schoolId(),
+                status,
+                accepted,
                 embeddingDimension);
     }
 
@@ -269,21 +232,23 @@ public class FaceVectorService {
         Instant startedAt = Instant.now();
         List<FaceSearchResult> candidates = List.of();
         String result = "MANUAL_REQUIRED";
-        UUID detectedStudentId = null;
-        UUID matchedProfileId = null;
+        UUID detectedRosterStudentId = null;
+        UUID matchedRosterStudentId = null;
         BigDecimal confidence = null;
 
         if (request.embedding() != null && !request.embedding().isEmpty()) {
             candidates = searchSimilar(
                     request.schoolId(),
+                    request.tourId(),
+                    request.groupId(),
                     validateEmbedding(request.embedding()),
                     normalizeTopK(request.topK()));
             if (candidates.isEmpty()) {
                 result = "NOT_MATCHED";
             } else {
                 FaceSearchResult best = candidates.get(0);
-                detectedStudentId = best.studentId();
-                matchedProfileId = best.faceProfileId();
+                detectedRosterStudentId = best.rosterStudentId();
+                matchedRosterStudentId = best.rosterStudentId();
                 confidence = best.confidence();
                 BigDecimal threshold = request.matchThreshold() == null ? DEFAULT_MATCH_THRESHOLD : request.matchThreshold();
                 if (confidence.compareTo(threshold) >= 0) {
@@ -292,8 +257,8 @@ public class FaceVectorService {
                     result = "LOW_CONFIDENCE";
                 } else {
                     result = "NOT_MATCHED";
-                    detectedStudentId = null;
-                    matchedProfileId = null;
+                    detectedRosterStudentId = null;
+                    matchedRosterStudentId = null;
                 }
             }
         }
@@ -305,31 +270,34 @@ public class FaceVectorService {
         log.setCheckpointId(request.checkpointId());
         log.setAttendanceSessionId(request.attendanceSessionId());
         log.setInputImageUrl(request.inputImageUrl());
-        log.setDetectedStudentId(detectedStudentId);
-        log.setMatchedFaceProfileId(matchedProfileId);
+        log.setDetectedRosterStudentId(detectedRosterStudentId);
+        log.setMatchedRosterStudentId(matchedRosterStudentId);
         log.setConfidence(confidence);
         log.setResult(result);
         log.setProcessedBy(actorId);
         log.setProcessingTimeMs(elapsedMs);
         log = attendanceMatchLogRepository.save(log);
-        updateAttendanceRecordFromCapture(request.attendanceSessionId(), detectedStudentId, log.getId(), result, confidence);
+        updateAttendanceRecordFromCapture(request.attendanceSessionId(), detectedRosterStudentId, log.getId(), result, confidence);
 
         Map<String, Object> attendancePayload = new LinkedHashMap<>();
         attendancePayload.put("logId", log.getId());
         attendancePayload.put("tourId", request.tourId());
         attendancePayload.put("schoolId", request.schoolId());
+        attendancePayload.put("groupId", request.groupId());
         attendancePayload.put("checkpointId", request.checkpointId());
         attendancePayload.put("attendanceSessionId", request.attendanceSessionId());
         attendancePayload.put("result", result);
-        attendancePayload.put("detectedStudentId", detectedStudentId);
+        attendancePayload.put("detectedRosterStudentId", detectedRosterStudentId);
+        attendancePayload.put("matchedRosterStudentId", matchedRosterStudentId);
         attendancePayload.put("confidence", confidence);
         publishOutbox("FACE_ATTENDANCE_CAPTURED", "FACE_ATTENDANCE_MATCH_LOG", log.getId(), attendancePayload);
+        kafkaEventPublisher.publishAttendanceEvent("FACE_CHECKED", attendancePayload);
 
         return new FaceAttendanceCaptureResponse(
                 log.getId(),
                 result,
-                detectedStudentId,
-                matchedProfileId,
+                detectedRosterStudentId,
+                matchedRosterStudentId,
                 confidence,
                 elapsedMs,
                 candidates);
@@ -354,11 +322,11 @@ public class FaceVectorService {
 
     private void updateAttendanceRecordFromCapture(
             UUID attendanceSessionId,
-            UUID detectedStudentId,
+            UUID detectedRosterStudentId,
             UUID logId,
             String result,
             BigDecimal confidence) {
-        if (attendanceSessionId == null || detectedStudentId == null) {
+        if (attendanceSessionId == null || detectedRosterStudentId == null) {
             return;
         }
 
@@ -373,7 +341,7 @@ public class FaceVectorService {
                     recorded_at = CASE WHEN ? = 'PRESENT' THEN now() ELSE recorded_at END,
                     updated_at = now()
                 WHERE session_id = ?
-                  AND student_id = ?
+                  AND roster_student_id = ?
                   AND EXISTS (
                       SELECT 1
                       FROM attendance_sessions s
@@ -387,129 +355,163 @@ public class FaceVectorService {
                 logId,
                 finalStatus,
                 attendanceSessionId,
-                detectedStudentId,
+                detectedRosterStudentId,
                 attendanceSessionId);
     }
 
-    private FaceProfile newProfile(FaceEnrollmentRequest request) {
-        FaceProfile profile = new FaceProfile();
-        profile.setStudentId(request.studentId());
-        profile.setSchoolId(request.schoolId());
-        profile.setConsentScope("FACE_ATTENDANCE");
-        profile.setConsentRecordId(request.consentRecordId());
-        profile.setStatus("NOT_ENROLLED");
-        return profile;
-    }
-
-    private FaceStatusResponse toStatusResponse(FaceProfile profile) {
+    private FaceStatusResponse toStatusResponse(RosterFaceRow roster) {
+        long embeddingCount = countEmbeddings(roster.rosterStudentId());
+        long sampleCount = StringUtils.hasText(roster.profileImageUrl()) ? 1 : 0;
+        String status = embeddingCount > 0 ? "ACTIVE" : (sampleCount > 0 ? "ENROLLING" : "NOT_ENROLLED");
         return new FaceStatusResponse(
-                profile.getId(),
-                profile.getStudentId(),
-                profile.getSchoolId(),
-                profile.getStatus(),
-                profile.getConsentScope(),
-                profile.getConsentRecordId(),
-                faceSampleRepository.countByFaceProfileId(profile.getId()),
-                countEmbeddings(profile.getId()));
-    }
-
-    private FaceModel resolveModel(FaceEnrollmentRequest request, int embeddingDimension) {
-        if (request.modelId() != null) {
-            FaceModel model = faceModelRepository.findById(request.modelId())
-                    .orElseThrow(() -> new AppException("FACE-002", "Face model not found", HttpStatus.BAD_REQUEST));
-            assertDimension(model, embeddingDimension);
-            return model;
-        }
-
-        String modelName = StringUtils.hasText(request.modelName()) ? request.modelName() : DEFAULT_MODEL_NAME;
-        String modelVersion = StringUtils.hasText(request.modelVersion()) ? request.modelVersion() : DEFAULT_MODEL_VERSION;
-        return faceModelRepository.findByModelNameAndModelVersion(modelName, modelVersion)
-                .map(model -> {
-                    assertDimension(model, embeddingDimension);
-                    return model;
-                })
-                .orElseGet(() -> createModel(modelName, modelVersion, embeddingDimension));
-    }
-
-    private FaceModel createModel(String modelName, String modelVersion, int embeddingDimension) {
-        FaceModel model = new FaceModel();
-        model.setModelName(modelName);
-        model.setModelVersion(modelVersion);
-        model.setEmbeddingDimension(embeddingDimension);
-        model.setDistanceMetric("COSINE");
-        model.setActive(true);
-        return faceModelRepository.save(model);
-    }
-
-    private void assertDimension(FaceModel model, int embeddingDimension) {
-        if (model.getEmbeddingDimension() != embeddingDimension) {
-            throw new AppException(
-                    "FACE-003",
-                    "Embedding dimension does not match selected face model",
-                    HttpStatus.BAD_REQUEST);
-        }
+                roster.rosterStudentId(),
+                roster.rosterStudentId(),
+                roster.schoolId(),
+                status,
+                "FACE_ATTENDANCE",
+                null,
+                sampleCount,
+                embeddingCount);
     }
 
     private UUID insertEmbedding(
-            UUID profileId,
-            UUID sampleId,
-            UUID modelId,
+            UUID rosterStudentId,
             String vectorLiteral,
             BigDecimal qualityScore,
             boolean primary) {
         UUID embeddingId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO face_embedding
-                    (id, face_profile_id, face_sample_id, model_id, embedding, quality_score, is_primary, status, created_at)
+                    (id, roster_student_id, embedding, quality_score, is_primary, status, created_at)
                 VALUES
-                    (?, ?, ?, ?, ?::vector, ?, ?, 'ACTIVE', now())
+                    (?, ?, ?::vector, ?, ?, 'ACTIVE', now())
                 """,
                 embeddingId,
-                profileId,
-                sampleId,
-                modelId,
+                rosterStudentId,
                 vectorLiteral,
                 qualityScore,
                 primary);
         return embeddingId;
     }
 
-    private long countEmbeddings(UUID profileId) {
+    private void updateRosterProfileImage(UUID rosterStudentId, String imageUrl, Instant capturedAt) {
+        if (!StringUtils.hasText(imageUrl)) {
+            return;
+        }
+        jdbcTemplate.update("""
+                UPDATE booking_roster_students
+                SET profile_image_url = ?,
+                    profile_image_uploaded_at = COALESCE(?, now()),
+                    updated_at = now()
+                WHERE id = ?
+                  AND roster_status = 'ACTIVE'
+                """,
+                imageUrl,
+                capturedAt == null ? null : Timestamp.from(capturedAt),
+                rosterStudentId);
+    }
+
+    private long countEmbeddings(UUID rosterStudentId) {
         Long count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM face_embedding WHERE face_profile_id = ? AND status = 'ACTIVE'",
+                "SELECT count(*) FROM face_embedding WHERE roster_student_id = ? AND status = 'ACTIVE'",
                 Long.class,
-                profileId);
+                rosterStudentId);
         return count == null ? 0 : count;
     }
 
+    private RosterFaceRow resolveRosterStudent(UUID studentId) {
+        return resolveRosterStudent(studentId, null);
+    }
+
+    private RosterFaceRow resolveRosterStudent(UUID studentId, UUID schoolId) {
+        List<Object> params = new java.util.ArrayList<>();
+        params.add(studentId);
+        String schoolFilter = "";
+        if (schoolId != null) {
+            schoolFilter = " AND school_id = ?";
+            params.add(schoolId);
+        }
+        List<RosterFaceRow> rows = jdbcTemplate.query("""
+                SELECT id, school_id, profile_image_url, profile_image_uploaded_at
+                FROM booking_roster_students
+                WHERE COALESCE(student_id, id) = ?
+                  AND roster_status = 'ACTIVE'
+                """ + schoolFilter + """
+                ORDER BY updated_at DESC NULLS LAST
+                LIMIT 1
+                """,
+                (rs, rowNum) -> new RosterFaceRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("school_id", UUID.class),
+                        rs.getString("profile_image_url"),
+                        rs.getTimestamp("profile_image_uploaded_at") == null
+                                ? null
+                                : rs.getTimestamp("profile_image_uploaded_at").toInstant()),
+                params.toArray());
+        if (rows.isEmpty()) {
+            throw new AppException("FACE-001", "Roster student not found", HttpStatus.NOT_FOUND);
+        }
+        return rows.get(0);
+    }
+
     private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK) {
+        return searchSimilar(schoolId, null, null, embedding, topK);
+    }
+
+    private List<FaceSearchResult> searchSimilar(
+            UUID schoolId,
+            UUID tourId,
+            UUID groupId,
+            List<Double> embedding,
+            int topK) {
         String vector = vectorLiteral(embedding);
-        return jdbcTemplate.query("""
+        StringBuilder sql = new StringBuilder("""
                 SELECT
-                    fp.student_id,
-                    fp.id AS face_profile_id,
+                    brs.id AS student_id,
+                    brs.id AS roster_student_id,
                     fe.id AS embedding_id,
                     ((fe.embedding <=> ?::vector))::numeric AS distance,
                     (1 - (fe.embedding <=> ?::vector))::numeric AS confidence
                 FROM face_embedding fe
-                JOIN face_profile fp ON fp.id = fe.face_profile_id
-                WHERE fp.school_id = ?
-                  AND fp.status = 'ACTIVE'
+                JOIN booking_roster_students brs ON brs.id = fe.roster_student_id
+                WHERE brs.school_id = ?
+                  AND brs.roster_status = 'ACTIVE'
                   AND fe.status = 'ACTIVE'
+                """);
+        List<Object> params = new java.util.ArrayList<>();
+        params.add(vector);
+        params.add(vector);
+        params.add(schoolId);
+        if (tourId != null) {
+            sql.append("  AND brs.operation_plan_id = ?\n");
+            params.add(tourId);
+        }
+        if (groupId != null) {
+            sql.append("  AND brs.class_id = ?\n");
+            params.add(groupId);
+        }
+        sql.append("""
                 ORDER BY fe.embedding <=> ?::vector
                 LIMIT ?
-                """,
+                """);
+        params.add(vector);
+        params.add(topK);
+        return jdbcTemplate.query(sql.toString(),
                 (rs, rowNum) -> new FaceSearchResult(
                         rs.getObject("student_id", UUID.class),
-                        rs.getObject("face_profile_id", UUID.class),
+                        rs.getObject("roster_student_id", UUID.class),
                         rs.getObject("embedding_id", UUID.class),
                         scale(rs.getBigDecimal("confidence")),
                         scale(rs.getBigDecimal("distance"))),
-                vector,
-                vector,
-                schoolId,
-                vector,
-                topK);
+                params.toArray());
+    }
+
+    private record RosterFaceRow(
+            UUID rosterStudentId,
+            UUID schoolId,
+            String profileImageUrl,
+            Instant profileImageUploadedAt
+    ) {
     }
 
     private int normalizeTopK(Integer topK) {

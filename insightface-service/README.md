@@ -1,5 +1,12 @@
 # VentourKids InsightFace Service
 
+> Current implementation note: use `booking_roster_students`,
+> `face_embedding.roster_student_id`, `tour_media`, `media_face_matches`, and
+> the existing `elasticsearch_sync_outbox`. Do not reintroduce the old
+> `face_profile`, `face_sample`, `media_asset`, `media_face_detection`, or
+> `media_student_match` branch for group-photo recognition.
+> Shared face contract: `04-Implement/face-filter/KTBMS-FACE-MEDIA-SHARED-CORE.md`.
+
 Service này dùng để phát hiện khuôn mặt, tạo embedding và đối chiếu học sinh trong ảnh chuyến đi.
 
 InsightFace không lưu ảnh học sinh bên trong service. Ảnh được lưu ở S3, còn vector khuôn mặt dùng để so khớp được lưu trong database.
@@ -9,10 +16,29 @@ InsightFace không lưu ảnh học sinh bên trong service. Ảnh được lưu
 - `booking_roster_students`: danh sách học sinh.
 - `parent.parent_child_links`: link tài khoản cha/mẹ với học sinh.
 - `parent.child_consents`: consent của phụ huynh, ví dụ `FACE_ATTENDANCE`.
-- `face_profile`: hồ sơ khuôn mặt của học sinh.
-- `face_sample`: ảnh khuôn mặt đã upload, trỏ tới S3.
-- `face_embedding`: vector khuôn mặt dùng để so khớp.
-- `media_face_match`: kết quả nhận diện học sinh trong media.
+- `face_embedding`: vector khuôn mặt, trỏ trực tiếp tới `booking_roster_students.id`.
+- `tour_media`: media chuyến đi đã upload.
+- `media_face_matches`: kết quả nhận diện học sinh trong media.
+
+## Shared Face Core
+
+Attendance and group-photo recognition share the same face core:
+
+```text
+Face Profile + Face Embedding
+  -> Same InsightFace ONNX Model
+  -> Same Preprocessing + Normalization
+  -> Same Similarity Evaluation
+```
+
+- Logical face profile is represented by `booking_roster_students` plus consent
+  and enrollment state.
+- Embeddings are stored in `face_embedding` and point to
+  `booking_roster_students.id`.
+- Mobile attendance uses local InsightFace-compatible ONNX inference.
+- Group photos use the server AI worker with the same model/preprocessing
+  contract.
+- The logical `media_student_match` step is persisted in `media_face_matches`.
 
 ## API InsightFace
 
@@ -69,10 +95,9 @@ Luồng xử lý:
 4. Upload ảnh lên S3.
 5. Lưu metadata ảnh vào `document_metadata`.
 6. Gọi InsightFace `/embed` để detect mặt và tạo embedding.
-7. Tạo/cập nhật `face_profile`.
-8. Lưu ảnh vào `face_sample`.
-9. Nếu có embedding hợp lệ, lưu vector vào `face_embedding` và set `face_profile.status = ACTIVE`.
-10. Lưu lịch sử submit vào `parent.face_sample_submissions`.
+7. Lưu URL ảnh đại diện vào `booking_roster_students.profile_image_url`.
+8. Nếu có embedding hợp lệ, lưu vector vào `face_embedding.roster_student_id`.
+9. Lưu lịch sử submit vào `parent.face_sample_submissions`.
 
 Nếu ảnh không detect được mặt thì không có embedding để so khớp media. Học sinh chưa được xem là enroll khuôn mặt thành công.
 
@@ -81,15 +106,19 @@ Nếu ảnh không detect được mặt thì không có embedding để so kh�
 Khi upload ảnh chuyến đi:
 
 1. API lưu media lên S3 và tạo `tour_media`.
-2. API gọi InsightFace `/recognize`.
-3. InsightFace detect tất cả khuôn mặt trong ảnh.
-4. Mỗi khuôn mặt được chuyển thành embedding.
-5. Service query `face_embedding` bằng pgvector.
-6. Chỉ so với `face_profile` và `face_embedding` đang `ACTIVE`.
-7. Nếu có `schoolId`, chỉ match trong cùng trường.
-8. Nếu confidence đạt ngưỡng, trả về `studentId`.
-9. API lưu kết quả vào `media_face_match`.
-10. Trang duyệt media hiển thị học sinh được match.
+2. API publish `MEDIA_UPLOADED` vào `media.events` (logical alias
+   `media.uploaded`).
+3. Server AI Worker nhận event và tải ảnh từ S3.
+4. Worker gọi InsightFace `/recognize`.
+5. InsightFace detect tất cả khuôn mặt trong ảnh.
+6. Mỗi khuôn mặt được chuyển thành embedding đã normalize.
+7. Service query `face_embedding` bằng pgvector.
+8. Chỉ so với `booking_roster_students` và `face_embedding` đang `ACTIVE`.
+9. Luôn scope theo `tourId`; nếu có `groupId` thì dùng cột nhóm/lớp sẵn có.
+10. Nếu confidence đạt ngưỡng, trả về `booking_roster_students.id` làm `studentId`.
+11. Worker lưu logical `media_student_match` vào `media_face_matches`.
+12. Worker publish `MEDIA_FACE_PROCESSED`.
+13. Trang duyệt media hiển thị học sinh được match.
 
 So khớp vector:
 
@@ -101,24 +130,25 @@ ORDER BY fe.embedding <=> input_embedding
 
 Nút **Gọi lại** ở trang duyệt media dùng để xử lý lại ảnh:
 
-1. API tải lại ảnh media từ S3.
-2. Xóa match cũ trong `media_face_match`.
-3. Set trạng thái media về `PROCESSING`.
-4. Gọi lại `/recognize`.
-5. Lưu kết quả mới.
+1. API set trạng thái media về `PROCESSING`.
+2. API publish lại `MEDIA_UPLOADED` với `attempt` tăng thêm.
+3. Server AI Worker tải lại ảnh media từ S3.
+4. Worker xóa match cũ trong `media_face_matches`.
+5. Worker gọi lại `/recognize`.
+6. Worker lưu kết quả mới và publish `MEDIA_FACE_PROCESSED`.
 
 Dùng khi vừa seed thêm embedding, sửa service, hoặc InsightFace lỗi tạm thời.
 
 ## Hướng Scale
 
-Khi tải tăng, nên chuyển face processing sang async:
+Face processing for media should run async by default:
 
 1. Upload media chỉ lưu S3 và DB.
-2. API publish job vào Kafka, ví dụ `MEDIA_FACE_PROCESS_REQUESTED`.
+2. API publish `MEDIA_UPLOADED` vào Kafka topic `media.events`.
 3. Face worker đọc job.
 4. Worker tải ảnh từ S3.
 5. Worker gọi InsightFace hoặc chạy model.
-6. Worker lưu `media_face_match`.
+6. Worker lưu `media_face_matches`.
 7. Worker cập nhật `face_processing_status`.
 8. UI poll/refetch trạng thái.
 
@@ -129,9 +159,9 @@ Lợi ích:
 - Scale ngang nhiều worker.
 - Lỗi InsightFace không làm hỏng request upload.
 
-## Luồng Kafka Đề Xuất
+## Luồng Kafka Chuẩn
 
-Luồng này dùng để tách việc upload media khỏi việc nhận diện khuôn mặt.
+Luồng này tách việc upload media khỏi việc nhận diện khuôn mặt.
 
 ### 1. Producer: API Upload Media
 
@@ -139,11 +169,11 @@ Khi người dùng upload ảnh chuyến đi:
 
 1. API upload file lên S3.
 2. API tạo record `tour_media`.
-3. API set `face_processing_status = PENDING`.
-4. API publish message vào Kafka topic:
+3. API set `face_processing_status = PROCESSING`.
+4. API publish message vào Kafka topic `media.events` với event type:
 
 ```text
-MEDIA_FACE_PROCESS_REQUESTED
+MEDIA_UPLOADED
 ```
 
 Payload gợi ý:
@@ -164,7 +194,8 @@ Payload gợi ý:
 
 ### 2. Consumer: Face Worker
 
-Face worker subscribe topic `MEDIA_FACE_PROCESS_REQUESTED`.
+Face worker subscribe topic `media.events` và chỉ xử lý event type
+`MEDIA_UPLOADED` cho media type `IMAGE`.
 
 Luồng xử lý:
 
@@ -174,12 +205,12 @@ Luồng xử lý:
 4. Tải ảnh từ S3 bằng `documentMetadataId` hoặc `objectKey`.
 5. Gọi InsightFace `/recognize`.
 6. Xóa match cũ của media nếu đây là retry.
-7. Lưu match mới vào `media_face_match`.
+7. Lưu match mới vào `media_face_matches`.
 8. Cập nhật `tour_media.face_processing_status = COMPLETED`.
 9. Publish event kết quả:
 
 ```text
-MEDIA_FACE_PROCESS_COMPLETED
+MEDIA_FACE_PROCESSED
 ```
 
 Nếu lỗi:
@@ -189,7 +220,7 @@ Nếu lỗi:
 3. Publish event:
 
 ```text
-MEDIA_FACE_PROCESS_FAILED
+MEDIA_FACE_PROCESSED
 ```
 
 ### 3. Retry
@@ -197,7 +228,7 @@ MEDIA_FACE_PROCESS_FAILED
 Nút **Gọi lại** trên màn duyệt media không nên xử lý trực tiếp trong request. Nút này nên publish lại Kafka message:
 
 ```text
-MEDIA_FACE_PROCESS_REQUESTED
+MEDIA_UPLOADED
 ```
 
 Khác biệt:
@@ -228,13 +259,13 @@ Worker cần xử lý idempotent để tránh Kafka gửi trùng message:
 - Dùng `mediaId` làm khóa chính của job.
 - Nếu media đã `COMPLETED` và không phải retry thì bỏ qua.
 - Nếu là retry thì xóa match cũ rồi xử lý lại.
-- Có thể lưu thêm bảng `media_face_processing_jobs` để tracking attempt, status, error và thời gian xử lý.
+- Không tạo thêm bảng job mặc định; dùng `tour_media.face_processing_status`,
+  `face_processing_error`, Kafka retry metadata, log và metric để tracking.
 
-### 5. Topic Gợi Ý
+### 5. Topic / Event Gợi Ý
 
-- `MEDIA_FACE_PROCESS_REQUESTED`: yêu cầu xử lý nhận diện.
-- `MEDIA_FACE_PROCESS_COMPLETED`: xử lý thành công.
-- `MEDIA_FACE_PROCESS_FAILED`: xử lý lỗi.
+- `MEDIA_UPLOADED`: yêu cầu worker xử lý ảnh mới.
+- `MEDIA_FACE_PROCESSED`: xử lý thành công hoặc thất bại; payload mang status.
 - `MEDIA_FACE_MATCH_FOUND`: optional, phát event khi match được học sinh.
 
 ## Trường Hợp Upload Cả Nghìn Ảnh
@@ -247,11 +278,11 @@ Luồng đề xuất:
 Bulk Upload
   -> S3
   -> tour_media: PENDING
-  -> Kafka: MEDIA_FACE_PROCESS_REQUESTED
+  -> Kafka media.events: MEDIA_UPLOADED
   -> Face Worker Pool
   -> InsightFace /recognize
   -> pgvector match
-  -> media_face_match
+  -> media_face_matches
   -> tour_media: COMPLETED/FAILED
   -> UI progress
 ```
@@ -260,7 +291,7 @@ API upload cần làm nhanh:
 
 1. Upload file lên S3.
 2. Tạo record `tour_media`.
-3. Set `face_processing_status = PENDING`.
+3. Set `face_processing_status = PROCESSING`.
 4. Publish từng media thành một Kafka message.
 5. Trả response cho user, không chờ InsightFace xử lý xong.
 
@@ -271,7 +302,7 @@ Face worker xử lý từ từ:
 3. Tải ảnh từ S3.
 4. Gọi InsightFace `/recognize`.
 5. Match vector trong DB.
-6. Lưu `media_face_match`.
+6. Lưu `media_face_matches`.
 7. Cập nhật trạng thái media.
 
 Cơ chế cần có khi xử lý số lượng lớn:
@@ -289,7 +320,7 @@ Cơ chế cần có khi xử lý số lượng lớn:
 Gợi ý bảng tracking:
 
 ```text
-media_face_processing_jobs
+Use `tour_media.face_processing_status` + logs/metrics by default
 ```
 
 Các cột nên có:

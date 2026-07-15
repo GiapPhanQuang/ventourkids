@@ -10,10 +10,12 @@ import java.util.UUID;
  *
  * <p>Event types published to {@code media.events}:
  * <ul>
- *   <li>{@code MEDIA_UPLOADED}         – new media item stored and face-processed</li>
- *   <li>{@code MEDIA_APPROVED}         – moderator approved</li>
- *   <li>{@code MEDIA_REJECTED}         – moderator rejected</li>
- *   <li>{@code FACE_MATCH_COMPLETED}   – face recognition finished</li>
+ *   <li>{@code MEDIA_UPLOADED} - new media item stored and queued/processed</li>
+ *   <li>{@code MEDIA_APPROVED} - moderator approved</li>
+ *   <li>{@code MEDIA_REJECTED} - moderator rejected</li>
+ *   <li>{@code MEDIA_HIDDEN} - hidden by policy</li>
+ *   <li>{@code MEDIA_DELETED_BY_POLICY} - deleted by policy</li>
+ *   <li>{@code MEDIA_FACE_PROCESSED} - face recognition finished</li>
  * </ul>
  */
 @Builder

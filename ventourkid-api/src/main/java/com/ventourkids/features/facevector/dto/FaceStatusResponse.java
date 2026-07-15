@@ -3,7 +3,7 @@ package com.ventourkids.features.facevector.dto;
 import java.util.UUID;
 
 public record FaceStatusResponse(
-        UUID profileId,
+        UUID rosterStudentId,
         UUID studentId,
         UUID schoolId,
         String status,

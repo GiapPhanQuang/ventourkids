@@ -61,13 +61,16 @@ public class HttpInsightFaceClient implements InsightFaceClient {
     }
 
     @Override
-    public InsightFaceRecognitionResponse recognize(byte[] imageBytes, String filename, UUID tourId) {
+    public InsightFaceRecognitionResponse recognize(byte[] imageBytes, String filename, UUID tourId, UUID groupId) {
         if (!enabled || !StringUtils.hasText(baseUrl)) {
             return new InsightFaceRecognitionResponse(List.of());
         }
 
         var body = new LinkedMultiValueMap<String, Object>();
         body.add("tourId", tourId.toString());
+        if (groupId != null) {
+            body.add("groupId", groupId.toString());
+        }
         body.add("image", imageResource(imageBytes, filename));
 
         try {

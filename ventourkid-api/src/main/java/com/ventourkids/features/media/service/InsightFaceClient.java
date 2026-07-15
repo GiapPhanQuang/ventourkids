@@ -11,5 +11,9 @@ public interface InsightFaceClient {
         return new InsightFaceEmbeddingResponse(List.of());
     }
 
-    InsightFaceRecognitionResponse recognize(byte[] imageBytes, String filename, UUID tourId);
+    default InsightFaceRecognitionResponse recognize(byte[] imageBytes, String filename, UUID tourId) {
+        return recognize(imageBytes, filename, tourId, null);
+    }
+
+    InsightFaceRecognitionResponse recognize(byte[] imageBytes, String filename, UUID tourId, UUID groupId);
 }

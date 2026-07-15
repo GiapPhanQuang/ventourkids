@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
+import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.service.FaceVectorService;
@@ -349,7 +350,7 @@ public class ParentChildService {
         LinkChildResponse link = createActiveLink(parentId, student, school, null, "CHILD_LINKED_BY_FACE", Map.of(
                 "verificationMethod", "FACE_SCAN",
                 "confidence", best.confidence(),
-                "matchedFaceProfileId", best.faceProfileId(),
+                "matchedRosterStudentId", best.rosterStudentId(),
                 "inputImageUrl", request.inputImageUrl() == null ? "" : request.inputImageUrl()));
         return new LinkChildByFaceResponse(
                 link.linkId(),
@@ -359,7 +360,7 @@ public class ParentChildService {
                 link.grade(),
                 link.linkStatus(),
                 best.confidence(),
-                best.faceProfileId(),
+                best.rosterStudentId(),
                 "FACE_SCAN",
                 candidates);
     }
@@ -528,25 +529,29 @@ public class ParentChildService {
                        NULL::date AS date_of_birth,
                        brs.class_name,
                        sch.name AS school_name,
-                       COALESCE(brs.profile_image_url, fs.image_url) AS profile_image_url,
+                       brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
-                       fp.status AS face_status,
-                       fp.updated_at AS face_enrolled_at
+                       CASE
+                           WHEN EXISTS (
+                               SELECT 1 FROM face_embedding fe
+                               WHERE fe.roster_student_id = brs.id
+                                 AND fe.status = 'ACTIVE'
+                           ) THEN 'ACTIVE'
+                           WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
+                           ELSE 'NOT_ENROLLED'
+                       END AS face_status,
+                       COALESCE((
+                           SELECT max(fe.created_at)
+                           FROM face_embedding fe
+                           WHERE fe.roster_student_id = brs.id
+                             AND fe.status = 'ACTIVE'
+                       ), brs.profile_image_uploaded_at) AS face_enrolled_at
                 FROM booking_roster_students brs
                 JOIN parent_trip_links ptl ON ptl.roster_student_id = brs.id
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN schools sch ON sch.id = brs.school_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN face_profile fp ON fp.student_id = brs.id
-                LEFT JOIN LATERAL (
-                    SELECT sample.image_url
-                    FROM face_sample sample
-                    WHERE sample.face_profile_id = fp.id
-                      AND sample.is_accepted = true
-                    ORDER BY sample.captured_at DESC NULLS LAST, sample.id DESC
-                    LIMIT 1
-                ) fs ON true
                 WHERE ptl.id = ?
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY brs.updated_at DESC NULLS LAST
@@ -571,25 +576,29 @@ public class ParentChildService {
                        NULL::date AS date_of_birth,
                        brs.class_name,
                        sch.name AS school_name,
-                       COALESCE(brs.profile_image_url, fs.image_url) AS profile_image_url,
+                       brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
-                       fp.status AS face_status,
-                       fp.updated_at AS face_enrolled_at
+                       CASE
+                           WHEN EXISTS (
+                               SELECT 1 FROM face_embedding fe
+                               WHERE fe.roster_student_id = brs.id
+                                 AND fe.status = 'ACTIVE'
+                           ) THEN 'ACTIVE'
+                           WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
+                           ELSE 'NOT_ENROLLED'
+                       END AS face_status,
+                       COALESCE((
+                           SELECT max(fe.created_at)
+                           FROM face_embedding fe
+                           WHERE fe.roster_student_id = brs.id
+                             AND fe.status = 'ACTIVE'
+                       ), brs.profile_image_uploaded_at) AS face_enrolled_at
                 FROM parent_trip_links ptl
                 JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN schools sch ON sch.id = brs.school_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN face_profile fp ON fp.student_id = brs.id
-                LEFT JOIN LATERAL (
-                    SELECT sample.image_url
-                    FROM face_sample sample
-                    WHERE sample.face_profile_id = fp.id
-                      AND sample.is_accepted = true
-                    ORDER BY sample.captured_at DESC NULLS LAST, sample.id DESC
-                    LIMIT 1
-                ) fs ON true
                 WHERE ptl.parent_profile_id = ?
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
@@ -668,22 +677,20 @@ public class ParentChildService {
         UUID submissionId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO parent.face_sample_submissions
-                    (id, parent_user_id, student_id, image_url, captured_at, status, face_profile_id, face_sample_id, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'ENROLLING', ?, ?, now(), now())
+                    (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'ENROLLING', now(), now())
                 """,
                 submissionId,
                 parentId,
                 studentId,
                 request.imageUrl(),
-                request.capturedAt() == null ? null : Timestamp.from(request.capturedAt()),
-                enrollment.profileId(),
-                enrollment.sampleId());
+                request.capturedAt() == null ? null : Timestamp.from(request.capturedAt()));
 
         return new ParentFaceSampleResponse(
                 submissionId,
                 studentId,
-                enrollment.profileId(),
-                enrollment.sampleId(),
+                enrollment.rosterStudentId(),
+                enrollment.embeddingId(),
                 "ENROLLING");
     }
 
@@ -697,44 +704,43 @@ public class ParentChildService {
         UUID studentId = access.studentId();
 
         UUID schoolId = schoolIdForStudent(studentId);
-        FaceEnrollmentResponse enrollment = faceVectorService.enrollWithImage(
-                parentId,
+        FaceImageUploadResponse upload = faceVectorService.uploadEnrollmentImage(studentId, file);
+        Instant effectiveCapturedAt = capturedAt == null ? Instant.now() : capturedAt;
+        FaceEnrollmentResponse enrollment = faceVectorService.enroll(parentId, new FaceEnrollmentRequest(
                 studentId,
                 schoolId,
                 null,
-                file,
+                upload.imageUrl(),
+                upload.storageProvider(),
                 "FRONTAL",
                 null,
                 null,
                 null,
                 true,
-                capturedAt == null ? Instant.now() : capturedAt,
+                effectiveCapturedAt,
                 null,
                 "InsightFace",
                 "buffalo_l",
-                null,
-                false);
+                upload.embedding(),
+                false));
 
-        String imageUrl = faceSampleImageUrl(enrollment.sampleId());
         UUID submissionId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO parent.face_sample_submissions
-                    (id, parent_user_id, student_id, image_url, captured_at, status, face_profile_id, face_sample_id, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'ENROLLING', ?, ?, now(), now())
+                    (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'ENROLLING', now(), now())
                 """,
                 submissionId,
                 parentId,
                 studentId,
-                imageUrl,
-                capturedAt == null ? Timestamp.from(Instant.now()) : Timestamp.from(capturedAt),
-                enrollment.profileId(),
-                enrollment.sampleId());
+                upload.imageUrl(),
+                Timestamp.from(effectiveCapturedAt));
 
         return new ParentFaceSampleResponse(
                 submissionId,
                 studentId,
-                enrollment.profileId(),
-                enrollment.sampleId(),
+                enrollment.rosterStudentId(),
+                enrollment.embeddingId(),
                 "ENROLLING");
     }
 
@@ -783,7 +789,7 @@ public class ParentChildService {
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                 LEFT JOIN attendance_sessions ats ON ats.tour_id = op.id
-                LEFT JOIN attendance_records ar ON ar.session_id = ats.id AND ar.student_id = brs.id
+                LEFT JOIN attendance_records ar ON ar.session_id = ats.id AND ar.roster_student_id = brs.id
                 LEFT JOIN LATERAL (
                     SELECT count(*) AS media_count
                     FROM tour_media tm
@@ -1185,14 +1191,6 @@ public class ParentChildService {
                     """, UUID.class, studentId);
         } catch (EmptyResultDataAccessException exception) {
             throw new AppException("PAR-006", "Student not found", HttpStatus.NOT_FOUND);
-        }
-    }
-
-    private String faceSampleImageUrl(UUID sampleId) {
-        try {
-            return jdbcTemplate.queryForObject("SELECT image_url FROM face_sample WHERE id = ?", String.class, sampleId);
-        } catch (EmptyResultDataAccessException exception) {
-            throw new AppException("PAR-012", "Face sample image not found", HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 

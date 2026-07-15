@@ -66,15 +66,15 @@ public class AttendanceSessionController {
     }
 
     @Operation(summary = "Override one attendance record manually")
-    @PutMapping("/attendance/sessions/{sessionId}/records/{studentId}/override")
+    @PutMapping("/attendance/sessions/{sessionId}/records/{rosterStudentId}/override")
     public ApiResponse<AttendanceRecordResponse> overrideRecord(
             @PathVariable UUID sessionId,
-            @PathVariable UUID studentId,
+            @PathVariable UUID rosterStudentId,
             @Valid @RequestBody OverrideAttendanceRecordRequest request,
             Authentication authentication) {
         return ApiResponse.success(
                 "Attendance record overridden",
-                attendanceSessionService.overrideRecord(actorId(authentication), sessionId, studentId, request));
+                attendanceSessionService.overrideRecord(actorId(authentication), sessionId, rosterStudentId, request));
     }
 
     @Operation(summary = "Close an attendance session")

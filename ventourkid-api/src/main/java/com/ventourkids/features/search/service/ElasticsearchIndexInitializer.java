@@ -128,6 +128,7 @@ public class ElasticsearchIndexInitializer {
                       "mediaId": {"type": "keyword"},
                       "tourId": {"type": "keyword"},
                       "schoolId": {"type": "keyword"},
+                      "groupId": {"type": "keyword"},
                       "uploadedBy": {"type": "keyword"},
                       "uploaderRole": {"type": "keyword"},
                       "mediaType": {"type": "keyword"},

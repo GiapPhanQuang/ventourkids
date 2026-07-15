@@ -1,5 +1,6 @@
 package com.ventourkids.features.media.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.dto.InsightFaceRecognitionResponse;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
@@ -37,6 +39,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -49,6 +52,8 @@ class TourMediaServiceTest {
     private final MediaStorageService mediaStorageService = mock(MediaStorageService.class);
     private final InsightFaceClient insightFaceClient = mock(InsightFaceClient.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
+    private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
@@ -65,7 +70,10 @@ class TourMediaServiceTest {
                 new TourMediaMapper(),
                 new BigDecimal("0.72"),
                 kafkaEventPublisher,
-                new MediaMetrics(meterRegistry));
+                new MediaMetrics(meterRegistry),
+                jdbcTemplate,
+                objectMapper,
+                false);
 
         when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {
             TourMedia media = invocation.getArgument(0);
@@ -78,12 +86,18 @@ class TourMediaServiceTest {
         when(mediaAuditEventRepository.save(any(MediaAuditEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(mediaFaceMatchRepository.findByMedia_IdOrderByConfidenceDesc(any(UUID.class)))
                 .thenAnswer(invocation -> savedMedia.get().getFaceMatches());
+        when(tourMediaRepository.findById(any(UUID.class))).thenAnswer(invocation -> {
+            UUID mediaId = invocation.getArgument(0);
+            TourMedia media = savedMedia.get();
+            return media != null && mediaId.equals(media.getId()) ? Optional.of(media) : Optional.empty();
+        });
     }
 
     @Test
     void uploadImageClassifiesStudentFaceWithInsightFace() {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
+        UUID groupId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -95,7 +109,8 @@ class TourMediaServiceTest {
 
         when(mediaStorageService.uploadTourMedia(any(byte[].class), eq("class-a.jpg"), eq("image/jpeg"), eq(tourId)))
                 .thenReturn(metadata);
-        when(insightFaceClient.recognize(any(byte[].class), eq("class-a.jpg"), eq(tourId)))
+        when(mediaStorageService.download(metadata.getId())).thenReturn("fake-image".getBytes());
+        when(insightFaceClient.recognize(any(byte[].class), anyString(), eq(tourId), eq(groupId)))
                 .thenReturn(new InsightFaceRecognitionResponse(List.of(
                         new InsightFaceRecognitionResponse.DetectedFace(
                                 studentId,
@@ -110,7 +125,7 @@ class TourMediaServiceTest {
                 tourId,
                 null,
                 null,
-                null,
+                groupId,
                 "Morning activity",
                 file);
 
@@ -119,7 +134,7 @@ class TourMediaServiceTest {
         assertThat(response.detectedFaceCount()).isEqualTo(1);
         assertThat(response.faceMatches().get(0).studentId()).isEqualTo(studentId);
         assertThat(response.faceMatches().get(0).matchStatus()).isEqualTo(FaceMatchStatus.MATCHED);
-        verify(insightFaceClient).recognize(any(byte[].class), eq("class-a.jpg"), eq(tourId));
+        verify(insightFaceClient).recognize(any(byte[].class), anyString(), eq(tourId), eq(groupId));
     }
 
     @Test
