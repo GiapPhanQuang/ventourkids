@@ -129,9 +129,8 @@ function TourPackageDetailPage() {
   const [destinations, setDestinations] = useState([])
   const [activities, setActivities] = useState([])
   const [itineraryDrafts, setItineraryDrafts] = useState({})
+  const [activityDrafts, setActivityDrafts] = useState([])
   const [newItemDestinationId, setNewItemDestinationId] = useState('')
-  const [newActivityName, setNewActivityName] = useState('')
-  const [newActivityDetail, setNewActivityDetail] = useState('')
   const [newItemStartTime, setNewItemStartTime] = useState('')
   const [newItemKind, setNewItemKind] = useState('NORMAL')
   const [itineraryError, setItineraryError] = useState(null)
@@ -338,16 +337,11 @@ function TourPackageDetailPage() {
     setSaving(true)
     try {
       if (isNew) {
-        const inlineActivityKeys = new Set(
-          itineraryItems
-            .filter((item) => item.kind === 'NORMAL' && item.activityClientKey)
-            .map((item) => item.activityClientKey),
-        )
         // Itinerary is captured inline and submitted together (like the booking proposal flow).
         const payload = {
           ...toTourPackagePayload(values),
           activities: activities
-            .filter((activity) => activity.clientKey && inlineActivityKeys.has(activity.clientKey))
+            .filter((activity) => activity.clientKey)
             .map((activity) => ({
               clientKey: activity.clientKey,
               name: activity.name,
@@ -424,73 +418,112 @@ function TourPackageDetailPage() {
     }
   }
 
-  const updateItineraryDraft = (activityId, patch) => {
-    setItineraryDrafts((drafts) => ({
-      ...drafts,
-      [activityId]: {
-        title: '',
-        description: '',
-        startTime: '',
-        ...(drafts[activityId] ?? {}),
-        ...patch,
-      },
-    }))
-  }
-
-  const clearItineraryDraft = (activityId) => {
-    setItineraryDrafts((drafts) => ({
-      ...drafts,
-      [activityId]: { title: '', description: '', startTime: '' },
-    }))
-  }
-
-  const onCreateActivityTemplate = async () => {
+  const addActivityDraft = () => {
     setItineraryError(null)
     if (!newItemDestinationId) {
       setItineraryError('Vui lòng chọn điểm đến.')
       return
     }
-    if (!newActivityName.trim()) {
+    setActivityDrafts((drafts) => [
+      ...drafts,
+      {
+        id: `draft-act-${crypto.randomUUID()}`,
+        destinationId: newItemDestinationId,
+        name: '',
+        detail: '',
+      },
+    ])
+  }
+
+  const updateActivityDraft = (draftId, patch) => {
+    setActivityDrafts((drafts) => drafts.map((draft) => (
+      draft.id === draftId ? { ...draft, ...patch } : draft
+    )))
+  }
+
+  const removeActivityDraft = (draftId) => {
+    setActivityDrafts((drafts) => drafts.filter((draft) => draft.id !== draftId))
+  }
+
+  const addItineraryDraft = (activityId) => {
+    setItineraryDrafts((drafts) => ({
+      ...drafts,
+      [activityId]: [
+        ...(drafts[activityId] ?? []),
+        {
+          id: `draft-item-${crypto.randomUUID()}`,
+          title: '',
+          description: '',
+          startTime: '',
+        },
+      ],
+    }))
+  }
+
+  const updateItineraryDraft = (activityId, draftId, patch) => {
+    setItineraryDrafts((drafts) => ({
+      ...drafts,
+      [activityId]: (drafts[activityId] ?? []).map((draft) => (
+        draft.id === draftId ? { ...draft, ...patch } : draft
+      )),
+    }))
+  }
+
+  const removeItineraryDraft = (activityId, draftId) => {
+    setItineraryDrafts((drafts) => ({
+      ...drafts,
+      [activityId]: (drafts[activityId] ?? []).filter((draft) => draft.id !== draftId),
+    }))
+  }
+
+  const onCreateActivityTemplate = async (draftId) => {
+    setItineraryError(null)
+    const draft = activityDrafts.find((item) => item.id === draftId)
+    if (!draft?.destinationId) {
+      setItineraryError('Vui lòng chọn điểm đến.')
+      return
+    }
+    if (!draft.name.trim()) {
       setItineraryError('Vui lòng nhập tên activity.')
       return
     }
     if (isNew) {
-      const destination = destinations.find((item) => item.id === newItemDestinationId)
+      const destination = destinations.find((item) => item.id === draft.destinationId)
       const clientKey = `tmp-act-${crypto.randomUUID()}`
       setActivities((items) => [
         ...items,
         {
           id: clientKey,
           clientKey,
-          name: newActivityName.trim(),
-          detail: newActivityDetail.trim() || null,
-          destinationId: newItemDestinationId,
+          name: draft.name.trim(),
+          detail: draft.detail.trim() || null,
+          destinationId: draft.destinationId,
           destinationName: destination?.name ?? null,
         },
       ])
-      setNewActivityName('')
-      setNewActivityDetail('')
+      removeActivityDraft(draftId)
       toast.success('Đã thêm activity vào bản nháp.')
       return
     }
     try {
       const created = await createActivity({
-        name: newActivityName.trim(),
-        detail: newActivityDetail.trim() || null,
-        destinationId: newItemDestinationId,
+        name: draft.name.trim(),
+        detail: draft.detail.trim() || null,
+        destinationId: draft.destinationId,
       })
       setActivities((items) => [...items, created])
-      setNewActivityName('')
-      setNewActivityDetail('')
+      removeActivityDraft(draftId)
       toast.success('Đã thêm activity vào điểm đến.')
     } catch (error) {
       setItineraryError(error?.message || 'Tạo activity không thành công.')
     }
   }
 
-  const onAddItineraryItem = async (activity = null) => {
+  const onAddItineraryItem = async (activity = null, draftId = null) => {
     setItineraryError(null)
-    const draft = activity ? (itineraryDrafts[activity.id] ?? {}) : {}
+    const draft = activity
+      ? (itineraryDrafts[activity.id] ?? []).find((item) => item.id === draftId) ?? {}
+      : {}
     const startTime = activity ? draft.startTime : newItemStartTime
     const title = activity ? draft.title : ''
     const description = activity ? draft.description : ''
@@ -531,7 +564,7 @@ function TourPackageDetailPage() {
         },
       ])
       setNewItemStartTime('')
-      if (activity) clearItineraryDraft(activity.id)
+      if (activity) removeItineraryDraft(activity.id, draftId)
       return
     }
 
@@ -549,8 +582,11 @@ function TourPackageDetailPage() {
       })
       const items = await listItineraryItems(id)
       setItineraryItems(items)
-      setNewItemStartTime('')
-      if (activity) clearItineraryDraft(activity.id)
+      if (activity) {
+        removeItineraryDraft(activity.id, draftId)
+      } else {
+        setNewItemStartTime('')
+      }
       toast.success('Đã thêm điểm dừng.')
     } catch (error) {
       // PKG_ACTIVITY_NOT_USABLE attaches under the activity select (EDS-002 §4.2).
@@ -608,6 +644,18 @@ function TourPackageDetailPage() {
   const visibleActivities = newItemDestinationId
     ? activities.filter((activity) => activity.destinationId === newItemDestinationId)
     : []
+  const visibleActivityDrafts = newItemDestinationId
+    ? activityDrafts.filter((draft) => draft.destinationId === newItemDestinationId)
+    : []
+  const anchorItems = sortItinerary(itineraryItems.filter((item) => item.kind !== 'NORMAL'))
+  const looseItineraryItems = readOnly ? sortItinerary(itineraryItems) : anchorItems
+  const itemsForActivity = (activity) => sortItinerary(itineraryItems.filter((item) => (
+    item.kind === 'NORMAL'
+    && (
+      (activity.clientKey && item.activityClientKey === activity.clientKey)
+      || (!activity.clientKey && item.activityId === activity.id)
+    )
+  )))
   const packageImages = tourPackage?.images ?? []
   // Itinerary is now part of creation; tags stay edit-only (attach after the package exists).
   const tabs = isNew ? [TAB_INFO, TAB_ITINERARY] : [TAB_INFO, TAB_ITINERARY, TAB_TAGS]
@@ -920,9 +968,8 @@ function TourPackageDetailPage() {
                       setNewItemKind(event.target.value)
                       if (event.target.value !== 'NORMAL') {
                         setNewItemDestinationId('')
-                        setNewActivityName('')
-                        setNewActivityDetail('')
                         setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
+                        setActivityDrafts([])
                         setItineraryDrafts({})
                       }
                       setItineraryError(null)
@@ -940,6 +987,7 @@ function TourPackageDetailPage() {
                       onChange={(event) => {
                         setNewItemDestinationId(event.target.value)
                         setActivities((items) => (isNew ? items.filter((activity) => activity.clientKey) : []))
+                        setActivityDrafts((drafts) => drafts.filter((draft) => draft.destinationId === event.target.value))
                         setItineraryDrafts({})
                         setItineraryError(null)
                       }}
@@ -963,35 +1011,16 @@ function TourPackageDetailPage() {
 
                 {newItemKind === 'NORMAL' ? (
                   <div className="space-y-3">
-                    {/* Activity template creator */}
-                    <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-                      <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
                         Activity templates tại điểm đến
                       </p>
-                      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-                        <input
-                          className={inputClasses}
-                          value={newActivityName}
-                          aria-invalid={Boolean(itineraryError)}
-                          disabled={!newItemDestinationId}
-                          onChange={(event) => setNewActivityName(event.target.value)}
-                          placeholder={newItemDestinationId ? 'Tên activity rồi ấn +' : 'Chọn điểm đến trước'}
-                        />
-                        <Button type="button" size="sm" icon={<Plus size={14} />} disabled={!newItemDestinationId} onClick={onCreateActivityTemplate}>
-                          Activity
-                        </Button>
-                      </div>
-                      <textarea
-                        className={`${inputClasses} mt-2`}
-                        rows={2}
-                        value={newActivityDetail}
-                        disabled={!newItemDestinationId}
-                        onChange={(event) => setNewActivityDetail(event.target.value)}
-                        placeholder="Mô tả activity dùng lại cho các package khác..."
-                      />
+                      <Button type="button" size="sm" icon={<Plus size={14} />} disabled={!newItemDestinationId} onClick={addActivityDraft}>
+                        Activity
+                      </Button>
                     </div>
 
-                    {newItemDestinationId && visibleActivities.length === 0 ? (
+                    {newItemDestinationId && visibleActivities.length === 0 && visibleActivityDrafts.length === 0 ? (
                       <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
                         <p className="text-xs text-amber-700">
                           Điểm đến này chưa có activity template. Hãy thêm activity trước.
@@ -1001,47 +1030,129 @@ function TourPackageDetailPage() {
 
                     {/* Activity cards */}
                     {visibleActivities.map((activity) => {
-                      const draft = itineraryDrafts[activity.id] ?? {}
+                      const activityItems = itemsForActivity(activity)
+                      const drafts = itineraryDrafts[activity.id] ?? []
                       return (
                         <div key={activity.id} className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
-                          <div className="mb-3 flex items-start gap-2">
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-500">
-                              <Layers size={14} />
+                          <div className="mb-3 flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-start gap-2">
+                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-500">
+                                <Layers size={14} />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-sm font-semibold text-neutral-900">{activity.name}</p>
+                                  {activity.clientKey ? (
+                                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
+                                      Mới trong bản nháp
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {activity.detail ? <p className="mt-0.5 text-xs text-neutral-500">{activity.detail}</p> : null}
+                              </div>
                             </div>
-                            <div>
-                              <p className="text-sm font-semibold text-neutral-900">{activity.name}</p>
-                              {activity.detail ? <p className="mt-0.5 text-xs text-neutral-500">{activity.detail}</p> : null}
-                            </div>
+                            <Button type="button" size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => addItineraryDraft(activity.id)}>
+                              Item
+                            </Button>
                           </div>
-                          <div className="grid gap-2">
-                            <div className="grid gap-2 sm:grid-cols-[1fr_190px_auto]">
-                              <input
-                                className={inputClasses}
-                                value={draft.title ?? ''}
-                                onChange={(event) => updateItineraryDraft(activity.id, { title: event.target.value })}
-                                placeholder="Tên itinerary item"
-                              />
-                              <input
-                                type="datetime-local"
-                                className={inputClasses}
-                                value={draft.startTime ?? ''}
-                                onChange={(event) => updateItineraryDraft(activity.id, { startTime: event.target.value })}
-                              />
-                              <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => onAddItineraryItem(activity)}>
-                                Item
-                              </Button>
-                            </div>
-                            <textarea
-                              className={inputClasses}
-                              rows={2}
-                              value={draft.description ?? ''}
-                              onChange={(event) => updateItineraryDraft(activity.id, { description: event.target.value })}
-                              placeholder="Mô tả riêng cho bước lịch trình này..."
-                            />
+                          <div className="grid gap-2 border-l border-neutral-200 pl-3">
+                            {activityItems.length === 0 && drafts.length === 0 ? (
+                              <p className="text-xs text-neutral-400">Chưa có itinerary item cho activity này.</p>
+                            ) : null}
+                            {activityItems.map((item) => (
+                              <div key={item.id} className="flex items-start justify-between gap-3 rounded-lg bg-neutral-50 px-3 py-2">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium text-neutral-900">{item.title || item.activityName}</p>
+                                  <p className="text-xs text-neutral-400">{new Date(item.startTime).toLocaleString('vi-VN')}</p>
+                                  {item.description ? <p className="mt-1 text-xs text-neutral-500">{item.description}</p> : null}
+                                </div>
+                                {!readOnly ? (
+                                  <button
+                                    type="button"
+                                    className="flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                                    onClick={() =>
+                                      isNew
+                                        ? setItineraryItems((items) => items.filter((it) => it.id !== item.id))
+                                        : setRemovingItemId(item.id)
+                                    }
+                                    aria-label="Xoá itinerary item"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                ) : null}
+                              </div>
+                            ))}
+                            {drafts.map((draft) => (
+                              <div key={draft.id} className="grid gap-2 rounded-lg border border-dashed border-neutral-300 bg-white p-3">
+                                <div className="grid gap-2 sm:grid-cols-[1fr_190px_auto_auto]">
+                                  <input
+                                    className={inputClasses}
+                                    value={draft.title ?? ''}
+                                    onChange={(event) => updateItineraryDraft(activity.id, draft.id, { title: event.target.value })}
+                                    placeholder="Tên itinerary item"
+                                  />
+                                  <input
+                                    type="datetime-local"
+                                    className={inputClasses}
+                                    value={draft.startTime ?? ''}
+                                    onChange={(event) => updateItineraryDraft(activity.id, draft.id, { startTime: event.target.value })}
+                                  />
+                                  <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => onAddItineraryItem(activity, draft.id)}>
+                                    Thêm
+                                  </Button>
+                                  <button
+                                    type="button"
+                                    className="flex size-10 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                                    onClick={() => removeItineraryDraft(activity.id, draft.id)}
+                                    aria-label="Huỷ itinerary item"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                                <textarea
+                                  className={inputClasses}
+                                  rows={2}
+                                  value={draft.description ?? ''}
+                                  onChange={(event) => updateItineraryDraft(activity.id, draft.id, { description: event.target.value })}
+                                  placeholder="Mô tả riêng cho bước lịch trình này..."
+                                />
+                              </div>
+                            ))}
                           </div>
                         </div>
                       )
                     })}
+                    {visibleActivityDrafts.map((draft) => (
+                      <div key={draft.id} className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-4">
+                        <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+                          <input
+                            className={inputClasses}
+                            value={draft.name}
+                            aria-invalid={Boolean(itineraryError)}
+                            onChange={(event) => updateActivityDraft(draft.id, { name: event.target.value })}
+                            placeholder="Tên activity"
+                          />
+                          <Button type="button" size="sm" icon={<Plus size={14} />} onClick={() => onCreateActivityTemplate(draft.id)}>
+                            Thêm
+                          </Button>
+                          <button
+                            type="button"
+                            className="flex size-10 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                            onClick={() => removeActivityDraft(draft.id)}
+                            aria-label="Huỷ activity"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                        <textarea
+                          className={`${inputClasses} mt-2`}
+                          rows={2}
+                          value={draft.detail}
+                          onChange={(event) => updateActivityDraft(draft.id, { detail: event.target.value })}
+                          placeholder="Mô tả activity dùng lại cho các package khác..."
+                        />
+                      </div>
+                    ))}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1069,9 +1180,9 @@ function TourPackageDetailPage() {
             <div className="border-b border-neutral-100 px-5 py-4">
               <SectionTitle icon={Calendar}>Lịch trình</SectionTitle>
             </div>
-            {itineraryItems.length > 0 ? (
+            {looseItineraryItems.length > 0 ? (
               <ol className="relative divide-y divide-neutral-100">
-                {sortItinerary(itineraryItems).map((item, idx) => (
+                {looseItineraryItems.map((item, idx) => (
                   <li key={item.id} className="flex items-start gap-4 px-5 py-4">
                     {/* Step number */}
                     <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
@@ -1117,6 +1228,10 @@ function TourPackageDetailPage() {
                   </li>
                 ))}
               </ol>
+            ) : itineraryItems.length > 0 ? (
+              <div className="px-5 py-5 text-sm text-neutral-500">
+                Các điểm tham quan đang hiển thị trực tiếp dưới từng activity ở phía trên.
+              </div>
             ) : (
               <div className="flex flex-col items-center gap-3 py-12 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100">
