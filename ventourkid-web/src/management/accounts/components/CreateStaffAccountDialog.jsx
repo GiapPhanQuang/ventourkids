@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   Alert,
+  Box,
   Button,
   CircularProgress,
   Dialog,
@@ -9,8 +10,34 @@ import {
   DialogTitle,
   Grid,
   MenuItem,
-  TextField
+  TextField,
+  Typography
 } from '@mui/material'
+
+const SPECIAL_CHARACTERS = '-!@#$%^&*()+?'
+
+const passwordRules = [
+  {
+    id: 'length',
+    label: 'Từ 8 đến 30 ký tự',
+    test: (value) => value.length >= 8 && value.length <= 30
+  },
+  {
+    id: 'case',
+    label: 'Có cả chữ thường và chữ hoa',
+    test: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value)
+  },
+  {
+    id: 'number',
+    label: 'Có ít nhất 1 chữ số',
+    test: (value) => /\d/.test(value)
+  },
+  {
+    id: 'special',
+    label: `Có ít nhất 1 ký tự đặc biệt ${SPECIAL_CHARACTERS}`,
+    test: (value) => /[-!@#$%^&*()+?]/.test(value)
+  }
+]
 
 const STAFF_ROLES = [
   { value: 'SALES_STAFF', label: 'Nhân viên kinh doanh' },
@@ -36,6 +63,11 @@ export default function CreateStaffAccountDialog({
 }) {
   const [form, setForm] = useState(emptyForm)
   const [error, setError] = useState('')
+  const evaluatedPasswordRules = passwordRules.map((rule) => ({
+    ...rule,
+    isMet: rule.test(form.password)
+  }))
+  const isPasswordValid = evaluatedPasswordRules.every((rule) => rule.isMet)
 
   const updateField = (field) => (event) => {
     setForm((current) => ({ ...current, [field]: event.target.value }))
@@ -61,6 +93,10 @@ export default function CreateStaffAccountDialog({
     }
     if (!payload.password) {
       setError('Vui lòng nhập mật khẩu tạm thời.')
+      return
+    }
+    if (!isPasswordValid) {
+      setError('Mật khẩu tạm thời chưa đáp ứng đầy đủ điều kiện.')
       return
     }
     if (payload.password !== form.confirmPassword) {
@@ -131,6 +167,29 @@ export default function CreateStaffAccountDialog({
               onChange={updateField('password')}
               disabled={isSubmitting}
             />
+            <Box component="ul" sx={{ mt: 1, mb: 0, pl: 0, listStyle: 'none' }}>
+              {evaluatedPasswordRules.map((rule) => (
+                <Box
+                  component="li"
+                  key={rule.id}
+                  sx={{
+                    alignItems: 'center',
+                    color: rule.isMet ? 'success.main' : 'text.secondary',
+                    display: 'flex',
+                    fontSize: 12,
+                    gap: 0.75,
+                    lineHeight: 1.6
+                  }}
+                >
+                  <Box component="span" aria-hidden sx={{ fontWeight: 700, width: 16 }}>
+                    {rule.isMet ? '✓' : '○'}
+                  </Box>
+                  <Typography component="span" variant="caption">
+                    {rule.label}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
           </Grid>
           <Grid item xs={12} sm={6}>
             <TextField
