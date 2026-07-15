@@ -133,10 +133,10 @@ public class TourPackageServiceImpl implements TourPackageService {
      */
     private void persistInlineItinerary(TourPackage tourPackage, CreateTourPackageRequest req, UUID actorAccountId) {
         List<CreateTourPackageRequest.ItineraryLine> lines = req.getItinerary();
+        Map<String, Activity> inlineActivities = persistInlineActivities(req.getActivities(), actorAccountId);
         if (lines == null || lines.isEmpty()) {
             return;
         }
-        Map<String, Activity> inlineActivities = persistInlineActivities(req.getActivities(), actorAccountId);
         EnumSet<ActivityKind> seenAnchors = EnumSet.noneOf(ActivityKind.class);
         for (CreateTourPackageRequest.ItineraryLine line : lines) {
             ActivityKind kind = line.getKind() != null ? line.getKind() : ActivityKind.NORMAL;

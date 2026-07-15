@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowDown, ArrowUp, ImagePlus, Plus, Star, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpen, Calendar, DollarSign, GraduationCap, ImagePlus, Layers, Plus, Star, Tag, Trash2, Users } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -51,18 +51,45 @@ const EMPTY_FORM = {
   basePrice: '',
 }
 
-function Field({ label, error, children }) {
+function SectionTitle({ icon: Icon, children }) {
+  return (
+    <div className="mb-4 flex items-center gap-2.5">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-100">
+        <Icon size={16} className="text-neutral-600" />
+      </div>
+      <span className="text-sm font-semibold text-neutral-800">{children}</span>
+    </div>
+  )
+}
+
+function Field({ label, error, hint, children }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-medium text-neutral-500">{label}</span>
+      <span className="mb-1.5 block text-xs font-medium text-neutral-600">{label}</span>
       {children}
-      {error ? <span className="mt-1 block text-xs text-red-500">{error.message}</span> : null}
+      {hint && !error && <p className="mt-1 text-xs text-neutral-400">{hint}</p>}
+      {error && <p className="mt-1 text-xs font-medium text-red-500">{error.message}</p>}
     </label>
   )
 }
 
+function InfoRow({ icon: Icon, label, value }) {
+  if (!value && value !== 0) return null
+  return (
+    <div className="flex items-start gap-3 border-b border-neutral-100 py-2.5 last:border-0">
+      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-neutral-100">
+        <Icon size={13} className="text-neutral-500" />
+      </div>
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-400">{label}</p>
+        <p className="mt-0.5 break-words text-sm text-neutral-700">{value}</p>
+      </div>
+    </div>
+  )
+}
+
 const inputClasses =
-  'w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none focus:border-neutral-400 disabled:bg-neutral-50 disabled:text-neutral-400'
+  'w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition-all placeholder:text-neutral-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400'
 
 const MAX_PENDING_IMAGES = 10
 
@@ -559,7 +586,22 @@ function TourPackageDetailPage() {
     }
   }
 
-  if (loading) return null
+  if (loading) {
+    return (
+      <div className="animate-pulse space-y-6">
+        <div className="h-10 w-72 rounded-xl bg-neutral-100" />
+        <div className="h-8 w-48 rounded-lg bg-neutral-100" />
+        <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+          <div className="space-y-5">
+            <div className="h-64 rounded-2xl bg-neutral-100" />
+            <div className="h-32 rounded-2xl bg-neutral-100" />
+            <div className="h-32 rounded-2xl bg-neutral-100" />
+          </div>
+          <div className="h-64 rounded-2xl bg-neutral-100" />
+        </div>
+      </div>
+    )
+  }
 
   const status = tourPackage?.status
   const readOnly = !canManage || status === 'ARCHIVED'
@@ -660,81 +702,82 @@ function TourPackageDetailPage() {
       ) : null}
 
       {activeTab === TAB_INFO ? (
-        <Card className="max-w-2xl">
-          <p className="text-sm font-semibold text-neutral-900">Thông tin gói tour</p>
-          <form className="mt-4 grid gap-4" onSubmit={handleSubmit(onSubmit)}>
-            <Field label="Tên gói tour" error={errors.name}>
-              <input className={inputClasses} disabled={readOnly} {...register('name')} />
-            </Field>
-            <Field label="Khối lớp" error={errors.targetGrade}>
-              <input className={inputClasses} placeholder="VD: Khối 4 - 5" disabled={readOnly} {...register('targetGrade')} />
-            </Field>
-            <Field label="Mô tả" error={errors.description}>
-              <textarea className={inputClasses} rows={4} disabled={readOnly} {...register('description')} />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Thời lượng (ngày)" error={errors.durationDays}>
-                <input type="number" className={inputClasses} disabled={readOnly} {...register('durationDays')} />
-              </Field>
-              <Field label="Giá cơ bản / học sinh (VNĐ)" error={errors.basePrice}>
-                <input type="number" className={inputClasses} disabled={readOnly} {...register('basePrice')} />
-              </Field>
+        <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+          {/* ── LEFT: Form ── */}
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <SectionTitle icon={BookOpen}>Thông tin cơ bản</SectionTitle>
+              <div className="space-y-4">
+                <Field label="Tên gói tour *" error={errors.name}>
+                  <input className={inputClasses} placeholder="VD: Tour Hội An 2 ngày" disabled={readOnly} {...register('name')} />
+                </Field>
+                <Field label="Khối lớp mục tiêu" error={errors.targetGrade}>
+                  <input className={inputClasses} placeholder="VD: Khối 4 - 5" disabled={readOnly} {...register('targetGrade')} />
+                </Field>
+                <Field label="Mô tả" error={errors.description}>
+                  <textarea className={inputClasses} rows={4} placeholder="Mô tả nội dung gói tour..." disabled={readOnly} {...register('description')} />
+                </Field>
+              </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Sức chứa tối thiểu" error={errors.minCapacity}>
-                <input type="number" className={inputClasses} disabled={readOnly} {...register('minCapacity')} />
-              </Field>
-              <Field label="Sức chứa tối đa" error={errors.maxCapacity}>
-                <input type="number" className={inputClasses} disabled={readOnly} {...register('maxCapacity')} />
-              </Field>
+
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <SectionTitle icon={DollarSign}>Giá &amp; Thời lượng</SectionTitle>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Thời lượng (ngày)" error={errors.durationDays}>
+                  <input type="number" min="1" className={inputClasses} placeholder="VD: 2" disabled={readOnly} {...register('durationDays')} />
+                </Field>
+                <Field label="Giá cơ bản / học sinh (VNĐ)" error={errors.basePrice}>
+                  <input type="number" min="0" className={inputClasses} placeholder="VD: 500000" disabled={readOnly} {...register('basePrice')} />
+                </Field>
+              </div>
             </div>
-            <div className="rounded-xl border border-neutral-200 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-neutral-900">Ảnh gói tour</p>
-                  <p className="mt-1 text-xs text-neutral-400">
-                    Chọn nhiều ảnh JPEG, PNG hoặc WebP; ảnh bìa sẽ hiển thị trên trang công khai.
-                  </p>
-                </div>
+
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <SectionTitle icon={Users}>Sức chứa</SectionTitle>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Sức chứa tối thiểu" error={errors.minCapacity}>
+                  <input type="number" min="1" className={inputClasses} placeholder="VD: 10" disabled={readOnly} {...register('minCapacity')} />
+                </Field>
+                <Field label="Sức chứa tối đa" error={errors.maxCapacity}>
+                  <input type="number" min="1" className={inputClasses} placeholder="VD: 50" disabled={readOnly} {...register('maxCapacity')} />
+                </Field>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <div className="mb-1 flex flex-wrap items-start justify-between gap-3">
+                <SectionTitle icon={ImagePlus}>Ảnh gói tour</SectionTitle>
                 {!readOnly ? (
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-400">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-700 transition-colors hover:border-blue-400 hover:text-blue-600">
                     <ImagePlus size={14} />
                     Chọn ảnh
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      multiple
-                      className="sr-only"
-                      onChange={onSelectImages}
-                    />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={onSelectImages} />
                   </label>
                 ) : null}
               </div>
+              <p className="mb-4 text-xs text-neutral-400">JPEG, PNG, WebP · tối đa 10 ảnh · ảnh bìa hiển thị trên trang công khai.</p>
 
               {!isNew && packageImages.length > 0 ? (
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {packageImages.map((image, index) => (
-                    <div key={image.id} className="overflow-hidden rounded-lg border border-neutral-200">
-                      <img src={image.url} alt={image.caption || tourPackage?.name || 'Ảnh gói tour'} className="h-32 w-full object-cover" />
+                    <div key={image.id} className="overflow-hidden rounded-xl border border-neutral-200 shadow-sm">
+                      <div className="relative">
+                        <img src={image.url} alt={image.caption || tourPackage?.name || 'Ảnh gói tour'} className="h-36 w-full object-cover" />
+                        {image.isCover && (
+                          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-white shadow">
+                            <Star size={10} /> Bìa
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center justify-between gap-2 px-3 py-2">
-                        <div>
-                          <p className="text-xs font-medium text-neutral-700">{image.isCover ? 'Ảnh bìa' : `Ảnh ${index + 1}`}</p>
-                          {image.caption ? <p className="text-xs text-neutral-400">{image.caption}</p> : null}
-                        </div>
+                        <p className="truncate text-xs text-neutral-500">{image.caption || `Ảnh ${index + 1}`}</p>
                         {!readOnly ? (
-                          <div className="flex items-center gap-1">
-                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-neutral-100" disabled={index === 0} onClick={() => onMoveImage(image.id, -1)} aria-label="Đưa ảnh lên trước">
-                              <ArrowUp size={14} />
-                            </button>
-                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-neutral-100" disabled={index === packageImages.length - 1} onClick={() => onMoveImage(image.id, 1)} aria-label="Đưa ảnh xuống sau">
-                              <ArrowDown size={14} />
-                            </button>
-                            <button type="button" className={`rounded-full p-1.5 ${image.isCover ? 'bg-amber-50 text-amber-500' : 'text-neutral-400 hover:bg-neutral-100'}`} onClick={() => onSetCoverImage(image.id)} aria-label="Đặt ảnh bìa">
-                              <Star size={14} />
-                            </button>
-                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500" onClick={() => onDeleteImage(image.id)} aria-label="Xoá ảnh">
-                              <Trash2 size={14} />
-                            </button>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-neutral-100 disabled:opacity-40" disabled={index === 0} onClick={() => onMoveImage(image.id, -1)} aria-label="Đưa ảnh lên trước"><ArrowUp size={13} /></button>
+                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-neutral-100 disabled:opacity-40" disabled={index === packageImages.length - 1} onClick={() => onMoveImage(image.id, 1)} aria-label="Đưa ảnh xuống sau"><ArrowDown size={13} /></button>
+                            <button type="button" className={`rounded-full p-1.5 ${image.isCover ? 'bg-amber-50 text-amber-500' : 'text-neutral-400 hover:bg-amber-50 hover:text-amber-500'}`} onClick={() => onSetCoverImage(image.id)} aria-label="Đặt ảnh bìa"><Star size={13} /></button>
+                            <button type="button" className="rounded-full p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-500" onClick={() => onDeleteImage(image.id)} aria-label="Xoá ảnh"><Trash2 size={13} /></button>
                           </div>
                         ) : null}
                       </div>
@@ -744,17 +787,17 @@ function TourPackageDetailPage() {
               ) : null}
 
               {pendingImages.length > 0 ? (
-                <div className="mt-4">
+                <div className={!isNew && packageImages.length > 0 ? 'mt-4' : ''}>
                   <p className="mb-2 text-xs font-medium text-neutral-500">
                     {isNew ? 'Ảnh sẽ upload khi tạo gói tour' : 'Ảnh chờ upload'}
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {pendingImages.map((image, index) => (
-                      <div key={image.id} className="overflow-hidden rounded-lg border border-neutral-200">
+                      <div key={image.id} className="overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-neutral-50">
                         <img src={image.previewUrl} alt={image.file.name} className="h-32 w-full object-cover" />
                         <div className="space-y-2 p-3">
                           <input
-                            className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs outline-none focus:border-neutral-400"
+                            className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-400"
                             value={image.caption}
                             onChange={(event) => onPendingCaptionChange(image.id, event.target.value)}
                             placeholder="Chú thích ảnh"
@@ -762,19 +805,13 @@ function TourPackageDetailPage() {
                           <div className="flex items-center justify-between">
                             <button
                               type="button"
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                                pendingCoverIndex === index
-                                  ? 'bg-amber-50 text-amber-600'
-                                  : 'bg-neutral-100 text-neutral-500'
-                              }`}
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${pendingCoverIndex === index ? 'bg-amber-50 text-amber-600' : 'bg-neutral-100 text-neutral-500 hover:bg-amber-50 hover:text-amber-600'}`}
                               onClick={() => setPendingCoverIndex(index)}
                             >
                               <Star size={12} />
                               {pendingCoverIndex === index ? 'Ảnh bìa' : 'Đặt bìa'}
                             </button>
-                            <button type="button" className="text-xs font-medium text-red-500" onClick={() => onRemovePendingImage(image.id)}>
-                              Xoá
-                            </button>
+                            <button type="button" className="text-xs font-medium text-red-500 hover:underline" onClick={() => onRemovePendingImage(image.id)}>Xoá</button>
                           </div>
                         </div>
                       </div>
@@ -791,13 +828,19 @@ function TourPackageDetailPage() {
               ) : null}
 
               {!isNew && packageImages.length === 0 && pendingImages.length === 0 ? (
-                <p className="mt-4 text-sm text-neutral-500">Chưa có ảnh nào cho gói tour.</p>
+                <div className="flex flex-col items-center gap-2 py-6 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-neutral-100">
+                    <ImagePlus size={22} className="text-neutral-400" />
+                  </div>
+                  <p className="text-sm text-neutral-500">Chưa có ảnh nào cho gói tour.</p>
+                </div>
               ) : null}
             </div>
-            <div className="mt-1 flex gap-2">
+
+            <div className="flex items-center gap-3 pt-1">
               {!readOnly ? (
                 <Button type="submit" disabled={saving}>
-                  {isNew ? 'Lưu bản nháp' : 'Lưu thay đổi'}
+                  {isNew ? 'Lưu bản nháp' : saving ? 'Đang lưu...' : 'Lưu thay đổi'}
                 </Button>
               ) : null}
               <Button type="button" variant="ghost" onClick={() => navigate('/management/tour-packages')}>
@@ -805,15 +848,70 @@ function TourPackageDetailPage() {
               </Button>
             </div>
           </form>
-        </Card>
+
+          {/* ── RIGHT: Sidebar ── */}
+          {!isNew && tourPackage ? (
+            <aside className="space-y-5">
+              <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">Tổng quan</p>
+                <div className="mb-4 flex items-center gap-3">
+                  <div
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                    style={{ background: `hsl(${(tourPackage.name?.charCodeAt(0) ?? 0) % 360} 55% 48%)` }}
+                  >
+                    {tourPackage.name?.split(' ').slice(-2).map((w) => w[0]).join('').toUpperCase() || '?'}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-neutral-900">{tourPackage.name}</p>
+                    <StatusPill status={status} label={TOUR_PACKAGE_STATUS_LABELS[status]} />
+                  </div>
+                </div>
+                <div className="divide-y divide-neutral-100">
+                  <InfoRow icon={GraduationCap} label="Khối lớp" value={tourPackage.targetGrade} />
+                  <InfoRow icon={Calendar} label="Thời lượng" value={tourPackage.durationDays ? `${tourPackage.durationDays} ngày` : null} />
+                  <InfoRow icon={DollarSign} label="Giá cơ bản" value={tourPackage.basePrice != null ? new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(tourPackage.basePrice) : null} />
+                  <InfoRow icon={Users} label="Sức chứa" value={(tourPackage.minCapacity || tourPackage.maxCapacity) ? `${tourPackage.minCapacity ?? '?'} – ${tourPackage.maxCapacity ?? '?'} học sinh` : null} />
+                  <InfoRow icon={Layers} label="Điểm dừng" value={tourPackage.itineraryItemCount != null ? `${tourPackage.itineraryItemCount} điểm` : null} />
+                </div>
+              </div>
+              {packageImages.length > 0 && (
+                <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">Ảnh gói tour</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {packageImages.slice(0, 6).map((img) => (
+                      <div key={img.id} className="relative overflow-hidden rounded-lg">
+                        <img src={img.url} alt={img.caption || ''} className="h-16 w-full object-cover" />
+                        {img.isCover && (
+                          <span className="absolute bottom-1 left-1 rounded-full bg-amber-400 p-0.5">
+                            <Star size={8} className="text-white" />
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {packageImages.length > 6 && <p className="mt-2 text-xs text-neutral-400">+{packageImages.length - 6} ảnh khác</p>}
+                </div>
+              )}
+              {readOnly && (
+                <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
+                  <p className="text-xs text-amber-700">
+                    {status === 'ARCHIVED' ? 'Gói tour đã lưu trữ — không thể phục hồi.' : 'Chế độ chỉ đọc. Liên hệ quản trị viên để chỉnh sửa.'}
+                  </p>
+                </div>
+              )}
+            </aside>
+          ) : null}
+        </div>
       ) : null}
 
       {activeTab === TAB_ITINERARY ? (
-        <div className="grid max-w-3xl gap-4">
+        <div className="grid gap-5">
+
+          {/* ── Add stop form ── */}
           {!readOnly ? (
-            <Card>
-              <p className="text-sm font-semibold text-neutral-900">Thêm điểm dừng</p>
-              <div className="mt-3 grid gap-3">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+              <SectionTitle icon={Plus}>Thêm điểm dừng</SectionTitle>
+              <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-[minmax(190px,230px)_1fr]">
                   <select
                     className={inputClasses}
@@ -862,10 +960,14 @@ function TourPackageDetailPage() {
                     />
                   )}
                 </div>
+
                 {newItemKind === 'NORMAL' ? (
-                  <div className="grid gap-3">
-                    <div className="rounded-xl border border-neutral-200 p-3">
-                      <p className="mb-2 text-xs font-semibold uppercase text-neutral-400">Activity templates tại điểm đến</p>
+                  <div className="space-y-3">
+                    {/* Activity template creator */}
+                    <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+                      <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                        Activity templates tại điểm đến
+                      </p>
                       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                         <input
                           className={inputClasses}
@@ -873,7 +975,7 @@ function TourPackageDetailPage() {
                           aria-invalid={Boolean(itineraryError)}
                           disabled={!newItemDestinationId}
                           onChange={(event) => setNewActivityName(event.target.value)}
-                          placeholder={newItemDestinationId ? 'Viết tên activity rồi ấn +' : 'Chọn điểm đến trước'}
+                          placeholder={newItemDestinationId ? 'Tên activity rồi ấn +' : 'Chọn điểm đến trước'}
                         />
                         <Button type="button" size="sm" icon={<Plus size={14} />} disabled={!newItemDestinationId} onClick={onCreateActivityTemplate}>
                           Activity
@@ -890,26 +992,34 @@ function TourPackageDetailPage() {
                     </div>
 
                     {newItemDestinationId && visibleActivities.length === 0 ? (
-                      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                        Điểm đến này chưa có activity template. Hãy thêm activity trước.
-                      </p>
+                      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                        <p className="text-xs text-amber-700">
+                          Điểm đến này chưa có activity template. Hãy thêm activity trước.
+                        </p>
+                      </div>
                     ) : null}
 
+                    {/* Activity cards */}
                     {visibleActivities.map((activity) => {
                       const draft = itineraryDrafts[activity.id] ?? {}
                       return (
-                        <div key={activity.id} className="rounded-xl border border-neutral-200 p-3">
-                          <div>
-                            <p className="text-sm font-semibold text-neutral-900">{activity.name}</p>
-                            {activity.detail ? <p className="mt-1 text-xs text-neutral-500">{activity.detail}</p> : null}
+                        <div key={activity.id} className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm">
+                          <div className="mb-3 flex items-start gap-2">
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-500">
+                              <Layers size={14} />
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-neutral-900">{activity.name}</p>
+                              {activity.detail ? <p className="mt-0.5 text-xs text-neutral-500">{activity.detail}</p> : null}
+                            </div>
                           </div>
-                          <div className="mt-3 grid gap-2">
+                          <div className="grid gap-2">
                             <div className="grid gap-2 sm:grid-cols-[1fr_190px_auto]">
                               <input
                                 className={inputClasses}
                                 value={draft.title ?? ''}
                                 onChange={(event) => updateItineraryDraft(activity.id, { title: event.target.value })}
-                                placeholder="Viết tên itinerary item rồi ấn +"
+                                placeholder="Tên itinerary item"
                               />
                               <input
                                 type="datetime-local"
@@ -926,7 +1036,7 @@ function TourPackageDetailPage() {
                               rows={2}
                               value={draft.description ?? ''}
                               onChange={(event) => updateItineraryDraft(activity.id, { description: event.target.value })}
-                              placeholder="Mô tả riêng cho bước lịch trình này trong package..."
+                              placeholder="Mô tả riêng cho bước lịch trình này..."
                             />
                           </div>
                         </div>
@@ -934,11 +1044,12 @@ function TourPackageDetailPage() {
                     })}
                   </div>
                 ) : (
-                  <div className="grid gap-3">
-                    <p className="rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-500">
-                      Điểm đón/trả là mốc chung của gói (chỉ cần giờ). Hoạt động đón/trả thật sẽ tự gắn
-                      theo địa chỉ của từng trường khi tạo booking từ gói này.
-                    </p>
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-2 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3">
+                      <p className="text-xs text-sky-700">
+                        Điểm đón/trả là mốc chung của gói (chỉ cần giờ). Hoạt động đón/trả thật sẽ tự gắn theo địa chỉ từng trường khi tạo booking.
+                      </p>
+                    </div>
                     <div className="flex justify-end">
                       <Button type="button" icon={<Plus size={14} />} onClick={() => onAddItineraryItem()}>
                         Thêm điểm đón/trả
@@ -947,25 +1058,41 @@ function TourPackageDetailPage() {
                   </div>
                 )}
               </div>
-              {itineraryError ? <p className="mt-2 text-xs text-red-500">{itineraryError}</p> : null}
-            </Card>
+              {itineraryError ? (
+                <p className="mt-3 text-xs font-medium text-red-500">{itineraryError}</p>
+              ) : null}
+            </div>
           ) : null}
 
-          <Card padded={false}>
+          {/* ── Timeline list ── */}
+          <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-neutral-100 px-5 py-4">
+              <SectionTitle icon={Calendar}>Lịch trình</SectionTitle>
+            </div>
             {itineraryItems.length > 0 ? (
-              <ul className="divide-y divide-neutral-100">
-                {sortItinerary(itineraryItems).map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
-                    <div>
-                      <p className="flex items-center gap-2 text-sm font-medium text-neutral-900">
+              <ol className="relative divide-y divide-neutral-100">
+                {sortItinerary(itineraryItems).map((item, idx) => (
+                  <li key={item.id} className="flex items-start gap-4 px-5 py-4">
+                    {/* Step number */}
+                    <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      item.kind === 'PICKUP'   ? 'bg-emerald-100 text-emerald-600' :
+                      item.kind === 'DROPOFF'  ? 'bg-red-100 text-red-500' :
+                                                 'bg-neutral-100 text-neutral-500'
+                    }`}>
+                      {item.kind === 'PICKUP' ? '▲' : item.kind === 'DROPOFF' ? '▼' : idx + 1}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         {item.kind !== 'NORMAL' ? (
-                          <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-600">
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            item.kind === 'PICKUP' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-500'
+                          }`}>
                             {item.kind === 'PICKUP' ? 'Đón' : 'Trả'}
                           </span>
                         ) : null}
-                        {item.title || item.activityName}
-                      </p>
-                      <p className="text-xs text-neutral-400">
+                        <p className="text-sm font-semibold text-neutral-900">{item.title || item.activityName}</p>
+                      </div>
+                      <p className="mt-0.5 text-xs text-neutral-400">
                         {new Date(item.startTime).toLocaleString('vi-VN')}
                         {item.kind === 'NORMAL' && item.activityName ? ` · ${item.activityName}` : ''}
                         {item.destinationName ? ` · ${item.destinationName}` : ''}
@@ -976,7 +1103,7 @@ function TourPackageDetailPage() {
                     </div>
                     {!readOnly ? (
                       <button
-                        className="flex size-8 items-center justify-center rounded-full text-neutral-400 hover:bg-red-50 hover:text-red-500"
+                        className="flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-400 hover:bg-red-50 hover:text-red-500 transition-colors"
                         onClick={() =>
                           isNew
                             ? setItineraryItems((items) => items.filter((it) => it.id !== item.id))
@@ -989,12 +1116,21 @@ function TourPackageDetailPage() {
                     ) : null}
                   </li>
                 ))}
-              </ul>
+              </ol>
             ) : (
-              <p className="px-5 py-6 text-sm text-neutral-500">Chưa có điểm dừng nào trong lịch trình.</p>
+              <div className="flex flex-col items-center gap-3 py-12 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100">
+                  <Calendar size={26} className="text-neutral-400" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-neutral-700">Chưa có điểm dừng nào</p>
+                  <p className="mt-1 text-xs text-neutral-400">Thêm điểm tham quan, đón hoặc trả học sinh ở trên.</p>
+                </div>
+              </div>
             )}
-          </Card>
+          </div>
 
+          {/* ── Save button (new package) ── */}
           {isNew ? (
             <div className="flex items-center justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => navigate('/management/tour-packages')}>
@@ -1016,13 +1152,13 @@ function TourPackageDetailPage() {
       ) : null}
 
       {activeTab === TAB_TAGS ? (
-        <Card className="max-w-2xl">
-          <p className="text-sm font-semibold text-neutral-900">Thẻ chủ đề</p>
-          <p className="mt-1 text-xs text-neutral-400">
-            Gắn/gỡ thẻ có hiệu lực ngay khi bấm — dùng cho bộ lọc "chủ đề" trên trang công khai.
+        <div className="max-w-2xl rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+          <SectionTitle icon={Tag}>Thẻ chủ đề</SectionTitle>
+          <p className="-mt-2 mb-5 text-xs text-neutral-400">
+            Gắn/gỡ thẻ có hiệu lực ngay — dùng cho bộ lọc &quot;chủ đề&quot; trên trang công khai.
           </p>
           {allTags.length > 0 ? (
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
               {allTags.map((tag) => {
                 const attached = attachedTagNames.has(tag.name)
                 return (
@@ -1031,24 +1167,32 @@ function TourPackageDetailPage() {
                     type="button"
                     disabled={readOnly}
                     onClick={() => onToggleTag(tag)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all disabled:opacity-50 ${
                       attached
-                        ? 'border-neutral-950 bg-neutral-950 text-white'
-                        : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
+                        ? 'border-neutral-950 bg-neutral-950 text-white shadow-sm'
+                        : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 hover:bg-neutral-50'
                     }`}
                   >
+                    {attached && <Star size={11} className="shrink-0" />}
                     {tag.name}
                   </button>
                 )
               })}
             </div>
           ) : (
-            <p className="mt-4 text-sm text-neutral-500">
-              Chưa có thẻ nào trong hệ thống (thẻ được seed thủ công — xem KTBMS-TOURPACKAGE-EDS-000 §Scope).
-            </p>
+            <div className="flex flex-col items-center gap-3 py-8 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-neutral-100">
+                <Tag size={22} className="text-neutral-400" />
+              </div>
+              <p className="text-sm text-neutral-500">
+                Chưa có thẻ nào trong hệ thống.
+              </p>
+              <p className="text-xs text-neutral-400">Thẻ được seed thủ công — xem KTBMS-TOURPACKAGE-EDS-000 §Scope.</p>
+            </div>
           )}
-        </Card>
+        </div>
       ) : null}
+
 
       <ConfirmDialog
         open={confirm !== null}
