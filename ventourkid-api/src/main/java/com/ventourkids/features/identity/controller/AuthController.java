@@ -42,12 +42,15 @@ import java.util.UUID;
 public class AuthController {
     private final AuthService authService;
     private final boolean cookieSecure;
+    private final long refreshCookieMaxAgeSeconds;
 
     public AuthController(
             AuthService authService,
-            @Value("${app.auth.cookie-secure:true}") boolean cookieSecure) {
+            @Value("${app.auth.cookie-secure:true}") boolean cookieSecure,
+            @Value("${security.jwt.refresh-ttl-seconds:604800}") long refreshCookieMaxAgeSeconds) {
         this.authService = authService;
         this.cookieSecure = cookieSecure;
+        this.refreshCookieMaxAgeSeconds = refreshCookieMaxAgeSeconds;
     }
 
     /**
@@ -218,7 +221,7 @@ public class AuthController {
         ResponseCookie accessCookie = ResponseCookie.from("accessToken", tokens.accessToken())
                 .httpOnly(true).secure(cookieSecure).path("/").maxAge(tokens.expiresIn()).sameSite("Strict").build();
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", tokens.refreshToken())
-                .httpOnly(true).secure(cookieSecure).path("/").maxAge(2_592_000).sameSite("Strict").build();
+                .httpOnly(true).secure(cookieSecure).path("/").maxAge(refreshCookieMaxAgeSeconds).sameSite("Strict").build();
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, accessCookie.toString());
         response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, refreshCookie.toString());
     }
