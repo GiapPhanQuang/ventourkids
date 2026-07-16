@@ -1,5 +1,6 @@
 package com.ventourkids.features.booking.dto;
 
+import com.ventourkids.features.booking.entity.BookingChannel;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -11,6 +12,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public class CreateBookingRequest {
+    /** Kênh booking (ADR-ALT-01) — mặc định ONLINE; OFFLINE chỉ dành cho SALES_STAFF tạo hộ trường. */
+    private BookingChannel channel;
     /** Optional — Tour Package Management module chưa tồn tại; booking có thể tạo trước khi gắn gói tour. */
     private UUID tourPackageId;
 
@@ -30,6 +33,14 @@ public class CreateBookingRequest {
 
     /** Required only when the creator is SALES_STAFF acting on behalf of a school (UC-SAL-01). */
     private UUID schoolRepresentativeProfileId;
+
+    public BookingChannel getChannel() {
+        return channel;
+    }
+
+    public void setChannel(BookingChannel channel) {
+        this.channel = channel;
+    }
 
     public UUID getSchoolRepresentativeProfileId() {
         return schoolRepresentativeProfileId;

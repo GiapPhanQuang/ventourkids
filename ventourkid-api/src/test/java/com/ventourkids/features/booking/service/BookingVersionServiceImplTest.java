@@ -4,12 +4,18 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
+import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,22 +51,28 @@ class BookingVersionServiceImplTest {
     @Mock
     private BookingItineraryItemRepository bookingItineraryItemRepository;
     @Mock
+    private BookingVersionVehicleRepository bookingVersionVehicleRepository;
+    @Mock
     private ActivityRepository activityRepository;
     @Mock
     private BookingStateMachine bookingStateMachine;
+    @Mock
+    private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
 
     private BookingVersionService bookingVersionService;
 
     @BeforeEach
     void setUp() {
         bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
-                bookingItineraryItemRepository, activityRepository, bookingStateMachine);
+                bookingItineraryItemRepository, bookingVersionVehicleRepository, activityRepository, bookingStateMachine,
+                schoolRepresentativeProfileRepository);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {
         Booking booking = new Booking();
         booking.setId(BOOKING_ID);
         booking.setStatus(status);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID); // round-robin assigned owner
         return booking;
     }
 
@@ -121,6 +133,89 @@ class BookingVersionServiceImplTest {
         assertThat(response.status()).isEqualTo(BookingVersionStatus.SENT);
         verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
                 java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    @Test
+    void createProposal_fromPending_shouldAutoClaimThenSendProposal() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.CLAIM,
+                java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
+                java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    @Test
+    void createProposal_whenSalesNotAssigned_shouldThrowAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING); // assigned to SALES_STAFF_PROFILE_ID
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.createProposal(BOOKING_ID, validRequest(), UUID.randomUUID(), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    /** Seat+snapshot — "ai đứng tên đề xuất" đông lạnh từ profile tại thời điểm gửi. */
+    @Test
+    void createProposal_shouldSnapshotRepresentativeFromProfile() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setFullName("Cô Nguyễn Thị B");
+        profile.setPositionTitle("Hiệu phó");
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE_ID)).thenReturn(Optional.of(profile));
+        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
+        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(captor.getValue().getRepresentativeFullName()).isEqualTo("Cô Nguyễn Thị B");
+        assertThat(captor.getValue().getPositionTitle()).isEqualTo("Hiệu phó");
+    }
+
+    /** Đón/trả HS là slot của trường, không phải activity/destination trong danh mục. */
+    @Test
+    void createProposal_shouldInjectPickupAndDropoffSchoolSlots() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
+        UUID schoolId = UUID.randomUUID();
+        School school = new School();
+        school.setId(schoolId);
+        school.setName("Trường Tiểu học A");
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setFullName("Cô B");
+        profile.setPositionTitle("Hiệu phó");
+        profile.setSchool(school);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE_ID)).thenReturn(Optional.of(profile));
+        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
+        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        List<BookingItineraryItem> schoolSlots = captor.getValue().getItineraryItems().stream()
+                .filter(item -> item.getKind() == ActivityKind.PICKUP || item.getKind() == ActivityKind.DROPOFF)
+                .toList();
+        assertThat(schoolSlots).hasSize(2);
+        assertThat(schoolSlots).extracting(BookingItineraryItem::getKind)
+                .containsExactlyInAnyOrder(ActivityKind.PICKUP, ActivityKind.DROPOFF);
+        assertThat(schoolSlots).allMatch(item -> item.getActivityId() == null);
     }
 
     // === deposit computed from percent: 850000 × 80 × 30% = 20,400,000 ===

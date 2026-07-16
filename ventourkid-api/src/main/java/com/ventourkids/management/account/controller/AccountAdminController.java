@@ -6,8 +6,11 @@ import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.management.account.dto.AccountRoleChangeRequest;
 import com.ventourkids.management.account.dto.AccountStatusChangeRequest;
+import com.ventourkids.management.account.dto.CreateStaffAccountRequest;
+import com.ventourkids.management.account.dto.StaffAccountResponse;
 import com.ventourkids.management.account.service.AccountManagementService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,6 +38,18 @@ public class AccountAdminController {
     ) {
         Page<AccountResponse> page = accountManagementService.listAccounts(keyword, status, role, pageable);
         return ApiResponse.success("Accounts retrieved successfully", page);
+    }
+
+    @PostMapping("/staff")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<StaffAccountResponse> createStaffAccount(
+            Authentication authentication,
+            @Valid @RequestBody CreateStaffAccountRequest request
+    ) {
+        return ApiResponse.success(
+                "Staff account created successfully",
+                accountManagementService.createStaffAccount(actorId(authentication), request)
+        );
     }
 
     @PostMapping("/{accountId}/lock")

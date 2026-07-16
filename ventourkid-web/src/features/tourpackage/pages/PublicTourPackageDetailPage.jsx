@@ -64,6 +64,9 @@ function PublicTourPackageDetailPage() {
   }
 
   const showCta = !isAuthenticated || role === USER_ROLES.SCHOOL_REPRESENTATIVE
+  const images = tour.images ?? []
+  const cover = images.find((image) => image.isCover) || images[0]
+  const gallery = cover ? images.filter((image) => image.id !== cover.id) : images
 
   return (
     <PublicShell>
@@ -94,13 +97,30 @@ function PublicTourPackageDetailPage() {
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
           <Card padded={false} className="overflow-hidden">
-            <div
-              className="flex h-56 w-full items-center justify-center bg-gradient-to-br from-neutral-100 to-neutral-200"
-              aria-hidden
-            >
-              <MapPin size={40} className="text-neutral-400" />
-            </div>
+            {cover ? (
+              <img src={cover.url} alt={cover.caption || tour.name} className="h-56 w-full object-cover" />
+            ) : (
+              <div
+                className="flex h-56 w-full items-center justify-center bg-gradient-to-br from-neutral-100 to-neutral-200"
+                aria-hidden
+              >
+                <MapPin size={40} className="text-neutral-400" />
+              </div>
+            )}
           </Card>
+
+          {gallery.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {gallery.map((image) => (
+                <img
+                  key={image.id}
+                  src={image.url}
+                  alt={image.caption || tour.name}
+                  className="h-32 w-full rounded-lg object-cover"
+                />
+              ))}
+            </div>
+          ) : null}
 
           {tour.description ? (
             <Card>
@@ -125,8 +145,7 @@ function PublicTourPackageDetailPage() {
                     </span>
                     <p className="text-neutral-600">
                       <span className="font-medium text-neutral-800">{item.activityName}</span>
-                      {' · '}
-                      {item.destinationName}
+                      {item.destinationName ? ` · ${item.destinationName}` : ''}
                     </p>
                   </div>
                 ))}

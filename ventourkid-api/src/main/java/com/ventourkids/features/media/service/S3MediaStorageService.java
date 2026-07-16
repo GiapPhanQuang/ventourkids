@@ -43,6 +43,21 @@ public class S3MediaStorageService implements MediaStorageService {
     public DocumentMetadata uploadTourMedia(byte[] bytes, String originalFilename, String contentType, UUID tourId) {
         String safeName = sanitizeFilename(originalFilename);
         String objectKey = "tour-media/" + tourId + "/" + UUID.randomUUID() + "-" + safeName;
+        return upload(bytes, safeName, contentType, objectKey);
+    }
+
+    @Override
+    public DocumentMetadata uploadTourPackageImage(
+            byte[] bytes,
+            String originalFilename,
+            String contentType,
+            UUID tourPackageId) {
+        String safeName = sanitizeFilename(originalFilename);
+        String objectKey = "tour-packages/" + tourPackageId + "/" + UUID.randomUUID() + "-" + safeName;
+        return upload(bytes, safeName, contentType, objectKey);
+    }
+
+    private DocumentMetadata upload(byte[] bytes, String safeName, String contentType, String objectKey) {
         String mimeType = StringUtils.hasText(contentType) ? contentType : "application/octet-stream";
 
         PutObjectRequest putObjectRequest = PutObjectRequest.builder()

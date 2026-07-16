@@ -7,6 +7,11 @@ export const getAccounts = async (params) => {
   return response.data.data
 }
 
+export const createStaffAccount = async (payload) => {
+  const response = await axiosClient.post(`${BASE_URL}/staff`, payload)
+  return response.data.data
+}
+
 export const lockAccount = async (accountId, reason) => {
   const response = await axiosClient.post(`${BASE_URL}/${accountId}/lock`, { reason })
   return response.data.data

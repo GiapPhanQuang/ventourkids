@@ -36,6 +36,7 @@ import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPa
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
 import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
+import CreateOfflineBookingPage from '../features/booking/pages/sales/CreateOfflineBookingPage'
 import SalesBookingDetailPage from '../features/booking/pages/sales/BookingDetailPage'
 import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPage'
 import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
@@ -158,6 +159,8 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings/:id/proposal/decide', element: schoolOnly(<ProposalDecisionPage />) },
               // === Booking feature (MF02) — Sales Staff ===
               { path: '/sales/bookings', element: salesOnly(<BookingQueuePage />) },
+              // Kênh OFFLINE (ADR-ALT-01): sale tạo booking hộ trường không dùng hệ thống.
+              { path: '/sales/bookings/new', element: salesOnly(<CreateOfflineBookingPage />) },
               { path: '/sales/bookings/:id', element: salesOnly(<SalesBookingDetailPage />) },
               { path: '/sales/bookings/:id/proposal/new', element: salesOnly(<CreateProposalPage />) },
               { path: '/sales/bookings/:id/contract/upload', element: salesOnly(<UploadContractPage />) },

@@ -3,6 +3,7 @@ package com.ventourkids.common.exception;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 
@@ -71,5 +72,17 @@ class GlobalExceptionHandlerTest {
         assertNotNull(response.getBody());
         assertEquals("VALIDATION_FAILED", response.getBody().code());
         assertEquals(400, response.getBody().status());
+    }
+
+    @Test
+    void authorizationDeniedReturnsForbidden() {
+        ResponseEntity<ErrorResponse> response = handler.handleAccessDenied(
+                new AuthorizationDeniedException("Access Denied"),
+                Locale.ENGLISH);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("ACCESS_DENIED", response.getBody().code());
+        assertEquals(403, response.getBody().status());
     }
 }

@@ -71,9 +71,15 @@ CREATE TABLE booking_itinerary_items (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     booking_version_id UUID        NOT NULL REFERENCES booking_versions(id) ON DELETE CASCADE,
     start_datetime     TIMESTAMP WITH TIME ZONE NOT NULL,
-    activity_id        UUID        NOT NULL,  -- không FK — Tour Package Management module riêng
+    kind               VARCHAR(20) NOT NULL DEFAULT 'NORMAL'
+        CONSTRAINT ck_booking_itinerary_items_kind CHECK (kind IN ('NORMAL', 'PICKUP', 'DROPOFF')),
+    activity_id        UUID,  -- NORMAL trỏ activity catalog; PICKUP/DROPOFF là slot trường, không activity
     created_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-    updated_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+    updated_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT ck_booking_itinerary_items_activity_by_kind CHECK (
+        (kind = 'NORMAL' AND activity_id IS NOT NULL)
+        OR (kind IN ('PICKUP', 'DROPOFF') AND activity_id IS NULL)
+    )
 );
 
 CREATE INDEX idx_booking_itinerary_items_version_id ON booking_itinerary_items(booking_version_id);

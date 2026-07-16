@@ -1,9 +1,12 @@
 package com.ventourkids.management.tourcatalog.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
+import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageTagRepository;
@@ -43,15 +46,23 @@ class PublicTourPackageServiceImplTest {
     private TourPackageItineraryItemRepository itineraryItemRepository;
     @Mock
     private TourPackageTagRepository tourPackageTagRepository;
+    @Mock
+    private TourPackageImageRepository tourPackageImageRepository;
+    @Mock
+    private MediaStorageService mediaStorageService;
 
     private PublicTourPackageService publicTourPackageService;
 
     @BeforeEach
     void setUp() {
         publicTourPackageService = new PublicTourPackageServiceImpl(tourPackageRepository, itineraryItemRepository,
-                tourPackageTagRepository);
+                tourPackageTagRepository, tourPackageImageRepository, mediaStorageService);
         lenient().when(itineraryItemRepository.findByTourPackage_IdOrderByStartTimeAsc(any())).thenReturn(List.of());
+        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(any()))
+                .thenReturn(List.of());
         lenient().when(tourPackageTagRepository.findByTourPackage_Id(any())).thenReturn(List.of());
+        lenient().when(tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(any()))
+                .thenReturn(List.of());
     }
 
     private TourPackage makePublished(String name, BigDecimal basePrice) {
@@ -63,6 +74,19 @@ class PublicTourPackageServiceImplTest {
         tourPackage.setStatus(TourPackageStatus.PUBLISHED); // FX-204
         tourPackage.setCreatedByStaffProfileId(UUID.randomUUID());
         return tourPackage;
+    }
+
+    private TourPackageImage makeImage(TourPackage tourPackage, boolean cover, int sortOrder) {
+        UUID documentId = UUID.randomUUID();
+        TourPackageImage image = new TourPackageImage();
+        image.setId(UUID.randomUUID());
+        image.setTourPackage(tourPackage);
+        image.setDocumentMetadataId(documentId);
+        image.setCaption("Ảnh " + sortOrder);
+        image.setSortOrder(sortOrder);
+        image.setCover(cover);
+        image.setCreatedByAccountId(UUID.randomUUID());
+        return image;
     }
 
     // PKG-TC-006 — Oracle: BR-04/BR-54. The service must ask the repository for
@@ -139,5 +163,24 @@ class PublicTourPackageServiceImplTest {
         assertThat(response.getClass().getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
                 .doesNotContain("status", "createdByStaffProfileId", "updatedByStaffProfileId");
+    }
+
+    @Test
+    void findPublicById_published_shouldReturnGeneratedImageUrls() {
+        TourPackage published = makePublished("Gói có ảnh public", new BigDecimal("850000"));
+        TourPackageImage cover = makeImage(published, true, 0);
+        TourPackageImage gallery = makeImage(published, false, 1);
+        when(tourPackageRepository.findByIdAndStatus(published.getId(), TourPackageStatus.PUBLISHED))
+                .thenReturn(Optional.of(published));
+        when(tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(published.getId()))
+                .thenReturn(List.of(cover, gallery));
+        when(mediaStorageService.generatePresignedGetUrl(any()))
+                .thenAnswer(inv -> "https://cdn.example/" + inv.getArgument(0));
+
+        PublicTourPackageResponse response = publicTourPackageService.findPublicById(published.getId());
+
+        assertThat(response.images()).hasSize(2);
+        assertThat(response.images().get(0).isCover()).isTrue();
+        assertThat(response.images().get(0).url()).startsWith("https://cdn.example/");
     }
 }

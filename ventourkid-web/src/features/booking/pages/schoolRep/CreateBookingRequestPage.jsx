@@ -34,28 +34,28 @@ function CreateBookingRequestPage() {
     try {
       const payload = { ...values, tourPackageId: values.tourPackageId || undefined }
       const booking = await createBooking(payload)
-      toast.success('Đã gửi yêu cầu đặt tour.')
+      toast.success('Đã gửi yêu cầu đặt chuyến tham quan.')
       navigate(`/school-rep/bookings/${booking.id}`)
     } catch (error) {
-      toast.error(error?.message || 'Không thể tạo booking request.')
+      toast.error(error?.message || 'Không thể tạo yêu cầu đặt chuyến tham quan.')
     }
   }
 
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Booking List', to: '/school-rep/bookings' }, { label: 'Tạo yêu cầu' }]}
-        title="Tạo yêu cầu đặt tour"
-        description={packageId ? 'Gửi yêu cầu đặt tour cho gói đã chọn.' : 'Gửi yêu cầu đặt tour mới.'}
+        crumbs={[{ label: 'Danh sách booking', to: '/school-rep/bookings' }, { label: 'Tạo yêu cầu' }]}
+        title="Tạo yêu cầu đặt chuyến tham quan"
+        description={packageId ? 'Gửi yêu cầu đặt chuyến tham quan cho gói đã chọn.' : 'Gửi yêu cầu đặt chuyến tham quan mới.'}
       />
       <Card className="max-w-2xl">
         <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Mã gói tour (tourPackageId)</span>
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Mã gói chuyến tham quan (tourPackageId)</span>
               <input
                 disabled={!!packageId}
-                placeholder="Để trống nếu chưa chọn gói tour"
+                placeholder="Để trống nếu chưa chọn gói chuyến tham quan"
                 className={`${inputClass(errors.tourPackageId)} ${packageId ? 'bg-neutral-50 text-neutral-500' : ''}`}
                 {...register('tourPackageId')}
               />
@@ -63,7 +63,7 @@ function CreateBookingRequestPage() {
                 <p className="mt-1 text-xs text-red-500">{errors.tourPackageId.message}</p>
               ) : !packageId ? (
                 <p className="mt-1 text-xs text-neutral-400">
-                  Không bắt buộc — có thể bổ sung sau khi có module chọn gói tour.
+                  Không bắt buộc — có thể bổ sung sau khi có module chọn gói chuyến tham quan.
                 </p>
               ) : null}
             </label>
@@ -73,6 +73,7 @@ function CreateBookingRequestPage() {
                 type="number"
                 min={1}
                 placeholder="Ví dụ: 84"
+                onWheel={(e) => e.currentTarget.blur()}
                 className={inputClass(errors.expectedStudentCount)}
                 {...register('expectedStudentCount')}
               />
@@ -81,7 +82,7 @@ function CreateBookingRequestPage() {
               )}
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Ngày tour dự kiến</span>
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Ngày chuyến tham quan dự kiến</span>
               <input type="date" className={inputClass(errors.desiredTourDate)} {...register('desiredTourDate')} />
               {errors.desiredTourDate && <p className="mt-1 text-xs text-red-500">{errors.desiredTourDate.message}</p>}
             </label>

@@ -62,7 +62,7 @@ function ProposalReviewPage() {
     <>
       <PageHeader
         crumbs={[
-          { label: 'Booking List', to: '/school-rep/bookings' },
+          { label: 'Danh sách booking', to: '/school-rep/bookings' },
           { label: bookingId, to: `/school-rep/bookings/${bookingId}` },
           { label: 'Đề xuất' },
         ]}
@@ -76,11 +76,17 @@ function ProposalReviewPage() {
             <dd className="mt-1 font-medium text-neutral-900">{proposal.numberOfStudents}</dd>
           </div>
           <div>
-            <dt className="text-neutral-400">Hướng dẫn viên / xe</dt>
+            <dt className="text-neutral-400">Hướng dẫn viên</dt>
+            <dd className="mt-1 font-medium text-neutral-900">{proposal.numberOfTourGuides} HDV</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-neutral-400">Phương tiện</dt>
             <dd className="mt-1 font-medium text-neutral-900">
-              {proposal.numberOfTourGuides} HDV
-              {proposal.numberOfVehicles ? ` · ${proposal.numberOfVehicles} xe` : ''}
-              {proposal.vehicleType ? ` (${proposal.vehicleType})` : ''}
+              {Array.isArray(proposal.vehicles) && proposal.vehicles.length
+                ? proposal.vehicles.map((v) => `${v.quantity} ${v.vehicleType}${v.note ? ` (${v.note})` : ''}`).join(', ')
+                : proposal.numberOfVehicles || proposal.vehicleType
+                  ? `${proposal.numberOfVehicles || ''} ${proposal.vehicleType || 'xe'}`.trim()
+                  : '—'}
             </dd>
           </div>
           <div>
@@ -99,10 +105,13 @@ function ProposalReviewPage() {
           <div className="mt-4 border-t border-neutral-100 pt-4">
             <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Hoạt động</p>
             <ul className="mt-1.5 space-y-1 text-sm text-neutral-700">
-              {proposal.itineraryItems.map((it) => (
-                <li key={it.activityId}>
+              {proposal.itineraryItems.map((it, index) => (
+                <li key={it.activityId || `${it.kind || 'SLOT'}-${index}`}>
                   • {it.activityName}
                   {it.destinationName ? <span className="text-neutral-400"> · {it.destinationName}</span> : null}
+                  {it.startDatetime ? (
+                    <span className="text-neutral-400"> · {new Date(it.startDatetime).toLocaleString('vi-VN')}</span>
+                  ) : null}
                 </li>
               ))}
             </ul>

@@ -23,6 +23,7 @@ public class AesStringConverter implements AttributeConverter<String, String> {
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static volatile SecretKeySpec cachedKey;
 
     /**
      * Encrypts a plaintext attribute before it is written to the database.
@@ -77,6 +78,10 @@ public class AesStringConverter implements AttributeConverter<String, String> {
     }
 
     private SecretKeySpec key() {
+        SecretKeySpec key = cachedKey;
+        if (key != null) {
+            return key;
+        }
         String value = firstPresent(
                 SpringEnvironmentHolder.getProperty(KEY_PROPERTY),
                 SpringEnvironmentHolder.getProperty(KEY_ENV),
@@ -93,7 +98,9 @@ public class AesStringConverter implements AttributeConverter<String, String> {
         if (keyBytes.length != 16 && keyBytes.length != 24 && keyBytes.length != 32) {
             throw new RosterEncryptionException("Roster encryption key must decode to 16, 24, or 32 bytes", null);
         }
-        return new SecretKeySpec(keyBytes, "AES");
+        SecretKeySpec newKey = new SecretKeySpec(keyBytes, "AES");
+        cachedKey = newKey;
+        return newKey;
     }
 
     private String firstPresent(String... candidates) {

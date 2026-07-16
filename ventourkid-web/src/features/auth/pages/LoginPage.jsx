@@ -14,13 +14,15 @@ import { env } from '../../../core/config/env'
 import { useAuthStore } from '../store/authStore'
 
 const heroVideo = '/videos/home-banner.mp4'
+const vietnamPhonePattern = /^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$/
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, 'Vui lòng nhập email hoặc số điện thoại.').superRefine((value, context) => {
     const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-    const validPhone = /^\+[1-9]\d{7,14}$/.test(value)
+    const normalized = value.replace(/[\s().-]/g, '')
+    const validPhone = vietnamPhonePattern.test(normalized)
     if (!validEmail && !validPhone) {
-      context.addIssue({ code: 'custom', message: 'Nhập email hợp lệ hoặc số điện thoại theo định dạng +84…' })
+      context.addIssue({ code: 'custom', message: 'Nhập email hợp lệ hoặc số điện thoại như 0912345678 hoặc +84912345678.' })
     }
   }),
   password: z.string().min(1, 'Vui lòng nhập mật khẩu.'),
@@ -198,7 +200,7 @@ function LoginPage() {
                     ? 'border-red-400/60 focus:border-red-400'
                     : 'border-white/20 focus:border-white/50'
                 }`}
-                placeholder="name@school.edu.vn hoặc +849…"
+                placeholder="name@school.edu.vn hoặc 0912345678"
                 {...register('identifier')}
               />
             </div>

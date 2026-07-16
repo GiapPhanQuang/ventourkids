@@ -21,7 +21,7 @@ export const BOOKING_STATUS_LABELS = {
   ACCEPTED: 'Trường đã chấp nhận',
   CONTRACT_UPLOADED: 'Đã gửi hợp đồng',
   CONTRACT_APPROVED: 'Hợp đồng đã duyệt',
-  CONFIRMED: 'Đã xác nhận tour',
+  CONFIRMED: 'Đã xác nhận chuyến tham quan',
   ONGOING: 'Đang diễn ra',
   CANCELLED: 'Đã huỷ',
   COMPLETED: 'Hoàn thành',

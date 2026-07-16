@@ -5,6 +5,8 @@ import jakarta.validation.ConstraintViolation;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -109,6 +111,16 @@ public class GlobalExceptionHandler {
                         "AUTH_INVALID_TOKEN",
                         resolve("AUTH_INVALID_TOKEN", "Invalid authentication token", locale),
                         HttpStatus.UNAUTHORIZED));
+    }
+
+    @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
+    public ResponseEntity<ErrorResponse> handleAccessDenied(Exception exception, Locale locale) {
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of(
+                        "ACCESS_DENIED",
+                        resolve("ACCESS_DENIED", "You do not have permission to access this resource", locale),
+                        HttpStatus.FORBIDDEN));
     }
 
     /**

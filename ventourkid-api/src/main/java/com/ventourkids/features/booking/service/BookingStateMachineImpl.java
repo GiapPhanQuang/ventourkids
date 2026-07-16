@@ -32,10 +32,13 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     Set.of("SALES_STAFF")),
             new TransitionRule(BookingStatus.IN_CONSULTATION, BookingTransitionEvent.PROPOSAL_CREATED,
                     BookingStatus.PROPOSAL_SENT, Set.of("SALES_STAFF")),
+            // SALES_STAFF được thêm cho kênh OFFLINE (ADR-ALT-02): accept CHỈ qua finalize hợp đồng
+            // đã ký (contract-as-acceptance), reject = "ghi nhận trường từ chối" với lý do bắt buộc.
+            // Guard theo Booking.channel nằm ở service layer — state machine chỉ biết role.
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_ACCEPTED,
-                    BookingStatus.ACCEPTED, Set.of("SCHOOL_REPRESENTATIVE")),
+                    BookingStatus.ACCEPTED, Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF")),
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_REJECTED,
-                    BookingStatus.IN_CONSULTATION, Set.of("SCHOOL_REPRESENTATIVE")),
+                    BookingStatus.IN_CONSULTATION, Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF")),
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_EXPIRED,
                     BookingStatus.IN_CONSULTATION, Set.of("SYSTEM")),
             new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.CONTRACT_UPLOADED,
@@ -46,11 +49,11 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     BookingStatus.ACCEPTED, Set.of("TOUR_MANAGER")),
             new TransitionRule(BookingStatus.CONTRACT_APPROVED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("TOUR_MANAGER")),
-            // TEMPORARY (2026-07-06, user decision): Tour Manager contract approval is skipped for now.
-            // After Sales Staff attaches the signed contract and finalizes, the booking goes straight
-            // ACCEPTED → CONFIRMED (an OperationPlan stub is then created). Same TOUR_CONFIRMED event,
-            // different from-state, so the normal CONTRACT_APPROVED→CONFIRMED (TOUR_MANAGER) rule above
-            // is untouched — re-enabling manager approval later just means removing this one rule.
+            // ADR-ALT-02 (2026-07-09): không còn là "skip TM tạm thời" — duyệt hợp đồng đã chuyển lên
+            // TRƯỚC khi ký (ContractStatus.APPROVED_FOR_SIGNING, routing có điều kiện trong
+            // ContractServiceImpl.submitReview). Sau khi bản ký được đính (SIGNED), Sales finalize:
+            // booking ACCEPTED → CONFIRMED bằng rule này. Với kênh OFFLINE, finalize chạy
+            // PROPOSAL_ACCEPTED (rule ở trên) rồi rule này — 2 history riêng.
             new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("SALES_STAFF")),
             new TransitionRule(BookingStatus.DRAFT, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,

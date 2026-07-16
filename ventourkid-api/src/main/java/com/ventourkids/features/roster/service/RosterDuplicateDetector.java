@@ -61,14 +61,14 @@ public class RosterDuplicateDetector {
     }
 
     public ExistingRosterIndex loadExistingActive(UUID operationPlanId) {
-        List<BookingRosterStudent> activeRows =
-                bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, RosterStatus.ACTIVE);
-        Map<String, BookingRosterStudent> byIdentityHash = new HashMap<>();
-        Map<String, BookingRosterStudent> byStudentCodeHash = new HashMap<>();
-        for (BookingRosterStudent row : activeRows) {
-            byIdentityHash.put(row.getRosterIdentityHash(), row);
+        List<BookingRosterStudentRepository.ExistingRosterKey> activeRows =
+                bookingRosterStudentRepository.findActiveRosterKeysByOperationPlanId(operationPlanId, RosterStatus.ACTIVE);
+        Map<String, UUID> byIdentityHash = new HashMap<>();
+        Map<String, UUID> byStudentCodeHash = new HashMap<>();
+        for (BookingRosterStudentRepository.ExistingRosterKey row : activeRows) {
+            byIdentityHash.put(row.getRosterIdentityHash(), row.getId());
             if (row.getStudentCodeHash() != null) {
-                byStudentCodeHash.put(row.getStudentCodeHash(), row);
+                byStudentCodeHash.put(row.getStudentCodeHash(), row.getId());
             }
         }
         return new ExistingRosterIndex(byIdentityHash, byStudentCodeHash);
@@ -80,14 +80,14 @@ public class RosterDuplicateDetector {
     }
 
     public record ExistingRosterIndex(
-            Map<String, BookingRosterStudent> byIdentityHash,
-            Map<String, BookingRosterStudent> byStudentCodeHash) {
+            Map<String, UUID> byIdentityHash,
+            Map<String, UUID> byStudentCodeHash) {
         public static ExistingRosterIndex empty() {
             return new ExistingRosterIndex(Map.of(), Map.of());
         }
 
-        public Optional<BookingRosterStudent> find(String rosterIdentityHash, String studentCodeHash) {
-            BookingRosterStudent byIdentity = byIdentityHash.get(rosterIdentityHash);
+        public Optional<UUID> find(String rosterIdentityHash, String studentCodeHash) {
+            UUID byIdentity = byIdentityHash.get(rosterIdentityHash);
             if (byIdentity != null) {
                 return Optional.of(byIdentity);
             }

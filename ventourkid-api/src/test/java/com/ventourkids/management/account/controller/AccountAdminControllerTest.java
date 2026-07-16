@@ -2,7 +2,10 @@ package com.ventourkids.management.account.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.identity.entity.AccountRole;
+import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.management.account.dto.AccountRoleChangeRequest;
+import com.ventourkids.management.account.dto.CreateStaffAccountRequest;
+import com.ventourkids.management.account.dto.StaffAccountResponse;
 import com.ventourkids.management.account.service.AccountManagementService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +18,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -94,6 +100,32 @@ class AccountAdminControllerTest {
                         .principal(authentication)
                         .with(csrf()))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = "8ddb4a44-686b-4d22-a573-b007f97a4c41", authorities = "ACCOUNT_MANAGE")
+    void createStaffAccountSucceeds() throws Exception {
+        CreateStaffAccountRequest request = new CreateStaffAccountRequest(
+                "operator@example.com",
+                null,
+                "Tour Operator",
+                "Temp@123456",
+                AccountRole.TOUR_OPERATOR_STAFF);
+        UUID accountId = UUID.randomUUID();
+        UUID profileId = UUID.randomUUID();
+        when(accountManagementService.createStaffAccount(eq(adminId), any(CreateStaffAccountRequest.class)))
+                .thenReturn(new StaffAccountResponse(accountId, "Tour Operator", "operator@example.com", null,
+                        AccountRole.TOUR_OPERATOR_STAFF, profileId, AccountStatus.ACTIVE));
+
+        mockMvc.perform(post("/api/v1/admin/accounts/staff")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .principal(authentication)
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.accountId").value(accountId.toString()))
+                .andExpect(jsonPath("$.data.role").value("TOUR_OPERATOR_STAFF"))
+                .andExpect(jsonPath("$.data.staffProfileId").value(profileId.toString()));
     }
 
     @Test
