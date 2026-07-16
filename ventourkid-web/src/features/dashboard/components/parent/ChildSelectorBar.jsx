@@ -13,10 +13,14 @@ import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchin
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 
+import { viewableMediaUrl } from '../../../../shared/utils/mediaUrl'
+
 function ChildCard({ child, isSelected, onSelect }) {
   const isEnrolled = ['ENROLLED', 'ACTIVE'].includes(child.faceEnrollment?.status)
   const faceStatusLabel = isEnrolled ? 'Face ID sẵn sàng' : 'Chưa đăng ký Face ID'
   const childName = child.fullName || child.displayName || 'Học sinh'
+
+  const profileImageUrl = viewableMediaUrl(child.profileImageUrl)
 
   return (
     <Paper
@@ -39,7 +43,7 @@ function ChildCard({ child, isSelected, onSelect }) {
       <Stack direction="row" spacing={1.75} alignItems="center">
         <Avatar
           alt={childName}
-          src={child.profileImageUrl || undefined}
+          src={profileImageUrl || undefined}
           sx={{
             width: 56,
             height: 56,

@@ -376,7 +376,7 @@ public class ParentChildService {
         if (existingLink.isPresent() && "ACTIVE".equals(existingLink.get().status())) {
             if (details != null) {
                 jdbcTemplate.update("""
-                        UPDATE parent.parent_child_links
+                        UPDATE parent_child_links
                         SET guardian_name = ?,
                             relationship = ?,
                             contact_phone = ?,
@@ -396,7 +396,7 @@ public class ParentChildService {
 
         Integer activeParentCount = jdbcTemplate.queryForObject("""
                 SELECT count(*)
-                FROM parent.parent_child_links
+                FROM parent_child_links
                 WHERE student_id = ? AND link_status = 'ACTIVE'
                 """,
                 Integer.class,
@@ -408,7 +408,7 @@ public class ParentChildService {
         UUID linkId = existingLink.map(ExistingLinkRow::id).orElseGet(UUID::randomUUID);
         if (existingLink.isPresent()) {
             jdbcTemplate.update("""
-                    UPDATE parent.parent_child_links
+                    UPDATE parent_child_links
                     SET school_id = ?,
                         link_status = 'ACTIVE',
                         linked_at = now(),
@@ -430,7 +430,7 @@ public class ParentChildService {
         } else {
             try {
                 jdbcTemplate.update("""
-                        INSERT INTO parent.parent_child_links
+                        INSERT INTO parent_child_links
                             (id, parent_user_id, student_id, school_id, link_status, linked_at,
                              guardian_name, relationship, contact_phone, note,
                              created_at, updated_at)
@@ -457,7 +457,7 @@ public class ParentChildService {
         try {
             return Optional.ofNullable(jdbcTemplate.queryForObject("""
                     SELECT id, link_status
-                    FROM parent.parent_child_links
+                    FROM parent_child_links
                     WHERE parent_user_id = ? AND student_id = ?
                     """,
                     (rs, rowNum) -> new ExistingLinkRow(
@@ -680,7 +680,7 @@ public class ParentChildService {
 
         UUID submissionId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO parent.face_sample_submissions
+                INSERT INTO face_sample_submissions
                     (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, 'ENROLLING', now(), now())
                 """,
@@ -730,7 +730,7 @@ public class ParentChildService {
 
         UUID submissionId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO parent.face_sample_submissions
+                INSERT INTO face_sample_submissions
                     (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, 'ENROLLING', now(), now())
                 """,
@@ -776,6 +776,7 @@ public class ParentChildService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getTourHistory(UUID parentId, UUID rosterStudentId, Integer year) {
         ParentContext parent = parentContext(parentId, false);
+        String attendanceStudentColumn = attendanceRecordStudentColumn();
         String yearFilter = year == null ? "" : " AND EXTRACT(YEAR FROM b.desired_tour_date) = ? ";
         Object[] args = year == null
                 ? new Object[]{parent.profileId(), rosterStudentId}
@@ -793,7 +794,7 @@ public class ParentChildService {
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                 LEFT JOIN attendance_sessions ats ON ats.tour_id = op.id
-                LEFT JOIN attendance_records ar ON ar.session_id = ats.id AND ar.roster_student_id = brs.id
+                LEFT JOIN attendance_records ar ON ar.session_id = ats.id AND ar.%s = brs.id
                 LEFT JOIN LATERAL (
                     SELECT count(*) AS media_count
                     FROM tour_media tm
@@ -807,7 +808,7 @@ public class ParentChildService {
                   AND (ptl.status = 'EXPIRED' OR b.status = 'COMPLETED' OR op.status = 'COMPLETED')
                 %s
                 ORDER BY b.desired_tour_date DESC
-                """.formatted(yearFilter),
+                """.formatted(attendanceStudentColumn, yearFilter),
                 args);
     }
 
@@ -817,8 +818,9 @@ public class ParentChildService {
         UUID studentId = access.studentId();
         int normalizedSize = Math.max(1, Math.min(100, size));
         int offset = Math.max(0, page) * normalizedSize;
-        List<Map<String, Object>> media = jdbcTemplate.queryForList("""
+        List<Map<String, Object>> mediaRows = jdbcTemplate.queryForList("""
                 SELECT tm.id AS media_id,
+                       tm.document_metadata_id,
                        concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS file_url,
                        concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS thumbnail_url,
                        tm.caption,
@@ -850,6 +852,15 @@ public class ParentChildService {
                 access.rosterStudentId(),
                 normalizedSize,
                 offset);
+        List<Map<String, Object>> media = new ArrayList<>();
+        for (Map<String, Object> row : mediaRows) {
+            Map<String, Object> item = new LinkedHashMap<>(row);
+            UUID documentMetadataId = (UUID) item.remove("document_metadata_id");
+            String fileUrl = viewableImageUrl(documentMetadataId, (String) item.get("file_url"));
+            item.put("file_url", fileUrl);
+            item.put("thumbnail_url", fileUrl);
+            media.add(item);
+        }
         Integer total = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM tour_media tm
@@ -990,7 +1001,7 @@ public class ParentChildService {
                        brs.class_name,
                        EXISTS (
                            SELECT 1
-                           FROM parent.parent_child_links pcl
+                           FROM parent_child_links pcl
                            WHERE pcl.parent_user_id = ?
                              AND pcl.student_id = brs.id
                              AND pcl.link_status = 'ACTIVE'
@@ -1158,7 +1169,7 @@ public class ParentChildService {
     private void assertActiveLink(UUID parentId, UUID studentId) {
         Integer count = jdbcTemplate.queryForObject("""
                 SELECT count(*)
-                FROM parent.parent_child_links
+                FROM parent_child_links
                 WHERE parent_user_id = ?
                   AND student_id = ?
                   AND link_status = 'ACTIVE'
@@ -1206,6 +1217,29 @@ public class ParentChildService {
         }
     }
 
+    private String attendanceRecordStudentColumn() {
+        return hasColumn("public", "attendance_records", "roster_student_id")
+                ? "roster_student_id"
+                : "student_id";
+    }
+
+    private boolean hasColumn(String schema, String table, String column) {
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = ?
+                      AND table_name = ?
+                      AND column_name = ?
+                )
+                """,
+                Boolean.class,
+                schema,
+                table,
+                column);
+        return Boolean.TRUE.equals(exists);
+    }
+
     private String displayName(String fullName) {
         if (!StringUtils.hasText(fullName)) {
             return "";
@@ -1227,7 +1261,7 @@ public class ParentChildService {
 
     private void writeParentAudit(UUID parentId, UUID studentId, String action, String reason, Object payload) {
         jdbcTemplate.update("""
-                INSERT INTO parent.audit_events
+                INSERT INTO audit_events
                     (id, parent_user_id, student_id, action, reason, payload, created_at)
                 VALUES (?, ?, ?, ?, ?, ?::jsonb, now())
                 """,

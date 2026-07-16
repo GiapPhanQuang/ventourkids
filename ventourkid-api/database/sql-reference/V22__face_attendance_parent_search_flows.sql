@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS parent;
-
 ALTER TABLE schools
     ADD COLUMN IF NOT EXISTS school_code VARCHAR(64);
 
@@ -64,7 +62,7 @@ CREATE TABLE IF NOT EXISTS attendance_audit_events (
 CREATE INDEX IF NOT EXISTS idx_attendance_audit_session_created
     ON attendance_audit_events (session_id, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS parent.parent_child_links (
+CREATE TABLE IF NOT EXISTS parent_child_links (
     id UUID PRIMARY KEY,
     parent_user_id UUID NOT NULL REFERENCES accounts(id),
     student_id UUID NOT NULL REFERENCES students(id),
@@ -81,12 +79,12 @@ CREATE TABLE IF NOT EXISTS parent.parent_child_links (
 );
 
 CREATE INDEX IF NOT EXISTS idx_parent_child_parent
-    ON parent.parent_child_links (parent_user_id, link_status);
+    ON parent_child_links (parent_user_id, link_status);
 
 CREATE INDEX IF NOT EXISTS idx_parent_child_student
-    ON parent.parent_child_links (student_id, link_status);
+    ON parent_child_links (student_id, link_status);
 
-CREATE TABLE IF NOT EXISTS parent.face_sample_submissions (
+CREATE TABLE IF NOT EXISTS face_sample_submissions (
     id UUID PRIMARY KEY,
     parent_user_id UUID NOT NULL REFERENCES accounts(id),
     student_id UUID NOT NULL REFERENCES students(id),
@@ -100,7 +98,7 @@ CREATE TABLE IF NOT EXISTS parent.face_sample_submissions (
     CONSTRAINT ck_parent_face_submission_status CHECK (status IN ('ENROLLING', 'APPROVED', 'REJECTED'))
 );
 
-CREATE TABLE IF NOT EXISTS parent.audit_events (
+CREATE TABLE IF NOT EXISTS audit_events (
     id UUID PRIMARY KEY,
     parent_user_id UUID REFERENCES accounts(id),
     student_id UUID REFERENCES students(id),
@@ -111,7 +109,7 @@ CREATE TABLE IF NOT EXISTS parent.audit_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_parent_audit_student_created
-    ON parent.audit_events (student_id, created_at DESC);
+    ON audit_events (student_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS elasticsearch_sync_outbox (
     id UUID PRIMARY KEY,

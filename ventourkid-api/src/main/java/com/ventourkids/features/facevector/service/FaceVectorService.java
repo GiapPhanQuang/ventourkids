@@ -411,6 +411,38 @@ public class FaceVectorService {
                 candidates);
     }
 
+    @Transactional
+    public FaceAttendanceCaptureResponse captureAttendanceImage(
+            UUID actorId,
+            UUID tourId,
+            UUID schoolId,
+            UUID groupId,
+            UUID checkpointId,
+            UUID attendanceSessionId,
+            BigDecimal matchThreshold,
+            Integer topK,
+            MultipartFile file) {
+        validateFaceImageFile(file);
+        byte[] bytes = readUpload(file);
+        String safeName = sanitizeFilename(file.getOriginalFilename());
+        FaceEmbeddingProbe probe = extractFirstEmbedding(bytes, safeName);
+        InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
+        if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
+            throw new AppException("FACE-020", "No face detected in attendance image", HttpStatus.BAD_REQUEST);
+        }
+
+        return captureAttendance(actorId, new FaceAttendanceCaptureRequest(
+                tourId,
+                schoolId,
+                groupId,
+                checkpointId,
+                attendanceSessionId,
+                "camera://" + safeName,
+                firstFace.embedding(),
+                topK,
+                matchThreshold));
+    }
+
     private void assertAttendanceSessionOpen(UUID attendanceSessionId) {
         if (attendanceSessionId == null) {
             return;
@@ -440,6 +472,7 @@ public class FaceVectorService {
 
         String finalStatus = "MATCHED".equals(result) ? "PRESENT" : "PENDING";
         String method = "MATCHED".equals(result) ? "FACE_RECOGNITION" : "LOW_CONFIDENCE";
+        String studentColumn = attendanceRecordStudentColumn();
         jdbcTemplate.update("""
                 UPDATE attendance_records
                 SET final_status = ?,
@@ -449,14 +482,14 @@ public class FaceVectorService {
                     recorded_at = CASE WHEN ? = 'PRESENT' THEN now() ELSE recorded_at END,
                     updated_at = now()
                 WHERE session_id = ?
-                  AND roster_student_id = ?
+                  AND %s = ?
                   AND EXISTS (
                       SELECT 1
                       FROM attendance_sessions s
                       WHERE s.id = ?
                         AND s.status = 'OPEN'
                   )
-                """,
+                """.formatted(studentColumn),
                 finalStatus,
                 method,
                 confidence,
@@ -548,6 +581,9 @@ public class FaceVectorService {
     }
 
     private long countEnrollmentCaptures(UUID rosterStudentId) {
+        if (!hasTable("public", "face_enrollment_capture")) {
+            return 0;
+        }
         Long count = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM face_enrollment_capture WHERE roster_student_id = ? AND accepted = true",
                 Long.class,
@@ -675,6 +711,10 @@ public class FaceVectorService {
         if (studentId == null) {
             throw new AppException("FACE-007", "Student ID is required", HttpStatus.BAD_REQUEST);
         }
+        validateFaceImageFile(file);
+    }
+
+    private void validateFaceImageFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new AppException("FACE-008", "Face image is required", HttpStatus.BAD_REQUEST);
         }
@@ -767,6 +807,9 @@ public class FaceVectorService {
             String providerFaceId,
             String boundingBox,
             UUID capturedBy) {
+        if (!hasTable("public", "face_enrollment_capture")) {
+            return null;
+        }
         UUID captureId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO face_enrollment_capture
@@ -788,6 +831,44 @@ public class FaceVectorService {
                 boundingBox,
                 capturedBy);
         return captureId;
+    }
+
+    private String attendanceRecordStudentColumn() {
+        return hasColumn("public", "attendance_records", "roster_student_id")
+                ? "roster_student_id"
+                : "student_id";
+    }
+
+    private boolean hasColumn(String schema, String table, String column) {
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = ?
+                      AND table_name = ?
+                      AND column_name = ?
+                )
+                """,
+                Boolean.class,
+                schema,
+                table,
+                column);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    private boolean hasTable(String schema, String table) {
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.tables
+                    WHERE table_schema = ?
+                      AND table_name = ?
+                )
+                """,
+                Boolean.class,
+                schema,
+                table);
+        return Boolean.TRUE.equals(exists);
     }
 
     private List<Double> aggregateEmbeddings(List<List<Double>> embeddings) {

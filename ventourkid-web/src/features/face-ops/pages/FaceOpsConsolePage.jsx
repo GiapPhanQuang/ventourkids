@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -32,14 +32,14 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import AppTextField from '../../../shared/components/AppTextField'
+import { viewableMediaUrl } from '../../../shared/utils/mediaUrl'
 import ApiResultPanel from '../components/ApiResultPanel'
 import EmbeddingField from '../components/EmbeddingField'
 import FormSection from '../components/FormSection'
 import {
   captureFaceAttendance,
+  captureFaceAttendanceImage,
   closeAttendanceSession,
-  enrollFace,
-  enrollFaceWithImage,
   getAttendanceResults,
   getChildCurrentTour,
   getChildMedia,
@@ -62,11 +62,10 @@ import {
   startAttendanceSession,
   submitParentFaceSample,
   syncOfflineAttendance,
-  uploadFaceEnrollmentImage,
   uploadParentFaceSample,
   uploadTripMedia,
 } from '../api/faceOpsApi'
-import { asOptional, csvToArray, parseJsonArray, prettyJson } from '../utils/json'
+import { asOptional, parseJsonArray, prettyJson } from '../utils/json'
 
 const emptyUuid = ''
 const defaultEmbedding = Array.from({ length: 512 }, () => 0)
@@ -140,10 +139,18 @@ function requireFields(values, fields) {
 }
 
 function FaceOpsConsolePage() {
+  const videoRef = useRef(null)
+  const canvasRef = useRef(null)
+  const cameraStreamRef = useRef(null)
+  const previewUrlRef = useRef('')
   const [tab, setTab] = useState('attendance')
   const [loadingAction, setLoadingAction] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
+  const [cameraActive, setCameraActive] = useState(false)
+  const [cameraError, setCameraError] = useState('')
+  const [cameraPreviewUrl, setCameraPreviewUrl] = useState('')
+  const [capturedFaceFile, setCapturedFaceFile] = useState(null)
   const [activeTours, setActiveTours] = useState([])
   const [activeToursError, setActiveToursError] = useState('')
   const [loadingActiveTours, setLoadingActiveTours] = useState(false)
@@ -153,9 +160,6 @@ function FaceOpsConsolePage() {
 
   const [sessionForm, setSessionForm] = useState({
     tourId: emptyUuid,
-    checkpointId: emptyUuid,
-    sessionType: 'FACE',
-    groupIds: '',
   })
   const [sessionId, setSessionId] = useState('')
   const [captureForm, setCaptureForm] = useState({
@@ -183,23 +187,6 @@ function FaceOpsConsolePage() {
       reason: 'Offline field sync',
     },
   ]))
-  const [enrollForm, setEnrollForm] = useState({
-    studentId: '',
-    schoolId: '',
-    imageUrl: '',
-    storageProvider: 'LOCAL',
-    modelName: 'InsightFace',
-    modelVersion: 'buffalo_l',
-    qualityScore: '0.92',
-    blurScore: '0.05',
-    brightnessScore: '0.87',
-    pose: 'FRONTAL',
-    accepted: true,
-    primaryEmbedding: true,
-    embedding: '',
-  })
-  const [enrollImageFile, setEnrollImageFile] = useState(null)
-
   const [linkForm, setLinkForm] = useState({
     studentCode: '',
     fullName: '',
@@ -332,6 +319,81 @@ function FaceOpsConsolePage() {
     }
   }, [tab])
 
+  useEffect(() => () => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
+    }
+  }, [])
+
+  const stopAttendanceCamera = () => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+    cameraStreamRef.current = null
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+    setCameraActive(false)
+  }
+
+  const startAttendanceCamera = async () => {
+    setCameraError('')
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera is not available in this browser.')
+      return
+    }
+    try {
+      stopAttendanceCamera()
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: 'user',
+          height: { ideal: 720 },
+          width: { ideal: 1280 },
+        },
+      })
+      cameraStreamRef.current = stream
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+        await videoRef.current.play()
+      }
+      setCameraActive(true)
+    } catch (err) {
+      setCameraError(err?.message || 'Cannot open camera.')
+      setCameraActive(false)
+    }
+  }
+
+  const setCapturedFacePreview = (file) => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
+    }
+    const previewUrl = URL.createObjectURL(file)
+    previewUrlRef.current = previewUrl
+    setCameraPreviewUrl(previewUrl)
+    setCapturedFaceFile(file)
+  }
+
+  const captureAttendanceFrame = async () => {
+    const video = videoRef.current
+    const canvas = canvasRef.current
+    if (!video || !canvas || !cameraActive || video.readyState < 2) {
+      throw makeFormError('Camera frame is not ready', ['Camera'])
+    }
+    const width = video.videoWidth || 1280
+    const height = video.videoHeight || 720
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    context.drawImage(video, 0, 0, width, height)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!blob) {
+      throw makeFormError('Cannot capture camera image', ['Camera'])
+    }
+    const file = new File([blob], `attendance-scan-${Date.now()}.jpg`, { type: 'image/jpeg' })
+    setCapturedFacePreview(file)
+    return file
+  }
+
   const runRequest = async (label, fn) => {
     setLoadingAction(label)
     setError(null)
@@ -339,12 +401,10 @@ function FaceOpsConsolePage() {
       const data = await fn()
       setResult({ action: label, receivedAt: new Date().toISOString(), data })
       if (data?.sessionId) {
-        const firstGroupId = csvToArray(sessionForm.groupIds)[0]
         setSessionId(data.sessionId)
         setCaptureForm((prev) => ({
           ...prev,
           attendanceSessionId: data.sessionId,
-          groupId: firstGroupId || prev.groupId,
         }))
         setOverrideForm((prev) => ({ ...prev, sessionId: data.sessionId }))
       }
@@ -376,9 +436,8 @@ function FaceOpsConsolePage() {
     requireValue(sessionForm.tourId, 'Active tour')
     const payload = {
       tourId: sessionForm.tourId,
-      checkpointId: asOptional(sessionForm.checkpointId),
-      sessionType: sessionForm.sessionType,
-      groupIds: csvToArray(sessionForm.groupIds),
+      sessionType: 'FACE',
+      groupIds: [],
     }
     return startAttendanceSession(payload)
   })
@@ -403,67 +462,31 @@ function FaceOpsConsolePage() {
     return captureFaceAttendance(payload)
   })
 
-  const submitEnrollment = () => runRequest('Enroll face sample', async () => {
-    requireFields(enrollForm, [
-      ['studentId', 'Student ID'],
+  const submitFaceScan = () => runRequest('Scan face attendance', async () => {
+    requireFields(captureForm, [
+      ['tourId', 'Tour ID'],
       ['schoolId', 'School ID'],
+      ['attendanceSessionId', 'Attendance Session ID'],
     ])
-    const embedding = enrollForm.embedding.trim() ? parseJsonArray(enrollForm.embedding) : undefined
-    if (enrollImageFile) {
-      const payload = {
-        studentId: enrollForm.studentId,
-        schoolId: enrollForm.schoolId,
-        modelName: enrollForm.modelName,
-        modelVersion: enrollForm.modelVersion,
-        qualityScore: Number(enrollForm.qualityScore),
-        blurScore: Number(enrollForm.blurScore),
-        brightnessScore: Number(enrollForm.brightnessScore),
-        pose: enrollForm.pose,
-        accepted: enrollForm.accepted,
-        primaryEmbedding: enrollForm.primaryEmbedding,
-        embedding,
-        capturedAt: new Date().toISOString(),
-      }
-      return enrollFaceWithImage(payload, enrollImageFile)
+    const file = cameraActive ? await captureAttendanceFrame() : capturedFaceFile
+    if (!file) {
+      throw makeFormError('Capture or upload a face image first', ['Face image'])
     }
-    requireFields(enrollForm, [
-      ['imageUrl', 'Image URL'],
-      ['embedding', 'Embedding JSON array'],
-    ])
-    const payload = {
-      studentId: enrollForm.studentId,
-      schoolId: enrollForm.schoolId,
-      imageUrl: enrollForm.imageUrl,
-      storageProvider: enrollForm.storageProvider,
-      modelName: enrollForm.modelName,
-      modelVersion: enrollForm.modelVersion,
-      qualityScore: Number(enrollForm.qualityScore),
-      blurScore: Number(enrollForm.blurScore),
-      brightnessScore: Number(enrollForm.brightnessScore),
-      pose: enrollForm.pose,
-      accepted: enrollForm.accepted,
-      primaryEmbedding: enrollForm.primaryEmbedding,
-      embedding: parseJsonArray(enrollForm.embedding),
-      capturedAt: new Date().toISOString(),
+    const payload = compactParams({
+      tourId: captureForm.tourId,
+      schoolId: captureForm.schoolId,
+      groupId: captureForm.groupId,
+      checkpointId: captureForm.checkpointId,
+      attendanceSessionId: captureForm.attendanceSessionId,
+      matchThreshold: Number(captureForm.matchThreshold),
+      topK: Number(captureForm.topK),
+    })
+    const capture = await captureFaceAttendanceImage(payload, file)
+    let attendanceResults = null
+    if (captureForm.attendanceSessionId) {
+      attendanceResults = await getAttendanceResults(captureForm.attendanceSessionId)
     }
-    return enrollFace(payload)
-  })
-
-  const uploadEnrollmentImage = () => runRequest('Upload enrollment image', async () => {
-    requireFields(enrollForm, [
-      ['studentId', 'Student ID'],
-    ])
-    if (!enrollImageFile) {
-      throw makeFormError('Face image file is required', ['Face image'])
-    }
-    const data = await uploadFaceEnrollmentImage(enrollForm.studentId, enrollImageFile)
-    setEnrollForm((prev) => ({
-      ...prev,
-      imageUrl: data.imageUrl || prev.imageUrl,
-      storageProvider: data.storageProvider || prev.storageProvider,
-      embedding: data.embedding?.length ? prettyJson(data.embedding) : prev.embedding,
-    }))
-    return data
+    return { capture, attendanceResults }
   })
 
   const searchChildForLink = () => runRequest('Search child for link', async () => {
@@ -482,11 +505,6 @@ function FaceOpsConsolePage() {
       fullName: student.fullName || prev.fullName,
       dateOfBirth: student.dateOfBirth || prev.dateOfBirth,
       schoolCode: student.schoolId || prev.schoolCode,
-    }))
-    setEnrollForm((prev) => ({
-      ...prev,
-      studentId: student.studentId || prev.studentId,
-      schoolId: student.schoolId || prev.schoolId,
     }))
   }
 
@@ -685,6 +703,7 @@ function FaceOpsConsolePage() {
             </Stack>
           </Grid>
           <Grid size={{ xs: 12 }}>
+            {activeToursError ? <Alert severity="warning">{activeToursError}</Alert> : null}
             {activeTourStudentsError ? <Alert severity="warning">{activeTourStudentsError}</Alert> : null}
             {!sessionForm.tourId ? (
               <Alert severity="info">Select an active tour to load the student roster for attendance.</Alert>
@@ -744,110 +763,112 @@ function FaceOpsConsolePage() {
         </Grid>
       </FormSection>
 
+
       <FormSection
-        title="Enrollment"
+        title="Capture"
         action={(
-          <Stack direction="row" spacing={1}>
-            <Button
-              disabled={!enrollImageFile}
-              loading={isLoading('Upload enrollment image')}
-              onClick={uploadEnrollmentImage}
-              startIcon={<UploadFileOutlinedIcon />}
-              variant="outlined"
-            >
-              Upload
-            </Button>
-            <Button
-              loading={isLoading('Enroll face sample')}
-              onClick={submitEnrollment}
-              startIcon={<SaveOutlinedIcon />}
-              variant="contained"
-            >
-              Save
-            </Button>
+          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+            <Button loading={isLoading('Scan face attendance')} onClick={submitFaceScan} startIcon={<CameraAltOutlinedIcon />} variant="contained">Scan</Button>
+            <Button loading={isLoading('Capture face attendance')} onClick={submitCapture} startIcon={<CameraAltOutlinedIcon />} variant="outlined">Manual Capture</Button>
           </Stack>
         )}
       >
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Student ID" value={enrollForm.studentId} onChange={(e) => setEnrollForm({ ...enrollForm, studentId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={enrollForm.schoolId} onChange={(e) => setEnrollForm({ ...enrollForm, schoolId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12 }}>
-            <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-              <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
-                Choose image
-                <input
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  type="file"
-                  onChange={(event) => setEnrollImageFile(event.target.files?.[0] || null)}
-                />
-              </Button>
-              <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">
-                {enrollImageFile ? `${enrollImageFile.name} (${Math.round(enrollImageFile.size / 1024)} KB)` : 'No file selected'}
-              </Typography>
+          <Grid size={{ xs: 12, md: 7 }}>
+            <Box
+              sx={{
+                alignItems: 'center',
+                aspectRatio: '16 / 9',
+                bgcolor: 'common.black',
+                borderRadius: 1,
+                display: 'flex',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                position: 'relative',
+                width: '100%',
+              }}
+            >
+              <Box
+                ref={videoRef}
+                component="video"
+                autoPlay
+                muted
+                playsInline
+                sx={{
+                  display: cameraActive ? 'block' : 'none',
+                  height: '100%',
+                  objectFit: 'cover',
+                  width: '100%',
+                }}
+              />
+              {!cameraActive ? (
+                <Stack alignItems="center" spacing={1}>
+                  <CameraAltOutlinedIcon sx={{ color: 'grey.500', fontSize: 48 }} />
+                  <Typography color="grey.400" fontWeight={700} variant="body2">
+                    Camera
+                  </Typography>
+                </Stack>
+              ) : null}
+              <Box ref={canvasRef} component="canvas" sx={{ display: 'none' }} />
+            </Box>
+          </Grid>
+          <Grid size={{ xs: 12, md: 5 }}>
+            <Stack spacing={1.5}>
+              <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+                <Button onClick={startAttendanceCamera} startIcon={<CameraAltOutlinedIcon />} variant="outlined">
+                  {cameraActive ? 'Restart Camera' : 'Open Camera'}
+                </Button>
+                <Button color="inherit" disabled={!cameraActive} onClick={stopAttendanceCamera} startIcon={<CloseOutlinedIcon />} variant="outlined">
+                  Stop
+                </Button>
+                <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
+                  Upload
+                  <input
+                    accept="image/jpeg,image/png,image/webp"
+                    hidden
+                    type="file"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      if (file) {
+                        setCapturedFacePreview(file)
+                      }
+                    }}
+                  />
+                </Button>
+              </Stack>
+              {cameraError ? <Alert severity="warning">{cameraError}</Alert> : null}
+              <Paper
+                variant="outlined"
+                sx={{
+                  alignItems: 'center',
+                  aspectRatio: '16 / 9',
+                  bgcolor: 'action.hover',
+                  borderRadius: 1,
+                  display: 'flex',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                {cameraPreviewUrl ? (
+                  <Box component="img" src={cameraPreviewUrl} alt="Captured face" sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                ) : (
+                  <Typography color="text.secondary" fontWeight={700} variant="body2">
+                    Captured image
+                  </Typography>
+                )}
+              </Paper>
+              {capturedFaceFile ? (
+                <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">
+                  {capturedFaceFile.name} ({formatFileSize(capturedFaceFile)})
+                </Typography>
+              ) : null}
+              {result?.action === 'Scan face attendance' && result.data?.capture ? (
+                <Alert severity={result.data.capture.result === 'MATCHED' ? 'success' : 'warning'}>
+                  {result.data.capture.result} {result.data.capture.confidence == null ? '' : `- ${Math.round(Number(result.data.capture.confidence) * 100)}%`}
+                </Alert>
+              ) : null}
             </Stack>
           </Grid>
-          <Grid size={{ xs: 12 }}><AppTextField label="Image URL" value={enrollForm.imageUrl} onChange={(e) => setEnrollForm({ ...enrollForm, imageUrl: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Quality" value={enrollForm.qualityScore} onChange={(e) => setEnrollForm({ ...enrollForm, qualityScore: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Blur" value={enrollForm.blurScore} onChange={(e) => setEnrollForm({ ...enrollForm, blurScore: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Brightness" value={enrollForm.brightnessScore} onChange={(e) => setEnrollForm({ ...enrollForm, brightnessScore: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12 }}>
-            <EmbeddingField
-              value={enrollForm.embedding}
-              onChange={(e) => setEnrollForm({ ...enrollForm, embedding: e.target.value })}
-            />
-          </Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Session Settings"
-      >
-        <Grid container spacing={2}>
-          {activeToursError ? (
-            <Grid size={{ xs: 12 }}>
-              <Alert severity="warning">{activeToursError}</Alert>
-            </Grid>
-          ) : null}
-          <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              select
-              fullWidth
-              helperText={selectedTour ? `${selectedTour.schoolName || 'Unknown school'} · ${selectedTour.rosterCount} students · ${selectedTour.status}` : 'Choose an active tour before starting attendance'}
-              label="Active tour"
-              size="small"
-              value={sessionForm.tourId}
-              onChange={(e) => selectAttendanceTour(e.target.value)}
-            >
-              {activeTours.length === 0 ? (
-                <MenuItem disabled value="">
-                  {loadingActiveTours ? 'Loading active tours...' : 'No active tours'}
-                </MenuItem>
-              ) : activeTours.map((tour) => (
-                <MenuItem key={tour.tourId} value={tour.tourId}>
-                  {tour.tourName} · {tour.schoolName || 'Unknown school'} · {tour.tourDate}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Checkpoint ID" value={sessionForm.checkpointId} onChange={(e) => setSessionForm({ ...sessionForm, checkpointId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}>
-            <TextField select fullWidth label="Session type" size="small" value={sessionForm.sessionType} onChange={(e) => setSessionForm({ ...sessionForm, sessionType: e.target.value })}>
-              <MenuItem value="FACE">FACE</MenuItem>
-              <MenuItem value="MANUAL">MANUAL</MenuItem>
-              <MenuItem value="MIXED">MIXED</MenuItem>
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, md: 8 }}><AppTextField label="Group/Class IDs CSV" value={sessionForm.groupIds} onChange={(e) => setSessionForm({ ...sessionForm, groupIds: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12 }}><AppTextField label="Session ID" value={sessionId} onChange={(e) => setSessionId(e.target.value)} /></Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Capture"
-        action={<Button loading={isLoading('Capture face attendance')} onClick={submitCapture} startIcon={<CameraAltOutlinedIcon />} variant="contained">Capture</Button>}
-      >
-        <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Tour ID" value={captureForm.tourId} onChange={(e) => setCaptureForm({ ...captureForm, tourId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={captureForm.schoolId} onChange={(e) => setCaptureForm({ ...captureForm, schoolId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Group/Class ID" value={captureForm.groupId} onChange={(e) => setCaptureForm({ ...captureForm, groupId: e.target.value })} /></Grid>
@@ -1340,10 +1361,10 @@ function FaceOpsConsolePage() {
                       width: { xs: '100%', md: 112 },
                     }}
                   >
-                    {item.mediaType === 'IMAGE' && item.fileUrl ? (
-                      <Box component="img" src={item.fileUrl} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
-                    ) : item.mediaType === 'VIDEO' && item.fileUrl ? (
-                      <Box component="video" controls src={item.fileUrl} sx={{ height: '100%', width: '100%' }} />
+                    {item.mediaType === 'IMAGE' && viewableMediaUrl(item.fileUrl) ? (
+                      <Box component="img" src={viewableMediaUrl(item.fileUrl)} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                    ) : item.mediaType === 'VIDEO' && viewableMediaUrl(item.fileUrl) ? (
+                      <Box component="video" controls src={viewableMediaUrl(item.fileUrl)} sx={{ height: '100%', width: '100%' }} />
                     ) : (
                       <CollectionsOutlinedIcon color="action" />
                     )}
@@ -1494,8 +1515,8 @@ function FaceOpsConsolePage() {
                       width: { xs: '100%', md: 96 },
                     }}
                   >
-                    {item.mediaType === 'IMAGE' && item.fileUrl ? (
-                      <Box component="img" src={item.fileUrl} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                    {item.mediaType === 'IMAGE' && viewableMediaUrl(item.fileUrl) ? (
+                      <Box component="img" src={viewableMediaUrl(item.fileUrl)} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
                     ) : (
                       <CollectionsOutlinedIcon color="action" />
                     )}
@@ -1523,10 +1544,10 @@ function FaceOpsConsolePage() {
       <FormSection title="Selected Media">
         {selectedTripMedia ? (
           <Stack spacing={1.5}>
-            {selectedTripMedia.mediaType === 'IMAGE' && selectedTripMedia.fileUrl ? (
+            {selectedTripMedia.mediaType === 'IMAGE' && viewableMediaUrl(selectedTripMedia.fileUrl) ? (
               <Box
                 component="img"
-                src={selectedTripMedia.fileUrl}
+                src={viewableMediaUrl(selectedTripMedia.fileUrl)}
                 alt={selectedTripMedia.caption || selectedTripMedia.id}
                 sx={{
                   bgcolor: 'action.hover',
@@ -1539,11 +1560,11 @@ function FaceOpsConsolePage() {
                 }}
               />
             ) : null}
-            {selectedTripMedia.mediaType === 'VIDEO' && selectedTripMedia.fileUrl ? (
+            {selectedTripMedia.mediaType === 'VIDEO' && viewableMediaUrl(selectedTripMedia.fileUrl) ? (
               <Box
                 component="video"
                 controls
-                src={selectedTripMedia.fileUrl}
+                src={viewableMediaUrl(selectedTripMedia.fileUrl)}
                 sx={{
                   bgcolor: 'common.black',
                   borderRadius: 1,

@@ -122,6 +122,7 @@ public class AttendanceSessionService {
         List<StudentRosterItem> students = loadRoster(request.tourId(), request.groupIds());
         UUID schoolId = students.isEmpty() ? null : students.get(0).schoolId();
         String sessionType = normalizeSessionType(request.sessionType());
+        String studentColumn = attendanceRecordStudentColumn();
 
         jdbcTemplate.update("""
                 INSERT INTO attendance_sessions
@@ -138,10 +139,10 @@ public class AttendanceSessionService {
         for (StudentRosterItem student : students) {
             jdbcTemplate.update("""
                     INSERT INTO attendance_records
-                        (id, session_id, roster_student_id, final_status, method, created_at, updated_at)
+                        (id, session_id, %s, final_status, method, created_at, updated_at)
                     VALUES (?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now())
-                    ON CONFLICT (session_id, roster_student_id) DO NOTHING
-                    """,
+                    ON CONFLICT (session_id, %s) DO NOTHING
+                    """.formatted(studentColumn, studentColumn),
                     UUID.randomUUID(),
                     sessionId,
                     student.rosterStudentId());
@@ -162,19 +163,20 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public AttendanceSessionResultsResponse getResults(UUID sessionId) {
         String status = sessionStatus(sessionId);
+        String studentColumn = attendanceRecordStudentColumn();
         List<AttendanceSessionResultsResponse.RecordItem> records = jdbcTemplate.query("""
                 SELECT
-                    r.roster_student_id,
-                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.roster_student_id::text) AS full_name,
+                    r.%1$s AS roster_student_id,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.%1$s::text) AS full_name,
                     r.final_status,
                     r.method,
                     r.confidence
                 FROM attendance_records r
                 LEFT JOIN booking_roster_students brs
-                    ON brs.id = r.roster_student_id
+                    ON brs.id = r.%1$s
                 WHERE r.session_id = ?
                 ORDER BY full_name ASC
-                """,
+                """.formatted(studentColumn),
                 (rs, rowNum) -> new AttendanceSessionResultsResponse.RecordItem(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getString("full_name"),
@@ -198,12 +200,13 @@ public class AttendanceSessionService {
             throw new AppException("ATT-004", "Override reason is required", HttpStatus.BAD_REQUEST);
         }
         ensureRosterStudentInSession(sessionId, rosterStudentId);
+        String studentColumn = attendanceRecordStudentColumn();
 
         jdbcTemplate.update("""
                 INSERT INTO attendance_records
-                    (id, session_id, roster_student_id, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
+                    (id, session_id, %s, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
-                ON CONFLICT (session_id, roster_student_id) DO UPDATE SET
+                ON CONFLICT (session_id, %s) DO UPDATE SET
                     final_status = EXCLUDED.final_status,
                     method = 'MANUAL_OVERRIDE',
                     override_reason = EXCLUDED.override_reason,
@@ -211,7 +214,7 @@ public class AttendanceSessionService {
                     overridden_at = now(),
                     recorded_at = now(),
                     updated_at = now()
-                """,
+                """.formatted(studentColumn, studentColumn),
                 UUID.randomUUID(),
                 sessionId,
                 rosterStudentId,
@@ -363,11 +366,12 @@ public class AttendanceSessionService {
     }
 
     private AttendanceRecordResponse loadRecord(UUID sessionId, UUID rosterStudentId) {
+        String studentColumn = attendanceRecordStudentColumn();
         return jdbcTemplate.queryForObject("""
-                SELECT session_id, roster_student_id, final_status, method, confidence, override_reason, recorded_at
+                SELECT session_id, %1$s AS roster_student_id, final_status, method, confidence, override_reason, recorded_at
                 FROM attendance_records
-                WHERE session_id = ? AND roster_student_id = ?
-                """,
+                WHERE session_id = ? AND %1$s = ?
+                """.formatted(studentColumn),
                 (rs, rowNum) -> new AttendanceRecordResponse(
                         rs.getObject("session_id", UUID.class),
                         rs.getObject("roster_student_id", UUID.class),
@@ -459,11 +463,12 @@ public class AttendanceSessionService {
     }
 
     private void writeAudit(UUID sessionId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
+        String auditStudentColumn = attendanceAuditStudentColumn();
         jdbcTemplate.update("""
                 INSERT INTO attendance_audit_events
-                    (id, session_id, roster_student_id, actor_id, action, reason, payload, created_at)
+                    (id, session_id, %s, actor_id, action, reason, payload, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, now())
-                """,
+                """.formatted(auditStudentColumn),
                 UUID.randomUUID(),
                 sessionId,
                 rosterStudentId,
@@ -479,6 +484,35 @@ public class AttendanceSessionService {
         } catch (JsonProcessingException exception) {
             throw new AppException("ATT-008", "Unable to serialize attendance payload", HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private String attendanceRecordStudentColumn() {
+        return hasColumn("public", "attendance_records", "roster_student_id")
+                ? "roster_student_id"
+                : "student_id";
+    }
+
+    private String attendanceAuditStudentColumn() {
+        return hasColumn("public", "attendance_audit_events", "roster_student_id")
+                ? "roster_student_id"
+                : "student_id";
+    }
+
+    private boolean hasColumn(String schema, String table, String column) {
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = ?
+                      AND table_name = ?
+                      AND column_name = ?
+                )
+                """,
+                Boolean.class,
+                schema,
+                table,
+                column);
+        return Boolean.TRUE.equals(exists);
     }
 
     private record StudentRosterItem(UUID rosterStudentId, UUID schoolId) {

@@ -14,8 +14,8 @@ InsightFace không lưu ảnh học sinh bên trong service. Ảnh được lưu
 ## Dữ Liệu Liên Quan
 
 - `booking_roster_students`: danh sách học sinh.
-- `parent.parent_child_links`: link tài khoản cha/mẹ với học sinh.
-- `parent.child_consents`: consent của phụ huynh, ví dụ `FACE_ATTENDANCE`.
+- `parent_child_links`: link tài khoản cha/mẹ với học sinh.
+- `child_consents`: consent của phụ huynh, ví dụ `FACE_ATTENDANCE`.
 - `face_embedding`: vector khuôn mặt, trỏ trực tiếp tới `booking_roster_students.id`.
 - `tour_media`: media chuyến đi đã upload.
 - `media_face_matches`: kết quả nhận diện học sinh trong media.
@@ -73,7 +73,7 @@ Luồng xử lý:
 
 1. Parent chọn học sinh từ `booking_roster_students`.
 2. API kiểm tra học sinh còn `ACTIVE`.
-3. API tạo/cập nhật `parent.parent_child_links`.
+3. API tạo/cập nhật `parent_child_links`.
 4. Lưu thông tin phụ huynh nhập: người giám hộ, quan hệ, số điện thoại, ghi chú.
 5. Link có trạng thái `ACTIVE`.
 
@@ -97,7 +97,7 @@ Luồng xử lý:
 6. Gọi InsightFace `/embed` để detect mặt và tạo embedding.
 7. Lưu URL ảnh đại diện vào `booking_roster_students.profile_image_url`.
 8. Nếu có embedding hợp lệ, lưu vector vào `face_embedding.roster_student_id`.
-9. Lưu lịch sử submit vào `parent.face_sample_submissions`.
+9. Lưu lịch sử submit vào `face_sample_submissions`.
 
 Nếu ảnh không detect được mặt thì không có embedding để so khớp media. Học sinh chưa được xem là enroll khuôn mặt thành công.
 

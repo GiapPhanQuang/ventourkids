@@ -155,7 +155,7 @@ DROP TABLE IF EXISTS public.face_sample CASCADE;
 DROP TABLE IF EXISTS public.face_model CASCADE;
 DROP TABLE IF EXISTS public.face_profile CASCADE;
 
-ALTER TABLE IF EXISTS parent.face_sample_submissions
+ALTER TABLE IF EXISTS face_sample_submissions
     DROP COLUMN IF EXISTS face_sample_id,
     DROP COLUMN IF EXISTS face_profile_id;
 

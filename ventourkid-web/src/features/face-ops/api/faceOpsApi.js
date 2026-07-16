@@ -17,6 +17,15 @@ export const getAttendanceResults = async (sessionId) =>
 export const captureFaceAttendance = async (payload) =>
   unwrap(await axiosClient.post('/v1/face/attendance/captures', payload))
 
+export const captureFaceAttendanceImage = async (payload, file) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return unwrap(await axiosClient.post('/v1/face/attendance/captures/image', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    params: payload,
+  }))
+}
+
 export const overrideAttendanceRecord = async (sessionId, studentId, payload) =>
   unwrap(await axiosClient.put(`/v1/attendance/sessions/${sessionId}/records/${studentId}/override`, payload))
 
@@ -25,34 +34,6 @@ export const closeAttendanceSession = async (sessionId) =>
 
 export const syncOfflineAttendance = async (payload) =>
   unwrap(await axiosClient.post('/v1/offline/sync', payload))
-
-export const enrollFace = async (payload) =>
-  unwrap(await axiosClient.post('/v1/face/enrollments', payload))
-
-export const uploadFaceEnrollmentImage = async (studentId, file) => {
-  const formData = new FormData()
-  formData.append('studentId', studentId)
-  formData.append('file', file)
-  return unwrap(await axiosClient.post('/v1/face/enrollments/images', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  }))
-}
-
-export const enrollFaceWithImage = async (payload, file) => {
-  const formData = new FormData()
-  Object.entries(payload).forEach(([key, value]) => {
-    if (value === undefined || value === null || value === '') return
-    if (Array.isArray(value)) {
-      formData.append(`${key}Json`, JSON.stringify(value))
-      return
-    }
-    formData.append(key, value)
-  })
-  formData.append('file', file)
-  return unwrap(await axiosClient.post('/v1/face/enrollments/upload', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  }))
-}
 
 export const linkChild = async (payload) =>
   unwrap(await axiosClient.post('/v1/parents/link-child', payload))
