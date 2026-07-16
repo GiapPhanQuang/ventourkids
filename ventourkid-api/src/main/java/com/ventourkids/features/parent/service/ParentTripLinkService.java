@@ -63,7 +63,7 @@ public class ParentTripLinkService {
                 SELECT op.id AS operation_plan_id,
                        b.id AS booking_id,
                        sch.name AS school_name,
-                       COALESCE(tp.name, 'Tour ' || op.id::text) AS tour_name,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS tour_date,
                        MIN(brs.parent_phone_masked) AS parent_phone_masked,
                        COUNT(DISTINCT brs.id) AS pending_student_count

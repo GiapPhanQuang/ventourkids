@@ -23,6 +23,7 @@ import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
 import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
@@ -66,6 +67,7 @@ public class ParentChildService {
     private final StudentImageSearchService studentImageSearchService;
     private final MediaStorageService mediaStorageService;
     private final StudentIdentityService studentIdentityService;
+    private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
             JdbcTemplate jdbcTemplate,
@@ -186,7 +188,7 @@ public class ParentChildService {
                        brs.school_id,
                        sch.name AS school_name,
                        brs.class_name,
-                       COALESCE(tp.name, 'Tour ' || op.id::text) AS tour_name,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS planned_date,
                        EXISTS (
                            SELECT 1
@@ -522,11 +524,12 @@ public class ParentChildService {
                        brs.id AS student_id,
                        op.id AS operation_plan_id,
                        b.id AS booking_id,
-                       COALESCE(tp.name, 'Tour ' || op.id::text) AS tour_name,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS planned_date,
                        ptl.status AS trip_link_status,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                       NULL::date AS date_of_birth,
+                       brs.full_name_encrypted,
+                       brs.date_of_birth_encrypted,
+                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
                        brs.class_name,
                        sch.name AS school_name,
                        brs.profile_image_url,
@@ -571,11 +574,12 @@ public class ParentChildService {
                        brs.id AS student_id,
                        op.id AS operation_plan_id,
                        b.id AS booking_id,
-                       COALESCE(tp.name, 'Tour ' || op.id::text) AS tour_name,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS planned_date,
                        ptl.status AS trip_link_status,
-                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
-                       NULL::date AS date_of_birth,
+                       brs.full_name_encrypted,
+                       brs.date_of_birth_encrypted,
+                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS masked_full_name,
                        brs.class_name,
                        sch.name AS school_name,
                        brs.profile_image_url,
@@ -617,6 +621,11 @@ public class ParentChildService {
     private ChildProfileResponse toChildProfile(UUID studentId, ResultSet rs) throws SQLException {
         String rawImageUrl = rs.getString("profile_image_url");
         UUID imageDocumentId = rs.getObject("profile_image_document_metadata_id", UUID.class);
+        String fullName = firstText(
+                decryptRosterValue(rs.getString("full_name_encrypted")),
+                rs.getString("masked_full_name"),
+                "Học sinh");
+        LocalDate dateOfBirth = parseRosterDate(decryptRosterValue(rs.getString("date_of_birth_encrypted")));
         return new ChildProfileResponse(
                 rs.getObject("roster_student_id", UUID.class),
                 studentId,
@@ -625,9 +634,9 @@ public class ParentChildService {
                 rs.getString("tour_name"),
                 rs.getDate("planned_date") == null ? null : rs.getDate("planned_date").toLocalDate(),
                 rs.getString("trip_link_status"),
-                rs.getString("full_name"),
-                displayName(rs.getString("full_name")),
-                rs.getDate("date_of_birth") == null ? null : rs.getDate("date_of_birth").toLocalDate(),
+                fullName,
+                displayName(fullName),
+                dateOfBirth,
                 rs.getString("class_name"),
                 rs.getString("school_name"),
                 rs.getString("class_name"),
@@ -638,6 +647,37 @@ public class ParentChildService {
                     rs.getString("face_status") == null ? "NOT_ENROLLED" : rs.getString("face_status"),
                     rs.getTimestamp("face_enrolled_at") == null ? null : rs.getTimestamp("face_enrolled_at").toInstant()),
                 Map.of());
+    }
+
+    private String decryptRosterValue(String encryptedValue) {
+        if (!StringUtils.hasText(encryptedValue)) {
+            return null;
+        }
+        try {
+            return aesStringConverter.convertToEntityAttribute(encryptedValue);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private LocalDate parseRosterDate(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private String firstText(String... values) {
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value;
+            }
+        }
+        return null;
     }
 
     private String viewableImageUrl(UUID documentMetadataId, String fallbackUrl) {
@@ -753,7 +793,7 @@ public class ParentChildService {
         TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT op.id AS tour_id,
-                       COALESCE(tp.name, 'Tour ' || op.id::text) AS tour_name,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        op.status AS plan_status,
                        b.status AS booking_status,
                        b.desired_tour_date AS planned_date,
@@ -783,7 +823,7 @@ public class ParentChildService {
                 : new Object[]{parent.profileId(), rosterStudentId, year};
         return jdbcTemplate.queryForList("""
                 SELECT op.id AS tour_id,
-                       COALESCE(tp.name, 'Tour ' || op.id::text) AS tour_name,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS date,
                        COALESCE(ar.final_status, 'PENDING') AS attendance_status,
                        COALESCE(media_counts.media_count, 0) AS media_count,
