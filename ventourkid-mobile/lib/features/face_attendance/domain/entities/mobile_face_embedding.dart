@@ -20,12 +20,14 @@ class FaceAttendanceCandidate {
   const FaceAttendanceCandidate({
     required this.studentId,
     required this.confidence,
+    this.rosterStudentId,
     this.faceProfileId,
     this.embeddingId,
     this.distance,
   });
 
   final String studentId;
+  final String? rosterStudentId;
   final String? faceProfileId;
   final String? embeddingId;
   final double confidence;
@@ -33,8 +35,14 @@ class FaceAttendanceCandidate {
 
   factory FaceAttendanceCandidate.fromJson(Map<String, dynamic> json) {
     return FaceAttendanceCandidate(
-      studentId: json['studentId']?.toString() ?? '',
-      faceProfileId: json['faceProfileId']?.toString(),
+      studentId:
+          json['studentId']?.toString() ??
+          json['rosterStudentId']?.toString() ??
+          '',
+      rosterStudentId: json['rosterStudentId']?.toString(),
+      faceProfileId:
+          json['faceProfileId']?.toString() ??
+          json['rosterStudentId']?.toString(),
       embeddingId: json['embeddingId']?.toString(),
       confidence: double.tryParse(json['confidence']?.toString() ?? '') ?? 0,
       distance: double.tryParse(json['distance']?.toString() ?? ''),
@@ -61,7 +69,9 @@ class FaceAttendanceCaptureResult {
     final candidates = json['candidates'];
     return FaceAttendanceCaptureResult(
       result: json['result']?.toString() ?? 'UNKNOWN',
-      detectedStudentId: json['detectedStudentId']?.toString(),
+      detectedStudentId:
+          json['detectedStudentId']?.toString() ??
+          json['detectedRosterStudentId']?.toString(),
       logId: json['logId']?.toString(),
       confidence: double.tryParse(json['confidence']?.toString() ?? '') ?? 0,
       candidates: candidates is List
@@ -97,15 +107,21 @@ class FaceEnrollmentResult {
 
   factory FaceEnrollmentResult.fromJson(Map<String, dynamic> json) {
     return FaceEnrollmentResult(
-      studentId: json['studentId']?.toString() ?? '',
+      studentId:
+          json['studentId']?.toString() ??
+          json['rosterStudentId']?.toString() ??
+          '',
       schoolId: json['schoolId']?.toString() ?? '',
       sampleAccepted: json['sampleAccepted'] == true,
       embeddingDimension:
           int.tryParse(json['embeddingDimension']?.toString() ?? '') ?? 0,
-      profileId: json['profileId']?.toString(),
+      profileId:
+          json['profileId']?.toString() ?? json['rosterStudentId']?.toString(),
       sampleId: json['sampleId']?.toString(),
       embeddingId: json['embeddingId']?.toString(),
-      profileStatus: json['profileStatus']?.toString(),
+      profileStatus:
+          json['profileStatus']?.toString() ??
+          json['enrollmentStatus']?.toString(),
     );
   }
 }

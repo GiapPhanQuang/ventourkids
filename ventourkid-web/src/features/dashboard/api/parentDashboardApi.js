@@ -37,3 +37,29 @@ export const getChildTourHistory = async (rosterStudentId, params = {}) =>
 
 export const getChildMedia = async (rosterStudentId, params = {}) =>
   unwrap(await axiosClient.get(`/v1/parents/children/${rosterStudentId}/media`, { params }))
+
+const buildFaceMultiAngleFormData = (rosterStudentId, captures = {}) => {
+  const formData = new FormData()
+  formData.append('studentId', rosterStudentId)
+  const poseKeys = ['center', 'right', 'left', 'up', 'down']
+  poseKeys.forEach((pose) => {
+    if (captures[pose]) {
+      formData.append(pose, captures[pose], `${pose}.jpg`)
+    }
+  })
+  return formData
+}
+
+export const enrollChildFaceMultiAngle = async (rosterStudentId, captures = {}) => {
+  const formData = buildFaceMultiAngleFormData(rosterStudentId, captures)
+  return unwrap(await axiosClient.post('/v1/face/enrollments/multi-angle', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }))
+}
+
+export const updateChildFaceMultiAngle = async (rosterStudentId, captures = {}) => {
+  const formData = buildFaceMultiAngleFormData(rosterStudentId, captures)
+  return unwrap(await axiosClient.post('/v1/face/enrollments/multi-angle/update', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }))
+}

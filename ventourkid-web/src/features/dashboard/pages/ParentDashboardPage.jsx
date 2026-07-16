@@ -31,6 +31,7 @@ import TourHistoryList from '../components/parent/TourHistoryList'
 import PendingTripLinkSection from '../components/parent/PendingTripLinkSection'
 import TripLinkOtpDialog from '../components/parent/TripLinkOtpDialog'
 import ActivityStudentLinkDialog from '../components/parent/ActivityStudentLinkDialog'
+import FaceEnrollmentDialog from '../components/parent/FaceEnrollmentDialog'
 
 const TEXT = {
   childrenLoadError: 'Không thể tải danh sách học sinh đã liên kết',
@@ -75,6 +76,7 @@ function ParentDashboardPage() {
   const [profileGateMessage, setProfileGateMessage] = useState('')
   const [checkingProfile, setCheckingProfile] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
+  const [faceEnrollmentOpen, setFaceEnrollmentOpen] = useState(false)
 
   const [currentTour, setCurrentTour] = useState(null)
   const [tourHistory, setTourHistory] = useState([])
@@ -124,15 +126,17 @@ function ParentDashboardPage() {
           ? current
           : normalized[0]?.activityLinkKey || ''
       ))
+      return normalized
     } catch (error) {
       if (isMissingParentProfileError(error)) {
         setTripCandidates([])
         setSelectedActivityKey('')
-        return
+        return []
       }
       setCandidateError(error.message || TEXT.candidatesLoadError)
       setTripCandidates([])
       setSelectedActivityKey('')
+      return []
     } finally {
       setLoadingCandidates(false)
     }
@@ -214,7 +218,10 @@ function ParentDashboardPage() {
         setProfileGateMessage(prerequisites?.message || TEXT.updateProfileFirst)
         return
       }
-      await refreshTripCandidates()
+      const pendingActivities = await refreshTripCandidates()
+      if (pendingActivities.length === 0) {
+        setToastMessage('Không còn hoạt động trải nghiệm nào chờ liên kết cho tài khoản này')
+      }
     } catch (error) {
       setProfileGateMessage(error.message || TEXT.checkProfileFailed)
     } finally {
@@ -309,6 +316,7 @@ function ParentDashboardPage() {
 
       <PendingTripLinkSection
         activities={tripCandidates}
+        linkedChildrenCount={children.length}
         loading={loadingCandidates}
         error={candidateError}
         selectedActivityKey={selectedActivityKey}
@@ -331,6 +339,7 @@ function ParentDashboardPage() {
             selectedChildKey={selectedChild?.childLinkKey || ''}
             onSelect={(key) => setSelectedChildKey(key)}
             onOpenLinkModal={handleOpenLinkModal}
+            onOpenFaceEnrollment={() => setFaceEnrollmentOpen(true)}
             checkingProfile={checkingProfile}
           />
 
@@ -383,6 +392,17 @@ function ParentDashboardPage() {
         onSubmit={handleSubmitStudentLink}
         submitting={Boolean(sendingOtpId)}
         error={linkError}
+      />
+
+      <FaceEnrollmentDialog
+        open={faceEnrollmentOpen}
+        child={selectedChild}
+        onClose={() => setFaceEnrollmentOpen(false)}
+        onCompleted={async () => {
+          const wasEnrolled = ['ENROLLED', 'ACTIVE'].includes(selectedChild?.faceEnrollment?.status)
+          setToastMessage(wasEnrolled ? 'Đã cập nhật khuôn mặt' : 'Đã đăng ký khuôn mặt')
+          await refreshChildren()
+        }}
       />
 
       <Snackbar

@@ -13,6 +13,7 @@ abstract interface class FaceRemoteDataSource {
     required String tourId,
     required String schoolId,
     required MobileFaceEmbedding face,
+    String? groupId,
     String? checkpointId,
     String? attendanceSessionId,
     int topK,
@@ -63,6 +64,7 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
     required String tourId,
     required String schoolId,
     required MobileFaceEmbedding face,
+    String? groupId,
     String? checkpointId,
     String? attendanceSessionId,
     int topK = 3,
@@ -73,6 +75,7 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
       data: {
         'tourId': tourId,
         'schoolId': schoolId,
+        if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
         if (checkpointId != null && checkpointId.isNotEmpty)
           'checkpointId': checkpointId,
         if (attendanceSessionId != null && attendanceSessionId.isNotEmpty)

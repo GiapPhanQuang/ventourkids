@@ -9,6 +9,7 @@ import java.util.UUID;
 public record FaceAttendanceCaptureRequest(
         @NotNull UUID tourId,
         @NotNull UUID schoolId,
+        UUID groupId,
         UUID checkpointId,
         UUID attendanceSessionId,
         String inputImageUrl,

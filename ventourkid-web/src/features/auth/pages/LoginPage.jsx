@@ -252,13 +252,12 @@ function LoginPage() {
               />
               Ghi nhớ đăng nhập
             </label>
-            <button
+            <RouterLink
               className="text-sm text-white/60 underline-offset-2 transition hover:text-white hover:underline"
-              onClick={() => toast.info('Vui lòng liên hệ quản trị viên để đặt lại mật khẩu.')}
-              type="button"
+              to="/reset-password"
             >
               Quên mật khẩu?
-            </button>
+            </RouterLink>
           </div>
 
           {/* Submit button */}

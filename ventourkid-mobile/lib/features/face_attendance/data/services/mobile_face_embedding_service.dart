@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image/image.dart' as img;
-import 'package:tflite_flutter/tflite_flutter.dart';
+import 'package:onnxruntime/onnxruntime.dart';
 
 import '../../domain/entities/mobile_face_embedding.dart';
 
@@ -32,14 +34,17 @@ class MobileFaceEmbeddingService {
            ),
        _modelAssetPath = modelAssetPath;
 
-  static const defaultModelAssetPath =
-      'assets/models/mobile_face_embedding.tflite';
-  static const modelName = 'mobile_face_embedding';
-  static const modelVersion = 'tflite-mobile-v1';
+  static const defaultModelAssetPath = 'assets/models/insightface_mobile.onnx';
+  static const modelName = 'InsightFace';
+  static const modelVersion = 'buffalo_l-mobile-onnx-v1';
+  static const _inputWidth = 112;
+  static const _inputHeight = 112;
+  static const _inputChannels = 3;
 
   final FaceDetector _faceDetector;
   final String _modelAssetPath;
-  Interpreter? _interpreter;
+  OrtSession? _session;
+  bool _ortInitialized = false;
 
   Future<MobileFaceEmbedding> createEmbedding(String imagePath) async {
     final file = File(imagePath);
@@ -67,34 +72,17 @@ class MobileFaceEmbeddingService {
       throw const MobileFaceEmbeddingException('Không đọc được ảnh khuôn mặt.');
     }
 
-    final interpreter = await _loadInterpreter();
-    final inputTensor = interpreter.getInputTensor(0);
-    final inputShape = inputTensor.shape;
-    if (inputShape.length != 4 || inputShape[0] != 1 || inputShape[3] != 3) {
-      throw MobileFaceEmbeddingException(
-        'Model TFLite phải có input dạng [1, height, width, 3]. '
-        'Input hiện tại: $inputShape.',
-      );
-    }
-
-    final inputHeight = inputShape[1];
-    final inputWidth = inputShape[2];
+    final session = await _loadSession();
     final crop = _cropFace(decoded, faces.first);
     final resized = img.copyResize(
       crop,
-      width: inputWidth,
-      height: inputHeight,
+      width: _inputWidth,
+      height: _inputHeight,
     );
-    final input = _imageToFloatInput(resized);
-
-    final outputShape = interpreter.getOutputTensor(0).shape;
-    final outputSize = outputShape.fold<int>(1, (size, value) => size * value);
-    final output = [List<double>.filled(outputSize, 0)];
-
-    interpreter.run(input, output);
+    final embedding = await _runOnnx(session, resized);
 
     return MobileFaceEmbedding(
-      embedding: _l2Normalize(output.first),
+      embedding: _l2Normalize(embedding),
       faceCount: faces.length,
       modelName: modelName,
       modelVersion: modelVersion,
@@ -103,25 +91,64 @@ class MobileFaceEmbeddingService {
     );
   }
 
-  Future<Interpreter> _loadInterpreter() async {
-    final current = _interpreter;
+  Future<OrtSession> _loadSession() async {
+    final current = _session;
     if (current != null) {
       return current;
     }
     try {
-      final options = InterpreterOptions()..threads = 2;
-      final interpreter = await Interpreter.fromAsset(
-        _modelAssetPath,
-        options: options,
-      );
-      _interpreter = interpreter;
-      return interpreter;
+      if (!_ortInitialized) {
+        OrtEnv.instance.init();
+        _ortInitialized = true;
+      }
+      final sessionOptions = OrtSessionOptions()
+        ..setIntraOpNumThreads(2)
+        ..setSessionGraphOptimizationLevel(GraphOptimizationLevel.ortEnableAll);
+      final rawAssetFile = await rootBundle.load(_modelAssetPath);
+      final modelBytes = rawAssetFile.buffer.asUint8List();
+      final session = OrtSession.fromBuffer(modelBytes, sessionOptions);
+      _session = session;
+      sessionOptions.release();
+      return session;
     } on Object catch (error) {
       throw MobileFaceEmbeddingException(
-        'Chưa cấu hình model TensorFlow Lite hợp lệ. '
-        'Hãy thay $_modelAssetPath bằng model FaceNet/MobileFaceNet .tflite. '
+        'Chưa cấu hình model ONNX hợp lệ. '
+        'Hãy thay $_modelAssetPath bằng model InsightFace-compatible ONNX. '
         'Chi tiết: $error',
       );
+    }
+  }
+
+  Future<List<double>> _runOnnx(OrtSession session, img.Image image) async {
+    final inputName = session.inputNames.isEmpty
+        ? 'input'
+        : session.inputNames.first;
+    final input = OrtValueTensor.createTensorWithDataList(
+      _imageToNchwFloatInput(image),
+      [1, _inputChannels, _inputHeight, _inputWidth],
+    );
+    final runOptions = OrtRunOptions();
+    final outputs = <OrtValue?>[];
+    try {
+      outputs.addAll(session.run(runOptions, {inputName: input}));
+      if (outputs.isEmpty || outputs.first == null) {
+        throw const MobileFaceEmbeddingException(
+          'Model ONNX không trả embedding.',
+        );
+      }
+      final embedding = _flattenNumbers(outputs.first!.value);
+      if (embedding.isEmpty) {
+        throw const MobileFaceEmbeddingException(
+          'Model ONNX trả embedding rỗng.',
+        );
+      }
+      return embedding;
+    } finally {
+      input.release();
+      runOptions.release();
+      for (final output in outputs) {
+        output?.release();
+      }
     }
   }
 
@@ -148,19 +175,38 @@ class MobileFaceEmbeddingService {
     );
   }
 
-  List<List<List<List<double>>>> _imageToFloatInput(img.Image image) {
-    return [
-      List.generate(image.height, (y) {
-        return List.generate(image.width, (x) {
-          final pixel = image.getPixel(x, y);
-          return [
-            (pixel.r.toDouble() - 127.5) / 128.0,
-            (pixel.g.toDouble() - 127.5) / 128.0,
-            (pixel.b.toDouble() - 127.5) / 128.0,
-          ];
-        });
-      }),
-    ];
+  Float32List _imageToNchwFloatInput(img.Image image) {
+    final planeSize = image.width * image.height;
+    final values = Float32List(_inputChannels * planeSize);
+    for (var y = 0; y < image.height; y++) {
+      for (var x = 0; x < image.width; x++) {
+        final pixel = image.getPixel(x, y);
+        final offset = y * image.width + x;
+        values[offset] = (pixel.r.toDouble() - 127.5) / 128.0;
+        values[planeSize + offset] = (pixel.g.toDouble() - 127.5) / 128.0;
+        values[planeSize * 2 + offset] = (pixel.b.toDouble() - 127.5) / 128.0;
+      }
+    }
+    return values;
+  }
+
+  List<double> _flattenNumbers(Object? value) {
+    final result = <double>[];
+
+    void collect(Object? item) {
+      if (item is num) {
+        result.add(item.toDouble());
+        return;
+      }
+      if (item is Iterable) {
+        for (final child in item) {
+          collect(child);
+        }
+      }
+    }
+
+    collect(value);
+    return result;
   }
 
   List<double> _l2Normalize(List<double> values) {
@@ -192,6 +238,10 @@ class MobileFaceEmbeddingService {
 
   void dispose() {
     _faceDetector.close();
-    _interpreter?.close();
+    _session?.release();
+    if (_ortInitialized) {
+      OrtEnv.instance.release();
+      _ortInitialized = false;
+    }
   }
 }

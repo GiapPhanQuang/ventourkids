@@ -14,7 +14,7 @@ public record LinkChildByFaceResponse(
         String grade,
         String linkStatus,
         BigDecimal confidence,
-        UUID matchedFaceProfileId,
+        UUID matchedRosterStudentId,
         String verificationMethod,
         List<FaceSearchResult> candidates
 ) {

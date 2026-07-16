@@ -8,6 +8,7 @@ import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkStudentRequest;
 import com.ventourkids.features.parent.dto.ParentTripLinkVerifyResponse;
 import com.ventourkids.features.roster.service.AesStringConverter;
+import com.ventourkids.features.roster.service.RosterEncryptionException;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.integration.sms.SmsClient;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -114,7 +115,7 @@ public class ParentTripLinkService {
             throw new AppException("PAR_TRIP_OTP_RESEND_TOO_SOON", "OTP resend cooldown is active", HttpStatus.TOO_MANY_REQUESTS);
         }
 
-        String parentPhone = aesStringConverter.convertToEntityAttribute(candidate.parentPhoneEncrypted());
+        String parentPhone = rosterParentPhoneOrAccountPhone(parent, candidate);
         if (!StringUtils.hasText(parentPhone)) {
             throw new AppException("PAR_TRIP_PARENT_PHONE_MISSING", "Roster parent phone is missing", HttpStatus.BAD_REQUEST);
         }
@@ -130,6 +131,18 @@ public class ParentTripLinkService {
         smsClient.sendOtp(parentPhone, otp);
 
         return new ParentTripLinkOtpResponse(rosterStudentId, candidate.parentPhoneMasked(), ttl.toSeconds());
+    }
+
+    private String rosterParentPhoneOrAccountPhone(ParentContext parent, CandidateRow candidate) {
+        if (!StringUtils.hasText(candidate.parentPhoneEncrypted())) {
+            return parent.phoneNumber();
+        }
+        try {
+            String parentPhone = aesStringConverter.convertToEntityAttribute(candidate.parentPhoneEncrypted());
+            return StringUtils.hasText(parentPhone) ? parentPhone : parent.phoneNumber();
+        } catch (RosterEncryptionException exception) {
+            return parent.phoneNumber();
+        }
     }
 
     @Transactional

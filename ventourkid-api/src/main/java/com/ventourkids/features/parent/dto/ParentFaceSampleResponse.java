@@ -5,8 +5,8 @@ import java.util.UUID;
 public record ParentFaceSampleResponse(
         UUID submissionId,
         UUID studentId,
-        UUID profileId,
-        UUID sampleId,
+        UUID rosterStudentId,
+        UUID embeddingId,
         String status
 ) {
 }

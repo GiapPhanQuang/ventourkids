@@ -18,9 +18,6 @@ spring:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
-    hikari:
-      data-source-properties:
-        reWriteBatchedInserts: true
   data:
     redis.repositories.enabled: false
     redis:

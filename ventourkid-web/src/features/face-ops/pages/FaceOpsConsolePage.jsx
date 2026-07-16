@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Box,
@@ -32,19 +32,20 @@ import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import AppTextField from '../../../shared/components/AppTextField'
+import { viewableMediaUrl } from '../../../shared/utils/mediaUrl'
 import ApiResultPanel from '../components/ApiResultPanel'
 import EmbeddingField from '../components/EmbeddingField'
 import FormSection from '../components/FormSection'
 import {
   captureFaceAttendance,
+  captureFaceAttendanceImage,
   closeAttendanceSession,
-  enrollFace,
-  enrollFaceWithImage,
   getAttendanceResults,
   getChildCurrentTour,
   getChildMedia,
   getChildProfile,
   getChildTourHistory,
+  getMediaReviewQueue,
   getTripMedia,
   listTripMedia,
   linkChild,
@@ -52,18 +53,19 @@ import {
   linkChildByFace,
   listActiveAttendanceTourStudents,
   listActiveAttendanceTours,
+  moderateTripMedia,
   overrideAttendanceRecord,
+  retryTripMediaFaceProcessing,
   searchMedia,
   searchParentChildren,
   searchStudentImages,
   startAttendanceSession,
   submitParentFaceSample,
   syncOfflineAttendance,
-  uploadFaceEnrollmentImage,
   uploadParentFaceSample,
   uploadTripMedia,
 } from '../api/faceOpsApi'
-import { asOptional, csvToArray, parseJsonArray, prettyJson } from '../utils/json'
+import { asOptional, parseJsonArray, prettyJson } from '../utils/json'
 
 const emptyUuid = ''
 const defaultEmbedding = Array.from({ length: 512 }, () => 0)
@@ -100,6 +102,27 @@ function formatFileSize(file) {
   return `${(file.size / (1024 * 1024)).toFixed(1)} MB`
 }
 
+function faceStatusColor(status) {
+  if (status === 'COMPLETED') return 'success'
+  if (status === 'FAILED') return 'error'
+  if (status === 'PROCESSING') return 'warning'
+  return 'default'
+}
+
+function faceStatusLabel(status) {
+  if (status === 'COMPLETED') return 'Face completed'
+  if (status === 'FAILED') return 'Face failed'
+  if (status === 'PROCESSING') return 'Face processing'
+  if (status === 'NOT_REQUIRED') return 'Face not required'
+  return status || 'Face not started'
+}
+
+function matchLabel(match) {
+  const name = match.studentDisplayName || match.studentId || 'Unknown student'
+  const confidence = match.confidence == null ? null : `${Math.round(Number(match.confidence) * 100)}%`
+  return confidence ? `${name} (${confidence})` : name
+}
+
 function requireValue(value, label) {
   if (!String(value || '').trim()) {
     throw makeFormError(`${label} is required`, [label])
@@ -116,10 +139,18 @@ function requireFields(values, fields) {
 }
 
 function FaceOpsConsolePage() {
+  const videoRef = useRef(null)
+  const canvasRef = useRef(null)
+  const cameraStreamRef = useRef(null)
+  const previewUrlRef = useRef('')
   const [tab, setTab] = useState('attendance')
   const [loadingAction, setLoadingAction] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
+  const [cameraActive, setCameraActive] = useState(false)
+  const [cameraError, setCameraError] = useState('')
+  const [cameraPreviewUrl, setCameraPreviewUrl] = useState('')
+  const [capturedFaceFile, setCapturedFaceFile] = useState(null)
   const [activeTours, setActiveTours] = useState([])
   const [activeToursError, setActiveToursError] = useState('')
   const [loadingActiveTours, setLoadingActiveTours] = useState(false)
@@ -129,14 +160,12 @@ function FaceOpsConsolePage() {
 
   const [sessionForm, setSessionForm] = useState({
     tourId: emptyUuid,
-    checkpointId: emptyUuid,
-    sessionType: 'FACE',
-    groupIds: '',
   })
   const [sessionId, setSessionId] = useState('')
   const [captureForm, setCaptureForm] = useState({
     tourId: '',
     schoolId: '',
+    groupId: '',
     checkpointId: '',
     attendanceSessionId: '',
     inputImageUrl: 's3://ventourkids-local/faces/capture.jpg',
@@ -158,23 +187,6 @@ function FaceOpsConsolePage() {
       reason: 'Offline field sync',
     },
   ]))
-  const [enrollForm, setEnrollForm] = useState({
-    studentId: '',
-    schoolId: '',
-    imageUrl: '',
-    storageProvider: 'LOCAL',
-    modelName: 'InsightFace',
-    modelVersion: 'buffalo_l',
-    qualityScore: '0.92',
-    blurScore: '0.05',
-    brightnessScore: '0.87',
-    pose: 'FRONTAL',
-    accepted: true,
-    primaryEmbedding: true,
-    embedding: '',
-  })
-  const [enrollImageFile, setEnrollImageFile] = useState(null)
-
   const [linkForm, setLinkForm] = useState({
     studentCode: '',
     fullName: '',
@@ -235,8 +247,17 @@ function FaceOpsConsolePage() {
     page: '0',
     size: '12',
   })
+  const [tripMediaReviewForm, setTripMediaReviewForm] = useState({
+    tourId: '',
+    mediaId: '',
+    rejectReason: 'Privacy or policy issue',
+    page: '0',
+    size: '20',
+  })
   const [tripMediaItems, setTripMediaItems] = useState([])
   const [tripMediaPage, setTripMediaPage] = useState(null)
+  const [tripMediaReviewItems, setTripMediaReviewItems] = useState([])
+  const [tripMediaReviewPage, setTripMediaReviewPage] = useState(null)
   const [selectedTripMedia, setSelectedTripMedia] = useState(null)
 
   const activeTitle = useMemo(() => {
@@ -252,6 +273,7 @@ function FaceOpsConsolePage() {
   const canSubmitLinkUpdate = Boolean(parentStudentId.trim() && linkUpdateForm.guardianName.trim() && linkUpdateForm.relationship.trim() && linkUpdateForm.phone.trim())
   const canUploadTripMedia = Boolean(tripMediaUploadForm.tourId.trim() && tripMediaFile)
   const canLoadTripMedia = Boolean(tripMediaTimelineForm.tourId.trim())
+  const canActOnReviewMedia = Boolean(tripMediaReviewForm.mediaId.trim())
   const hasSessionId = Boolean(sessionId.trim())
   const selectedTour = useMemo(
     () => activeTours.find((tour) => tour.tourId === sessionForm.tourId),
@@ -292,9 +314,85 @@ function FaceOpsConsolePage() {
 
   useEffect(() => {
     if (tab === 'attendance' || tab === 'media') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       loadActiveTours()
     }
   }, [tab])
+
+  useEffect(() => () => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
+    }
+  }, [])
+
+  const stopAttendanceCamera = () => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop())
+    cameraStreamRef.current = null
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+    setCameraActive(false)
+  }
+
+  const startAttendanceCamera = async () => {
+    setCameraError('')
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera is not available in this browser.')
+      return
+    }
+    try {
+      stopAttendanceCamera()
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: 'user',
+          height: { ideal: 720 },
+          width: { ideal: 1280 },
+        },
+      })
+      cameraStreamRef.current = stream
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+        await videoRef.current.play()
+      }
+      setCameraActive(true)
+    } catch (err) {
+      setCameraError(err?.message || 'Cannot open camera.')
+      setCameraActive(false)
+    }
+  }
+
+  const setCapturedFacePreview = (file) => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
+    }
+    const previewUrl = URL.createObjectURL(file)
+    previewUrlRef.current = previewUrl
+    setCameraPreviewUrl(previewUrl)
+    setCapturedFaceFile(file)
+  }
+
+  const captureAttendanceFrame = async () => {
+    const video = videoRef.current
+    const canvas = canvasRef.current
+    if (!video || !canvas || !cameraActive || video.readyState < 2) {
+      throw makeFormError('Camera frame is not ready', ['Camera'])
+    }
+    const width = video.videoWidth || 1280
+    const height = video.videoHeight || 720
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    context.drawImage(video, 0, 0, width, height)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!blob) {
+      throw makeFormError('Cannot capture camera image', ['Camera'])
+    }
+    const file = new File([blob], `attendance-scan-${Date.now()}.jpg`, { type: 'image/jpeg' })
+    setCapturedFacePreview(file)
+    return file
+  }
 
   const runRequest = async (label, fn) => {
     setLoadingAction(label)
@@ -304,7 +402,10 @@ function FaceOpsConsolePage() {
       setResult({ action: label, receivedAt: new Date().toISOString(), data })
       if (data?.sessionId) {
         setSessionId(data.sessionId)
-        setCaptureForm((prev) => ({ ...prev, attendanceSessionId: data.sessionId }))
+        setCaptureForm((prev) => ({
+          ...prev,
+          attendanceSessionId: data.sessionId,
+        }))
         setOverrideForm((prev) => ({ ...prev, sessionId: data.sessionId }))
       }
       if (data?.studentId) {
@@ -335,9 +436,8 @@ function FaceOpsConsolePage() {
     requireValue(sessionForm.tourId, 'Active tour')
     const payload = {
       tourId: sessionForm.tourId,
-      checkpointId: asOptional(sessionForm.checkpointId),
-      sessionType: sessionForm.sessionType,
-      groupIds: csvToArray(sessionForm.groupIds),
+      sessionType: 'FACE',
+      groupIds: [],
     }
     return startAttendanceSession(payload)
   })
@@ -351,6 +451,7 @@ function FaceOpsConsolePage() {
     const payload = {
       tourId: captureForm.tourId,
       schoolId: captureForm.schoolId,
+      groupId: asOptional(captureForm.groupId),
       checkpointId: asOptional(captureForm.checkpointId),
       attendanceSessionId: asOptional(captureForm.attendanceSessionId),
       inputImageUrl: asOptional(captureForm.inputImageUrl),
@@ -361,67 +462,31 @@ function FaceOpsConsolePage() {
     return captureFaceAttendance(payload)
   })
 
-  const submitEnrollment = () => runRequest('Enroll face sample', async () => {
-    requireFields(enrollForm, [
-      ['studentId', 'Student ID'],
+  const submitFaceScan = () => runRequest('Scan face attendance', async () => {
+    requireFields(captureForm, [
+      ['tourId', 'Tour ID'],
       ['schoolId', 'School ID'],
+      ['attendanceSessionId', 'Attendance Session ID'],
     ])
-    const embedding = enrollForm.embedding.trim() ? parseJsonArray(enrollForm.embedding) : undefined
-    if (enrollImageFile) {
-      const payload = {
-        studentId: enrollForm.studentId,
-        schoolId: enrollForm.schoolId,
-        modelName: enrollForm.modelName,
-        modelVersion: enrollForm.modelVersion,
-        qualityScore: Number(enrollForm.qualityScore),
-        blurScore: Number(enrollForm.blurScore),
-        brightnessScore: Number(enrollForm.brightnessScore),
-        pose: enrollForm.pose,
-        accepted: enrollForm.accepted,
-        primaryEmbedding: enrollForm.primaryEmbedding,
-        embedding,
-        capturedAt: new Date().toISOString(),
-      }
-      return enrollFaceWithImage(payload, enrollImageFile)
+    const file = cameraActive ? await captureAttendanceFrame() : capturedFaceFile
+    if (!file) {
+      throw makeFormError('Capture or upload a face image first', ['Face image'])
     }
-    requireFields(enrollForm, [
-      ['imageUrl', 'Image URL'],
-      ['embedding', 'Embedding JSON array'],
-    ])
-    const payload = {
-      studentId: enrollForm.studentId,
-      schoolId: enrollForm.schoolId,
-      imageUrl: enrollForm.imageUrl,
-      storageProvider: enrollForm.storageProvider,
-      modelName: enrollForm.modelName,
-      modelVersion: enrollForm.modelVersion,
-      qualityScore: Number(enrollForm.qualityScore),
-      blurScore: Number(enrollForm.blurScore),
-      brightnessScore: Number(enrollForm.brightnessScore),
-      pose: enrollForm.pose,
-      accepted: enrollForm.accepted,
-      primaryEmbedding: enrollForm.primaryEmbedding,
-      embedding: parseJsonArray(enrollForm.embedding),
-      capturedAt: new Date().toISOString(),
+    const payload = compactParams({
+      tourId: captureForm.tourId,
+      schoolId: captureForm.schoolId,
+      groupId: captureForm.groupId,
+      checkpointId: captureForm.checkpointId,
+      attendanceSessionId: captureForm.attendanceSessionId,
+      matchThreshold: Number(captureForm.matchThreshold),
+      topK: Number(captureForm.topK),
+    })
+    const capture = await captureFaceAttendanceImage(payload, file)
+    let attendanceResults = null
+    if (captureForm.attendanceSessionId) {
+      attendanceResults = await getAttendanceResults(captureForm.attendanceSessionId)
     }
-    return enrollFace(payload)
-  })
-
-  const uploadEnrollmentImage = () => runRequest('Upload enrollment image', async () => {
-    requireFields(enrollForm, [
-      ['studentId', 'Student ID'],
-    ])
-    if (!enrollImageFile) {
-      throw makeFormError('Face image file is required', ['Face image'])
-    }
-    const data = await uploadFaceEnrollmentImage(enrollForm.studentId, enrollImageFile)
-    setEnrollForm((prev) => ({
-      ...prev,
-      imageUrl: data.imageUrl || prev.imageUrl,
-      storageProvider: data.storageProvider || prev.storageProvider,
-      embedding: data.embedding?.length ? prettyJson(data.embedding) : prev.embedding,
-    }))
-    return data
+    return { capture, attendanceResults }
   })
 
   const searchChildForLink = () => runRequest('Search child for link', async () => {
@@ -440,11 +505,6 @@ function FaceOpsConsolePage() {
       fullName: student.fullName || prev.fullName,
       dateOfBirth: student.dateOfBirth || prev.dateOfBirth,
       schoolCode: student.schoolId || prev.schoolCode,
-    }))
-    setEnrollForm((prev) => ({
-      ...prev,
-      studentId: student.studentId || prev.studentId,
-      schoolId: student.schoolId || prev.schoolId,
     }))
   }
 
@@ -510,6 +570,11 @@ function FaceOpsConsolePage() {
     })
     const data = await uploadTripMedia(payload, tripMediaFile)
     setTripMediaTimelineForm((prev) => ({ ...prev, tourId: tripMediaUploadForm.tourId }))
+    setTripMediaReviewForm((prev) => ({
+      ...prev,
+      tourId: tripMediaUploadForm.tourId,
+      mediaId: data?.mediaId ? String(data.mediaId) : prev.mediaId,
+    }))
     return data
   })
 
@@ -536,6 +601,64 @@ function FaceOpsConsolePage() {
     setSelectedTripMedia(data)
     return data
   })
+
+  const loadTripMediaReviewQueue = () => runRequest('Load media review queue', async () => {
+    const params = compactParams({
+      tourId: tripMediaReviewForm.tourId,
+      page: tripMediaReviewForm.page,
+      size: tripMediaReviewForm.size,
+      sort: 'createdAt,desc',
+    })
+    const data = await getMediaReviewQueue(params)
+    const items = Array.isArray(data?.content) ? data.content : []
+    setTripMediaReviewItems(items)
+    setTripMediaReviewPage(data || null)
+    const selectedItem = items.find((item) => item.id === tripMediaReviewForm.mediaId)
+    if (selectedItem) {
+      setSelectedTripMedia(selectedItem)
+    }
+    return data
+  })
+
+  const selectTripMediaReviewItem = (item) => {
+    setTripMediaReviewForm((prev) => ({
+      ...prev,
+      tourId: item.tourId || prev.tourId,
+      mediaId: item.id || prev.mediaId,
+    }))
+    setSelectedTripMedia(item)
+  }
+
+  const retryTripMediaFace = (mediaId = tripMediaReviewForm.mediaId) => runRequest('Retry trip media face processing', async () => {
+    requireValue(mediaId, 'Media ID')
+    const data = await retryTripMediaFaceProcessing(mediaId)
+    setSelectedTripMedia(data)
+    setTripMediaReviewForm((prev) => ({
+      ...prev,
+      tourId: data?.tourId || prev.tourId,
+      mediaId: data?.id || mediaId,
+    }))
+    setTripMediaReviewItems((prev) => prev.map((item) => (item.id === data?.id ? data : item)))
+    return data
+  })
+
+  const moderateTripMediaReview = (decision, mediaId = tripMediaReviewForm.mediaId) => runRequest(
+    decision === 'APPROVE' ? 'Approve trip media' : 'Reject trip media',
+    async () => {
+      requireValue(mediaId, 'Media ID')
+      if (decision === 'REJECT') {
+        requireValue(tripMediaReviewForm.rejectReason, 'Reject reason')
+      }
+      const data = await moderateTripMedia(mediaId, compactParams({
+        decision,
+        reason: decision === 'REJECT' ? tripMediaReviewForm.rejectReason : '',
+      }))
+      setSelectedTripMedia(data)
+      setTripMediaReviewItems((prev) => prev.filter((item) => item.id !== mediaId))
+      setTripMediaTimelineForm((prev) => ({ ...prev, tourId: data?.tourId || prev.tourId }))
+      return data
+    },
+  )
 
   const attendancePanel = (
     <Stack spacing={2.5}>
@@ -580,6 +703,7 @@ function FaceOpsConsolePage() {
             </Stack>
           </Grid>
           <Grid size={{ xs: 12 }}>
+            {activeToursError ? <Alert severity="warning">{activeToursError}</Alert> : null}
             {activeTourStudentsError ? <Alert severity="warning">{activeTourStudentsError}</Alert> : null}
             {!sessionForm.tourId ? (
               <Alert severity="info">Select an active tour to load the student roster for attendance.</Alert>
@@ -639,112 +763,116 @@ function FaceOpsConsolePage() {
         </Grid>
       </FormSection>
 
+
       <FormSection
-        title="Enrollment"
+        title="Capture"
         action={(
-          <Stack direction="row" spacing={1}>
-            <Button
-              disabled={!enrollImageFile}
-              loading={isLoading('Upload enrollment image')}
-              onClick={uploadEnrollmentImage}
-              startIcon={<UploadFileOutlinedIcon />}
-              variant="outlined"
-            >
-              Upload
-            </Button>
-            <Button
-              loading={isLoading('Enroll face sample')}
-              onClick={submitEnrollment}
-              startIcon={<SaveOutlinedIcon />}
-              variant="contained"
-            >
-              Save
-            </Button>
+          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+            <Button loading={isLoading('Scan face attendance')} onClick={submitFaceScan} startIcon={<CameraAltOutlinedIcon />} variant="contained">Scan</Button>
+            <Button loading={isLoading('Capture face attendance')} onClick={submitCapture} startIcon={<CameraAltOutlinedIcon />} variant="outlined">Manual Capture</Button>
           </Stack>
         )}
       >
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Student ID" value={enrollForm.studentId} onChange={(e) => setEnrollForm({ ...enrollForm, studentId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={enrollForm.schoolId} onChange={(e) => setEnrollForm({ ...enrollForm, schoolId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12 }}>
-            <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-              <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
-                Choose image
-                <input
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  type="file"
-                  onChange={(event) => setEnrollImageFile(event.target.files?.[0] || null)}
-                />
-              </Button>
-              <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">
-                {enrollImageFile ? `${enrollImageFile.name} (${Math.round(enrollImageFile.size / 1024)} KB)` : 'No file selected'}
-              </Typography>
+          <Grid size={{ xs: 12, md: 7 }}>
+            <Box
+              sx={{
+                alignItems: 'center',
+                aspectRatio: '16 / 9',
+                bgcolor: 'common.black',
+                borderRadius: 1,
+                display: 'flex',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                position: 'relative',
+                width: '100%',
+              }}
+            >
+              <Box
+                ref={videoRef}
+                component="video"
+                autoPlay
+                muted
+                playsInline
+                sx={{
+                  display: cameraActive ? 'block' : 'none',
+                  height: '100%',
+                  objectFit: 'cover',
+                  width: '100%',
+                }}
+              />
+              {!cameraActive ? (
+                <Stack alignItems="center" spacing={1}>
+                  <CameraAltOutlinedIcon sx={{ color: 'grey.500', fontSize: 48 }} />
+                  <Typography color="grey.400" fontWeight={700} variant="body2">
+                    Camera
+                  </Typography>
+                </Stack>
+              ) : null}
+              <Box ref={canvasRef} component="canvas" sx={{ display: 'none' }} />
+            </Box>
+          </Grid>
+          <Grid size={{ xs: 12, md: 5 }}>
+            <Stack spacing={1.5}>
+              <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+                <Button onClick={startAttendanceCamera} startIcon={<CameraAltOutlinedIcon />} variant="outlined">
+                  {cameraActive ? 'Restart Camera' : 'Open Camera'}
+                </Button>
+                <Button color="inherit" disabled={!cameraActive} onClick={stopAttendanceCamera} startIcon={<CloseOutlinedIcon />} variant="outlined">
+                  Stop
+                </Button>
+                <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
+                  Upload
+                  <input
+                    accept="image/jpeg,image/png,image/webp"
+                    hidden
+                    type="file"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      if (file) {
+                        setCapturedFacePreview(file)
+                      }
+                    }}
+                  />
+                </Button>
+              </Stack>
+              {cameraError ? <Alert severity="warning">{cameraError}</Alert> : null}
+              <Paper
+                variant="outlined"
+                sx={{
+                  alignItems: 'center',
+                  aspectRatio: '16 / 9',
+                  bgcolor: 'action.hover',
+                  borderRadius: 1,
+                  display: 'flex',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                {cameraPreviewUrl ? (
+                  <Box component="img" src={cameraPreviewUrl} alt="Captured face" sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                ) : (
+                  <Typography color="text.secondary" fontWeight={700} variant="body2">
+                    Captured image
+                  </Typography>
+                )}
+              </Paper>
+              {capturedFaceFile ? (
+                <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">
+                  {capturedFaceFile.name} ({formatFileSize(capturedFaceFile)})
+                </Typography>
+              ) : null}
+              {result?.action === 'Scan face attendance' && result.data?.capture ? (
+                <Alert severity={result.data.capture.result === 'MATCHED' ? 'success' : 'warning'}>
+                  {result.data.capture.result} {result.data.capture.confidence == null ? '' : `- ${Math.round(Number(result.data.capture.confidence) * 100)}%`}
+                </Alert>
+              ) : null}
             </Stack>
           </Grid>
-          <Grid size={{ xs: 12 }}><AppTextField label="Image URL" value={enrollForm.imageUrl} onChange={(e) => setEnrollForm({ ...enrollForm, imageUrl: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Quality" value={enrollForm.qualityScore} onChange={(e) => setEnrollForm({ ...enrollForm, qualityScore: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Blur" value={enrollForm.blurScore} onChange={(e) => setEnrollForm({ ...enrollForm, blurScore: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Brightness" value={enrollForm.brightnessScore} onChange={(e) => setEnrollForm({ ...enrollForm, brightnessScore: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12 }}>
-            <EmbeddingField
-              value={enrollForm.embedding}
-              onChange={(e) => setEnrollForm({ ...enrollForm, embedding: e.target.value })}
-            />
-          </Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Session Settings"
-      >
-        <Grid container spacing={2}>
-          {activeToursError ? (
-            <Grid size={{ xs: 12 }}>
-              <Alert severity="warning">{activeToursError}</Alert>
-            </Grid>
-          ) : null}
-          <Grid size={{ xs: 12, md: 6 }}>
-            <TextField
-              select
-              fullWidth
-              helperText={selectedTour ? `${selectedTour.schoolName || 'Unknown school'} · ${selectedTour.rosterCount} students · ${selectedTour.status}` : 'Choose an active tour before starting attendance'}
-              label="Active tour"
-              size="small"
-              value={sessionForm.tourId}
-              onChange={(e) => selectAttendanceTour(e.target.value)}
-            >
-              {activeTours.length === 0 ? (
-                <MenuItem disabled value="">
-                  {loadingActiveTours ? 'Loading active tours...' : 'No active tours'}
-                </MenuItem>
-              ) : activeTours.map((tour) => (
-                <MenuItem key={tour.tourId} value={tour.tourId}>
-                  {tour.tourName} · {tour.schoolName || 'Unknown school'} · {tour.tourDate}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Checkpoint ID" value={sessionForm.checkpointId} onChange={(e) => setSessionForm({ ...sessionForm, checkpointId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}>
-            <TextField select fullWidth label="Session type" size="small" value={sessionForm.sessionType} onChange={(e) => setSessionForm({ ...sessionForm, sessionType: e.target.value })}>
-              <MenuItem value="FACE">FACE</MenuItem>
-              <MenuItem value="MANUAL">MANUAL</MenuItem>
-              <MenuItem value="MIXED">MIXED</MenuItem>
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, md: 8 }}><AppTextField label="Group/Class IDs CSV" value={sessionForm.groupIds} onChange={(e) => setSessionForm({ ...sessionForm, groupIds: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12 }}><AppTextField label="Session ID" value={sessionId} onChange={(e) => setSessionId(e.target.value)} /></Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Capture"
-        action={<Button loading={isLoading('Capture face attendance')} onClick={submitCapture} startIcon={<CameraAltOutlinedIcon />} variant="contained">Capture</Button>}
-      >
-        <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Tour ID" value={captureForm.tourId} onChange={(e) => setCaptureForm({ ...captureForm, tourId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={captureForm.schoolId} onChange={(e) => setCaptureForm({ ...captureForm, schoolId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Group/Class ID" value={captureForm.groupId} onChange={(e) => setCaptureForm({ ...captureForm, groupId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Checkpoint ID" value={captureForm.checkpointId} onChange={(e) => setCaptureForm({ ...captureForm, checkpointId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Attendance Session ID" value={captureForm.attendanceSessionId} onChange={(e) => setCaptureForm({ ...captureForm, attendanceSessionId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Input Image URL" value={captureForm.inputImageUrl} onChange={(e) => setCaptureForm({ ...captureForm, inputImageUrl: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Threshold" value={captureForm.matchThreshold} onChange={(e) => setCaptureForm({ ...captureForm, matchThreshold: e.target.value })} /></Grid>
@@ -1100,6 +1228,7 @@ function FaceOpsConsolePage() {
               onChange={(e) => {
                 setTripMediaUploadForm({ ...tripMediaUploadForm, tourId: e.target.value })
                 setTripMediaTimelineForm((prev) => ({ ...prev, tourId: e.target.value }))
+                setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
               }}
               select
               size="small"
@@ -1120,6 +1249,7 @@ function FaceOpsConsolePage() {
               onChange={(e) => {
                 setTripMediaUploadForm({ ...tripMediaUploadForm, tourId: e.target.value })
                 setTripMediaTimelineForm((prev) => ({ ...prev, tourId: e.target.value }))
+                setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
               }}
             />
           </Grid>
@@ -1147,6 +1277,178 @@ function FaceOpsConsolePage() {
       </FormSection>
 
       <FormSection
+        title="AI Processing / Review Queue"
+        action={(
+          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+            <Button
+              loading={isLoading('Load media review queue')}
+              onClick={loadTripMediaReviewQueue}
+              startIcon={<SearchOutlinedIcon />}
+              variant="outlined"
+            >
+              Load queue
+            </Button>
+            <Button
+              disabled={!canActOnReviewMedia}
+              loading={isLoading('Retry trip media face processing')}
+              onClick={() => retryTripMediaFace()}
+              startIcon={<SyncOutlinedIcon />}
+              variant="outlined"
+            >
+              Retry AI
+            </Button>
+            <Button
+              disabled={!canActOnReviewMedia}
+              loading={isLoading('Approve trip media')}
+              onClick={() => moderateTripMediaReview('APPROVE')}
+              startIcon={<CheckCircleOutlineOutlinedIcon />}
+              variant="contained"
+            >
+              Approve
+            </Button>
+            <Button
+              color="error"
+              disabled={!canActOnReviewMedia}
+              loading={isLoading('Reject trip media')}
+              onClick={() => moderateTripMediaReview('REJECT')}
+              startIcon={<CloseOutlinedIcon />}
+              variant="outlined"
+            >
+              Reject
+            </Button>
+          </Stack>
+        )}
+      >
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 5 }}><AppTextField label="Tour ID" value={tripMediaReviewForm.tourId} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, tourId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 7 }}><AppTextField label="Media ID" value={tripMediaReviewForm.mediaId} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, mediaId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 6, md: 2 }}><AppTextField label="Page" value={tripMediaReviewForm.page} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, page: e.target.value })} /></Grid>
+          <Grid size={{ xs: 6, md: 2 }}><AppTextField label="Size" value={tripMediaReviewForm.size} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, size: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 8 }}><AppTextField label="Reject reason" value={tripMediaReviewForm.rejectReason} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, rejectReason: e.target.value })} /></Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Stack spacing={1.25}>
+              {tripMediaReviewPage ? (
+                <Typography color="text.secondary" variant="body2">
+                  {tripMediaReviewPage.totalElements || 0} pending media items - page {(tripMediaReviewPage.number || 0) + 1}
+                </Typography>
+              ) : null}
+              {tripMediaReviewItems.length === 0 ? (
+                <Alert severity="info" variant="outlined">No media review queue loaded.</Alert>
+              ) : tripMediaReviewItems.map((item) => (
+                <Box
+                  key={item.id}
+                  sx={{
+                    alignItems: { xs: 'stretch', md: 'center' },
+                    border: '1px solid',
+                    borderColor: tripMediaReviewForm.mediaId === item.id ? 'primary.main' : 'divider',
+                    borderRadius: 1,
+                    display: 'grid',
+                    gap: 1.5,
+                    gridTemplateColumns: { xs: '1fr', md: '112px minmax(0, 1fr) minmax(220px, 0.8fr) auto' },
+                    p: 1.25,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      alignItems: 'center',
+                      bgcolor: 'action.hover',
+                      borderRadius: 1,
+                      display: 'flex',
+                      height: 84,
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                      width: { xs: '100%', md: 112 },
+                    }}
+                  >
+                    {item.mediaType === 'IMAGE' && viewableMediaUrl(item.fileUrl) ? (
+                      <Box component="img" src={viewableMediaUrl(item.fileUrl)} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                    ) : item.mediaType === 'VIDEO' && viewableMediaUrl(item.fileUrl) ? (
+                      <Box component="video" controls src={viewableMediaUrl(item.fileUrl)} sx={{ height: '100%', width: '100%' }} />
+                    ) : (
+                      <CollectionsOutlinedIcon color="action" />
+                    )}
+                  </Box>
+
+                  <Box sx={{ minWidth: 0 }}>
+                    <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 0.5 }}>
+                      <Chip label={item.mediaType || 'MEDIA'} size="small" />
+                      <Chip color="warning" label={item.status || 'PENDING_REVIEW'} size="small" variant="outlined" />
+                      <Chip label={item.uploaderRole || 'UPLOADER'} size="small" variant="outlined" />
+                    </Stack>
+                    <Typography fontWeight={800} noWrap>{item.caption || 'Untitled media'}</Typography>
+                    <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">Media ID: {item.id}</Typography>
+                    <Typography color="text.secondary" sx={{ display: 'block', wordBreak: 'break-all' }} variant="caption">Tour ID: {item.tourId}</Typography>
+                    <Typography color="text.secondary" variant="body2">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '-'}</Typography>
+                  </Box>
+
+                  <Stack spacing={0.75} sx={{ minWidth: 0 }}>
+                    <Chip
+                      color={faceStatusColor(item.faceProcessingStatus)}
+                      label={faceStatusLabel(item.faceProcessingStatus)}
+                      size="small"
+                      variant="outlined"
+                    />
+                    {item.faceProcessingError ? (
+                      <Typography color="error" sx={{ wordBreak: 'break-word' }} variant="caption">{item.faceProcessingError}</Typography>
+                    ) : null}
+                    {item.faceMatches?.length ? (
+                      <Stack direction="row" flexWrap="wrap" gap={0.5}>
+                        {item.faceMatches.slice(0, 4).map((match) => (
+                          <Chip key={match.id || `${match.studentId}-${match.confidence}`} label={matchLabel(match)} size="small" />
+                        ))}
+                        {item.faceMatches.length > 4 ? <Chip label={`+${item.faceMatches.length - 4}`} size="small" /> : null}
+                      </Stack>
+                    ) : (
+                      <Typography color="text.secondary" variant="caption">No matched students yet.</Typography>
+                    )}
+                  </Stack>
+
+                  <Stack alignItems={{ xs: 'stretch', md: 'flex-end' }} spacing={1}>
+                    <Button onClick={() => selectTripMediaReviewItem(item)} size="small" startIcon={<VisibilityOutlinedIcon />} variant="outlined">
+                      Select
+                    </Button>
+                    <Button
+                      disabled={item.mediaType !== 'IMAGE'}
+                      loading={isLoading('Retry trip media face processing')}
+                      onClick={() => retryTripMediaFace(item.id)}
+                      size="small"
+                      startIcon={<SyncOutlinedIcon />}
+                      variant="outlined"
+                    >
+                      Retry
+                    </Button>
+                    <Button
+                      loading={isLoading('Approve trip media')}
+                      onClick={() => moderateTripMediaReview('APPROVE', item.id)}
+                      size="small"
+                      startIcon={<CheckCircleOutlineOutlinedIcon />}
+                      variant="contained"
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      color="error"
+                      loading={isLoading('Reject trip media')}
+                      onClick={() => {
+                        selectTripMediaReviewItem(item)
+                        moderateTripMediaReview('REJECT', item.id)
+                      }}
+                      size="small"
+                      startIcon={<CloseOutlinedIcon />}
+                      variant="outlined"
+                    >
+                      Reject
+                    </Button>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          </Grid>
+        </Grid>
+      </FormSection>
+
+      <FormSection
         title="Trip Media Posts"
         action={(
           <Button
@@ -1161,7 +1463,10 @@ function FaceOpsConsolePage() {
         )}
       >
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 5 }}><AppTextField label="Tour ID" value={tripMediaTimelineForm.tourId} onChange={(e) => setTripMediaTimelineForm({ ...tripMediaTimelineForm, tourId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 5 }}><AppTextField label="Tour ID" value={tripMediaTimelineForm.tourId} onChange={(e) => {
+            setTripMediaTimelineForm({ ...tripMediaTimelineForm, tourId: e.target.value })
+            setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
+          }} /></Grid>
           <Grid size={{ xs: 12, md: 3 }}>
             <TextField fullWidth label="Filter" onChange={(e) => setTripMediaTimelineForm({ ...tripMediaTimelineForm, filter: e.target.value })} select size="small" value={tripMediaTimelineForm.filter}>
               <MenuItem value="ALL">ALL</MenuItem>
@@ -1210,8 +1515,8 @@ function FaceOpsConsolePage() {
                       width: { xs: '100%', md: 96 },
                     }}
                   >
-                    {item.mediaType === 'IMAGE' && item.fileUrl ? (
-                      <Box component="img" src={item.fileUrl} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                    {item.mediaType === 'IMAGE' && viewableMediaUrl(item.fileUrl) ? (
+                      <Box component="img" src={viewableMediaUrl(item.fileUrl)} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
                     ) : (
                       <CollectionsOutlinedIcon color="action" />
                     )}
@@ -1236,13 +1541,13 @@ function FaceOpsConsolePage() {
         </Grid>
       </FormSection>
 
-      <FormSection title="Selected Post">
+      <FormSection title="Selected Media">
         {selectedTripMedia ? (
           <Stack spacing={1.5}>
-            {selectedTripMedia.mediaType === 'IMAGE' && selectedTripMedia.fileUrl ? (
+            {selectedTripMedia.mediaType === 'IMAGE' && viewableMediaUrl(selectedTripMedia.fileUrl) ? (
               <Box
                 component="img"
-                src={selectedTripMedia.fileUrl}
+                src={viewableMediaUrl(selectedTripMedia.fileUrl)}
                 alt={selectedTripMedia.caption || selectedTripMedia.id}
                 sx={{
                   bgcolor: 'action.hover',
@@ -1255,11 +1560,11 @@ function FaceOpsConsolePage() {
                 }}
               />
             ) : null}
-            {selectedTripMedia.mediaType === 'VIDEO' && selectedTripMedia.fileUrl ? (
+            {selectedTripMedia.mediaType === 'VIDEO' && viewableMediaUrl(selectedTripMedia.fileUrl) ? (
               <Box
                 component="video"
                 controls
-                src={selectedTripMedia.fileUrl}
+                src={viewableMediaUrl(selectedTripMedia.fileUrl)}
                 sx={{
                   bgcolor: 'common.black',
                   borderRadius: 1,
@@ -1269,16 +1574,42 @@ function FaceOpsConsolePage() {
               />
             ) : null}
             <Typography fontWeight={800}>{selectedTripMedia.caption || 'Untitled post'}</Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1}>
+              <Chip label={selectedTripMedia.mediaType || 'MEDIA'} size="small" />
+              <Chip label={selectedTripMedia.status || 'STATUS'} size="small" variant="outlined" />
+              <Chip
+                color={faceStatusColor(selectedTripMedia.faceProcessingStatus)}
+                label={faceStatusLabel(selectedTripMedia.faceProcessingStatus)}
+                size="small"
+                variant="outlined"
+              />
+            </Stack>
             <Grid container spacing={1.5}>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Media ID: {selectedTripMedia.id}</Typography></Grid>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Tour ID: {selectedTripMedia.tourId}</Typography></Grid>
+              <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Group ID: {selectedTripMedia.groupId || '-'}</Typography></Grid>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Type: {selectedTripMedia.mediaType}</Typography></Grid>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Created: {selectedTripMedia.createdAt ? new Date(selectedTripMedia.createdAt).toLocaleString() : '-'}</Typography></Grid>
+              <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" sx={{ wordBreak: 'break-word' }} variant="body2">Face error: {selectedTripMedia.faceProcessingError || '-'}</Typography></Grid>
+              <Grid size={{ xs: 12 }}><Typography color="text.secondary" sx={{ wordBreak: 'break-word' }} variant="body2">Rejection reason: {selectedTripMedia.rejectionReason || '-'}</Typography></Grid>
               <Grid size={{ xs: 12 }}><Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">File URL: {selectedTripMedia.fileUrl || '-'}</Typography></Grid>
             </Grid>
+            {selectedTripMedia.faceMatches?.length ? (
+              <Stack direction="row" flexWrap="wrap" gap={0.75}>
+                {selectedTripMedia.faceMatches.map((match) => (
+                  <Chip
+                    key={match.id || `${match.studentId}-${match.confidence}`}
+                    label={`${matchLabel(match)}${match.matchStatus ? ` - ${match.matchStatus}` : ''}`}
+                    size="small"
+                  />
+                ))}
+              </Stack>
+            ) : (
+              <Alert severity="info" variant="outlined">No face matches are attached to this media item.</Alert>
+            )}
           </Stack>
         ) : (
-          <Alert severity="info" variant="outlined">Select a post from the timeline to view it here.</Alert>
+          <Alert severity="info" variant="outlined">Select media from the review queue or approved timeline to view it here.</Alert>
         )}
       </FormSection>
     </Stack>

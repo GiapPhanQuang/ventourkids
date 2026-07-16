@@ -5,6 +5,7 @@ import RootLayout from './layouts/RootLayout'
 import ProtectedRoute from '../features/auth/components/ProtectedRoute'
 import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
+import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
 import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
@@ -92,6 +93,14 @@ export const router = createBrowserRouter([
       {
         path: '/login',
         element: <LoginPage />,
+      },
+      {
+        path: '/forgot-password',
+        element: <ForgotPasswordPage />,
+      },
+      {
+        path: '/reset-password',
+        element: <ForgotPasswordPage />,
       },
       {
         path: '/register',

@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record ActiveAttendanceStudentResponse(
-        UUID studentId,
+        UUID rosterStudentId,
         String studentCode,
         String fullName,
         LocalDate dateOfBirth,
