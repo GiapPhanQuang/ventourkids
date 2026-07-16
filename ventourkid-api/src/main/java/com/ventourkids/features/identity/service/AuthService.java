@@ -10,8 +10,10 @@ import com.ventourkids.features.identity.dto.AuthRequestContext;
 import com.ventourkids.features.identity.dto.AuthSessionResponse;
 import com.ventourkids.features.identity.dto.AuthTokensResponse;
 import com.ventourkids.features.identity.dto.LoginRequest;
+import com.ventourkids.features.identity.dto.PasswordResetOtpSendRequest;
 import com.ventourkids.features.identity.dto.RegisterOtpSendRequest;
 import com.ventourkids.features.identity.dto.RegisterRequest;
+import com.ventourkids.features.identity.dto.ResetPasswordRequest;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountRoleAssignment;
@@ -134,6 +136,30 @@ public class AuthService {
         }
     }
 
+    public void sendPasswordResetOtp(PasswordResetOtpSendRequest request, AuthRequestContext context) {
+        String email = normalizeRequiredEmail(request.email());
+
+        rateLimitService.check(
+                "rate:auth:password-reset:" + context.ipAddress() + ":" + email,
+                authProperties.rateLimit().register(),
+                authProperties.rateLimit().windowSeconds());
+
+        java.util.Optional<Account> account = accountRepository.findByEmailIgnoreCase(email);
+        if (account.isEmpty()
+                || !canResetPassword(account.get())
+                || account.get().getStatus() != AccountStatus.ACTIVE) {
+            return;
+        }
+
+        String otp = otpService.createPasswordResetOtp(email);
+        try {
+            emailClient.sendPasswordResetOtp(email, otp);
+        } catch (RuntimeException exception) {
+            otpService.clearPasswordResetAfterDeliveryFailure(email);
+            throw exception;
+        }
+    }
+
     /**
      * Register a new account after OTP verification.
      *
@@ -172,6 +198,37 @@ public class AuthService {
         return toAccountResponse(saved);
     }
 
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String email = normalizeRequiredEmail(request.email());
+        if (!java.util.Objects.equals(request.newPassword(), request.confirmPassword())) {
+            throw new AppException(
+                    "AUTH_PASSWORD_CONFIRM_MISMATCH",
+                    "Password confirmation does not match",
+                    HttpStatus.BAD_REQUEST);
+        }
+        passwordValidator.validate(request.newPassword());
+
+        if (!otpService.hasPendingPasswordReset(email)) {
+            throw new AppException("AUTH_OTP_EXPIRED", "OTP expired", HttpStatus.BAD_REQUEST);
+        }
+        otpService.verifyPasswordResetOtp(email, request.otpCode());
+
+        Account account = accountRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(this::invalidPasswordReset);
+        if (!canResetPassword(account)) {
+            throw invalidPasswordReset();
+        }
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
+        }
+
+        account.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        accountRepository.save(account);
+        otpService.clearPasswordResetOtp(email);
+        refreshTokenService.revokeAll(account);
+    }
+
     /**
      * Authenticate a user and generate authentication tokens.
      *
@@ -189,7 +246,7 @@ public class AuthService {
 
         Account account = findByLoginIdentifier(loginIdentifier)
                 .orElseThrow(this::badCredentials);
-        if (account.getAuthProvider() != AuthProvider.LOCAL || !StringUtils.hasText(account.getPasswordHash())) {
+        if (!StringUtils.hasText(account.getPasswordHash())) {
             throw badCredentials();
         }
         if (!passwordEncoder.matches(request.password(), account.getPasswordHash())) {
@@ -453,6 +510,14 @@ public class AuthService {
         return value.toLowerCase();
     }
 
+    private String normalizeRequiredEmail(String email) {
+        String normalized = normalizeOptionalEmail(email);
+        if (!StringUtils.hasText(normalized)) {
+            throw new AppException("VALIDATION_FAILED", "Email is required", HttpStatus.BAD_REQUEST);
+        }
+        return normalized;
+    }
+
     private void ensureProviderEmailVerified(java.util.Map<String, Object> claims) {
         Object emailVerified = claims.get("email_verified");
         if (emailVerified == null) {
@@ -519,6 +584,17 @@ public class AuthService {
                 "AUTH_BAD_CREDENTIALS",
                 "Incorrect phone/email or password",
                 HttpStatus.UNAUTHORIZED);
+    }
+
+    private boolean canResetPassword(Account account) {
+        return StringUtils.hasText(account.getEmail());
+    }
+
+    private AppException invalidPasswordReset() {
+        return new AppException(
+                "AUTH_PASSWORD_RESET_INVALID",
+                "Password reset request is invalid",
+                HttpStatus.BAD_REQUEST);
     }
 
     /**

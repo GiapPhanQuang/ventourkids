@@ -7,7 +7,9 @@ import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
+import com.ventourkids.features.facevector.dto.FaceEnrollmentCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
+import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
@@ -41,6 +43,7 @@ import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -133,48 +136,18 @@ public class FaceVectorService {
 
     @Transactional
     public FaceImageUploadResponse uploadEnrollmentImage(UUID studentId, MultipartFile file) {
-        validateFaceImageUpload(studentId, file);
-        byte[] bytes = readUpload(file);
-        String safeName = sanitizeFilename(file.getOriginalFilename());
-        String mimeType = StringUtils.hasText(file.getContentType()) ? file.getContentType() : "application/octet-stream";
-        String objectKey = "face-enrollment/students/" + studentId + "/" + UUID.randomUUID() + "-" + safeName;
-        String checksum = sha256(bytes);
-        String eTag;
-        try {
-            PutObjectRequest putObjectRequest = PutObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(objectKey)
-                    .contentType(mimeType)
-                    .build();
-            eTag = s3Client.putObject(putObjectRequest, RequestBody.fromBytes(bytes)).eTag();
-        } catch (RuntimeException exception) {
-            log.warn("Unable to store face image in S3 bucket {} with key {}", bucketName, objectKey, exception);
-            throw new AppException("FACE-012", "Unable to store face image", HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-
-        DocumentMetadata metadata = new DocumentMetadata();
-        metadata.setStorageProvider("S3");
-        metadata.setBucketName(bucketName);
-        metadata.setObjectKey(objectKey);
-        metadata.setOriginalFilename(safeName);
-        metadata.setMimeType(mimeType);
-        metadata.setSizeBytes(bytes.length);
-        metadata.setChecksumSha256(checksum);
-        metadata.setEtag(eTag);
-        metadata.setVisibility("PRIVATE");
-        metadata = documentMetadataRepository.save(metadata);
-
-        FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(bytes, safeName);
+        PreparedFaceUpload prepared = prepareFaceUpload(studentId, file, "FRONTAL");
+        StoredFaceImage stored = storeFaceImage(studentId, prepared);
+        FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(prepared.bytes(), prepared.safeName());
         InsightFaceEmbeddingResponse.DetectedFace firstFace = embeddingProbe.firstFace();
-        String imageUrl = "s3://" + bucketName + "/" + objectKey;
         return new FaceImageUploadResponse(
-                metadata.getId(),
-                imageUrl,
-                metadata.getStorageProvider(),
-                safeName,
-                mimeType,
-                bytes.length,
-                checksum,
+                stored.documentMetadataId(),
+                stored.imageUrl(),
+                stored.storageProvider(),
+                prepared.safeName(),
+                prepared.mimeType(),
+                prepared.bytes().length,
+                prepared.checksumSha256(),
                 embeddingProbe.detectedFaceCount(),
                 firstFace == null ? null : firstFace.embedding(),
                 firstFace == null ? null : firstFace.providerFaceId(),
@@ -219,6 +192,141 @@ public class FaceVectorService {
                 resolvedEmbedding,
                 primaryEmbedding);
         return enroll(actorId, request);
+    }
+
+    @Transactional
+    public MultiAngleFaceEnrollmentResponse enrollMultiAngle(
+            UUID actorId,
+            UUID studentId,
+            UUID schoolId,
+            MultipartFile center,
+            MultipartFile right,
+            MultipartFile left,
+            MultipartFile up,
+            MultipartFile down) {
+        return saveMultiAngleFaceProfile(actorId, studentId, schoolId, center, right, left, up, down, false);
+    }
+
+    @Transactional
+    public MultiAngleFaceEnrollmentResponse updateMultiAngle(
+            UUID actorId,
+            UUID studentId,
+            UUID schoolId,
+            MultipartFile center,
+            MultipartFile right,
+            MultipartFile left,
+            MultipartFile up,
+            MultipartFile down) {
+        return saveMultiAngleFaceProfile(actorId, studentId, schoolId, center, right, left, up, down, true);
+    }
+
+    private MultiAngleFaceEnrollmentResponse saveMultiAngleFaceProfile(
+            UUID actorId,
+            UUID studentId,
+            UUID schoolId,
+            MultipartFile center,
+            MultipartFile right,
+            MultipartFile left,
+            MultipartFile up,
+            MultipartFile down,
+            boolean updateExisting) {
+        RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
+        if (updateExisting && countEmbeddings(roster.rosterStudentId()) == 0) {
+            throw new AppException(
+                    "FACE-018",
+                    "Face enrollment is not active; register face before updating",
+                    HttpStatus.CONFLICT);
+        }
+
+        UUID enrollmentBatchId = UUID.randomUUID();
+        List<PreparedFaceUpload> preparedUploads = prepareMultiAngleUploads(
+                roster.rosterStudentId(),
+                center,
+                right,
+                left,
+                up,
+                down);
+
+        List<MultiAngleEmbedding> poseEmbeddings = new ArrayList<>();
+        for (PreparedFaceUpload prepared : preparedUploads) {
+            FaceEmbeddingProbe probe = extractFirstEmbedding(prepared.bytes(), prepared.safeName());
+            InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
+            if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
+                throw new AppException(
+                        "FACE-015",
+                        "No face embedding detected for pose " + prepared.pose(),
+                        HttpStatus.BAD_REQUEST);
+            }
+            List<Double> embedding = validateEmbedding(firstFace.embedding());
+            if (!poseEmbeddings.isEmpty() && poseEmbeddings.get(0).embedding().size() != embedding.size()) {
+                throw new AppException("FACE-016", "Detected embeddings have inconsistent dimensions", HttpStatus.BAD_REQUEST);
+            }
+            poseEmbeddings.add(new MultiAngleEmbedding(prepared, probe.detectedFaceCount(), firstFace, embedding));
+        }
+
+        List<Double> aggregatedEmbedding = aggregateEmbeddings(poseEmbeddings.stream()
+                .map(MultiAngleEmbedding::embedding)
+                .toList());
+
+        List<FaceEnrollmentCaptureResponse> captures = new ArrayList<>();
+        StoredFaceImage profileImage = null;
+        for (MultiAngleEmbedding poseEmbedding : poseEmbeddings) {
+            StoredFaceImage stored = storeFaceImage(roster.rosterStudentId(), poseEmbedding.upload());
+            UUID captureId = insertEnrollmentCapture(
+                    enrollmentBatchId,
+                    roster.rosterStudentId(),
+                    stored,
+                    poseEmbedding.upload().pose(),
+                    poseEmbedding.detectedFaceCount(),
+                    poseEmbedding.face().providerFaceId(),
+                    poseEmbedding.face().boundingBox(),
+                    actorId);
+            if (profileImage == null || "CENTER".equals(poseEmbedding.upload().pose())) {
+                profileImage = stored;
+            }
+            captures.add(new FaceEnrollmentCaptureResponse(
+                    captureId,
+                    stored.documentMetadataId(),
+                    poseEmbedding.upload().pose(),
+                    stored.imageUrl(),
+                    poseEmbedding.detectedFaceCount(),
+                    poseEmbedding.face().providerFaceId(),
+                    poseEmbedding.face().boundingBox()));
+        }
+
+        if (profileImage != null) {
+            updateRosterProfileImage(roster.rosterStudentId(), profileImage.imageUrl(), profileImage.documentMetadataId(), Instant.now());
+        }
+
+        UUID embeddingId = insertEmbedding(
+                roster.rosterStudentId(),
+                vectorLiteral(aggregatedEmbedding),
+                null,
+                true);
+
+        publishOutbox(updateExisting ? "FACE_MULTI_ANGLE_ENROLLMENT_UPDATED" : "FACE_MULTI_ANGLE_ENROLLMENT_SAVED",
+                "ROSTER_STUDENT",
+                roster.rosterStudentId(),
+                Map.of(
+                "rosterStudentId", roster.rosterStudentId(),
+                "studentId", roster.rosterStudentId(),
+                "schoolId", roster.schoolId(),
+                "enrollmentBatchId", enrollmentBatchId,
+                "operation", updateExisting ? "UPDATE" : "CREATE",
+                "captureCount", captures.size(),
+                "embeddingId", embeddingId,
+                "embeddingDimension", aggregatedEmbedding.size()));
+
+        return new MultiAngleFaceEnrollmentResponse(
+                roster.rosterStudentId(),
+                roster.rosterStudentId(),
+                roster.schoolId(),
+                enrollmentBatchId,
+                embeddingId,
+                "ACTIVE",
+                captures.size(),
+                aggregatedEmbedding.size(),
+                captures);
     }
 
     @Transactional(readOnly = true)
@@ -361,7 +469,10 @@ public class FaceVectorService {
 
     private FaceStatusResponse toStatusResponse(RosterFaceRow roster) {
         long embeddingCount = countEmbeddings(roster.rosterStudentId());
-        long sampleCount = StringUtils.hasText(roster.profileImageUrl()) ? 1 : 0;
+        long sampleCount = countEnrollmentCaptures(roster.rosterStudentId());
+        if (sampleCount == 0 && StringUtils.hasText(roster.profileImageUrl())) {
+            sampleCount = 1;
+        }
         String status = embeddingCount > 0 ? "ACTIVE" : (sampleCount > 0 ? "ENROLLING" : "NOT_ENROLLED");
         return new FaceStatusResponse(
                 roster.rosterStudentId(),
@@ -379,12 +490,23 @@ public class FaceVectorService {
             String vectorLiteral,
             BigDecimal qualityScore,
             boolean primary) {
+        if (primary) {
+            jdbcTemplate.update("""
+                    UPDATE face_embedding
+                    SET is_primary = false,
+                        status = 'REVOKED'
+                    WHERE roster_student_id = ?
+                      AND status = 'ACTIVE'
+                      AND is_primary = true
+                    """,
+                    rosterStudentId);
+        }
         UUID embeddingId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO face_embedding
                     (id, roster_student_id, embedding, quality_score, is_primary, status, created_at)
                 VALUES
-                    (?, ?, ?::vector, ?, ?, 'ACTIVE', now())
+                    (?, ?, ?::extensions.vector, ?, ?, 'ACTIVE', now())
                 """,
                 embeddingId,
                 rosterStudentId,
@@ -395,25 +517,39 @@ public class FaceVectorService {
     }
 
     private void updateRosterProfileImage(UUID rosterStudentId, String imageUrl, Instant capturedAt) {
+        updateRosterProfileImage(rosterStudentId, imageUrl, null, capturedAt);
+    }
+
+    private void updateRosterProfileImage(UUID rosterStudentId, String imageUrl, UUID documentMetadataId, Instant capturedAt) {
         if (!StringUtils.hasText(imageUrl)) {
             return;
         }
         jdbcTemplate.update("""
                 UPDATE booking_roster_students
                 SET profile_image_url = ?,
+                    profile_image_document_metadata_id = COALESCE(?, profile_image_document_metadata_id),
                     profile_image_uploaded_at = COALESCE(?, now()),
                     updated_at = now()
                 WHERE id = ?
                   AND roster_status = 'ACTIVE'
                 """,
                 imageUrl,
+                documentMetadataId,
                 capturedAt == null ? null : Timestamp.from(capturedAt),
                 rosterStudentId);
     }
 
     private long countEmbeddings(UUID rosterStudentId) {
         Long count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM face_embedding WHERE roster_student_id = ? AND status = 'ACTIVE'",
+                "SELECT count(*) FROM face_embedding WHERE roster_student_id = ? AND status = 'ACTIVE' AND is_primary = true",
+                Long.class,
+                rosterStudentId);
+        return count == null ? 0 : count;
+    }
+
+    private long countEnrollmentCaptures(UUID rosterStudentId) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM face_enrollment_capture WHERE roster_student_id = ? AND accepted = true",
                 Long.class,
                 rosterStudentId);
         return count == null ? 0 : count;
@@ -426,6 +562,7 @@ public class FaceVectorService {
     private RosterFaceRow resolveRosterStudent(UUID studentId, UUID schoolId) {
         List<Object> params = new java.util.ArrayList<>();
         params.add(studentId);
+        params.add(studentId);
         String schoolFilter = "";
         if (schoolId != null) {
             schoolFilter = " AND school_id = ?";
@@ -434,7 +571,7 @@ public class FaceVectorService {
         List<RosterFaceRow> rows = jdbcTemplate.query("""
                 SELECT id, school_id, profile_image_url, profile_image_uploaded_at
                 FROM booking_roster_students
-                WHERE COALESCE(student_id, id) = ?
+                WHERE (id = ? OR student_id = ?)
                   AND roster_status = 'ACTIVE'
                 """ + schoolFilter + """
                 ORDER BY updated_at DESC NULLS LAST
@@ -470,13 +607,14 @@ public class FaceVectorService {
                     brs.id AS student_id,
                     brs.id AS roster_student_id,
                     fe.id AS embedding_id,
-                    ((fe.embedding <=> ?::vector))::numeric AS distance,
-                    (1 - (fe.embedding <=> ?::vector))::numeric AS confidence
+                    ((fe.embedding OPERATOR(extensions.<=>) ?::extensions.vector))::numeric AS distance,
+                    (1 - (fe.embedding OPERATOR(extensions.<=>) ?::extensions.vector))::numeric AS confidence
                 FROM face_embedding fe
                 JOIN booking_roster_students brs ON brs.id = fe.roster_student_id
                 WHERE brs.school_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND fe.status = 'ACTIVE'
+                  AND fe.is_primary = true
                 """);
         List<Object> params = new java.util.ArrayList<>();
         params.add(vector);
@@ -491,7 +629,7 @@ public class FaceVectorService {
             params.add(groupId);
         }
         sql.append("""
-                ORDER BY fe.embedding <=> ?::vector
+                ORDER BY fe.embedding OPERATOR(extensions.<=>) ?::extensions.vector
                 LIMIT ?
                 """);
         params.add(vector);
@@ -549,6 +687,141 @@ public class FaceVectorService {
         }
     }
 
+    private PreparedFaceUpload prepareFaceUpload(UUID studentId, MultipartFile file, String pose) {
+        validateFaceImageUpload(studentId, file);
+        byte[] bytes = readUpload(file);
+        String safeName = sanitizeFilename(file.getOriginalFilename());
+        String mimeType = StringUtils.hasText(file.getContentType()) ? file.getContentType() : "application/octet-stream";
+        return new PreparedFaceUpload(pose, bytes, safeName, mimeType, sha256(bytes));
+    }
+
+    private List<PreparedFaceUpload> prepareMultiAngleUploads(
+            UUID rosterStudentId,
+            MultipartFile center,
+            MultipartFile right,
+            MultipartFile left,
+            MultipartFile up,
+            MultipartFile down) {
+        List<PreparedFaceUpload> uploads = new ArrayList<>();
+        addFaceUploadIfPresent(uploads, rosterStudentId, center, "CENTER");
+        addFaceUploadIfPresent(uploads, rosterStudentId, right, "RIGHT");
+        addFaceUploadIfPresent(uploads, rosterStudentId, left, "LEFT");
+        addFaceUploadIfPresent(uploads, rosterStudentId, up, "UP");
+        addFaceUploadIfPresent(uploads, rosterStudentId, down, "DOWN");
+        if (uploads.isEmpty()) {
+            throw new AppException("FACE-019", "Upload at least one face image", HttpStatus.BAD_REQUEST);
+        }
+        return uploads;
+    }
+
+    private void addFaceUploadIfPresent(List<PreparedFaceUpload> uploads, UUID rosterStudentId, MultipartFile file, String pose) {
+        if (file == null || file.isEmpty()) {
+            return;
+        }
+        uploads.add(prepareFaceUpload(rosterStudentId, file, pose));
+    }
+
+    private StoredFaceImage storeFaceImage(UUID rosterStudentId, PreparedFaceUpload prepared) {
+        String objectKey = "face-enrollment/roster-students/"
+                + rosterStudentId + "/"
+                + prepared.pose().toLowerCase(Locale.ROOT) + "-"
+                + UUID.randomUUID() + "-"
+                + prepared.safeName();
+        String eTag;
+        try {
+            PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .contentType(prepared.mimeType())
+                    .build();
+            eTag = s3Client.putObject(putObjectRequest, RequestBody.fromBytes(prepared.bytes())).eTag();
+        } catch (RuntimeException exception) {
+            log.warn("Unable to store face image in S3 bucket {} with key {}", bucketName, objectKey, exception);
+            throw new AppException("FACE-012", "Unable to store face image", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setStorageProvider("S3");
+        metadata.setBucketName(bucketName);
+        metadata.setObjectKey(objectKey);
+        metadata.setOriginalFilename(prepared.safeName());
+        metadata.setMimeType(prepared.mimeType());
+        metadata.setSizeBytes(prepared.bytes().length);
+        metadata.setChecksumSha256(prepared.checksumSha256());
+        metadata.setEtag(eTag);
+        metadata.setVisibility("PRIVATE");
+        metadata = documentMetadataRepository.saveAndFlush(metadata);
+
+        return new StoredFaceImage(
+                metadata.getId(),
+                "s3://" + bucketName + "/" + objectKey,
+                metadata.getStorageProvider());
+    }
+
+    private UUID insertEnrollmentCapture(
+            UUID enrollmentBatchId,
+            UUID rosterStudentId,
+            StoredFaceImage stored,
+            String pose,
+            int detectedFaceCount,
+            String providerFaceId,
+            String boundingBox,
+            UUID capturedBy) {
+        UUID captureId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO face_enrollment_capture
+                    (id, enrollment_batch_id, roster_student_id, document_metadata_id, image_url,
+                     storage_provider, pose, detected_face_count, provider_face_id, bounding_box,
+                     accepted, captured_by, captured_at, created_at)
+                VALUES
+                    (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true, ?, now(), now())
+                """,
+                captureId,
+                enrollmentBatchId,
+                rosterStudentId,
+                stored.documentMetadataId(),
+                stored.imageUrl(),
+                stored.storageProvider(),
+                pose,
+                detectedFaceCount,
+                providerFaceId,
+                boundingBox,
+                capturedBy);
+        return captureId;
+    }
+
+    private List<Double> aggregateEmbeddings(List<List<Double>> embeddings) {
+        if (embeddings == null || embeddings.isEmpty()) {
+            throw new AppException("FACE-004", "Embedding is required", HttpStatus.BAD_REQUEST);
+        }
+        int dimension = embeddings.get(0).size();
+        double[] values = new double[dimension];
+        for (List<Double> embedding : embeddings) {
+            if (embedding.size() != dimension) {
+                throw new AppException("FACE-016", "Detected embeddings have inconsistent dimensions", HttpStatus.BAD_REQUEST);
+            }
+            for (int i = 0; i < dimension; i++) {
+                values[i] += embedding.get(i);
+            }
+        }
+
+        double norm = 0.0;
+        for (int i = 0; i < dimension; i++) {
+            values[i] = values[i] / embeddings.size();
+            norm += values[i] * values[i];
+        }
+        norm = Math.sqrt(norm);
+        if (norm == 0.0 || Double.isNaN(norm) || Double.isInfinite(norm)) {
+            throw new AppException("FACE-017", "Aggregated face embedding is invalid", HttpStatus.BAD_REQUEST);
+        }
+
+        List<Double> aggregated = new ArrayList<>(dimension);
+        for (double value : values) {
+            aggregated.add(value / norm);
+        }
+        return aggregated;
+    }
+
     private byte[] readUpload(MultipartFile file) {
         try {
             return file.getBytes();
@@ -574,6 +847,30 @@ public class FaceVectorService {
     private record FaceEmbeddingProbe(
             int detectedFaceCount,
             InsightFaceEmbeddingResponse.DetectedFace firstFace
+    ) {
+    }
+
+    private record PreparedFaceUpload(
+            String pose,
+            byte[] bytes,
+            String safeName,
+            String mimeType,
+            String checksumSha256
+    ) {
+    }
+
+    private record StoredFaceImage(
+            UUID documentMetadataId,
+            String imageUrl,
+            String storageProvider
+    ) {
+    }
+
+    private record MultiAngleEmbedding(
+            PreparedFaceUpload upload,
+            int detectedFaceCount,
+            InsightFaceEmbeddingResponse.DetectedFace face,
+            List<Double> embedding
     ) {
     }
 

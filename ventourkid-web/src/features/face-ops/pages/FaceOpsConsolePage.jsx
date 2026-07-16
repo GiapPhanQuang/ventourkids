@@ -45,6 +45,7 @@ import {
   getChildMedia,
   getChildProfile,
   getChildTourHistory,
+  getMediaReviewQueue,
   getTripMedia,
   listTripMedia,
   linkChild,
@@ -52,7 +53,9 @@ import {
   linkChildByFace,
   listActiveAttendanceTourStudents,
   listActiveAttendanceTours,
+  moderateTripMedia,
   overrideAttendanceRecord,
+  retryTripMediaFaceProcessing,
   searchMedia,
   searchParentChildren,
   searchStudentImages,
@@ -100,6 +103,27 @@ function formatFileSize(file) {
   return `${(file.size / (1024 * 1024)).toFixed(1)} MB`
 }
 
+function faceStatusColor(status) {
+  if (status === 'COMPLETED') return 'success'
+  if (status === 'FAILED') return 'error'
+  if (status === 'PROCESSING') return 'warning'
+  return 'default'
+}
+
+function faceStatusLabel(status) {
+  if (status === 'COMPLETED') return 'Face completed'
+  if (status === 'FAILED') return 'Face failed'
+  if (status === 'PROCESSING') return 'Face processing'
+  if (status === 'NOT_REQUIRED') return 'Face not required'
+  return status || 'Face not started'
+}
+
+function matchLabel(match) {
+  const name = match.studentDisplayName || match.studentId || 'Unknown student'
+  const confidence = match.confidence == null ? null : `${Math.round(Number(match.confidence) * 100)}%`
+  return confidence ? `${name} (${confidence})` : name
+}
+
 function requireValue(value, label) {
   if (!String(value || '').trim()) {
     throw makeFormError(`${label} is required`, [label])
@@ -137,6 +161,7 @@ function FaceOpsConsolePage() {
   const [captureForm, setCaptureForm] = useState({
     tourId: '',
     schoolId: '',
+    groupId: '',
     checkpointId: '',
     attendanceSessionId: '',
     inputImageUrl: 's3://ventourkids-local/faces/capture.jpg',
@@ -235,8 +260,17 @@ function FaceOpsConsolePage() {
     page: '0',
     size: '12',
   })
+  const [tripMediaReviewForm, setTripMediaReviewForm] = useState({
+    tourId: '',
+    mediaId: '',
+    rejectReason: 'Privacy or policy issue',
+    page: '0',
+    size: '20',
+  })
   const [tripMediaItems, setTripMediaItems] = useState([])
   const [tripMediaPage, setTripMediaPage] = useState(null)
+  const [tripMediaReviewItems, setTripMediaReviewItems] = useState([])
+  const [tripMediaReviewPage, setTripMediaReviewPage] = useState(null)
   const [selectedTripMedia, setSelectedTripMedia] = useState(null)
 
   const activeTitle = useMemo(() => {
@@ -252,6 +286,7 @@ function FaceOpsConsolePage() {
   const canSubmitLinkUpdate = Boolean(parentStudentId.trim() && linkUpdateForm.guardianName.trim() && linkUpdateForm.relationship.trim() && linkUpdateForm.phone.trim())
   const canUploadTripMedia = Boolean(tripMediaUploadForm.tourId.trim() && tripMediaFile)
   const canLoadTripMedia = Boolean(tripMediaTimelineForm.tourId.trim())
+  const canActOnReviewMedia = Boolean(tripMediaReviewForm.mediaId.trim())
   const hasSessionId = Boolean(sessionId.trim())
   const selectedTour = useMemo(
     () => activeTours.find((tour) => tour.tourId === sessionForm.tourId),
@@ -292,6 +327,7 @@ function FaceOpsConsolePage() {
 
   useEffect(() => {
     if (tab === 'attendance' || tab === 'media') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       loadActiveTours()
     }
   }, [tab])
@@ -303,8 +339,13 @@ function FaceOpsConsolePage() {
       const data = await fn()
       setResult({ action: label, receivedAt: new Date().toISOString(), data })
       if (data?.sessionId) {
+        const firstGroupId = csvToArray(sessionForm.groupIds)[0]
         setSessionId(data.sessionId)
-        setCaptureForm((prev) => ({ ...prev, attendanceSessionId: data.sessionId }))
+        setCaptureForm((prev) => ({
+          ...prev,
+          attendanceSessionId: data.sessionId,
+          groupId: firstGroupId || prev.groupId,
+        }))
         setOverrideForm((prev) => ({ ...prev, sessionId: data.sessionId }))
       }
       if (data?.studentId) {
@@ -351,6 +392,7 @@ function FaceOpsConsolePage() {
     const payload = {
       tourId: captureForm.tourId,
       schoolId: captureForm.schoolId,
+      groupId: asOptional(captureForm.groupId),
       checkpointId: asOptional(captureForm.checkpointId),
       attendanceSessionId: asOptional(captureForm.attendanceSessionId),
       inputImageUrl: asOptional(captureForm.inputImageUrl),
@@ -510,6 +552,11 @@ function FaceOpsConsolePage() {
     })
     const data = await uploadTripMedia(payload, tripMediaFile)
     setTripMediaTimelineForm((prev) => ({ ...prev, tourId: tripMediaUploadForm.tourId }))
+    setTripMediaReviewForm((prev) => ({
+      ...prev,
+      tourId: tripMediaUploadForm.tourId,
+      mediaId: data?.mediaId ? String(data.mediaId) : prev.mediaId,
+    }))
     return data
   })
 
@@ -536,6 +583,64 @@ function FaceOpsConsolePage() {
     setSelectedTripMedia(data)
     return data
   })
+
+  const loadTripMediaReviewQueue = () => runRequest('Load media review queue', async () => {
+    const params = compactParams({
+      tourId: tripMediaReviewForm.tourId,
+      page: tripMediaReviewForm.page,
+      size: tripMediaReviewForm.size,
+      sort: 'createdAt,desc',
+    })
+    const data = await getMediaReviewQueue(params)
+    const items = Array.isArray(data?.content) ? data.content : []
+    setTripMediaReviewItems(items)
+    setTripMediaReviewPage(data || null)
+    const selectedItem = items.find((item) => item.id === tripMediaReviewForm.mediaId)
+    if (selectedItem) {
+      setSelectedTripMedia(selectedItem)
+    }
+    return data
+  })
+
+  const selectTripMediaReviewItem = (item) => {
+    setTripMediaReviewForm((prev) => ({
+      ...prev,
+      tourId: item.tourId || prev.tourId,
+      mediaId: item.id || prev.mediaId,
+    }))
+    setSelectedTripMedia(item)
+  }
+
+  const retryTripMediaFace = (mediaId = tripMediaReviewForm.mediaId) => runRequest('Retry trip media face processing', async () => {
+    requireValue(mediaId, 'Media ID')
+    const data = await retryTripMediaFaceProcessing(mediaId)
+    setSelectedTripMedia(data)
+    setTripMediaReviewForm((prev) => ({
+      ...prev,
+      tourId: data?.tourId || prev.tourId,
+      mediaId: data?.id || mediaId,
+    }))
+    setTripMediaReviewItems((prev) => prev.map((item) => (item.id === data?.id ? data : item)))
+    return data
+  })
+
+  const moderateTripMediaReview = (decision, mediaId = tripMediaReviewForm.mediaId) => runRequest(
+    decision === 'APPROVE' ? 'Approve trip media' : 'Reject trip media',
+    async () => {
+      requireValue(mediaId, 'Media ID')
+      if (decision === 'REJECT') {
+        requireValue(tripMediaReviewForm.rejectReason, 'Reject reason')
+      }
+      const data = await moderateTripMedia(mediaId, compactParams({
+        decision,
+        reason: decision === 'REJECT' ? tripMediaReviewForm.rejectReason : '',
+      }))
+      setSelectedTripMedia(data)
+      setTripMediaReviewItems((prev) => prev.filter((item) => item.id !== mediaId))
+      setTripMediaTimelineForm((prev) => ({ ...prev, tourId: data?.tourId || prev.tourId }))
+      return data
+    },
+  )
 
   const attendancePanel = (
     <Stack spacing={2.5}>
@@ -745,6 +850,8 @@ function FaceOpsConsolePage() {
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Tour ID" value={captureForm.tourId} onChange={(e) => setCaptureForm({ ...captureForm, tourId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={captureForm.schoolId} onChange={(e) => setCaptureForm({ ...captureForm, schoolId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Group/Class ID" value={captureForm.groupId} onChange={(e) => setCaptureForm({ ...captureForm, groupId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Checkpoint ID" value={captureForm.checkpointId} onChange={(e) => setCaptureForm({ ...captureForm, checkpointId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Attendance Session ID" value={captureForm.attendanceSessionId} onChange={(e) => setCaptureForm({ ...captureForm, attendanceSessionId: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Input Image URL" value={captureForm.inputImageUrl} onChange={(e) => setCaptureForm({ ...captureForm, inputImageUrl: e.target.value })} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Threshold" value={captureForm.matchThreshold} onChange={(e) => setCaptureForm({ ...captureForm, matchThreshold: e.target.value })} /></Grid>
@@ -1100,6 +1207,7 @@ function FaceOpsConsolePage() {
               onChange={(e) => {
                 setTripMediaUploadForm({ ...tripMediaUploadForm, tourId: e.target.value })
                 setTripMediaTimelineForm((prev) => ({ ...prev, tourId: e.target.value }))
+                setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
               }}
               select
               size="small"
@@ -1120,6 +1228,7 @@ function FaceOpsConsolePage() {
               onChange={(e) => {
                 setTripMediaUploadForm({ ...tripMediaUploadForm, tourId: e.target.value })
                 setTripMediaTimelineForm((prev) => ({ ...prev, tourId: e.target.value }))
+                setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
               }}
             />
           </Grid>
@@ -1147,6 +1256,178 @@ function FaceOpsConsolePage() {
       </FormSection>
 
       <FormSection
+        title="AI Processing / Review Queue"
+        action={(
+          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+            <Button
+              loading={isLoading('Load media review queue')}
+              onClick={loadTripMediaReviewQueue}
+              startIcon={<SearchOutlinedIcon />}
+              variant="outlined"
+            >
+              Load queue
+            </Button>
+            <Button
+              disabled={!canActOnReviewMedia}
+              loading={isLoading('Retry trip media face processing')}
+              onClick={() => retryTripMediaFace()}
+              startIcon={<SyncOutlinedIcon />}
+              variant="outlined"
+            >
+              Retry AI
+            </Button>
+            <Button
+              disabled={!canActOnReviewMedia}
+              loading={isLoading('Approve trip media')}
+              onClick={() => moderateTripMediaReview('APPROVE')}
+              startIcon={<CheckCircleOutlineOutlinedIcon />}
+              variant="contained"
+            >
+              Approve
+            </Button>
+            <Button
+              color="error"
+              disabled={!canActOnReviewMedia}
+              loading={isLoading('Reject trip media')}
+              onClick={() => moderateTripMediaReview('REJECT')}
+              startIcon={<CloseOutlinedIcon />}
+              variant="outlined"
+            >
+              Reject
+            </Button>
+          </Stack>
+        )}
+      >
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, md: 5 }}><AppTextField label="Tour ID" value={tripMediaReviewForm.tourId} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, tourId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 7 }}><AppTextField label="Media ID" value={tripMediaReviewForm.mediaId} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, mediaId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 6, md: 2 }}><AppTextField label="Page" value={tripMediaReviewForm.page} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, page: e.target.value })} /></Grid>
+          <Grid size={{ xs: 6, md: 2 }}><AppTextField label="Size" value={tripMediaReviewForm.size} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, size: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 8 }}><AppTextField label="Reject reason" value={tripMediaReviewForm.rejectReason} onChange={(e) => setTripMediaReviewForm({ ...tripMediaReviewForm, rejectReason: e.target.value })} /></Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Stack spacing={1.25}>
+              {tripMediaReviewPage ? (
+                <Typography color="text.secondary" variant="body2">
+                  {tripMediaReviewPage.totalElements || 0} pending media items - page {(tripMediaReviewPage.number || 0) + 1}
+                </Typography>
+              ) : null}
+              {tripMediaReviewItems.length === 0 ? (
+                <Alert severity="info" variant="outlined">No media review queue loaded.</Alert>
+              ) : tripMediaReviewItems.map((item) => (
+                <Box
+                  key={item.id}
+                  sx={{
+                    alignItems: { xs: 'stretch', md: 'center' },
+                    border: '1px solid',
+                    borderColor: tripMediaReviewForm.mediaId === item.id ? 'primary.main' : 'divider',
+                    borderRadius: 1,
+                    display: 'grid',
+                    gap: 1.5,
+                    gridTemplateColumns: { xs: '1fr', md: '112px minmax(0, 1fr) minmax(220px, 0.8fr) auto' },
+                    p: 1.25,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      alignItems: 'center',
+                      bgcolor: 'action.hover',
+                      borderRadius: 1,
+                      display: 'flex',
+                      height: 84,
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                      width: { xs: '100%', md: 112 },
+                    }}
+                  >
+                    {item.mediaType === 'IMAGE' && item.fileUrl ? (
+                      <Box component="img" src={item.fileUrl} alt={item.caption || item.id} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                    ) : item.mediaType === 'VIDEO' && item.fileUrl ? (
+                      <Box component="video" controls src={item.fileUrl} sx={{ height: '100%', width: '100%' }} />
+                    ) : (
+                      <CollectionsOutlinedIcon color="action" />
+                    )}
+                  </Box>
+
+                  <Box sx={{ minWidth: 0 }}>
+                    <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 0.5 }}>
+                      <Chip label={item.mediaType || 'MEDIA'} size="small" />
+                      <Chip color="warning" label={item.status || 'PENDING_REVIEW'} size="small" variant="outlined" />
+                      <Chip label={item.uploaderRole || 'UPLOADER'} size="small" variant="outlined" />
+                    </Stack>
+                    <Typography fontWeight={800} noWrap>{item.caption || 'Untitled media'}</Typography>
+                    <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">Media ID: {item.id}</Typography>
+                    <Typography color="text.secondary" sx={{ display: 'block', wordBreak: 'break-all' }} variant="caption">Tour ID: {item.tourId}</Typography>
+                    <Typography color="text.secondary" variant="body2">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '-'}</Typography>
+                  </Box>
+
+                  <Stack spacing={0.75} sx={{ minWidth: 0 }}>
+                    <Chip
+                      color={faceStatusColor(item.faceProcessingStatus)}
+                      label={faceStatusLabel(item.faceProcessingStatus)}
+                      size="small"
+                      variant="outlined"
+                    />
+                    {item.faceProcessingError ? (
+                      <Typography color="error" sx={{ wordBreak: 'break-word' }} variant="caption">{item.faceProcessingError}</Typography>
+                    ) : null}
+                    {item.faceMatches?.length ? (
+                      <Stack direction="row" flexWrap="wrap" gap={0.5}>
+                        {item.faceMatches.slice(0, 4).map((match) => (
+                          <Chip key={match.id || `${match.studentId}-${match.confidence}`} label={matchLabel(match)} size="small" />
+                        ))}
+                        {item.faceMatches.length > 4 ? <Chip label={`+${item.faceMatches.length - 4}`} size="small" /> : null}
+                      </Stack>
+                    ) : (
+                      <Typography color="text.secondary" variant="caption">No matched students yet.</Typography>
+                    )}
+                  </Stack>
+
+                  <Stack alignItems={{ xs: 'stretch', md: 'flex-end' }} spacing={1}>
+                    <Button onClick={() => selectTripMediaReviewItem(item)} size="small" startIcon={<VisibilityOutlinedIcon />} variant="outlined">
+                      Select
+                    </Button>
+                    <Button
+                      disabled={item.mediaType !== 'IMAGE'}
+                      loading={isLoading('Retry trip media face processing')}
+                      onClick={() => retryTripMediaFace(item.id)}
+                      size="small"
+                      startIcon={<SyncOutlinedIcon />}
+                      variant="outlined"
+                    >
+                      Retry
+                    </Button>
+                    <Button
+                      loading={isLoading('Approve trip media')}
+                      onClick={() => moderateTripMediaReview('APPROVE', item.id)}
+                      size="small"
+                      startIcon={<CheckCircleOutlineOutlinedIcon />}
+                      variant="contained"
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      color="error"
+                      loading={isLoading('Reject trip media')}
+                      onClick={() => {
+                        selectTripMediaReviewItem(item)
+                        moderateTripMediaReview('REJECT', item.id)
+                      }}
+                      size="small"
+                      startIcon={<CloseOutlinedIcon />}
+                      variant="outlined"
+                    >
+                      Reject
+                    </Button>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          </Grid>
+        </Grid>
+      </FormSection>
+
+      <FormSection
         title="Trip Media Posts"
         action={(
           <Button
@@ -1161,7 +1442,10 @@ function FaceOpsConsolePage() {
         )}
       >
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 5 }}><AppTextField label="Tour ID" value={tripMediaTimelineForm.tourId} onChange={(e) => setTripMediaTimelineForm({ ...tripMediaTimelineForm, tourId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 5 }}><AppTextField label="Tour ID" value={tripMediaTimelineForm.tourId} onChange={(e) => {
+            setTripMediaTimelineForm({ ...tripMediaTimelineForm, tourId: e.target.value })
+            setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
+          }} /></Grid>
           <Grid size={{ xs: 12, md: 3 }}>
             <TextField fullWidth label="Filter" onChange={(e) => setTripMediaTimelineForm({ ...tripMediaTimelineForm, filter: e.target.value })} select size="small" value={tripMediaTimelineForm.filter}>
               <MenuItem value="ALL">ALL</MenuItem>
@@ -1236,7 +1520,7 @@ function FaceOpsConsolePage() {
         </Grid>
       </FormSection>
 
-      <FormSection title="Selected Post">
+      <FormSection title="Selected Media">
         {selectedTripMedia ? (
           <Stack spacing={1.5}>
             {selectedTripMedia.mediaType === 'IMAGE' && selectedTripMedia.fileUrl ? (
@@ -1269,16 +1553,42 @@ function FaceOpsConsolePage() {
               />
             ) : null}
             <Typography fontWeight={800}>{selectedTripMedia.caption || 'Untitled post'}</Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1}>
+              <Chip label={selectedTripMedia.mediaType || 'MEDIA'} size="small" />
+              <Chip label={selectedTripMedia.status || 'STATUS'} size="small" variant="outlined" />
+              <Chip
+                color={faceStatusColor(selectedTripMedia.faceProcessingStatus)}
+                label={faceStatusLabel(selectedTripMedia.faceProcessingStatus)}
+                size="small"
+                variant="outlined"
+              />
+            </Stack>
             <Grid container spacing={1.5}>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Media ID: {selectedTripMedia.id}</Typography></Grid>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Tour ID: {selectedTripMedia.tourId}</Typography></Grid>
+              <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Group ID: {selectedTripMedia.groupId || '-'}</Typography></Grid>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Type: {selectedTripMedia.mediaType}</Typography></Grid>
               <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" variant="body2">Created: {selectedTripMedia.createdAt ? new Date(selectedTripMedia.createdAt).toLocaleString() : '-'}</Typography></Grid>
+              <Grid size={{ xs: 12, md: 6 }}><Typography color="text.secondary" sx={{ wordBreak: 'break-word' }} variant="body2">Face error: {selectedTripMedia.faceProcessingError || '-'}</Typography></Grid>
+              <Grid size={{ xs: 12 }}><Typography color="text.secondary" sx={{ wordBreak: 'break-word' }} variant="body2">Rejection reason: {selectedTripMedia.rejectionReason || '-'}</Typography></Grid>
               <Grid size={{ xs: 12 }}><Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">File URL: {selectedTripMedia.fileUrl || '-'}</Typography></Grid>
             </Grid>
+            {selectedTripMedia.faceMatches?.length ? (
+              <Stack direction="row" flexWrap="wrap" gap={0.75}>
+                {selectedTripMedia.faceMatches.map((match) => (
+                  <Chip
+                    key={match.id || `${match.studentId}-${match.confidence}`}
+                    label={`${matchLabel(match)}${match.matchStatus ? ` - ${match.matchStatus}` : ''}`}
+                    size="small"
+                  />
+                ))}
+              </Stack>
+            ) : (
+              <Alert severity="info" variant="outlined">No face matches are attached to this media item.</Alert>
+            )}
           </Stack>
         ) : (
-          <Alert severity="info" variant="outlined">Select a post from the timeline to view it here.</Alert>
+          <Alert severity="info" variant="outlined">Select media from the review queue or approved timeline to view it here.</Alert>
         )}
       </FormSection>
     </Stack>

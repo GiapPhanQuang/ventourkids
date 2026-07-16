@@ -6,6 +6,7 @@ import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
+import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
@@ -105,6 +106,54 @@ public class FaceVectorController {
                         modelVersion,
                         parseEmbedding(embeddingJson),
                         primaryEmbedding));
+    }
+
+    @Operation(summary = "Capture one to five face angles, store images, and save one aggregated embedding")
+    @PostMapping(value = "/enrollments/multi-angle", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<MultiAngleFaceEnrollmentResponse> enrollMultiAngle(
+            @RequestParam UUID studentId,
+            @RequestParam(required = false) UUID schoolId,
+            @RequestParam(value = "center", required = false) MultipartFile center,
+            @RequestParam(value = "right", required = false) MultipartFile right,
+            @RequestParam(value = "left", required = false) MultipartFile left,
+            @RequestParam(value = "up", required = false) MultipartFile up,
+            @RequestParam(value = "down", required = false) MultipartFile down,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Multi-angle face enrollment saved",
+                faceVectorService.enrollMultiAngle(
+                        actorId(authentication),
+                        studentId,
+                        schoolId,
+                        center,
+                        right,
+                        left,
+                        up,
+                        down));
+    }
+
+    @Operation(summary = "Recapture one to five face angles and replace the active face embedding")
+    @PostMapping(value = "/enrollments/multi-angle/update", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<MultiAngleFaceEnrollmentResponse> updateMultiAngle(
+            @RequestParam UUID studentId,
+            @RequestParam(required = false) UUID schoolId,
+            @RequestParam(value = "center", required = false) MultipartFile center,
+            @RequestParam(value = "right", required = false) MultipartFile right,
+            @RequestParam(value = "left", required = false) MultipartFile left,
+            @RequestParam(value = "up", required = false) MultipartFile up,
+            @RequestParam(value = "down", required = false) MultipartFile down,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Multi-angle face enrollment updated",
+                faceVectorService.updateMultiAngle(
+                        actorId(authentication),
+                        studentId,
+                        schoolId,
+                        center,
+                        right,
+                        left,
+                        up,
+                        down));
     }
 
     @Operation(summary = "Search nearest enrolled student faces by embedding")

@@ -21,6 +21,7 @@ function formatDate(value) {
 
 function PendingTripLinkSection({
   activities = [],
+  linkedChildrenCount = 0,
   loading = false,
   error = '',
   selectedActivityKey = '',
@@ -47,6 +48,10 @@ function PendingTripLinkSection({
         {error}
       </Alert>
     )
+  }
+
+  if (activities.length === 0 && linkedChildrenCount > 0) {
+    return null
   }
 
   return (

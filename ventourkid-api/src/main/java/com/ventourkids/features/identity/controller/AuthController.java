@@ -6,9 +6,11 @@ import com.ventourkids.features.identity.dto.AuthRequestContext;
 import com.ventourkids.features.identity.dto.AuthSessionResponse;
 import com.ventourkids.features.identity.dto.AuthTokensResponse;
 import com.ventourkids.features.identity.dto.LoginRequest;
+import com.ventourkids.features.identity.dto.PasswordResetOtpSendRequest;
 import com.ventourkids.features.identity.dto.RefreshTokenRequest;
 import com.ventourkids.features.identity.dto.RegisterOtpSendRequest;
 import com.ventourkids.features.identity.dto.RegisterRequest;
+import com.ventourkids.features.identity.dto.ResetPasswordRequest;
 import com.ventourkids.features.identity.dto.GoogleLoginRequest;
 import com.ventourkids.features.identity.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -64,6 +66,15 @@ public class AuthController {
         return ApiResponse.success("OTP sent successfully");
     }
 
+    @Operation(summary = "Send password reset OTP by email")
+    @PostMapping("/password-reset/otp/send")
+    public ApiResponse<Void> sendPasswordResetOtp(
+            @Valid @RequestBody PasswordResetOtpSendRequest request,
+            HttpServletRequest servletRequest) {
+        authService.sendPasswordResetOtp(request, requestContext(servletRequest));
+        return ApiResponse.success("Password reset OTP sent successfully");
+    }
+
     /**
      * Verify the register OTP.
      *
@@ -75,6 +86,13 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<AccountResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ApiResponse.success("Account registered successfully", authService.register(request));
+    }
+
+    @Operation(summary = "Reset password after OTP verification")
+    @PostMapping("/password-reset")
+    public ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request);
+        return ApiResponse.success("Password reset successfully");
     }
 
     /**

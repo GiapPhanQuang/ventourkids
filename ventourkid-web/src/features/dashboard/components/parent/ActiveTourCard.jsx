@@ -143,7 +143,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading }) {
   }
 
   const faceStatus = selectedChild.faceEnrollment?.status || 'NOT_ENROLLED'
-  const isFaceEnrolled = faceStatus === 'ENROLLED'
+  const isFaceEnrolled = ['ENROLLED', 'ACTIVE'].includes(faceStatus)
 
   return (
     <Card

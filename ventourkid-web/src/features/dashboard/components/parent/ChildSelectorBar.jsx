@@ -9,11 +9,12 @@ import {
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import FaceOutlinedIcon from '@mui/icons-material/FaceOutlined'
+import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 
 function ChildCard({ child, isSelected, onSelect }) {
-  const isEnrolled = child.faceEnrollment?.status === 'ENROLLED'
+  const isEnrolled = ['ENROLLED', 'ACTIVE'].includes(child.faceEnrollment?.status)
   const faceStatusLabel = isEnrolled ? 'Face ID sẵn sàng' : 'Chưa đăng ký Face ID'
   const childName = child.fullName || child.displayName || 'Học sinh'
 
@@ -91,26 +92,56 @@ function ChildCard({ child, isSelected, onSelect }) {
   )
 }
 
-function ChildSelectorBar({ children = [], selectedChildKey, onSelect, onOpenLinkModal, checkingProfile = false }) {
+function ChildSelectorBar({
+  children = [],
+  selectedChildKey,
+  onSelect,
+  onOpenLinkModal,
+  onOpenFaceEnrollment,
+  checkingProfile = false,
+}) {
+  const selectedChild = children.find((child) => child.childLinkKey === selectedChildKey)
+  const selectedChildEnrolled = ['ENROLLED', 'ACTIVE'].includes(selectedChild?.faceEnrollment?.status)
+  const faceActionLabel = selectedChildEnrolled ? 'Cập nhật khuôn mặt' : 'Đăng ký khuôn mặt'
+  const selectedChildName = selectedChild?.fullName || selectedChild?.displayName || 'học sinh'
+
   return (
     <Box sx={{ mb: 4 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.75 }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ xs: 'stretch', md: 'center' }} justifyContent="space-between" spacing={1.5} sx={{ mb: 1.75 }}>
         <Typography variant="h6" fontWeight={800} sx={{ color: 'text.primary' }}>
           Học sinh đã liên kết ({children.length})
         </Typography>
-        <Button
-          size="small"
-          startIcon={<AddIcon />}
-          onClick={onOpenLinkModal}
-          disabled={checkingProfile}
-          sx={{
-            fontWeight: 700,
-            textTransform: 'none',
-            borderRadius: 2,
-          }}
-        >
-          {checkingProfile ? 'Đang kiểm tra...' : 'Thêm học sinh'}
-        </Button>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
+          <Button
+            variant="contained"
+            startIcon={<FaceRetouchingNaturalOutlinedIcon />}
+            onClick={onOpenFaceEnrollment}
+            disabled={!selectedChildKey}
+            sx={{
+              fontWeight: 800,
+              textTransform: 'none',
+              borderRadius: 2,
+              whiteSpace: 'normal',
+            }}
+          >
+            {faceActionLabel} cho {selectedChildName}
+          </Button>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<AddIcon />}
+            onClick={onOpenLinkModal}
+            disabled={checkingProfile}
+            sx={{
+              fontWeight: 700,
+              textTransform: 'none',
+              borderRadius: 2,
+              flexShrink: 0,
+            }}
+          >
+            {checkingProfile ? 'Đang kiểm tra...' : 'Thêm học sinh'}
+          </Button>
+        </Stack>
       </Stack>
 
       <Box

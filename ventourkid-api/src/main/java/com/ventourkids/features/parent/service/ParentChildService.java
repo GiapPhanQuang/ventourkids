@@ -536,6 +536,7 @@ public class ParentChildService {
                                SELECT 1 FROM face_embedding fe
                                WHERE fe.roster_student_id = brs.id
                                  AND fe.status = 'ACTIVE'
+                                 AND fe.is_primary = true
                            ) THEN 'ACTIVE'
                            WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
                            ELSE 'NOT_ENROLLED'
@@ -545,6 +546,7 @@ public class ParentChildService {
                            FROM face_embedding fe
                            WHERE fe.roster_student_id = brs.id
                              AND fe.status = 'ACTIVE'
+                             AND fe.is_primary = true
                        ), brs.profile_image_uploaded_at) AS face_enrolled_at
                 FROM booking_roster_students brs
                 JOIN parent_trip_links ptl ON ptl.roster_student_id = brs.id
@@ -583,6 +585,7 @@ public class ParentChildService {
                                SELECT 1 FROM face_embedding fe
                                WHERE fe.roster_student_id = brs.id
                                  AND fe.status = 'ACTIVE'
+                                 AND fe.is_primary = true
                            ) THEN 'ACTIVE'
                            WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
                            ELSE 'NOT_ENROLLED'
@@ -592,6 +595,7 @@ public class ParentChildService {
                            FROM face_embedding fe
                            WHERE fe.roster_student_id = brs.id
                              AND fe.status = 'ACTIVE'
+                             AND fe.is_primary = true
                        ), brs.profile_image_uploaded_at) AS face_enrolled_at
                 FROM parent_trip_links ptl
                 JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id

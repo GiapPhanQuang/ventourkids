@@ -18,7 +18,7 @@ import { useAiChatConfig } from '../hooks/useAiChatConfig'
 import { useAiChatBubbleStore } from '../store/aiChatBubbleStore'
 import AiChatPanel from './AiChatPanel'
 
-const HIDDEN_ON_PATHS = ['/login', '/register', '/register/school']
+const HIDDEN_ON_PATHS = ['/login', '/forgot-password', '/reset-password', '/register', '/register/school']
 
 function AiChatBubbleWidget() {
   const location = useLocation()

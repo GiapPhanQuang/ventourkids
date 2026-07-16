@@ -96,6 +96,9 @@ export const searchStudentImages = async (params) =>
 export const searchMedia = async (params) =>
   unwrap(await axiosClient.get('/v1/search/media', { params }))
 
+export const getMediaReviewQueue = async (params = {}) =>
+  unwrap(await axiosClient.get('/v1/media/review-queue', { params }))
+
 export const uploadTripMedia = async (payload, file) => {
   const formData = new FormData()
   formData.append('file', file)
@@ -110,3 +113,9 @@ export const listTripMedia = async (tourId, params = {}) =>
 
 export const getTripMedia = async (mediaId) =>
   unwrap(await axiosClient.get(`/v1/media/${mediaId}`))
+
+export const moderateTripMedia = async (mediaId, payload) =>
+  unwrap(await axiosClient.post(`/v1/media/${mediaId}/moderation`, payload))
+
+export const retryTripMediaFaceProcessing = async (mediaId) =>
+  unwrap(await axiosClient.post(`/v1/media/${mediaId}/face-processing/retry`))
