@@ -1,5 +1,5 @@
-# Applies AI chatbot reference migrations (V20-V31) to Supabase/PostgreSQL.
-# Project does not use Flyway — run this manually after pulling AI assistant changes.
+# Applies AI chatbot reference SQL (V20-V31) to Supabase/PostgreSQL.
+# See src/main/resources/db/README.md — reference SQL is applied manually, not at app startup.
 #
 # Usage (from ventourkid-api):
 #   .\scripts\apply-ai-chatbot-migrations.ps1

@@ -1,4 +1,4 @@
--- Reference-only (dự án dùng Hibernate ddl-auto:update, KHÔNG dùng Flyway để auto-apply).
+-- Reference-only (Hibernate ddl-auto:update). Chạy thủ công khi cần.
 -- Chạy thủ công 1 lần trên DB dev thật đang gặp lỗi INSERT/UPDATE bookings|contracts.
 --
 -- Bối cảnh: V13__tour_request_and_booking.sql tạo bảng bookings/contracts theo model

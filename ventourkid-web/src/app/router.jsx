@@ -52,6 +52,10 @@ import TourPackageListPage from '../features/tourpackage/pages/TourPackageListPa
 import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDetailPage'
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
+import PublicBlogListPage from '../features/blog/pages/PublicBlogListPage'
+import PublicBlogDetailPage from '../features/blog/pages/PublicBlogDetailPage'
+import BlogPostListPage from '../features/blog/pages/BlogPostListPage'
+import BlogPostEditorPage from '../features/blog/pages/BlogPostEditorPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -111,6 +115,9 @@ export const router = createBrowserRouter([
       // existing protected /tours route (different feature).
       { path: '/tour-packages', element: <PublicTourPackageListPage /> },
       { path: '/tour-packages/:id', element: <PublicTourPackageDetailPage /> },
+      // UC-PUB-05 — public news and announcements; published content only.
+      { path: '/blog', element: <PublicBlogListPage /> },
+      { path: '/blog/:slug', element: <PublicBlogDetailPage /> },
       {
         path: '/ai-assistant',
         element: <AiAssistantLauncherPage redirectTo="/home" />,
@@ -254,6 +261,18 @@ export const router = createBrowserRouter([
               {
                 path: '/management/tour-packages/:id',
                 element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_VIEW]}><TourPackageDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts/new',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostEditorPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostEditorPage /></AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

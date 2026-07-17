@@ -6,6 +6,10 @@ RUN npm ci --ignore-scripts
 
 # ── Stage 2: build ───────────────────────────────────────────────────────────
 FROM deps AS build
+ARG PRERENDER_API_BASE_URL=
+ARG PRERENDER_SITE_URL=
+ENV PRERENDER_API_BASE_URL=$PRERENDER_API_BASE_URL \
+    PRERENDER_SITE_URL=$PRERENDER_SITE_URL
 COPY . .
 RUN npm run build
 

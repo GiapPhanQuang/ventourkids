@@ -39,6 +39,7 @@ public class CatalogPermissionSeeder implements ApplicationRunner {
     static final String ACTIVITY_MANAGE = "ACTIVITY_MANAGE";
     static final String TOURPACKAGE_VIEW = "TOURPACKAGE_VIEW";
     static final String TOURPACKAGE_MANAGE = "TOURPACKAGE_MANAGE";
+    static final String BLOG_MANAGE = "BLOG_MANAGE";
 
     private final PermissionRepository permissionRepository;
     private final RoleRepository roleRepository;
@@ -65,6 +66,7 @@ public class CatalogPermissionSeeder implements ApplicationRunner {
         grant("TOUR_OPERATOR_STAFF", tourPackage, permissions);
         grant("ADMIN", destinationAndActivity, permissions);
         grant("ADMIN", tourPackage, permissions);
+        grant("ADMIN", List.of(BLOG_MANAGE), permissions);
     }
 
     private Map<String, Permission> seedPermissions() {
@@ -81,6 +83,8 @@ public class CatalogPermissionSeeder implements ApplicationRunner {
                 "View tour packages", "Allows viewing tour package catalog entries." });
         definitions.put(TOURPACKAGE_MANAGE, new String[] {
                 "Manage tour packages", "Allows creating, updating and changing status of tour packages." });
+        definitions.put(BLOG_MANAGE, new String[] {
+                "Manage blog", "Allows creating, updating, publishing and archiving public blog posts." });
 
         Map<String, Permission> byCode = new LinkedHashMap<>();
         definitions.forEach((code, nameAndDescription) -> {
