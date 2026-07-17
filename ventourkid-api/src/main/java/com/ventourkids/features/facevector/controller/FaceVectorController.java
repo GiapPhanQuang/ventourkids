@@ -109,7 +109,7 @@ public class FaceVectorController {
     @PostMapping(value = "/attendance/captures/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<FaceAttendanceCaptureResponse> captureAttendanceImage(
             @RequestParam UUID tourId,
-            @RequestParam UUID schoolId,
+            @RequestParam(required = false) UUID schoolId,
             @RequestParam(required = false) UUID groupId,
             @RequestParam(required = false) UUID checkpointId,
             @RequestParam(required = false) UUID attendanceSessionId,

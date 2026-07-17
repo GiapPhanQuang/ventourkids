@@ -118,11 +118,22 @@ public class AttendanceSessionService {
 
     @Transactional
     public StartAttendanceSessionResponse startSession(UUID actorId, StartAttendanceSessionRequest request) {
+        if (request.checkpointId() == null) {
+            throw new AppException("ATT-009", "Checkpoint is required for attendance session", HttpStatus.BAD_REQUEST);
+        }
         UUID sessionId = UUID.randomUUID();
         List<StudentRosterItem> students = loadRoster(request.tourId(), request.groupIds());
         UUID schoolId = students.isEmpty() ? null : students.get(0).schoolId();
         String sessionType = normalizeSessionType(request.sessionType());
         String studentColumn = attendanceRecordStudentColumn();
+        boolean hasCheckpointColumn = hasAttendanceRecordCheckpointColumn();
+        String recordColumns = hasCheckpointColumn
+                ? "id, session_id, checkpoint_id, %s, final_status, method, created_at, updated_at".formatted(studentColumn)
+                : "id, session_id, %s, final_status, method, created_at, updated_at".formatted(studentColumn);
+        String recordValues = hasCheckpointColumn
+                ? "?, ?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now()"
+                : "?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now()";
+        String conflictTarget = attendanceRecordConflictTarget(studentColumn);
 
         jdbcTemplate.update("""
                 INSERT INTO attendance_sessions
@@ -137,15 +148,28 @@ public class AttendanceSessionService {
                 actorId);
 
         for (StudentRosterItem student : students) {
-            jdbcTemplate.update("""
+            if (hasCheckpointColumn) {
+                jdbcTemplate.update("""
                     INSERT INTO attendance_records
-                        (id, session_id, %s, final_status, method, created_at, updated_at)
-                    VALUES (?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now())
-                    ON CONFLICT (session_id, %s) DO NOTHING
-                    """.formatted(studentColumn, studentColumn),
-                    UUID.randomUUID(),
-                    sessionId,
-                    student.rosterStudentId());
+                        (%s)
+                    VALUES (%s)
+                    ON CONFLICT %s DO NOTHING
+                    """.formatted(recordColumns, recordValues, conflictTarget),
+                        UUID.randomUUID(),
+                        sessionId,
+                        request.checkpointId(),
+                        student.rosterStudentId());
+            } else {
+                jdbcTemplate.update("""
+                    INSERT INTO attendance_records
+                        (%s)
+                    VALUES (%s)
+                    ON CONFLICT %s DO NOTHING
+                    """.formatted(recordColumns, recordValues, conflictTarget),
+                        UUID.randomUUID(),
+                        sessionId,
+                        student.rosterStudentId());
+            }
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -155,7 +179,7 @@ public class AttendanceSessionService {
         payload.put("schoolId", schoolId);
         payload.put("studentCount", students.size());
         kafkaEventPublisher.publishAttendanceEvent("ATTENDANCE_SESSION_STARTED", payload);
-        writeAudit(sessionId, null, actorId, "SESSION_STARTED", null, payload);
+        writeAudit(sessionId, request.checkpointId(), null, actorId, "SESSION_STARTED", null, payload);
 
         return new StartAttendanceSessionResponse(sessionId, request.checkpointId(), "OPEN", students.size());
     }
@@ -164,21 +188,28 @@ public class AttendanceSessionService {
     public AttendanceSessionResultsResponse getResults(UUID sessionId) {
         String status = sessionStatus(sessionId);
         String studentColumn = attendanceRecordStudentColumn();
+        String checkpointSelect = hasAttendanceRecordCheckpointColumn()
+                ? "r.checkpoint_id"
+                : "s.checkpoint_id";
         List<AttendanceSessionResultsResponse.RecordItem> records = jdbcTemplate.query("""
                 SELECT
                     r.%1$s AS roster_student_id,
+                    %2$s AS checkpoint_id,
                     COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.%1$s::text) AS full_name,
                     r.final_status,
                     r.method,
                     r.confidence
                 FROM attendance_records r
+                JOIN attendance_sessions s
+                    ON s.id = r.session_id
                 LEFT JOIN booking_roster_students brs
                     ON brs.id = r.%1$s
                 WHERE r.session_id = ?
-                ORDER BY full_name ASC
-                """.formatted(studentColumn),
+                ORDER BY checkpoint_id ASC, full_name ASC
+                """.formatted(studentColumn, checkpointSelect),
                 (rs, rowNum) -> new AttendanceSessionResultsResponse.RecordItem(
                         rs.getObject("roster_student_id", UUID.class),
+                        rs.getObject("checkpoint_id", UUID.class),
                         rs.getString("full_name"),
                         rs.getString("final_status"),
                         rs.getString("method"),
@@ -201,12 +232,38 @@ public class AttendanceSessionService {
         }
         ensureRosterStudentInSession(sessionId, rosterStudentId);
         String studentColumn = attendanceRecordStudentColumn();
+        UUID checkpointId = resolveRecordCheckpointId(sessionId, request.checkpointId());
+        boolean hasCheckpointColumn = hasAttendanceRecordCheckpointColumn();
+        String conflictTarget = attendanceRecordConflictTarget(studentColumn);
 
-        jdbcTemplate.update("""
+        if (hasCheckpointColumn) {
+            jdbcTemplate.update("""
+                INSERT INTO attendance_records
+                    (id, session_id, checkpoint_id, %s, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
+                ON CONFLICT %s DO UPDATE SET
+                    final_status = EXCLUDED.final_status,
+                    method = 'MANUAL_OVERRIDE',
+                    checkpoint_id = EXCLUDED.checkpoint_id,
+                    override_reason = EXCLUDED.override_reason,
+                    overridden_by = EXCLUDED.overridden_by,
+                    overridden_at = now(),
+                    recorded_at = now(),
+                    updated_at = now()
+                """.formatted(studentColumn, conflictTarget),
+                    UUID.randomUUID(),
+                    sessionId,
+                    checkpointId,
+                    rosterStudentId,
+                    finalStatus,
+                    request.reason().trim(),
+                    actorId);
+        } else {
+            jdbcTemplate.update("""
                 INSERT INTO attendance_records
                     (id, session_id, %s, final_status, method, override_reason, overridden_by, overridden_at, recorded_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, 'MANUAL_OVERRIDE', ?, ?, now(), now(), now(), now())
-                ON CONFLICT (session_id, %s) DO UPDATE SET
+                ON CONFLICT %s DO UPDATE SET
                     final_status = EXCLUDED.final_status,
                     method = 'MANUAL_OVERRIDE',
                     override_reason = EXCLUDED.override_reason,
@@ -214,24 +271,26 @@ public class AttendanceSessionService {
                     overridden_at = now(),
                     recorded_at = now(),
                     updated_at = now()
-                """.formatted(studentColumn, studentColumn),
-                UUID.randomUUID(),
-                sessionId,
-                rosterStudentId,
-                finalStatus,
-                request.reason().trim(),
-                actorId);
+                """.formatted(studentColumn, conflictTarget),
+                    UUID.randomUUID(),
+                    sessionId,
+                    rosterStudentId,
+                    finalStatus,
+                    request.reason().trim(),
+                    actorId);
+        }
 
         Map<String, Object> payload = Map.of(
                 "sessionId", sessionId,
+                "checkpointId", checkpointId,
                 "rosterStudentId", rosterStudentId,
                 "finalStatus", finalStatus,
                 "reason", request.reason().trim(),
                 "actorId", actorId);
-        writeAudit(sessionId, rosterStudentId, actorId, "RECORD_OVERRIDDEN", request.reason().trim(), payload);
+        writeAudit(sessionId, checkpointId, rosterStudentId, actorId, "RECORD_OVERRIDDEN", request.reason().trim(), payload);
         kafkaEventPublisher.publishAttendanceEvent("RECORD_OVERRIDDEN", payload);
 
-        return loadRecord(sessionId, rosterStudentId);
+        return loadRecord(sessionId, checkpointId, rosterStudentId);
     }
 
     @Transactional
@@ -264,7 +323,7 @@ public class AttendanceSessionService {
         payload.put("closedBy", actorId);
         payload.put("summary", summary);
         kafkaEventPublisher.publishAttendanceEvent("ATTENDANCE_SESSION_CLOSED", payload);
-        writeAudit(sessionId, null, actorId, "SESSION_CLOSED", null, payload);
+        writeAudit(sessionId, resolveRecordCheckpointId(sessionId, null), null, actorId, "SESSION_CLOSED", null, payload);
 
         return new CloseAttendanceSessionResponse(sessionId, "CLOSED", closedAt, summary);
     }
@@ -283,7 +342,9 @@ public class AttendanceSessionService {
                         item.attendanceSessionId(),
                         item.rosterStudentId(),
                         "CONFLICT_SESSION_CLOSED"));
-                writeAudit(item.attendanceSessionId(), item.rosterStudentId(), actorId, "OFFLINE_SYNC_CONFLICT", item.reason(), Map.of(
+                UUID checkpointId = resolveRecordCheckpointId(item.attendanceSessionId(), null);
+                writeAudit(item.attendanceSessionId(), checkpointId, item.rosterStudentId(), actorId, "OFFLINE_SYNC_CONFLICT", item.reason(), Map.of(
+                        "checkpointId", checkpointId,
                         "rosterStudentId", item.rosterStudentId(),
                         "recordedAt", item.recordedAt()));
                 continue;
@@ -291,7 +352,8 @@ public class AttendanceSessionService {
 
             OverrideAttendanceRecordRequest overrideRequest = new OverrideAttendanceRecordRequest(
                     item.finalStatus(),
-                    StringUtils.hasText(item.reason()) ? item.reason() : "Offline field sync");
+                    StringUtils.hasText(item.reason()) ? item.reason() : "Offline field sync",
+                    null);
             overrideRecord(actorId, item.attendanceSessionId(), item.rosterStudentId(), overrideRequest);
             synced++;
             results.add(new OfflineSyncResponse.RecordResult(
@@ -365,8 +427,29 @@ public class AttendanceSessionService {
         }
     }
 
-    private AttendanceRecordResponse loadRecord(UUID sessionId, UUID rosterStudentId) {
+    private AttendanceRecordResponse loadRecord(UUID sessionId, UUID checkpointId, UUID rosterStudentId) {
         String studentColumn = attendanceRecordStudentColumn();
+        if (hasAttendanceRecordCheckpointColumn()) {
+            return jdbcTemplate.queryForObject("""
+                SELECT session_id, checkpoint_id, %1$s AS roster_student_id, final_status, method, confidence, override_reason, recorded_at
+                FROM attendance_records
+                WHERE session_id = ? AND checkpoint_id = ? AND %1$s = ?
+                """.formatted(studentColumn),
+                    (rs, rowNum) -> new AttendanceRecordResponse(
+                            rs.getObject("session_id", UUID.class),
+                            rs.getObject("checkpoint_id", UUID.class),
+                            rs.getObject("roster_student_id", UUID.class),
+                            rs.getString("final_status"),
+                            rs.getString("method"),
+                            rs.getBigDecimal("confidence"),
+                            rs.getString("override_reason"),
+                            rs.getTimestamp("recorded_at") == null ? null : rs.getTimestamp("recorded_at").toInstant()),
+                    sessionId,
+                    checkpointId,
+                    rosterStudentId);
+        }
+
+        UUID sessionCheckpointId = resolveRecordCheckpointId(sessionId, checkpointId);
         return jdbcTemplate.queryForObject("""
                 SELECT session_id, %1$s AS roster_student_id, final_status, method, confidence, override_reason, recorded_at
                 FROM attendance_records
@@ -374,6 +457,7 @@ public class AttendanceSessionService {
                 """.formatted(studentColumn),
                 (rs, rowNum) -> new AttendanceRecordResponse(
                         rs.getObject("session_id", UUID.class),
+                        sessionCheckpointId,
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getString("final_status"),
                         rs.getString("method"),
@@ -462,8 +546,25 @@ public class AttendanceSessionService {
         return normalized;
     }
 
-    private void writeAudit(UUID sessionId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
+    private void writeAudit(UUID sessionId, UUID checkpointId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
         String auditStudentColumn = attendanceAuditStudentColumn();
+        if (hasAttendanceAuditCheckpointColumn()) {
+            jdbcTemplate.update("""
+                INSERT INTO attendance_audit_events
+                    (id, session_id, checkpoint_id, %s, actor_id, action, reason, payload, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, now())
+                """.formatted(auditStudentColumn),
+                    UUID.randomUUID(),
+                    sessionId,
+                    checkpointId,
+                    rosterStudentId,
+                    actorId,
+                    action,
+                    reason,
+                    toJson(payload));
+            return;
+        }
+
         jdbcTemplate.update("""
                 INSERT INTO attendance_audit_events
                     (id, session_id, %s, actor_id, action, reason, payload, created_at)
@@ -496,6 +597,39 @@ public class AttendanceSessionService {
         return hasColumn("public", "attendance_audit_events", "roster_student_id")
                 ? "roster_student_id"
                 : "student_id";
+    }
+
+    private boolean hasAttendanceRecordCheckpointColumn() {
+        return hasColumn("public", "attendance_records", "checkpoint_id");
+    }
+
+    private boolean hasAttendanceAuditCheckpointColumn() {
+        return hasColumn("public", "attendance_audit_events", "checkpoint_id");
+    }
+
+    private String attendanceRecordConflictTarget(String studentColumn) {
+        if (hasAttendanceRecordCheckpointColumn()) {
+            return "(session_id, checkpoint_id, %s)".formatted(studentColumn);
+        }
+        return "(session_id, %s)".formatted(studentColumn);
+    }
+
+    private UUID resolveRecordCheckpointId(UUID sessionId, UUID requestedCheckpointId) {
+        if (requestedCheckpointId != null) {
+            return requestedCheckpointId;
+        }
+        try {
+            UUID checkpointId = jdbcTemplate.queryForObject(
+                    "SELECT checkpoint_id FROM attendance_sessions WHERE id = ?",
+                    UUID.class,
+                    sessionId);
+            if (checkpointId != null) {
+                return checkpointId;
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND);
+        }
+        throw new AppException("ATT-009", "Checkpoint is required for attendance record", HttpStatus.BAD_REQUEST);
     }
 
     private boolean hasColumn(String schema, String table, String column) {

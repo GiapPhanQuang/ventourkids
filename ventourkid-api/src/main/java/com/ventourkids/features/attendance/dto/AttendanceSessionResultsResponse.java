@@ -13,6 +13,7 @@ public record AttendanceSessionResultsResponse(
 ) {
     public record RecordItem(
             UUID rosterStudentId,
+            UUID checkpointId,
             String studentName,
             String status,
             String method,

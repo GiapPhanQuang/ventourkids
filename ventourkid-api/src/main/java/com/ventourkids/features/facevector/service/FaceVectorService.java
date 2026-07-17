@@ -13,8 +13,6 @@ import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
-import com.ventourkids.features.facevector.entity.FaceAttendanceMatchLog;
-import com.ventourkids.features.facevector.repository.FaceAttendanceMatchLogRepository;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
@@ -62,7 +60,6 @@ public class FaceVectorService {
     private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
 
-    private final FaceAttendanceMatchLogRepository attendanceMatchLogRepository;
     private final DocumentMetadataRepository documentMetadataRepository;
     private final InsightFaceClient insightFaceClient;
     private final JdbcTemplate jdbcTemplate;
@@ -72,7 +69,6 @@ public class FaceVectorService {
     private final KafkaEventPublisher kafkaEventPublisher;
 
     public FaceVectorService(
-            FaceAttendanceMatchLogRepository attendanceMatchLogRepository,
             DocumentMetadataRepository documentMetadataRepository,
             InsightFaceClient insightFaceClient,
             JdbcTemplate jdbcTemplate,
@@ -80,7 +76,6 @@ public class FaceVectorService {
             S3Client s3Client,
             @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-local}}") String bucketName,
             KafkaEventPublisher kafkaEventPublisher) {
-        this.attendanceMatchLogRepository = attendanceMatchLogRepository;
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
@@ -337,6 +332,7 @@ public class FaceVectorService {
     @Transactional
     public FaceAttendanceCaptureResponse captureAttendance(UUID actorId, FaceAttendanceCaptureRequest request) {
         assertAttendanceSessionOpen(request.attendanceSessionId());
+        UUID schoolId = resolveSchoolIdForTour(request.tourId(), request.schoolId());
         Instant startedAt = Instant.now();
         List<FaceSearchResult> candidates = List.of();
         String result = "MANUAL_REQUIRED";
@@ -346,7 +342,7 @@ public class FaceVectorService {
 
         if (request.embedding() != null && !request.embedding().isEmpty()) {
             candidates = searchSimilar(
-                    request.schoolId(),
+                    schoolId,
                     request.tourId(),
                     request.groupId(),
                     validateEmbedding(request.embedding()),
@@ -372,25 +368,27 @@ public class FaceVectorService {
         }
 
         int elapsedMs = (int) Math.min(Integer.MAX_VALUE, Duration.between(startedAt, Instant.now()).toMillis());
-        FaceAttendanceMatchLog log = new FaceAttendanceMatchLog();
-        log.setTourId(request.tourId());
-        log.setSchoolId(request.schoolId());
-        log.setCheckpointId(request.checkpointId());
-        log.setAttendanceSessionId(request.attendanceSessionId());
-        log.setInputImageUrl(request.inputImageUrl());
-        log.setDetectedRosterStudentId(detectedRosterStudentId);
-        log.setMatchedRosterStudentId(matchedRosterStudentId);
-        log.setConfidence(confidence);
-        log.setResult(result);
-        log.setProcessedBy(actorId);
-        log.setProcessingTimeMs(elapsedMs);
-        log = attendanceMatchLogRepository.save(log);
-        updateAttendanceRecordFromCapture(request.attendanceSessionId(), detectedRosterStudentId, log.getId(), result, confidence);
+        UUID logId = insertAttendanceMatchLog(
+                request,
+                schoolId,
+                detectedRosterStudentId,
+                matchedRosterStudentId,
+                confidence,
+                result,
+                actorId,
+                elapsedMs);
+        updateAttendanceRecordFromCapture(
+                request.attendanceSessionId(),
+                request.checkpointId(),
+                detectedRosterStudentId,
+                logId,
+                result,
+                confidence);
 
         Map<String, Object> attendancePayload = new LinkedHashMap<>();
-        attendancePayload.put("logId", log.getId());
+        attendancePayload.put("logId", logId);
         attendancePayload.put("tourId", request.tourId());
-        attendancePayload.put("schoolId", request.schoolId());
+        attendancePayload.put("schoolId", schoolId);
         attendancePayload.put("groupId", request.groupId());
         attendancePayload.put("checkpointId", request.checkpointId());
         attendancePayload.put("attendanceSessionId", request.attendanceSessionId());
@@ -398,11 +396,11 @@ public class FaceVectorService {
         attendancePayload.put("detectedRosterStudentId", detectedRosterStudentId);
         attendancePayload.put("matchedRosterStudentId", matchedRosterStudentId);
         attendancePayload.put("confidence", confidence);
-        publishOutbox("FACE_ATTENDANCE_CAPTURED", "FACE_ATTENDANCE_MATCH_LOG", log.getId(), attendancePayload);
+        publishOutbox("FACE_ATTENDANCE_CAPTURED", "FACE_ATTENDANCE_MATCH_LOG", logId, attendancePayload);
         kafkaEventPublisher.publishAttendanceEvent("FACE_CHECKED", attendancePayload);
 
         return new FaceAttendanceCaptureResponse(
-                log.getId(),
+                logId,
                 result,
                 detectedRosterStudentId,
                 matchedRosterStudentId,
@@ -460,8 +458,98 @@ public class FaceVectorService {
         }
     }
 
+    private UUID resolveSchoolIdForTour(UUID tourId, UUID providedSchoolId) {
+        if (providedSchoolId != null) {
+            return providedSchoolId;
+        }
+        if (tourId == null) {
+            throw new AppException("FACE-011", "Tour is required for face matching", HttpStatus.BAD_REQUEST);
+        }
+        try {
+            return jdbcTemplate.queryForObject("""
+                    SELECT brs.school_id
+                    FROM booking_roster_students brs
+                    WHERE brs.operation_plan_id = ?
+                      AND brs.roster_status = 'ACTIVE'
+                      AND brs.school_id IS NOT NULL
+                    LIMIT 1
+                    """,
+                    UUID.class,
+                    tourId);
+        } catch (EmptyResultDataAccessException ignored) {
+            try {
+                return jdbcTemplate.queryForObject("""
+                        SELECT b.school_id
+                        FROM operation_plans op
+                        JOIN bookings b ON b.id = op.booking_id
+                        WHERE op.id = ?
+                          AND b.school_id IS NOT NULL
+                        LIMIT 1
+                        """,
+                        UUID.class,
+                        tourId);
+            } catch (EmptyResultDataAccessException exception) {
+                throw new AppException(
+                        "FACE-012",
+                        "Cannot resolve school for selected tour",
+                        HttpStatus.BAD_REQUEST);
+            }
+        }
+    }
+
+    private UUID insertAttendanceMatchLog(
+            FaceAttendanceCaptureRequest request,
+            UUID schoolId,
+            UUID detectedRosterStudentId,
+            UUID matchedRosterStudentId,
+            BigDecimal confidence,
+            String result,
+            UUID actorId,
+            int elapsedMs) {
+        UUID logId = UUID.randomUUID();
+        List<String> columns = new ArrayList<>();
+        List<String> placeholders = new ArrayList<>();
+        List<Object> params = new ArrayList<>();
+
+        addInsertValue(columns, placeholders, params, "id", logId);
+        addInsertValue(columns, placeholders, params, "tour_id", request.tourId());
+        addInsertValue(columns, placeholders, params, "school_id", schoolId);
+        addInsertValue(columns, placeholders, params, "checkpoint_id", request.checkpointId());
+        addInsertValue(columns, placeholders, params, "attendance_session_id", request.attendanceSessionId());
+        addInsertValue(columns, placeholders, params, "input_image_url", request.inputImageUrl());
+        if (hasColumn("public", "face_attendance_match_log", "detected_roster_student_id")) {
+            addInsertValue(columns, placeholders, params, "detected_roster_student_id", detectedRosterStudentId);
+        }
+        if (hasColumn("public", "face_attendance_match_log", "matched_roster_student_id")) {
+            addInsertValue(columns, placeholders, params, "matched_roster_student_id", matchedRosterStudentId);
+        }
+        addInsertValue(columns, placeholders, params, "confidence", confidence);
+        addInsertValue(columns, placeholders, params, "result", result);
+        addInsertValue(columns, placeholders, params, "processed_by", actorId);
+        addInsertValue(columns, placeholders, params, "processing_time_ms", elapsedMs);
+        addInsertValue(columns, placeholders, params, "created_at", Timestamp.from(Instant.now()));
+
+        jdbcTemplate.update(
+                "INSERT INTO face_attendance_match_log (" + String.join(", ", columns) + ") VALUES ("
+                        + String.join(", ", placeholders) + ")",
+                params.toArray());
+        return logId;
+    }
+
+    private void addInsertValue(
+            List<String> columns,
+            List<String> placeholders,
+            List<Object> params,
+            String column,
+            Object value) {
+        columns.add(column);
+        placeholders.add("?");
+        params.add(value);
+    }
+
     private void updateAttendanceRecordFromCapture(
             UUID attendanceSessionId,
+            UUID checkpointId,
             UUID detectedRosterStudentId,
             UUID logId,
             String result,
@@ -473,6 +561,32 @@ public class FaceVectorService {
         String finalStatus = "MATCHED".equals(result) ? "PRESENT" : "PENDING";
         String method = "MATCHED".equals(result) ? "FACE_RECOGNITION" : "LOW_CONFIDENCE";
         String studentColumn = attendanceRecordStudentColumn();
+        if (hasColumn("public", "attendance_records", "checkpoint_id")) {
+            UUID recordCheckpointId = resolveAttendanceRecordCheckpointId(attendanceSessionId, checkpointId);
+            jdbcTemplate.update("""
+                INSERT INTO attendance_records
+                    (id, session_id, checkpoint_id, %s, final_status, method, confidence, source_match_log_id, recorded_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'PRESENT' THEN now() ELSE NULL END, now(), now())
+                ON CONFLICT (session_id, checkpoint_id, %s) DO UPDATE SET
+                    final_status = EXCLUDED.final_status,
+                    method = EXCLUDED.method,
+                    confidence = EXCLUDED.confidence,
+                    source_match_log_id = EXCLUDED.source_match_log_id,
+                    recorded_at = CASE WHEN EXCLUDED.final_status = 'PRESENT' THEN now() ELSE attendance_records.recorded_at END,
+                    updated_at = now()
+                """.formatted(studentColumn, studentColumn),
+                    UUID.randomUUID(),
+                    attendanceSessionId,
+                    recordCheckpointId,
+                    detectedRosterStudentId,
+                    finalStatus,
+                    method,
+                    confidence,
+                    logId,
+                    finalStatus);
+            return;
+        }
+
         jdbcTemplate.update("""
                 UPDATE attendance_records
                 SET final_status = ?,
@@ -498,6 +612,24 @@ public class FaceVectorService {
                 attendanceSessionId,
                 detectedRosterStudentId,
                 attendanceSessionId);
+    }
+
+    private UUID resolveAttendanceRecordCheckpointId(UUID attendanceSessionId, UUID requestedCheckpointId) {
+        if (requestedCheckpointId != null) {
+            return requestedCheckpointId;
+        }
+        try {
+            UUID checkpointId = jdbcTemplate.queryForObject(
+                    "SELECT checkpoint_id FROM attendance_sessions WHERE id = ?",
+                    UUID.class,
+                    attendanceSessionId);
+            if (checkpointId != null) {
+                return checkpointId;
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND);
+        }
+        throw new AppException("ATT-009", "Checkpoint is required for attendance record", HttpStatus.BAD_REQUEST);
     }
 
     private FaceStatusResponse toStatusResponse(RosterFaceRow roster) {
