@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 
 import { useAuthStore } from '../../auth/store/authStore'
 
-// Lightweight public chrome for the tour package pages (BR-69: NO auth
+// Lightweight public chrome for public discovery pages (BR-69: NO auth
 // required). Deliberately NOT DashboardLayout — guests browse here before ever
 // logging in (KTBMS-TOURPACKAGE-EDS-003 §1). Mirrors the sticky-header/dark-
 // footer idiom of PublicLegalLayout with the tailwind styling of shared/ui.
@@ -22,6 +22,12 @@ function PublicShell({ children }) {
               className="text-sm font-semibold text-neutral-900 underline-offset-4 hover:underline"
             >
               Gói tour
+            </Link>
+            <Link
+              to="/blog"
+              className="text-sm font-semibold text-neutral-900 underline-offset-4 hover:underline"
+            >
+              Tin tức
             </Link>
             {isAuthenticated ? (
               <Link

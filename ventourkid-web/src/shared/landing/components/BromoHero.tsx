@@ -36,7 +36,13 @@ const featureCards = [
   },
 ]
 
-const navItems = ['Home', 'Packages', 'Gallery', 'How it works', 'Contact']
+const navItems = [
+  { label: 'Home', href: '#home' },
+  { label: 'Packages', href: '#packages' },
+  { label: 'Blog', href: '/blog' },
+  { label: 'Gallery', href: '#gallery' },
+  { label: 'Contact', href: '#contact' },
+]
 
 const heroMotion = {
   hidden: { opacity: 0 },
@@ -183,12 +189,12 @@ function BromoHero() {
               className={`rounded-full px-4 py-2.5 transition lg:px-6 lg:py-3 ${
                 index === 0 ? 'bg-white !text-neutral-950' : 'text-white hover:bg-white/15'
               }`}
-              href={`#${item.toLowerCase().replaceAll(' ', '-')}`}
-              key={item}
+              href={item.href}
+              key={item.label}
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.97 }}
             >
-              {item}
+              {item.label}
             </motion.a>
           ))}
         </motion.nav>

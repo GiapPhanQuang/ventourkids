@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+
+Disallow: /management/
+Disallow: /login
+Disallow: /school-rep/
+
+Sitemap: /sitemap.xml

@@ -54,4 +54,9 @@ export const managementMenu = [
     path: '/management/tour-packages',
     permission: 'TOURPACKAGE_VIEW',
   },
+  {
+    label: 'Blog & tin tức',
+    path: '/management/blog-posts',
+    permission: 'BLOG_MANAGE',
+  },
 ]

@@ -66,6 +66,7 @@ export const PERMISSIONS = Object.freeze({
   ATTENDANCE_MANAGE: 'ATTENDANCE_MANAGE',
   PARENT_CHILD_MANAGE: 'PARENT_CHILD_MANAGE',
   SEARCH_VIEW: 'SEARCH_VIEW',
+  BLOG_MANAGE: 'BLOG_MANAGE',
 })
 
 export function getUserRole(user) {
