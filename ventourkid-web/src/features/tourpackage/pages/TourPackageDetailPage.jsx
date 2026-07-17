@@ -647,8 +647,7 @@ function TourPackageDetailPage() {
   const visibleActivityDrafts = newItemDestinationId
     ? activityDrafts.filter((draft) => draft.destinationId === newItemDestinationId)
     : []
-  const anchorItems = sortItinerary(itineraryItems.filter((item) => item.kind !== 'NORMAL'))
-  const looseItineraryItems = readOnly ? sortItinerary(itineraryItems) : anchorItems
+  const visibleItineraryItems = sortItinerary(itineraryItems)
   const itemsForActivity = (activity) => sortItinerary(itineraryItems.filter((item) => (
     item.kind === 'NORMAL'
     && (
@@ -1180,9 +1179,9 @@ function TourPackageDetailPage() {
             <div className="border-b border-neutral-100 px-5 py-4">
               <SectionTitle icon={Calendar}>Lịch trình</SectionTitle>
             </div>
-            {looseItineraryItems.length > 0 ? (
+            {visibleItineraryItems.length > 0 ? (
               <ol className="relative divide-y divide-neutral-100">
-                {looseItineraryItems.map((item, idx) => (
+                {visibleItineraryItems.map((item, idx) => (
                   <li key={item.id} className="flex items-start gap-4 px-5 py-4">
                     {/* Step number */}
                     <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
@@ -1228,10 +1227,6 @@ function TourPackageDetailPage() {
                   </li>
                 ))}
               </ol>
-            ) : itineraryItems.length > 0 ? (
-              <div className="px-5 py-5 text-sm text-neutral-500">
-                Các điểm tham quan đang hiển thị trực tiếp dưới từng activity ở phía trên.
-              </div>
             ) : (
               <div className="flex flex-col items-center gap-3 py-12 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-100">
