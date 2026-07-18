@@ -30,6 +30,11 @@ export const managementMenu = [
     permission: 'AI_CHATBOT_MANAGE',
   },
   {
+    label: 'Knowledge chunks',
+    path: '/management/ai-knowledge-chunks',
+    permission: 'AI_CHATBOT_MANAGE',
+  },
+  {
     label: 'Data Retention',
     path: '/management/retention-policies',
     permission: 'DATA_RETENTION_MANAGE',
@@ -48,5 +53,10 @@ export const managementMenu = [
     label: 'Gói tour',
     path: '/management/tour-packages',
     permission: 'TOURPACKAGE_VIEW',
+  },
+  {
+    label: 'Blog & tin tức',
+    path: '/management/blog-posts',
+    permission: 'BLOG_MANAGE',
   },
 ]

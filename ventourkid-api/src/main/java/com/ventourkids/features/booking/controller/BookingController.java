@@ -66,12 +66,26 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Booking claimed successfully", response));
     }
 
-    @PatchMapping("/{id}/confirm")
-    @PreAuthorize("hasRole('TOUR_MANAGER')")
-    public ResponseEntity<ApiResponse<BookingResponse>> confirm(@PathVariable UUID id, Authentication authentication) {
+    @PatchMapping("/{id}/decline")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        BookingResponse response = bookingService.confirm(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Tour instance confirmed successfully", response));
+        BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Booking declined and reassigned", response));
+    }
+
+    /** Kênh OFFLINE — sale ghi nhận hộ việc trường từ chối đề xuất (ADR-ALT-02). */
+    @PatchMapping("/{id}/record-rejection")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<BookingResponse>> recordRejection(@PathVariable UUID id,
+            @RequestBody RecordRejectionRequest req, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        BookingResponse response = bookingService.recordRejection(id, req.reason(), actor.profileId(),
+                actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("School rejection recorded", response));
+    }
+
+    public record RecordRejectionRequest(String reason) {
     }
 
     @PatchMapping("/{id}/cancel")

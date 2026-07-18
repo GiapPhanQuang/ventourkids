@@ -1,6 +1,8 @@
 package com.ventourkids.management.destination.dto;
 
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -30,8 +32,12 @@ public class CreateDestinationRequest {
 
     private BigDecimal lastUpdatedPrice;
 
+    @DecimalMin(value = "-90.0")
+    @DecimalMax(value = "90.0")
     private Double latitude;
 
+    @DecimalMin(value = "-180.0")
+    @DecimalMax(value = "180.0")
     private Double longitude;
 
     public String getName() {

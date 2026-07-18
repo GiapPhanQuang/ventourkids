@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   Box,
   Button,
@@ -13,21 +14,17 @@ import {
   Typography,
 } from '@mui/material'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
-import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import { toast } from 'sonner'
 
 import AppLoading from '../../../shared/components/AppLoading'
 import {
   createAiChatbotFaq,
   deleteAiChatbotFaq,
-  deleteAiKnowledgeDocument,
   getAiChatbotConfig,
   getAiChatbotFaqs,
-  getAiKnowledgeDocuments,
-  reindexAiKnowledge,
   updateAiChatbotConfig,
   updateAiChatbotFaq,
-  uploadAiKnowledgeDocument,
 } from '../api/aiChatbotAdminApi'
 
 function AiChatbotManagementPage() {
@@ -44,16 +41,13 @@ function AiChatbotManagementPage() {
   const [faqs, setFaqs] = useState([])
   const [faqForm, setFaqForm] = useState({ question: '', answer: '', enabled: true, sortOrder: 0 })
   const [editingFaqId, setEditingFaqId] = useState(null)
-  const [documents, setDocuments] = useState([])
-  const [uploading, setUploading] = useState(false)
 
   const loadAll = async () => {
     setLoading(true)
     try {
-      const [config, faqItems, knowledgeDocs] = await Promise.all([
+      const [config, faqItems] = await Promise.all([
         getAiChatbotConfig(),
         getAiChatbotFaqs(),
-        getAiKnowledgeDocuments(),
       ])
       setConfigForm({
         welcomeMessage: config.welcomeMessage,
@@ -63,7 +57,6 @@ function AiChatbotManagementPage() {
         suggestedQuestions: (config.suggestedQuestions || []).join('\n'),
       })
       setFaqs(faqItems)
-      setDocuments(knowledgeDocs)
     } catch (error) {
       toast.error(error.message || 'Không thể tải cấu hình chatbot')
     } finally {
@@ -115,41 +108,6 @@ function AiChatbotManagementPage() {
     }
   }
 
-  const handleUpload = async (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    setUploading(true)
-    try {
-      await uploadAiKnowledgeDocument(file)
-      toast.success('Đã upload tài liệu knowledge')
-      setDocuments(await getAiKnowledgeDocuments())
-    } catch (error) {
-      toast.error(error.message || 'Không thể upload tài liệu')
-    } finally {
-      setUploading(false)
-      event.target.value = ''
-    }
-  }
-
-  const removeDocument = async (id) => {
-    try {
-      await deleteAiKnowledgeDocument(id)
-      toast.success('Đã xóa tài liệu knowledge')
-      setDocuments(await getAiKnowledgeDocuments())
-    } catch (error) {
-      toast.error(error.message || 'Không thể xóa tài liệu')
-    }
-  }
-
-  const triggerReindex = async () => {
-    try {
-      await reindexAiKnowledge()
-      toast.success('Đã chạy reindex knowledge base')
-    } catch (error) {
-      toast.error(error.message || 'Không thể reindex knowledge base')
-    }
-  }
-
   if (loading) return <AppLoading />
 
   return (
@@ -157,15 +115,46 @@ function AiChatbotManagementPage() {
       <Box>
         <Typography variant="h4" fontWeight={800}>Quản lý Trợ lý AI</Typography>
         <Typography color="text.secondary">
-          Cấu hình nội dung chatbot, FAQ trả lời tức thì và tài liệu markdown làm kiến thức cho RAG.
+          Cấu hình nội dung chatbot và FAQ trả lời tức thì. Knowledge chunks (RAG) quản lý tại trang riêng.
         </Typography>
       </Box>
+
+      <Paper
+        elevation={0}
+        sx={{
+          alignItems: 'center',
+          border: '1px solid',
+          borderColor: 'divider',
+          borderRadius: 2,
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 2,
+          justifyContent: 'space-between',
+          p: 2,
+        }}
+      >
+        <Stack direction="row" spacing={2} alignItems="center">
+          <MenuBookOutlinedIcon color="primary" />
+          <Box>
+            <Typography fontWeight={700}>Knowledge chunks (RAG)</Typography>
+            <Typography color="text.secondary" variant="body2">
+              Danh sách Q&A trong database, bật/tắt, import markdown và re-index vector.
+            </Typography>
+          </Box>
+        </Stack>
+        <Button
+          component={RouterLink}
+          to="/management/ai-knowledge-chunks"
+          variant="contained"
+        >
+          Mở quản lý chunks
+        </Button>
+      </Paper>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
         <Tabs value={tab} onChange={(_, value) => setTab(value)} sx={{ px: 2 }}>
           <Tab label="Cấu hình chat" />
           <Tab label="FAQ chatbot" />
-          <Tab label="Knowledge markdown" />
         </Tabs>
         <Divider />
 
@@ -278,39 +267,6 @@ function AiChatbotManagementPage() {
                 </Stack>
               </Paper>
             ))}
-          </Box>
-        ) : null}
-
-        {tab === 2 ? (
-          <Box sx={{ p: 3, display: 'grid', gap: 2 }}>
-            <Typography color="text.secondary" variant="body2">
-              Upload file markdown theo format `## Q:` và `**A:**`. File sẽ được index vào knowledge base của chatbot.
-            </Typography>
-            <Stack direction="row" spacing={1}>
-              <Button component="label" disabled={uploading} startIcon={<UploadFileOutlinedIcon />} variant="contained">
-                Upload markdown
-                <input hidden accept=".md,text/markdown" onChange={handleUpload} type="file" />
-              </Button>
-              <Button onClick={triggerReindex} variant="outlined">Reindex knowledge</Button>
-            </Stack>
-
-            {documents.length ? documents.map((document) => (
-              <Paper key={document.id} variant="outlined" sx={{ p: 2 }}>
-                <Stack direction="row" alignItems="center" justifyContent="space-between">
-                  <Box>
-                    <Typography fontWeight={700}>{document.originalFileName}</Typography>
-                    <Typography color="text.secondary" variant="caption">
-                      {new Date(document.createdAt).toLocaleString('vi-VN')}
-                    </Typography>
-                  </Box>
-                  <IconButton aria-label="Xóa tài liệu" onClick={() => removeDocument(document.id)} size="small">
-                    <DeleteOutlineOutlinedIcon fontSize="small" />
-                  </IconButton>
-                </Stack>
-              </Paper>
-            )) : (
-              <Chip label="Chưa có tài liệu markdown nào được upload" variant="outlined" />
-            )}
           </Box>
         ) : null}
       </Paper>

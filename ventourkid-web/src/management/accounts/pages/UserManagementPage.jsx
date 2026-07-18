@@ -18,11 +18,12 @@ import {
   Grid,
   Tooltip
 } from '@mui/material'
-import { Lock, Unlock, ShieldAlert } from 'lucide-react'
+import { Lock, Unlock, ShieldAlert, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 
 import {
   getAccounts,
+  createStaffAccount,
   lockAccount,
   unlockAccount,
   changeRole
@@ -30,6 +31,7 @@ import {
 
 import AccountActionDialog from '../components/AccountActionDialog'
 import ChangeRoleDialog from '../components/ChangeRoleDialog'
+import CreateStaffAccountDialog from '../components/CreateStaffAccountDialog'
 
 const ACCOUNT_ROLES = [
   { value: 'PARENT', label: 'Phụ huynh' },
@@ -59,6 +61,7 @@ export default function UserManagementPage() {
   // Modals state
   const [actionConfig, setActionConfig] = useState({ open: false, type: null, accountId: null })
   const [roleDialogConfig, setRoleDialogConfig] = useState({ open: false, account: null })
+  const [createStaffOpen, setCreateStaffOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const fetchAccounts = async () => {
@@ -160,6 +163,21 @@ export default function UserManagementPage() {
     }
   }
 
+  const handleCreateStaffAccount = async (payload) => {
+    setIsSubmitting(true)
+    try {
+      await createStaffAccount(payload)
+      toast.success('Đã tạo tài khoản nhân sự thành công')
+      setCreateStaffOpen(false)
+      setPage(0)
+      fetchAccounts()
+    } catch (error) {
+      toast.error(error.message || 'Có lỗi xảy ra khi tạo tài khoản nhân sự')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   const getDialogProps = () => {
     switch (actionConfig.type) {
       case 'lock':
@@ -187,9 +205,18 @@ export default function UserManagementPage() {
 
   return (
     <Box sx={{ p: 3 }}>
-      <Typography variant="h4" fontWeight="bold" sx={{ mb: 4 }}>
-        Quản lý người dùng
-      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 4 }}>
+        <Typography variant="h4" fontWeight="bold">
+          Quản lý người dùng
+        </Typography>
+        <Button
+          variant="contained"
+          startIcon={<UserPlus size={18} />}
+          onClick={() => setCreateStaffOpen(true)}
+        >
+          Tạo nhân sự
+        </Button>
+      </Box>
 
       <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
         <Grid container spacing={2} alignItems="center">
@@ -351,6 +378,15 @@ export default function UserManagementPage() {
         onClose={() => setRoleDialogConfig({ open: false, account: null })}
         onConfirm={handleConfirmRoleChange}
       />
+
+      {createStaffOpen && (
+        <CreateStaffAccountDialog
+          open={createStaffOpen}
+          isSubmitting={isSubmitting}
+          onClose={() => setCreateStaffOpen(false)}
+          onConfirm={handleCreateStaffAccount}
+        />
+      )}
     </Box>
   )
 }

@@ -1,0 +1,111 @@
+package com.ventourkids.features.roster.service;
+
+import com.ventourkids.features.roster.dto.RosterErrorCode;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Validates the roster template header row and maps aliases to canonical fields.
+ */
+@Component
+public class RosterTemplateValidator {
+    private static final Map<String, String> HEADER_ALIASES = Map.ofEntries(
+            Map.entry("fullname", "fullName"),
+            Map.entry("studentname", "fullName"),
+            Map.entry("hoten", "fullName"),
+            Map.entry("name", "fullName"),
+            Map.entry("studentcode", "studentCode"),
+            Map.entry("studentinternalcode", "studentCode"),
+            Map.entry("code", "studentCode"),
+            Map.entry("mahs", "studentCode"),
+            Map.entry("mahocsinh", "studentCode"),
+            Map.entry("identitynumber", "identityNumber"),
+            Map.entry("identity", "identityNumber"),
+            Map.entry("madinhdanh", "identityNumber"),
+            Map.entry("dob", "dateOfBirth"),
+            Map.entry("dateofbirth", "dateOfBirth"),
+            Map.entry("ngaysinh", "dateOfBirth"),
+            Map.entry("gender", "gender"),
+            Map.entry("gioitinh", "gender"),
+            Map.entry("parentname", "parentName"),
+            Map.entry("tenphuhuynh", "parentName"),
+            Map.entry("parentphone", "parentPhone"),
+            Map.entry("phone", "parentPhone"),
+            Map.entry("sdtphuhuynh", "parentPhone"),
+            Map.entry("sodienthoaiphuhuynh", "parentPhone"),
+            Map.entry("class", "className"),
+            Map.entry("classname", "className"),
+            Map.entry("lop", "className"),
+            Map.entry("notes", "notes"),
+            Map.entry("note", "notes"),
+            Map.entry("ghichu", "notes")
+    );
+    private static final List<String> REQUIRED_HEADERS = List.of(
+            "fullName",
+            "dateOfBirth",
+            "className",
+            "parentPhone",
+            "identityNumber",
+            "studentCode",
+            "gender");
+    private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
+
+    /**
+     * Converts raw headers into a column index to canonical field map.
+     *
+     * @param headers raw header values
+     * @return column index to field map
+     */
+    public Map<Integer, String> validateAndMap(List<String> headers) {
+        if (headers == null || headers.isEmpty() || headers.stream().allMatch(String::isBlank)) {
+            throw mismatch("Roster template header is empty");
+        }
+        Map<Integer, String> mapped = new java.util.HashMap<>();
+        for (int i = 0; i < headers.size(); i++) {
+            String canonical = HEADER_ALIASES.get(normalizeHeader(headers.get(i)));
+            if (canonical != null) {
+                mapped.put(i, canonical);
+            }
+        }
+        Set<String> present = mapped.values().stream().collect(Collectors.toSet());
+        if (!present.containsAll(REQUIRED)) {
+            List<String> missingHeaders = new ArrayList<>();
+            for (String requiredHeader : REQUIRED_HEADERS) {
+                if (!present.contains(requiredHeader)) {
+                    missingHeaders.add(requiredHeader);
+                }
+            }
+            throw mismatch("Roster template is missing required columns: " + String.join(", ", missingHeaders),
+                    missingHeaders);
+        }
+        return mapped;
+    }
+
+    private String normalizeHeader(String header) {
+        if (header == null) {
+            return "";
+        }
+        String normalized = Normalizer.normalize(header.trim(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replaceAll("[^A-Za-z0-9]", "");
+        return normalized.toLowerCase(Locale.ROOT);
+    }
+
+    private RosterTemplateException mismatch(String message) {
+        return mismatch(message, List.of());
+    }
+
+    private RosterTemplateException mismatch(String message, List<String> missingHeaders) {
+        return new RosterTemplateException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(), message,
+                HttpStatus.BAD_REQUEST, missingHeaders);
+    }
+}

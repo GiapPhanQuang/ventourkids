@@ -8,6 +8,7 @@ import {
   Typography,
   Divider,
   Box,
+  Chip,
   CircularProgress
 } from '@mui/material'
 import { FileText, Download } from 'lucide-react'
@@ -78,7 +79,16 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
             <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 2 }}>
               Thông tin trường học
             </Typography>
+            <Box sx={{ mb: 2 }}>
+              <Chip
+                label={registration.existingSchoolSelected ? 'Existing school' : 'New school'}
+                size="small"
+                color={registration.existingSchoolSelected ? 'success' : 'warning'}
+                variant="outlined"
+              />
+            </Box>
             <DetailItem label="Tên trường" value={registration.schoolName} />
+            <DetailItem label="Trạng thái trường" value={registration.schoolStatus} />
             <DetailItem label="Địa chỉ" value={registration.schoolAddress} />
             <DetailItem label="Số ĐT trường" value={registration.schoolPhone} />
             <DetailItem label="Email trường" value={registration.schoolEmail} />

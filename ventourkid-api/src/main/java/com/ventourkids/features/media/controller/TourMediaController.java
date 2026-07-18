@@ -123,6 +123,18 @@ public class TourMediaController {
         return ApiResponse.success("Media moderation saved", response);
     }
 
+    @Operation(summary = "Retry InsightFace processing for an image media item")
+    @PostMapping("/{mediaId}/face-processing/retry")
+    public ApiResponse<MediaItemResponse> retryFaceProcessing(
+            @PathVariable UUID mediaId,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.retryFaceProcessing(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId);
+        return ApiResponse.success("Face processing retried", response);
+    }
+
     @Operation(summary = "Hide media because of policy or privacy issue")
     @PostMapping("/{mediaId}/hide")
     public ApiResponse<MediaItemResponse> hideByPolicy(

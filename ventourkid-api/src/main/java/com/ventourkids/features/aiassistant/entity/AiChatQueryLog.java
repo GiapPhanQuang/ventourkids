@@ -33,6 +33,9 @@ public class AiChatQueryLog {
     @Column(name = "latency_ms", nullable = false)
     private int latencyMs;
 
+    @Column(name = "tool_code", length = 64)
+    private String toolCode;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -68,5 +71,9 @@ public class AiChatQueryLog {
 
     public void setLatencyMs(int latencyMs) {
         this.latencyMs = latencyMs;
+    }
+
+    public void setToolCode(String toolCode) {
+        this.toolCode = toolCode;
     }
 }

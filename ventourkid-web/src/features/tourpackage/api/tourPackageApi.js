@@ -29,6 +29,28 @@ export async function createTourPackage(payload) {
   return unwrap(response)
 }
 
+function buildPackageImagesFormData(payload, images = [], coverIndex, captions = []) {
+  const formData = new FormData()
+  formData.append('package', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
+  images.forEach((image) => formData.append('images', image))
+  if (coverIndex !== undefined && coverIndex !== null) {
+    formData.append('coverIndex', String(coverIndex))
+  }
+  if (captions.length > 0) {
+    formData.append('captions', JSON.stringify(captions))
+  }
+  return formData
+}
+
+export async function createTourPackageWithImages({ payload, images = [], coverIndex = 0, captions = [] }) {
+  const response = await axiosClient.post(
+    '/v1/tour-packages/with-images',
+    buildPackageImagesFormData(payload, images, coverIndex, captions),
+    { headers: { 'Content-Type': 'multipart/form-data' } },
+  )
+  return unwrap(response)
+}
+
 export async function updateTourPackage(packageId, payload) {
   const response = await axiosClient.patch(`/v1/tour-packages/${packageId}`, payload)
   return unwrap(response)
@@ -57,6 +79,41 @@ export async function archiveTourPackage(packageId) {
 export async function listItineraryItems(packageId) {
   const response = await axiosClient.get(`/v1/tour-packages/${packageId}/itinerary-items`)
   return unwrap(response, [])
+}
+
+export async function listTourPackageImages(packageId) {
+  const response = await axiosClient.get(`/v1/tour-packages/${packageId}/images`)
+  return unwrap(response, [])
+}
+
+export async function addTourPackageImages(packageId, { images = [], coverIndex, captions = [] }) {
+  const formData = new FormData()
+  images.forEach((image) => formData.append('images', image))
+  if (coverIndex !== undefined && coverIndex !== null) {
+    formData.append('coverIndex', String(coverIndex))
+  }
+  if (captions.length > 0) {
+    formData.append('captions', JSON.stringify(captions))
+  }
+  const response = await axiosClient.post(`/v1/tour-packages/${packageId}/images`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return unwrap(response, [])
+}
+
+export async function reorderTourPackageImages(packageId, images) {
+  const response = await axiosClient.patch(`/v1/tour-packages/${packageId}/images/reorder`, { images })
+  return unwrap(response, [])
+}
+
+export async function setTourPackageCoverImage(packageId, imageId) {
+  const response = await axiosClient.patch(`/v1/tour-packages/${packageId}/images/${imageId}/cover`)
+  return unwrap(response)
+}
+
+export async function deleteTourPackageImage(packageId, imageId) {
+  const response = await axiosClient.delete(`/v1/tour-packages/${packageId}/images/${imageId}`)
+  return unwrap(response, null)
 }
 
 export async function addItineraryItem(packageId, payload) {

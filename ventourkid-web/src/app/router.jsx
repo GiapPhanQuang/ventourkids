@@ -5,6 +5,7 @@ import RootLayout from './layouts/RootLayout'
 import ProtectedRoute from '../features/auth/components/ProtectedRoute'
 import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
+import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
 import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
@@ -17,6 +18,7 @@ import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
@@ -29,9 +31,13 @@ import RolePermissionManagementPage from '../management/admin/pages/RolePermissi
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
+import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
+import MediaReviewPage from '../management/admin/pages/MediaReviewPage'
+import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
 import AiAssistantLauncherPage from '../features/ai-assistant/pages/AiAssistantLauncherPage'
 
 import BookingQueuePage from '../features/booking/pages/sales/BookingQueuePage'
+import CreateOfflineBookingPage from '../features/booking/pages/sales/CreateOfflineBookingPage'
 import SalesBookingDetailPage from '../features/booking/pages/sales/BookingDetailPage'
 import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPage'
 import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
@@ -43,7 +49,6 @@ import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalRevi
 import ProposalDecisionPage from '../features/booking/pages/schoolRep/ProposalDecisionPage'
 import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
 import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
-import ConfirmTourInstancePage from '../features/booking/pages/tourManager/ConfirmTourInstancePage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
 import ActivityListPage from '../features/activity/pages/ActivityListPage'
@@ -52,6 +57,11 @@ import TourPackageListPage from '../features/tourpackage/pages/TourPackageListPa
 import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDetailPage'
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
+import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
+import PublicBlogListPage from '../features/blog/pages/PublicBlogListPage'
+import PublicBlogDetailPage from '../features/blog/pages/PublicBlogDetailPage'
+import BlogPostListPage from '../features/blog/pages/BlogPostListPage'
+import BlogPostEditorPage from '../features/blog/pages/BlogPostEditorPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -89,6 +99,14 @@ export const router = createBrowserRouter([
         element: <LoginPage />,
       },
       {
+        path: '/forgot-password',
+        element: <ForgotPasswordPage />,
+      },
+      {
+        path: '/reset-password',
+        element: <ForgotPasswordPage />,
+      },
+      {
         path: '/register',
         element: <RegisterPage />,
       },
@@ -111,6 +129,9 @@ export const router = createBrowserRouter([
       // existing protected /tours route (different feature).
       { path: '/tour-packages', element: <PublicTourPackageListPage /> },
       { path: '/tour-packages/:id', element: <PublicTourPackageDetailPage /> },
+      // UC-PUB-05 — public news and announcements; published content only.
+      { path: '/blog', element: <PublicBlogListPage /> },
+      { path: '/blog/:slug', element: <PublicBlogDetailPage /> },
       {
         path: '/ai-assistant',
         element: <AiAssistantLauncherPage redirectTo="/home" />,
@@ -145,14 +166,15 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings/:id/proposal/decide', element: schoolOnly(<ProposalDecisionPage />) },
               // === Booking feature (MF02) — Sales Staff ===
               { path: '/sales/bookings', element: salesOnly(<BookingQueuePage />) },
+              // Kênh OFFLINE (ADR-ALT-01): sale tạo booking hộ trường không dùng hệ thống.
+              { path: '/sales/bookings/new', element: salesOnly(<CreateOfflineBookingPage />) },
               { path: '/sales/bookings/:id', element: salesOnly(<SalesBookingDetailPage />) },
               { path: '/sales/bookings/:id/proposal/new', element: salesOnly(<CreateProposalPage />) },
               { path: '/sales/bookings/:id/contract/upload', element: salesOnly(<UploadContractPage />) },
               { path: '/sales/contracts/:contractId/submit', element: salesOnly(<SubmitApprovalPage />) },
-              // === Booking feature (MF02) — Tour Manager (chỉ phần UC-TM-07 Contract/Confirm) ===
+              // === Booking feature (MF02) — Tour Manager contract review ===
               { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
               { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
-              { path: '/tour-manager/contracts/:id/confirm', element: tourManagerOnly(<ConfirmTourInstancePage />) },
               {
                 path: '/tours',
                 element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,
@@ -163,8 +185,12 @@ export const router = createBrowserRouter([
               },
 
               {
+                path: '/face-ops',
+                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT, USER_ROLES.SCHOOL_REPRESENTATIVE]}><FaceOpsConsolePage /></AccessRoute>,
+              },
+              {
                 path: '/students',
-                element: schoolOnly(<ModulePlaceholderPage title="Danh sách học sinh" description="Quản lý roster và trạng thái liên kết phụ huynh." />, PERMISSIONS.ROSTER_VIEW),
+                element: schoolOnly(<StudentRosterPage />, PERMISSIONS.ROSTER_VIEW),
               },
               {
                 path: '/documents',
@@ -211,6 +237,22 @@ export const router = createBrowserRouter([
                 element: adminOnly(<AiChatbotManagementPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
               },
               {
+                path: '/management/media',
+                element: adminOnly(<MediaManagementPage />, PERMISSIONS.MEDIA_MANAGE),
+              },
+              {
+                path: '/management/media-review',
+                element: (
+                  <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER]} permissions={[PERMISSIONS.MEDIA_MODERATE]}>
+                    <MediaReviewPage />
+                  </AccessRoute>
+                ),
+              },
+              {
+                path: '/management/ai-knowledge-chunks',
+                element: adminOnly(<AiKnowledgeChunksPage />, PERMISSIONS.AI_CHATBOT_MANAGE),
+              },
+              {
                 path: '/management/retention-policies',
                 element: adminOnly(<DataRetentionPoliciesPage />, PERMISSIONS.DATA_RETENTION_MANAGE),
               },
@@ -255,6 +297,18 @@ export const router = createBrowserRouter([
               {
                 path: '/management/tour-packages/:id',
                 element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_VIEW]}><TourPackageDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts/new',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostEditorPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostEditorPage /></AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

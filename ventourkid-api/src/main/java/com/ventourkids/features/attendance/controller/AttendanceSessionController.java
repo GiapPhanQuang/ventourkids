@@ -1,0 +1,103 @@
+package com.ventourkids.features.attendance.controller;
+
+import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
+import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
+import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
+import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.OfflineSyncRequest;
+import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
+import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
+import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
+import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+import java.util.List;
+
+@Tag(name = "Attendance", description = "Face-assisted attendance session workflow")
+@RestController
+@RequestMapping("/api/v1")
+public class AttendanceSessionController {
+    private final AttendanceSessionService attendanceSessionService;
+
+    public AttendanceSessionController(AttendanceSessionService attendanceSessionService) {
+        this.attendanceSessionService = attendanceSessionService;
+    }
+
+    @Operation(summary = "List active tours available for attendance")
+    @GetMapping("/attendance/active-tours")
+    public ApiResponse<List<ActiveAttendanceTourResponse>> listActiveTours() {
+        return ApiResponse.success("Active attendance tours retrieved", attendanceSessionService.listActiveTours());
+    }
+
+    @Operation(summary = "List students assigned to an active attendance tour")
+    @GetMapping("/attendance/active-tours/{tourId}/students")
+    public ApiResponse<List<ActiveAttendanceStudentResponse>> listActiveTourStudents(@PathVariable UUID tourId) {
+        return ApiResponse.success("Active tour students retrieved", attendanceSessionService.listActiveTourStudents(tourId));
+    }
+
+    @Operation(summary = "Start a checkpoint attendance session")
+    @PostMapping("/attendance/sessions/start")
+    public ApiResponse<StartAttendanceSessionResponse> startSession(
+            @Valid @RequestBody StartAttendanceSessionRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Attendance session started",
+                attendanceSessionService.startSession(actorId(authentication), request));
+    }
+
+    @Operation(summary = "Review attendance session results")
+    @GetMapping("/attendance/sessions/{sessionId}/results")
+    public ApiResponse<AttendanceSessionResultsResponse> getResults(@PathVariable UUID sessionId) {
+        return ApiResponse.success("Attendance results retrieved", attendanceSessionService.getResults(sessionId));
+    }
+
+    @Operation(summary = "Override one attendance record manually")
+    @PutMapping("/attendance/sessions/{sessionId}/records/{rosterStudentId}/override")
+    public ApiResponse<AttendanceRecordResponse> overrideRecord(
+            @PathVariable UUID sessionId,
+            @PathVariable UUID rosterStudentId,
+            @Valid @RequestBody OverrideAttendanceRecordRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Attendance record overridden",
+                attendanceSessionService.overrideRecord(actorId(authentication), sessionId, rosterStudentId, request));
+    }
+
+    @Operation(summary = "Close an attendance session")
+    @PostMapping("/attendance/sessions/{sessionId}/close")
+    public ApiResponse<CloseAttendanceSessionResponse> closeSession(
+            @PathVariable UUID sessionId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Attendance session closed",
+                attendanceSessionService.closeSession(actorId(authentication), sessionId));
+    }
+
+    @Operation(summary = "Sync offline attendance records")
+    @PostMapping("/offline/sync")
+    public ApiResponse<OfflineSyncResponse> syncOffline(
+            @Valid @RequestBody OfflineSyncRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Offline attendance records processed",
+                attendanceSessionService.syncOffline(actorId(authentication), request));
+    }
+
+    private UUID actorId(Authentication authentication) {
+        return UUID.fromString(authentication.getName());
+    }
+}

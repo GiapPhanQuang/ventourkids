@@ -4,6 +4,7 @@ import ChatComposer from './ChatComposer'
 import ChatMessageList from './ChatMessageList'
 
 function AiChatPanel({
+  audienceLabel,
   compact = false,
   disabled,
   disclaimer,
@@ -17,6 +18,7 @@ function AiChatPanel({
   return (
     <>
       <ChatMessageList
+        audienceLabel={audienceLabel}
         compact={compact}
         isLoading={isLoading}
         messages={messages}

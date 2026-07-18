@@ -18,7 +18,7 @@ import { useAiChatConfig } from '../hooks/useAiChatConfig'
 import { useAiChatBubbleStore } from '../store/aiChatBubbleStore'
 import AiChatPanel from './AiChatPanel'
 
-const HIDDEN_ON_PATHS = ['/login', '/register', '/register/school']
+const HIDDEN_ON_PATHS = ['/login', '/forgot-password', '/reset-password', '/register', '/register/school']
 
 function AiChatBubbleWidget() {
   const location = useLocation()
@@ -79,7 +79,9 @@ function AiChatBubbleWidget() {
                   Trợ lý VentourKids
                 </Typography>
                 <Typography sx={{ opacity: 0.9 }} variant="caption">
-                  Hỏi đáp từ knowledge base đã phê duyệt
+                  {config.audienceLabel
+                    ? `Đang hỗ trợ: ${config.audienceLabel}`
+                    : 'Hỏi đáp từ knowledge base đã phê duyệt'}
                 </Typography>
               </Box>
             </Stack>
@@ -115,6 +117,7 @@ function AiChatBubbleWidget() {
             }}
           >
             <AiChatPanel
+              audienceLabel={config.audienceLabel}
               compact
               disclaimer={config.disclaimer}
               isLoading={isLoading}

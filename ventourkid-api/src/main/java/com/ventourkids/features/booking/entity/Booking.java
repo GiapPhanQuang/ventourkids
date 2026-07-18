@@ -19,11 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Booking Request — central aggregate of the Sales &amp; Booking bounded context (ADR-01).
- * Proposal data is NOT embedded here; see {@link BookingVersion} (ADR-02).
- * Cross-bounded-context references (school representative, sales staff, tour package)
- * are kept as plain UUID columns, not JPA relations, to avoid coupling this aggregate
- * to the Identity &amp; Access and Tour Package Management bounded contexts.
+ * Booking Request aggregate for sales, booking, and roster import workflows.
  */
 @Entity
 @Table(name = "bookings")
@@ -34,7 +30,21 @@ public class Booking {
     @Column(name = "school_representative_profile_id", nullable = false)
     private UUID schoolRepresentativeProfileId;
 
-    /** Nullable — Tour Package Management module chưa tồn tại; booking có thể tạo trước khi gắn gói tour. */
+    @Column(name = "school_id")
+    private UUID schoolId;
+
+    @Column(name = "academic_year", length = 20)
+    private String academicYear;
+
+    @Column(name = "tour_request_id")
+    private UUID tourRequestId;
+
+    @Column(name = "confirmed_by_profile_id")
+    private UUID confirmedByProfileId;
+
+    @Column(name = "confirmed_at")
+    private Instant confirmedAt;
+
     @Column(name = "tour_package_id")
     private UUID tourPackageId;
 
@@ -44,6 +54,12 @@ public class Booking {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private BookingStatus status = BookingStatus.DRAFT;
+
+    /** Kênh của booking (ADR-ALT-01). ColumnDefault để ddl-auto backfill 'ONLINE' cho row cũ. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @org.hibernate.annotations.ColumnDefault("'ONLINE'")
+    private BookingChannel channel = BookingChannel.ONLINE;
 
     @Column(name = "expected_student_count", nullable = false)
     private int expectedStudentCount;
@@ -69,13 +85,24 @@ public class Booking {
     @OneToMany(mappedBy = "booking", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<BookingVersion> versions = new ArrayList<>();
 
+    public Booking() {
+    }
+
+    public Booking(UUID id, UUID schoolId, String academicYear) {
+        this.id = id;
+        this.schoolId = schoolId;
+        this.academicYear = academicYear;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();
         if (id == null) {
             id = UUID.randomUUID();
         }
-        createdAt = now;
+        if (createdAt == null) {
+            createdAt = now;
+        }
         updatedAt = now;
     }
 
@@ -100,6 +127,46 @@ public class Booking {
         this.schoolRepresentativeProfileId = schoolRepresentativeProfileId;
     }
 
+    public UUID getSchoolId() {
+        return schoolId;
+    }
+
+    public void setSchoolId(UUID schoolId) {
+        this.schoolId = schoolId;
+    }
+
+    public String getAcademicYear() {
+        return academicYear;
+    }
+
+    public void setAcademicYear(String academicYear) {
+        this.academicYear = academicYear;
+    }
+
+    public UUID getTourRequestId() {
+        return tourRequestId;
+    }
+
+    public void setTourRequestId(UUID tourRequestId) {
+        this.tourRequestId = tourRequestId;
+    }
+
+    public UUID getConfirmedByProfileId() {
+        return confirmedByProfileId;
+    }
+
+    public void setConfirmedByProfileId(UUID confirmedByProfileId) {
+        this.confirmedByProfileId = confirmedByProfileId;
+    }
+
+    public Instant getConfirmedAt() {
+        return confirmedAt;
+    }
+
+    public void setConfirmedAt(Instant confirmedAt) {
+        this.confirmedAt = confirmedAt;
+    }
+
     public UUID getTourPackageId() {
         return tourPackageId;
     }
@@ -122,6 +189,14 @@ public class Booking {
 
     public void setStatus(BookingStatus status) {
         this.status = status;
+    }
+
+    public BookingChannel getChannel() {
+        return channel;
+    }
+
+    public void setChannel(BookingChannel channel) {
+        this.channel = channel;
     }
 
     public int getExpectedStudentCount() {

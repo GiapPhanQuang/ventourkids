@@ -1,0 +1,505 @@
+package com.ventourkids.features.roster.service;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.roster.config.RosterRetentionProperties;
+import com.ventourkids.features.roster.dto.ClassImportSummary;
+import com.ventourkids.features.roster.dto.RosterReImportMode;
+import com.ventourkids.features.roster.dto.RosterErrorCode;
+import com.ventourkids.features.roster.dto.RosterImportRequest;
+import com.ventourkids.features.roster.dto.RosterImportResponse;
+import com.ventourkids.features.roster.dto.RosterRow;
+import com.ventourkids.features.roster.dto.RosterRowError;
+import com.ventourkids.features.roster.entity.RosterImportBatch;
+import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
+import jakarta.annotation.PreDestroy;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Orchestrates booking-scoped roster import validation, duplicate detection, persistence, and audit emission.
+ */
+@Service
+public class RosterImportService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(RosterImportService.class);
+
+    private final FileUploadSecurityValidator fileUploadSecurityValidator;
+    private final RosterFileParser rosterFileParser;
+    private final StudentIdentityService identityService;
+    private final BookingRepository bookingRepository;
+    private final RosterImportBatchService batchService;
+    private final RosterRowValidator rowValidator;
+    private final RosterDuplicateDetector duplicateDetector;
+    private final ClassNameNormalizer classNameNormalizer;
+    private final BookingRosterService bookingRosterService;
+    private final RosterAuditService auditService;
+    private final RosterAuthorizationService authorizationService;
+    private final RosterRetentionProperties retentionProperties;
+    private final TransactionTemplate transactionTemplate;
+    private final BookingVersionRepository bookingVersionRepository;
+    private final OperationPlanRepository operationPlanRepository;
+    private final OperationPlanService operationPlanService;
+    private final ExecutorService asyncImportExecutor = Executors.newFixedThreadPool(2);
+    private final Map<UUID, RosterImportResponse> asyncResults = new ConcurrentHashMap<>();
+
+    public RosterImportService(FileUploadSecurityValidator fileUploadSecurityValidator,
+                               RosterFileParser rosterFileParser,
+                               StudentIdentityService identityService,
+                               BookingRepository bookingRepository,
+                               RosterImportBatchService batchService,
+                               RosterRowValidator rowValidator,
+                               RosterDuplicateDetector duplicateDetector,
+                               ClassNameNormalizer classNameNormalizer,
+                               BookingRosterService bookingRosterService,
+                               RosterAuditService auditService,
+                               RosterAuthorizationService authorizationService,
+                               RosterRetentionProperties retentionProperties,
+                               org.springframework.transaction.PlatformTransactionManager transactionManager,
+                               BookingVersionRepository bookingVersionRepository,
+                               OperationPlanRepository operationPlanRepository,
+                               OperationPlanService operationPlanService) {
+        this.fileUploadSecurityValidator = fileUploadSecurityValidator;
+        this.rosterFileParser = rosterFileParser;
+        this.identityService = identityService;
+        this.bookingRepository = bookingRepository;
+        this.batchService = batchService;
+        this.rowValidator = rowValidator;
+        this.duplicateDetector = duplicateDetector;
+        this.classNameNormalizer = classNameNormalizer;
+        this.bookingRosterService = bookingRosterService;
+        this.auditService = auditService;
+        this.authorizationService = authorizationService;
+        this.retentionProperties = retentionProperties;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.bookingVersionRepository = bookingVersionRepository;
+        this.operationPlanRepository = operationPlanRepository;
+        this.operationPlanService = operationPlanService;
+    }
+
+    @Transactional(noRollbackFor = RosterImportException.class)
+    public RosterImportResponse importRoster(RosterImportRequest request) {
+        RosterImportWork work = startImport(request);
+        return processStartedImport(work);
+    }
+
+    public RosterImportResponse startAsyncImport(RosterImportRequest request) {
+        RosterImportWork work = startImport(request);
+        RosterImportResponse started = new RosterImportResponse(work.batch().getId(), RosterImportStatus.STARTED,
+                0, 0, 0, 0, 0, 0, List.of(), List.of());
+        asyncResults.put(work.batch().getId(), started);
+        asyncImportExecutor.submit(() -> runAsyncImport(work));
+        return started;
+    }
+
+    public RosterImportResponse getImportStatus(UUID bookingId, UUID batchId) {
+        RosterImportBatch batch = batchService.findById(batchId);
+        if (!batch.getBookingId().equals(bookingId)) {
+            throw new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
+                    "Roster import batch is not available for this booking", HttpStatus.FORBIDDEN);
+        }
+        RosterImportResponse cached = asyncResults.get(batchId);
+        if (cached != null && cached.status() == RosterImportStatus.STARTED) {
+            if (batch.getStatus() != RosterImportStatus.STARTED) {
+                cached = toBatchResponse(batch);
+                asyncResults.put(batchId, cached);
+            }
+            return cached;
+        }
+        if (cached != null) {
+            return cached;
+        }
+        return toBatchResponse(batch);
+    }
+
+    @PreDestroy
+    public void shutdownAsyncImportExecutor() {
+        asyncImportExecutor.shutdown();
+    }
+
+    private RosterImportWork startImport(RosterImportRequest request) {
+        fileUploadSecurityValidator.validate(request.file());
+        Booking booking = bookingRepository.findById(request.bookingId())
+                .orElseThrow(() -> new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
+                        "Booking is not available for roster import", HttpStatus.FORBIDDEN));
+        if (!authorizationService.canImportRosterForBooking(request.uploadedByUserId(), request.authorities(), booking)) {
+            auditService.recordDenied(booking, request.uploadedByUserId());
+            RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
+                    0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "bookingId", RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS,
+                    "Booking is not available for roster import")));
+            throw new RosterImportException("Booking is not available for roster import", HttpStatus.FORBIDDEN, response);
+        }
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            auditService.recordDenied(booking, request.uploadedByUserId());
+            RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
+                    0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "bookingId", RosterErrorCode.ROSTER_BOOKING_NOT_CONFIRMED,
+                    "Roster import is only allowed after booking confirmation")));
+            throw new RosterImportException("Roster import is only allowed after booking confirmation",
+                    HttpStatus.CONFLICT, response);
+        }
+
+        OperationPlan operationPlan = ensureOperationPlan(booking);
+        UUID schoolId = booking.getSchoolId();
+        Instant retentionExpiresAt = retentionDeadline(booking);
+        byte[] fileBytes = readFileBytes(request);
+        String fileHash = identityService.fileHash(fileBytes);
+        RosterImportBatch batch = batchService.createStartedBatch(
+                booking,
+                schoolId,
+                request.uploadedByUserId(),
+                fileUploadSecurityValidator.safeFilename(request.file().getOriginalFilename()),
+                fileHash,
+                retentionExpiresAt);
+        LOGGER.info("Roster import accepted batchId={} bookingId={} operationPlanId={} mode={} fileSizeBytes={}",
+                batch.getId(), booking.getId(), operationPlan.getId(), request.reImportMode(), fileBytes.length);
+
+        return new RosterImportWork(
+                request.bookingId(),
+                request.uploadedByUserId(),
+                request.authorities(),
+                request.file().getOriginalFilename(),
+                request.file().getContentType(),
+                request.reImportMode(),
+                operationPlan.getId(),
+                booking,
+                schoolId,
+                retentionExpiresAt,
+                fileBytes,
+                batch);
+    }
+
+    private void runAsyncImport(RosterImportWork work) {
+        try {
+            RosterImportResponse response = transactionTemplate.execute(status -> {
+                try {
+                    return processStartedImport(work);
+                } catch (RosterImportException exception) {
+                    return exception.getResponse();
+                }
+            });
+            if (response != null) {
+                asyncResults.put(work.batch().getId(), response);
+            }
+        } catch (Exception exception) {
+            LOGGER.error("Async roster import failed batchId={}", work.batch().getId(), exception);
+            RosterImportResponse response = transactionTemplate.execute(status -> {
+                RosterImportBatch completed = batchService.complete(work.batch(), RosterImportStatus.FAILED,
+                        0, 0, 0, RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name());
+                RosterImportResponse failed = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
+                        0, 0, 0, 0, 0, 0, List.of(), List.of(new RosterRowError(
+                        0, "file", RosterErrorCode.ROSTER_TEMPLATE_MISMATCH,
+                        "Roster import failed while processing in background")));
+                auditService.record(completed, failed);
+                return failed;
+            });
+            if (response != null) {
+                asyncResults.put(work.batch().getId(), response);
+            }
+        }
+    }
+
+    private RosterImportResponse processStartedImport(RosterImportWork work) {
+        RosterImportRequest request = new RosterImportRequest(
+                work.bookingId(),
+                work.uploadedByUserId(),
+                work.authorities(),
+                new InMemoryMultipartFile(work.fileName(), work.contentType(), work.fileBytes()),
+                work.reImportMode());
+        Booking booking = bookingRepository.findById(work.bookingId())
+                .orElseThrow(() -> new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
+                        "Booking is not available for roster import", HttpStatus.FORBIDDEN));
+        UUID schoolId = work.schoolId();
+        Instant retentionExpiresAt = work.retentionExpiresAt();
+        RosterImportBatch batch = batchService.findById(work.batch().getId());
+        OperationPlan operationPlan = operationPlanRepository.findById(work.operationPlanId())
+                .orElseThrow(() -> new AppException("OPPLAN_ROSTER_PLAN_MISSING",
+                        "Operation plan is not available for roster import", HttpStatus.CONFLICT));
+
+        long importStartedNanos = System.nanoTime();
+        LOGGER.info("Roster import processing started batchId={} bookingId={} operationPlanId={} mode={} fileSizeBytes={}",
+                batch.getId(), work.bookingId(), operationPlan.getId(), request.reImportMode(), work.fileBytes().length);
+        List<RosterRow> rows;
+        try {
+            rows = parseRows(request, batch);
+        } catch (RosterImportException exception) {
+            long failedNanos = System.nanoTime();
+            LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} parseFailed=true parseMs={} totalMs={}",
+                    batch.getId(), work.bookingId(), operationPlan.getId(), request.reImportMode(),
+                    exception.getResponse().status(),
+                    elapsedMillis(importStartedNanos, failedNanos),
+                    elapsedMillis(importStartedNanos, failedNanos));
+            throw exception;
+        }
+        long parsedNanos = System.nanoTime();
+        List<RosterRowError> errors = new ArrayList<>();
+        Set<Integer> failedRowNumbers = new HashSet<>();
+        Set<String> seenKeys = new HashSet<>();
+        Map<String, ClassImportSummary> classSummary = new LinkedHashMap<>();
+        List<BookingRosterService.BookingRosterRow> rosterRows = new ArrayList<>();
+        List<BookingRosterService.BookingRosterUpdate> rosterUpdates = new ArrayList<>();
+        int skippedRows = 0;
+        RosterReImportMode mode = request.reImportMode();
+        RosterDuplicateDetector.ExistingRosterIndex existingRosterIndex = mode == RosterReImportMode.REPLACE
+                ? RosterDuplicateDetector.ExistingRosterIndex.empty()
+                : duplicateDetector.loadExistingActive(operationPlan.getId());
+        long existingIndexLoadedNanos = System.nanoTime();
+
+        for (RosterRow row : rows) {
+            List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
+            if (rowErrors.isEmpty()) {
+                duplicateDetector.duplicateInFile(operationPlan.getId(), schoolId, row, seenKeys).ifPresent(rowErrors::add);
+            }
+            if (!rowErrors.isEmpty()) {
+                errors.addAll(rowErrors);
+                failedRowNumbers.add(row.rowNumber());
+                continue;
+            }
+
+            String normalizedClassName = classNameNormalizer.normalize(row.className());
+            String studentCodeHash = identityService.studentCodeHash(schoolId, row);
+            String rosterIdentityHash = identityService.rosterIdentityHash(operationPlan.getId(), schoolId, row);
+            String parentPhoneHash = identityService.parentPhoneHash(schoolId, row.parentPhone());
+            String identityNumberHash = identityService.identityNumberHash(schoolId, row);
+            String fallbackKeyHash = identityService.fallbackKeyHash(operationPlan.getId(), row);
+            BookingRosterService.BookingRosterRow rosterRow = new BookingRosterService.BookingRosterRow(
+                    operationPlan, schoolId, batch, row, normalizedClassName, studentCodeHash, rosterIdentityHash,
+                    parentPhoneHash, identityNumberHash, fallbackKeyHash, retentionExpiresAt);
+
+            if (mode != RosterReImportMode.REPLACE) {
+                var existing = existingRosterIndex.find(rosterIdentityHash, studentCodeHash);
+                if (existing.isPresent() && mode == RosterReImportMode.SKIP_EXISTING) {
+                    skippedRows++;
+                    incrementClassSummary(classSummary, row, normalizedClassName);
+                    continue;
+                }
+                if (existing.isPresent() && mode == RosterReImportMode.UPDATE_EXISTING) {
+                    rosterUpdates.add(new BookingRosterService.BookingRosterUpdate(
+                            bookingRosterService.referenceById(existing.get()), rosterRow));
+                    incrementClassSummary(classSummary, row, normalizedClassName);
+                    continue;
+                }
+            }
+
+            rosterRows.add(rosterRow);
+            incrementClassSummary(classSummary, row, normalizedClassName);
+        }
+        long rowsPreparedNanos = System.nanoTime();
+
+        if (mode == RosterReImportMode.REPLACE && !rosterRows.isEmpty()) {
+            bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), Instant.now());
+        }
+
+        bookingRosterService.updateRows(rosterUpdates);
+        bookingRosterService.createRows(rosterRows);
+        long rowsPersistedNanos = System.nanoTime();
+        int insertedRows = rosterRows.size();
+        int updatedRows = rosterUpdates.size();
+        int successRows = insertedRows + updatedRows + skippedRows;
+        int failedRows = failedRowNumbers.size();
+        RosterImportStatus status = resolveStatus(rows.size(), successRows);
+        String failureCode = status == RosterImportStatus.FAILED ? RosterErrorCode.ROSTER_ALL_ROWS_INVALID.name() : null;
+        RosterImportBatch completed = batchService.complete(batch, status, rows.size(), successRows, failedRows,
+                failureCode);
+        RosterImportResponse response = new RosterImportResponse(
+                completed.getId(),
+                status,
+                rows.size(),
+                successRows,
+                failedRows,
+                insertedRows,
+                updatedRows,
+                skippedRows,
+                List.copyOf(classSummary.values()),
+                List.copyOf(errors));
+        auditService.record(completed, response);
+        LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} totalRows={} successRows={} failedRows={} insertRows={} updateRows={} skipRows={} parseMs={} existingIndexMs={} prepareMs={} persistMs={} totalMs={}",
+                completed.getId(), work.bookingId(), operationPlan.getId(), mode, status, rows.size(), successRows,
+                failedRows, insertedRows, updatedRows, skippedRows,
+                elapsedMillis(importStartedNanos, parsedNanos),
+                elapsedMillis(parsedNanos, existingIndexLoadedNanos),
+                elapsedMillis(existingIndexLoadedNanos, rowsPreparedNanos),
+                elapsedMillis(rowsPreparedNanos, rowsPersistedNanos),
+                elapsedMillis(importStartedNanos, System.nanoTime()));
+        if (status == RosterImportStatus.FAILED) {
+            throw new RosterImportException("All roster rows are invalid", HttpStatus.BAD_REQUEST, response);
+        }
+        return response;
+    }
+
+    private OperationPlan ensureOperationPlan(Booking booking) {
+        return operationPlanRepository.findByBookingId(booking.getId()).orElseGet(() -> {
+            UUID bookingVersionId = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(booking.getId()).stream()
+                    .findFirst()
+                    .map(BookingVersion::getId)
+                    .orElseThrow(() -> new AppException("OPPLAN_ROSTER_VERSION_MISSING",
+                            "Booking version is missing for roster import", HttpStatus.CONFLICT));
+            return operationPlanService.ensureForConfirmedBooking(booking.getId(), bookingVersionId);
+        });
+    }
+
+    private void incrementClassSummary(Map<String, ClassImportSummary> classSummary, RosterRow row,
+            String normalizedClassName) {
+            classSummary.compute(normalizedClassName, (key, existing) -> existing == null
+                    ? new ClassImportSummary(row.className().trim(), normalizedClassName, 1)
+                    : existing.incrementStudentCount());
+    }
+
+    private List<RosterRow> parseRows(RosterImportRequest request, RosterImportBatch batch) {
+        try {
+            return rosterFileParser.parse(request.file());
+        } catch (AppException exception) {
+            RosterImportBatch completed = batchService.complete(batch, RosterImportStatus.FAILED,
+                    0, 0, 0, exception.getCode());
+            List<String> missingHeaders = exception instanceof RosterTemplateException templateException
+                    ? templateException.getMissingHeaders()
+                    : List.of();
+            RosterImportResponse response = new RosterImportResponse(completed.getId(), RosterImportStatus.FAILED,
+                    0, 0, 0, 0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "file", rosterErrorCode(exception), exception.getMessage())), missingHeaders);
+            auditService.record(completed, response);
+            throw new RosterImportException(exception.getMessage(), exception.getStatus(), response);
+        }
+    }
+
+    private Instant retentionDeadline(Booking booking) {
+        if (booking.getDesiredTourDate() == null) {
+            return Instant.now().plusSeconds(retentionProperties.getDays() * 24L * 60L * 60L);
+        }
+        return booking.getDesiredTourDate()
+                .plusDays(retentionProperties.getDays())
+                .atStartOfDay()
+                .toInstant(ZoneOffset.UTC);
+    }
+
+    private RosterErrorCode rosterErrorCode(AppException exception) {
+        try {
+            return RosterErrorCode.valueOf(exception.getCode());
+        } catch (IllegalArgumentException ignored) {
+            return RosterErrorCode.ROSTER_TEMPLATE_MISMATCH;
+        }
+    }
+
+    private byte[] readFileBytes(RosterImportRequest request) {
+        try {
+            return request.file().getBytes();
+        } catch (Exception exception) {
+            throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
+                    "Roster file could not be read", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private RosterImportStatus resolveStatus(int totalRows, int successRows) {
+        if (successRows == 0) {
+            return RosterImportStatus.FAILED;
+        }
+        if (successRows == totalRows) {
+            return RosterImportStatus.SUCCESS;
+        }
+        return RosterImportStatus.PARTIAL_SUCCESS;
+    }
+
+    private long elapsedMillis(long startedNanos, long finishedNanos) {
+        return (finishedNanos - startedNanos) / 1_000_000L;
+    }
+
+    private RosterImportResponse toBatchResponse(RosterImportBatch batch) {
+        return new RosterImportResponse(batch.getId(), batch.getStatus(), batch.getTotalRows(),
+                batch.getSuccessRows(), batch.getFailedRows(), batch.getSuccessRows(), 0, 0, List.of(), List.of());
+    }
+
+    private record RosterImportWork(
+            UUID bookingId,
+            UUID uploadedByUserId,
+            Set<String> authorities,
+            String fileName,
+            String contentType,
+            RosterReImportMode reImportMode,
+            UUID operationPlanId,
+            Booking booking,
+            UUID schoolId,
+            Instant retentionExpiresAt,
+            byte[] fileBytes,
+            RosterImportBatch batch) {
+        private RosterImportWork {
+            authorities = authorities == null ? Set.of() : Set.copyOf(authorities);
+            fileBytes = Objects.requireNonNull(fileBytes).clone();
+        }
+    }
+
+    private record InMemoryMultipartFile(String originalFilename, String contentType, byte[] bytes)
+            implements MultipartFile {
+        private InMemoryMultipartFile {
+            bytes = Objects.requireNonNull(bytes).clone();
+        }
+
+        @Override
+        public String getName() {
+            return "file";
+        }
+
+        @Override
+        public String getOriginalFilename() {
+            return originalFilename;
+        }
+
+        @Override
+        public String getContentType() {
+            return contentType;
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return bytes.length == 0;
+        }
+
+        @Override
+        public long getSize() {
+            return bytes.length;
+        }
+
+        @Override
+        public byte[] getBytes() {
+            return bytes.clone();
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return new ByteArrayInputStream(bytes);
+        }
+
+        @Override
+        public void transferTo(java.io.File dest) throws IOException, IllegalStateException {
+            java.nio.file.Files.write(dest.toPath(), bytes);
+        }
+    }
+}

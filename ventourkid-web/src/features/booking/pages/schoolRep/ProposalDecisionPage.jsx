@@ -17,6 +17,7 @@ function ProposalDecisionPage() {
   const [proposal, setProposal] = useState(null)
   const [decision, setDecision] = useState(null) // 'accept' | 'reject'
   const [submitting, setSubmitting] = useState(false)
+  const [loading, setLoading] = useState(true)
   const {
     register,
     handleSubmit,
@@ -24,10 +25,27 @@ function ProposalDecisionPage() {
   } = useForm({ resolver: zodResolver(rejectProposalSchema), defaultValues: { reason: '' } })
 
   useEffect(() => {
-    getActiveProposal(bookingId).then(setProposal).catch((error) => toast.error(error?.message))
+    getActiveProposal(bookingId)
+      .then(setProposal)
+      .catch((error) => toast.error(error?.message || 'Không tải được đề xuất.'))
+      .finally(() => setLoading(false))
   }, [bookingId])
 
-  if (!proposal) return null
+  if (loading) {
+    return (
+      <Card>
+        <p className="text-sm text-neutral-500">Đang tải đề xuất...</p>
+      </Card>
+    )
+  }
+
+  if (!proposal) {
+    return (
+      <Card>
+        <p className="text-sm text-neutral-500">Không tìm thấy đề xuất để phản hồi.</p>
+      </Card>
+    )
+  }
 
   const handleAccept = async () => {
     setSubmitting(true)
@@ -59,7 +77,7 @@ function ProposalDecisionPage() {
     <>
       <PageHeader
         crumbs={[
-          { label: 'Booking List', to: '/school-rep/bookings' },
+          { label: 'Danh sách booking', to: '/school-rep/bookings' },
           { label: bookingId, to: `/school-rep/bookings/${bookingId}` },
           { label: 'Đề xuất', to: `/school-rep/bookings/${bookingId}/proposal` },
           { label: 'Phản hồi' },
@@ -89,7 +107,7 @@ function ProposalDecisionPage() {
           >
             <XCircle size={22} className="text-red-500" />
             <span className="text-sm font-semibold text-neutral-900">Từ chối đề xuất</span>
-            <span className="text-xs text-neutral-500">Sales Staff sẽ nhận thông báo</span>
+            <span className="text-xs text-neutral-500">Nhân viên kinh doanh sẽ nhận thông báo</span>
           </button>
         </div>
 

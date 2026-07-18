@@ -63,6 +63,12 @@ export async function sendRegisterOtp({ identifier }) {
   }, { skipAuthRefresh: true })
 }
 
+export async function sendPasswordResetOtp({ email }) {
+  await axiosClient.post('/v1/auth/password-reset/otp/send', {
+    email: email.trim(),
+  }, { skipAuthRefresh: true })
+}
+
 export async function registerParent({ identifier, fullName, password, otpCode, termsAccepted }) {
   const response = await axiosClient.post('/v1/auth/register', {
     identifier: identifier.trim(),
@@ -74,8 +80,22 @@ export async function registerParent({ identifier, fullName, password, otpCode, 
   return response.data?.data
 }
 
+export async function resetPassword({ email, otpCode, newPassword, confirmPassword }) {
+  await axiosClient.post('/v1/auth/password-reset', {
+    email: email.trim(),
+    otpCode: otpCode.trim(),
+    newPassword,
+    confirmPassword,
+  }, { skipAuthRefresh: true })
+}
+
 export async function getOwnProfile() {
   const response = await axiosClient.get('/v1/me/profile')
+  return response.data?.data
+}
+
+export async function updateOwnProfile(payload) {
+  const response = await axiosClient.patch('/v1/me/profile', payload)
   return response.data?.data
 }
 

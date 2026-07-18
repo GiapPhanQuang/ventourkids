@@ -1,18 +1,27 @@
 package com.ventourkids.management.tourcatalog.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.entity.ActivityStatus;
+import com.ventourkids.management.activity.event.ActivityCreatedEvent;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.destination.entity.Destination;
 import com.ventourkids.management.destination.entity.DestinationStatus;
+import com.ventourkids.management.destination.repository.DestinationRepository;
 import com.ventourkids.management.tourcatalog.dto.AddItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.CreateTourPackageRequest;
+import com.ventourkids.management.tourcatalog.dto.ReorderTourPackageImagesRequest;
 import com.ventourkids.management.tourcatalog.dto.TagResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemResponse;
+import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
 import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.entity.Tag;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.entity.TourPackageTag;
@@ -22,6 +31,7 @@ import com.ventourkids.management.tourcatalog.event.TourPackagePublishedEvent;
 import com.ventourkids.management.tourcatalog.event.TourPackageStatusChangedEvent;
 import com.ventourkids.management.tourcatalog.event.TourPackageUpdatedEvent;
 import com.ventourkids.management.tourcatalog.repository.TagRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageTagRepository;
@@ -30,33 +40,52 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class TourPackageServiceImpl implements TourPackageService {
+    private static final int MAX_IMAGE_COUNT_PER_REQUEST = 10;
+    private static final long MAX_IMAGE_BYTES = 10L * 1024L * 1024L;
+    private static final Set<String> SUPPORTED_IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
 
     private final TourPackageRepository tourPackageRepository;
     private final TourPackageItineraryItemRepository itineraryItemRepository;
     private final ActivityRepository activityRepository;
+    private final DestinationRepository destinationRepository;
     private final TagRepository tagRepository;
     private final TourPackageTagRepository tourPackageTagRepository;
+    private final TourPackageImageRepository tourPackageImageRepository;
+    private final MediaStorageService mediaStorageService;
     private final ApplicationEventPublisher eventPublisher;
 
     public TourPackageServiceImpl(TourPackageRepository tourPackageRepository,
             TourPackageItineraryItemRepository itineraryItemRepository,
             ActivityRepository activityRepository,
+            DestinationRepository destinationRepository,
             TagRepository tagRepository,
             TourPackageTagRepository tourPackageTagRepository,
+            TourPackageImageRepository tourPackageImageRepository,
+            MediaStorageService mediaStorageService,
             ApplicationEventPublisher eventPublisher) {
         this.tourPackageRepository = tourPackageRepository;
         this.itineraryItemRepository = itineraryItemRepository;
         this.activityRepository = activityRepository;
+        this.destinationRepository = destinationRepository;
         this.tagRepository = tagRepository;
         this.tourPackageTagRepository = tourPackageTagRepository;
+        this.tourPackageImageRepository = tourPackageImageRepository;
+        this.mediaStorageService = mediaStorageService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -71,8 +100,97 @@ public class TourPackageServiceImpl implements TourPackageService {
         tourPackage.setCreatedByStaffProfileId(actorStaffProfileId);
 
         TourPackage saved = tourPackageRepository.save(tourPackage);
+        persistInlineItinerary(saved, req, actorAccountId);
         eventPublisher.publishEvent(new TourPackageCreatedEvent(saved.getId(), actorAccountId, Instant.now()));
         return toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public TourPackageResponse createWithImages(CreateTourPackageRequest req, MultipartFile[] images,
+            Integer coverIndex, List<String> captions, UUID actorStaffProfileId, UUID actorAccountId) {
+        validateImages(images);
+        TourPackage tourPackage = new TourPackage();
+        applyFields(tourPackage, req.getName(), req.getTargetGrade(), req.getDescription(),
+                req.getDurationDays(), req.getMinCapacity(), req.getMaxCapacity(), req.getBasePrice());
+        validateCapacityRange(req.getMinCapacity(), req.getMaxCapacity());
+        tourPackage.setStatus(TourPackageStatus.DRAFT);
+        tourPackage.setCreatedByStaffProfileId(actorStaffProfileId);
+
+        TourPackage saved = tourPackageRepository.save(tourPackage);
+        persistInlineItinerary(saved, req, actorAccountId);
+        persistImages(saved, normalizedImages(images), coverIndex, captions, actorAccountId,
+                tourPackageImageRepository.countByTourPackage_Id(saved.getId()));
+        eventPublisher.publishEvent(new TourPackageCreatedEvent(saved.getId(), actorAccountId, Instant.now()));
+        return toResponse(saved);
+    }
+
+    /**
+     * Persists the itinerary captured together with the package at create time.
+     * Enforces the same rules as {@link #addItineraryItem} plus the single
+     * PICKUP/single DROPOFF invariant across the submitted list (in-memory,
+     * since the rows are not yet flushed).
+     */
+    private void persistInlineItinerary(TourPackage tourPackage, CreateTourPackageRequest req, UUID actorAccountId) {
+        List<CreateTourPackageRequest.ItineraryLine> lines = req.getItinerary();
+        Map<String, Activity> inlineActivities = persistInlineActivities(req.getActivities(), actorAccountId);
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        EnumSet<ActivityKind> seenAnchors = EnumSet.noneOf(ActivityKind.class);
+        for (CreateTourPackageRequest.ItineraryLine line : lines) {
+            ActivityKind kind = line.getKind() != null ? line.getKind() : ActivityKind.NORMAL;
+            if (kind != ActivityKind.NORMAL && !seenAnchors.add(kind)) {
+                throw new AppException("PKG_ANCHOR_SLOT_EXISTS",
+                        "This package already has a " + kind + " slot", HttpStatus.CONFLICT);
+            }
+            UUID activityId = line.getActivityId();
+            if (kind == ActivityKind.NORMAL && activityId == null && StringUtils.hasText(line.getActivityClientKey())) {
+                Activity activity = inlineActivities.get(line.getActivityClientKey().trim());
+                if (activity == null) {
+                    throw new AppException("PKG_ACTIVITY_NOT_FOUND", "Inline activity template not found",
+                            HttpStatus.BAD_REQUEST);
+                }
+                activityId = activity.getId();
+            }
+            buildAndSaveItineraryLine(tourPackage, kind, line.getStartTime(), activityId,
+                    line.getTitle(), line.getDescription(), line.getSortOrder());
+        }
+    }
+
+    private Map<String, Activity> persistInlineActivities(
+            List<CreateTourPackageRequest.ActivityTemplateLine> activities, UUID actorAccountId) {
+        if (activities == null || activities.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Activity> savedByClientKey = new LinkedHashMap<>();
+        for (CreateTourPackageRequest.ActivityTemplateLine line : activities) {
+            String clientKey = StringUtils.hasText(line.getClientKey()) ? line.getClientKey().trim() : null;
+            if (clientKey == null || savedByClientKey.containsKey(clientKey)) {
+                throw new AppException("PKG_ACTIVITY_CLIENT_KEY_INVALID",
+                        "Inline activity clientKey must be unique", HttpStatus.BAD_REQUEST);
+            }
+            if (!StringUtils.hasText(line.getName()) || line.getDestinationId() == null) {
+                throw new AppException("PKG_ACTIVITY_REQUIRED",
+                        "Inline activity requires name and destinationId", HttpStatus.BAD_REQUEST);
+            }
+            Destination destination = destinationRepository.findById(line.getDestinationId())
+                    .orElseThrow(() -> new AppException("ACT_DESTINATION_NOT_FOUND",
+                            "Destination not found", HttpStatus.NOT_FOUND));
+            if (destination.getStatus() != DestinationStatus.ACTIVE) {
+                throw new AppException("ACT_DESTINATION_NOT_ACTIVE",
+                        "Destination must be ACTIVE to create activity", HttpStatus.CONFLICT);
+            }
+            Activity activity = new Activity();
+            activity.setName(line.getName().trim());
+            activity.setDetail(StringUtils.hasText(line.getDetail()) ? line.getDetail().trim() : null);
+            activity.setDestination(destination);
+            activity.setStatus(ActivityStatus.ACTIVE);
+            Activity saved = activityRepository.save(activity);
+            eventPublisher.publishEvent(new ActivityCreatedEvent(saved.getId(), actorAccountId, Instant.now()));
+            savedByClientKey.put(clientKey, saved);
+        }
+        return savedByClientKey;
     }
 
     @Override
@@ -156,26 +274,62 @@ public class TourPackageServiceImpl implements TourPackageService {
     public TourPackageItineraryItemResponse addItineraryItem(UUID packageId, AddItineraryItemRequest req,
             UUID actorAccountId) {
         TourPackage tourPackage = getOrThrow(packageId);
-        Activity activity = activityRepository.findById(req.getActivityId())
-                .orElseThrow(() -> new AppException("PKG_ACTIVITY_NOT_FOUND", "Referenced activity not found",
-                        HttpStatus.NOT_FOUND));
+        ActivityKind kind = req.getKind() != null ? req.getKind() : ActivityKind.NORMAL;
 
-        // Two-level usability check — the gap ADR-08 left to this module:
-        // the activity itself AND its destination must both be ACTIVE.
-        if (activity.getStatus() != ActivityStatus.ACTIVE
-                || activity.getDestination().getStatus() != DestinationStatus.ACTIVE) {
-            throw new AppException("PKG_ACTIVITY_NOT_USABLE",
-                    "Activity is not usable (inactive activity or inactive destination)", HttpStatus.CONFLICT);
+        // Generic anchor slot: a package holds at most one PICKUP and one DROPOFF.
+        if (kind != ActivityKind.NORMAL
+                && itineraryItemRepository.existsByTourPackage_IdAndKind(packageId, kind)) {
+            throw new AppException("PKG_ANCHOR_SLOT_EXISTS",
+                    "This package already has a " + kind + " slot", HttpStatus.CONFLICT);
         }
 
-        TourPackageItineraryItem item = new TourPackageItineraryItem();
-        item.setTourPackage(tourPackage);
-        item.setActivity(activity);
-        item.setStartTime(req.getStartTime());
-
-        TourPackageItineraryItem saved = itineraryItemRepository.save(item);
+        TourPackageItineraryItem saved = buildAndSaveItineraryLine(tourPackage, kind, req.getStartTime(),
+                req.getActivityId(), req.getTitle(), req.getDescription(), req.getSortOrder());
         eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
         return toItineraryResponse(saved);
+    }
+
+    /**
+     * Builds and saves one itinerary stop (shared by inline create and the
+     * incremental add endpoint). NORMAL requires a usable activity (two-level
+     * ACTIVE check — the gap ADR-08 left to this module); PICKUP/DROPOFF are
+     * generic anchor slots that carry only a time (activity resolved per-school
+     * at booking time, ADR-BOOKING-student-pickup-dropoff-and-school-anchor
+     * option B). The caller owns the single-anchor-per-kind guard.
+     */
+    private TourPackageItineraryItem buildAndSaveItineraryLine(TourPackage tourPackage, ActivityKind kind,
+            Instant startTime, UUID activityId, String title, String description, Integer sortOrder) {
+        if (startTime == null) {
+            throw new AppException("PKG_VALIDATION_FAILED", "startTime is required for an itinerary stop",
+                    HttpStatus.BAD_REQUEST);
+        }
+        TourPackageItineraryItem item = new TourPackageItineraryItem();
+        item.setTourPackage(tourPackage);
+        item.setKind(kind);
+        item.setStartTime(startTime);
+        item.setTitle(StringUtils.hasText(title) ? title.trim() : null);
+        item.setDescription(StringUtils.hasText(description) ? description.trim() : null);
+        item.setSortOrder(sortOrder != null ? sortOrder : 0);
+
+        if (kind == ActivityKind.NORMAL) {
+            if (activityId == null) {
+                throw new AppException("PKG_ACTIVITY_REQUIRED", "activityId is required for a NORMAL itinerary stop",
+                        HttpStatus.BAD_REQUEST);
+            }
+            Activity activity = activityRepository.findById(activityId)
+                    .orElseThrow(() -> new AppException("PKG_ACTIVITY_NOT_FOUND", "Referenced activity not found",
+                            HttpStatus.NOT_FOUND));
+            if (activity.getStatus() != ActivityStatus.ACTIVE
+                    || activity.getDestination().getStatus() != DestinationStatus.ACTIVE) {
+                throw new AppException("PKG_ACTIVITY_NOT_USABLE",
+                        "Activity is not usable (inactive activity or inactive destination)", HttpStatus.CONFLICT);
+            }
+            item.setActivity(activity);
+        } else {
+            item.setActivity(null);
+        }
+
+        return itineraryItemRepository.save(item);
     }
 
     @Override
@@ -195,9 +349,21 @@ public class TourPackageServiceImpl implements TourPackageService {
     @Transactional(readOnly = true)
     public List<TourPackageItineraryItemResponse> findItineraryItems(UUID packageId) {
         getOrThrow(packageId);
-        return itineraryItemRepository.findByTourPackage_IdOrderByStartTimeAsc(packageId).stream()
+        return itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(packageId).stream()
+                // PICKUP always first, DROPOFF always last, NORMAL in the middle by time.
+                .sorted(Comparator.comparingInt(TourPackageServiceImpl::kindRank)
+                        .thenComparing(TourPackageItineraryItem::getSortOrder)
+                        .thenComparing(TourPackageItineraryItem::getStartTime))
                 .map(this::toItineraryResponse)
                 .toList();
+    }
+
+    private static int kindRank(TourPackageItineraryItem item) {
+        return switch (item.getKind()) {
+            case PICKUP -> 0;
+            case NORMAL -> 1;
+            case DROPOFF -> 2;
+        };
     }
 
     @Override
@@ -238,6 +404,84 @@ public class TourPackageServiceImpl implements TourPackageService {
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<TourPackageImageResponse> findImages(UUID packageId) {
+        getOrThrow(packageId);
+        return imageResponses(packageId);
+    }
+
+    @Override
+    @Transactional
+    public List<TourPackageImageResponse> addImages(UUID packageId, MultipartFile[] images, Integer coverIndex,
+            List<String> captions, UUID actorAccountId) {
+        validateImages(images);
+        TourPackage tourPackage = getOrThrow(packageId);
+        long existingCount = tourPackageImageRepository.countByTourPackage_Id(packageId);
+        persistImages(tourPackage, normalizedImages(images), coverIndex, captions, actorAccountId, existingCount);
+        eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
+        return imageResponses(packageId);
+    }
+
+    @Override
+    @Transactional
+    public List<TourPackageImageResponse> reorderImages(UUID packageId, ReorderTourPackageImagesRequest req,
+            UUID actorAccountId) {
+        getOrThrow(packageId);
+        Map<UUID, Integer> requestedOrder = req.getImages().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        ReorderTourPackageImagesRequest.ImageOrder::getId,
+                        ReorderTourPackageImagesRequest.ImageOrder::getSortOrder));
+        List<TourPackageImage> existing = tourPackageImageRepository
+                .findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(packageId);
+        if (!requestedOrder.keySet().equals(existing.stream()
+                .map(TourPackageImage::getId)
+                .collect(java.util.stream.Collectors.toSet()))) {
+            throw new AppException("PKG_IMAGE_REORDER_MISMATCH",
+                    "Reorder request must include every image in this tour package", HttpStatus.BAD_REQUEST);
+        }
+        existing.forEach(image -> image.setSortOrder(requestedOrder.get(image.getId())));
+        tourPackageImageRepository.saveAll(existing);
+        eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
+        return imageResponses(packageId);
+    }
+
+    @Override
+    @Transactional
+    public TourPackageImageResponse setCoverImage(UUID packageId, UUID imageId, UUID actorAccountId) {
+        getOrThrow(packageId);
+        List<TourPackageImage> images = tourPackageImageRepository
+                .findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(packageId);
+        TourPackageImage cover = images.stream()
+                .filter(image -> image.getId().equals(imageId))
+                .findFirst()
+                .orElseThrow(() -> new AppException("PKG_IMAGE_NOT_FOUND", "Tour package image not found",
+                        HttpStatus.NOT_FOUND));
+        setSingleCover(images, cover);
+        eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
+        return toImageResponse(cover);
+    }
+
+    @Override
+    @Transactional
+    public void deleteImage(UUID packageId, UUID imageId, UUID actorAccountId) {
+        getOrThrow(packageId);
+        TourPackageImage image = tourPackageImageRepository.findByIdAndTourPackage_Id(imageId, packageId)
+                .orElseThrow(() -> new AppException("PKG_IMAGE_NOT_FOUND", "Tour package image not found",
+                        HttpStatus.NOT_FOUND));
+        boolean wasCover = image.isCover();
+        tourPackageImageRepository.delete(image);
+        tourPackageImageRepository.flush();
+        if (wasCover) {
+            List<TourPackageImage> remaining = tourPackageImageRepository
+                    .findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(packageId);
+            if (!remaining.isEmpty()) {
+                setSingleCover(remaining, remaining.get(0));
+            }
+        }
+        eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
+    }
+
     private TourPackage transition(UUID id, String action, Set<TourPackageStatus> allowedFrom,
             TourPackageStatus toStatus, UUID actorAccountId) {
         TourPackage tourPackage = getOrThrow(id);
@@ -259,6 +503,103 @@ public class TourPackageServiceImpl implements TourPackageService {
             throw new AppException("PKG_VALIDATION_FAILED", "maxCapacity must be greater than or equal to minCapacity",
                     HttpStatus.BAD_REQUEST);
         }
+    }
+
+    private void validateImages(MultipartFile[] images) {
+        List<MultipartFile> files = normalizedImages(images);
+        if (files.size() > MAX_IMAGE_COUNT_PER_REQUEST) {
+            throw new AppException("PKG_IMAGE_LIMIT_EXCEEDED",
+                    "A tour package can upload at most 10 images per request", HttpStatus.BAD_REQUEST);
+        }
+        for (MultipartFile file : files) {
+            if (file.getSize() > MAX_IMAGE_BYTES) {
+                throw new AppException("PKG_IMAGE_TOO_LARGE",
+                        "Each tour package image must be 10MB or smaller", HttpStatus.BAD_REQUEST);
+            }
+            if (!SUPPORTED_IMAGE_TYPES.contains(file.getContentType())) {
+                throw new AppException("PKG_IMAGE_UNSUPPORTED_TYPE",
+                        "Tour package images must be JPEG, PNG, or WebP", HttpStatus.BAD_REQUEST);
+            }
+        }
+    }
+
+    private List<MultipartFile> normalizedImages(MultipartFile[] images) {
+        if (images == null || images.length == 0) {
+            return List.of();
+        }
+        List<MultipartFile> files = new ArrayList<>();
+        for (MultipartFile image : images) {
+            if (image != null && !image.isEmpty()) {
+                files.add(image);
+            }
+        }
+        return files;
+    }
+
+    private void persistImages(TourPackage tourPackage, List<MultipartFile> images, Integer coverIndex,
+            List<String> captions, UUID actorAccountId, long existingCount) {
+        if (images.isEmpty()) {
+            return;
+        }
+        int selectedCoverIndex = coverIndex == null ? (existingCount == 0 ? 0 : -1) : coverIndex;
+        if (selectedCoverIndex >= images.size() || selectedCoverIndex < -1) {
+            throw new AppException("PKG_IMAGE_COVER_INDEX_INVALID", "coverIndex is outside the uploaded image list",
+                    HttpStatus.BAD_REQUEST);
+        }
+        if (selectedCoverIndex >= 0) {
+            clearCover(tourPackage.getId());
+        }
+
+        int sortBase = (int) existingCount;
+        for (int i = 0; i < images.size(); i++) {
+            MultipartFile file = images.get(i);
+            DocumentMetadata metadata = uploadImage(file, tourPackage.getId());
+            TourPackageImage image = new TourPackageImage();
+            image.setTourPackage(tourPackage);
+            image.setDocumentMetadataId(metadata.getId());
+            image.setCaption(captionAt(captions, i));
+            image.setSortOrder(sortBase + i);
+            image.setCover(i == selectedCoverIndex);
+            image.setCreatedByAccountId(actorAccountId);
+            tourPackageImageRepository.save(image);
+        }
+    }
+
+    private DocumentMetadata uploadImage(MultipartFile file, UUID tourPackageId) {
+        try {
+            return mediaStorageService.uploadTourPackageImage(
+                    file.getBytes(),
+                    file.getOriginalFilename(),
+                    file.getContentType(),
+                    tourPackageId);
+        } catch (IOException exception) {
+            throw new AppException("PKG_IMAGE_UPLOAD_FAILED", "Failed to read tour package image",
+                    HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private String captionAt(List<String> captions, int index) {
+        if (captions == null || index >= captions.size()) {
+            return null;
+        }
+        String caption = captions.get(index);
+        return StringUtils.hasText(caption) ? caption.trim() : null;
+    }
+
+    private void clearCover(UUID packageId) {
+        List<TourPackageImage> existing = tourPackageImageRepository
+                .findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(packageId);
+        existing.forEach(image -> image.setCover(false));
+        tourPackageImageRepository.saveAll(existing);
+        tourPackageImageRepository.flush();
+    }
+
+    private void setSingleCover(List<TourPackageImage> images, TourPackageImage cover) {
+        images.forEach(image -> image.setCover(false));
+        tourPackageImageRepository.saveAll(images);
+        tourPackageImageRepository.flush();
+        cover.setCover(true);
+        tourPackageImageRepository.save(cover);
     }
 
     private void applyFields(TourPackage tourPackage, String name, String targetGrade, String description,
@@ -284,7 +625,7 @@ public class TourPackageServiceImpl implements TourPackageService {
                 .sorted()
                 .toList();
         int itineraryItemCount = itineraryItemRepository
-                .findByTourPackage_IdOrderByStartTimeAsc(tourPackage.getId()).size();
+                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId()).size();
         return new TourPackageResponse(
                 tourPackage.getId(),
                 tourPackage.getName(),
@@ -295,17 +636,48 @@ public class TourPackageServiceImpl implements TourPackageService {
                 tourPackage.getMaxCapacity(),
                 tourPackage.getBasePrice(),
                 tourPackage.getStatus(),
+                imageResponses(tourPackage.getId()),
                 tagNames,
                 itineraryItemCount,
                 tourPackage.getCreatedAt(),
                 tourPackage.getUpdatedAt());
     }
 
+    private List<TourPackageImageResponse> imageResponses(UUID packageId) {
+        return tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(packageId).stream()
+                .map(this::toImageResponse)
+                .toList();
+    }
+
+    private TourPackageImageResponse toImageResponse(TourPackageImage image) {
+        return new TourPackageImageResponse(
+                image.getId(),
+                image.getDocumentMetadataId(),
+                mediaStorageService.generatePresignedGetUrl(image.getDocumentMetadataId()),
+                image.getCaption(),
+                image.getSortOrder(),
+                image.isCover());
+    }
+
     private TourPackageItineraryItemResponse toItineraryResponse(TourPackageItineraryItem item) {
         Activity activity = item.getActivity();
+        if (activity == null) {
+            // Generic anchor slot — no concrete activity/destination yet; render a label.
+            String label = item.getKind() == ActivityKind.PICKUP
+                    ? "Đón học sinh tại trường"
+                    : "Trả học sinh tại trường";
+            return new TourPackageItineraryItemResponse(
+                    item.getId(), item.getStartTime(), item.getKind(),
+                    item.getTitle(), item.getDescription(), item.getSortOrder(),
+                    null, label, null, null);
+        }
         return new TourPackageItineraryItemResponse(
                 item.getId(),
                 item.getStartTime(),
+                item.getKind(),
+                item.getTitle(),
+                item.getDescription(),
+                item.getSortOrder(),
                 activity.getId(),
                 activity.getName(),
                 activity.getDestination().getId(),

@@ -25,7 +25,7 @@ export default function DataTable({ columns, rows, onRowClick }) {
             >
               {columns.map((col) => (
                 <td key={col.key} className={`px-4 py-3.5 align-middle text-neutral-700 ${col.className ?? ''}`}>
-                  {col.render(row)}
+                  {typeof col.render === 'function' ? col.render(row) : row[col.key]}
                 </td>
               ))}
             </tr>

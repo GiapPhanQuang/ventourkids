@@ -1,12 +1,15 @@
 package com.ventourkids.features.identity.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.dto.AccountResponse;
 import com.ventourkids.features.identity.dto.ProfileUpdateRequest;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
+import com.ventourkids.features.identity.entity.ParentProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,11 +26,20 @@ public class ProfileService {
     private final AccountRepository accountRepository;
     private final AuditEventService auditEventService;
     private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+    private final PhoneNumberValidator phoneNumberValidator;
+    private final ParentProfileRepository parentProfileRepository;
 
-    public ProfileService(AccountRepository accountRepository, AuditEventService auditEventService, AccountRoleAssignmentRepository accountRoleAssignmentRepository) {
+    public ProfileService(
+            AccountRepository accountRepository,
+            AuditEventService auditEventService,
+            AccountRoleAssignmentRepository accountRoleAssignmentRepository,
+            PhoneNumberValidator phoneNumberValidator,
+            ParentProfileRepository parentProfileRepository) {
         this.accountRepository = accountRepository;
         this.auditEventService = auditEventService;
         this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
+        this.phoneNumberValidator = phoneNumberValidator;
+        this.parentProfileRepository = parentProfileRepository;
     }
 
     @Transactional(readOnly = true)
@@ -57,9 +69,21 @@ public class ProfileService {
             changed = true;
         }
 
+        if (request.phoneNumber() != null) {
+            String phoneNumber = normalizeOptionalPhone(request.phoneNumber());
+            if (StringUtils.hasText(phoneNumber)
+                    && !phoneNumber.equals(account.getPhoneNumber())
+                    && accountRepository.existsByPhoneNumber(phoneNumber)) {
+                throw new AppException("AUTH_PHONE_EXISTS", "Phone number already registered", HttpStatus.CONFLICT);
+            }
+            account.setPhoneNumber(phoneNumber);
+            changed = true;
+        }
+
         if (changed) {
             auditEventService.write(accountId, accountId, "PROFILE_UPDATED", "Own profile updated");
         }
+        ensureParentProfileIfParent(account);
         return toResponse(account);
     }
 
@@ -90,6 +114,14 @@ public class ProfileService {
         return value.toLowerCase();
     }
 
+    private String normalizeOptionalPhone(String phoneNumber) {
+        String value = phoneNumber == null ? "" : phoneNumber.trim();
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        return phoneNumberValidator.requireE164(value);
+    }
+
     private AccountResponse toResponse(Account account) {
         return new AccountResponse(
                 account.getId(),
@@ -112,5 +144,16 @@ public class ProfileService {
                 })
                 .filter(java.util.Objects::nonNull)
                 .toList();
+    }
+
+    private void ensureParentProfileIfParent(Account account) {
+        List<String> roleCodes = accountRoleAssignmentRepository.findRoleCodesByAccountId(account.getId());
+        if (!roleCodes.contains(AccountRole.PARENT.name())
+                || parentProfileRepository.findByAccount_Id(account.getId()).isPresent()) {
+            return;
+        }
+        ParentProfile profile = new ParentProfile();
+        profile.setAccount(account);
+        parentProfileRepository.save(profile);
     }
 }

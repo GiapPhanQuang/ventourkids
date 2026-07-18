@@ -240,7 +240,15 @@ export default function AdminSchoolRegistrationPage() {
                 <TableRow key={row.id} hover>
                   <TableCell>
                     <Typography variant="body2" fontWeight="500">{row.schoolName}</Typography>
-                    <Typography variant="caption" color="text.secondary">{row.schoolPhoneNumber}</Typography>
+                    <Typography variant="caption" color="text.secondary">{row.schoolPhone}</Typography>
+                    <Box sx={{ mt: 0.5 }}>
+                      <Chip
+                        label={row.existingSchoolSelected ? 'Existing school' : 'New school'}
+                        size="small"
+                        variant="outlined"
+                        color={row.existingSchoolSelected ? 'success' : 'warning'}
+                      />
+                    </Box>
                   </TableCell>
                   <TableCell>
                     <Typography variant="body2">{row.fullName}</Typography>

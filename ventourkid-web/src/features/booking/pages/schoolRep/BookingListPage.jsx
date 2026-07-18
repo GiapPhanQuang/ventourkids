@@ -51,7 +51,7 @@ function BookingListPage() {
       ),
     },
     { key: 'students', header: 'Số HS', render: (b) => b.expectedStudentCount },
-    { key: 'date', header: 'Ngày tour', render: (b) => b.desiredTourDate },
+    { key: 'date', header: 'Ngày tham quan', render: (b) => b.desiredTourDate },
     { key: 'status', header: 'Trạng thái', render: (b) => <StatusPill status={b.status} /> },
   ]
 
@@ -60,9 +60,9 @@ function BookingListPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Tour & Booking"
-        title="Booking List"
-        description="Toàn bộ yêu cầu đặt tour của trường bạn."
+        eyebrow="Đặt chuyến tham quan"
+        title="Danh sách booking"
+        description="Toàn bộ yêu cầu đặt chuyến tham quan của trường bạn."
         actions={
           <Button icon={<Plus size={15} />} onClick={() => navigate('/school-rep/bookings/new')}>
             Tạo yêu cầu mới

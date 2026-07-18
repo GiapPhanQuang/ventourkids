@@ -36,6 +36,12 @@ public class Activity {
     @Column(columnDefinition = "TEXT")
     private String detail;
 
+    /** Phân loại: NORMAL (danh mục) hoặc PICKUP/DROPOFF (activity hệ thống đón/trả tại trường). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @org.hibernate.annotations.ColumnDefault("'NORMAL'")
+    private ActivityKind kind = ActivityKind.NORMAL;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "destination_id", nullable = false)
     private Destination destination;
@@ -87,6 +93,14 @@ public class Activity {
 
     public void setDetail(String detail) {
         this.detail = detail;
+    }
+
+    public ActivityKind getKind() {
+        return kind;
+    }
+
+    public void setKind(ActivityKind kind) {
+        this.kind = kind;
     }
 
     public Destination getDestination() {

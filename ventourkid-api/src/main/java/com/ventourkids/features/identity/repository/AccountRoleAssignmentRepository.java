@@ -18,5 +18,7 @@ public interface AccountRoleAssignmentRepository extends JpaRepository<AccountRo
     @Query("SELECT DISTINCT ara.role.code FROM AccountRoleAssignment ara WHERE ara.account.id = :accountId ORDER BY ara.role.code")
     List<String> findRoleCodesByAccountId(@Param("accountId") UUID accountId);
 
+    boolean existsByAccount_IdAndRole_Code(UUID accountId, String roleCode);
+
     void deleteByAccount_Id(UUID accountId);
 }

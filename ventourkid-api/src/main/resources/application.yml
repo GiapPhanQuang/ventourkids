@@ -1,27 +1,20 @@
 spring:
+  servlet:
+    multipart:
+      # Blog inline video allows up to 50 MB; keep headroom for multipart overhead.
+      max-file-size: 55MB
+      max-request-size: 55MB
   config:
     import:
       - optional:file:.env[.properties]
       - optional:file:../../.env[.properties]
   application:
     name: ventourkid-api
-  mqtt:
-    tracking:
-      enabled: ${TRACKING_MQTT_ENABLED:false}
-      broker-url: ${TRACKING_MQTT_BROKER_URL:tcp://localhost:1883}
-      topic: ${TRACKING_MQTT_TOPIC:ventourkids/tracking/devices/+/telemetry}
-      client-id: ${TRACKING_MQTT_CLIENT_ID:ventourkids-api-tracking-ingestion}
-      username: ${TRACKING_MQTT_USERNAME:}
-      password: ${TRACKING_MQTT_PASSWORD:}
-      qos: ${TRACKING_MQTT_QOS:1}
-      completion-timeout-millis: ${TRACKING_MQTT_COMPLETION_TIMEOUT_MILLIS:5000}
+  elasticsearch:
+    uris: ${SPRING_ELASTICSEARCH_URIS:http://localhost:9200}
   messages:
     basename: messages
     encoding: UTF-8
-  servlet:
-    multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
   datasource:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
@@ -39,7 +32,10 @@ spring:
     properties:
       hibernate:
         jdbc:
-          "[time_zone]": UTC
+          time_zone: UTC
+          batch_size: ${HIBERNATE_JDBC_BATCH_SIZE:50}
+        order_inserts: true
+        order_updates: true
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -58,6 +54,7 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "com.ventourkids.*"
+        spring.json.value.default.type: com.ventourkids.integration.kafka.DomainEvent
 
 supabase:
   url: ${SUPABASE_URL}
@@ -69,6 +66,13 @@ security:
     refresh-secret: ${JWT_REFRESH_SECRET:default-refresh-secret-key-that-is-at-least-32-bytes-long}
     access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:3600}
     refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:604800}
+
+roster:
+  encryption:
+    key: ${VENTOURKIDS_ROSTER_ENCRYPTION_KEY:${APP_ENCRYPTION_KEY:}}
+  retention:
+    days: ${ROSTER_RETENTION_DAYS:30}
+    cleanup-mode: ${ROSTER_RETENTION_CLEANUP_MODE:ANONYMIZE}
 
 auth:
   otp:
@@ -83,7 +87,6 @@ auth:
     refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
 app:
-  encryption-key: ${APP_ENCRYPTION_KEY:}
   auth:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   cors:
@@ -96,6 +99,14 @@ sms:
     url: ${SMS_GATEWAY_URL:}
     token: ${SMS_GATEWAY_TOKEN:}
     timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
+
+map4d:
+  api-key: ${MAP4D_API_KEY:${WEB_MAP4D_API_KEY:${VITE_MAP4D_API_KEY:}}}
+  base-url: ${MAP4D_BASE_URL:https://api.map4d.vn/sdk}
+  autosuggest-path: ${MAP4D_AUTOSUGGEST_PATH:autosuggest}
+  detail-path: ${MAP4D_DETAIL_PATH:place/detail/{id}}
+  default-size: ${MAP4D_DEFAULT_SIZE:5}
+  timeout-seconds: ${MAP4D_TIMEOUT_SECONDS:10}
 
 email:
   otp:
@@ -114,15 +125,15 @@ email:
     api-key: ${EMAIL_SENDGRID_API_KEY:}
     data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
 aws:
-  access-key: ${AWS_ACCESS_KEY:${aws.s3.accessKey:dummy}}
-  secret-key: ${AWS_SECRET_KEY:${aws.s3.secretKey:dummy}}
-  region: ${AWS_REGION:${aws.s3.region:ap-southeast-1}}
-  bucket-name: ${AWS_BUCKET_NAME:${aws.s3.bucket:ventourkids-local}}
+  access-key: ${AWS_ACCESS_KEY}
+  secret-key: ${AWS_SECRET_KEY}
+  region: ${AWS_REGION}
+  bucket-name: ${AWS_BUCKET_NAME}
   s3:
-    accessKey: ${AWS_ACCESS_KEY:${aws.access-key:dummy}}
-    secretKey: ${AWS_SECRET_KEY:${aws.secret-key:dummy}}
-    region: ${AWS_REGION:${aws.region:ap-southeast-1}}
-    bucket: ${AWS_BUCKET_NAME:${aws.bucket-name:ventourkids-local}}
+    accessKey: ${AWS_ACCESS_KEY}
+    secretKey: ${AWS_SECRET_KEY}
+    region: ${AWS_REGION}
+    bucket: ${AWS_BUCKET_NAME}
 
 media:
   insightface:
@@ -131,17 +142,20 @@ media:
     api-key: ${INSIGHTFACE_API_KEY:}
     match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.72}
 
+elasticsearch:
+  enabled: ${ELASTICSEARCH_ENABLED:false}
+  host: ${ELASTICSEARCH_HOST:localhost}
+  port: ${ELASTICSEARCH_PORT:9200}
+  scheme: ${ELASTICSEARCH_SCHEME:http}
+  indexes:
+    students: ${ELASTICSEARCH_STUDENTS_INDEX:ventourkids-students}
+    face-samples: ${ELASTICSEARCH_FACE_SAMPLES_INDEX:ventourkids-face-samples}
+    media: ${ELASTICSEARCH_MEDIA_INDEX:ventourkids-media}
+
 livekit:
-  api-key: ${LIVEKIT_API_KEY:devkey}
-  api-secret: ${LIVEKIT_API_SECRET:secret}
-  server-url: ${LIVEKIT_SERVER_URL:ws://localhost:7880}
-
-
-trackasia:
-  enabled: ${TRACKASIA_ENABLED:false}
-  base-url: ${TRACKASIA_BASE_URL:}
-  api-key: ${TRACKASIA_API_KEY:}
-  timeout-millis: ${TRACKASIA_TIMEOUT_MILLIS:5000}
+  api-key: ${LIVEKIT_API_KEY}
+  api-secret: ${LIVEKIT_API_SECRET}
+  server-url: ${LIVEKIT_SERVER_URL}
 
 springdoc:
   swagger-ui:
@@ -183,6 +197,9 @@ ventourkids:
       audit-events: audit.events
       incident-events: incident.events
       operation-events: operation.events
+      elasticsearch-sync-events: elasticsearch.sync.events
+      parent-events: parent.events
+      consent-events: consent.events
 
 ai:
   knowledge-base:
@@ -202,6 +219,10 @@ ai:
   rate-limit:
     limit: ${AI_RATE_LIMIT:30}
     window-seconds: ${AI_RATE_LIMIT_WINDOW_SECONDS:60}
+  vector-store:
+    mode: ${AI_VECTOR_STORE_MODE:auto}
+    auto-threshold: ${AI_VECTOR_STORE_AUTO_THRESHOLD:500}
+    snapshot-fallback: ${AI_VECTOR_STORE_SNAPSHOT_FALLBACK:true}
 
 openai:
   api-key: ${OPENAI_API_KEY:}

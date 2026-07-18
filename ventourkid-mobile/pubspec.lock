@@ -181,10 +181,10 @@ packages:
     dependency: transitive
     description:
       name: connectivity_plus
-      sha256: cad0e811a289ea2a941119dc483c204ec1684cbb9a8fc7351fe4a230b8313160
+      sha256: "62ffa266d9a23b79fb3fcbc206afc00bb979417ba57b1324c546b5aab95ba057"
       url: "https://pub.dev"
     source: hosted
-    version: "7.2.0"
+    version: "7.1.1"
   connectivity_plus_platform_interface:
     dependency: transitive
     description:
@@ -888,6 +888,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  onnxruntime:
+    dependency: "direct main"
+    description:
+      name: onnxruntime
+      sha256: e77ec05acafc135cc5fe7bcdf11b101b39f06513c9d5e9fa02cb1929f6bac72a
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.4.1"
   package_config:
     dependency: transitive
     description:
@@ -1096,14 +1104,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.0"
-  quiver:
-    dependency: transitive
-    description:
-      name: quiver
-      sha256: ea0b925899e64ecdfbf9c7becb60d5b50e706ade44a85b2363be2a22d88117d2
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.2.2"
   riverpod:
     dependency: transitive
     description:
@@ -1341,14 +1341,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.11"
-  tflite_flutter:
-    dependency: "direct main"
-    description:
-      name: tflite_flutter
-      sha256: "0bba9040d8decda0960d7abf8eabf32243bf092bc7d0084e8e19681866b0bdbe"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.12.1"
   timing:
     dependency: transitive
     description:
@@ -1357,33 +1349,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.2"
-  trackasia_gl:
-    dependency: "direct main"
-    description:
-      path: trackasia_gl
-      ref: HEAD
-      resolved-ref: acfc6e6f62bfca6fe3cb5ae326fd2e87c0769826
-      url: "https://github.com/track-asia/trackasia-flutter-gl.git"
-    source: git
-    version: "2.0.4-dev.1"
-  trackasia_gl_platform_interface:
-    dependency: transitive
-    description:
-      path: trackasia_gl_platform_interface
-      ref: acfc6e6f62bfca6fe3cb5ae326fd2e87c0769826
-      resolved-ref: acfc6e6f62bfca6fe3cb5ae326fd2e87c0769826
-      url: "https://github.com/track-asia/trackasia-flutter-gl.git"
-    source: git
-    version: "2.0.2"
-  trackasia_gl_web:
-    dependency: transitive
-    description:
-      path: trackasia_gl_web
-      ref: acfc6e6f62bfca6fe3cb5ae326fd2e87c0769826
-      resolved-ref: acfc6e6f62bfca6fe3cb5ae326fd2e87c0769826
-      url: "https://github.com/track-asia/trackasia-flutter-gl.git"
-    source: git
-    version: "2.0.1-1"
   typed_data:
     dependency: transitive
     description:

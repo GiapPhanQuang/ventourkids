@@ -1,0 +1,54 @@
+import { axiosClient } from '../../../core/network/axiosClient'
+
+const ROSTER_UPLOAD_TIMEOUT_MS = 10 * 60 * 1000
+
+function unwrap(response, fallback) {
+  const body = response.data
+  if (!body?.success) {
+    throw {
+      status: body?.status,
+      message: body?.message || 'Request failed.',
+      details: body?.data ?? body,
+    }
+  }
+  return body.data ?? fallback
+}
+
+export const rosterApi = {
+  getImportStatus: async (bookingId, batchId) => {
+    if (!bookingId || !batchId) return null
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/imports/${batchId}`)
+    return unwrap(response)
+  },
+
+  listStudents: async (bookingId, filters = {}) => {
+    if (!bookingId) return []
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students`, {
+      params: {
+        status: filters.status || 'ACTIVE',
+        className: filters.className || undefined,
+        query: filters.query || undefined,
+      },
+    })
+    return unwrap(response, [])
+  },
+
+  uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING') => {
+    if (!bookingId) {
+      throw new Error('Please select a booking before importing.')
+    }
+
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('reImportMode', reImportMode)
+
+    const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/import`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: ROSTER_UPLOAD_TIMEOUT_MS,
+    })
+
+    return unwrap(response)
+  },
+}

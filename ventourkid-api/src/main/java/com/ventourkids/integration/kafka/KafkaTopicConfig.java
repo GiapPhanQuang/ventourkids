@@ -45,6 +45,12 @@ public class KafkaTopicConfig {
     @Value("${ventourkids.kafka.topics.operation-events:operation.events}")
     private String operationEventsTopic;
 
+    @Value("${ventourkids.kafka.topics.elasticsearch-sync-events:elasticsearch.sync.events}")
+    private String elasticsearchSyncEventsTopic;
+
+    @Value("${ventourkids.kafka.topics.parent-events:parent.events}")
+    private String parentEventsTopic;
+
     @Bean
     public NewTopic mediaEventsTopic() {
         return TopicBuilder.name(mediaEventsTopic)
@@ -92,4 +98,21 @@ public class KafkaTopicConfig {
                 .replicas(1)
                 .build();
     }
+
+    @Bean
+    public NewTopic elasticsearchSyncEventsTopic() {
+        return TopicBuilder.name(elasticsearchSyncEventsTopic)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic parentEventsTopic() {
+        return TopicBuilder.name(parentEventsTopic)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
 }

@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
  * <ul>
  *   <li>Prometheus counters for sent / error events per topic</li>
  *   <li>Async callback logging for delivery confirmation</li>
- *   <li>Conditional activation — only active when {@code spring.kafka.enabled=true}</li>
+ *   <li>Conditional activation — only active when {@code ventourkids.kafka.enabled=true}</li>
  * </ul>
  */
 @Component
@@ -48,6 +48,12 @@ public class KafkaEventPublisher {
 
     @Value("${ventourkids.kafka.topics.operation-events:operation.events}")
     private String operationEventsTopic;
+
+    @Value("${ventourkids.kafka.topics.elasticsearch-sync-events:elasticsearch.sync.events}")
+    private String elasticsearchSyncEventsTopic;
+
+    @Value("${ventourkids.kafka.topics.parent-events:parent.events}")
+    private String parentEventsTopic;
 
     public KafkaEventPublisher(KafkaTemplate<String, DomainEvent> kafkaTemplate,
                                MeterRegistry meterRegistry) {
@@ -81,6 +87,14 @@ public class KafkaEventPublisher {
 
     public void publishOperationEvent(String eventType, Object payload) {
         publish(operationEventsTopic, eventType, "operation", payload);
+    }
+
+    public void publishElasticsearchSyncEvent(String eventType, Object payload) {
+        publish(elasticsearchSyncEventsTopic, eventType, "elasticsearch", payload);
+    }
+
+    public void publishParentEvent(String eventType, Object payload) {
+        publish(parentEventsTopic, eventType, "parent", payload);
     }
 
     // -------------------------------------------------------------------------

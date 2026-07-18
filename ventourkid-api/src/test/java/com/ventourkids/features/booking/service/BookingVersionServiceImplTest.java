@@ -4,13 +4,25 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
+import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.entity.ActivityKind;
+import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.destination.entity.Destination;
+import com.ventourkids.management.destination.entity.DestinationStatus;
+import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +48,9 @@ class BookingVersionServiceImplTest {
     private static final UUID VERSION_ID = UUID.randomUUID();
     private static final UUID SALES_STAFF_PROFILE_ID = UUID.randomUUID();
     private static final UUID SCHOOL_REP_PROFILE_ID = UUID.randomUUID();
+    private static final UUID SAME_SCHOOL_REP_PROFILE_ID = UUID.randomUUID();
+    private static final UUID OTHER_SCHOOL_REP_PROFILE_ID = UUID.randomUUID();
+    private static final UUID ACTIVITY_ID = UUID.randomUUID();
     private static final UUID ACTOR_ACCOUNT_ID = UUID.randomUUID();
 
     @Mock
@@ -45,23 +60,54 @@ class BookingVersionServiceImplTest {
     @Mock
     private BookingItineraryItemRepository bookingItineraryItemRepository;
     @Mock
+    private BookingVersionVehicleRepository bookingVersionVehicleRepository;
+    @Mock
     private ActivityRepository activityRepository;
     @Mock
     private BookingStateMachine bookingStateMachine;
+    @Mock
+    private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    @Mock
+    private TourPackageRepository tourPackageRepository;
+    @Mock
+    private TourPackageItineraryItemRepository tourPackageItineraryItemRepository;
 
     private BookingVersionService bookingVersionService;
 
     @BeforeEach
     void setUp() {
         bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
-                bookingItineraryItemRepository, activityRepository, bookingStateMachine);
+                bookingItineraryItemRepository, bookingVersionVehicleRepository, activityRepository, bookingStateMachine,
+                schoolRepresentativeProfileRepository, tourPackageRepository, tourPackageItineraryItemRepository);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {
         Booking booking = new Booking();
         booking.setId(BOOKING_ID);
         booking.setStatus(status);
+        booking.setSalesStaffProfileId(SALES_STAFF_PROFILE_ID); // round-robin assigned owner
+        booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
         return booking;
+    }
+
+    private Activity activityWithStatuses(ActivityStatus activityStatus, DestinationStatus destinationStatus) {
+        Destination destination = new Destination();
+        destination.setId(UUID.randomUUID());
+        destination.setStatus(destinationStatus);
+        Activity activity = new Activity();
+        activity.setId(ACTIVITY_ID);
+        activity.setStatus(activityStatus);
+        activity.setDestination(destination);
+        return activity;
+    }
+
+    private CreateProposalRequest requestWithNormalActivity() {
+        CreateProposalRequest req = validRequest();
+        CreateProposalRequest.ItineraryItem item = new CreateProposalRequest.ItineraryItem();
+        item.setKind(ActivityKind.NORMAL);
+        item.setActivityId(ACTIVITY_ID);
+        req.setItineraryItems(List.of(item));
+        return req;
     }
 
     private CreateProposalRequest validRequest() {
@@ -123,6 +169,89 @@ class BookingVersionServiceImplTest {
                 java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
     }
 
+    @Test
+    void createProposal_fromPending_shouldAutoClaimThenSendProposal() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.CLAIM,
+                java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+        verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
+                java.util.Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
+    }
+
+    @Test
+    void createProposal_whenSalesNotAssigned_shouldThrowAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.PENDING); // assigned to SALES_STAFF_PROFILE_ID
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.createProposal(BOOKING_ID, validRequest(), UUID.randomUUID(), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    /** Seat+snapshot — "ai đứng tên đề xuất" đông lạnh từ profile tại thời điểm gửi. */
+    @Test
+    void createProposal_shouldSnapshotRepresentativeFromProfile() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setFullName("Cô Nguyễn Thị B");
+        profile.setPositionTitle("Hiệu phó");
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE_ID)).thenReturn(Optional.of(profile));
+        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
+        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(captor.getValue().getRepresentativeFullName()).isEqualTo("Cô Nguyễn Thị B");
+        assertThat(captor.getValue().getPositionTitle()).isEqualTo("Hiệu phó");
+    }
+
+    /** Đón/trả HS là slot của trường, không phải activity/destination trong danh mục. */
+    @Test
+    void createProposal_shouldInjectPickupAndDropoffSchoolSlots() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setSchoolRepresentativeProfileId(SCHOOL_REP_PROFILE_ID);
+        UUID schoolId = UUID.randomUUID();
+        School school = new School();
+        school.setId(schoolId);
+        school.setName("Trường Tiểu học A");
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setFullName("Cô B");
+        profile.setPositionTitle("Hiệu phó");
+        profile.setSchool(school);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(schoolRepresentativeProfileRepository.findById(SCHOOL_REP_PROFILE_ID)).thenReturn(Optional.of(profile));
+        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
+        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, validRequest(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        List<BookingItineraryItem> schoolSlots = captor.getValue().getItineraryItems().stream()
+                .filter(item -> item.getKind() == ActivityKind.PICKUP || item.getKind() == ActivityKind.DROPOFF)
+                .toList();
+        assertThat(schoolSlots).hasSize(2);
+        assertThat(schoolSlots).extracting(BookingItineraryItem::getKind)
+                .containsExactlyInAnyOrder(ActivityKind.PICKUP, ActivityKind.DROPOFF);
+        assertThat(schoolSlots).allMatch(item -> item.getActivityId() == null);
+    }
+
     // === deposit computed from percent: 850000 × 80 × 30% = 20,400,000 ===
     @Test
     void createProposal_shouldComputeDepositAmountFromPercent() {
@@ -142,10 +271,80 @@ class BookingVersionServiceImplTest {
 
     // === accept() — BR-112 ===
     @Test
+    void createProposal_whenActivityDoesNotExist_shouldThrowNotFound() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(activityRepository.findById(ACTIVITY_ID)).thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
+                BOOKING_ID, requestWithNormalActivity(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("PKG_ACTIVITY_NOT_FOUND");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    @Test
+    void createProposal_whenDestinationIsInactive_shouldThrowNotUsable() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(activityRepository.findById(ACTIVITY_ID))
+                .thenReturn(Optional.of(activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.INACTIVE)));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
+                BOOKING_ID, requestWithNormalActivity(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("PKG_ACTIVITY_NOT_USABLE");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    @Test
+    void createProposal_whenActivityIsInactive_shouldThrowNotUsable() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(activityRepository.findById(ACTIVITY_ID))
+                .thenReturn(Optional.of(activityWithStatuses(ActivityStatus.INACTIVE, DestinationStatus.ACTIVE)));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.createProposal(
+                BOOKING_ID, requestWithNormalActivity(), SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("PKG_ACTIVITY_NOT_USABLE");
+        verify(bookingVersionRepository, never()).save(any());
+    }
+
+    @Test
+    void createProposal_whenActivityIsUsable_shouldStoreActivityId() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(activityRepository.findById(ACTIVITY_ID))
+                .thenReturn(Optional.of(activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE)));
+        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
+        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, requestWithNormalActivity(),
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(captor.getValue().getItineraryItems()).anyMatch(item -> ACTIVITY_ID.equals(item.getActivityId()));
+    }
+
+    @Test
     void accept_whenAlreadyAccepted_shouldThrowNotMutable() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = new BookingVersion();
         version.setId(VERSION_ID);
         version.setStatus(BookingVersionStatus.ACCEPTED);
+        version.setBooking(booking);
         when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
 
         AppException ex = assertThrows(AppException.class, () ->
@@ -189,5 +388,77 @@ class BookingVersionServiceImplTest {
         assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.VOID);
         verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_REJECTED,
                 java.util.Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID, "Giá cao quá");
+    }
+
+    @Test
+    void accept_byRepresentativeFromSameSchool_shouldSucceed() {
+        UUID schoolId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSchoolId(schoolId);
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        SchoolRepresentativeProfile sameSchoolProfile = new SchoolRepresentativeProfile();
+        School school = new School();
+        school.setId(schoolId);
+        sameSchoolProfile.setSchool(school);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+        when(schoolRepresentativeProfileRepository.findById(SAME_SCHOOL_REP_PROFILE_ID))
+                .thenReturn(Optional.of(sameSchoolProfile));
+        when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.accept(VERSION_ID, SAME_SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.ACCEPTED);
+    }
+
+    @Test
+    void reject_byRepresentativeFromAnotherSchool_shouldDenyWithoutMutation() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSchoolId(UUID.randomUUID());
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        SchoolRepresentativeProfile otherSchoolProfile = new SchoolRepresentativeProfile();
+        School otherSchool = new School();
+        otherSchool.setId(UUID.randomUUID());
+        otherSchoolProfile.setSchool(otherSchool);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+        when(schoolRepresentativeProfileRepository.findById(OTHER_SCHOOL_REP_PROFILE_ID))
+                .thenReturn(Optional.of(otherSchoolProfile));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.reject(
+                VERSION_ID, "Not ours", OTHER_SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
+        verify(bookingVersionRepository, never()).save(any());
+        verify(bookingRepository, never()).save(any());
+        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void accept_byRepresentativeFromAnotherSchool_shouldDenyWithoutMutation() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSchoolId(UUID.randomUUID());
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+        when(schoolRepresentativeProfileRepository.findById(OTHER_SCHOOL_REP_PROFILE_ID))
+                .thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class, () -> bookingVersionService.accept(
+                VERSION_ID, OTHER_SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
+        verify(bookingVersionRepository, never()).save(any());
+        verify(bookingRepository, never()).save(any());
+        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
     }
 }

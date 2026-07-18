@@ -22,4 +22,7 @@ public interface PublicTourPackageService {
      * non-PUBLISHED package — identical error, no existence leak (EDS-001 §9.3).
      */
     PublicTourPackageResponse findPublicById(UUID id);
+
+    /** Count packages visible on the public catalog (PUBLISHED only). */
+    long countPublished();
 }

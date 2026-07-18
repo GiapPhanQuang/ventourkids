@@ -1,6 +1,7 @@
 package com.ventourkids.features.schoolregistration.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.identity.entity.RegistrationRequestStatus;
 import com.ventourkids.features.schoolregistration.dto.AdminFinalRejectRequest;
 import com.ventourkids.features.schoolregistration.dto.AdminRequestRevisionRequest;
@@ -52,7 +53,7 @@ class AdminSchoolRepresentativeApprovalControllerTest {
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
 
     @MockitoBean
-    private com.ventourkids.common.exception.CustomErrorResponseWriter customErrorResponseWriter;
+    private CustomErrorResponseWriter customErrorResponseWriter;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -77,7 +78,8 @@ class AdminSchoolRepresentativeApprovalControllerTest {
         SchoolRepRegistrationDto dto = new SchoolRepRegistrationDto(
                 requestId, "John Doe", "Test School", "test@test.com", "123",
                 RegistrationRequestStatus.PENDING_ADMIN_APPROVAL, Instant.now(),
-                "Principal", "Admin", null, "123 Main St", "123456789", "school@test.com", "www.test.com");
+                "Principal", "Admin", null, "123 Main St", "123456789", "school@test.com", "www.test.com",
+                com.ventourkids.features.identity.entity.SchoolStatus.PENDING_VERIFICATION, false);
                 
         when(service.getRegistrations(any(), any())).thenReturn(new PageImpl<>(List.of(dto)));
 

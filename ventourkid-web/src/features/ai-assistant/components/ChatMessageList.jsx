@@ -5,6 +5,7 @@ import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import ChatMessageBubble from './ChatMessageBubble'
 
 function ChatMessageList({
+  audienceLabel,
   compact = false,
   messages,
   isLoading,
@@ -50,7 +51,20 @@ function ChatMessageList({
         <Typography fontWeight={700} variant={compact ? 'subtitle1' : 'h6'}>
           {welcomeMessage || 'Hỏi trợ lý VentourKids'}
         </Typography>
-        <Stack direction="row" flexWrap="wrap" gap={1} justifyContent="center" sx={{ mt: compact ? 2 : 3 }}>
+        {audienceLabel ? (
+          <Chip color="primary" label={audienceLabel} size="small" sx={{ mt: 1 }} variant="outlined" />
+        ) : null}
+        <Stack
+          alignItems="stretch"
+          direction="column"
+          spacing={1}
+          sx={{
+            mt: compact ? 2 : 3,
+            width: '100%',
+            maxWidth: compact ? '100%' : 520,
+            px: compact ? 0.25 : 0,
+          }}
+        >
           {suggestedQuestions.map((question) => (
             <Chip
               key={question}
@@ -59,6 +73,17 @@ function ChatMessageList({
               label={question}
               onClick={() => onSuggestedQuestion(question)}
               size={compact ? 'small' : 'medium'}
+              sx={{
+                height: 'auto',
+                justifyContent: 'flex-start',
+                width: '100%',
+                '& .MuiChip-label': {
+                  display: 'block',
+                  py: compact ? 0.75 : 1,
+                  textAlign: 'left',
+                  whiteSpace: 'normal',
+                },
+              }}
               variant="outlined"
             />
           ))}

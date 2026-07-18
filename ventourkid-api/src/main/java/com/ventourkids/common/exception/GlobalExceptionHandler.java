@@ -5,6 +5,8 @@ import jakarta.validation.ConstraintViolation;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -69,6 +71,32 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of("VALIDATION_FAILED", message, HttpStatus.BAD_REQUEST));
     }
 
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingRequestParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException exception,
+            Locale locale) {
+        String message = "Required query parameter is missing: " + exception.getParameterName();
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of(
+                        "VALIDATION_FAILED",
+                        resolve("VALIDATION_FAILED", message, locale),
+                        HttpStatus.BAD_REQUEST));
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleArgumentTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException exception,
+            Locale locale) {
+        String message = "Invalid value for parameter: " + exception.getName();
+        return ResponseEntity
+                .badRequest()
+                .body(ErrorResponse.of(
+                        "VALIDATION_FAILED",
+                        resolve("VALIDATION_FAILED", message, locale),
+                        HttpStatus.BAD_REQUEST));
+    }
+
     /**
      * Handles JWT exceptions and returns a structured error response.
      * @param exception
@@ -83,6 +111,16 @@ public class GlobalExceptionHandler {
                         "AUTH_INVALID_TOKEN",
                         resolve("AUTH_INVALID_TOKEN", "Invalid authentication token", locale),
                         HttpStatus.UNAUTHORIZED));
+    }
+
+    @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
+    public ResponseEntity<ErrorResponse> handleAccessDenied(Exception exception, Locale locale) {
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of(
+                        "ACCESS_DENIED",
+                        resolve("ACCESS_DENIED", "You do not have permission to access this resource", locale),
+                        HttpStatus.FORBIDDEN));
     }
 
     /**

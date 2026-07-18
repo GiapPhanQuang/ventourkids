@@ -19,14 +19,15 @@ public class OperationPlanServiceImpl implements OperationPlanService {
 
     @Override
     @Transactional
-    public void createForConfirmedBooking(UUID bookingId, UUID bookingVersionId) {
-        if (operationPlanRepository.findByBookingId(bookingId).isPresent()) {
-            return; // idempotent
-        }
+    public OperationPlan ensureForConfirmedBooking(UUID bookingId, UUID bookingVersionId) {
+        return operationPlanRepository.findByBookingId(bookingId).orElseGet(() -> createPlan(bookingId, bookingVersionId));
+    }
+
+    private OperationPlan createPlan(UUID bookingId, UUID bookingVersionId) {
         OperationPlan plan = new OperationPlan();
         plan.setBookingId(bookingId);
         plan.setBookingVersionId(bookingVersionId);
         plan.setStatus(OperationPlanStatus.PENDING_PLANNING);
-        operationPlanRepository.save(plan);
+        return operationPlanRepository.save(plan);
     }
 }

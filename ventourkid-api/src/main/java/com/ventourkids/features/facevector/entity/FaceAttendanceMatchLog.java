@@ -11,7 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "face_vector", name = "face_attendance_match_log")
+@Table(name = "face_attendance_match_log")
 public class FaceAttendanceMatchLog {
     @Id
     private UUID id;
@@ -31,11 +31,11 @@ public class FaceAttendanceMatchLog {
     @Column(name = "input_image_url", columnDefinition = "TEXT")
     private String inputImageUrl;
 
-    @Column(name = "detected_student_id")
-    private UUID detectedStudentId;
+    @Column(name = "detected_roster_student_id")
+    private UUID detectedRosterStudentId;
 
-    @Column(name = "matched_face_profile_id")
-    private UUID matchedFaceProfileId;
+    @Column(name = "matched_roster_student_id")
+    private UUID matchedRosterStudentId;
 
     @Column(precision = 8, scale = 6)
     private BigDecimal confidence;
@@ -110,20 +110,20 @@ public class FaceAttendanceMatchLog {
         this.inputImageUrl = inputImageUrl;
     }
 
-    public UUID getDetectedStudentId() {
-        return detectedStudentId;
+    public UUID getDetectedRosterStudentId() {
+        return detectedRosterStudentId;
     }
 
-    public void setDetectedStudentId(UUID detectedStudentId) {
-        this.detectedStudentId = detectedStudentId;
+    public void setDetectedRosterStudentId(UUID detectedRosterStudentId) {
+        this.detectedRosterStudentId = detectedRosterStudentId;
     }
 
-    public UUID getMatchedFaceProfileId() {
-        return matchedFaceProfileId;
+    public UUID getMatchedRosterStudentId() {
+        return matchedRosterStudentId;
     }
 
-    public void setMatchedFaceProfileId(UUID matchedFaceProfileId) {
-        this.matchedFaceProfileId = matchedFaceProfileId;
+    public void setMatchedRosterStudentId(UUID matchedRosterStudentId) {
+        this.matchedRosterStudentId = matchedRosterStudentId;
     }
 
     public BigDecimal getConfidence() {

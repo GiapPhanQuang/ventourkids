@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { useAuthStore } from '../../auth/store/authStore'
 import { createOrResumeConversation, getConversationBySession } from '../api/aiAssistantApi'
 import { streamAiMessage } from '../api/aiStreamApi'
 import { aiQuerySchema } from '../schemas/aiQuerySchema'
 import {
-  getOrCreateSessionId,
   resetChatSession,
-  saveConversationId,
+  resolveChatSessionId,
+  rotateGuestSessionAfterLogout,
 } from '../utils/chatConversationStorage'
 
 function createMessageId() {
@@ -34,28 +35,47 @@ function resolveErrorMessage(error) {
 }
 
 export function useAiChat() {
+  const accountId = useAuthStore((state) => state.user?.id ?? null)
+  const isAuthInitialized = useAuthStore((state) => state.isInitialized)
+
   const [messages, setMessages] = useState([])
   const [conversationId, setConversationId] = useState(null)
   const [isBootstrapping, setIsBootstrapping] = useState(true)
   const [isLoading, setIsLoading] = useState(false)
 
+  const previousAccountIdRef = useRef(accountId)
+
   useEffect(() => {
+    if (!isAuthInitialized) return
+
     let active = true
+    const previousAccountId = previousAccountIdRef.current
+    previousAccountIdRef.current = accountId
+
+    if (previousAccountId && !accountId) {
+      rotateGuestSessionAfterLogout()
+    }
+
+    setIsBootstrapping(true)
+    setMessages([])
+    setConversationId(null)
 
     async function bootstrapConversation() {
       try {
-        const sessionId = getOrCreateSessionId()
+        const sessionId = accountId
+          ? resolveChatSessionId(accountId)
+          : resolveChatSessionId(null)
+
         const conversation = await createOrResumeConversation(sessionId)
         if (!active) return
 
         setConversationId(conversation.id)
-        saveConversationId(conversation.id)
 
         const detail = await getConversationBySession(sessionId)
         if (!active) return
 
         setMessages((detail.messages || []).map(mapServerMessage))
-      } catch (error) {
+      } catch {
         if (active) {
           toast.error('Không thể tải hội thoại AI. Vui lòng tải lại trang.')
         }
@@ -70,7 +90,7 @@ export function useAiChat() {
     return () => {
       active = false
     }
-  }, [])
+  }, [accountId, isAuthInitialized])
 
   const sendMessage = useCallback(async (rawQuestion) => {
     const parsed = aiQuerySchema.safeParse({ question: rawQuestion })
@@ -127,19 +147,18 @@ export function useAiChat() {
     if (isLoading) return
 
     try {
-      const sessionId = resetChatSession()
+      const sessionId = resetChatSession(accountId)
       const conversation = await createOrResumeConversation(sessionId)
       setConversationId(conversation.id)
-      saveConversationId(conversation.id)
       setMessages([])
-    } catch (error) {
+    } catch {
       toast.error('Không thể bắt đầu hội thoại mới. Vui lòng thử lại.')
     }
-  }, [isLoading])
+  }, [accountId, isLoading])
 
   return {
     messages,
-    isLoading: isLoading || isBootstrapping,
+    isLoading: isLoading || isBootstrapping || !isAuthInitialized,
     sendMessage,
     clearChat,
   }

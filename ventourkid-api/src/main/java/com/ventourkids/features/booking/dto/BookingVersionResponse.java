@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.dto;
 
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
+import com.ventourkids.management.activity.entity.ActivityKind;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,18 +16,26 @@ public record BookingVersionResponse(
         int numberOfStudents,
         int numberOfTourGuides,
         int numberOfTrackers,
+        /** Tổng hợp từ {@code vehicles} cho tương thích hiển thị cũ (nhiều loại xe: xem {@code vehicles}). */
         int numberOfVehicles,
+        /** Tóm tắt loại xe cho tương thích cũ (nhiều loại xe: xem {@code vehicles}). */
         String vehicleType,
         BigDecimal pricePerStudent,
         BigDecimal depositPercent,
         BigDecimal depositAmount,
         String otherInfo,
+        List<VehicleLine> vehicles,
         List<ItineraryItem> itineraryItems,
         Instant createdAt,
         Instant updatedAt) {
 
+    /** Một dòng xe của đề xuất — nhiều loại xe/chuyến (ADR-BOOKING-multiple-vehicle-types-in-proposal). */
+    public record VehicleLine(String vehicleType, int quantity, String note) {
+    }
+
     /** Resolved itinerary slot: activity + destination names for display. */
     public record ItineraryItem(
+            ActivityKind kind,
             UUID activityId,
             String activityName,
             UUID destinationId,
