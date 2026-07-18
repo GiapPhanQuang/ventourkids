@@ -1,8 +1,9 @@
 spring:
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
+      # Blog inline video allows up to 50 MB; keep headroom for multipart overhead.
+      max-file-size: 55MB
+      max-request-size: 55MB
   config:
     import:
       - optional:file:.env[.properties]

@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record AttendanceRecordResponse(
         UUID sessionId,
+        UUID checkpointId,
         UUID rosterStudentId,
         String finalStatus,
         String method,
