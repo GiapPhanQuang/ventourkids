@@ -542,7 +542,7 @@ function CreateProposalPage() {
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Đặt cọc (%)</span>
-              <input type="number" step="0.1" onWheel={noWheel} className={inputClass(errors.depositPercent)} {...register('depositPercent')} />
+              <input type="number" min="0.01" max="100" step="0.1" onWheel={noWheel} className={inputClass(errors.depositPercent)} {...register('depositPercent')} />
               {errors.depositPercent && <p className="mt-1 text-xs text-red-500">{errors.depositPercent.message}</p>}
             </label>
             <div className="sm:col-span-2 rounded-xl bg-neutral-50 px-4 py-3">

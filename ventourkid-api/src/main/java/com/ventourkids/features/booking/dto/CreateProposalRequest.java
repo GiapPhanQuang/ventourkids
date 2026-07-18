@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -45,9 +46,10 @@ public class CreateProposalRequest {
     @Positive
     private BigDecimal pricePerStudent;
 
-    /** Deposit as a percentage (0–100); depositAmount is computed from it server-side. */
+    /** Deposit as a percentage greater than 0 and at most 100; computed server-side. */
     @NotNull
     @Positive
+    @DecimalMax("100")
     private BigDecimal depositPercent;
 
     private String otherInfo;

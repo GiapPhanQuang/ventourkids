@@ -9,21 +9,20 @@ import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
-import com.ventourkids.features.booking.entity.Contract;
-import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingStatusHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
-import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
-import com.ventourkids.management.operationplan.service.OperationPlanService;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,35 +39,32 @@ public class BookingServiceImpl implements BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingVersionRepository bookingVersionRepository;
-    private final ContractRepository contractRepository;
     private final BookingStateMachine bookingStateMachine;
     private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
     private final BookingItineraryItemRepository bookingItineraryItemRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final SalesStaffProfileRepository salesStaffProfileRepository;
     private final ActivityRepository activityRepository;
-    private final OperationPlanService operationPlanService;
+    private final TourPackageRepository tourPackageRepository;
 
     public BookingServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
-            ContractRepository contractRepository,
             BookingStateMachine bookingStateMachine,
             BookingStatusHistoryRepository bookingStatusHistoryRepository,
             BookingItineraryItemRepository bookingItineraryItemRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             SalesStaffProfileRepository salesStaffProfileRepository,
             ActivityRepository activityRepository,
-            OperationPlanService operationPlanService) {
+            TourPackageRepository tourPackageRepository) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
-        this.contractRepository = contractRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.bookingStatusHistoryRepository = bookingStatusHistoryRepository;
         this.bookingItineraryItemRepository = bookingItineraryItemRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.salesStaffProfileRepository = salesStaffProfileRepository;
         this.activityRepository = activityRepository;
-        this.operationPlanService = operationPlanService;
+        this.tourPackageRepository = tourPackageRepository;
     }
 
     @Override
@@ -93,6 +89,8 @@ public class BookingServiceImpl implements BookingService {
                         HttpStatus.BAD_REQUEST);
             }
         }
+
+        validateTourPackage(req);
 
         Booking booking = new Booking();
         booking.setChannel(channel);
@@ -130,6 +128,30 @@ public class BookingServiceImpl implements BookingService {
         bookingStateMachine.transition(saved, BookingTransitionEvent.SUBMIT, Set.of(actorRole), actorAccountId, null);
         Booking submitted = bookingRepository.save(saved);
         return toResponse(submitted);
+    }
+
+    private void validateTourPackage(CreateBookingRequest req) {
+        if (req.getTourPackageId() == null) {
+            return;
+        }
+
+        TourPackage tourPackage = tourPackageRepository
+                .findByIdAndStatus(req.getTourPackageId(), TourPackageStatus.PUBLISHED)
+                .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND",
+                        "Tour package not found or is not published", HttpStatus.NOT_FOUND));
+
+        int studentCount = req.getExpectedStudentCount();
+        Integer minCapacity = tourPackage.getMinCapacity();
+        Integer maxCapacity = tourPackage.getMaxCapacity();
+        if ((minCapacity != null && studentCount < minCapacity)
+                || (maxCapacity != null && studentCount > maxCapacity)) {
+            String range = minCapacity != null && maxCapacity != null
+                    ? minCapacity + "-" + maxCapacity
+                    : minCapacity != null ? "at least " + minCapacity : "at most " + maxCapacity;
+            throw new AppException("BKG_PACKAGE_CAPACITY_MISMATCH",
+                    "Expected student count must be " + range + " for the selected tour package",
+                    HttpStatus.BAD_REQUEST);
+        }
     }
 
     @Override
@@ -228,30 +250,6 @@ public class BookingServiceImpl implements BookingService {
         }
         booking.setSalesStaffProfileId(next);
         return toResponse(bookingRepository.save(booking));
-    }
-
-    @Override
-    @Transactional
-    public BookingResponse confirm(UUID id, UUID tourManagerProfileId, UUID actorAccountId) {
-        Booking booking = getOrThrow(id);
-
-        List<BookingVersion> versions = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(id);
-        BookingVersion latestVersion = versions.stream().findFirst().orElse(null);
-        boolean hasApprovedContract = latestVersion != null
-                && contractRepository.findByBookingVersion_Id(latestVersion.getId()).stream()
-                        .anyMatch(contract -> contract.getStatus() == ContractStatus.APPROVED);
-
-        if (!hasApprovedContract) {
-            // BR-13
-            throw new AppException("BKG_CONTRACT_NOT_APPROVED",
-                    "Booking's contract must be approved before confirming the tour instance", HttpStatus.CONFLICT);
-        }
-
-        bookingStateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
-                Set.of("TOUR_MANAGER"), actorAccountId, null);
-        Booking saved = bookingRepository.save(booking);
-        operationPlanService.ensureForConfirmedBooking(saved.getId(), latestVersion.getId());
-        return toResponse(saved);
     }
 
     @Override

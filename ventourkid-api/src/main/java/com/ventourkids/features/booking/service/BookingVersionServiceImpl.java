@@ -17,7 +17,9 @@ import com.ventourkids.features.booking.repository.BookingVersionVehicleReposito
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
+import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.destination.entity.DestinationStatus;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
@@ -177,7 +179,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                             "Normal itinerary item requires activityId", HttpStatus.BAD_REQUEST);
                 }
                 entity.setKind(kind);
-                entity.setActivityId(kind == ActivityKind.NORMAL ? item.getActivityId() : null);
+                entity.setActivityId(kind == ActivityKind.NORMAL ? validateActivity(item.getActivityId()).getId() : null);
                 // start_datetime is NOT NULL — default to now() when the proposal doesn't specify a
                 // per-activity time (Sales Staff can schedule precise times during operation planning).
                 entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : Instant.now());
@@ -193,6 +195,19 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 Set.of("SALES_STAFF"), actorAccountId, null);
         bookingRepository.save(booking);
         return toResponse(saved);
+    }
+
+    private Activity validateActivity(UUID activityId) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new AppException("PKG_ACTIVITY_NOT_FOUND",
+                        "Referenced activity not found", HttpStatus.NOT_FOUND));
+        if (activity.getStatus() != ActivityStatus.ACTIVE
+                || activity.getDestination() == null
+                || activity.getDestination().getStatus() != DestinationStatus.ACTIVE) {
+            throw new AppException("PKG_ACTIVITY_NOT_USABLE",
+                    "Activity is not usable (inactive activity or inactive destination)", HttpStatus.CONFLICT);
+        }
+        return activity;
     }
 
     /**
@@ -284,6 +299,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     @Transactional
     public BookingVersionResponse accept(UUID versionId, UUID schoolRepProfileId, UUID actorAccountId) {
         BookingVersion version = getOrThrow(versionId);
+        assertCanView(version.getBooking(), schoolRepProfileId, Set.of("SCHOOL_REPRESENTATIVE"));
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.ACCEPTED); // BR-112 — from here on, immutable
@@ -301,6 +317,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     @Transactional
     public BookingVersionResponse reject(UUID versionId, String reason, UUID schoolRepProfileId, UUID actorAccountId) {
         BookingVersion version = getOrThrow(versionId);
+        assertCanView(version.getBooking(), schoolRepProfileId, Set.of("SCHOOL_REPRESENTATIVE"));
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.VOID); // BR-110

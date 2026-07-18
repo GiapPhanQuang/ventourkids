@@ -58,11 +58,6 @@ export async function recordRejection(bookingId, reason) {
   return unwrap(response)
 }
 
-export async function confirmBooking(bookingId) {
-  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/confirm`)
-  return unwrap(response)
-}
-
 export async function cancelBooking(bookingId, reason) {
   const response = await axiosClient.patch(`/v1/bookings/${bookingId}/cancel`, { reason })
   return unwrap(response)

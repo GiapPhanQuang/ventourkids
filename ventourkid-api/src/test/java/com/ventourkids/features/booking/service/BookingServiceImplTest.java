@@ -9,20 +9,19 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
-import com.ventourkids.features.booking.entity.Contract;
-import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingStatusHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
-import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.repository.ActivityRepository;
-import com.ventourkids.management.operationplan.service.OperationPlanService;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,7 +38,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -58,8 +56,6 @@ class BookingServiceImplTest {
     @Mock
     private BookingVersionRepository bookingVersionRepository;
     @Mock
-    private ContractRepository contractRepository;
-    @Mock
     private BookingStateMachine bookingStateMachine;
     @Mock
     private BookingStatusHistoryRepository bookingStatusHistoryRepository;
@@ -72,16 +68,30 @@ class BookingServiceImplTest {
     @Mock
     private ActivityRepository activityRepository;
     @Mock
-    private OperationPlanService operationPlanService;
+    private TourPackageRepository tourPackageRepository;
 
     private BookingService bookingService;
 
     @BeforeEach
     void setUp() {
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
-                contractRepository, bookingStateMachine, bookingStatusHistoryRepository,
+                bookingStateMachine, bookingStatusHistoryRepository,
                 bookingItineraryItemRepository, schoolRepresentativeProfileRepository,
-                salesStaffProfileRepository, activityRepository, operationPlanService);
+                salesStaffProfileRepository, activityRepository, tourPackageRepository);
+
+        TourPackage publishedPackage = packageWithCapacity(40, 120);
+        org.mockito.Mockito.lenient()
+                .when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
+                .thenReturn(Optional.of(publishedPackage));
+    }
+
+    private TourPackage packageWithCapacity(Integer minCapacity, Integer maxCapacity) {
+        TourPackage tourPackage = new TourPackage();
+        tourPackage.setId(TOUR_PACKAGE_ID);
+        tourPackage.setStatus(TourPackageStatus.PUBLISHED);
+        tourPackage.setMinCapacity(minCapacity);
+        tourPackage.setMaxCapacity(maxCapacity);
+        return tourPackage;
     }
 
     private CreateBookingRequest validCreateRequest() {
@@ -123,6 +133,72 @@ class BookingServiceImplTest {
 
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void create_withoutTourPackage_shouldPersist() {
+        CreateBookingRequest req = validCreateRequest();
+        req.setTourPackageId(null);
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingResponse response = bookingService.create(req, SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
+
+        assertThat(response.tourPackageId()).isNull();
+        org.mockito.Mockito.verify(tourPackageRepository, org.mockito.Mockito.never())
+                .findByIdAndStatus(any(), any());
+    }
+
+    @Test
+    void create_whenTourPackageIsMissingOrNotPublished_shouldThrowNotFound() {
+        when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
+                .thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("PKG_TOURPACKAGE_NOT_FOUND");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        org.mockito.Mockito.verify(bookingRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void create_whenStudentCountIsBelowMinimumCapacity_shouldThrow() {
+        when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
+                .thenReturn(Optional.of(packageWithCapacity(81, 120)));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
+        assertThat(ex.getMessage()).contains("81-120");
+    }
+
+    @Test
+    void create_whenStudentCountIsAboveMaximumCapacity_shouldThrow() {
+        when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
+                .thenReturn(Optional.of(packageWithCapacity(40, 79)));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
+        assertThat(ex.getMessage()).contains("40-79");
+    }
+
+    @Test
+    void create_withOpenCapacityBounds_shouldOnlyApplyPresentBound() {
+        when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
+                .thenReturn(Optional.of(packageWithCapacity(null, 80)));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
+
+        assertThat(response.expectedStudentCount()).isEqualTo(80);
     }
 
     // === claim() ===
@@ -192,65 +268,6 @@ class BookingServiceImplTest {
                 bookingService.decline(BOOKING_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
         assertThat(ex.getCode()).isEqualTo("BKG_NO_OTHER_SALES");
-    }
-
-    // === confirm() — BR-13 ===
-    @Test
-    void confirm_whenActiveVersionHasNoApprovedContract_shouldThrow() {
-        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_APPROVED);
-        BookingVersion version = new BookingVersion();
-        version.setId(UUID.randomUUID());
-        version.setStatus(BookingVersionStatus.ACCEPTED);
-        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID))
-                .thenReturn(List.of(version));
-        when(contractRepository.findByBookingVersion_Id(version.getId())).thenReturn(List.of());
-
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.confirm(BOOKING_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID));
-
-        assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_NOT_APPROVED");
-    }
-
-    @Test
-    void confirm_whenActiveVersionHasApprovedContract_shouldTransitionAndEnsureOperationPlan() {
-        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_APPROVED);
-        BookingVersion version = new BookingVersion();
-        version.setId(UUID.randomUUID());
-        version.setStatus(BookingVersionStatus.ACCEPTED);
-        Contract approvedContract = new Contract();
-        approvedContract.setStatus(ContractStatus.APPROVED);
-
-        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID))
-                .thenReturn(List.of(version));
-        when(contractRepository.findByBookingVersion_Id(version.getId())).thenReturn(List.of(approvedContract));
-        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        bookingService.confirm(BOOKING_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID);
-
-        org.mockito.Mockito.verify(bookingStateMachine).transition(
-                booking, BookingTransitionEvent.TOUR_CONFIRMED, Set.of("TOUR_MANAGER"), ACTOR_ACCOUNT_ID, null);
-        org.mockito.Mockito.verify(operationPlanService).ensureForConfirmedBooking(BOOKING_ID, version.getId());
-    }
-
-    @Test
-    void confirm_whenActiveVersionHasNoApprovedContract_shouldNotEnsureOperationPlan() {
-        Booking booking = bookingWithStatus(BookingStatus.CONTRACT_APPROVED);
-        BookingVersion version = new BookingVersion();
-        version.setId(UUID.randomUUID());
-        version.setStatus(BookingVersionStatus.ACCEPTED);
-        Contract draftContract = new Contract();
-        draftContract.setStatus(ContractStatus.DRAFT);
-        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
-        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID))
-                .thenReturn(List.of(version));
-        when(contractRepository.findByBookingVersion_Id(version.getId())).thenReturn(List.of(draftContract));
-
-        assertThrows(AppException.class, () ->
-                bookingService.confirm(BOOKING_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID));
-
-        org.mockito.Mockito.verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
     // === findById() — BR-49 ownership ===

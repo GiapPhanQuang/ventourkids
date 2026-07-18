@@ -48,7 +48,6 @@ import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalRevi
 import ProposalDecisionPage from '../features/booking/pages/schoolRep/ProposalDecisionPage'
 import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
 import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
-import ConfirmTourInstancePage from '../features/booking/pages/tourManager/ConfirmTourInstancePage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
 import ActivityListPage from '../features/activity/pages/ActivityListPage'
@@ -172,10 +171,9 @@ export const router = createBrowserRouter([
               { path: '/sales/bookings/:id/proposal/new', element: salesOnly(<CreateProposalPage />) },
               { path: '/sales/bookings/:id/contract/upload', element: salesOnly(<UploadContractPage />) },
               { path: '/sales/contracts/:contractId/submit', element: salesOnly(<SubmitApprovalPage />) },
-              // === Booking feature (MF02) — Tour Manager (chỉ phần UC-TM-07 Contract/Confirm) ===
+              // === Booking feature (MF02) — Tour Manager contract review ===
               { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
               { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
-              { path: '/tour-manager/contracts/:id/confirm', element: tourManagerOnly(<ConfirmTourInstancePage />) },
               {
                 path: '/tours',
                 element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,
