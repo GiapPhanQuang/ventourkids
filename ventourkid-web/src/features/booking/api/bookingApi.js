@@ -79,6 +79,11 @@ export async function listProposalVersions(bookingId) {
   return unwrap(response, [])
 }
 
+export async function getProposalTemplate(bookingId) {
+  const response = await axiosClient.get(`/v1/bookings/${bookingId}/proposal-template`)
+  return unwrap(response, null)
+}
+
 export async function createProposal(bookingId, payload) {
   const response = await axiosClient.post(`/v1/bookings/${bookingId}/versions`, payload)
   return unwrap(response)

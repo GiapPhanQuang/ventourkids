@@ -1,4 +1,4 @@
-package com.ventourkids.integration.trackasia;
+package com.ventourkids.integration.map4d;
 
 import com.ventourkids.security.AccountStatusFilter;
 import com.ventourkids.security.jwt.JwtAuthenticationFilter;
@@ -29,13 +29,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(
-        controllers = TrackAsiaController.class,
+        controllers = Map4dController.class,
         excludeFilters = @ComponentScan.Filter(
                 type = FilterType.ASSIGNABLE_TYPE,
                 classes = { AccountStatusFilter.class, JwtAuthenticationFilter.class }))
 @AutoConfigureMockMvc
-@Import(TrackAsiaControllerSecurityTest.MethodSecurityTestConfig.class)
-class TrackAsiaControllerSecurityTest {
+@Import(Map4dControllerSecurityTest.MethodSecurityTestConfig.class)
+class Map4dControllerSecurityTest {
 
     private static final String ACTOR_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -43,28 +43,28 @@ class TrackAsiaControllerSecurityTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private TrackAsiaClient trackAsiaClient;
+    private Map4dClient map4dClient;
 
     @Test
     void autocomplete_deniesUserWithoutDestinationManagePermission() throws Exception {
-        mockMvc.perform(get("/api/v1/trackasia/place/autocomplete")
+        mockMvc.perform(get("/api/v1/map4d/place/autocomplete")
                 .param("input", "Bao tang")
                 .with(user(ACTOR_ID).authorities(new SimpleGrantedAuthority("DESTINATION_VIEW"))))
                 .andExpect(status().isForbidden());
 
-        verify(trackAsiaClient, never()).autocomplete(any(), any());
+        verify(map4dClient, never()).autocomplete(any(), any());
     }
 
     @Test
     void autocomplete_allowsUserWithDestinationManagePermission() throws Exception {
-        when(trackAsiaClient.autocomplete(eq("Bao tang"), eq(5)))
+        when(map4dClient.autocomplete(eq("Bao tang"), eq(5)))
                 .thenReturn(Map.of(
                         "status", "OK",
                         "predictions", List.of(Map.of(
                                 "place_id", "pid-001",
                                 "description", "Bao tang Dan toc hoc Viet Nam"))));
 
-        mockMvc.perform(get("/api/v1/trackasia/place/autocomplete")
+        mockMvc.perform(get("/api/v1/map4d/place/autocomplete")
                 .param("input", "Bao tang")
                 .param("size", "5")
                 .with(user(ACTOR_ID).authorities(new SimpleGrantedAuthority("DESTINATION_MANAGE"))))

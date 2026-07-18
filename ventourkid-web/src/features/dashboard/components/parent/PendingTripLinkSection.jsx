@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   Alert,
   Box,
@@ -13,6 +14,10 @@ import AddLinkOutlinedIcon from '@mui/icons-material/AddLinkOutlined'
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
 import PhoneIphoneOutlinedIcon from '@mui/icons-material/PhoneIphoneOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
+
+import { getPendingTourPackage } from '../../api/parentDashboardApi'
+import TourRouteMapDialog from './TourRouteMapDialog'
 
 function formatDate(value) {
   if (!value) return '-'
@@ -29,6 +34,23 @@ function PendingTripLinkSection({
   onSelectActivity,
   onOpenStudentLink,
 }) {
+  const [routeDialog, setRouteDialog] = useState({ open: false, tour: null, loading: false, error: '' })
+
+  const openRoute = async (activity) => {
+    setRouteDialog({ open: true, tour: null, loading: true, error: '' })
+    try {
+      const tour = await getPendingTourPackage(activity.operationPlanId)
+      setRouteDialog({ open: true, tour, loading: false, error: '' })
+    } catch (requestError) {
+      setRouteDialog({
+        open: true,
+        tour: null,
+        loading: false,
+        error: requestError.message || 'Không thể tải điểm đến và lộ trình tour.',
+      })
+    }
+  }
+
   if (loading) {
     return (
       <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
@@ -139,18 +161,31 @@ function PendingTripLinkSection({
                       <Typography variant="body2" color="text.secondary">
                         Liên kết học sinh trong hoạt động này bằng mã định danh hoặc fallback. OTP chỉ được gửi sau khi thông tin học sinh khớp roster.
                       </Typography>
-                      <Button
-                        variant="contained"
-                        startIcon={isLinking ? <CircularProgress size={16} color="inherit" /> : <AddLinkOutlinedIcon />}
-                        disabled={isLinking}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onOpenStudentLink(activity)
-                        }}
-                        sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700, flexShrink: 0 }}
-                      >
-                        {isLinking ? 'Đang gửi OTP...' : 'Liên kết học sinh'}
-                      </Button>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} flexShrink={0}>
+                        <Button
+                          variant="outlined"
+                          startIcon={<MapOutlinedIcon />}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            openRoute(activity)
+                          }}
+                          sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                        >
+                          Xem điểm đến
+                        </Button>
+                        <Button
+                          variant="contained"
+                          startIcon={isLinking ? <CircularProgress size={16} color="inherit" /> : <AddLinkOutlinedIcon />}
+                          disabled={isLinking}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onOpenStudentLink(activity)
+                          }}
+                          sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700 }}
+                        >
+                          {isLinking ? 'Đang gửi OTP...' : 'Liên kết học sinh'}
+                        </Button>
+                      </Stack>
                     </Stack>
                   </Box>
                 </Collapse>
@@ -159,6 +194,13 @@ function PendingTripLinkSection({
           })}
         </Stack>
       )}
+      <TourRouteMapDialog
+        open={routeDialog.open}
+        tour={routeDialog.tour}
+        loading={routeDialog.loading}
+        error={routeDialog.error}
+        onClose={() => setRouteDialog({ open: false, tour: null, loading: false, error: '' })}
+      />
     </Box>
   )
 }

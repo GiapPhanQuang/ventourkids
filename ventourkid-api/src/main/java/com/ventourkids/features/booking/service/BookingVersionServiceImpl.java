@@ -3,6 +3,7 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
+import com.ventourkids.features.booking.dto.ProposalTemplateResponse;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
@@ -17,6 +18,10 @@ import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileR
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
+import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +47,8 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     private final ActivityRepository activityRepository;
     private final BookingStateMachine bookingStateMachine;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    private final TourPackageRepository tourPackageRepository;
+    private final TourPackageItineraryItemRepository tourPackageItineraryItemRepository;
 
     private static final ZoneId ZONE_VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -51,7 +58,9 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             BookingVersionVehicleRepository bookingVersionVehicleRepository,
             ActivityRepository activityRepository,
             BookingStateMachine bookingStateMachine,
-            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository) {
+            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
+            TourPackageRepository tourPackageRepository,
+            TourPackageItineraryItemRepository tourPackageItineraryItemRepository) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingItineraryItemRepository = bookingItineraryItemRepository;
@@ -59,6 +68,42 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         this.activityRepository = activityRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
+        this.tourPackageRepository = tourPackageRepository;
+        this.tourPackageItineraryItemRepository = tourPackageItineraryItemRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProposalTemplateResponse getProposalTemplate(UUID bookingId, UUID salesProfileId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
+        if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
+            throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
+        }
+        if (booking.getTourPackageId() == null) {
+            return new ProposalTemplateResponse(null, null, null, List.of());
+        }
+        TourPackage tourPackage = tourPackageRepository.findById(booking.getTourPackageId())
+                .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND", "Tour package not found", HttpStatus.NOT_FOUND));
+        List<ProposalTemplateResponse.ItineraryItem> itineraryItems = tourPackageItineraryItemRepository
+                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId())
+                .stream()
+                .map(this::toProposalTemplateItem)
+                .toList();
+        return new ProposalTemplateResponse(
+                tourPackage.getId(), tourPackage.getName(), tourPackage.getBasePrice(), itineraryItems);
+    }
+
+    private ProposalTemplateResponse.ItineraryItem toProposalTemplateItem(TourPackageItineraryItem item) {
+        ActivityKind kind = item.getKind() == null ? ActivityKind.NORMAL : item.getKind();
+        return new ProposalTemplateResponse.ItineraryItem(
+                kind,
+                kind == ActivityKind.NORMAL && item.getActivity() != null ? item.getActivity().getId() : null,
+                kind == ActivityKind.NORMAL && item.getActivity() != null ? item.getActivity().getName() : null,
+                kind == ActivityKind.NORMAL && item.getActivity() != null
+                        ? item.getActivity().getDestination().getName()
+                        : null,
+                item.getStartTime());
     }
 
     @Override

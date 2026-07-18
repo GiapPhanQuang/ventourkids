@@ -18,6 +18,7 @@ import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
 import com.ventourkids.features.booking.repository.ContractTemplateRepository;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -56,6 +57,7 @@ public class ContractServiceImpl implements ContractService {
     private final OperationPlanService operationPlanService;
     private final ContractTemplateService contractTemplateService;
     private final ContractExportService contractExportService;
+    private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     /** Ngưỡng tổng giá trị bắt buộc TM duyệt (BR-ALT-06) — mặc định 100 triệu, chờ stakeholder chốt. */
     private final BigDecimal reviewThreshold;
 
@@ -68,6 +70,7 @@ public class ContractServiceImpl implements ContractService {
             OperationPlanService operationPlanService,
             ContractTemplateService contractTemplateService,
             ContractExportService contractExportService,
+            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             @Value("${booking.contract.review-threshold:100000000}") BigDecimal reviewThreshold) {
         this.bookingVersionRepository = bookingVersionRepository;
         this.contractRepository = contractRepository;
@@ -78,6 +81,7 @@ public class ContractServiceImpl implements ContractService {
         this.bookingStateMachine = bookingStateMachine;
         this.contractTemplateService = contractTemplateService;
         this.contractExportService = contractExportService;
+        this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.reviewThreshold = reviewThreshold;
     }
 
@@ -146,9 +150,10 @@ public class ContractServiceImpl implements ContractService {
 
     @Override
     @Transactional
-    public ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID salesProfileId,
-            UUID actorAccountId) {
+    public ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
+            Set<String> actorRoles, UUID actorAccountId) {
         Contract contract = getOrThrow(contractId);
+        assertCanAccessContract(contract, actorProfileId, actorRoles);
 
         // BR-61
         boolean isPdf = "application/pdf".equals(file.getContentType());
@@ -247,7 +252,9 @@ public class ContractServiceImpl implements ContractService {
     @Override
     @Transactional(readOnly = true)
     public ContractResponse findById(UUID contractId, UUID actorProfileId, Set<String> actorRoles) {
-        return toResponse(getOrThrow(contractId));
+        Contract contract = getOrThrow(contractId);
+        assertCanAccessContract(contract, actorProfileId, actorRoles);
+        return toResponse(contract);
     }
 
     @Override
@@ -258,11 +265,15 @@ public class ContractServiceImpl implements ContractService {
 
     @Override
     @Transactional(readOnly = true)
-    public ContractResponse findActiveByBookingVersion(UUID bookingVersionId) {
+    public ContractResponse findActiveByBookingVersion(UUID bookingVersionId, UUID actorProfileId,
+            Set<String> actorRoles) {
         return contractRepository.findByBookingVersion_Id(bookingVersionId).stream()
                 .filter(c -> c.getStatus() != ContractStatus.REJECTED)
                 .findFirst()
-                .map(this::toResponse)
+                .map(c -> {
+                    assertCanAccessContract(c, actorProfileId, actorRoles);
+                    return toResponse(c);
+                })
                 .orElse(null);
     }
 
@@ -275,6 +286,41 @@ public class ContractServiceImpl implements ContractService {
     private Contract getOrThrow(UUID contractId) {
         return contractRepository.findById(contractId)
                 .orElseThrow(() -> new AppException("BKG_CONTRACT_NOT_FOUND", "Contract not found", HttpStatus.NOT_FOUND));
+    }
+
+    private void assertCanAccessContract(Contract contract, UUID actorProfileId, Set<String> actorRoles) {
+        if (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")) {
+            return;
+        }
+
+        Booking booking = contract.getBookingVersion() != null ? contract.getBookingVersion().getBooking() : null;
+        if (booking == null) {
+            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this contract",
+                    HttpStatus.FORBIDDEN);
+        }
+
+        boolean owns = false;
+        if (actorRoles.contains("SALES_STAFF")) {
+            owns = actorProfileId != null && actorProfileId.equals(booking.getSalesStaffProfileId());
+        } else if (actorRoles.contains("SCHOOL_REPRESENTATIVE")) {
+            owns = actorProfileId != null
+                    && (actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
+                            || isSameSchool(actorProfileId, booking.getSchoolId()));
+        }
+
+        if (!owns) {
+            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this contract",
+                    HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private boolean isSameSchool(UUID actorProfileId, UUID bookingSchoolId) {
+        if (actorProfileId == null || bookingSchoolId == null) {
+            return false;
+        }
+        return schoolRepresentativeProfileRepository.findById(actorProfileId)
+                .map(p -> p.getSchool() != null && bookingSchoolId.equals(p.getSchool().getId()))
+                .orElse(false);
     }
 
     private BigDecimal totalValue(BookingVersion version) {
@@ -313,9 +359,10 @@ public class ContractServiceImpl implements ContractService {
     }
 
     private ContractResponse toResponse(Contract contract) {
-        UUID bookingVersionId = contract.getBookingVersion() != null ? contract.getBookingVersion().getId() : null;
-        UUID bookingId = contract.getBookingVersion() != null && contract.getBookingVersion().getBooking() != null
-                ? contract.getBookingVersion().getBooking().getId() : null;
+        BookingVersion version = contract.getBookingVersion();
+        Booking booking = version != null ? version.getBooking() : null;
+        UUID bookingVersionId = version != null ? version.getId() : null;
+        UUID bookingId = booking != null ? booking.getId() : null;
         String signedFileUrl = contract.getSignedDocumentId() != null
                 ? contractStorageService.generatePresignedGetUrl(contract.getSignedDocumentId())
                 : null;
@@ -323,14 +370,29 @@ public class ContractServiceImpl implements ContractService {
         List<Integer> deviated = contract.getClauses() != null && contract.getContractTemplate() != null
                 ? computeDeviatedIndexes(contract)
                 : List.of();
+        Map<String, String> variables = contract.getVariables() == null ? Map.of() : contract.getVariables();
+        List<ContractClauseSnapshot> renderedClauses = contract.getClauses() == null ? null : contract.getClauses()
+                .stream()
+                .map(clause -> new ContractClauseSnapshot(
+                        clause.getSortOrder(),
+                        clause.getHeading(),
+                        ContractTemplateService.resolvePlaceholders(clause.getBody(), variables),
+                        clause.isEditable(),
+                        clause.isRequired()))
+                .toList();
         return new ContractResponse(
                 contract.getId(),
                 bookingVersionId,
                 bookingId,
+                variables.get("ten_truong"),
+                variables.get("danh_sach_hoat_dong"),
+                variables.get("ngay_tham_quan"),
+                version != null ? version.getNumberOfStudents() : 0,
+                version != null ? totalValue(version) : BigDecimal.ZERO,
                 contract.getStatus(),
                 contract.getContent(),
                 contract.getTemplateVersion(),
-                contract.getClauses(),
+                renderedClauses,
                 deviated,
                 contract.getSignedDocumentId(),
                 signedFileUrl,

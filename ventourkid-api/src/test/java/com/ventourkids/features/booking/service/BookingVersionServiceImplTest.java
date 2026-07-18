@@ -17,6 +17,8 @@ import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +60,10 @@ class BookingVersionServiceImplTest {
     private BookingStateMachine bookingStateMachine;
     @Mock
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    @Mock
+    private TourPackageRepository tourPackageRepository;
+    @Mock
+    private TourPackageItineraryItemRepository tourPackageItineraryItemRepository;
 
     private BookingVersionService bookingVersionService;
 
@@ -65,7 +71,7 @@ class BookingVersionServiceImplTest {
     void setUp() {
         bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
                 bookingItineraryItemRepository, bookingVersionVehicleRepository, activityRepository, bookingStateMachine,
-                schoolRepresentativeProfileRepository);
+                schoolRepresentativeProfileRepository, tourPackageRepository, tourPackageItineraryItemRepository);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {

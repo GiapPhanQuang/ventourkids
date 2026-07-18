@@ -23,6 +23,9 @@ export const createParentTripLink = async (payload) =>
 export const getTripLinkCandidates = async () =>
   normalizeTripCandidates(unwrap(await axiosClient.get('/v1/parents/trip-links/candidates')))
 
+export const getPendingTourPackage = async (operationPlanId) =>
+  unwrap(await axiosClient.get(`/v1/parents/trip-links/activities/${operationPlanId}/tour-package`))
+
 export const sendTripLinkOtp = async (operationPlanId, payload) =>
   unwrap(await axiosClient.post(`/v1/parents/trip-links/activities/${operationPlanId}/otp`, payload))
 

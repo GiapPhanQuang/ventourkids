@@ -7,10 +7,13 @@ import com.ventourkids.features.parent.dto.ParentTripLinkActivityResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkStudentRequest;
 import com.ventourkids.features.parent.dto.ParentTripLinkVerifyResponse;
+import com.ventourkids.features.parent.dto.ParentTourPackagePreviewResponse;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.RosterEncryptionException;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.integration.sms.SmsClient;
+import com.ventourkids.integration.map4d.Map4dClient;
+import com.ventourkids.integration.map4d.Map4dRouteResponse;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
@@ -40,6 +43,7 @@ public class ParentTripLinkService {
     private final AuthProperties authProperties;
     private final StudentIdentityService studentIdentityService;
     private final SmsClient smsClient;
+    private final Map4dClient map4dClient;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -48,12 +52,14 @@ public class ParentTripLinkService {
             StringRedisTemplate redisTemplate,
             AuthProperties authProperties,
             StudentIdentityService studentIdentityService,
-            SmsClient smsClient) {
+            SmsClient smsClient,
+            Map4dClient map4dClient) {
         this.jdbcTemplate = jdbcTemplate;
         this.redisTemplate = redisTemplate;
         this.authProperties = authProperties;
         this.studentIdentityService = studentIdentityService;
         this.smsClient = smsClient;
+        this.map4dClient = map4dClient;
     }
 
     @Transactional(readOnly = true)
@@ -98,6 +104,47 @@ public class ParentTripLinkService {
                         rs.getLong("pending_student_count")),
                 parent.profileId(),
                 parent.phoneHash());
+    }
+
+    @Transactional(readOnly = true)
+    public ParentTourPackagePreviewResponse getPendingTourPackage(UUID parentAccountId, UUID operationPlanId) {
+        ParentContext parent = parentContext(parentAccountId, true);
+        OperationPlanScope scope = findOperationPlanScope(parent, operationPlanId);
+        List<ParentTourPackageRow> packages = jdbcTemplate.query("""
+                SELECT b.tour_package_id, COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name
+                FROM bookings b
+                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                WHERE b.id = ?
+                """,
+                (rs, rowNum) -> new ParentTourPackageRow(
+                        rs.getObject("tour_package_id", UUID.class), rs.getString("tour_name")),
+                scope.bookingId());
+        if (packages.isEmpty() || packages.get(0).tourPackageId() == null) {
+            return new ParentTourPackagePreviewResponse(null, "Hoạt động trải nghiệm", List.of(),
+                    new Map4dRouteResponse(List.of(), List.of()));
+        }
+
+        ParentTourPackageRow tourPackage = packages.get(0);
+        List<ParentTourPackagePreviewResponse.Destination> destinations = jdbcTemplate.query("""
+                SELECT d.destination_name AS name, d.latitude, d.longitude
+                FROM tour_package_itinerary_item item
+                JOIN activity_templates activity ON activity.id = item.activity_id
+                JOIN destinations d ON d.id = activity.destination_id
+                WHERE item.tour_package_id = ?
+                  AND d.latitude IS NOT NULL
+                  AND d.longitude IS NOT NULL
+                GROUP BY d.id, d.destination_name, d.latitude, d.longitude
+                ORDER BY MIN(item.sort_order) ASC, MIN(item.start_time) ASC
+                """,
+                (rs, rowNum) -> new ParentTourPackagePreviewResponse.Destination(
+                        rs.getString("name"), rs.getDouble("latitude"), rs.getDouble("longitude")),
+                tourPackage.tourPackageId());
+        List<Map4dRouteResponse.Stop> stops = destinations.stream()
+                .map(destination -> new Map4dRouteResponse.Stop(
+                        destination.name(), destination.latitude(), destination.longitude()))
+                .toList();
+        return new ParentTourPackagePreviewResponse(
+                tourPackage.tourPackageId(), tourPackage.tourName(), destinations, map4dClient.route(stops));
     }
 
     @Transactional(readOnly = true)
@@ -439,6 +486,9 @@ public class ParentTripLinkService {
     }
 
     private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String phoneHash) {
+    }
+
+    private record ParentTourPackageRow(UUID tourPackageId, String tourName) {
     }
 
     private record CandidateRow(

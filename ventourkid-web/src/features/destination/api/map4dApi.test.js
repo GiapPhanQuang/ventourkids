@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { axiosClient } from '../../../core/network/axiosClient'
-import { autocompletePlaces, getPlaceDetail } from './trackAsiaApi'
+import { autocompletePlaces, getPlaceDetail } from './map4dApi'
 
 vi.mock('../../../core/network/axiosClient', () => ({
   axiosClient: {
@@ -13,7 +13,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('trackAsiaApi', () => {
+describe('map4dApi', () => {
   test('calls backend autocomplete proxy with required params', async () => {
     const predictions = [{ place_id: 'pid-001', description: 'Bao tang' }]
     axiosClient.get.mockResolvedValue({
@@ -23,7 +23,7 @@ describe('trackAsiaApi', () => {
     const result = await autocompletePlaces('Bao tang', { size: 5 })
 
     expect(result).toEqual(predictions)
-    expect(axiosClient.get).toHaveBeenCalledWith('/v1/trackasia/place/autocomplete', {
+    expect(axiosClient.get).toHaveBeenCalledWith('/v1/map4d/place/autocomplete', {
       params: { input: 'Bao tang', size: 5 },
       signal: undefined,
     })
@@ -40,7 +40,7 @@ describe('trackAsiaApi', () => {
     })
 
     await expect(getPlaceDetail('pid-001')).resolves.toEqual(result)
-    expect(axiosClient.get).toHaveBeenCalledWith('/v1/trackasia/place/details', {
+    expect(axiosClient.get).toHaveBeenCalledWith('/v1/map4d/place/details', {
       params: { place_id: 'pid-001' },
       signal: undefined,
     })
@@ -54,7 +54,7 @@ describe('trackAsiaApi', () => {
     await expect(autocompletePlaces('zzzzzz')).resolves.toEqual([])
   })
 
-  test('throws provider error when proxy returns TrackAsia status error', async () => {
+  test('throws provider error when proxy returns Map4D status error', async () => {
     axiosClient.get.mockResolvedValue({
       data: { data: { status: 'REQUEST_DENIED', error_message: 'Denied' } },
     })
@@ -63,8 +63,8 @@ describe('trackAsiaApi', () => {
   })
 
   test('throws proxy connection message when backend request fails', async () => {
-    axiosClient.get.mockRejectedValue({ message: 'Không thể kết nối TrackAsia.' })
+    axiosClient.get.mockRejectedValue({ message: 'Không thể kết nối Map4D.' })
 
-    await expect(autocompletePlaces('Bao tang')).rejects.toThrow('Không thể kết nối TrackAsia.')
+    await expect(autocompletePlaces('Bao tang')).rejects.toThrow('Không thể kết nối Map4D.')
   })
 })

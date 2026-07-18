@@ -16,6 +16,7 @@ import com.ventourkids.features.parent.dto.ParentTripLinkActivityResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkStudentRequest;
 import com.ventourkids.features.parent.dto.ParentTripLinkVerifyResponse;
+import com.ventourkids.features.parent.dto.ParentTourPackagePreviewResponse;
 import com.ventourkids.features.parent.dto.VerifyParentTripLinkOtpRequest;
 import com.ventourkids.features.parent.service.ParentChildService;
 import com.ventourkids.features.parent.service.ParentTripLinkService;
@@ -108,6 +109,16 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Parent trip link activities retrieved",
                 parentTripLinkService.listPendingActivities(actorId(authentication)));
+    }
+
+    @Operation(summary = "View the tour package route for a pending parent trip link")
+    @GetMapping("/trip-links/activities/{operationPlanId}/tour-package")
+    public ApiResponse<ParentTourPackagePreviewResponse> getPendingTourPackage(
+            @PathVariable UUID operationPlanId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Parent tour package retrieved",
+                parentTripLinkService.getPendingTourPackage(actorId(authentication), operationPlanId));
     }
 
     @Operation(summary = "Find a student in a pending activity and send OTP to the roster parent phone")

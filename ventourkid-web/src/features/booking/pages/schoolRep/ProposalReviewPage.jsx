@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { CheckCircle2, XCircle } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { CalendarClock, CheckCircle2 } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -9,54 +7,45 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
-import { acceptProposal, getActiveProposal, rejectProposal } from '../../api/bookingApi'
-import { rejectProposalSchema } from '../../schemas/bookingSchemas'
+import { getActiveProposal } from '../../api/bookingApi'
+
+const itineraryKindLabel = (kind) => {
+  if (kind === 'PICKUP') return 'Đón'
+  if (kind === 'DROPOFF') return 'Trả'
+  return 'Hoạt động'
+}
 
 function ProposalReviewPage() {
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
   const [proposal, setProposal] = useState(null)
-  const [rejecting, setRejecting] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm({ resolver: zodResolver(rejectProposalSchema), defaultValues: { reason: '' } })
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    getActiveProposal(bookingId).then(setProposal).catch((error) => toast.error(error?.message))
+    getActiveProposal(bookingId)
+      .then(setProposal)
+      .catch((error) => toast.error(error?.message || 'Không tải được đề xuất.'))
+      .finally(() => setLoading(false))
   }, [bookingId])
 
-  if (!proposal) return null
+  if (loading) {
+    return (
+      <Card>
+        <p className="text-sm text-neutral-500">Đang tải đề xuất...</p>
+      </Card>
+    )
+  }
+
+  if (!proposal) {
+    return (
+      <Card>
+        <p className="text-sm text-neutral-500">Không tìm thấy đề xuất cho booking này.</p>
+      </Card>
+    )
+  }
 
   const canDecide = proposal.status === 'SENT'
-
-  const handleAccept = async () => {
-    setSubmitting(true)
-    try {
-      await acceptProposal(proposal.id)
-      toast.success('Đã chấp nhận đề xuất.')
-      navigate(`/school-rep/bookings/${bookingId}`)
-    } catch (error) {
-      toast.error(error?.message || 'Không thể chấp nhận đề xuất.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const onReject = async (values) => {
-    setSubmitting(true)
-    try {
-      await rejectProposal(proposal.id, values.reason)
-      toast.success('Đã từ chối đề xuất.')
-      navigate(`/school-rep/bookings/${bookingId}`)
-    } catch (error) {
-      toast.error(error?.message || 'Không thể từ chối đề xuất.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  const totalAmount = Number(proposal.pricePerStudent || 0) * Number(proposal.numberOfStudents || 0)
 
   return (
     <>
@@ -69,7 +58,7 @@ function ProposalReviewPage() {
         title={`Đề xuất phiên bản #${proposal.versionNo}`}
         actions={<StatusPill status={proposal.status} />}
       />
-      <Card className="max-w-2xl">
+      <Card className="max-w-3xl">
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-neutral-400">Số học sinh</dt>
@@ -94,6 +83,10 @@ function ProposalReviewPage() {
             <dd className="mt-1 font-medium text-neutral-900">{proposal.pricePerStudent?.toLocaleString('vi-VN')} đ</dd>
           </div>
           <div>
+            <dt className="text-neutral-400">Tổng dự kiến</dt>
+            <dd className="mt-1 font-medium text-neutral-900">{totalAmount.toLocaleString('vi-VN')} đ</dd>
+          </div>
+          <div>
             <dt className="text-neutral-400">Đặt cọc</dt>
             <dd className="mt-1 font-medium text-neutral-900">
               {proposal.depositAmount?.toLocaleString('vi-VN')} đ
@@ -103,18 +96,30 @@ function ProposalReviewPage() {
         </dl>
         {proposal.itineraryItems?.length > 0 ? (
           <div className="mt-4 border-t border-neutral-100 pt-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Hoạt động</p>
-            <ul className="mt-1.5 space-y-1 text-sm text-neutral-700">
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
+              <CalendarClock size={13} /> Lịch trình
+            </p>
+            <ol className="mt-3 space-y-3">
               {proposal.itineraryItems.map((it, index) => (
-                <li key={it.activityId || `${it.kind || 'SLOT'}-${index}`}>
-                  • {it.activityName}
-                  {it.destinationName ? <span className="text-neutral-400"> · {it.destinationName}</span> : null}
-                  {it.startDatetime ? (
-                    <span className="text-neutral-400"> · {new Date(it.startDatetime).toLocaleString('vi-VN')}</span>
-                  ) : null}
+                <li key={it.activityId || `${it.kind || 'SLOT'}-${index}`} className="flex gap-3">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">
+                        {itineraryKindLabel(it.kind)}
+                      </span>
+                      <p className="text-sm font-semibold text-neutral-900">{it.activityName}</p>
+                    </div>
+                    <p className="mt-0.5 text-xs text-neutral-400">
+                      {it.startDatetime ? new Date(it.startDatetime).toLocaleString('vi-VN') : 'Chưa có thời gian'}
+                      {it.destinationName ? ` · ${it.destinationName}` : ''}
+                    </p>
+                  </div>
                 </li>
               ))}
-            </ul>
+            </ol>
           </div>
         ) : null}
         {proposal.otherInfo ? (
@@ -126,39 +131,9 @@ function ProposalReviewPage() {
 
         {canDecide ? (
           <div className="mt-5 border-t border-neutral-100 pt-5">
-            {!rejecting ? (
-              <div className="flex flex-wrap gap-2">
-                <Button icon={<CheckCircle2 size={15} />} disabled={submitting} onClick={handleAccept}>
-                  Chấp nhận đề xuất
-                </Button>
-                <Button variant="outline" icon={<XCircle size={15} />} onClick={() => setRejecting(true)}>
-                  Từ chối
-                </Button>
-              </div>
-            ) : (
-              <form noValidate onSubmit={handleSubmit(onReject)}>
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-neutral-500">Lý do từ chối</span>
-                  <textarea
-                    rows={3}
-                    className={`w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${
-                      errors.reason ? 'border-red-400' : 'border-neutral-200'
-                    }`}
-                    placeholder="Ví dụ: mức giá vượt ngân sách, cần điều chỉnh lịch trình phù hợp hơn..."
-                    {...register('reason')}
-                  />
-                  {errors.reason && <p className="mt-1 text-xs text-red-500">{errors.reason.message}</p>}
-                </label>
-                <div className="mt-4 flex gap-2">
-                  <Button type="submit" variant="danger" disabled={submitting}>
-                    Xác nhận từ chối
-                  </Button>
-                  <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>
-                    Quay lại
-                  </Button>
-                </div>
-              </form>
-            )}
+            <Button icon={<CheckCircle2 size={15} />} onClick={() => navigate(`/school-rep/bookings/${bookingId}/proposal/decide`)}>
+              Phản hồi đề xuất
+            </Button>
             <p className="mt-3 text-xs text-neutral-400">Sau khi Chấp nhận, đề xuất sẽ bị khóa và không thể chỉnh sửa.</p>
           </div>
         ) : null}

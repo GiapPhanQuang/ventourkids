@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowDown, ArrowUp, Copy, MapPin, Plus, Trash2, X } from 'lucide-react'
 import { useForm } from 'react-hook-form'
@@ -10,7 +10,7 @@ import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
-import { createProposal, getBooking, listProposalVersions } from '../../api/bookingApi'
+import { createProposal, getBooking, getProposalTemplate, listProposalVersions } from '../../api/bookingApi'
 import { createProposalSchema } from '../../schemas/bookingSchemas'
 import { createActivity, listActivities } from '../../../activity/api/activityApi'
 import { createDestination, listDestinations } from '../../../destination/api/destinationApi'
@@ -23,12 +23,22 @@ const VERSION_STATUS_LABELS = { SENT: 'Đã gửi', ACCEPTED: 'Đã chấp nhậ
 
 // Chặn con lăn chuột làm đổi giá trị ô nhập số (blur khi lăn).
 const noWheel = (e) => e.currentTarget.blur()
+const pad = (n) => String(n).padStart(2, '0')
+const toLocalInput = (d) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+const templateTimeOnTourDate = (instant, tourDate) => {
+  if (!instant) return tourDate ? `${tourDate}T08:00` : ''
+  const time = new Date(instant)
+  const date = tourDate || toLocalInput(time).slice(0, 10)
+  return `${date}T${pad(time.getHours())}:${pad(time.getMinutes())}`
+}
 
 function CreateProposalPage() {
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
 
   const [booking, setBooking] = useState(null)
+  const [packageTemplate, setPackageTemplate] = useState(null)
   const [versions, setVersions] = useState([]) // các đề xuất đã gửi (mới nhất trước) — để xem lại & dùng lại
   const [activities, setActivities] = useState([])
   const [destinations, setDestinations] = useState([])
@@ -68,6 +78,27 @@ function CreateProposalPage() {
     setVehicles((prev) => prev.map((v, i) => (i === index ? { ...v, [field]: value } : v)))
   const removeVehicle = (index) => setVehicles((prev) => prev.filter((_, i) => i !== index))
 
+  const applyPackageTemplate = useCallback((template, tourDate) => {
+    if (!template?.tourPackageId) return
+    setPackageTemplate(template)
+    if (template.pricePerStudent != null) {
+      reset((values) => ({ ...values, pricePerStudent: template.pricePerStudent }))
+    }
+    const items = template.itineraryItems || []
+    const pickup = items.find((item) => item.kind === 'PICKUP')
+    const dropoff = items.find((item) => item.kind === 'DROPOFF')
+    if (pickup) setPickupTime(templateTimeOnTourDate(pickup.startDatetime, tourDate))
+    if (dropoff) setDropoffTime(templateTimeOnTourDate(dropoff.startDatetime, tourDate))
+    setSelected(items
+      .filter((item) => (item.kind || 'NORMAL') === 'NORMAL' && item.activityId)
+      .map((item) => ({
+        activityId: item.activityId,
+        activityName: item.activityName,
+        destinationName: item.destinationName,
+        startDatetime: templateTimeOnTourDate(item.startDatetime, tourDate),
+      })))
+  }, [reset])
+
   useEffect(() => {
     getBooking(bookingId)
       .then((b) => {
@@ -79,12 +110,15 @@ function CreateProposalPage() {
           setPickupTime((prev) => prev || `${b.desiredTourDate}T07:00`)
           setDropoffTime((prev) => prev || `${b.desiredTourDate}T17:00`)
         }
+        getProposalTemplate(bookingId)
+          .then((template) => applyPackageTemplate(template, b.desiredTourDate || ''))
+          .catch(() => setPackageTemplate(null))
       })
       .catch(() => {})
     listProposalVersions(bookingId).then(setVersions).catch(() => setVersions([]))
     listActivities({ status: 'ACTIVE' }).then(setActivities).catch(() => setActivities([]))
     listDestinations({ status: 'ACTIVE' }).then(setDestinations).catch(() => setDestinations([]))
-  }, [bookingId, reset])
+  }, [applyPackageTemplate, bookingId, reset])
 
   const price = Number(watch('pricePerStudent')) || 0
   const students = Number(watch('numberOfStudents')) || 0
@@ -105,10 +139,6 @@ function CreateProposalPage() {
 
   const targetIndex = new Map(sortByTime(selected).map((s, i) => [s.activityId, i]))
   const commitSort = () => setSelected((prev) => sortByTime(prev))
-
-  const pad = (n) => String(n).padStart(2, '0')
-  const toLocalInput = (d) =>
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 
   // Prefill giờ cho hoạt động mới thêm: lấy giờ muộn nhất hiện có +1 tiếng; nếu chưa có, dùng ngày tour dự
   // kiến của booking lúc 08:00. Sale không phải tự gõ ngày mỗi lần, chỉ chỉnh lại nếu cần.
@@ -265,6 +295,13 @@ function CreateProposalPage() {
             <span className="font-medium text-neutral-500">đón</span> và{' '}
             <span className="font-medium text-neutral-500">trả</span> học sinh tại trường luôn có sẵn (khoá) — chỉ chỉnh giờ.
           </p>
+
+          {packageTemplate?.tourPackageId ? (
+            <div className="mt-3 rounded-lg border border-sky-100 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-900">
+              Đã nạp lịch trình mẫu và giá <span className="font-semibold">{Number(packageTemplate.pricePerStudent || 0).toLocaleString('vi-VN')}đ/HS</span>{' '}
+              từ gói tour <span className="font-semibold">{packageTemplate.tourPackageName}</span>. Sales có thể điều chỉnh trước khi gửi.
+            </div>
+          ) : null}
 
           {booking ? (
             <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50/60 px-3.5 py-2.5">

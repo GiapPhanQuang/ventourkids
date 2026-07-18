@@ -6,7 +6,7 @@ import { PERMISSIONS } from '../../auth/accessControl'
 import { makeAuthUser, renderWithAuth } from '../../../test/renderWithAuth'
 import DestinationDetailPage from './DestinationDetailPage'
 import * as destinationApi from '../api/destinationApi'
-import * as trackAsiaApi from '../api/trackAsiaApi'
+import * as map4dApi from '../api/map4dApi'
 
 vi.mock('../../../shared/components/ConfirmDialog', () => ({
   default: () => null,
@@ -20,7 +20,7 @@ vi.mock('../api/destinationApi', () => ({
   updateDestination: vi.fn(),
 }))
 
-vi.mock('../api/trackAsiaApi', () => ({
+vi.mock('../api/map4dApi', () => ({
   autocompletePlaces: vi.fn(),
   getPlaceDetail: vi.fn(),
 }))
@@ -52,8 +52,8 @@ beforeEach(() => {
   })
 })
 
-describe('DestinationDetailPage TrackAsia autocomplete', () => {
-  test('disables TrackAsia search for a user without DESTINATION_MANAGE', async () => {
+describe('DestinationDetailPage Map4D autocomplete', () => {
+  test('disables Map4D search for a user without DESTINATION_MANAGE', async () => {
     const user = userEvent.setup()
     renderCreatePage([PERMISSIONS.DESTINATION_VIEW])
 
@@ -62,34 +62,34 @@ describe('DestinationDetailPage TrackAsia autocomplete', () => {
 
     await user.type(searchInput, 'Bao tang')
 
-    expect(trackAsiaApi.autocompletePlaces).not.toHaveBeenCalled()
+    expect(map4dApi.autocompletePlaces).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: /lưu đối tác/i })).not.toBeInTheDocument()
   })
 
   test('debounces autocomplete and skips keyword shorter than two characters', async () => {
-    trackAsiaApi.autocompletePlaces.mockResolvedValue([])
+    map4dApi.autocompletePlaces.mockResolvedValue([])
     renderCreatePage([PERMISSIONS.DESTINATION_VIEW, PERMISSIONS.DESTINATION_MANAGE])
 
     const searchInput = screen.getByLabelText(/tìm địa điểm/i)
     fireEvent.change(searchInput, { target: { value: 'B' } })
     await new Promise((resolve) => window.setTimeout(resolve, 400))
-    expect(trackAsiaApi.autocompletePlaces).not.toHaveBeenCalled()
+    expect(map4dApi.autocompletePlaces).not.toHaveBeenCalled()
 
     fireEvent.change(searchInput, { target: { value: 'Ba' } })
     await new Promise((resolve) => window.setTimeout(resolve, 300))
-    expect(trackAsiaApi.autocompletePlaces).not.toHaveBeenCalled()
+    expect(map4dApi.autocompletePlaces).not.toHaveBeenCalled()
 
     await new Promise((resolve) => window.setTimeout(resolve, 100))
-    await waitFor(() => expect(trackAsiaApi.autocompletePlaces).toHaveBeenCalledTimes(1))
-    expect(trackAsiaApi.autocompletePlaces).toHaveBeenCalledWith(
+    await waitFor(() => expect(map4dApi.autocompletePlaces).toHaveBeenCalledTimes(1))
+    expect(map4dApi.autocompletePlaces).toHaveBeenCalledWith(
       'Ba',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
   })
 
-  test('fills name, address and coordinates from selected TrackAsia details', async () => {
+  test('fills name, address and coordinates from selected Map4D details', async () => {
     const user = userEvent.setup()
-    trackAsiaApi.autocompletePlaces.mockResolvedValue([
+    map4dApi.autocompletePlaces.mockResolvedValue([
       {
         place_id: 'pid-001',
         description: 'Bao Tang Dan Toc Hoc Viet Nam',
@@ -99,7 +99,7 @@ describe('DestinationDetailPage TrackAsia autocomplete', () => {
         },
       },
     ])
-    trackAsiaApi.getPlaceDetail.mockResolvedValue({
+    map4dApi.getPlaceDetail.mockResolvedValue({
       name: 'Bao Tang Dan Toc Hoc Viet Nam',
       formatted_address: 'Duong Nguyen Van Huyen, Cau Giay, Ha Noi',
       geometry: {
@@ -123,13 +123,13 @@ describe('DestinationDetailPage TrackAsia autocomplete', () => {
     })
   })
 
-  test('allows manual destination creation when TrackAsia autocomplete fails', async () => {
+  test('allows manual destination creation when Map4D autocomplete fails', async () => {
     const user = userEvent.setup()
-    trackAsiaApi.autocompletePlaces.mockRejectedValue(new Error('Không thể kết nối TrackAsia.'))
+    map4dApi.autocompletePlaces.mockRejectedValue(new Error('Không thể kết nối Map4D.'))
     renderCreatePage([PERMISSIONS.DESTINATION_VIEW, PERMISSIONS.DESTINATION_MANAGE])
 
     await user.type(screen.getByLabelText(/tìm địa điểm/i), 'Bao tang')
-    expect(await screen.findByText('Không thể kết nối TrackAsia.')).toBeInTheDocument()
+    expect(await screen.findByText('Không thể kết nối Map4D.')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText(/tên đối tác/i), 'Dia diem nhap tay')
     await user.type(screen.getByLabelText(/địa chỉ/i), 'Ha Noi')

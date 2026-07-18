@@ -30,7 +30,8 @@ public interface ContractService {
     ContractResponse submitReview(UUID contractId, UUID salesProfileId, UUID actorAccountId);
 
     /** Đính bản scan đã ký — BR-ALT-05: chỉ khi APPROVED_FOR_SIGNING; sau khi đính → SIGNED. */
-    ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID salesProfileId, UUID actorAccountId);
+    ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
+            java.util.Set<String> actorRoles, UUID actorAccountId);
 
     /**
      * Hoàn tất hợp đồng SIGNED. Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
@@ -48,7 +49,8 @@ public interface ContractService {
     ContractResponse findById(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles);
 
     /** Contract đang sống (không REJECTED) của một booking version — null nếu chưa có. */
-    ContractResponse findActiveByBookingVersion(UUID bookingVersionId);
+    ContractResponse findActiveByBookingVersion(UUID bookingVersionId, UUID actorProfileId,
+            java.util.Set<String> actorRoles);
 
     /** File Word .doc render server-side (ADR-ALT-03) — sale in/chỉnh rồi ký với trường. */
     byte[] exportDoc(UUID contractId);

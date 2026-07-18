@@ -1,4 +1,4 @@
-package com.ventourkids.integration.trackasia;
+package com.ventourkids.integration.map4d;
 
 import com.ventourkids.common.api.ApiResponse;
 import jakarta.validation.constraints.NotBlank;
@@ -15,13 +15,13 @@ import java.util.Map;
 
 @Validated
 @RestController
-@RequestMapping("/api/v1/trackasia/place")
-public class TrackAsiaController {
+@RequestMapping("/api/v1/map4d/place")
+public class Map4dController {
 
-    private final TrackAsiaClient trackAsiaClient;
+    private final Map4dClient map4dClient;
 
-    public TrackAsiaController(TrackAsiaClient trackAsiaClient) {
-        this.trackAsiaClient = trackAsiaClient;
+    public Map4dController(Map4dClient map4dClient) {
+        this.map4dClient = map4dClient;
     }
 
     @GetMapping("/autocomplete")
@@ -30,8 +30,8 @@ public class TrackAsiaController {
             @RequestParam @NotBlank @Size(max = 200) String input,
             @RequestParam(required = false) Integer size) {
         return ResponseEntity.ok(ApiResponse.success(
-                "TrackAsia autocomplete retrieved successfully",
-                trackAsiaClient.autocomplete(input, size)));
+                "Map4D autocomplete retrieved successfully",
+                map4dClient.autocomplete(input, size)));
     }
 
     @GetMapping("/details")
@@ -39,7 +39,7 @@ public class TrackAsiaController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> details(
             @RequestParam("place_id") @NotBlank @Size(max = 200) String placeId) {
         return ResponseEntity.ok(ApiResponse.success(
-                "TrackAsia place detail retrieved successfully",
-                trackAsiaClient.details(placeId)));
+                "Map4D place detail retrieved successfully",
+                map4dClient.details(placeId)));
     }
 }

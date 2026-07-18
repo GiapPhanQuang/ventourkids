@@ -17,6 +17,7 @@ function ProposalDecisionPage() {
   const [proposal, setProposal] = useState(null)
   const [decision, setDecision] = useState(null) // 'accept' | 'reject'
   const [submitting, setSubmitting] = useState(false)
+  const [loading, setLoading] = useState(true)
   const {
     register,
     handleSubmit,
@@ -24,10 +25,27 @@ function ProposalDecisionPage() {
   } = useForm({ resolver: zodResolver(rejectProposalSchema), defaultValues: { reason: '' } })
 
   useEffect(() => {
-    getActiveProposal(bookingId).then(setProposal).catch((error) => toast.error(error?.message))
+    getActiveProposal(bookingId)
+      .then(setProposal)
+      .catch((error) => toast.error(error?.message || 'Không tải được đề xuất.'))
+      .finally(() => setLoading(false))
   }, [bookingId])
 
-  if (!proposal) return null
+  if (loading) {
+    return (
+      <Card>
+        <p className="text-sm text-neutral-500">Đang tải đề xuất...</p>
+      </Card>
+    )
+  }
+
+  if (!proposal) {
+    return (
+      <Card>
+        <p className="text-sm text-neutral-500">Không tìm thấy đề xuất để phản hồi.</p>
+      </Card>
+    )
+  }
 
   const handleAccept = async () => {
     setSubmitting(true)
