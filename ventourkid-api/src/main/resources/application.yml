@@ -87,6 +87,7 @@ auth:
     refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
 app:
+  encryption-key: ${APP_ENCRYPTION_KEY:}
   auth:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   cors:

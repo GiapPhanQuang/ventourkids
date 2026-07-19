@@ -5,6 +5,7 @@ import com.ventourkids.features.tracking.entity.DeviceReplacementLog;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.entity.TrackerState;
 import com.ventourkids.features.tracking.repository.DeviceReplacementLogRepository;
+import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,16 +19,19 @@ public class TrackerReplacementService {
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final TrackerAssignmentService trackerAssignmentService;
     private final DeviceReplacementLogRepository replacementLogRepository;
+    private final GpsDeviceRepository gpsDeviceRepository;
     private final TrackingAuditService trackingAuditService;
 
     public TrackerReplacementService(
             TrackerAssignmentRepository trackerAssignmentRepository,
             TrackerAssignmentService trackerAssignmentService,
             DeviceReplacementLogRepository replacementLogRepository,
+            GpsDeviceRepository gpsDeviceRepository,
             TrackingAuditService trackingAuditService) {
         this.trackerAssignmentRepository = trackerAssignmentRepository;
         this.trackerAssignmentService = trackerAssignmentService;
         this.replacementLogRepository = replacementLogRepository;
+        this.gpsDeviceRepository = gpsDeviceRepository;
         this.trackingAuditService = trackingAuditService;
     }
 
@@ -42,6 +46,7 @@ public class TrackerReplacementService {
         oldAssignment.setReplaced(true);
         oldAssignment.setReplacedAt(Instant.now());
         oldAssignment.getDevice().setTrackerState(TrackerState.REPLACED);
+        gpsDeviceRepository.save(oldAssignment.getDevice());
         trackerAssignmentRepository.save(oldAssignment);
 
         TrackerAssignment newAssignment = trackerAssignmentService.assign(

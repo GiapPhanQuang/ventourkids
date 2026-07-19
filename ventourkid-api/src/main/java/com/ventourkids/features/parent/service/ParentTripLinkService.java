@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -120,8 +121,11 @@ public class ParentTripLinkService {
                         rs.getObject("tour_package_id", UUID.class), rs.getString("tour_name")),
                 scope.bookingId());
         if (packages.isEmpty() || packages.get(0).tourPackageId() == null) {
+            List<Map4dRouteResponse.Stop> schoolOnlyStops = schoolStop(scope)
+                    .map(List::of)
+                    .orElseGet(List::of);
             return new ParentTourPackagePreviewResponse(null, "Hoạt động trải nghiệm", List.of(),
-                    new Map4dRouteResponse(List.of(), List.of()));
+                    new Map4dRouteResponse(schoolOnlyStops, List.of()));
         }
 
         ParentTourPackageRow tourPackage = packages.get(0);
@@ -139,10 +143,13 @@ public class ParentTripLinkService {
                 (rs, rowNum) -> new ParentTourPackagePreviewResponse.Destination(
                         rs.getString("name"), rs.getDouble("latitude"), rs.getDouble("longitude")),
                 tourPackage.tourPackageId());
-        List<Map4dRouteResponse.Stop> stops = destinations.stream()
+        List<Map4dRouteResponse.Stop> destinationStops = destinations.stream()
                 .map(destination -> new Map4dRouteResponse.Stop(
                         destination.name(), destination.latitude(), destination.longitude()))
                 .toList();
+        List<Map4dRouteResponse.Stop> stops = new ArrayList<>();
+        schoolStop(scope).ifPresent(stops::add);
+        stops.addAll(destinationStops);
         return new ParentTourPackagePreviewResponse(
                 tourPackage.tourPackageId(), tourPackage.tourName(), destinations, map4dClient.route(stops));
     }
@@ -383,10 +390,13 @@ public class ParentTripLinkService {
     private OperationPlanScope findOperationPlanScope(ParentContext parent, UUID operationPlanId) {
         List<OperationPlanScope> rows = jdbcTemplate.query("""
                 SELECT b.id AS booking_id,
-                       brs.school_id
+                       brs.school_id,
+                       sch.name AS school_name,
+                       sch.address_line AS school_address
                 FROM operation_plans op
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN booking_roster_students brs ON brs.operation_plan_id = op.id
+                JOIN schools sch ON sch.id = brs.school_id
                 LEFT JOIN parent_trip_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
@@ -405,7 +415,9 @@ public class ParentTripLinkService {
                 """,
                 (rs, rowNum) -> new OperationPlanScope(
                         rs.getObject("booking_id", UUID.class),
-                        rs.getObject("school_id", UUID.class)),
+                        rs.getObject("school_id", UUID.class),
+                        rs.getString("school_name"),
+                        rs.getString("school_address")),
                 parent.profileId(),
                 operationPlanId,
                 parent.phoneHash());
@@ -413,6 +425,22 @@ public class ParentTripLinkService {
             throw new AppException("PAR_TRIP_ACTIVITY_NOT_FOUND", "No pending activity matches this parent phone number", HttpStatus.FORBIDDEN);
         }
         return rows.get(0);
+    }
+
+    private Optional<Map4dRouteResponse.Stop> schoolStop(OperationPlanScope scope) {
+        String address = scope.schoolAddress();
+        if (!StringUtils.hasText(address)) {
+            return Optional.empty();
+        }
+        String name = StringUtils.hasText(scope.schoolName()) ? "Trường " + scope.schoolName().trim() : "Trường học";
+        String query = StringUtils.hasText(scope.schoolName())
+                ? scope.schoolName().trim() + ", " + address.trim()
+                : address.trim();
+        try {
+            return map4dClient.geocodeStop(name, query);
+        } catch (AppException exception) {
+            return Optional.empty();
+        }
     }
 
     private ParentContext parentContext(UUID accountId, boolean requirePhoneHash) {
@@ -501,6 +529,6 @@ public class ParentTripLinkService {
             String linkStatus) {
     }
 
-    private record OperationPlanScope(UUID bookingId, UUID schoolId) {
+    private record OperationPlanScope(UUID bookingId, UUID schoolId, String schoolName, String schoolAddress) {
     }
 }

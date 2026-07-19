@@ -11,9 +11,13 @@ import com.ventourkids.features.tracking.entity.GpsDeviceCredential;
 import com.ventourkids.features.tracking.entity.TrackerState;
 import com.ventourkids.features.tracking.repository.GpsDeviceCredentialRepository;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 
@@ -26,6 +30,7 @@ public class DeviceRegistryService {
     private final GpsDeviceCredentialRepository gpsDeviceCredentialRepository;
     private final DeviceCredentialGenerator credentialGenerator;
     private final DeviceCredentialCryptoService credentialCryptoService;
+    private final DeviceQrCodeService deviceQrCodeService;
     private final TrackingAuditService trackingAuditService;
 
     public DeviceRegistryService(
@@ -33,11 +38,13 @@ public class DeviceRegistryService {
             GpsDeviceCredentialRepository gpsDeviceCredentialRepository,
             DeviceCredentialGenerator credentialGenerator,
             DeviceCredentialCryptoService credentialCryptoService,
+            DeviceQrCodeService deviceQrCodeService,
             TrackingAuditService trackingAuditService) {
         this.gpsDeviceRepository = gpsDeviceRepository;
         this.gpsDeviceCredentialRepository = gpsDeviceCredentialRepository;
         this.credentialGenerator = credentialGenerator;
         this.credentialCryptoService = credentialCryptoService;
+        this.deviceQrCodeService = deviceQrCodeService;
         this.trackingAuditService = trackingAuditService;
     }
 
@@ -66,6 +73,32 @@ public class DeviceRegistryService {
     @Transactional(readOnly = true)
     public GpsDeviceDto getByDeviceCode(String deviceCode) {
         return GpsDeviceDto.from(findDevice(deviceCode));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<GpsDeviceDto> listDevices(
+            String keyword,
+            DeviceCredentialStatus credentialStatus,
+            TrackerState trackerState,
+            Pageable pageable) {
+        Specification<GpsDevice> spec = (root, query, cb) -> cb.conjunction();
+
+        if (StringUtils.hasText(keyword)) {
+            String pattern = "%" + keyword.trim().toLowerCase() + "%";
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("deviceCode")), pattern),
+                    cb.like(cb.lower(root.get("credentialRef")), pattern)));
+        }
+
+        if (credentialStatus != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("credentialStatus"), credentialStatus));
+        }
+
+        if (trackerState != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("trackerState"), trackerState));
+        }
+
+        return gpsDeviceRepository.findAll(spec, pageable).map(GpsDeviceDto::from);
     }
 
     @Transactional
@@ -112,11 +145,14 @@ public class DeviceRegistryService {
     private DeviceProvisioningResponse response(
             GpsDevice device,
             DeviceCredentialGenerator.GeneratedDeviceCredential generated) {
+        String qrPayload = deviceQrCodeService.payloadFor(device.getDeviceCode());
         return new DeviceProvisioningResponse(
                 GpsDeviceDto.from(device),
                 new DeviceCredentialProvisioningDto(
                         generated.credentialRef(),
                         generated.secret(),
-                        MQTT_TOPIC_PREFIX + device.getDeviceCode() + MQTT_TOPIC_SUFFIX));
+                        MQTT_TOPIC_PREFIX + device.getDeviceCode() + MQTT_TOPIC_SUFFIX,
+                        qrPayload,
+                        deviceQrCodeService.pngDataUriFor(qrPayload)));
     }
 }

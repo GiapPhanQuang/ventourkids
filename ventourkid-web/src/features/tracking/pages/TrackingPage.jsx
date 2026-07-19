@@ -28,7 +28,7 @@ import SearchIcon from '@mui/icons-material/Search'
 import SignalWifiOffIcon from '@mui/icons-material/SignalWifiOff'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
-import TrackAsiaMapPanel from '../components/TrackAsiaMapPanel'
+import Map4dMapPanel from '../components/Map4dMapPanel'
 import { useTracking } from '../hooks/useTracking'
 import { getStateMeta } from '../utils/trackerState'
 
@@ -359,7 +359,7 @@ export default function TrackingPage() {
 
           {/* Map */}
           <Box sx={{ minHeight: { xs: 340, md: 0 }, borderRadius: 2, overflow: 'hidden', border: '1px solid', borderColor: 'divider' }}>
-            <TrackAsiaMapPanel
+            <Map4dMapPanel
               locations={filtered}
               selectedId={selectedLocation?.assignmentId ?? selectedLocation?.deviceId}
               onSelectLocation={setSelectedLocation}

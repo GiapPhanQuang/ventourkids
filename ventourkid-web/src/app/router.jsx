@@ -25,7 +25,9 @@ import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminScho
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
+import GpsDeviceAssignmentPage from '../management/admin/pages/GpsDeviceAssignmentPage'
 import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
+import GpsDeviceReplacementPage from '../management/admin/pages/GpsDeviceReplacementPage'
 import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
@@ -81,6 +83,10 @@ const adminOnly = (element, permission) => (
 const salesOnly = (element) => <AccessRoute roles={[USER_ROLES.SALES_STAFF]}>{element}</AccessRoute>
 
 const tourManagerOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_MANAGER]}>{element}</AccessRoute>
+
+const tourOperatorOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_OPERATOR_STAFF]}>{element}</AccessRoute>
+
+const tourGuideOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_GUIDE]}>{element}</AccessRoute>
 
 export const router = createBrowserRouter([
   {
@@ -182,6 +188,14 @@ export const router = createBrowserRouter([
               {
                 path: '/tracking',
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
+              },
+              {
+                path: '/operations/gps-assignments',
+                element: tourOperatorOnly(<GpsDeviceAssignmentPage />),
+              },
+              {
+                path: '/operations/gps-replacements',
+                element: tourGuideOnly(<GpsDeviceReplacementPage />),
               },
 
               {

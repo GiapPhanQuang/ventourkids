@@ -125,14 +125,18 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
                                                 .hasAnyRole("ADMIN", "TOUR_MANAGER")
-                                                .requestMatchers(HttpMethod.POST,
-                                                                "/api/v1/tracking/devices",
-                                                                "/api/v1/tracking/assignments")
-                                                .hasAnyRole("ADMIN", "TOUR_MANAGER")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/devices")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments/*/replace-device")
+                                                .hasRole("TOUR_GUIDE")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
+                                                .hasRole("TOUR_OPERATOR_STAFF")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
                                                 .hasAnyRole("ADMIN")
-                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/devices/**")
-                                                .hasAnyRole("ADMIN", "TOUR_MANAGER")
+                                                .requestMatchers(HttpMethod.GET,
+                                                                "/api/v1/tracking/devices",
+                                                                "/api/v1/tracking/devices/**")
+                                                .hasRole("ADMIN")
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/livestreams/start",

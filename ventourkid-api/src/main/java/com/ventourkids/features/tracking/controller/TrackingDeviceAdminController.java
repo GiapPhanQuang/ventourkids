@@ -6,15 +6,25 @@ import com.ventourkids.features.tracking.dto.DeviceProvisioningResponse;
 import com.ventourkids.features.tracking.dto.GpsDeviceDto;
 import com.ventourkids.features.tracking.dto.TrackerAssignmentDto;
 import com.ventourkids.features.tracking.dto.TrackerAssignmentRequest;
+import com.ventourkids.features.tracking.dto.TrackerReplacementRequest;
+import com.ventourkids.features.tracking.entity.DeviceCredentialStatus;
+import com.ventourkids.features.tracking.entity.TrackerState;
+import com.ventourkids.features.tracking.service.DeviceQrCodeService;
 import com.ventourkids.features.tracking.service.DeviceRegistryService;
 import com.ventourkids.features.tracking.service.TrackerAssignmentService;
+import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,12 +34,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class TrackingDeviceAdminController {
     private final DeviceRegistryService deviceRegistryService;
     private final TrackerAssignmentService trackerAssignmentService;
+    private final TrackerReplacementService trackerReplacementService;
+    private final DeviceQrCodeService deviceQrCodeService;
 
     public TrackingDeviceAdminController(
             DeviceRegistryService deviceRegistryService,
-            TrackerAssignmentService trackerAssignmentService) {
+            TrackerAssignmentService trackerAssignmentService,
+            TrackerReplacementService trackerReplacementService,
+            DeviceQrCodeService deviceQrCodeService) {
         this.deviceRegistryService = deviceRegistryService;
         this.trackerAssignmentService = trackerAssignmentService;
+        this.trackerReplacementService = trackerReplacementService;
+        this.deviceQrCodeService = deviceQrCodeService;
     }
 
     @PostMapping("/devices")
@@ -38,6 +54,17 @@ public class TrackingDeviceAdminController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.success("GPS device registered", deviceRegistryService.register(request)));
+    }
+
+    @GetMapping("/devices")
+    public ApiResponse<Page<GpsDeviceDto>> devices(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) DeviceCredentialStatus credentialStatus,
+            @RequestParam(required = false) TrackerState trackerState,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ApiResponse.success(
+                "GPS devices",
+                deviceRegistryService.listDevices(keyword, credentialStatus, trackerState, pageable));
     }
 
     @GetMapping("/devices/{deviceCode}")
@@ -64,5 +91,19 @@ public class TrackingDeviceAdminController {
                                 request.operationPlanId(),
                                 request.selectedTrackerReason(),
                                 request.schoolConfirmedAuthorization()))));
+    }
+
+    @PostMapping("/assignments/{assignmentId}/replace-device")
+    public ApiResponse<TrackerAssignmentDto> replaceAssignmentDevice(
+            @PathVariable java.util.UUID assignmentId,
+            @Valid @RequestBody TrackerReplacementRequest request) {
+        String newDeviceCode = deviceQrCodeService.deviceCodeFrom(request.newDeviceQrPayload());
+        return ApiResponse.success(
+                "Tracker device replaced",
+                TrackerAssignmentDto.from(trackerReplacementService.replace(
+                        assignmentId,
+                        newDeviceCode,
+                        null,
+                        request.reason())));
     }
 }
