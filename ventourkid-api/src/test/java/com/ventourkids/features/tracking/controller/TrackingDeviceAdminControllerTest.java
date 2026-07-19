@@ -5,9 +5,12 @@ import com.ventourkids.features.tracking.dto.DeviceCredentialProvisioningDto;
 import com.ventourkids.features.tracking.dto.DeviceProvisioningResponse;
 import com.ventourkids.features.tracking.dto.GpsDeviceDto;
 import com.ventourkids.features.tracking.entity.DeviceCredentialStatus;
+import com.ventourkids.features.tracking.entity.DeviceProvisioningStatus;
 import com.ventourkids.features.tracking.entity.TrackerState;
+import com.ventourkids.features.tracking.service.DeviceQrCodeService;
 import com.ventourkids.features.tracking.service.DeviceRegistryService;
 import com.ventourkids.features.tracking.service.TrackerAssignmentService;
+import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -37,7 +40,11 @@ class TrackingDeviceAdminControllerTest {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new TrackingDeviceAdminController(deviceRegistryService, mock(TrackerAssignmentService.class)))
+                .standaloneSetup(new TrackingDeviceAdminController(
+                        deviceRegistryService,
+                        mock(TrackerAssignmentService.class),
+                        mock(TrackerReplacementService.class),
+                        mock(DeviceQrCodeService.class)))
                 .setValidator(validator)
                 .build();
         objectMapper = new ObjectMapper();
@@ -68,14 +75,8 @@ class TrackingDeviceAdminControllerTest {
 
     @Test
     void getDeviceDoesNotReturnProvisioningSecret() throws Exception {
-        when(deviceRegistryService.getByDeviceCode("VTK-GPS-001")).thenReturn(new GpsDeviceDto(
-                UUID.randomUUID(),
-                "VTK-GPS-001",
-                "gps-device-cred:test",
-                DeviceCredentialStatus.ACTIVE,
-                TrackerState.UNASSIGNED,
-                null,
-                null));
+        when(deviceRegistryService.getByDeviceCode("VTK-GPS-001"))
+                .thenReturn(deviceDto("VTK-GPS-001"));
 
         mockMvc.perform(get("/api/v1/tracking/devices/{deviceCode}", "VTK-GPS-001"))
                 .andExpect(status().isOk())
@@ -87,17 +88,35 @@ class TrackingDeviceAdminControllerTest {
 
     private DeviceProvisioningResponse provisioningResponse(String deviceCode, String secret) {
         return new DeviceProvisioningResponse(
-                new GpsDeviceDto(
-                        UUID.randomUUID(),
-                        deviceCode,
-                        "gps-device-cred:test",
-                        DeviceCredentialStatus.ACTIVE,
-                        TrackerState.UNASSIGNED,
-                        null,
-                        null),
+                deviceDto(deviceCode),
                 new DeviceCredentialProvisioningDto(
+                        2,
                         "gps-device-cred:test",
                         secret,
-                        "ventourkids/tracking/devices/" + deviceCode + "/telemetry"));
+                        "ssl://mqtt.example.test:8883",
+                        deviceCode,
+                        deviceCode,
+                        "mqtt-password",
+                        "ventourkids/v1/devices/" + deviceCode + "/telemetry",
+                        "/api/v1/tracking/device-telemetry/v2",
+                        "VTKQR2:test",
+                        "data:image/png;base64,test"));
+    }
+
+    private GpsDeviceDto deviceDto(String deviceCode) {
+        return new GpsDeviceDto(
+                UUID.randomUUID(),
+                deviceCode,
+                "gps-device-cred:test",
+                DeviceCredentialStatus.ACTIVE,
+                TrackerState.UNASSIGNED,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                DeviceProvisioningStatus.READY,
+                null);
     }
 }

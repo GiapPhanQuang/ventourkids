@@ -7,6 +7,8 @@ import com.ventourkids.features.tracking.dto.GpsDeviceDto;
 import com.ventourkids.features.tracking.dto.TrackerAssignmentDto;
 import com.ventourkids.features.tracking.dto.TrackerAssignmentRequest;
 import com.ventourkids.features.tracking.dto.TrackerReplacementRequest;
+import com.ventourkids.features.tracking.dto.TrackerReplacementPreviewRequest;
+import com.ventourkids.features.tracking.dto.TrackerReplacementPreviewDto;
 import com.ventourkids.features.tracking.entity.DeviceCredentialStatus;
 import com.ventourkids.features.tracking.entity.TrackerState;
 import com.ventourkids.features.tracking.service.DeviceQrCodeService;
@@ -28,6 +30,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.Authentication;
+import com.ventourkids.features.tracking.service.TrackingPrincipal;
+import com.ventourkids.common.exception.AppException;
 
 @RestController
 @RequestMapping("/api/v1/tracking")
@@ -72,38 +77,79 @@ public class TrackingDeviceAdminController {
         return ApiResponse.success("GPS device", deviceRegistryService.getByDeviceCode(deviceCode));
     }
 
+    @GetMapping("/devices/{deviceCode}/provisioning-bundle")
+    public ApiResponse<DeviceProvisioningResponse> provisioningBundle(@PathVariable String deviceCode) {
+        return ApiResponse.success(
+                "GPS provisioning bundle",
+                deviceRegistryService.revealProvisioningBundle(deviceCode));
+    }
+
     @PatchMapping("/devices/{deviceCode}/credential")
     public ApiResponse<DeviceProvisioningResponse> rotateCredential(@PathVariable String deviceCode) {
         return ApiResponse.success("GPS device credential rotated", deviceRegistryService.rotateCredential(deviceCode));
     }
 
+    @PostMapping("/devices/{deviceCode}/broker-sync/retry")
+    public ApiResponse<GpsDeviceDto> retryBrokerSync(@PathVariable String deviceCode) {
+        return ApiResponse.success(
+                "GPS broker synchronization queued",
+                deviceRegistryService.retryBrokerSync(deviceCode));
+    }
+
+    @PostMapping("/devices/{deviceCode}/revoke")
+    public ApiResponse<GpsDeviceDto> revoke(@PathVariable String deviceCode) {
+        return ApiResponse.success("GPS device revoked", deviceRegistryService.revoke(deviceCode));
+    }
+
     @PostMapping("/assignments")
     public ResponseEntity<ApiResponse<TrackerAssignmentDto>> createAssignment(
-            @Valid @RequestBody TrackerAssignmentRequest request) {
+            @Valid @RequestBody TrackerAssignmentRequest request,
+            Authentication authentication) {
+        TrackingPrincipal operator = TrackingPrincipal.from(authentication)
+                .orElseThrow(() -> new AppException(
+                        com.ventourkids.features.tracking.service.TrackingErrorCodes.LOCATION_SCOPE_DENIED,
+                        "Tracking assignment scope denied",
+                        HttpStatus.FORBIDDEN));
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.success(
                         "Tracker assignment created",
-                        TrackerAssignmentDto.from(trackerAssignmentService.assign(
+                        TrackerAssignmentDto.from(trackerAssignmentService.assignByOperator(
                                 request.deviceCode(),
                                 request.targetType(),
                                 request.targetId(),
                                 request.operationPlanId(),
                                 request.selectedTrackerReason(),
-                                request.schoolConfirmedAuthorization()))));
+                                request.schoolConfirmedAuthorization(),
+                                operator))));
     }
 
     @PostMapping("/assignments/{assignmentId}/replace-device")
     public ApiResponse<TrackerAssignmentDto> replaceAssignmentDevice(
             @PathVariable java.util.UUID assignmentId,
-            @Valid @RequestBody TrackerReplacementRequest request) {
-        String newDeviceCode = deviceQrCodeService.deviceCodeFrom(request.newDeviceQrPayload());
+            @Valid @RequestBody TrackerReplacementRequest request,
+            Authentication authentication) {
+        String newDeviceCode = deviceQrCodeService.verifiedDeviceCodeFrom(request.newDeviceQrPayload());
         return ApiResponse.success(
                 "Tracker device replaced",
                 TrackerAssignmentDto.from(trackerReplacementService.replace(
                         assignmentId,
                         newDeviceCode,
-                        null,
+                        TrackingPrincipal.from(authentication).orElse(null),
                         request.reason())));
+    }
+
+    @PostMapping("/assignments/{assignmentId}/replacement-preview")
+    public ApiResponse<TrackerReplacementPreviewDto> previewReplacement(
+            @PathVariable java.util.UUID assignmentId,
+            @Valid @RequestBody TrackerReplacementPreviewRequest request,
+            Authentication authentication) {
+        String newDeviceCode = deviceQrCodeService.verifiedDeviceCodeFrom(request.newDeviceQrPayload());
+        return ApiResponse.success(
+                "Tracker replacement preview",
+                trackerReplacementService.preview(
+                        assignmentId,
+                        newDeviceCode,
+                        TrackingPrincipal.from(authentication).orElse(null)));
     }
 }

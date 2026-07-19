@@ -121,18 +121,29 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/device-telemetry")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/device-telemetry",
+                                                                "/api/v1/tracking/telemetry",
+                                                                "/api/v1/tracking/telemetry/batch")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
-                                                .hasAnyRole("ADMIN", "TOUR_MANAGER")
+                                                .hasRole("TOUR_MANAGER")
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/devices")
                                                 .hasRole("ADMIN")
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments/*/replace-device")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/assignments/*/replace-device",
+                                                                "/api/v1/tracking/assignments/*/replacement-preview")
                                                 .hasRole("TOUR_GUIDE")
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
                                                 .hasRole("TOUR_OPERATOR_STAFF")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
                                                 .hasAnyRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/devices/*/broker-sync/retry",
+                                                                "/api/v1/tracking/devices/*/revoke")
+                                                .hasRole("ADMIN")
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/v1/tracking/devices",
                                                                 "/api/v1/tracking/devices/**")
@@ -179,8 +190,16 @@ public class SecurityConfig {
                                 "Accept",
                                 "Accept-Language",
                                 "Origin",
-                                "X-Requested-With"));
-                configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
+                                "X-Requested-With",
+                                "Last-Event-ID",
+                                "X-Audit-Reason",
+                                "X-Tracking-Audit-Reason",
+                                "X-Request-ID",
+                                "Idempotency-Key"));
+                configuration.setExposedHeaders(List.of(
+                                "Authorization",
+                                "Set-Cookie",
+                                "X-Request-ID"));
                 configuration.setAllowCredentials(true);
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -19,14 +19,6 @@ export const env = {
     import.meta.env.WEB_MAP4D_API_KEY ||
     import.meta.env.MAP4D_WEB_API_KEY ||
     '',
-  trackAsiaApiKey:
-    runtimeEnv.TRACKASIA_API_KEY ||
-    import.meta.env.VITE_TRACKASIA_API_KEY ||
-    '',
-  trackAsiaStyleUrl:
-    runtimeEnv.TRACKASIA_STYLE_URL ||
-    import.meta.env.VITE_TRACKASIA_STYLE_URL ||
-    '',
 }
 
 if (!env.apiBaseUrl) {

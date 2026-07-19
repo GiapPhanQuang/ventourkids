@@ -2,6 +2,8 @@ package com.ventourkids.features.tracking.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tracking.dto.TrackerLocationDto;
+import com.ventourkids.features.tracking.entity.LatestTrackerLocation;
+import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.entity.TelemetryEvent;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -12,8 +14,8 @@ public class TrackingVisibilityService {
         return sanitize(event, null, role, rawAccessAllowed);
     }
 
-    public TrackerLocationDto sanitize(TelemetryEvent event, com.ventourkids.features.tracking.entity.TrackerAssignment assignment, String role, boolean rawAccessAllowed) {
-        boolean canSeeDevice = rawAccessAllowed || isInternalRole(role);
+    public TrackerLocationDto sanitize(TelemetryEvent event, TrackerAssignment assignment, String role, boolean rawAccessAllowed) {
+        boolean canSeeDevice = rawAccessAllowed || isOperationalRole(role);
         boolean canSeeTarget = canSeeDevice;
         long age = Math.max(0, java.time.Instant.now().getEpochSecond() - event.getRecordedAt().getEpochSecond());
         com.ventourkids.features.tracking.entity.AssignmentTargetType targetType = assignment != null ? assignment.getTargetType() : com.ventourkids.features.tracking.entity.AssignmentTargetType.VEHICLE;
@@ -23,14 +25,45 @@ public class TrackingVisibilityService {
                 targetType,
                 canSeeTarget ? targetId : null,
                 canSeeDevice ? event.getDevice().getId() : null,
-                event.getLatitude(),
-                event.getLongitude(),
+                event.getFilteredLatitude() != null ? event.getFilteredLatitude() : event.getLatitude(),
+                event.getFilteredLongitude() != null ? event.getFilteredLongitude() : event.getLongitude(),
                 event.getAccuracyMeters(),
+                event.getDerivedSpeedKph() != null ? event.getDerivedSpeedKph() : event.getSpeedKph(),
+                event.getQualityStatus() != null ? event.getQualityStatus().name() : null,
                 event.getDevice().getTrackerState(),
                 event.getBatteryLevel(),
                 event.getSignalQuality(),
                 event.getSourceType().name(),
                 event.getRecordedAt(),
+                event.getReceivedAt(),
+                age,
+                canSeeDevice);
+    }
+
+    public TrackerLocationDto sanitize(
+            LatestTrackerLocation latest,
+            TrackerAssignment assignment,
+            String role,
+            boolean rawAccessAllowed) {
+        boolean canSeeDevice = rawAccessAllowed || isOperationalRole(role);
+        boolean canSeeTarget = canSeeDevice;
+        long age = Math.max(0, java.time.Instant.now().getEpochSecond() - latest.getRecordedAt().getEpochSecond());
+        return new TrackerLocationDto(
+                latest.getAssignmentId(),
+                assignment.getTargetType(),
+                canSeeTarget ? assignment.getTargetId() : null,
+                canSeeDevice ? latest.getDeviceId() : null,
+                latest.getLatitude(),
+                latest.getLongitude(),
+                latest.getAccuracyMeters(),
+                latest.getSpeedKph(),
+                latest.getQualityStatus(),
+                assignment.getDevice().getTrackerState(),
+                latest.getBatteryLevel(),
+                latest.getSignalQuality(),
+                "GPS",
+                latest.getRecordedAt(),
+                latest.getReceivedAt(),
                 age,
                 canSeeDevice);
     }
@@ -66,14 +99,14 @@ public class TrackingVisibilityService {
         }
     }
 
-    private boolean isInternalRole(String role) {
+    private boolean isOperationalRole(String role) {
         if (role == null) {
             return false;
         }
         String cleanRole = role.startsWith("ROLE_") ? role.substring(5) : role;
-        return "ADMIN".equalsIgnoreCase(cleanRole)
-                || "TOUR_MANAGER".equalsIgnoreCase(cleanRole)
-                || "TOUR_GUIDE".equalsIgnoreCase(cleanRole);
+        return "TOUR_MANAGER".equalsIgnoreCase(cleanRole)
+                || "TOUR_GUIDE".equalsIgnoreCase(cleanRole)
+                || "TOUR_OPERATOR_STAFF".equalsIgnoreCase(cleanRole);
     }
 
     private void deny() {

@@ -43,6 +43,11 @@ public class NoopKafkaEventPublisher extends KafkaEventPublisher {
     }
 
     @Override
+    public void publishNotificationEventAndWait(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] notificationEvent skipped: {}", eventType);
+    }
+
+    @Override
     public void publishAuditEvent(String eventType, Object payload) {
         log.trace("[Kafka-NOOP] auditEvent skipped: {}", eventType);
     }
@@ -65,6 +70,16 @@ public class NoopKafkaEventPublisher extends KafkaEventPublisher {
     @Override
     public void publishParentEvent(String eventType, Object payload) {
         log.trace("[Kafka-NOOP] parentEvent skipped: {}", eventType);
+    }
+
+    @Override
+    public void publishTrackingEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] trackingEvent skipped: {}", eventType);
+    }
+
+    @Override
+    public void publishTrackingEventAndWait(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] trackingEvent skipped: {}", eventType);
     }
 
 }

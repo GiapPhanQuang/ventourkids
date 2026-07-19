@@ -45,13 +45,20 @@ class TrackingSecurityTest {
     void trackingScopeServiceDeniesUnauthorizedRolesAndMissingReasons() {
         com.ventourkids.features.tracking.repository.TrackerAssignmentRepository repository =
                 org.mockito.Mockito.mock(com.ventourkids.features.tracking.repository.TrackerAssignmentRepository.class);
+        com.ventourkids.features.tracking.repository.TrackingOperationAccessRepository accessRepository =
+                org.mockito.Mockito.mock(com.ventourkids.features.tracking.repository.TrackingOperationAccessRepository.class);
         com.ventourkids.features.tracking.service.TrackingScopeService scopeService =
-                new com.ventourkids.features.tracking.service.TrackingScopeService(repository);
+                new com.ventourkids.features.tracking.service.TrackingScopeService(repository, accessRepository);
 
+        java.util.UUID operationPlanId = java.util.UUID.randomUUID();
         org.springframework.security.core.Authentication parent = com.ventourkids.features.tracking.testutil.TelemetryTestFactory.parentAuth(java.util.UUID.randomUUID());
         org.springframework.security.core.Authentication guide = com.ventourkids.features.tracking.testutil.TelemetryTestFactory.authWithRole("TOUR_GUIDE");
+        org.mockito.Mockito.when(accessRepository.hasOperationAccess(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.eq(operationPlanId)))
+                .thenReturn(true);
 
-        assertThat(scopeService.canViewOperationPlanLocations(parent, java.util.UUID.randomUUID())).isTrue();
+        assertThat(scopeService.canViewOperationPlanLocations(parent, operationPlanId)).isTrue();
         assertThat(scopeService.canViewRawTelemetry(guide, null, true)).isFalse();
     }
 }

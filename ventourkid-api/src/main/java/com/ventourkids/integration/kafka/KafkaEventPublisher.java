@@ -55,6 +55,9 @@ public class KafkaEventPublisher {
     @Value("${ventourkids.kafka.topics.parent-events:parent.events}")
     private String parentEventsTopic;
 
+    @Value("${ventourkids.kafka.topics.tracking-events:tracking.telemetry.v1}")
+    private String trackingEventsTopic;
+
     public KafkaEventPublisher(KafkaTemplate<String, DomainEvent> kafkaTemplate,
                                MeterRegistry meterRegistry) {
         this.kafkaTemplate = kafkaTemplate;
@@ -77,6 +80,10 @@ public class KafkaEventPublisher {
         publish(notificationEventsTopic, eventType, "notification", payload);
     }
 
+    public void publishNotificationEventAndWait(String eventType, Object payload) {
+        publish(notificationEventsTopic, eventType, "notification", payload).join();
+    }
+
     public void publishAuditEvent(String eventType, Object payload) {
         publish(auditEventsTopic, eventType, "audit", payload);
     }
@@ -97,11 +104,23 @@ public class KafkaEventPublisher {
         publish(parentEventsTopic, eventType, "parent", payload);
     }
 
+    public void publishTrackingEvent(String eventType, Object payload) {
+        publish(trackingEventsTopic, eventType, "tracking", payload);
+    }
+
+    public void publishTrackingEventAndWait(String eventType, Object payload) {
+        publish(trackingEventsTopic, eventType, "tracking", payload).join();
+    }
+
     // -------------------------------------------------------------------------
     // Core send
     // -------------------------------------------------------------------------
 
-    private void publish(String topic, String eventType, String domain, Object payload) {
+    private CompletableFuture<SendResult<String, DomainEvent>> publish(
+            String topic,
+            String eventType,
+            String domain,
+            Object payload) {
         DomainEvent event = DomainEvent.of(eventType, domain, payload);
         CompletableFuture<SendResult<String, DomainEvent>> future =
                 kafkaTemplate.send(topic, event.eventId(), event);
@@ -118,6 +137,7 @@ public class KafkaEventPublisher {
                 errorCounter(topic).increment();
             }
         });
+        return future;
     }
 
     private Counter sentCounter(String topic) {

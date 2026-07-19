@@ -36,6 +36,7 @@ public class TrackingRetentionService {
     public void cleanupOldTelemetry() {
         logger.info("Starting telemetry retention cleanup job...");
         Instant cutoff = Instant.now().minus(properties.getTelemetryRetentionDays(), ChronoUnit.DAYS);
+        Instant logCutoff = Instant.now().minus(properties.getIngestionLogRetentionDays(), ChronoUnit.DAYS);
         
         int deletedEvents = 0;
         int deletedLogs = 0;
@@ -49,7 +50,7 @@ public class TrackingRetentionService {
         trackingMetricsService.retentionDeleted("telemetry_events", deletedEvents);
         
         do {
-            deletedInBatch = telemetryIngestionLogRepository.deleteOldLogs(cutoff, batchSize);
+            deletedInBatch = telemetryIngestionLogRepository.deleteOldLogs(logCutoff, batchSize);
             deletedLogs += deletedInBatch;
         } while (deletedInBatch == batchSize);
         trackingMetricsService.retentionDeleted("telemetry_ingestion_logs", deletedLogs);

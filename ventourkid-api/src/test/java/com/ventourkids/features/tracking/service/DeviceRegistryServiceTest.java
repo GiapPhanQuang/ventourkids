@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 class DeviceRegistryServiceTest {
@@ -43,7 +44,7 @@ class DeviceRegistryServiceTest {
                 credentialRepository,
                 new DeviceCredentialGenerator(),
                 cryptoService,
-                mock(TrackingAuditService.class));
+                mock(TrackingAuditPersistenceService.class));
 
         when(gpsDeviceRepository.save(any(GpsDevice.class))).thenAnswer(invocation -> {
             GpsDevice device = invocation.getArgument(0);
@@ -60,13 +61,16 @@ class DeviceRegistryServiceTest {
         DeviceProvisioningResponse response = registryService.register(new DeviceRegistrationRequest("VTK-GPS-001"));
 
         ArgumentCaptor<GpsDeviceCredential> captor = ArgumentCaptor.forClass(GpsDeviceCredential.class);
-        verify(credentialRepository).save(captor.capture());
-        GpsDeviceCredential savedCredential = captor.getValue();
+        verify(credentialRepository, times(2)).save(captor.capture());
+        GpsDeviceCredential savedCredential = captor.getAllValues().get(1);
 
         assertThat(response.device().deviceCode()).isEqualTo("VTK-GPS-001");
         assertThat(response.device().credentialRef()).isEqualTo(response.provisioning().credentialRef());
         assertThat(response.provisioning().secret()).isNotBlank();
-        assertThat(response.provisioning().mqttTopic()).isEqualTo("ventourkids/tracking/devices/VTK-GPS-001/telemetry");
+        assertThat(response.provisioning().protocolVersion()).isEqualTo(2);
+        assertThat(response.provisioning().mqttTopic()).isEqualTo("ventourkids/v1/devices/VTK-GPS-001/telemetry");
+        assertThat(response.provisioning().mqttPassword()).isNotEqualTo(response.provisioning().secret());
+        assertThat(savedCredential.getRevealedAt()).isNotNull();
         assertThat(savedCredential.getStatus()).isEqualTo(DeviceCredentialStatus.ACTIVE);
         assertThat(savedCredential.getCredentialRef()).isEqualTo(response.provisioning().credentialRef());
         assertThat(savedCredential.getEncryptedSecret()).doesNotContain(response.provisioning().secret());
@@ -106,8 +110,8 @@ class DeviceRegistryServiceTest {
         InOrder credentialOrder = inOrder(credentialRepository);
         credentialOrder.verify(credentialRepository).save(oldCredential);
         credentialOrder.verify(credentialRepository).flush();
-        credentialOrder.verify(credentialRepository).save(captor.capture());
-        GpsDeviceCredential newCredential = captor.getValue();
+        credentialOrder.verify(credentialRepository, times(2)).save(captor.capture());
+        GpsDeviceCredential newCredential = captor.getAllValues().get(1);
 
         assertThat(oldCredential.getStatus()).isEqualTo(DeviceCredentialStatus.ROTATED);
         assertThat(oldCredential.getRotatedAt()).isNotNull();

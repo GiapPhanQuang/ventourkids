@@ -13,7 +13,8 @@ import org.springframework.stereotype.Service;
 @ConditionalOnProperty(prefix = "spring.mqtt.tracking", name = "enabled", havingValue = "true")
 public class MqttTelemetryListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(MqttTelemetryListener.class);
-    private static final String TOPIC_PREFIX = "ventourkids/tracking/devices/";
+    private static final String LEGACY_TOPIC_PREFIX = "ventourkids/tracking/devices/";
+    private static final String V2_TOPIC_PREFIX = "ventourkids/v1/devices/";
     private static final String TOPIC_SUFFIX = "/telemetry";
 
     private final ObjectMapper objectMapper;
@@ -44,10 +45,17 @@ public class MqttTelemetryListener {
     }
 
     String extractDeviceCode(String topic) {
-        if (topic == null || !topic.startsWith(TOPIC_PREFIX) || !topic.endsWith(TOPIC_SUFFIX)) {
+        if (topic == null || !topic.endsWith(TOPIC_SUFFIX)) {
             return null;
         }
-        String deviceCode = topic.substring(TOPIC_PREFIX.length(), topic.length() - TOPIC_SUFFIX.length());
+        String unsharedTopic = topic.startsWith("$share/")
+                ? topic.substring(topic.indexOf('/', "$share/".length()) + 1)
+                : topic;
+        String prefix = unsharedTopic.startsWith(V2_TOPIC_PREFIX) ? V2_TOPIC_PREFIX : LEGACY_TOPIC_PREFIX;
+        if (!unsharedTopic.startsWith(prefix)) {
+            return null;
+        }
+        String deviceCode = unsharedTopic.substring(prefix.length(), unsharedTopic.length() - TOPIC_SUFFIX.length());
         return deviceCode.isBlank() || deviceCode.contains("/") ? null : deviceCode;
     }
 }

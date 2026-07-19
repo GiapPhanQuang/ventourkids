@@ -116,7 +116,7 @@ const adminNavSections = [
     items: [
       { label: 'Tất cả tour', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
-      { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.GPS_DEVICE_MANAGE },
       { label: 'Gan thiet bi GPS', path: '/operations/gps-assignments', icon: GpsFixedOutlinedIcon, roles: [USER_ROLES.TOUR_OPERATOR_STAFF] },
       { label: 'Thay thiet bi GPS', path: '/operations/gps-replacements', icon: GpsFixedOutlinedIcon, roles: [USER_ROLES.TOUR_GUIDE] },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },

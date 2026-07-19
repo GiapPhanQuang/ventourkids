@@ -8,13 +8,16 @@ import com.ventourkids.features.tracking.repository.GpsDeviceCredentialRepositor
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+
 @Service
 public class DeviceCredentialService {
     private final GpsDeviceCredentialRepository gpsDeviceCredentialRepository;
     private final DeviceCredentialCryptoService credentialCryptoService;
 
-    public DeviceCredentialService(GpsDeviceCredentialRepository gpsDeviceCredentialRepository,
-                                   DeviceCredentialCryptoService credentialCryptoService) {
+    public DeviceCredentialService(
+            GpsDeviceCredentialRepository gpsDeviceCredentialRepository,
+            DeviceCredentialCryptoService credentialCryptoService) {
         this.gpsDeviceCredentialRepository = gpsDeviceCredentialRepository;
         this.credentialCryptoService = credentialCryptoService;
     }
@@ -42,10 +45,47 @@ public class DeviceCredentialService {
         }
     }
 
+    public ResolvedCredential resolveCredential(
+            GpsDevice device,
+            String credentialRef,
+            Instant recordedAt,
+            boolean buffered) {
+        if (device == null || credentialRef == null || credentialRef.isBlank()) {
+            throw invalidCredential();
+        }
+        GpsDeviceCredential credential = gpsDeviceCredentialRepository.findByCredentialRef(credentialRef)
+                .orElseThrow(this::invalidCredential);
+        if (credential.getDevice() == null
+                || credential.getDevice().getId() == null
+                || device.getId() == null
+                || !device.getId().equals(credential.getDevice().getId())) {
+            throw invalidCredential();
+        }
+        boolean active = credential.getStatus() == DeviceCredentialStatus.ACTIVE;
+        boolean graceBuffered = credential.getStatus() == DeviceCredentialStatus.ROTATED
+                && buffered
+                && credential.getRotatedAt() != null
+                && recordedAt != null
+                && !recordedAt.isAfter(credential.getRotatedAt())
+                && credential.getGraceExpiresAt() != null
+                && Instant.now().isBefore(credential.getGraceExpiresAt());
+        if (!active && !graceBuffered) {
+            throw invalidCredential();
+        }
+        try {
+            return new ResolvedCredential(credential, credentialCryptoService.decrypt(credential.getEncryptedSecret()));
+        } catch (IllegalStateException exception) {
+            throw invalidCredential();
+        }
+    }
+
     private AppException invalidCredential() {
         return new AppException(
                 TrackingErrorCodes.INVALID_DEVICE_CREDENTIAL,
                 "Device credential is invalid",
                 HttpStatus.UNAUTHORIZED);
+    }
+
+    public record ResolvedCredential(GpsDeviceCredential credential, String secret) {
     }
 }

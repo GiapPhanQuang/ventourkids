@@ -11,6 +11,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -28,8 +30,15 @@ public class TelemetryEvent {
     private GpsDevice device;
 
     private UUID assignmentId;
+    private UUID credentialId;
+    private UUID bootId;
     private UUID eventId;
     private Long sequenceNo;
+    private Integer protocolVersion = 1;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private TelemetryEventType eventType = TelemetryEventType.POSITION;
 
     @Column(nullable = false, length = 96)
     private String nonceHash;
@@ -37,10 +46,10 @@ public class TelemetryEvent {
     @Column(nullable = false, length = 96)
     private String signatureHash;
 
-    @Column(nullable = false, precision = 9, scale = 6)
+    @Column(precision = 9, scale = 6)
     private BigDecimal latitude;
 
-    @Column(nullable = false, precision = 9, scale = 6)
+    @Column(precision = 9, scale = 6)
     private BigDecimal longitude;
 
     private BigDecimal accuracyMeters;
@@ -51,6 +60,24 @@ public class TelemetryEvent {
 
     private Integer batteryLevel;
     private Integer signalQuality;
+    private BigDecimal speedKph;
+    private BigDecimal headingDegrees;
+    private BigDecimal altitudeMeters;
+    private String firmwareVersion;
+    private boolean buffered;
+    private BigDecimal filteredLatitude;
+    private BigDecimal filteredLongitude;
+    private BigDecimal derivedSpeedKph;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private TelemetryQualityStatus qualityStatus = TelemetryQualityStatus.UNPROCESSED;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private String qualityFlags = "[]";
+
+    private Instant processedAt;
 
     @Column(nullable = false)
     private Instant recordedAt;
@@ -84,6 +111,38 @@ public class TelemetryEvent {
 
     public void setAssignmentId(UUID assignmentId) {
         this.assignmentId = assignmentId;
+    }
+
+    public UUID getCredentialId() {
+        return credentialId;
+    }
+
+    public void setCredentialId(UUID credentialId) {
+        this.credentialId = credentialId;
+    }
+
+    public UUID getBootId() {
+        return bootId;
+    }
+
+    public void setBootId(UUID bootId) {
+        this.bootId = bootId;
+    }
+
+    public Integer getProtocolVersion() {
+        return protocolVersion;
+    }
+
+    public void setProtocolVersion(Integer protocolVersion) {
+        this.protocolVersion = protocolVersion;
+    }
+
+    public TelemetryEventType getEventType() {
+        return eventType;
+    }
+
+    public void setEventType(TelemetryEventType eventType) {
+        this.eventType = eventType;
     }
 
     public UUID getEventId() {
@@ -164,6 +223,94 @@ public class TelemetryEvent {
 
     public void setSignalQuality(Integer signalQuality) {
         this.signalQuality = signalQuality;
+    }
+
+    public BigDecimal getSpeedKph() {
+        return speedKph;
+    }
+
+    public void setSpeedKph(BigDecimal speedKph) {
+        this.speedKph = speedKph;
+    }
+
+    public BigDecimal getHeadingDegrees() {
+        return headingDegrees;
+    }
+
+    public void setHeadingDegrees(BigDecimal headingDegrees) {
+        this.headingDegrees = headingDegrees;
+    }
+
+    public BigDecimal getAltitudeMeters() {
+        return altitudeMeters;
+    }
+
+    public void setAltitudeMeters(BigDecimal altitudeMeters) {
+        this.altitudeMeters = altitudeMeters;
+    }
+
+    public String getFirmwareVersion() {
+        return firmwareVersion;
+    }
+
+    public void setFirmwareVersion(String firmwareVersion) {
+        this.firmwareVersion = firmwareVersion;
+    }
+
+    public boolean isBuffered() {
+        return buffered;
+    }
+
+    public void setBuffered(boolean buffered) {
+        this.buffered = buffered;
+    }
+
+    public BigDecimal getFilteredLatitude() {
+        return filteredLatitude;
+    }
+
+    public void setFilteredLatitude(BigDecimal filteredLatitude) {
+        this.filteredLatitude = filteredLatitude;
+    }
+
+    public BigDecimal getFilteredLongitude() {
+        return filteredLongitude;
+    }
+
+    public void setFilteredLongitude(BigDecimal filteredLongitude) {
+        this.filteredLongitude = filteredLongitude;
+    }
+
+    public BigDecimal getDerivedSpeedKph() {
+        return derivedSpeedKph;
+    }
+
+    public void setDerivedSpeedKph(BigDecimal derivedSpeedKph) {
+        this.derivedSpeedKph = derivedSpeedKph;
+    }
+
+    public TelemetryQualityStatus getQualityStatus() {
+        return qualityStatus;
+    }
+
+    public void setQualityStatus(TelemetryQualityStatus qualityStatus) {
+        this.qualityStatus = qualityStatus;
+    }
+
+    public String getQualityFlags() {
+        return qualityFlags;
+    }
+
+    public void setQualityFlags(String qualityFlags) {
+        this.qualityFlags = qualityFlags;
+    }
+
+    public Instant getProcessedAt() {
+        return processedAt;
+    }
+
+    public void setProcessedAt(Instant processedAt) {
+        this.processedAt = processedAt;
     }
 
     public Instant getRecordedAt() {

@@ -50,4 +50,27 @@ public class TrackingMetricsService {
                 .register(meterRegistry)
                 .increment(count);
     }
+
+    public void telemetryProcessed(String qualityStatus) {
+        Counter.builder("tracking.telemetry.processed")
+                .tag("quality", qualityStatus)
+                .register(meterRegistry)
+                .increment();
+    }
+
+    public void outboxDispatch(String status) {
+        Counter.builder("tracking.outbox.dispatch")
+                .tag("status", status)
+                .register(meterRegistry)
+                .increment();
+    }
+
+    public void providerCall(String provider, String operation, String status) {
+        Counter.builder("tracking.provider.calls")
+                .tag("provider", provider)
+                .tag("operation", operation)
+                .tag("status", status)
+                .register(meterRegistry)
+                .increment();
+    }
 }

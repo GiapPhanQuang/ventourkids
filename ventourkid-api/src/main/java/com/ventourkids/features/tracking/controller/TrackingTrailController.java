@@ -52,7 +52,7 @@ public class TrackingTrailController {
     @GetMapping("/assignments/{assignmentId}/trail")
     public ApiResponse<List<TrailPointDto>> assignmentTrail(
             @PathVariable UUID assignmentId,
-            @RequestParam(required = false) UUID operationPlanId,
+            @RequestParam UUID operationPlanId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
             @RequestHeader(value = "X-Audit-Reason", required = false) String auditReason,
@@ -71,7 +71,7 @@ public class TrackingTrailController {
     @GetMapping("/students/{studentId}/last-known-location")
     public ApiResponse<LastKnownLocationDto> studentLastKnownLocation(
             @PathVariable UUID studentId,
-            @RequestParam(required = false) UUID operationPlanId,
+            @RequestParam UUID operationPlanId,
             @RequestHeader(value = "X-Audit-Reason", required = false) String auditReason,
             @RequestHeader(value = "X-Tracking-Audit-Reason", required = false) String trackingAuditReason,
             Authentication authentication,
@@ -96,7 +96,7 @@ public class TrackingTrailController {
     @GetMapping("/students/{studentId}/trail")
     public ApiResponse<List<TrailPointDto>> studentTrail(
             @PathVariable UUID studentId,
-            @RequestParam(required = false) UUID operationPlanId,
+            @RequestParam UUID operationPlanId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
             @RequestHeader(value = "X-Audit-Reason", required = false) String auditReason,
@@ -127,7 +127,7 @@ public class TrackingTrailController {
     @GetMapping("/students/{studentId}/incident-trace")
     public ApiResponse<IncidentTraceDto> studentIncidentTrace(
             @PathVariable UUID studentId,
-            @RequestParam(required = false) UUID operationPlanId,
+            @RequestParam UUID operationPlanId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
             @RequestHeader(value = "X-Audit-Reason", required = false) String auditReason,

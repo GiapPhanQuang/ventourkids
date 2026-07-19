@@ -3,37 +3,48 @@ package com.ventourkids.features.tracking.service;
 import com.ventourkids.features.tracking.entity.AssignmentTargetType;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.features.tracking.repository.TrackingOperationAccessRepository;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
 public class TrackingScopeService {
     private final TrackerAssignmentRepository trackerAssignmentRepository;
+    private final TrackingOperationAccessRepository operationAccessRepository;
 
-    public TrackingScopeService(TrackerAssignmentRepository trackerAssignmentRepository) {
+    public TrackingScopeService(
+            TrackerAssignmentRepository trackerAssignmentRepository,
+            TrackingOperationAccessRepository operationAccessRepository) {
         this.trackerAssignmentRepository = trackerAssignmentRepository;
+        this.operationAccessRepository = operationAccessRepository;
     }
 
     public boolean canViewOperationPlanLocations(Authentication authentication, UUID operationPlanId) {
-        if (authentication == null) {
-            return false;
-        }
-        String role = extractRole(authentication);
-        if ("PARENT".equalsIgnoreCase(role) && operationPlanId == null) {
-            return false;
-        }
-        // TODO(PROD): replace role-only fallback with booking/operation-plan membership check.
-        return isOperationLocationRole(role);
+        return principal(authentication)
+                .map(value -> operationAccessRepository.hasOperationAccess(value, operationPlanId))
+                .orElse(false);
+    }
+
+    public Set<UUID> visibleVehicleAssignmentIds(Authentication authentication, UUID operationPlanId) {
+        return principal(authentication)
+                .map(value -> operationAccessRepository.visibleVehicleAssignments(value, operationPlanId))
+                .orElseGet(Set::of);
+    }
+
+    public Set<UUID> visibleAssignmentIds(Authentication authentication, UUID operationPlanId) {
+        return principal(authentication)
+                .map(value -> operationAccessRepository.visibleAssignments(value, operationPlanId))
+                .orElseGet(Set::of);
     }
 
     public boolean canViewVehicleLocation(Authentication authentication, UUID operationPlanId, UUID assignmentId) {
-        if (authentication == null) {
+        if (operationPlanId == null || assignmentId == null) {
             return false;
         }
         Optional<TrackerAssignment> assignmentOpt = trackerAssignmentRepository.findById(assignmentId);
@@ -41,114 +52,105 @@ public class TrackingScopeService {
             return false;
         }
         TrackerAssignment assignment = assignmentOpt.get();
-        if (operationPlanId != null && !operationPlanId.equals(assignment.getOperationPlanId())) {
+        if (!operationPlanId.equals(assignment.getOperationPlanId())
+                || assignment.getTargetType() == AssignmentTargetType.SELECTED_STUDENT) {
             return false;
         }
-        if (assignment.getTargetType() == AssignmentTargetType.SELECTED_STUDENT) {
-            return canViewSelectedAssignmentLatest(authentication, operationPlanId, assignment);
-        }
-        String role = extractRole(authentication);
-        // TODO(PROD): replace role-only fallback with booking/operation-plan membership check.
-        return isOperationLocationRole(role);
+        return visibleVehicleAssignmentIds(authentication, operationPlanId).contains(assignmentId);
     }
 
-    public boolean canViewAssignmentTrail(Authentication authentication, UUID operationPlanId, UUID assignmentId, boolean reasonPresent) {
+    public boolean canViewAssignmentTrail(
+            Authentication authentication,
+            UUID operationPlanId,
+            UUID assignmentId,
+            boolean reasonPresent) {
+        if (operationPlanId == null || assignmentId == null) {
+            return false;
+        }
         Optional<TrackerAssignment> assignmentOpt = trackerAssignmentRepository.findById(assignmentId);
         if (assignmentOpt.isEmpty() || !assignmentOpt.get().isActive()) {
             return false;
         }
         TrackerAssignment assignment = assignmentOpt.get();
-        if (operationPlanId != null && !operationPlanId.equals(assignment.getOperationPlanId())) {
+        if (!operationPlanId.equals(assignment.getOperationPlanId())) {
             return false;
         }
         if (assignment.getTargetType() == AssignmentTargetType.SELECTED_STUDENT) {
-            return canViewSelectedAssignmentTrail(authentication, operationPlanId, assignment, reasonPresent);
+            return reasonPresent && canViewSelectedAssignment(authentication, assignment);
         }
         return canViewVehicleLocation(authentication, operationPlanId, assignmentId);
     }
 
-    private boolean isInternalStaffRole(String role) {
-        if (role == null) return false;
-        return "ADMIN".equalsIgnoreCase(role) ||
-               "TOUR_MANAGER".equalsIgnoreCase(role) ||
-               "TOUR_GUIDE".equalsIgnoreCase(role) ||
-               "TOUR_OPERATOR_STAFF".equalsIgnoreCase(role) ||
-               "TEACHER".equalsIgnoreCase(role) ||
-               "DRIVER".equalsIgnoreCase(role) ||
-               "SUPPORT".equalsIgnoreCase(role) ||
-               "ESCORT".equalsIgnoreCase(role);
+    public boolean canViewSelectedStudentLatest(
+            Authentication authentication,
+            UUID operationPlanId,
+            UUID studentId) {
+        return findSelectedAssignment(operationPlanId, studentId)
+                .filter(TrackerAssignment::isActive)
+                .filter(assignment -> operationPlanId != null && operationPlanId.equals(assignment.getOperationPlanId()))
+                .map(assignment -> canViewSelectedAssignment(authentication, assignment))
+                .orElse(false);
     }
 
-    private boolean isOperationLocationRole(String role) {
-        return isInternalStaffRole(role) || "PARENT".equalsIgnoreCase(role);
+    public boolean canViewSelectedStudentTrail(
+            Authentication authentication,
+            UUID operationPlanId,
+            UUID studentId,
+            boolean reasonPresent) {
+        return reasonPresent && canViewSelectedStudentLatest(authentication, operationPlanId, studentId);
     }
 
-    public boolean canViewSelectedStudentLatest(Authentication authentication, UUID operationPlanId, UUID studentId) {
-        if (authentication == null) {
+    public boolean canViewRawTelemetry(
+            Authentication authentication,
+            UUID operationPlanId,
+            boolean reasonPresent) {
+        if (!reasonPresent || operationPlanId == null) {
             return false;
         }
-        String role = extractRole(authentication);
-        if (role == null || "SALES_STAFF".equalsIgnoreCase(role) || "PARENT".equalsIgnoreCase(role)) {
-            return false;
-        }
-        // Check assignment authorization
-        Optional<TrackerAssignment> assignmentOpt;
-        if (operationPlanId != null) {
-            assignmentOpt = trackerAssignmentRepository.findByTargetTypeAndTargetIdAndOperationPlanIdAndActiveTrue(
-                    AssignmentTargetType.SELECTED_STUDENT, studentId, operationPlanId);
-        } else {
-            assignmentOpt = trackerAssignmentRepository.findByTargetTypeAndTargetIdAndActiveTrue(
-                    AssignmentTargetType.SELECTED_STUDENT, studentId);
-        }
-        if (assignmentOpt.isEmpty()) {
-            return false;
-        }
-        return canViewSelectedAssignmentLatest(authentication, operationPlanId, assignmentOpt.get());
+        return principal(authentication)
+                .filter(value -> value.hasRole("TOUR_MANAGER"))
+                .map(value -> operationAccessRepository.hasOperationAccess(value, operationPlanId))
+                .orElse(false);
     }
 
-    public boolean canViewSelectedStudentTrail(Authentication authentication, UUID operationPlanId, UUID studentId, boolean reasonPresent) {
-        if (!canViewSelectedStudentLatest(authentication, operationPlanId, studentId)) {
-            return false;
-        }
-        return reasonPresent;
+    public Optional<TrackingPrincipal> principal(Authentication authentication) {
+        return TrackingPrincipal.from(authentication);
     }
 
-    public boolean canViewRawTelemetry(Authentication authentication, UUID operationPlanId, boolean reasonPresent) {
-        if (authentication == null) {
+    private boolean canViewSelectedAssignment(Authentication authentication, TrackerAssignment assignment) {
+        UUID operationPlanId = assignment.getOperationPlanId();
+        UUID rosterStudentId = assignment.getRosterStudentId() != null
+                ? assignment.getRosterStudentId()
+                : assignment.getTargetId();
+        if (operationPlanId == null || rosterStudentId == null
+                || !assignment.isSchoolConfirmedAuthorization()
+                || assignment.getSelectedTrackerReason() == null
+                || assignment.getSelectedTrackerReason().isBlank()
+                || !operationAccessRepository.hasIndividualTrackerConsent(operationPlanId, rosterStudentId)) {
             return false;
         }
-        String role = extractRole(authentication);
-        if (!"ADMIN".equalsIgnoreCase(role) && !"TOUR_MANAGER".equalsIgnoreCase(role)) {
-            return false;
-        }
-        return reasonPresent;
+
+        return principal(authentication).map(value -> {
+            if (!operationAccessRepository.hasOperationAccess(value, operationPlanId)) {
+                return false;
+            }
+            if (value.hasRole("PARENT")) {
+                return operationAccessRepository.parentOwnsRosterStudent(
+                        value.accountId(), operationPlanId, rosterStudentId);
+            }
+            return value.hasRole("TOUR_MANAGER")
+                    || value.hasRole("TOUR_GUIDE")
+                    || value.hasRole("SCHOOL_REPRESENTATIVE");
+        }).orElse(false);
     }
 
-    private String extractRole(Authentication auth) {
-        if (auth == null || auth.getAuthorities() == null) {
-            return null;
+    private Optional<TrackerAssignment> findSelectedAssignment(UUID operationPlanId, UUID studentId) {
+        if (operationPlanId == null || studentId == null) {
+            return Optional.empty();
         }
-        return auth.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .map(r -> r.startsWith("ROLE_") ? r.substring(5) : r)
-                .findFirst()
-                .orElse(null);
-    }
-
-    private boolean canViewSelectedAssignmentLatest(Authentication authentication, UUID operationPlanId, TrackerAssignment assignment) {
-        String role = extractRole(authentication);
-        if (!isInternalStaffRole(role) || "SALES_STAFF".equalsIgnoreCase(role) || "PARENT".equalsIgnoreCase(role)) {
-            return false;
-        }
-        if (operationPlanId != null && !operationPlanId.equals(assignment.getOperationPlanId())) {
-            return false;
-        }
-        return assignment.isSchoolConfirmedAuthorization()
-                && assignment.getSelectedTrackerReason() != null
-                && !assignment.getSelectedTrackerReason().isBlank();
-    }
-
-    private boolean canViewSelectedAssignmentTrail(Authentication authentication, UUID operationPlanId, TrackerAssignment assignment, boolean reasonPresent) {
-        return reasonPresent && canViewSelectedAssignmentLatest(authentication, operationPlanId, assignment);
+        return trackerAssignmentRepository
+                .findByRosterStudentIdAndOperationPlanIdAndActiveTrue(studentId, operationPlanId)
+                .or(() -> trackerAssignmentRepository.findByTargetTypeAndTargetIdAndOperationPlanIdAndActiveTrue(
+                        AssignmentTargetType.SELECTED_STUDENT, studentId, operationPlanId));
     }
 }

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Box, IconButton, Tooltip, Typography } from '@mui/material'
+import MyLocationOutlinedIcon from '@mui/icons-material/MyLocationOutlined'
+
 import { env } from '../../../core/config/env'
 import { getStateMeta } from '../utils/trackerState'
 
@@ -9,231 +12,184 @@ let map4dSdkPromise
 
 function loadMap4dSdk() {
   if (window.map4d) return Promise.resolve(window.map4d)
-  if (!env.map4dWebApiKey) return Promise.reject(new Error('Chua cau hinh Map4D Web API key.'))
+  if (!env.map4dWebApiKey) return Promise.reject(new Error('Chưa cấu hình Map4D Web API key.'))
   if (map4dSdkPromise) return map4dSdkPromise
 
   map4dSdkPromise = new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error('Map4D Web SDK khoi tao qua thoi gian cho.')), 15_000)
+    const timeout = window.setTimeout(() => reject(new Error('Map4D Web SDK khởi tạo quá thời gian chờ.')), 15_000)
     window[MAP4D_CALLBACK] = () => {
       window.clearTimeout(timeout)
-      window.map4d ? resolve(window.map4d) : reject(new Error('Map4D Web SDK khong khoi tao duoc.'))
+      window.map4d ? resolve(window.map4d) : reject(new Error('Map4D Web SDK không khởi tạo được.'))
     }
-
-    const existingScript = document.getElementById(MAP4D_SDK_ID)
-    if (existingScript) return
-
+    if (document.getElementById(MAP4D_SDK_ID)) return
     const script = document.createElement('script')
     script.id = MAP4D_SDK_ID
     script.async = true
     script.src = `https://api.map4d.vn/sdk/map/js?version=2.0.0&key=${encodeURIComponent(env.map4dWebApiKey)}&callback=${MAP4D_CALLBACK}`
     script.onerror = () => {
       window.clearTimeout(timeout)
-      reject(new Error('Khong the tai ban do Map4D.'))
+      reject(new Error('Không thể tải bản đồ Map4D.'))
     }
     document.head.appendChild(script)
   }).catch((error) => {
     map4dSdkPromise = undefined
     throw error
   })
-
   return map4dSdkPromise
 }
 
-function coordinateOf(location) {
-  const lat = Number(location?.latitude ?? location?.lat)
-  const lng = Number(location?.longitude ?? location?.lng)
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
-  return { lat, lng }
+function coordinateOf(value) {
+  const lat = Number(value?.latitude ?? value?.lat)
+  const lng = Number(value?.longitude ?? value?.lng)
+  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
 }
 
-function formatTime(ts) {
-  if (!ts) return '-'
-  try {
-    return new Intl.DateTimeFormat('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }).format(new Date(ts))
-  } catch {
-    return ts
-  }
+function centerOf(values) {
+  if (!values.length) return DEFAULT_CENTER
+  return values.reduce((center, coordinate) => ({
+    lat: center.lat + coordinate.lat / values.length,
+    lng: center.lng + coordinate.lng / values.length,
+  }), { lat: 0, lng: 0 })
 }
 
-function markerTitle(location) {
-  const { label } = getStateMeta(location.trackerState ?? location.state)
-  const battery = location.batteryLevel != null ? `${location.batteryLevel}%` : '-'
-  const recorded = formatTime(location.recordedAt ?? location.lastKnownAt)
-  return `${label} | Pin: ${battery} | Ghi nhan: ${recorded}`
+function timeLabel(value) {
+  if (!value) return '-'
+  return new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .format(new Date(value))
 }
 
-export default function Map4dMapPanel({ locations = [], selectedId, onSelectLocation, style }) {
-  const containerRef = useRef(null)
+export default function Map4dMapPanel({ locations = [], checkpoints = [], selectedId, onSelectLocation, style }) {
+  const nodeRef = useRef(null)
   const mapRef = useRef(null)
   const map4dRef = useRef(null)
-  const markersRef = useRef([])
-  const [mapInitError, setMapInitError] = useState(null)
+  const overlaysRef = useRef([])
+  const initialFitDoneRef = useRef(false)
+  const [mapReady, setMapReady] = useState(false)
+  const [mapError, setMapError] = useState('')
 
   const validLocations = useMemo(
-    () => locations.filter((location) => coordinateOf(location) !== null),
+    () => locations.filter((location) => coordinateOf(location)),
     [locations],
+  )
+  const validCheckpoints = useMemo(
+    () => checkpoints.filter((checkpoint) => coordinateOf(checkpoint)),
+    [checkpoints],
+  )
+  const allCoordinates = useMemo(
+    () => [...validLocations, ...validCheckpoints].map(coordinateOf),
+    [validCheckpoints, validLocations],
   )
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return undefined
-
+    if (!nodeRef.current || mapRef.current) return undefined
     let disposed = false
-    const firstCoord = coordinateOf(validLocations[0]) ?? DEFAULT_CENTER
-
     loadMap4dSdk()
       .then((map4d) => {
-        if (disposed || !containerRef.current) return
+        if (disposed || !nodeRef.current) return
         map4dRef.current = map4d
-        mapRef.current = new map4d.Map(containerRef.current, {
-          center: firstCoord,
-          zoom: 13,
+        mapRef.current = new map4d.Map(nodeRef.current, {
+          center: DEFAULT_CENTER,
+          zoom: 14,
           controls: true,
         })
         window.setTimeout(() => mapRef.current?.resize?.(), 0)
-        setMapInitError(null)
+        setMapReady(true)
+        setMapError('')
       })
-      .catch((error) => {
-        if (disposed) return
-        console.error('Failed to initialize Map4D:', error)
-        setMapInitError(error?.message || 'Khong the khoi tao ban do Map4D.')
-      })
+      .catch((error) => !disposed && setMapError(error?.message || 'Không thể khởi tạo bản đồ Map4D.'))
 
     return () => {
       disposed = true
-      markersRef.current.forEach((marker) => marker.setMap?.(null))
-      markersRef.current = []
+      overlaysRef.current.forEach((overlay) => overlay.setMap?.(null))
+      overlaysRef.current = []
       mapRef.current?.destroy?.()
       mapRef.current = null
     }
-  }, []) // init once on mount
+  }, [])
 
   useEffect(() => {
-    const map = mapRef.current
+    if (!mapReady || initialFitDoneRef.current || !allCoordinates.length) return
+    mapRef.current?.setCenter?.(centerOf(allCoordinates))
+    mapRef.current?.setZoom?.(allCoordinates.length > 1 ? 12 : 14)
+    initialFitDoneRef.current = true
+  }, [allCoordinates, mapReady])
+
+  useEffect(() => {
+    if (!mapReady || !mapRef.current || !map4dRef.current) return
+    overlaysRef.current.forEach((overlay) => overlay.setMap?.(null))
+    overlaysRef.current = []
     const map4d = map4dRef.current
-    if (!map || !map4d) return
+    const map = mapRef.current
 
-    markersRef.current.forEach((marker) => marker.setMap?.(null))
-    markersRef.current = []
-
-    validLocations.forEach((location, index) => {
-      const coord = coordinateOf(location)
-      if (!coord) return
-
+    validCheckpoints.forEach((checkpoint, index) => {
       const marker = new map4d.Marker({
         map,
-        position: coord,
-        title: markerTitle(location),
-        label: String(index + 1),
-        zIndex: 10,
+        position: coordinateOf(checkpoint),
+        title: `${index === 0 ? 'Trường xuất phát' : `Điểm ${index + 1}`}: ${checkpoint.name}`,
+        label: index === 0 || checkpoint.checkpointType === 'SCHOOL' ? 'T' : String(index + 1),
+        zIndex: 5 + index,
       })
       marker.setMap?.(map)
-
-      if (onSelectLocation && marker.addListener) {
-        marker.addListener('click', () => onSelectLocation(location))
-      }
-
-      markersRef.current.push(marker)
+      overlaysRef.current.push(marker)
     })
-  }, [validLocations, onSelectLocation])
+
+    validLocations.forEach((location, index) => {
+      const state = getStateMeta(location.trackerState)
+      const marker = new map4d.Marker({
+        map,
+        position: coordinateOf(location),
+        title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
+        label: location.targetType === 'SELECTED_STUDENT' ? 'H' : `X${index + 1}`,
+        zIndex: 100 + index,
+      })
+      marker.setMap?.(map)
+      marker.addListener?.('click', () => onSelectLocation?.(location))
+      overlaysRef.current.push(marker)
+    })
+  }, [mapReady, onSelectLocation, validCheckpoints, validLocations])
 
   useEffect(() => {
-    const map = mapRef.current
-    if (!map || !selectedId) return
-    const loc = validLocations.find(
-      (location) => location.assignmentId === selectedId || location.deviceId === selectedId,
-    )
-    const coord = loc ? coordinateOf(loc) : null
-    if (!coord) return
-    map.setCenter?.(coord)
-    map.setZoom?.(15)
-  }, [selectedId, validLocations])
+    if (!mapReady || !selectedId) return
+    const selected = validLocations.find((location) => location.assignmentId === selectedId)
+    const coordinate = coordinateOf(selected)
+    if (!coordinate) return
+    mapRef.current?.setCenter?.(coordinate)
+    mapRef.current?.setZoom?.(15)
+  }, [mapReady, selectedId, validLocations])
 
-  const handleRecenter = useCallback(() => {
-    const map = mapRef.current
-    if (!map || validLocations.length === 0) return
-    const coord = coordinateOf(validLocations[0])
-    if (!coord) return
-    map.setCenter?.(coord)
-    map.setZoom?.(13)
-  }, [validLocations])
+  const recenter = useCallback(() => {
+    if (!mapRef.current || !allCoordinates.length) return
+    mapRef.current.setCenter?.(centerOf(allCoordinates))
+    mapRef.current.setZoom?.(allCoordinates.length > 1 ? 12 : 14)
+  }, [allCoordinates])
 
-  if (!env.map4dWebApiKey) {
+  if (!env.map4dWebApiKey || mapError) {
     return (
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: 420,
-        background: '#f3f4f6',
-        borderRadius: 12,
-        border: '1px dashed #d1d5db',
-        color: '#6b7280',
-        fontSize: 14,
-      }}>
-        Chua cau hinh Map4D Web API key (VITE_MAP4D_WEB_API_KEY)
-      </div>
-    )
-  }
-
-  if (mapInitError) {
-    return (
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100%',
-        minHeight: 340,
-        background: '#f9fafb',
-        borderRadius: 12,
-        border: '1px dashed #ef4444',
-        color: '#ef4444',
-        fontSize: 14,
-        padding: 20,
-        textAlign: 'center',
-        gap: 8,
-        ...style,
-      }}>
-        <strong style={{ fontSize: 16 }}>Loi tai ban do</strong>
-        <span style={{ color: '#6b7280' }}>
-          Khong the khoi tao ban do Map4D. Chi tiet loi: {mapInitError}
-        </span>
-        <span style={{ fontSize: 12, color: '#9ca3af' }}>
-          Cac du lieu theo doi khac van hien thi binh thuong.
-        </span>
-      </div>
+      <Box sx={{ ...style, minHeight: 420, display: 'grid', placeItems: 'center', bgcolor: 'grey.50', p: 3, textAlign: 'center' }}>
+        <Box>
+          <Typography fontWeight={750}>{mapError ? 'Không thể tải Map4D' : 'Chưa cấu hình Map4D Web API key'}</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            {mapError || 'Thiết lập VITE_MAP4D_WEB_API_KEY để hiển thị bản đồ.'}
+          </Typography>
+        </Box>
+      </Box>
     )
   }
 
   return (
-    <div style={{ position: 'relative', ...style }}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%', borderRadius: 12 }} />
-      {validLocations.length > 0 && (
-        <button
-          type="button"
-          onClick={handleRecenter}
-          title="Ve trung tam"
-          style={{
-            position: 'absolute',
-            bottom: 40,
-            right: 12,
-            background: '#fff',
-            border: '1px solid #e5e7eb',
-            borderRadius: 8,
-            padding: '6px 10px',
-            cursor: 'pointer',
-            fontSize: 18,
-            boxShadow: '0 2px 6px rgba(0,0,0,.15)',
-            zIndex: 10,
-          }}
-        >
-          @
-        </button>
+    <Box sx={{ position: 'relative', ...style }}>
+      <Box ref={nodeRef} sx={{ width: '100%', height: '100%', minHeight: 'inherit' }} />
+      {allCoordinates.length > 0 && (
+        <Tooltip title="Hiển thị toàn bộ điểm">
+          <IconButton
+            onClick={recenter}
+            aria-label="Hiển thị toàn bộ điểm"
+            sx={{ position: 'absolute', right: 12, bottom: 36, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', boxShadow: 2, '&:hover': { bgcolor: 'background.paper' } }}
+          >
+            <MyLocationOutlinedIcon />
+          </IconButton>
+        </Tooltip>
       )}
-    </div>
+    </Box>
   )
 }

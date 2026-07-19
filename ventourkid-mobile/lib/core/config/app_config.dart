@@ -15,9 +15,8 @@ class AppConfig {
         '356287825696-rjcnj6dam3n0r4sk5sor670hufg7n1cl.apps.googleusercontent.com',
   );
 
-  static const String trackasiaStyleUrl = String.fromEnvironment(
-    'TRACKASIA_STYLE_URL',
-    defaultValue:
-        'https://maps.track-asia.com/styles/v1/streets.json?key=6fa8264e1782337112b6aaddf16a6ce567',
+  static const String map4dAccessKey = String.fromEnvironment(
+    'MAP4D_ACCESS_KEY',
+    defaultValue: '',
   );
 }

@@ -9,6 +9,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -47,6 +49,16 @@ public class TrackingAuditEvent {
     @Column(length = 120)
     private String requestId;
 
+    @Column(length = 64)
+    private String ipAddress;
+
+    @Column(length = 512)
+    private String userAgent;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private String details = "{}";
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -79,6 +91,12 @@ public class TrackingAuditEvent {
     public void setResult(String result) { this.result = result; }
     public String getRequestId() { return requestId; }
     public void setRequestId(String requestId) { this.requestId = requestId; }
+    public String getIpAddress() { return ipAddress; }
+    public void setIpAddress(String ipAddress) { this.ipAddress = ipAddress; }
+    public String getUserAgent() { return userAgent; }
+    public void setUserAgent(String userAgent) { this.userAgent = userAgent; }
+    public String getDetails() { return details; }
+    public void setDetails(String details) { this.details = details; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

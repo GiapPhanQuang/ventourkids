@@ -15,13 +15,21 @@ public class DeviceCredentialGenerator {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public GeneratedDeviceCredential generate() {
-        byte[] secretBytes = new byte[SECRET_BYTES];
-        secureRandom.nextBytes(secretBytes);
-        String secret = Base64.getUrlEncoder().withoutPadding().encodeToString(secretBytes);
+        String secret = generateSecret();
         return new GeneratedDeviceCredential(
                 "gps-device-cred:" + UUID.randomUUID(),
                 secret,
                 sha256Base64(secret));
+    }
+
+    public String generateSecret() {
+        byte[] secretBytes = new byte[SECRET_BYTES];
+        secureRandom.nextBytes(secretBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(secretBytes);
+    }
+
+    public String hash(String value) {
+        return sha256Base64(value);
     }
 
     private String sha256Base64(String value) {

@@ -48,7 +48,9 @@ class LocationSnapshotControllerTest {
         UUID planId = UUID.randomUUID();
         Authentication auth = TelemetryTestFactory.authWithRole("TOUR_MANAGER");
         when(trackingScopeService.canViewOperationPlanLocations(any(), eq(planId))).thenReturn(true);
-        when(locationSnapshotService.locationsForOperationPlan(eq(planId), any())).thenReturn(List.of(
+        when(trackingScopeService.visibleVehicleAssignmentIds(any(), eq(planId)))
+                .thenReturn(java.util.Set.of());
+        when(locationSnapshotService.locationsForOperationPlan(eq(planId), any(), any())).thenReturn(List.of(
                 new TrackerLocationDto(UUID.randomUUID(), AssignmentTargetType.VEHICLE, UUID.randomUUID(), UUID.randomUUID(),
                         new BigDecimal("21.0"), new BigDecimal("105.8"), new BigDecimal("5.0"),
                         TrackerState.ACTIVE, 90, 95, "GPS", Instant.now(), 5L, true)
@@ -65,9 +67,10 @@ class LocationSnapshotControllerTest {
 
     @Test
     void locationForAssignmentSucceedsWhenAllowed() throws Exception {
+        UUID planId = UUID.randomUUID();
         UUID assignmentId = UUID.randomUUID();
         Authentication auth = TelemetryTestFactory.authWithRole("TOUR_MANAGER");
-        when(trackingScopeService.canViewVehicleLocation(any(), any(), eq(assignmentId))).thenReturn(true);
+        when(trackingScopeService.canViewVehicleLocation(any(), eq(planId), eq(assignmentId))).thenReturn(true);
         when(locationSnapshotService.locationForAssignment(eq(assignmentId), any())).thenReturn(Optional.of(
                 new TrackerLocationDto(assignmentId, AssignmentTargetType.VEHICLE, UUID.randomUUID(), UUID.randomUUID(),
                         new BigDecimal("21.0"), new BigDecimal("105.8"), new BigDecimal("5.0"),
@@ -75,6 +78,7 @@ class LocationSnapshotControllerTest {
         ));
 
         mockMvc.perform(get("/api/v1/tracking/locations/{assignmentId}", assignmentId)
+                        .param("operationPlanId", planId.toString())
                         .principal(auth)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())

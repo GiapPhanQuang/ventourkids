@@ -13,6 +13,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -36,6 +37,11 @@ public class TrackerAssignment {
     private UUID targetId;
 
     private UUID operationPlanId;
+    private UUID operationVehicleId;
+    private UUID rosterStudentId;
+    private UUID assignedByAccountId;
+    @Version
+    private long version;
     private String selectedTrackerReason;
     private boolean schoolConfirmedAuthorization;
     private boolean active = true;
@@ -96,6 +102,30 @@ public class TrackerAssignment {
 
     public void setOperationPlanId(UUID operationPlanId) {
         this.operationPlanId = operationPlanId;
+    }
+
+    public UUID getOperationVehicleId() {
+        return operationVehicleId;
+    }
+
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
+    }
+
+    public UUID getRosterStudentId() {
+        return rosterStudentId;
+    }
+
+    public void setRosterStudentId(UUID rosterStudentId) {
+        this.rosterStudentId = rosterStudentId;
+    }
+
+    public UUID getAssignedByAccountId() {
+        return assignedByAccountId;
+    }
+
+    public void setAssignedByAccountId(UUID assignedByAccountId) {
+        this.assignedByAccountId = assignedByAccountId;
     }
 
     public String getSelectedTrackerReason() {

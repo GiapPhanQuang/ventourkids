@@ -31,6 +31,7 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import KeyIcon from '@mui/icons-material/Key'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import QrCode2OutlinedIcon from '@mui/icons-material/QrCode2Outlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
@@ -39,8 +40,11 @@ import { toast } from 'sonner'
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import {
   getGpsDevice,
+  getGpsProvisioningBundle,
   listGpsDevices,
   registerGpsDevice,
+  retryGpsBrokerSync,
+  revokeGpsDevice,
   rotateGpsDeviceCredential,
 } from '../api/gpsDeviceAdminApi'
 
@@ -48,10 +52,10 @@ const CREDENTIAL_STATUS_OPTIONS = ['', 'ACTIVE', 'ROTATED', 'REVOKED', 'EXPIRED'
 const TRACKER_STATE_OPTIONS = ['', 'UNASSIGNED', 'ACTIVE', 'STALE', 'OFFLINE', 'LOW_BATTERY', 'REPLACED', 'LAST_KNOWN']
 
 function statusColor(status) {
-  if (status === 'ACTIVE') return 'success'
+  if (['ACTIVE', 'READY'].includes(status)) return 'success'
   if (status === 'UNASSIGNED') return 'default'
-  if (['REVOKED', 'EXPIRED', 'OFFLINE'].includes(status)) return 'error'
-  if (['ROTATED', 'STALE', 'LOW_BATTERY'].includes(status)) return 'warning'
+  if (['REVOKED', 'EXPIRED', 'OFFLINE', 'BROKER_SYNC_FAILED'].includes(status)) return 'error'
+  if (['ROTATED', 'STALE', 'LOW_BATTERY', 'PROVISIONING'].includes(status)) return 'warning'
   return 'default'
 }
 
@@ -97,21 +101,29 @@ function ProvisioningPanel({ provisioning }) {
   if (!provisioning) {
     return (
       <Alert severity="info" variant="outlined">
-        Secret va ma QR thiet bi se xuat hien sau khi admin tao hoac xoay credential.
+        Bundle cấu hình chỉ hiển thị một lần sau khi thiết bị ở trạng thái READY.
       </Alert>
     )
   }
 
   const rows = [
     { label: 'Credential ref', value: provisioning.credentialRef },
-    { label: 'Secret', value: provisioning.secret },
+    { label: 'HMAC secret', value: provisioning.secret },
+    { label: 'MQTT broker', value: provisioning.mqttBrokerUrl },
+    { label: 'MQTT client ID', value: provisioning.mqttClientId },
+    { label: 'MQTT username', value: provisioning.mqttUsername },
+    { label: 'MQTT password', value: provisioning.mqttPassword },
     { label: 'MQTT topic', value: provisioning.mqttTopic },
+    { label: 'HTTPS endpoint', value: provisioning.httpsEndpoint },
     { label: 'QR payload', value: provisioning.qrPayload },
   ]
 
   return (
     <Card variant="outlined" sx={{ borderRadius: 2 }}>
       <CardContent>
+        <Alert severity="warning" sx={{ mb: 1.5 }}>
+          Secret không thể mở lại sau khi rời màn hình này. QR chỉ chứa mã thiết bị và chữ ký thay thế, không chứa secret.
+        </Alert>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
           <KeyIcon color="primary" fontSize="small" />
           <Typography fontWeight={800}>Provisioning credential</Typography>
@@ -131,10 +143,10 @@ function ProvisioningPanel({ provisioning }) {
               >
                 <Typography color="text.secondary" variant="caption">{row.label}</Typography>
                 <Typography sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }} variant="body2">
-                  {row.value}
+                  {row.value || '-'}
                 </Typography>
                 <Tooltip title={`Sao chep ${row.label}`}>
-                  <IconButton aria-label={`Sao chep ${row.label}`} onClick={() => copy(row.value, row.label)} size="small">
+                  <IconButton aria-label={`Sao chep ${row.label}`} disabled={!row.value} onClick={() => copy(row.value, row.label)} size="small">
                     <ContentCopyOutlinedIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
@@ -259,6 +271,7 @@ function DeviceListPanel({
                 <TableCell>Device code</TableCell>
                 <TableCell>Credential ref</TableCell>
                 <TableCell>Credential</TableCell>
+                <TableCell>Provisioning</TableCell>
                 <TableCell>Tracker</TableCell>
                 <TableCell>Last seen</TableCell>
                 <TableCell>Last authenticated</TableCell>
@@ -268,7 +281,7 @@ function DeviceListPanel({
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                     <CircularProgress size={24} />
                   </TableCell>
                 </TableRow>
@@ -285,6 +298,11 @@ function DeviceListPanel({
                       <Chip color={statusColor(device.credentialStatus)} label={device.credentialStatus} size="small" />
                     </TableCell>
                     <TableCell>
+                      <Tooltip title={device.brokerSyncError || ''}>
+                        <Chip color={statusColor(device.provisioningStatus)} label={device.provisioningStatus || 'READY'} size="small" />
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell>
                       <Chip color={statusColor(device.trackerState)} label={device.trackerState} size="small" />
                     </TableCell>
                     <TableCell>{formatTime(device.lastSeenAt)}</TableCell>
@@ -298,7 +316,7 @@ function DeviceListPanel({
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
+                  <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
                     <Typography color="text.secondary">Chua co thiet bi GPS nao phu hop.</Typography>
                   </TableCell>
                 </TableRow>
@@ -337,6 +355,7 @@ function DeviceSummary({ device }) {
           <TableRow>
             <TableCell>Device code</TableCell>
             <TableCell>Credential</TableCell>
+            <TableCell>Provisioning</TableCell>
             <TableCell>Tracker state</TableCell>
             <TableCell>Credential state</TableCell>
             <TableCell>Last seen</TableCell>
@@ -351,6 +370,7 @@ function DeviceSummary({ device }) {
             <TableCell sx={{ fontFamily: 'monospace', maxWidth: 260, overflowWrap: 'anywhere' }}>
               {device.credentialRef}
             </TableCell>
+            <TableCell><Chip color={statusColor(device.provisioningStatus)} label={device.provisioningStatus || 'READY'} size="small" /></TableCell>
             <TableCell><Chip color={statusColor(device.trackerState)} label={device.trackerState} size="small" /></TableCell>
             <TableCell><Chip color={statusColor(device.credentialStatus)} label={device.credentialStatus} size="small" /></TableCell>
             <TableCell>{formatTime(device.lastSeenAt)}</TableCell>
@@ -384,7 +404,11 @@ function GpsDeviceManagementPage() {
   const [appliedFilters, setAppliedFilters] = useState(filters)
 
   const selectedDeviceCode = currentDevice?.deviceCode ?? ''
-  const canRotate = Boolean(selectedDeviceCode)
+  const canRotate = Boolean(selectedDeviceCode) && currentDevice?.provisioningStatus !== 'REVOKED'
+  const canReveal = Boolean(selectedDeviceCode) && currentDevice?.provisioningStatus === 'READY' && !provisioning
+  const canRetry = Boolean(selectedDeviceCode)
+    && (currentDevice?.provisioningStatus === 'BROKER_SYNC_FAILED' || Boolean(currentDevice?.brokerSyncError))
+  const canRevoke = Boolean(selectedDeviceCode) && currentDevice?.provisioningStatus !== 'REVOKED'
   const createDisabled = useMemo(() => !normalizeDeviceCode(createCode), [createCode])
   const lookupDisabled = useMemo(() => !normalizeDeviceCode(lookupCode), [lookupCode])
 
@@ -408,7 +432,8 @@ function GpsDeviceManagementPage() {
   }, [appliedFilters, devicesPage.number, devicesPage.size])
 
   useEffect(() => {
-    fetchDevices()
+    const timer = window.setTimeout(fetchDevices, 0)
+    return () => window.clearTimeout(timer)
   }, [fetchDevices])
 
   const syncDevice = (device) => {
@@ -458,10 +483,12 @@ function GpsDeviceManagementPage() {
     try {
       const response = await registerGpsDevice(deviceCode)
       syncDevice(response.device)
-      setProvisioning({ ...response.provisioning, deviceCode: response.device?.deviceCode })
+      setProvisioning(response.provisioning
+        ? { ...response.provisioning, deviceCode: response.device?.deviceCode }
+        : null)
       setCreateCode('')
       await fetchDevices()
-      toast.success('Da tao thiet bi GPS')
+      toast.success(response.provisioning ? 'Đã tạo thiết bị và cấp bundle.' : 'Đã tạo thiết bị, đang đồng bộ broker.')
     } catch (error) {
       toast.error(error.message || 'Khong the tao thiet bi GPS')
     } finally {
@@ -493,14 +520,63 @@ function GpsDeviceManagementPage() {
     try {
       const response = await rotateGpsDeviceCredential(selectedDeviceCode)
       syncDevice(response.device)
-      setProvisioning({ ...response.provisioning, deviceCode: response.device?.deviceCode })
+      setProvisioning(response.provisioning
+        ? { ...response.provisioning, deviceCode: response.device?.deviceCode }
+        : null)
       await fetchDevices()
-      toast.success('Da xoay credential thiet bi')
+      toast.success(response.provisioning ? 'Đã xoay credential.' : 'Credential mới đang đồng bộ broker.')
     } catch (error) {
       toast.error(error.message || 'Khong the xoay credential')
     } finally {
       setBusyAction(null)
     }
+
+  const handleReveal = async () => {
+    if (!selectedDeviceCode) return
+    setBusyAction('reveal')
+    try {
+      const response = await getGpsProvisioningBundle(selectedDeviceCode)
+      syncDevice(response.device)
+      setProvisioning({ ...response.provisioning, deviceCode: response.device?.deviceCode })
+      toast.success('Bundle đã được mở. Hãy lưu cấu hình thiết bị ngay.')
+    } catch (error) {
+      toast.error(error.message || 'Không thể mở provisioning bundle')
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleRetry = async () => {
+    if (!selectedDeviceCode) return
+    setBusyAction('retry')
+    try {
+      const device = await retryGpsBrokerSync(selectedDeviceCode)
+      syncDevice(device)
+      setProvisioning(null)
+      await fetchDevices()
+      toast.success('Đã đưa yêu cầu đồng bộ broker vào hàng đợi.')
+    } catch (error) {
+      toast.error(error.message || 'Không thể thử lại đồng bộ broker')
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleRevoke = async () => {
+    if (!selectedDeviceCode || !window.confirm(`Thu hồi thiết bị ${selectedDeviceCode}? Thiết bị sẽ không thể gửi telemetry.`)) return
+    setBusyAction('revoke')
+    try {
+      const device = await revokeGpsDevice(selectedDeviceCode)
+      syncDevice(device)
+      setProvisioning(null)
+      await fetchDevices()
+      toast.success('Đã thu hồi thiết bị và khóa broker client.')
+    } catch (error) {
+      toast.error(error.message || 'Không thể thu hồi thiết bị')
+    } finally {
+      setBusyAction(null)
+    }
+  }
   }
 
   return (
@@ -509,14 +585,20 @@ function GpsDeviceManagementPage() {
         title="Quan ly thiet bi GPS"
         description="Admin dang ky thiet bi vao database va lay credential/QR de cau hinh thiet bi vat ly."
         action={(
-          <Button
-            disabled={!canRotate || busyAction === 'rotate'}
-            onClick={handleRotate}
-            startIcon={<RefreshOutlinedIcon />}
-            variant="outlined"
-          >
-            Xoay credential
-          </Button>
+          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Button disabled={!canReveal || Boolean(busyAction)} onClick={handleReveal} startIcon={<KeyIcon />} variant="contained">
+              Lấy bundle một lần
+            </Button>
+            <Button disabled={!canRetry || Boolean(busyAction)} onClick={handleRetry} startIcon={<RefreshOutlinedIcon />} variant="outlined" color="warning">
+              Thử lại broker
+            </Button>
+            <Button disabled={!canRotate || Boolean(busyAction)} onClick={handleRotate} startIcon={<RefreshOutlinedIcon />} variant="outlined">
+              Xoay credential
+            </Button>
+            <Button disabled={!canRevoke || Boolean(busyAction)} onClick={handleRevoke} startIcon={<LockOutlinedIcon />} color="error">
+              Thu hồi
+            </Button>
+          </Stack>
         )}
       />
 
@@ -558,7 +640,7 @@ function GpsDeviceManagementPage() {
                   }}
                 />
                 <Button disabled={createDisabled || busyAction === 'register'} type="submit" variant="contained">
-                  Tao va sinh secret/QR
+                  Tạo thiết bị
                 </Button>
               </Stack>
             </CardContent>

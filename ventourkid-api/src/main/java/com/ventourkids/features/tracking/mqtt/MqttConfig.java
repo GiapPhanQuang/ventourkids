@@ -11,5 +11,11 @@ public record MqttConfig(
         String username,
         String password,
         Integer qos,
-        Long completionTimeoutMillis) {
+        Long completionTimeoutMillis,
+        Boolean requireTls,
+        String trustStore,
+        String trustStorePassword,
+        String trustStoreType,
+        Integer keepAliveSeconds,
+        Integer maxInflight) {
 }

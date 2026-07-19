@@ -23,7 +23,11 @@ public class OfflineSyncService {
             UUID actorAccountId,
             String reason) {
         return processedSyncOperations.computeIfAbsent(offlineOperationId, ignored -> {
-            TrackerAssignment assignment = trackerReplacementService.replace(oldAssignmentId, newDeviceCode, actorAccountId, reason);
+            TrackerAssignment assignment = trackerReplacementService.replace(
+                    oldAssignmentId,
+                    newDeviceCode,
+                    new TrackingPrincipal(actorAccountId, "TOUR_GUIDE"),
+                    reason);
             return assignment.getId();
         });
     }

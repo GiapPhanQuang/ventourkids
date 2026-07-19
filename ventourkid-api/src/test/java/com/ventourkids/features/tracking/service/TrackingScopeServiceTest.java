@@ -3,6 +3,7 @@ package com.ventourkids.features.tracking.service;
 import com.ventourkids.features.tracking.entity.AssignmentTargetType;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.features.tracking.repository.TrackingOperationAccessRepository;
 import com.ventourkids.features.tracking.testutil.TelemetryTestFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,29 +14,40 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class TrackingScopeServiceTest {
     private TrackerAssignmentRepository trackerAssignmentRepository;
+    private TrackingOperationAccessRepository operationAccessRepository;
     private TrackingScopeService trackingScopeService;
 
     @BeforeEach
     void setUp() {
         trackerAssignmentRepository = mock(TrackerAssignmentRepository.class);
-        trackingScopeService = new TrackingScopeService(trackerAssignmentRepository);
+        operationAccessRepository = mock(TrackingOperationAccessRepository.class);
+        trackingScopeService = new TrackingScopeService(trackerAssignmentRepository, operationAccessRepository);
     }
 
     @Test
     void canViewOperationPlanLocations_allowsInternalRoles() {
+        UUID operationPlanId = UUID.randomUUID();
         Authentication auth = TelemetryTestFactory.authWithRole("TOUR_MANAGER");
-        assertThat(trackingScopeService.canViewOperationPlanLocations(auth, UUID.randomUUID())).isTrue();
+        when(operationAccessRepository.hasOperationAccess(any(TrackingPrincipal.class), eq(operationPlanId)))
+                .thenReturn(true);
+
+        assertThat(trackingScopeService.canViewOperationPlanLocations(auth, operationPlanId)).isTrue();
     }
 
     @Test
     void canViewOperationPlanLocations_allowsParentSummaryEndpoint() {
+        UUID operationPlanId = UUID.randomUUID();
         Authentication auth = TelemetryTestFactory.parentAuth(UUID.randomUUID());
-        assertThat(trackingScopeService.canViewOperationPlanLocations(auth, UUID.randomUUID())).isTrue();
+        when(operationAccessRepository.hasOperationAccess(any(TrackingPrincipal.class), eq(operationPlanId)))
+                .thenReturn(true);
+
+        assertThat(trackingScopeService.canViewOperationPlanLocations(auth, operationPlanId)).isTrue();
     }
 
     @Test
@@ -97,12 +109,17 @@ class TrackingScopeServiceTest {
     }
 
     @Test
-    void canViewRawTelemetry_allowsAdminAndManagerOnlyWithReason() {
+    void canViewRawTelemetry_allowsAssignedManagerOnlyWithReason() {
+        UUID operationPlanId = UUID.randomUUID();
         Authentication admin = TelemetryTestFactory.authWithRole("ADMIN");
+        Authentication manager = TelemetryTestFactory.authWithRole("TOUR_MANAGER");
         Authentication guide = TelemetryTestFactory.authWithRole("TOUR_GUIDE");
+        when(operationAccessRepository.hasOperationAccess(any(TrackingPrincipal.class), eq(operationPlanId)))
+                .thenReturn(true);
 
-        assertThat(trackingScopeService.canViewRawTelemetry(admin, null, true)).isTrue();
-        assertThat(trackingScopeService.canViewRawTelemetry(admin, null, false)).isFalse();
-        assertThat(trackingScopeService.canViewRawTelemetry(guide, null, true)).isFalse();
+        assertThat(trackingScopeService.canViewRawTelemetry(manager, operationPlanId, true)).isTrue();
+        assertThat(trackingScopeService.canViewRawTelemetry(manager, operationPlanId, false)).isFalse();
+        assertThat(trackingScopeService.canViewRawTelemetry(admin, operationPlanId, true)).isFalse();
+        assertThat(trackingScopeService.canViewRawTelemetry(guide, operationPlanId, true)).isFalse();
     }
 }

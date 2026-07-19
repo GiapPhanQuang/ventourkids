@@ -832,6 +832,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.3.3"
+  map4d_map:
+    dependency: "direct main"
+    description:
+      name: map4d_map
+      sha256: "771cf243cd5f4ff3183e9aef95b32e8cbce4f896f661165e3bad57d84278afa4"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.1.0"
   matcher:
     dependency: transitive
     description:
@@ -872,6 +880,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.1"
+  mobile_scanner:
+    dependency: "direct main"
+    description:
+      name: mobile_scanner
+      sha256: "59ad810aee674633e208f286516464b05003614e686075ef2d4fa7ee2e82ba4b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.3.0"
   nm:
     dependency: transitive
     description:
@@ -1358,7 +1374,7 @@ packages:
     source: hosted
     version: "1.4.0"
   uuid:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: uuid
       sha256: "1fef9e8e11e2991bb773070d4656b7bd5d850967a2456cfc83cf47925ba79489"

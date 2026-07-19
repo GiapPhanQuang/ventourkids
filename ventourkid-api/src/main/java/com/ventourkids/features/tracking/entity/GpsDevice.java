@@ -37,6 +37,18 @@ public class GpsDevice {
 
     private Instant lastSeenAt;
     private Instant lastAuthenticatedAt;
+    private Instant lastMessageReceivedAt;
+    private Instant lastPositionRecordedAt;
+    private Instant lastHeartbeatAt;
+    private Integer batteryLevel;
+    private Integer signalQuality;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private DeviceProvisioningStatus provisioningStatus = DeviceProvisioningStatus.READY;
+
+    @Column(length = 1000)
+    private String brokerSyncError;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -106,5 +118,61 @@ public class GpsDevice {
 
     public void setLastAuthenticatedAt(Instant lastAuthenticatedAt) {
         this.lastAuthenticatedAt = lastAuthenticatedAt;
+    }
+
+    public Instant getLastMessageReceivedAt() {
+        return lastMessageReceivedAt;
+    }
+
+    public void setLastMessageReceivedAt(Instant lastMessageReceivedAt) {
+        this.lastMessageReceivedAt = lastMessageReceivedAt;
+    }
+
+    public Instant getLastPositionRecordedAt() {
+        return lastPositionRecordedAt;
+    }
+
+    public void setLastPositionRecordedAt(Instant lastPositionRecordedAt) {
+        this.lastPositionRecordedAt = lastPositionRecordedAt;
+    }
+
+    public Instant getLastHeartbeatAt() {
+        return lastHeartbeatAt;
+    }
+
+    public void setLastHeartbeatAt(Instant lastHeartbeatAt) {
+        this.lastHeartbeatAt = lastHeartbeatAt;
+    }
+
+    public Integer getBatteryLevel() {
+        return batteryLevel;
+    }
+
+    public void setBatteryLevel(Integer batteryLevel) {
+        this.batteryLevel = batteryLevel;
+    }
+
+    public Integer getSignalQuality() {
+        return signalQuality;
+    }
+
+    public void setSignalQuality(Integer signalQuality) {
+        this.signalQuality = signalQuality;
+    }
+
+    public DeviceProvisioningStatus getProvisioningStatus() {
+        return provisioningStatus;
+    }
+
+    public void setProvisioningStatus(DeviceProvisioningStatus provisioningStatus) {
+        this.provisioningStatus = provisioningStatus;
+    }
+
+    public String getBrokerSyncError() {
+        return brokerSyncError;
+    }
+
+    public void setBrokerSyncError(String brokerSyncError) {
+        this.brokerSyncError = brokerSyncError;
     }
 }

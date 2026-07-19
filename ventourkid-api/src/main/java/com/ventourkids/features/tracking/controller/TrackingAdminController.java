@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.RequestParam;
+import com.ventourkids.features.tracking.service.TrackingPrincipal;
 
 @RestController
 @RequestMapping("/api/v1/tracking")
@@ -26,14 +29,19 @@ public class TrackingAdminController {
 
     @GetMapping("/raw-telemetry")
     public ApiResponse<List<PreciseTelemetryDto>> rawTelemetry(
+            @RequestParam UUID operationPlanId,
             @RequestHeader(name = "X-Tracking-Audit-Reason", required = false) String trackingAuditReason,
             @RequestHeader(name = "X-Audit-Reason", required = false) String auditReason,
             Authentication authentication) {
         String reason = trackingAuditReason != null && !trackingAuditReason.isBlank() ? trackingAuditReason : auditReason;
-        boolean allowed = trackingScopeService.canViewRawTelemetry(authentication, null, reason != null && !reason.isBlank());
+        boolean allowed = trackingScopeService.canViewRawTelemetry(
+                authentication, operationPlanId, reason != null && !reason.isBlank());
+        TrackingPrincipal principal = TrackingPrincipal.from(authentication).orElse(null);
         return ApiResponse.success(
                 "Raw telemetry",
-                preciseTelemetryAccessService.latestPreciseTelemetry(allowed, reason, role(authentication)));
+                preciseTelemetryAccessService.latestPreciseTelemetry(operationPlanId, allowed, reason,
+                        principal == null ? null : principal.accountId(),
+                        principal == null ? role(authentication) : principal.role()));
     }
 
     private String role(Authentication authentication) {

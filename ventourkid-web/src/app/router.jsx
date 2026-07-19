@@ -274,7 +274,7 @@ export const router = createBrowserRouter([
               // any role the admin grants the permission to can use these screens) ===
               {
                 path: '/management/gps-devices',
-                element: adminOnly(<GpsDeviceManagementPage />, PERMISSIONS.TRACKING_VIEW),
+                element: adminOnly(<GpsDeviceManagementPage />, PERMISSIONS.GPS_DEVICE_MANAGE),
               },
               {
                 path: '/management/destinations',

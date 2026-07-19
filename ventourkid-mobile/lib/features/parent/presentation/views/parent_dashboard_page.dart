@@ -6,7 +6,7 @@ import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/parent_dashboard.dart';
 
-const _trackingTestOperationPlanId = 'aaaaaaaa-0000-4000-8000-000000000001';
+
 
 class ParentDashboardPage extends ConsumerWidget {
   const ParentDashboardPage({super.key});
@@ -75,7 +75,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.media:
         context.go('/media/timeline');
       case ParentQuickActionKind.trackingMap:
-        context.go('/tracking/$_trackingTestOperationPlanId');
+        context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
         _showComingSoon(context, action.label);
     }
@@ -1873,12 +1873,11 @@ class _ParentDrawer extends StatelessWidget {
               onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
             ),
             ListTile(
-              leading: const Icon(Icons.bug_report_outlined),
+              leading: const Icon(Icons.location_on_outlined),
               title: const Text('Theo dõi hành trình'),
               onTap: () {
                 Navigator.of(context).pop();
-                // TODO: Thay thế bằng ID thật từ chuyến đi (Operation Plan ID)
-                context.go('/tracking/$_trackingTestOperationPlanId');
+                context.go('/tracking');
               },
             ),
             const Spacer(),

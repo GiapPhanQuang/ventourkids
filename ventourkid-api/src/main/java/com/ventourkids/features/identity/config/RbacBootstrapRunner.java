@@ -45,6 +45,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         Map<AccountRole, Role> roles = ensureRoles();
         Map<String, Permission> permissions = ensurePermissions();
         ensureRolePermissions(roles, permissions);
+        removeForbiddenTrackingGrants(roles, permissions);
     }
 
     private Map<AccountRole, Role> ensureRoles() {
@@ -127,6 +128,13 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         put(permissions, "AUDIT_LOG_VIEW", "View audit logs", "Review security and administration audit logs");
         put(permissions, "TOUR_VIEW", "View tours", "View tour information");
         put(permissions, "TRACKING_VIEW", "View tracking", "View live tour tracking");
+        put(permissions, "GPS_DEVICE_MANAGE", "Manage GPS devices", "Provision, rotate, and revoke GPS devices");
+        put(permissions, "TRACKING_ASSIGN", "Assign GPS trackers", "Assign GPS devices to operation vehicles");
+        put(permissions, "TRACKING_REPLACE", "Replace GPS trackers", "Replace a failed GPS device using a signed QR code");
+        put(permissions, "TRACKING_ALERT_MANAGE", "Manage tracking alerts", "Acknowledge and resolve safety alerts");
+        put(permissions, "TRACKING_POLICY_MANAGE", "Manage tracking policies", "Configure operation tracking thresholds");
+        put(permissions, "TRACKING_INCIDENT_MANAGE", "Manage tracking incidents", "Create and review tracking incidents");
+        put(permissions, "TRACKING_STAFF_MANAGE", "Manage tracking staff", "Assign operational staff to an operation plan");
         put(permissions, "TOUR_REQUEST_CREATE", "Create tour requests", "Create tour booking requests");
         put(permissions, "TOUR_REQUEST_VIEW", "View tour requests", "View and process tour requests");
         put(permissions, "TOUR_REQUEST_VIEW_OWN", "View own tour requests", "View own submitted tour requests");
@@ -162,14 +170,15 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "PROFILE_READ", "PROFILE_UPDATE", "DATA_ANONYMIZATION_REQUEST",
                 "DATA_ANONYMIZATION_APPROVE", "ACCOUNT_MANAGE",
                 "DASHBOARD_ADMIN_VIEW", "SCHOOL_MANAGE", "USER_MANAGE", "ROLE_MANAGE",
-                "APPROVAL_VIEW", "AUDIT_LOG_VIEW", "TOUR_VIEW", "TRACKING_VIEW",
+                "APPROVAL_VIEW", "AUDIT_LOG_VIEW", "TOUR_VIEW", "GPS_DEVICE_MANAGE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "TOUR_REQUEST_VIEW_ASSIGNED",
                 "TOUR_REQUEST_REVIEW", "ROSTER_VIEW", "DOCUMENT_REVIEW", "TEACHER_VIEW",
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
                 "CONTRACT_VIEW", "CONTRACT_MANAGE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
                 "MEDIA_VIEW", "MEDIA_MODERATE"));
-        grants.put(AccountRole.PARENT, union(base, "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
+        grants.put(AccountRole.PARENT, union(base,
+                "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,
                 "DASHBOARD_SCHOOL_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "TOUR_REQUEST_CREATE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
@@ -182,18 +191,30 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOUR_REQUEST_VIEW_ASSIGNED", "TOUR_REQUEST_REVIEW", "BOOKING_VIEW",
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
-                "DATA_RETENTION_MANAGE"));
+                "DATA_RETENTION_MANAGE", "TRACKING_ALERT_MANAGE", "TRACKING_POLICY_MANAGE",
+                "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE"));
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
-                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE"));
+                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "TRACKING_ASSIGN"));
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
         grants.put(AccountRole.TOUR_GUIDE, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
-                "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE"));
+                "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "TRACKING_REPLACE", "TRACKING_ALERT_MANAGE", "TRACKING_INCIDENT_MANAGE"));
         return grants;
+    }
+
+    private void removeForbiddenTrackingGrants(
+            Map<AccountRole, Role> roles,
+            Map<String, Permission> permissions) {
+        Role admin = roles.get(AccountRole.ADMIN);
+        Permission trackingView = permissions.get("TRACKING_VIEW");
+        if (admin != null && trackingView != null) {
+            rolePermissionRepository.deleteById(new RolePermissionId(admin.getId(), trackingView.getId()));
+        }
     }
 
     private static Set<String> union(Set<String> base, String... extra) {

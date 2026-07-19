@@ -44,13 +44,16 @@ public class LocationSnapshotController {
         }
         return ApiResponse.success(
                 "Tracking locations",
-                locationSnapshotService.locationsForOperationPlan(operationPlanId, role(authentication)));
+                locationSnapshotService.locationsForOperationPlan(
+                        operationPlanId,
+                        role(authentication),
+                        trackingScopeService.visibleVehicleAssignmentIds(authentication, operationPlanId)));
     }
 
     @GetMapping("/locations/{assignmentId}")
     public ApiResponse<TrackerLocationDto> location(
             @PathVariable UUID assignmentId,
-            @RequestParam(required = false) UUID operationPlanId,
+            @RequestParam UUID operationPlanId,
             Authentication authentication) {
         if (!trackingScopeService.canViewVehicleLocation(authentication, operationPlanId, assignmentId)) {
             throw new com.ventourkids.common.exception.AppException(
@@ -65,10 +68,18 @@ public class LocationSnapshotController {
 
     @GetMapping("/route")
     public ApiResponse<RouteEtaDto> route(
+            @RequestParam UUID operationPlanId,
             @RequestParam BigDecimal originLat,
             @RequestParam BigDecimal originLng,
             @RequestParam BigDecimal destLat,
-            @RequestParam BigDecimal destLng) {
+            @RequestParam BigDecimal destLng,
+            Authentication authentication) {
+        if (!trackingScopeService.canViewOperationPlanLocations(authentication, operationPlanId)) {
+            throw new com.ventourkids.common.exception.AppException(
+                    com.ventourkids.features.tracking.service.TrackingErrorCodes.LOCATION_SCOPE_DENIED,
+                    "Forbidden access to operation route",
+                    org.springframework.http.HttpStatus.FORBIDDEN);
+        }
         return ApiResponse.success(
                 "Route ETA",
                 routeEtaService.routeEta(originLat, originLng, destLat, destLng));

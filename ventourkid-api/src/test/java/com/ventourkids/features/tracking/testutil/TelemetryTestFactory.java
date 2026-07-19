@@ -183,18 +183,19 @@ public final class TelemetryTestFactory {
     }
 
     public static Authentication authWithRole(String role) {
+        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
         return new UsernamePasswordAuthenticationToken(UUID.randomUUID().toString(), null,
-                Collections.singletonList(new SimpleGrantedAuthority(role)));
+                Collections.singletonList(new SimpleGrantedAuthority(authority)));
     }
 
     public static Authentication parentAuth(UUID accountId) {
         return new UsernamePasswordAuthenticationToken(accountId != null ? accountId.toString() : UUID.randomUUID().toString(), null,
-                Collections.singletonList(new SimpleGrantedAuthority("PARENT")));
+                Collections.singletonList(new SimpleGrantedAuthority("ROLE_PARENT")));
     }
 
     public static Authentication managerAuth(UUID accountId) {
         return new UsernamePasswordAuthenticationToken(accountId != null ? accountId.toString() : UUID.randomUUID().toString(), null,
-                Collections.singletonList(new SimpleGrantedAuthority("TOUR_MANAGER")));
+                Collections.singletonList(new SimpleGrantedAuthority("ROLE_TOUR_MANAGER")));
     }
 
     public static String signatureFor(RestTelemetryRequest request, String credential) {

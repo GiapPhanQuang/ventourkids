@@ -33,7 +33,7 @@ class TrackerAssignmentServiceTest {
         when(qrService.validateActiveDeviceCode("VTK-GPS-TEST-001")).thenReturn(device);
         when(repository.findByTargetTypeAndTargetIdAndActiveTrue(any(), any())).thenReturn(Optional.empty());
         when(repository.save(any(TrackerAssignment.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        service = new TrackerAssignmentService(repository, qrService, new TrackingAuditService());
+        service = new TrackerAssignmentService(repository, qrService, mock(TrackingAuditPersistenceService.class));
     }
 
     @Test

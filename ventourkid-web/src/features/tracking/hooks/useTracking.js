@@ -1,57 +1,200 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { env } from '../../../core/config/env'
 import { trackingApi } from '../api/trackingApi'
 
-const POLL_INTERVAL_MS = 10_000 // 10 seconds as per ADR-011
+const FALLBACK_POLL_MS = 15_000
+const MAX_RECONNECT_MS = 60_000
 
 function unwrap(response) {
   return response?.data?.data ?? response?.data ?? null
 }
 
+function upsertBy(items, value, key = 'assignmentId') {
+  if (!value?.[key]) return items
+  const index = items.findIndex((item) => item[key] === value[key])
+  if (index < 0) return [...items, value]
+  const next = [...items]
+  next[index] = { ...items[index], ...value }
+  return next
+}
+
+function streamUrl(ticket, lastEventId) {
+  const base = String(env.apiBaseUrl || '/api').replace(/\/$/, '')
+  const url = new URL(`${base}/v1/tracking/stream`, window.location.origin)
+  url.searchParams.set('ticket', ticket)
+  if (lastEventId) url.searchParams.set('lastEventId', lastEventId)
+  return url.toString()
+}
+
 export function useTracking(operationPlanId) {
-  const [locations, setLocations] = useState([])
+  const [snapshot, setSnapshot] = useState({
+    locations: [],
+    etas: [],
+    checkpoints: [],
+    activeAlerts: [],
+    generatedAt: null,
+  })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const intervalRef = useRef(null)
+  const [connectionState, setConnectionState] = useState('IDLE')
+  const lastEventIdRef = useRef('')
+  const reconnectAttemptRef = useRef(0)
 
-  const fetchLocations = useCallback(async () => {
-    if (!operationPlanId) return
+  const fetchSnapshot = useCallback(async ({ silent = false, shouldApply = () => true } = {}) => {
+    if (!operationPlanId) return null
+    if (!silent && shouldApply()) setLoading(true)
     try {
-      const response = await trackingApi.getVehicleLocation(operationPlanId)
-      const data = unwrap(response)
-      setLocations(Array.isArray(data) ? data : [])
+      const next = unwrap(await trackingApi.getSnapshot(operationPlanId))
+      if (!shouldApply()) return null
+      if (next) {
+        setSnapshot({
+          locations: next.locations ?? [],
+          etas: next.etas ?? [],
+          checkpoints: next.checkpoints ?? [],
+          activeAlerts: next.activeAlerts ?? [],
+          generatedAt: next.generatedAt ?? null,
+        })
+      }
       setError(null)
-    } catch (err) {
-      setError(err?.response?.data?.error?.message || err?.message || 'Failed to load locations')
+      return next
+    } catch (reason) {
+      if (shouldApply()) setError(reason?.message || 'Không thể tải dữ liệu theo dõi.')
+      return null
+    } finally {
+      if (!silent && shouldApply()) setLoading(false)
     }
   }, [operationPlanId])
 
-  const startPolling = useCallback(() => {
-    setLoading(true)
-    setError(null)
-    fetchLocations().finally(() => setLoading(false))
-    intervalRef.current = setInterval(fetchLocations, POLL_INTERVAL_MS)
-  }, [fetchLocations])
-
-  const stopPolling = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current)
-      intervalRef.current = null
-    }
-  }, [])
-
   useEffect(() => {
-    if (!operationPlanId) {
-      stopPolling()
-      setLocations([])
-      return
+    const lifecycle = {
+      disposed: false,
+      source: null,
+      pollTimer: null,
+      reconnectTimer: null,
+      bootstrapTimer: null,
     }
-    startPolling()
-    return stopPolling
-  }, [operationPlanId, startPolling, stopPolling])
+    lastEventIdRef.current = ''
+    reconnectAttemptRef.current = 0
+    const fetchCurrentSnapshot = (options = {}) => fetchSnapshot({
+      ...options,
+      shouldApply: () => !lifecycle.disposed,
+    })
 
-  const refresh = useCallback(() => {
-    fetchLocations()
-  }, [fetchLocations])
+    const clearPoll = () => {
+      window.clearTimeout(lifecycle.pollTimer)
+      lifecycle.pollTimer = null
+    }
 
-  return { locations, loading, error, refresh }
+    const poll = async () => {
+      if (lifecycle.disposed || lifecycle.source?.readyState === EventSource.OPEN) return
+      await fetchCurrentSnapshot({ silent: true })
+      if (!lifecycle.disposed && lifecycle.source?.readyState !== EventSource.OPEN) {
+        lifecycle.pollTimer = window.setTimeout(poll, FALLBACK_POLL_MS)
+      }
+    }
+
+    const startPolling = () => {
+      if (!lifecycle.pollTimer) lifecycle.pollTimer = window.setTimeout(poll, 0)
+    }
+
+    const applyEvent = (eventType, event) => {
+      if (event.lastEventId && event.lastEventId !== '0') lastEventIdRef.current = event.lastEventId
+      let value
+      try {
+        value = JSON.parse(event.data)
+      } catch {
+        return
+      }
+      if (eventType === 'location.updated') {
+        setSnapshot((current) => ({ ...current, locations: upsertBy(current.locations, value) }))
+      } else if (eventType === 'device.state.changed') {
+        setSnapshot((current) => ({
+          ...current,
+          locations: current.locations.map((item) => item.assignmentId === value.assignmentId
+            ? { ...item, trackerState: value.state }
+            : item),
+        }))
+      } else if (eventType === 'eta.updated') {
+        setSnapshot((current) => ({ ...current, etas: upsertBy(current.etas, value) }))
+      } else if (eventType === 'checkpoint.updated') {
+        setSnapshot((current) => ({
+          ...current,
+          checkpoints: current.checkpoints.map((item) => item.id === value.checkpointId
+            ? { ...item, candidate: value.candidate, candidateAt: value.recordedAt }
+            : item),
+        }))
+      } else if (eventType === 'alert.updated') {
+        setSnapshot((current) => ({
+          ...current,
+          activeAlerts: ['RESOLVED', 'SUPPRESSED'].includes(value.status)
+            ? current.activeAlerts.filter((item) => item.id !== value.id)
+            : upsertBy(current.activeAlerts, value, 'id'),
+        }))
+      }
+    }
+
+    const connect = async () => {
+      if (lifecycle.disposed) return
+      setConnectionState(reconnectAttemptRef.current ? 'RECONNECTING' : 'CONNECTING')
+      try {
+        const ticket = unwrap(await trackingApi.createRealtimeTicket(operationPlanId))
+        if (lifecycle.disposed) return
+        const source = new EventSource(streamUrl(ticket.ticket, lastEventIdRef.current), { withCredentials: true })
+        lifecycle.source = source
+
+        source.addEventListener('stream.ready', () => {
+          reconnectAttemptRef.current = 0
+          clearPoll()
+          setConnectionState('LIVE')
+          setError(null)
+        })
+        for (const type of ['location.updated', 'device.state.changed', 'eta.updated', 'checkpoint.updated', 'alert.updated']) {
+          source.addEventListener(type, (event) => applyEvent(type, event))
+        }
+        source.addEventListener('stream.reset', () => fetchCurrentSnapshot({ silent: true }))
+        source.onerror = () => {
+          source.close()
+          if (lifecycle.source === source) lifecycle.source = null
+          if (lifecycle.disposed) return
+          setConnectionState('POLLING')
+          startPolling()
+          const delay = Math.min(MAX_RECONNECT_MS, 1_000 * (2 ** reconnectAttemptRef.current))
+          reconnectAttemptRef.current += 1
+          window.clearTimeout(lifecycle.reconnectTimer)
+          lifecycle.reconnectTimer = window.setTimeout(connect, delay)
+        }
+      } catch (reason) {
+        if (lifecycle.disposed) return
+        setConnectionState('POLLING')
+        setError(reason?.message || 'Kết nối realtime đang gián đoạn. Hệ thống đã chuyển sang polling.')
+        startPolling()
+        const delay = Math.min(MAX_RECONNECT_MS, 1_000 * (2 ** reconnectAttemptRef.current))
+        reconnectAttemptRef.current += 1
+        lifecycle.reconnectTimer = window.setTimeout(connect, delay)
+      }
+    }
+
+    lifecycle.bootstrapTimer = window.setTimeout(() => {
+      if (lifecycle.disposed) return
+      setSnapshot({ locations: [], etas: [], checkpoints: [], activeAlerts: [], generatedAt: null })
+      if (!operationPlanId) {
+        setConnectionState('IDLE')
+        return
+      }
+      fetchCurrentSnapshot().finally(connect)
+    }, 0)
+
+    return () => {
+      lifecycle.disposed = true
+      lifecycle.source?.close()
+      window.clearTimeout(lifecycle.pollTimer)
+      window.clearTimeout(lifecycle.reconnectTimer)
+      window.clearTimeout(lifecycle.bootstrapTimer)
+    }
+  }, [fetchSnapshot, operationPlanId])
+
+  const refresh = useCallback(() => fetchSnapshot(), [fetchSnapshot])
+
+  return { ...snapshot, loading, error, connectionState, refresh }
 }
