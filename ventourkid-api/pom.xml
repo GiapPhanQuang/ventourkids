@@ -180,6 +180,28 @@
 			<scope>test</scope>
 		</dependency>
 
+		<!-- Testcontainers — integration tests with real PostgreSQL, Redis, Kafka -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-testcontainers</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>kafka</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 		<!-- LiveKit Server SDK — Tạo Access Token và quản lý Room -->
 		<dependency>
 			<groupId>io.livekit</groupId>

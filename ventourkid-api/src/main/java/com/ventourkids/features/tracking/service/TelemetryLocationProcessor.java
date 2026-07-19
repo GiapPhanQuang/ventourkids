@@ -1,4 +1,4 @@
-﻿package com.ventourkids.features.tracking.service;
+package com.ventourkids.features.tracking.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.tracking.entity.LatestTrackerLocation;

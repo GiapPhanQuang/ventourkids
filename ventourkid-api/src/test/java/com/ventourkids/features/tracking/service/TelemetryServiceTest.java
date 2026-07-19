@@ -164,4 +164,68 @@ class TelemetryServiceTest {
         telemetryService.ingestFromRest(request);
         assertThat(device.getTrackerState()).isEqualTo(TrackerState.LOW_BATTERY);
     }
+
+    // ── Offline buffer specific tests ─────────────────────────────────────────────
+
+    /**
+     * Bug fix (Mục 1): A buffered packet MUST bypass the out-of-order sequence check
+     * so that offline packets replayed FIFO do not get rejected when a later live packet
+     * has already been ingested.
+     *
+     * The fix is in validateReplay: when isBuffered=true AND protocol < v2, the
+     * out-of-order comparison on findFirstByDeviceOrderByRecordedAtDesc is NOT applied.
+     * This test asserts the buffered packet is accepted even when a newer live sequence exists.
+     */
+    @Test
+    void bufferedPacketBypassesOutOfOrderSequenceCheck() {
+        // Simulate: live packet seq=2048 was already ingested
+        TelemetryEvent live = new TelemetryEvent();
+        live.setSequenceNo(2048L);
+        live.setRecordedAt(Instant.parse("2026-06-25T10:31:00Z"));
+        when(telemetryEventRepository.findFirstByDeviceOrderByRecordedAtDesc(device))
+                .thenReturn(Optional.of(live));
+
+        // Build a buffered request with a LOWER sequence (seq=1024, older time)
+        // This would normally trigger TRK_TELEMETRY_OUT_OF_ORDER for a live packet
+        RestTelemetryRequest bufferedUnsigned = TelemetryTestFactory.validRequestWithRecordedAt(
+                Instant.parse("2026-06-25T10:00:00Z")); // older timestamp
+        RestTelemetryRequest bufferedRequest = TelemetryTestFactory.withBuffered(
+                TelemetryTestFactory.withSignature(bufferedUnsigned,
+                        TelemetryTestFactory.signatureFor(bufferedUnsigned, TelemetryTestFactory.DEFAULT_CREDENTIAL)),
+                true);
+
+        // Must not throw TRK_TELEMETRY_OUT_OF_ORDER
+        telemetryService.ingestFromRest(bufferedRequest);
+
+        // Buffered event was saved
+        verify(telemetryEventRepository).save(any(TelemetryEvent.class));
+    }
+
+    /**
+     * Bug fix (Mục 1): A buffered packet MUST NOT update device lastSeenAt, lastHeartbeatAt,
+     * trackerState, signalQuality, or batteryLevel — because the device is still physically
+     * offline at the moment the buffered data arrives.
+     *
+     * The fix is in updateDeviceState: early return when request.isBuffered() == true.
+     */
+    @Test
+    void bufferedPacketDoesNotUpdateDeviceLiveState() {
+        device.setTrackerState(TrackerState.OFFLINE);
+        device.setLastSeenAt(null);
+
+        RestTelemetryRequest unsigned = TelemetryTestFactory.validRequest();
+        RestTelemetryRequest bufferedRequest = TelemetryTestFactory.withBuffered(
+                TelemetryTestFactory.withSignature(unsigned,
+                        TelemetryTestFactory.signatureFor(unsigned, TelemetryTestFactory.DEFAULT_CREDENTIAL)),
+                true);
+
+        telemetryService.ingestFromRest(bufferedRequest);
+
+        // Device live state must remain unchanged (OFFLINE, lastSeenAt still null)
+        assertThat(device.getTrackerState()).isEqualTo(TrackerState.OFFLINE);
+        assertThat(device.getLastSeenAt()).isNull();
+        // Only lastAuthenticatedAt should be updated (credential was verified)
+        assertThat(device.getLastAuthenticatedAt()).isNotNull();
+    }
 }
+

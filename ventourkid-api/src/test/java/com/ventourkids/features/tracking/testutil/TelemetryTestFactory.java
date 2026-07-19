@@ -219,4 +219,34 @@ public final class TelemetryTestFactory {
             throw new IllegalStateException(exception);
         }
     }
+
+    /**
+     * Returns a copy of {@code request} with the {@code buffered} flag set to the given value.
+     * Uses the full canonical RestTelemetryRequest constructor.
+     */
+    public static RestTelemetryRequest withBuffered(RestTelemetryRequest request, boolean buffered) {
+        return new RestTelemetryRequest(
+                request.protocolVersion(),
+                request.deviceCode(),
+                request.credentialRef(),
+                request.bootId(),
+                request.eventId(),
+                request.sequenceNo(),
+                request.nonce(),
+                request.signature(),
+                request.eventType(),
+                request.latitude(),
+                request.longitude(),
+                request.accuracyMeters(),
+                request.sourceType(),
+                request.speedKph(),
+                request.headingDegrees(),
+                request.altitudeMeters(),
+                request.batteryLevel(),
+                request.signalQuality(),
+                request.firmwareVersion(),
+                buffered,
+                request.recordedAt());
+    }
 }
+
