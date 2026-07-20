@@ -75,7 +75,8 @@ public class RosterStudentQueryService {
                 student.getNotes(),
                 student.getRosterStatus(),
                 student.getCreatedAt(),
-                student.getUpdatedAt());
+                student.getUpdatedAt(),
+                student.getOperationGroupId());
     }
 
     private String normalize(String value) {

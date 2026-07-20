@@ -20,11 +20,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Minimal Operation Plan stub created when a booking is confirmed (BR-30 — an operation plan may
- * only exist for a CONFIRMED booking). Deliberately thin: it gives the Tour Operations module a
- * row to hook onto (itinerary, vehicle/guide assignments, attendance... per BR-31) without that
- * module existing yet. Cross-context references (booking, version) are raw UUIDs, matching the
- * Booking bounded-context convention (ADR-01/ADR-02).
+ * Operation plan for a confirmed booking. Columns align with {@code operation_plans}
+ * in the 51-table schema (planned_date / roster_locked_at / lead / JSONB blobs).
  */
 @Entity
 @Table(name = "operation_plans")
@@ -42,12 +39,15 @@ public class OperationPlan {
     @Column(nullable = false, length = 40)
     private OperationPlanStatus status = OperationPlanStatus.PENDING_PLANNING;
 
+    /** Ngày vận hành (tách khỏi cam kết thương mại). */
     @Column(name = "planned_date")
     private LocalDate plannedDate;
 
+    /** Mốc chốt danh sách; sau mốc trường hết quyền re-import. */
     @Column(name = "roster_locked_at")
     private Instant rosterLockedAt;
 
+    /** Operator sở hữu plan (self-claim). */
     @Column(name = "lead_operator_staff_profile_id")
     private UUID leadOperatorStaffProfileId;
 

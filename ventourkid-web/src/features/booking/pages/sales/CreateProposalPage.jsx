@@ -42,7 +42,8 @@ function CreateProposalPage() {
   const [versions, setVersions] = useState([]) // các đề xuất đã gửi (mới nhất trước) — để xem lại & dùng lại
   const [activities, setActivities] = useState([])
   const [destinations, setDestinations] = useState([])
-  const [selected, setSelected] = useState([]) // [{activityId, activityName, destinationName, startDatetime}]
+  const [selected, setSelected] = useState([]) // [{activityId, activityName, destinationName, startDatetime, title, description}]
+  const [expandedItemId, setExpandedItemId] = useState(null) // activityId đang mở ô "Chi tiết" (title/description)
   const [desiredDate, setDesiredDate] = useState('') // ngày chuyến tham quan dự kiến (YYYY-MM-DD) từ booking
   const [pickerId, setPickerId] = useState('')
   const [creatingActivity, setCreatingActivity] = useState(false)
@@ -96,6 +97,9 @@ function CreateProposalPage() {
         activityName: item.activityName,
         destinationName: item.destinationName,
         startDatetime: templateTimeOnTourDate(item.startDatetime, tourDate),
+        title: item.title || item.activityName || '',
+        description: item.description || '',
+        activityDetail: item.activityDetail || '',
       })))
   }, [reset])
 
@@ -157,13 +161,25 @@ function CreateProposalPage() {
     if (!found) return
     setSelected((prev) => [
       ...prev,
-      { activityId: found.id, activityName: found.name, destinationName: found.destinationName, startDatetime: nextDefaultTime() },
+      {
+        activityId: found.id,
+        activityName: found.name,
+        destinationName: found.destinationName,
+        startDatetime: nextDefaultTime(),
+        title: found.name,
+        description: '',
+        activityDetail: found.detail || '',
+      },
     ])
     setPickerId('')
   }
 
   const setItemTime = (activityId, value) => {
     setSelected((prev) => prev.map((s) => (s.activityId === activityId ? { ...s, startDatetime: value } : s)))
+  }
+
+  const setItemField = (activityId, field, value) => {
+    setSelected((prev) => prev.map((s) => (s.activityId === activityId ? { ...s, [field]: value } : s)))
   }
 
   const handleCreateDestination = async () => {
@@ -193,7 +209,15 @@ function CreateProposalPage() {
       setActivities((prev) => [...prev, created])
       setSelected((prev) => [
         ...prev,
-        { activityId: created.id, activityName: created.name, destinationName: created.destinationName, startDatetime: nextDefaultTime() },
+        {
+          activityId: created.id,
+          activityName: created.name,
+          destinationName: created.destinationName,
+          startDatetime: nextDefaultTime(),
+          title: created.name,
+          description: '',
+          activityDetail: created.detail || '',
+        },
       ])
       setNewActivity({ name: '', destinationId: '' })
       setCreatingActivity(false)
@@ -235,12 +259,31 @@ function CreateProposalPage() {
           activityName: it.activityName,
           destinationName: it.destinationName,
           startDatetime: it.startDatetime ? toLocalInput(new Date(it.startDatetime)) : '',
+          title: it.title || it.activityName || '',
+          description: it.description || '',
+          activityDetail: it.activityDetail || '',
         })),
     )
     toast.success(`Đã nạp lại thông tin từ phiên bản #${v.versionNo}. Điều chỉnh rồi gửi bản mới.`)
   }
 
+  // Lịch trình không được phép thiếu giờ, kể cả ở giai đoạn đề xuất — pickupTime/dropoffTime/
+  // startDatetime từng dòng nằm ngoài react-hook-form (quản lý bằng useState riêng, ô datetime-local
+  // cho phép xoá trắng) nên form noValidate + zod không tự chặn được; phải kiểm tra tay trước khi gọi
+  // API, nếu không backend sẽ nhận null (trước đây từng âm thầm điền Instant.now() — đã bỏ fallback đó).
+  const findMissingTimeLabel = () => {
+    if (!pickupTime) return 'Giờ đón học sinh'
+    if (!dropoffTime) return 'Giờ trả học sinh'
+    const missing = selected.find((s) => !s.startDatetime)
+    return missing ? `Giờ cho hoạt động "${missing.activityName}"` : null
+  }
+
   const onSubmit = async (values) => {
+    const missingLabel = findMissingTimeLabel()
+    if (missingLabel) {
+      toast.error(`${missingLabel} chưa được nhập. Vui lòng nhập đầy đủ giờ cho toàn bộ lịch trình trước khi gửi.`)
+      return
+    }
     try {
       const payload = {
         ...values,
@@ -257,6 +300,8 @@ function CreateProposalPage() {
             activityId: s.activityId,
             // datetime-local (giờ địa phương) → ISO UTC cho backend (Instant). Bỏ trống nếu chưa nhập.
             startDatetime: s.startDatetime ? new Date(s.startDatetime).toISOString() : undefined,
+            title: s.title?.trim() || undefined,
+            description: s.description?.trim() || undefined,
           })),
           { kind: 'DROPOFF', startDatetime: dropoffTime ? new Date(dropoffTime).toISOString() : undefined },
         ],
@@ -315,6 +360,7 @@ function CreateProposalPage() {
               </div>
               <input
                 type="datetime-local"
+                required
                 value={pickupTime}
                 onChange={(e) => setPickupTime(e.target.value)}
                 className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"
@@ -327,8 +373,10 @@ function CreateProposalPage() {
               {selected.map((s, i) => {
                 const ti = targetIndex.get(s.activityId) ?? i
                 const dir = ti < i ? 'up' : ti > i ? 'down' : 'same'
+                const expanded = expandedItemId === s.activityId
                 return (
-                  <div key={s.activityId} className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-50 px-3.5 py-2.5">
+                  <div key={s.activityId} className="rounded-lg bg-neutral-50 px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
                         dir === 'up'
@@ -346,11 +394,19 @@ function CreateProposalPage() {
                       <ArrowDown size={13} className="shrink-0 text-amber-600" />
                     ) : null}
                     <div className="min-w-[140px] flex-1 text-sm">
-                      <span className="font-medium text-neutral-900">{s.activityName}</span>
+                      <span className="font-medium text-neutral-900">{s.title || s.activityName}</span>
                       {s.destinationName ? <span className="text-neutral-400"> · {s.destinationName}</span> : null}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedItemId(expanded ? null : s.activityId)}
+                      className="text-xs text-neutral-400 underline-offset-2 hover:text-neutral-700 hover:underline"
+                    >
+                      {expanded ? 'Ẩn chi tiết' : 'Chi tiết'}
+                    </button>
                     <input
                       type="datetime-local"
+                      required
                       value={s.startDatetime}
                       onChange={(e) => setItemTime(s.activityId, e.target.value)}
                       onBlur={commitSort}
@@ -371,6 +427,36 @@ function CreateProposalPage() {
                       <Trash2 size={15} />
                     </button>
                   </div>
+                  {expanded ? (
+                    <div className="mt-2 space-y-2 border-t border-neutral-200 pt-2">
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-neutral-500">Tên bước lịch trình (hiện trong hợp đồng)</span>
+                        <input
+                          value={s.title}
+                          onChange={(e) => setItemField(s.activityId, 'title', e.target.value)}
+                          placeholder={s.activityName}
+                          className="w-full rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                        />
+                      </label>
+                      {s.activityDetail ? (
+                        <div className="rounded-lg bg-neutral-100 px-2.5 py-2">
+                          <p className="text-xs font-medium text-neutral-500">Mô tả chung của hoạt động (từ danh mục)</p>
+                          <p className="mt-0.5 text-xs text-neutral-600">{s.activityDetail}</p>
+                        </div>
+                      ) : null}
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-medium text-neutral-500">Mô tả riêng cho bước này (tuỳ chọn)</span>
+                        <textarea
+                          rows={2}
+                          value={s.description}
+                          onChange={(e) => setItemField(s.activityId, 'description', e.target.value)}
+                          placeholder="Vd: Tham quan khu trưng bày, xem phim tư liệu 20 phút..."
+                          className="w-full rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm outline-none"
+                        />
+                      </label>
+                    </div>
+                  ) : null}
+                  </div>
                 )
               })}
             </div>
@@ -390,6 +476,7 @@ function CreateProposalPage() {
               </div>
               <input
                 type="datetime-local"
+                required
                 value={dropoffTime}
                 onChange={(e) => setDropoffTime(e.target.value)}
                 className="rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs outline-none"

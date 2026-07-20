@@ -3,6 +3,7 @@ package com.ventourkids.features.booking.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.CreateContractRequest;
+import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.service.ContractService;
 import jakarta.validation.Valid;
@@ -65,6 +66,16 @@ public class ContractController {
         BookingActor actor = actorResolver.resolve(authentication);
         ContractResponse response = contractService.finalizeSignedContract(id, actor.profileId(), actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Contract finalized and tour confirmed", response));
+    }
+
+    /** Sale sửa câu chữ điều khoản khi còn DRAFT (clause editable=true) — không cần tải/upload file. */
+    @PatchMapping("/api/v1/contracts/{id}/clauses")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<ContractResponse>> updateClauses(@PathVariable UUID id,
+            @Valid @RequestBody UpdateContractClausesRequest req, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.updateClauses(id, req, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Contract clauses updated", response));
     }
 
     @PatchMapping("/api/v1/contracts/{id}/approve")

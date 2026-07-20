@@ -151,7 +151,8 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
   const capturedCount = Object.keys(captures).length
   const progress = useMemo(() => (capturedCount / POSES.length) * 100, [capturedCount])
   const activePoseInfo = POSES.find((pose) => pose.key === activePose) || POSES[0]
-  const isUpdateMode = ['ENROLLED', 'ACTIVE'].includes(child?.faceEnrollment?.status)
+  const isUpdateMode = ['ENROLLED', 'ACTIVE', 'ENROLLING', 'NEEDS_RECAPTURE', 'FAILED'].includes(child?.faceEnrollment?.status)
+  const targetStudentId = child?.rosterStudentId || child?.studentId || child?.id || ''
   const actionLabel = isUpdateMode ? 'Cập nhật khuôn mặt' : 'Đăng ký khuôn mặt'
 
   useEffect(() => {
@@ -377,7 +378,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
     if (files.length === 0) return
     setError('')
     setSuccess('')
-    const invalidFile = files.find((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    const invalidFile = files.find((file) => !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type))
     if (invalidFile) {
       setError('Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP')
       return
@@ -424,14 +425,28 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
   }
 
   const handleSave = async () => {
-    if (!child?.rosterStudentId || capturedCount < 1 || saving) return
+    if (!targetStudentId || capturedCount < 1 || saving) {
+      if (!targetStudentId) {
+        setError('Khong tim thay ID hoc sinh de luu khuon mat')
+      }
+      return
+    }
     setSaving(true)
     setError('')
     setSuccess('')
     try {
       const saveFaceProfile = isUpdateMode ? updateChildFaceMultiAngle : enrollChildFaceMultiAngle
-      const response = await saveFaceProfile(child.rosterStudentId, captures)
-      setSuccess(`${isUpdateMode ? 'Đã cập nhật' : 'Đã lưu'} ${response.capturedImageCount || POSES.length} ảnh và tạo vector ${response.embeddingDimension || 512} chiều`)
+      const response = await saveFaceProfile(targetStudentId, captures)
+      const savedCount = response.capturedImageCount ?? capturedCount
+      const embeddingDimension = response.embeddingDimension ?? 0
+      const needsRecapture = ['NEEDS_RECAPTURE', 'FAILED'].includes(response.enrollmentStatus)
+      const vectorMessage = embeddingDimension > 0
+        ? `và tạo vector ${embeddingDimension} chiều`
+        : 'và đang chờ InsightFace tạo vector'
+      const displayedVectorMessage = needsRecapture
+        ? 'nhưng InsightFace chưa tạo được vector, vui lòng chụp lại ảnh rõ mặt'
+        : vectorMessage
+      setSuccess(`${isUpdateMode ? 'Đã cập nhật' : 'Đã lưu'} ${savedCount} ảnh ${displayedVectorMessage}`)
       await onCompleted?.(response)
     } catch (saveException) {
       const message = saveException?.details?.message
@@ -634,7 +649,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/jpg,image/png,image/webp"
           multiple
           onChange={handleUploadFiles}
           style={{ display: 'none' }}
@@ -677,7 +692,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
           variant="contained"
           startIcon={<SaveOutlinedIcon />}
           onClick={handleSave}
-          disabled={capturedCount < 1 || capturing || saving || frontalCaptureActive}
+          disabled={!targetStudentId || capturedCount < 1 || capturing || saving || frontalCaptureActive}
         >
           {saving ? 'Đang lưu...' : isUpdateMode ? 'Lưu cập nhật' : 'Lưu đăng ký'}
         </Button>

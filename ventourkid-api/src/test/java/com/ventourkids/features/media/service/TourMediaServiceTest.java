@@ -41,6 +41,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -154,6 +155,82 @@ class TourMediaServiceTest {
     }
 
     @Test
+    void uploadRejectsEmptyFilePartitionBeforeStorage() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "empty.jpg",
+                "image/jpeg",
+                new byte[0]);
+
+        assertThatThrownBy(() -> service.uploadAsAccompanyingParent(
+                UUID.randomUUID(),
+                "PARENT",
+                UUID.randomUUID(),
+                null,
+                null,
+                null,
+                null,
+                file))
+                .isInstanceOf(AppException.class)
+                .hasMessage("Media file is required");
+
+        verify(mediaStorageService, never()).uploadTourMedia(any(byte[].class), anyString(), anyString(), any(UUID.class));
+    }
+
+    @Test
+    void uploadAcceptsCaptionAtFiveHundredCharactersForVideoAndSkipsFaceRecognition() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        String caption = "x".repeat(500);
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "tour.mp4",
+                "video/mp4",
+                "fake-video".getBytes());
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setId(UUID.randomUUID());
+        when(mediaStorageService.uploadTourMedia(any(byte[].class), eq("tour.mp4"), eq("video/mp4"), eq(tourId)))
+                .thenReturn(metadata);
+
+        MediaUploadResponse response = service.uploadAsAccompanyingParent(
+                actorId,
+                "PARENT",
+                tourId,
+                null,
+                null,
+                null,
+                caption,
+                file);
+
+        assertThat(response.mediaType()).isEqualTo(MediaType.VIDEO);
+        assertThat(response.faceProcessingStatus()).isEqualTo(FaceProcessingStatus.NOT_REQUIRED);
+        assertThat(response.detectedFaceCount()).isZero();
+        assertThat(savedMedia.get().getCaption()).hasSize(500);
+        verify(insightFaceClient, never()).recognize(any(byte[].class), anyString(), any(UUID.class), any());
+    }
+
+    @Test
+    void uploadRejectsCaptionBeyondFiveHundredCharactersBoundary() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "tour.mp4",
+                "video/mp4",
+                "fake-video".getBytes());
+
+        assertThatThrownBy(() -> service.uploadAsAccompanyingParent(
+                UUID.randomUUID(),
+                "PARENT",
+                UUID.randomUUID(),
+                null,
+                null,
+                null,
+                "x".repeat(501),
+                file))
+                .isInstanceOf(AppException.class)
+                .hasMessage("Caption must not exceed 500 characters");
+    }
+
+    @Test
     void rejectModerationRequiresReason() {
         assertThatThrownBy(() -> service.moderate(
                 UUID.randomUUID(),
@@ -176,6 +253,30 @@ class TourMediaServiceTest {
                 new ModerateMediaRequest("APPROVE", null)))
                 .isInstanceOf(AppException.class)
                 .hasMessage("Only pending media can be moderated");
+    }
+
+    @Test
+    void moderateApproveBranchClearsReasonAndPublishesApprovedEvent() {
+        UUID actorId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        TourMedia media = sampleMedia(mediaId);
+        media.setRejectionReason("Old reason");
+        when(tourMediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+        when(mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId()))
+                .thenReturn("https://cdn.example/media.jpg");
+
+        MediaItemResponse response = service.moderate(
+                actorId,
+                Set.of("MEDIA_MODERATE"),
+                mediaId,
+                new ModerateMediaRequest("APPROVE", null));
+
+        assertThat(response.status()).isEqualTo(MediaStatus.APPROVED);
+        assertThat(savedMedia.get().getStatus()).isEqualTo(MediaStatus.APPROVED);
+        assertThat(savedMedia.get().getRejectionReason()).isNull();
+        assertThat(savedMedia.get().getReviewedAt()).isNotNull();
+        assertThat(savedMedia.get().getReviewedByAccountId()).isEqualTo(actorId);
+        verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_APPROVED"), any());
     }
 
     @Test
@@ -228,6 +329,53 @@ class TourMediaServiceTest {
         assertThat(savedMedia.get().getRejectionReason()).isEqualTo("Privacy request");
         verify(auditLogRepository).save(any(AuditLog.class));
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_HIDDEN"), any());
+    }
+
+    @Test
+    void processUploadedMediaFacesClassifiesUnknownThresholdAndLowConfidenceMatches() {
+        UUID mediaId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID matchedStudentId = UUID.randomUUID();
+        UUID lowConfidenceStudentId = UUID.randomUUID();
+        TourMedia media = sampleMedia(mediaId);
+        media.setTourId(tourId);
+        media.setGroupId(UUID.randomUUID());
+        media.setFaceProcessingStatus(FaceProcessingStatus.PROCESSING);
+        savedMedia.set(media);
+        when(mediaStorageService.download(media.getDocumentMetadataId())).thenReturn("image".getBytes());
+        when(insightFaceClient.recognize(any(byte[].class), anyString(), eq(tourId), eq(media.getGroupId())))
+                .thenReturn(new InsightFaceRecognitionResponse(List.of(
+                        new InsightFaceRecognitionResponse.DetectedFace(
+                                null,
+                                null,
+                                new BigDecimal("0.99"),
+                                "{\"x\":1}",
+                                "unknown-face"),
+                        new InsightFaceRecognitionResponse.DetectedFace(
+                                matchedStudentId,
+                                "Tran Match",
+                                new BigDecimal("0.72"),
+                                "{\"x\":2}",
+                                "matched-face"),
+                        new InsightFaceRecognitionResponse.DetectedFace(
+                                lowConfidenceStudentId,
+                                "Tran Low",
+                                new BigDecimal("0.71"),
+                                "{\"x\":3}",
+                                "low-face"))));
+
+        service.processUploadedMediaFaces(mediaId);
+
+        assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.COMPLETED);
+        assertThat(savedMedia.get().getFaceMatches())
+                .extracting(m -> m.get("matchStatus"))
+                .containsExactly(
+                        FaceMatchStatus.UNKNOWN.name(),
+                        FaceMatchStatus.MATCHED.name(),
+                        FaceMatchStatus.LOW_CONFIDENCE.name());
+        assertThat(new java.math.BigDecimal(savedMedia.get().getFaceMatches().get(1).get("confidence").toString()))
+                .isEqualByComparingTo("0.72");
+        verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());
     }
 
     private TourMedia sampleMedia(UUID mediaId) {

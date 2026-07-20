@@ -41,6 +41,12 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
 
     List<BookingRosterStudent> findByOperationPlan_IdAndRosterStatus(UUID operationPlanId, RosterStatus rosterStatus);
 
+    /** Gate G11-group (EDS-002 §6) — còn em ACTIVE nào chưa xếp nhóm không. */
+    long countByOperationPlan_IdAndRosterStatusAndOperationGroupIsNull(UUID operationPlanId, RosterStatus rosterStatus);
+
+    /** Gate G11-vehicle (BR-32) — sĩ số học sinh của 1 nhóm cụ thể. */
+    long countByOperationGroup_IdAndRosterStatus(UUID operationGroupId, RosterStatus rosterStatus);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update BookingRosterStudent student

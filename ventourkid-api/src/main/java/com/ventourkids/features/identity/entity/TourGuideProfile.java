@@ -1,7 +1,10 @@
 package com.ventourkids.features.identity.entity;
 
+import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -14,6 +17,10 @@ import org.hibernate.annotations.SQLRestriction;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Tour-guide profile row on unified {@code user_profiles} (role_type=TOUR_GUIDE).
+ * Registry fields (guideCode/licenseUrl/status) per ADR-RESOURCE-01.
+ */
 @Entity
 @Table(name = "user_profiles")
 @SQLRestriction("role_type = 'TOUR_GUIDE'")
@@ -28,14 +35,16 @@ public class TourGuideProfile {
     @Column(name = "role_type", nullable = false, length = 40)
     private String roleType = UserProfile.ROLE_TOUR_GUIDE;
 
+    /** TG-0001 — sinh từ sequence tour_guide_code_seq khi có; bất biến sau tạo. */
     @Column(name = "guide_code", length = 20)
     private String guideCode;
 
     @Column(name = "license_url", length = 500)
     private String licenseUrl;
 
+    @Enumerated(EnumType.STRING)
     @Column(length = 20)
-    private String status;
+    private TourGuideStatus status = TourGuideStatus.ACTIVE;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -51,7 +60,7 @@ public class TourGuideProfile {
         }
         roleType = UserProfile.ROLE_TOUR_GUIDE;
         if (status == null) {
-            status = "ACTIVE";
+            status = TourGuideStatus.ACTIVE;
         }
         createdAt = now;
         updatedAt = now;
@@ -95,11 +104,11 @@ public class TourGuideProfile {
         this.licenseUrl = licenseUrl;
     }
 
-    public String getStatus() {
+    public TourGuideStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(TourGuideStatus status) {
         this.status = status;
     }
 

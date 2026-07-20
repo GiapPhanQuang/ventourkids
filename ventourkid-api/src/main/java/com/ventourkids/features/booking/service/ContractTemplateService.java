@@ -13,6 +13,7 @@ import com.ventourkids.features.booking.repository.ContractTemplateRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -38,6 +39,10 @@ public class ContractTemplateService {
             "so_xe", "loai_xe", "danh_sach_xe", "ngay_tham_quan", "don_gia", "tong_gia_tri", "phan_tram_coc",
             "tien_coc", "danh_sach_hoat_dong", "thong_tin_khac");
 
+    /** Chỉ dùng trong khung "hai bên" cố định (renderPlainText/ContractExportService), KHÔNG thuộc
+     * PLACEHOLDER_CATALOG vì không xuất hiện trong body clause soạn qua template. */
+    static final String COMPANY_NAME = "CÔNG TY VENTOURKIDS";
+
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-z_]+)}}");
     private static final String BLANK = "................";
 
@@ -45,12 +50,31 @@ public class ContractTemplateService {
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final ActivityRepository activityRepository;
 
+    /** Thông tin người đại diện ký hợp đồng của Bên B — CÔNG TY (hằng số thực tế, không đổi theo
+     * từng hợp đồng như Bên A). Chưa có nơi nào lưu số thật nên để placeholder rõ ràng, chờ điền
+     * qua application.yml/biến môi trường khi có thông tin chính thức. */
+    private final String companyRepName;
+    private final String companyRepTitle;
+    private final String companyPhone;
+    private final String companyTaxCode;
+    private final String companyAddress;
+
     public ContractTemplateService(ContractTemplateRepository contractTemplateRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
-            ActivityRepository activityRepository) {
+            ActivityRepository activityRepository,
+            @Value("${company.legal-representative-name:[Chưa cấu hình]}") String companyRepName,
+            @Value("${company.legal-representative-title:[Chưa cấu hình]}") String companyRepTitle,
+            @Value("${company.phone:[Chưa cấu hình]}") String companyPhone,
+            @Value("${company.tax-code:[Chưa cấu hình]}") String companyTaxCode,
+            @Value("${company.address:[Chưa cấu hình]}") String companyAddress) {
         this.contractTemplateRepository = contractTemplateRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.activityRepository = activityRepository;
+        this.companyRepName = companyRepName;
+        this.companyRepTitle = companyRepTitle;
+        this.companyPhone = companyPhone;
+        this.companyTaxCode = companyTaxCode;
+        this.companyAddress = companyAddress;
     }
 
     public ContractTemplate getActiveTemplateOrThrow() {
@@ -84,7 +108,16 @@ public class ContractTemplateService {
                         vars.put("ten_truong", profile.getSchool().getName());
                     }
                     vars.put("nguoi_lien_he", profile.getFullName());
+                    putIfNotNull(vars, "chuc_vu_a", profile.getPositionTitle());
+                    putIfNotNull(vars, "dien_thoai_a", profile.getContactPhone());
                 });
+
+        vars.put("ten_cong_ty", COMPANY_NAME);
+        vars.put("dai_dien_b", companyRepName);
+        vars.put("chuc_vu_b", companyRepTitle);
+        vars.put("dien_thoai_b", companyPhone);
+        vars.put("mst_b", companyTaxCode);
+        vars.put("dia_chi_b", companyAddress);
 
         putIfNotNull(vars, "khoi_lop", booking.getTargetGrade());
         vars.put("so_hoc_sinh", String.valueOf(version.getNumberOfStudents()));
@@ -146,7 +179,8 @@ public class ContractTemplateService {
                     if (a == null) {
                         return null;
                     }
-                    return a.getDestination() != null ? a.getName() + " (" + a.getDestination().getName() + ")" : a.getName();
+                    String name = it.getTitle() != null && !it.getTitle().isBlank() ? it.getTitle() : a.getName();
+                    return a.getDestination() != null ? name + " (" + a.getDestination().getName() + ")" : name;
                 })
                 .filter(s -> s != null)
                 .collect(Collectors.joining("; "));
@@ -189,12 +223,44 @@ public class ContractTemplateService {
                 HỢP ĐỒNG DỊCH VỤ TỔ CHỨC CHUYẾN THAM QUAN
                 Số: ......../HĐDV-VTK
 
-                """);
-        int i = 1;
+                BÊN A (BÊN SỬ DỤNG DỊCH VỤ) - NHÀ TRƯỜNG
+                - Đơn vị: %s
+                - Đại diện: %s
+                - Chức vụ: %s
+                - Điện thoại: %s
+
+                BÊN B (BÊN CUNG CẤP DỊCH VỤ)
+                - Đơn vị: %s
+                - Đại diện: %s
+                - Chức vụ: %s
+                - Điện thoại: %s
+                - Mã số thuế: %s
+                - Địa chỉ: %s
+
+                Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:
+                """.formatted(
+                variables.getOrDefault("ten_truong", BLANK),
+                variables.getOrDefault("nguoi_lien_he", BLANK),
+                variables.getOrDefault("chuc_vu_a", BLANK),
+                variables.getOrDefault("dien_thoai_a", BLANK),
+                variables.getOrDefault("ten_cong_ty", COMPANY_NAME),
+                variables.getOrDefault("dai_dien_b", BLANK),
+                variables.getOrDefault("chuc_vu_b", BLANK),
+                variables.getOrDefault("dien_thoai_b", BLANK),
+                variables.getOrDefault("mst_b", BLANK),
+                variables.getOrDefault("dia_chi_b", BLANK)));
+
+        int index = 1;
         for (ContractClauseSnapshot clause : clauses) {
-            sb.append("Điều ").append(i++).append(". ").append(clause.getHeading()).append('\n');
-            sb.append(resolvePlaceholders(clause.getBody(), variables)).append("\n\n");
+            sb.append('\n').append("ĐIỀU ").append(index++).append(". ").append(clause.getHeading()).append('\n');
+            sb.append(resolvePlaceholders(clause.getBody(), variables)).append('\n');
         }
+
+        sb.append("""
+
+                        ĐẠI DIỆN BÊN A                                  ĐẠI DIỆN BÊN B
+                     (Ký, ghi rõ họ tên)                            (Ký, ghi rõ họ tên)
+                """);
         return sb.toString();
     }
 

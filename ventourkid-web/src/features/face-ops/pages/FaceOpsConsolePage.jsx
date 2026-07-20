@@ -356,10 +356,12 @@ function FaceOpsConsolePage() {
     size: '20',
   })
   const [mediaSearchForm, setMediaSearchForm] = useState({
+    studentId: '',
     studentName: '',
     tourId: '',
     schoolId: '',
-    approved: 'true',
+    approved: 'false',
+    matchThreshold: '0.72',
     page: '0',
     size: '20',
   })
@@ -391,6 +393,11 @@ function FaceOpsConsolePage() {
   const [tripMediaReviewItems, setTripMediaReviewItems] = useState([])
   const [tripMediaReviewPage, setTripMediaReviewPage] = useState(null)
   const [selectedTripMedia, setSelectedTripMedia] = useState(null)
+  const [studentSearchResults, setStudentSearchResults] = useState([])
+  const [selectedSearchStudent, setSelectedSearchStudent] = useState(null)
+  const [studentSearchLoading, setStudentSearchLoading] = useState(false)
+  const [studentSearchError, setStudentSearchError] = useState('')
+  const [mediaSearchResults, setMediaSearchResults] = useState([])
 
   const activeTitle = useMemo(() => {
     if (tab === 'parent') return 'Parent'
@@ -487,6 +494,47 @@ function FaceOpsConsolePage() {
       loadActiveTours()
     }
   }, [tab])
+
+  useEffect(() => {
+    if (tab !== 'search') return undefined
+    const query = studentSearch.name.trim()
+    if (query.length < 2) {
+      setStudentSearchResults([])
+      setStudentSearchError('')
+      setStudentSearchLoading(false)
+      return undefined
+    }
+
+    let canceled = false
+    const timeoutId = window.setTimeout(async () => {
+      setStudentSearchLoading(true)
+      setStudentSearchError('')
+      try {
+        const data = await searchStudentImages(compactParams({
+          ...studentSearch,
+          page: '0',
+          size: studentSearch.size || '10',
+        }))
+        if (!canceled) {
+          setStudentSearchResults(Array.isArray(data?.hits) ? data.hits : [])
+        }
+      } catch (err) {
+        if (!canceled) {
+          setStudentSearchResults([])
+          setStudentSearchError(errorPayload(err).message || 'Student search failed')
+        }
+      } finally {
+        if (!canceled) {
+          setStudentSearchLoading(false)
+        }
+      }
+    }, 400)
+
+    return () => {
+      canceled = true
+      window.clearTimeout(timeoutId)
+    }
+  }, [tab, studentSearch.name, studentSearch.schoolId, studentSearch.classId, studentSearch.tourId, studentSearch.enrolled, studentSearch.size])
 
   useEffect(() => () => {
     autoScanRunRef.current += 1
@@ -848,6 +896,78 @@ function FaceOpsConsolePage() {
     setParentSearchResults(Array.isArray(data) ? data : [])
     return data
   })
+
+  const updateStudentMediaSearch = (field, value) => {
+    setSelectedSearchStudent(null)
+    setStudentSearch((prev) => ({ ...prev, [field]: value, page: '0' }))
+    if (field === 'name') {
+      setMediaSearchForm((prev) => ({ ...prev, studentId: '', studentName: value, page: '0' }))
+    }
+    if (field === 'tourId' || field === 'schoolId') {
+      setMediaSearchForm((prev) => ({ ...prev, [field]: value, page: '0' }))
+    }
+  }
+
+  const mediaParamsForStudent = (student = selectedSearchStudent, overrides = {}) => compactParams({
+    studentId: student?.studentId || mediaSearchForm.studentId,
+    studentName: student?.fullName || mediaSearchForm.studentName || studentSearch.name,
+    tourId: student?.tourId || mediaSearchForm.tourId || studentSearch.tourId,
+    schoolId: student?.schoolId || mediaSearchForm.schoolId || studentSearch.schoolId,
+    approved: mediaSearchForm.approved || 'false',
+    matchThreshold: mediaSearchForm.matchThreshold || '0.72',
+    page: mediaSearchForm.page || '0',
+    size: mediaSearchForm.size || '20',
+    ...overrides,
+  })
+
+  const loadMediaForSearchStudent = async (student = selectedSearchStudent, overrides = {}) => {
+    const params = mediaParamsForStudent(student, overrides)
+    requireValue(params.studentId || params.studentName, 'Student')
+    const data = await searchMedia(params)
+    setMediaSearchResults(Array.isArray(data?.hits) ? data.hits : [])
+    return data
+  }
+
+  const searchStudentImagesWithMedia = () => runRequest('Search students and media', async () => {
+    requireValue(studentSearch.name, 'Name')
+    const studentData = await searchStudentImages(compactParams({ ...studentSearch, page: '0' }))
+    const hits = Array.isArray(studentData?.hits) ? studentData.hits : []
+    setStudentSearchResults(hits)
+    const selected = selectedSearchStudent && hits.some((student) => student.studentId === selectedSearchStudent.studentId)
+      ? selectedSearchStudent
+      : null
+    const mediaData = selected ? await loadMediaForSearchStudent(selected, { page: '0' }) : null
+    return {
+      students: studentData,
+      matchedMedia: mediaData,
+    }
+  })
+
+  const searchDetectedStudentMedia = () => runRequest('Search media', async () => {
+    return loadMediaForSearchStudent()
+  })
+
+  const selectSearchStudent = (student) => {
+    const studentName = student?.fullName || studentSearch.name
+    setSelectedSearchStudent(student)
+    setStudentSearch((prev) => ({
+      ...prev,
+      name: studentName,
+      schoolId: student?.schoolId || prev.schoolId,
+      classId: student?.classId || prev.classId,
+      tourId: student?.tourId || prev.tourId,
+      page: '0',
+    }))
+    setMediaSearchForm((prev) => ({
+      ...prev,
+      studentId: student?.studentId || '',
+      studentName,
+      tourId: student?.tourId || prev.tourId,
+      schoolId: student?.schoolId || prev.schoolId,
+      page: '0',
+    }))
+    return runRequest('Search selected student media', () => loadMediaForSearchStudent(student, { page: '0' }))
+  }
 
   const selectParentSearchResult = (student) => {
     setParentStudentId(student.studentId || '')
@@ -1775,29 +1895,157 @@ function FaceOpsConsolePage() {
   const searchPanel = (
     <Stack spacing={2.5}>
       <FormSection
-        title="Student Image Search"
-        action={<Button loading={isLoading('Search student images')} onClick={() => runRequest('Search student images', () => searchStudentImages(compactParams(studentSearch)))} startIcon={<PersonSearchOutlinedIcon />} variant="contained">Search</Button>}
+        title="Student media search"
+        action={(
+          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+            <Button loading={isLoading('Search students and media')} onClick={searchStudentImagesWithMedia} startIcon={<PersonSearchOutlinedIcon />} variant="outlined">Search students</Button>
+            <Button loading={isLoading('Search media')} onClick={searchDetectedStudentMedia} startIcon={<ImageSearchOutlinedIcon />} variant="contained">Search media</Button>
+          </Stack>
+        )}
       >
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Name" value={studentSearch.name} onChange={(e) => setStudentSearch({ ...studentSearch, name: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={studentSearch.schoolId} onChange={(e) => setStudentSearch({ ...studentSearch, schoolId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Class ID" value={studentSearch.classId} onChange={(e) => setStudentSearch({ ...studentSearch, classId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Tour ID" value={studentSearch.tourId} onChange={(e) => setStudentSearch({ ...studentSearch, tourId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 6, md: 2 }}><AppTextField label="Page" value={studentSearch.page} onChange={(e) => setStudentSearch({ ...studentSearch, page: e.target.value })} /></Grid>
-          <Grid size={{ xs: 6, md: 2 }}><AppTextField label="Size" value={studentSearch.size} onChange={(e) => setStudentSearch({ ...studentSearch, size: e.target.value })} /></Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Approved Media Search"
-        action={<Button loading={isLoading('Search media')} onClick={() => runRequest('Search media', () => searchMedia(compactParams(mediaSearchForm)))} startIcon={<ImageSearchOutlinedIcon />} variant="contained">Search</Button>}
-      >
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Student name" value={mediaSearchForm.studentName} onChange={(e) => setMediaSearchForm({ ...mediaSearchForm, studentName: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Tour ID" value={mediaSearchForm.tourId} onChange={(e) => setMediaSearchForm({ ...mediaSearchForm, tourId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School ID" value={mediaSearchForm.schoolId} onChange={(e) => setMediaSearchForm({ ...mediaSearchForm, schoolId: e.target.value })} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Student name" value={studentSearch.name} onChange={(e) => updateStudentMediaSearch('name', e.target.value)} /></Grid>
+          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Selected Student ID" value={mediaSearchForm.studentId} onChange={(e) => {
+            setSelectedSearchStudent(null)
+            setMediaSearchForm({ ...mediaSearchForm, studentId: e.target.value, page: '0' })
+          }} /></Grid>
+          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="School ID" value={studentSearch.schoolId} onChange={(e) => updateStudentMediaSearch('schoolId', e.target.value)} /></Grid>
+          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Class ID" value={studentSearch.classId} onChange={(e) => updateStudentMediaSearch('classId', e.target.value)} /></Grid>
+          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Tour ID" value={studentSearch.tourId} onChange={(e) => updateStudentMediaSearch('tourId', e.target.value)} /></Grid>
+          <Grid size={{ xs: 12, md: 3 }}>
+            <TextField select fullWidth label="Status scope" size="small" value={mediaSearchForm.approved} onChange={(e) => setMediaSearchForm({ ...mediaSearchForm, approved: e.target.value })}>
+              <MenuItem value="false">All matched media</MenuItem>
+              <MenuItem value="true">Approved only</MenuItem>
+            </TextField>
+          </Grid>
+          <Grid size={{ xs: 6, md: 3 }}><AppTextField label="Match threshold" value={mediaSearchForm.matchThreshold} onChange={(e) => setMediaSearchForm({ ...mediaSearchForm, matchThreshold: e.target.value, page: '0' })} /></Grid>
           <Grid size={{ xs: 6, md: 3 }}><AppTextField label="Page" value={mediaSearchForm.page} onChange={(e) => setMediaSearchForm({ ...mediaSearchForm, page: e.target.value })} /></Grid>
           <Grid size={{ xs: 6, md: 3 }}><AppTextField label="Size" value={mediaSearchForm.size} onChange={(e) => setMediaSearchForm({ ...mediaSearchForm, size: e.target.value })} /></Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Stack spacing={1}>
+              {studentSearchLoading ? <Alert severity="info" variant="outlined">Searching students...</Alert> : null}
+              {studentSearchError ? <Alert severity="error" variant="outlined">{studentSearchError}</Alert> : null}
+              {studentSearchResults.length > 0 ? (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gap: 1,
+                    gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+                  }}
+                >
+                  {studentSearchResults.map((student) => {
+                    const selected = selectedSearchStudent?.studentId === student.studentId || mediaSearchForm.studentId === student.studentId
+                    return (
+                      <Paper
+                        key={student.studentId}
+                        onClick={() => selectSearchStudent(student)}
+                        role="button"
+                        tabIndex={0}
+                        variant="outlined"
+                        sx={{
+                          borderColor: selected ? 'primary.main' : 'divider',
+                          borderRadius: 1,
+                          cursor: 'pointer',
+                          p: 1.25,
+                        }}
+                      >
+                        <Stack direction="row" spacing={1.25}>
+                          <Box
+                            sx={{
+                              alignItems: 'center',
+                              bgcolor: 'action.hover',
+                              borderRadius: 1,
+                              display: 'flex',
+                              flex: '0 0 58px',
+                              height: 58,
+                              justifyContent: 'center',
+                              overflow: 'hidden',
+                              width: 58,
+                            }}
+                          >
+                            {viewableMediaUrl(student.primaryFaceImageUrl) ? (
+                              <Box alt={student.fullName || student.studentId} component="img" src={viewableMediaUrl(student.primaryFaceImageUrl)} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
+                            ) : (
+                              <PersonSearchOutlinedIcon color="action" />
+                            )}
+                          </Box>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography fontWeight={800} noWrap>{student.fullName || 'Unknown student'}</Typography>
+                            <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ my: 0.5 }}>
+                              <Chip color={student.faceEnrollmentStatus === 'ACTIVE' ? 'success' : 'default'} label={student.faceEnrollmentStatus || 'NOT_ENROLLED'} size="small" variant="outlined" />
+                              {student.grade ? <Chip label={student.grade} size="small" /> : null}
+                              {selected ? <Chip color="primary" label="Selected" size="small" /> : null}
+                            </Stack>
+                            <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">Student ID: {student.studentId}</Typography>
+                            <Typography color="text.secondary" sx={{ display: 'block', wordBreak: 'break-all' }} variant="caption">Tour ID: {student.tourId || '-'}</Typography>
+                          </Box>
+                        </Stack>
+                      </Paper>
+                    )
+                  })}
+                </Box>
+              ) : studentSearch.name.trim().length >= 2 && !studentSearchLoading ? (
+                <Alert severity="info" variant="outlined">No student found.</Alert>
+              ) : null}
+            </Stack>
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            {(result?.action === 'Search media' || result?.action === 'Search selected student media') && mediaSearchResults.length === 0 ? (
+              <Alert severity="info">No media matched this selected student at the current threshold.</Alert>
+            ) : mediaSearchResults.length > 0 ? (
+              <Box
+                sx={{
+                  display: 'grid',
+                  gap: 1.5,
+                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
+                }}
+              >
+                {mediaSearchResults.map((item) => (
+                  <Paper key={item.mediaId} variant="outlined" sx={{ borderRadius: 1, overflow: 'hidden' }}>
+                    <Box
+                      sx={{
+                        alignItems: 'center',
+                        aspectRatio: '16 / 10',
+                        bgcolor: 'action.hover',
+                        display: 'flex',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {viewableMediaUrl(item.thumbnailUrl, item.fileUrl) ? (
+                        <Box
+                          alt={(item.taggedStudentNames || []).join(', ') || item.mediaId}
+                          component="img"
+                          src={viewableMediaUrl(item.thumbnailUrl, item.fileUrl)}
+                          sx={{ height: '100%', objectFit: 'cover', width: '100%' }}
+                        />
+                      ) : (
+                        <Typography color="text.secondary" variant="body2">Image URL unavailable</Typography>
+                      )}
+                    </Box>
+                    <Stack spacing={0.75} sx={{ p: 1.25 }}>
+                      <Stack direction="row" flexWrap="wrap" spacing={0.5} useFlexGap>
+                        {(item.taggedStudentNames || []).map((name) => (
+                          <Chip key={name} label={name} size="small" />
+                        ))}
+                      </Stack>
+                      <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">
+                        Media ID: {item.mediaId}
+                      </Typography>
+                      <Stack direction="row" justifyContent="space-between" spacing={1}>
+                        <Chip label={item.moderationStatus || 'UNKNOWN'} size="small" variant="outlined" />
+                        {item.score == null ? null : <Chip label={`${Math.round(Number(item.score) * 100)}%`} size="small" color="success" />}
+                      </Stack>
+                    </Stack>
+                  </Paper>
+                ))}
+              </Box>
+            ) : (
+              <Alert severity="info">Select a student result to load exact InsightFace media matches.</Alert>
+            )}
+          </Grid>
         </Grid>
       </FormSection>
     </Stack>
@@ -1875,6 +2123,8 @@ function FaceOpsConsolePage() {
         </Grid>
       </FormSection>
 
+      {false ? (
+        <>
       <FormSection
         title="AI Processing / Review Queue"
         action={(
@@ -2211,6 +2461,8 @@ function FaceOpsConsolePage() {
           <Alert severity="info" variant="outlined">Select media from the review queue or approved timeline to view it here.</Alert>
         )}
       </FormSection>
+        </>
+      ) : null}
     </Stack>
   )
 
