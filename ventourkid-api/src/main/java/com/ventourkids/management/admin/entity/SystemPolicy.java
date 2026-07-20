@@ -28,6 +28,10 @@ public class SystemPolicy {
     @Column(name = "value_text", nullable = false, length = 500)
     private String valueText;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "value_jsonb", columnDefinition = "jsonb")
+    private java.util.Map<String, Object> valueJsonb;
+
     @Column(length = 500)
     private String description;
 
@@ -59,16 +63,32 @@ public class SystemPolicy {
         return id;
     }
 
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
     public String getCode() {
         return code;
+    }
+
+    public void setCode(String code) {
+        this.code = code;
     }
 
     public String getName() {
         return name;
     }
 
+    public void setName(String name) {
+        this.name = name;
+    }
+
     public String getCategory() {
         return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 
     public String getValueText() {
@@ -77,6 +97,14 @@ public class SystemPolicy {
 
     public void setValueText(String valueText) {
         this.valueText = valueText;
+    }
+
+    public java.util.Map<String, Object> getValueJsonb() {
+        return valueJsonb;
+    }
+
+    public void setValueJsonb(java.util.Map<String, Object> valueJsonb) {
+        this.valueJsonb = valueJsonb;
     }
 
     public String getDescription() {

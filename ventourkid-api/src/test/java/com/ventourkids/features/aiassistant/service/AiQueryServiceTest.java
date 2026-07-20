@@ -1,7 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.config.AiConstants;
-import com.ventourkids.features.aiassistant.config.AiProperties;
+import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
 import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
@@ -13,7 +13,6 @@ import com.ventourkids.integration.openai.OpenAiChatClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -66,19 +65,27 @@ class AiQueryServiceTest {
     private AiChatQueryLogService queryLogService;
 
     @Mock
-    private AiProperties aiProperties;
-
-    @Mock
     private AiChatRoleService chatRoleService;
 
     @Mock
     private AiDataToolRouter dataToolRouter;
 
-    @InjectMocks
     private AiQueryService aiQueryService;
 
     @BeforeEach
-    void stubDataToolRouter() {
+    void setUp() {
+        aiQueryService = new AiQueryService(
+                ragRetrievalService,
+                openAiChatClient,
+                aiPolicyService,
+                chatbotConfigService,
+                faqService,
+                chatIntentService,
+                guardrailService,
+                queryLogService,
+                chatRoleService,
+                AiPropertiesTestSupport.defaults(),
+                dataToolRouter);
         lenient().when(dataToolRouter.route(anyString(), any())).thenReturn(Optional.empty());
     }
 
@@ -156,7 +163,6 @@ class AiQueryServiceTest {
         when(aiPolicyService.showSourceReference()).thenReturn(false);
         when(aiPolicyService.responseLanguage()).thenReturn("vi");
         when(aiPolicyService.roleBasedContextEnabled(any())).thenReturn(false);
-        when(aiProperties.retrieval()).thenReturn(new AiProperties.Retrieval(5, 0.38, 0.18, 0.12, 0.70, 500));
 
         KnowledgeChunk chunk = new KnowledgeChunk(
                 "about-001",

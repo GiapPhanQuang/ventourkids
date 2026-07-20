@@ -12,7 +12,6 @@ import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
-import com.ventourkids.management.tourcatalog.repository.TourPackageTagRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,18 +32,15 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
 
     private final TourPackageRepository tourPackageRepository;
     private final TourPackageItineraryItemRepository itineraryItemRepository;
-    private final TourPackageTagRepository tourPackageTagRepository;
     private final TourPackageImageRepository tourPackageImageRepository;
     private final MediaStorageService mediaStorageService;
 
     public PublicTourPackageServiceImpl(TourPackageRepository tourPackageRepository,
             TourPackageItineraryItemRepository itineraryItemRepository,
-            TourPackageTagRepository tourPackageTagRepository,
             TourPackageImageRepository tourPackageImageRepository,
             MediaStorageService mediaStorageService) {
         this.tourPackageRepository = tourPackageRepository;
         this.itineraryItemRepository = itineraryItemRepository;
-        this.tourPackageTagRepository = tourPackageTagRepository;
         this.tourPackageImageRepository = tourPackageImageRepository;
         this.mediaStorageService = mediaStorageService;
     }
@@ -107,10 +103,7 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
                 .distinct()
                 .toList();
 
-        List<String> tagNames = tourPackageTagRepository.findByTourPackage_Id(tourPackage.getId()).stream()
-                .map(assignment -> assignment.getTag().getName())
-                .sorted()
-                .toList();
+        List<String> tagNames = java.util.Arrays.stream(tourPackage.getTags()).sorted().toList();
 
         List<PublicTourPackageResponse.PublicItineraryItemResponse> itinerary = items.stream()
                 .map(item -> item.getActivity() != null

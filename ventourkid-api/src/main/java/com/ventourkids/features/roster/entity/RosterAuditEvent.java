@@ -1,64 +1,29 @@
 package com.ventourkids.features.roster.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * PII-free audit event for roster import and retention workflows.
+ * Legacy roster audit event — table dropped. Writers now use {@link com.ventourkids.features.identity.entity.AuditLog}
+ * with domain=ROSTER. Stub retained for compile compatibility.
  */
-@Entity
-@Table(name = "roster_audit_events")
 public class RosterAuditEvent {
-    @Id
+
     private UUID id;
-
-    @Column(name = "batch_id")
     private UUID batchId;
-
-    @Column(name = "booking_id", nullable = false)
     private UUID bookingId;
-
-    @Column(name = "school_id", nullable = false)
     private UUID schoolId;
-
-    @Column(name = "actor_account_id")
     private UUID actorAccountId;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 64)
     private RosterAuditAction action;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
     private RosterImportStatus status;
-
-    @Column(name = "total_rows", nullable = false)
     private int totalRows;
-
-    @Column(name = "success_rows", nullable = false)
     private int successRows;
-
-    @Column(name = "failed_rows", nullable = false)
     private int failedRows;
-
-    @Column(name = "reason_code", length = 80)
     private String reasonCode;
-
-    @Column(nullable = false)
     private String metadata = "{}";
-
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
-    protected RosterAuditEvent() {
-    }
+    protected RosterAuditEvent() {}
 
     public RosterAuditEvent(UUID batchId, UUID bookingId, UUID schoolId, UUID actorAccountId,
                             RosterAuditAction action, RosterImportStatus status, int totalRows,
@@ -76,4 +41,18 @@ public class RosterAuditEvent {
         this.reasonCode = reasonCode;
         this.metadata = metadata == null || metadata.isBlank() ? "{}" : metadata;
     }
+
+    public UUID getId() { return id; }
+    public UUID getBatchId() { return batchId; }
+    public UUID getBookingId() { return bookingId; }
+    public UUID getSchoolId() { return schoolId; }
+    public UUID getActorAccountId() { return actorAccountId; }
+    public RosterAuditAction getAction() { return action; }
+    public RosterImportStatus getStatus() { return status; }
+    public int getTotalRows() { return totalRows; }
+    public int getSuccessRows() { return successRows; }
+    public int getFailedRows() { return failedRows; }
+    public String getReasonCode() { return reasonCode; }
+    public String getMetadata() { return metadata; }
+    public Instant getCreatedAt() { return createdAt; }
 }

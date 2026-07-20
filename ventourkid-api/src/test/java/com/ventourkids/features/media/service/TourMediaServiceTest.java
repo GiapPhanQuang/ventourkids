@@ -9,15 +9,14 @@ import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.FaceProcessingStatus;
-import com.ventourkids.features.media.entity.MediaAuditEvent;
+import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
 import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
 import com.ventourkids.features.media.entity.MediaStatus;
 import com.ventourkids.features.media.entity.MediaType;
 import com.ventourkids.features.media.entity.TourMedia;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
-import com.ventourkids.features.media.repository.MediaAuditEventRepository;
-import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -47,8 +46,7 @@ import static org.mockito.Mockito.when;
 
 class TourMediaServiceTest {
     private final TourMediaRepository tourMediaRepository = mock(TourMediaRepository.class);
-    private final MediaFaceMatchRepository mediaFaceMatchRepository = mock(MediaFaceMatchRepository.class);
-    private final MediaAuditEventRepository mediaAuditEventRepository = mock(MediaAuditEventRepository.class);
+    private final AuditLogRepository auditLogRepository = mock(AuditLogRepository.class);
     private final MediaStorageService mediaStorageService = mock(MediaStorageService.class);
     private final InsightFaceClient insightFaceClient = mock(InsightFaceClient.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
@@ -62,8 +60,7 @@ class TourMediaServiceTest {
     void setUp() {
         service = new TourMediaService(
                 tourMediaRepository,
-                mediaFaceMatchRepository,
-                mediaAuditEventRepository,
+                auditLogRepository,
                 mediaStorageService,
                 insightFaceClient,
                 new MediaAccessPolicyService(),
@@ -83,9 +80,7 @@ class TourMediaServiceTest {
             savedMedia.set(media);
             return media;
         });
-        when(mediaAuditEventRepository.save(any(MediaAuditEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(mediaFaceMatchRepository.findByMedia_IdOrderByConfidenceDesc(any(UUID.class)))
-                .thenAnswer(invocation -> savedMedia.get().getFaceMatches());
+        when(auditLogRepository.save(any(AuditLog.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(tourMediaRepository.findById(any(UUID.class))).thenAnswer(invocation -> {
             UUID mediaId = invocation.getArgument(0);
             TourMedia media = savedMedia.get();
@@ -231,7 +226,7 @@ class TourMediaServiceTest {
         assertThat(response.status()).isEqualTo(MediaStatus.HIDDEN);
         assertThat(savedMedia.get().getStatus()).isEqualTo(MediaStatus.HIDDEN);
         assertThat(savedMedia.get().getRejectionReason()).isEqualTo("Privacy request");
-        verify(mediaAuditEventRepository).save(any(MediaAuditEvent.class));
+        verify(auditLogRepository).save(any(AuditLog.class));
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_HIDDEN"), any());
     }
 

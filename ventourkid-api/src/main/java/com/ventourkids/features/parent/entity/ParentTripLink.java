@@ -8,15 +8,20 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "parent_trip_links")
+@Table(name = "parent_links")
+@SQLRestriction("link_type = 'TRIP'")
 public class ParentTripLink {
     @Id
     private UUID id;
+
+    @Column(name = "link_type", nullable = false, length = 20)
+    private String linkType = "TRIP";
 
     @Column(name = "parent_profile_id", nullable = false)
     private UUID parentProfileId;
@@ -64,6 +69,7 @@ public class ParentTripLink {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        linkType = "TRIP";
         if (linkedAt == null) {
             linkedAt = now;
         }
@@ -74,5 +80,110 @@ public class ParentTripLink {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        linkType = "TRIP";
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public UUID getParentProfileId() {
+        return parentProfileId;
+    }
+
+    public void setParentProfileId(UUID parentProfileId) {
+        this.parentProfileId = parentProfileId;
+    }
+
+    public UUID getOperationPlanId() {
+        return operationPlanId;
+    }
+
+    public void setOperationPlanId(UUID operationPlanId) {
+        this.operationPlanId = operationPlanId;
+    }
+
+    public UUID getRosterStudentId() {
+        return rosterStudentId;
+    }
+
+    public void setRosterStudentId(UUID rosterStudentId) {
+        this.rosterStudentId = rosterStudentId;
+    }
+
+    public ParentTripLinkStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(ParentTripLinkStatus status) {
+        this.status = status;
+    }
+
+    public String getGuardianName() {
+        return guardianName;
+    }
+
+    public void setGuardianName(String guardianName) {
+        this.guardianName = guardianName;
+    }
+
+    public String getRelationship() {
+        return relationship;
+    }
+
+    public void setRelationship(String relationship) {
+        this.relationship = relationship;
+    }
+
+    public String getContactPhone() {
+        return contactPhone;
+    }
+
+    public void setContactPhone(String contactPhone) {
+        this.contactPhone = contactPhone;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+
+    public Instant getLinkedAt() {
+        return linkedAt;
+    }
+
+    public void setLinkedAt(Instant linkedAt) {
+        this.linkedAt = linkedAt;
+    }
+
+    public Instant getExpiresAt() {
+        return expiresAt;
+    }
+
+    public void setExpiresAt(Instant expiresAt) {
+        this.expiresAt = expiresAt;
+    }
+
+    public Instant getRevokedAt() {
+        return revokedAt;
+    }
+
+    public void setRevokedAt(Instant revokedAt) {
+        this.revokedAt = revokedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 }

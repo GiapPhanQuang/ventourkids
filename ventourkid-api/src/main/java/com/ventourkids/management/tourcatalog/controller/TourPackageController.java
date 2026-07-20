@@ -216,19 +216,19 @@ public class TourPackageController {
         return ResponseEntity.ok(ApiResponse.success("Tour package image deleted successfully"));
     }
 
-    @PostMapping("/tour-packages/{id}/tags/{tagId}")
+    @PostMapping("/tour-packages/{id}/tags/{tag}")
     @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
-    public ResponseEntity<ApiResponse<Void>> attachTag(@PathVariable UUID id, @PathVariable UUID tagId,
+    public ResponseEntity<ApiResponse<Void>> attachTag(@PathVariable UUID id, @PathVariable String tag,
             Authentication authentication) {
-        tourPackageService.attachTag(id, tagId, actorAccountId(authentication));
+        tourPackageService.attachTag(id, tag, actorAccountId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Tag attached successfully"));
     }
 
-    @DeleteMapping("/tour-packages/{id}/tags/{tagId}")
+    @DeleteMapping("/tour-packages/{id}/tags/{tag}")
     @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
-    public ResponseEntity<ApiResponse<Void>> detachTag(@PathVariable UUID id, @PathVariable UUID tagId,
+    public ResponseEntity<ApiResponse<Void>> detachTag(@PathVariable UUID id, @PathVariable String tag,
             Authentication authentication) {
-        tourPackageService.detachTag(id, tagId, actorAccountId(authentication));
+        tourPackageService.detachTag(id, tag, actorAccountId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Tag detached successfully"));
     }
 

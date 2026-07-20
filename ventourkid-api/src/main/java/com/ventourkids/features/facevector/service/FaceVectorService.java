@@ -506,45 +506,42 @@ public class FaceVectorService {
             String result,
             UUID actorId,
             int elapsedMs) {
+        // face_attendance_match_log dropped — persist to unified audit_logs (domain=FACE_MATCH).
         UUID logId = UUID.randomUUID();
-        List<String> columns = new ArrayList<>();
-        List<String> placeholders = new ArrayList<>();
-        List<Object> params = new ArrayList<>();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tourId", request.tourId() != null ? request.tourId().toString() : null);
+        payload.put("schoolId", schoolId != null ? schoolId.toString() : null);
+        payload.put("checkpointId", request.checkpointId() != null ? request.checkpointId().toString() : null);
+        payload.put("attendanceSessionId",
+                request.attendanceSessionId() != null ? request.attendanceSessionId().toString() : null);
+        payload.put("inputImageUrl", request.inputImageUrl());
+        payload.put("detectedRosterStudentId",
+                detectedRosterStudentId != null ? detectedRosterStudentId.toString() : null);
+        payload.put("matchedRosterStudentId",
+                matchedRosterStudentId != null ? matchedRosterStudentId.toString() : null);
+        payload.put("confidence", confidence);
+        payload.put("result", result);
+        payload.put("processingTimeMs", elapsedMs);
 
-        addInsertValue(columns, placeholders, params, "id", logId);
-        addInsertValue(columns, placeholders, params, "tour_id", request.tourId());
-        addInsertValue(columns, placeholders, params, "school_id", schoolId);
-        addInsertValue(columns, placeholders, params, "checkpoint_id", request.checkpointId());
-        addInsertValue(columns, placeholders, params, "attendance_session_id", request.attendanceSessionId());
-        addInsertValue(columns, placeholders, params, "input_image_url", request.inputImageUrl());
-        if (hasColumn("public", "face_attendance_match_log", "detected_roster_student_id")) {
-            addInsertValue(columns, placeholders, params, "detected_roster_student_id", detectedRosterStudentId);
+        String payloadJson;
+        try {
+            payloadJson = objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException ex) {
+            payloadJson = "{}";
         }
-        if (hasColumn("public", "face_attendance_match_log", "matched_roster_student_id")) {
-            addInsertValue(columns, placeholders, params, "matched_roster_student_id", matchedRosterStudentId);
-        }
-        addInsertValue(columns, placeholders, params, "confidence", confidence);
-        addInsertValue(columns, placeholders, params, "result", result);
-        addInsertValue(columns, placeholders, params, "processed_by", actorId);
-        addInsertValue(columns, placeholders, params, "processing_time_ms", elapsedMs);
-        addInsertValue(columns, placeholders, params, "created_at", Timestamp.from(Instant.now()));
 
-        jdbcTemplate.update(
-                "INSERT INTO face_attendance_match_log (" + String.join(", ", columns) + ") VALUES ("
-                        + String.join(", ", placeholders) + ")",
-                params.toArray());
+        jdbcTemplate.update("""
+                INSERT INTO audit_logs
+                    (id, domain, action, actor_account_id, target_id, target_type, to_status, payload, created_at)
+                VALUES (?, 'FACE_MATCH', 'ATTENDANCE_CAPTURE', ?, ?, 'ROSTER_STUDENT', ?, CAST(? AS jsonb), ?)
+                """,
+                logId,
+                actorId,
+                detectedRosterStudentId != null ? detectedRosterStudentId : matchedRosterStudentId,
+                result,
+                payloadJson,
+                Timestamp.from(Instant.now()));
         return logId;
-    }
-
-    private void addInsertValue(
-            List<String> columns,
-            List<String> placeholders,
-            List<Object> params,
-            String column,
-            Object value) {
-        columns.add(column);
-        placeholders.add("?");
-        params.add(value);
     }
 
     private void updateAttendanceRecordFromCapture(
@@ -1122,20 +1119,8 @@ public class FaceVectorService {
                 cleanPayload.put(key, value);
             }
         });
-        try {
-            jdbcTemplate.update("""
-                    INSERT INTO elasticsearch_sync_outbox
-                        (id, event_type, aggregate_type, aggregate_id, payload, sync_status, retry_count, created_at)
-                    VALUES
-                        (?, ?, ?, ?, ?::jsonb, 'PENDING', 0, now())
-                    """,
-                    UUID.randomUUID(),
-                    eventType,
-                    aggregateType,
-                    aggregateId,
-                    objectMapper.writeValueAsString(cleanPayload));
-        } catch (JsonProcessingException exception) {
-            throw new AppException("FACE-006", "Unable to serialize face outbox payload", HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+        cleanPayload.put("aggregateType", aggregateType);
+        cleanPayload.put("aggregateId", aggregateId);
+        kafkaEventPublisher.publishElasticsearchSyncEvent(eventType, cleanPayload);
     }
 }

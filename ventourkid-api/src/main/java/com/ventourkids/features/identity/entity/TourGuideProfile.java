@@ -9,22 +9,33 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Represents the tour guide-specific profile for an account.
- */
 @Entity
-@Table(name = "tour_guide_profiles")
+@Table(name = "user_profiles")
+@SQLRestriction("role_type = 'TOUR_GUIDE'")
 public class TourGuideProfile {
     @Id
     private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, unique = true)
+    @JoinColumn(name = "account_id", nullable = false)
     private Account account;
+
+    @Column(name = "role_type", nullable = false, length = 40)
+    private String roleType = UserProfile.ROLE_TOUR_GUIDE;
+
+    @Column(name = "guide_code", length = 20)
+    private String guideCode;
+
+    @Column(name = "license_url", length = 500)
+    private String licenseUrl;
+
+    @Column(length = 20)
+    private String status;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -38,6 +49,10 @@ public class TourGuideProfile {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        roleType = UserProfile.ROLE_TOUR_GUIDE;
+        if (status == null) {
+            status = "ACTIVE";
+        }
         createdAt = now;
         updatedAt = now;
     }
@@ -45,6 +60,7 @@ public class TourGuideProfile {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        roleType = UserProfile.ROLE_TOUR_GUIDE;
     }
 
     public UUID getId() {
@@ -61,6 +77,30 @@ public class TourGuideProfile {
 
     public void setAccount(Account account) {
         this.account = account;
+    }
+
+    public String getGuideCode() {
+        return guideCode;
+    }
+
+    public void setGuideCode(String guideCode) {
+        this.guideCode = guideCode;
+    }
+
+    public String getLicenseUrl() {
+        return licenseUrl;
+    }
+
+    public void setLicenseUrl(String licenseUrl) {
+        this.licenseUrl = licenseUrl;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 
     public Instant getCreatedAt() {

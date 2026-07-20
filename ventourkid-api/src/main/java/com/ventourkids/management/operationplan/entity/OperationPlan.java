@@ -8,8 +8,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -34,6 +41,27 @@ public class OperationPlan {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private OperationPlanStatus status = OperationPlanStatus.PENDING_PLANNING;
+
+    @Column(name = "planned_date")
+    private LocalDate plannedDate;
+
+    @Column(name = "roster_locked_at")
+    private Instant rosterLockedAt;
+
+    @Column(name = "lead_operator_staff_profile_id")
+    private UUID leadOperatorStaffProfileId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "tracking_policy", columnDefinition = "jsonb")
+    private Map<String, Object> trackingPolicy = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "prep_tasks", columnDefinition = "jsonb")
+    private List<Map<String, Object>> prepTasks = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "staff", columnDefinition = "jsonb")
+    private List<Map<String, Object>> staff = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -86,6 +114,54 @@ public class OperationPlan {
 
     public void setStatus(OperationPlanStatus status) {
         this.status = status;
+    }
+
+    public LocalDate getPlannedDate() {
+        return plannedDate;
+    }
+
+    public void setPlannedDate(LocalDate plannedDate) {
+        this.plannedDate = plannedDate;
+    }
+
+    public Instant getRosterLockedAt() {
+        return rosterLockedAt;
+    }
+
+    public void setRosterLockedAt(Instant rosterLockedAt) {
+        this.rosterLockedAt = rosterLockedAt;
+    }
+
+    public UUID getLeadOperatorStaffProfileId() {
+        return leadOperatorStaffProfileId;
+    }
+
+    public void setLeadOperatorStaffProfileId(UUID leadOperatorStaffProfileId) {
+        this.leadOperatorStaffProfileId = leadOperatorStaffProfileId;
+    }
+
+    public Map<String, Object> getTrackingPolicy() {
+        return trackingPolicy;
+    }
+
+    public void setTrackingPolicy(Map<String, Object> trackingPolicy) {
+        this.trackingPolicy = trackingPolicy != null ? trackingPolicy : new HashMap<>();
+    }
+
+    public List<Map<String, Object>> getPrepTasks() {
+        return prepTasks;
+    }
+
+    public void setPrepTasks(List<Map<String, Object>> prepTasks) {
+        this.prepTasks = prepTasks != null ? prepTasks : new ArrayList<>();
+    }
+
+    public List<Map<String, Object>> getStaff() {
+        return staff;
+    }
+
+    public void setStaff(List<Map<String, Object>> staff) {
+        this.staff = staff != null ? staff : new ArrayList<>();
     }
 
     public Instant getCreatedAt() {

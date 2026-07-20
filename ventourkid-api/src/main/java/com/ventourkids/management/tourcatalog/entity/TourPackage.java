@@ -1,6 +1,5 @@
 package com.ventourkids.management.tourcatalog.entity;
 
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,6 +9,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -73,11 +74,13 @@ public class TourPackage {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @OneToMany(mappedBy = "tourPackage", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "tourPackage", cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     private List<TourPackageItineraryItem> itineraryItems = new ArrayList<>();
 
-    @OneToMany(mappedBy = "tourPackage", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<TourPackageTag> tags = new ArrayList<>();
+    /** Tags stored as PostgreSQL text[] array (schema V35+). */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(columnDefinition = "text[]")
+    private String[] tags = new String[0];
 
     @PrePersist
     void prePersist() {
@@ -194,7 +197,11 @@ public class TourPackage {
         return itineraryItems;
     }
 
-    public List<TourPackageTag> getTags() {
-        return tags;
+    public String[] getTags() {
+        return tags != null ? tags : new String[0];
+    }
+
+    public void setTags(String[] tags) {
+        this.tags = tags != null ? tags : new String[0];
     }
 }

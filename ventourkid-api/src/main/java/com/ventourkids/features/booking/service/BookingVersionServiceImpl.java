@@ -10,10 +10,8 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.BookingVersionVehicle;
-import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
-import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
@@ -44,8 +42,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
 
     private final BookingRepository bookingRepository;
     private final BookingVersionRepository bookingVersionRepository;
-    private final BookingItineraryItemRepository bookingItineraryItemRepository;
-    private final BookingVersionVehicleRepository bookingVersionVehicleRepository;
     private final ActivityRepository activityRepository;
     private final BookingStateMachine bookingStateMachine;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
@@ -56,8 +52,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
 
     public BookingVersionServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
-            BookingItineraryItemRepository bookingItineraryItemRepository,
-            BookingVersionVehicleRepository bookingVersionVehicleRepository,
             ActivityRepository activityRepository,
             BookingStateMachine bookingStateMachine,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
@@ -65,8 +59,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             TourPackageItineraryItemRepository tourPackageItineraryItemRepository) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
-        this.bookingItineraryItemRepository = bookingItineraryItemRepository;
-        this.bookingVersionVehicleRepository = bookingVersionVehicleRepository;
         this.activityRepository = activityRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
@@ -172,7 +164,6 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         if (req.getItineraryItems() != null) {
             for (CreateProposalRequest.ItineraryItem item : req.getItineraryItems()) {
                 BookingItineraryItem entity = new BookingItineraryItem();
-                entity.setBookingVersion(version);
                 ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
                 if (kind == ActivityKind.NORMAL && item.getActivityId() == null) {
                     throw new AppException("BKG_PROPOSAL_MISSING_FIELDS",
@@ -235,7 +226,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                     continue;
                 }
                 BookingVersionVehicle vehicle = new BookingVersionVehicle();
-                vehicle.setBookingVersion(version);
+                vehicle.setId(java.util.UUID.randomUUID());
                 vehicle.setVehicleType(line.getVehicleType().trim());
                 vehicle.setQuantity(line.getQuantity());
                 vehicle.setNote(line.getNote() != null && !line.getNote().isBlank() ? line.getNote().trim() : null);
@@ -281,7 +272,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
 
     private void addSchoolSlot(BookingVersion version, ActivityKind kind, Instant startDatetime) {
         BookingItineraryItem entity = new BookingItineraryItem();
-        entity.setBookingVersion(version);
+        entity.setId(UUID.randomUUID());
         entity.setKind(kind);
         entity.setActivityId(null);
         entity.setStartDatetime(startDatetime);
@@ -404,8 +395,12 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     private BookingVersionResponse toResponse(BookingVersion version) {
-        List<BookingItineraryItem> items =
-                bookingItineraryItemRepository.findByBookingVersion_IdOrderByStartDatetimeAsc(version.getId());
+        List<BookingItineraryItem> items = version.getItineraryItems() != null
+                ? version.getItineraryItems().stream()
+                        .sorted(java.util.Comparator.comparing(
+                                i -> i.getStartDatetime() != null ? i.getStartDatetime() : Instant.MIN))
+                        .toList()
+                : List.of();
         // Resolve activity + destination names in one batch (cross-context read into catalog).
         List<UUID> activityIds = items.stream()
                 .map(BookingItineraryItem::getActivityId)
@@ -422,7 +417,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 : null;
         List<BookingVersionResponse.ItineraryItem> itineraryItems = items.stream()
                 .map(it -> {
-                    Activity activity = activitiesById.get(it.getActivityId());
+                    Activity activity = it.getActivityId() == null ? null : activitiesById.get(it.getActivityId());
                     ActivityKind kind = it.getKind() != null ? it.getKind() : ActivityKind.NORMAL;
                     return new BookingVersionResponse.ItineraryItem(
                             kind,
@@ -434,10 +429,12 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                             it.getStartDatetime());
                 })
                 .toList();
-        List<BookingVersionResponse.VehicleLine> vehicles =
-                bookingVersionVehicleRepository.findByBookingVersion_IdOrderBySortOrderAsc(version.getId()).stream()
+        List<BookingVersionResponse.VehicleLine> vehicles = version.getVehicles() != null
+                ? version.getVehicles().stream()
+                        .sorted(java.util.Comparator.comparingInt(BookingVersionVehicle::getSortOrder))
                         .map(v -> new BookingVersionResponse.VehicleLine(v.getVehicleType(), v.getQuantity(), v.getNote()))
-                        .toList();
+                        .toList()
+                : List.of();
         return new BookingVersionResponse(
                 version.getId(),
                 version.getBooking() != null ? version.getBooking().getId() : null,

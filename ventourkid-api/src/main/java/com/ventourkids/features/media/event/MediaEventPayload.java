@@ -1,7 +1,6 @@
 package com.ventourkids.features.media.event;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import lombok.Builder;
 
 import java.util.UUID;
 
@@ -18,7 +17,6 @@ import java.util.UUID;
  *   <li>{@code MEDIA_FACE_PROCESSED} - face recognition finished</li>
  * </ul>
  */
-@Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MediaEventPayload(
         UUID mediaId,
@@ -31,4 +29,36 @@ public record MediaEventPayload(
         String moderationDecision,
         String rejectionReason
 ) {
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    public static final class Builder {
+        private UUID mediaId;
+        private UUID tourId;
+        private UUID uploaderAccountId;
+        private String mediaType;
+        private String status;
+        private String faceProcessingStatus;
+        private Integer detectedFaceCount;
+        private String moderationDecision;
+        private String rejectionReason;
+
+        private Builder() {}
+
+        public Builder mediaId(UUID mediaId) { this.mediaId = mediaId; return this; }
+        public Builder tourId(UUID tourId) { this.tourId = tourId; return this; }
+        public Builder uploaderAccountId(UUID uploaderAccountId) { this.uploaderAccountId = uploaderAccountId; return this; }
+        public Builder mediaType(String mediaType) { this.mediaType = mediaType; return this; }
+        public Builder status(String status) { this.status = status; return this; }
+        public Builder faceProcessingStatus(String faceProcessingStatus) { this.faceProcessingStatus = faceProcessingStatus; return this; }
+        public Builder detectedFaceCount(Integer detectedFaceCount) { this.detectedFaceCount = detectedFaceCount; return this; }
+        public Builder moderationDecision(String moderationDecision) { this.moderationDecision = moderationDecision; return this; }
+        public Builder rejectionReason(String rejectionReason) { this.rejectionReason = rejectionReason; return this; }
+
+        public MediaEventPayload build() {
+            return new MediaEventPayload(mediaId, tourId, uploaderAccountId, mediaType, status,
+                    faceProcessingStatus, detectedFaceCount, moderationDecision, rejectionReason);
+        }
+    }
 }

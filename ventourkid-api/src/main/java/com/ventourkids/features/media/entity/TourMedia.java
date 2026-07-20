@@ -1,19 +1,20 @@
 package com.ventourkids.features.media.entity;
 
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -79,8 +80,9 @@ public class TourMedia {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @OneToMany(mappedBy = "media", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<MediaFaceMatch> faceMatches = new ArrayList<>();
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "face_matches", nullable = false, columnDefinition = "jsonb")
+    private List<java.util.Map<String, Object>> faceMatches = new ArrayList<>();
 
     @PrePersist
     void prePersist() {
@@ -97,8 +99,7 @@ public class TourMedia {
         updatedAt = Instant.now();
     }
 
-    public void addFaceMatch(MediaFaceMatch match) {
-        match.setMedia(this);
+    public void addFaceMatch(Map<String, Object> match) {
         faceMatches.add(match);
     }
 
@@ -246,7 +247,11 @@ public class TourMedia {
         return updatedAt;
     }
 
-    public List<MediaFaceMatch> getFaceMatches() {
+    public List<Map<String, Object>> getFaceMatches() {
         return faceMatches;
+    }
+
+    public void setFaceMatches(List<Map<String, Object>> faceMatches) {
+        this.faceMatches = faceMatches != null ? faceMatches : new ArrayList<>();
     }
 }
