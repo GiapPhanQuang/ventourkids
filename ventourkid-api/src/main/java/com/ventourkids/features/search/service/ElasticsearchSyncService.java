@@ -114,10 +114,10 @@ public class ElasticsearchSyncService {
             return;
         }
         Map<String, Object> doc = jdbcTemplate.queryForObject("""
-                SELECT COALESCE(brs.student_id, brs.id) AS student_id,
+                SELECT brs.id AS student_id,
                        brs.school_id,
                        brs.class_id,
-                       op.booking_id AS tour_id,
+                       op.id AS tour_id,
                        brs.class_name,
                        COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
                        CASE
@@ -133,7 +133,7 @@ public class ElasticsearchSyncService {
                        brs.profile_image_url AS image_url
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
-                WHERE COALESCE(brs.student_id, brs.id) = ?
+                WHERE (brs.id = ? OR brs.student_id = ?)
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY brs.updated_at DESC NULLS LAST
                 LIMIT 1
@@ -152,6 +152,7 @@ public class ElasticsearchSyncService {
                     map.put("updatedAt", Instant.now().toString());
                     return map;
                 },
+                studentId,
                 studentId);
         client.index(i -> i.index(studentsIndex).id(studentId.toString()).document(doc));
     }

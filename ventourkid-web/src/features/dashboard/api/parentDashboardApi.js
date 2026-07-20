@@ -45,6 +45,11 @@ const buildFaceMultiAngleFormData = (rosterStudentId, captures = {}) => {
   const formData = new FormData()
   formData.append('studentId', rosterStudentId)
   const poseKeys = ['center', 'right', 'left', 'up', 'down']
+  const captureEntries = Object.entries(captures).filter(([, file]) => file)
+  if (captureEntries.length === 1 && !captures.center) {
+    formData.append('center', captureEntries[0][1], 'center.jpg')
+    return formData
+  }
   poseKeys.forEach((pose) => {
     if (captures[pose]) {
       formData.append(pose, captures[pose], `${pose}.jpg`)

@@ -519,6 +519,7 @@ public class ParentChildService {
     @Transactional(readOnly = true)
     public ChildProfileResponse getChildProfile(UUID parentId, UUID rosterStudentId) {
         TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        String faceStatusExpression = faceStatusExpression(hasTable("public", "face_enrollment_capture"));
         return jdbcTemplate.queryForObject("""
                 SELECT brs.id AS roster_student_id,
                        brs.id AS student_id,
@@ -534,16 +535,8 @@ public class ParentChildService {
                        sch.name AS school_name,
                        brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
-                       CASE
-                           WHEN EXISTS (
-                               SELECT 1 FROM face_embedding fe
-                               WHERE fe.roster_student_id = brs.id
-                                 AND fe.status = 'ACTIVE'
-                                 AND fe.is_primary = true
-                           ) THEN 'ACTIVE'
-                           WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
-                           ELSE 'NOT_ENROLLED'
-                       END AS face_status,
+                       """ + faceStatusExpression + """
+                       AS face_status,
                        COALESCE((
                            SELECT max(fe.created_at)
                            FROM face_embedding fe
@@ -569,6 +562,7 @@ public class ParentChildService {
     @Transactional(readOnly = true)
     public List<ChildProfileResponse> getLinkedChildren(UUID parentId) {
         ParentContext parent = parentContext(parentId, false);
+        String faceStatusExpression = faceStatusExpression(hasTable("public", "face_enrollment_capture"));
         return jdbcTemplate.query("""
                 SELECT brs.id AS roster_student_id,
                        brs.id AS student_id,
@@ -584,16 +578,8 @@ public class ParentChildService {
                        sch.name AS school_name,
                        brs.profile_image_url,
                        brs.profile_image_document_metadata_id,
-                       CASE
-                           WHEN EXISTS (
-                               SELECT 1 FROM face_embedding fe
-                               WHERE fe.roster_student_id = brs.id
-                                 AND fe.status = 'ACTIVE'
-                                 AND fe.is_primary = true
-                           ) THEN 'ACTIVE'
-                           WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
-                           ELSE 'NOT_ENROLLED'
-                       END AS face_status,
+                       """ + faceStatusExpression + """
+                       AS face_status,
                        COALESCE((
                            SELECT max(fe.created_at)
                            FROM face_embedding fe
@@ -1278,6 +1264,55 @@ public class ParentChildService {
                 table,
                 column);
         return Boolean.TRUE.equals(exists);
+    }
+
+    private boolean hasTable(String schema, String table) {
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.tables
+                    WHERE table_schema = ?
+                      AND table_name = ?
+                )
+                """,
+                Boolean.class,
+                schema,
+                table);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    private String faceStatusExpression(boolean hasEnrollmentCaptureTable) {
+        if (hasEnrollmentCaptureTable) {
+            return """
+                    CASE
+                        WHEN EXISTS (
+                            SELECT 1 FROM face_embedding fe
+                            WHERE fe.roster_student_id = brs.id
+                              AND fe.status = 'ACTIVE'
+                              AND fe.is_primary = true
+                        ) THEN 'ACTIVE'
+                        WHEN EXISTS (
+                            SELECT 1 FROM face_enrollment_capture fec
+                            WHERE fec.roster_student_id = brs.id
+                              AND fec.accepted = true
+                        ) THEN 'NEEDS_RECAPTURE'
+                        WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
+                        ELSE 'NOT_ENROLLED'
+                    END
+                    """;
+        }
+        return """
+                CASE
+                    WHEN EXISTS (
+                        SELECT 1 FROM face_embedding fe
+                        WHERE fe.roster_student_id = brs.id
+                          AND fe.status = 'ACTIVE'
+                          AND fe.is_primary = true
+                    ) THEN 'ACTIVE'
+                    WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
+                    ELSE 'NOT_ENROLLED'
+                END
+                """;
     }
 
     private String displayName(String fullName) {

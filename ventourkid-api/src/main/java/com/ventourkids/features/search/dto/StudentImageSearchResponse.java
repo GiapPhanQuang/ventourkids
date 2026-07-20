@@ -13,6 +13,9 @@ public record StudentImageSearchResponse(
             String grade,
             String faceEnrollmentStatus,
             String primaryFaceImageUrl,
+            UUID schoolId,
+            UUID classId,
+            UUID tourId,
             Double score
     ) {
     }
