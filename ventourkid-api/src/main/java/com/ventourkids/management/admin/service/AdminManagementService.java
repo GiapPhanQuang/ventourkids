@@ -29,6 +29,9 @@ import com.ventourkids.management.admin.dto.SystemPolicyResponse;
 import com.ventourkids.management.admin.dto.UpdateDataRetentionPolicyRequest;
 import com.ventourkids.management.admin.dto.UpdateRolePermissionsRequest;
 import com.ventourkids.management.admin.dto.UpdateSystemPolicyRequest;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ventourkids.management.admin.entity.ExpirationAction;
 import com.ventourkids.management.admin.entity.SystemPolicy;
 import com.ventourkids.management.admin.repository.SystemPolicyRepository;
@@ -60,6 +63,7 @@ public class AdminManagementService {
     private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
     private final SystemPolicyRepository systemPolicyRepository;
     private final AuditEventService auditEventService;
+    private final ObjectMapper objectMapper;
 
     public AdminManagementService(AccountRepository accountRepository,
                                   SchoolRepository schoolRepository,
@@ -69,7 +73,8 @@ public class AdminManagementService {
                                   RoleRepository roleRepository,
                                   AccountRoleAssignmentRepository accountRoleAssignmentRepository,
                                   SystemPolicyRepository systemPolicyRepository,
-                                  AuditEventService auditEventService) {
+                                  AuditEventService auditEventService,
+                                  ObjectMapper objectMapper) {
         this.accountRepository = accountRepository;
         this.schoolRepository = schoolRepository;
         this.refreshSessionRepository = refreshSessionRepository;
@@ -79,6 +84,7 @@ public class AdminManagementService {
         this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
         this.systemPolicyRepository = systemPolicyRepository;
         this.auditEventService = auditEventService;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -182,7 +188,9 @@ public class AdminManagementService {
     public DataRetentionPolicyResponse updateRetentionPolicy(UUID actorId, String code, UpdateDataRetentionPolicyRequest request) {
         SystemPolicy policy = systemPolicyRepository.findByCode(code)
                 .orElseThrow(() -> new AppException("ADM_RETENTION_NOT_FOUND", "Data retention policy not found", HttpStatus.NOT_FOUND));
-        Map<String, Object> valueMap = policy.getValueJsonb() != null ? new java.util.HashMap<>(policy.getValueJsonb()) : new java.util.HashMap<>();
+        ObjectNode valueMap = policy.getValueJsonb() != null && policy.getValueJsonb().isObject()
+                ? (ObjectNode) policy.getValueJsonb().deepCopy()
+                : objectMapper.createObjectNode();
         valueMap.put("retentionDays", request.retentionDays());
         valueMap.put("expirationAction", request.expirationAction().name());
         policy.setValueJsonb(valueMap);
@@ -293,7 +301,7 @@ public class AdminManagementService {
     }
 
     private DataRetentionPolicyResponse toRetentionPolicyResponse(SystemPolicy policy) {
-        Map<String, Object> valueMap = policy.getValueJsonb() != null ? policy.getValueJsonb() : Map.of();
+        Map<String, Object> valueMap = valueJsonbAsMap(policy);
         Integer retentionDays = null;
         if (valueMap.get("retentionDays") instanceof Number n) {
             retentionDays = n.intValue();
@@ -350,5 +358,12 @@ public class AdminManagementService {
 
     private String normalizeReason(String reason) {
         return StringUtils.hasText(reason) ? reason.trim() : "No reason provided";
+    }
+
+    private Map<String, Object> valueJsonbAsMap(SystemPolicy policy) {
+        if (policy.getValueJsonb() == null || !policy.getValueJsonb().isObject()) {
+            return Map.of();
+        }
+        return objectMapper.convertValue(policy.getValueJsonb(), new TypeReference<>() {});
     }
 }

@@ -58,7 +58,7 @@ public class AiChatbotConfigRepository {
                 "system_prompt", nvl(config.getSystemPrompt()),
                 "suggested_questions", nvl(config.getSuggestedQuestions())
         );
-        policy.setValueJsonb(jsonb);
+        policy.setValueJsonb(objectMapper.valueToTree(jsonb));
         policy.setValueText(nvl(config.getWelcomeMessage()));
         policy.setUpdatedBy(config.getUpdatedBy());
         SystemPolicy saved = systemPolicyRepository.save(policy);
@@ -71,8 +71,8 @@ public class AiChatbotConfigRepository {
         config.setUpdatedBy(policy.getUpdatedBy());
         config.setUpdatedAt(policy.getUpdatedAt());
 
-        Map<String, Object> jsonb = policy.getValueJsonb();
-        if (jsonb != null) {
+        if (policy.getValueJsonb() != null && policy.getValueJsonb().isObject()) {
+            Map<String, Object> jsonb = objectMapper.convertValue(policy.getValueJsonb(), new TypeReference<>() {});
             config.setWelcomeMessage((String) jsonb.get("welcome_message"));
             config.setDisclaimer((String) jsonb.get("disclaimer"));
             config.setFallbackMessage((String) jsonb.get("fallback_message"));

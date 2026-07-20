@@ -1,5 +1,7 @@
 package com.ventourkids.features.aiassistant.repository;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.aiassistant.entity.AiKnowledgeDocument;
 import com.ventourkids.management.admin.entity.SystemPolicy;
 import com.ventourkids.management.admin.repository.SystemPolicyRepository;
@@ -27,6 +29,7 @@ public class AiKnowledgeDocumentRepository {
     private static final String CODE_PREFIX = "AI_DOC:";
 
     private final SystemPolicyRepository systemPolicyRepository;
+    private final ObjectMapper objectMapper;
 
     public List<AiKnowledgeDocument> findAllByActiveTrueOrderByCreatedAtDesc() {
         return systemPolicyRepository.findByCategoryOrderByCode(CATEGORY).stream()
@@ -78,7 +81,7 @@ public class AiKnowledgeDocumentRepository {
         jsonb.put("uploadedBy", document.getUploadedBy() != null ? document.getUploadedBy().toString() : null);
         jsonb.put("createdAt", document.getCreatedAt() != null ? document.getCreatedAt().toString() : now.toString());
         jsonb.put("updatedAt", document.getUpdatedAt().toString());
-        policy.setValueJsonb(jsonb);
+        policy.setValueJsonb(objectMapper.valueToTree(jsonb));
 
         SystemPolicy saved = systemPolicyRepository.save(policy);
         return toDocument(saved);
@@ -89,7 +92,10 @@ public class AiKnowledgeDocumentRepository {
         UUID id = parseIdFromCode(policy.getCode()).orElse(policy.getId());
         document.setId(id);
 
-        Map<String, Object> jsonb = policy.getValueJsonb() != null ? policy.getValueJsonb() : Map.of();
+        Map<String, Object> jsonb = Map.of();
+        if (policy.getValueJsonb() != null && policy.getValueJsonb().isObject()) {
+            jsonb = objectMapper.convertValue(policy.getValueJsonb(), new TypeReference<>() {});
+        }
         document.setOriginalFileName(stringVal(jsonb.get("originalFileName"), policy.getName()));
         document.setStoragePath(stringVal(jsonb.get("storagePath"), policy.getValueText()));
         document.setActive(!(jsonb.get("active") instanceof Boolean b) || b);

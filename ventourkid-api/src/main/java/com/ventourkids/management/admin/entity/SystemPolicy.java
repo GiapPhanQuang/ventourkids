@@ -1,11 +1,14 @@
 package com.ventourkids.management.admin.entity;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -28,9 +31,13 @@ public class SystemPolicy {
     @Column(name = "value_text", nullable = false, length = 500)
     private String valueText;
 
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    /**
+     * Any JSON value (object, array, string, boolean, number). Seeded rows often store
+     * scalars like {@code "true"} / {@code "30"} mirroring {@code value_text}.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "value_jsonb", columnDefinition = "jsonb")
-    private java.util.Map<String, Object> valueJsonb;
+    private JsonNode valueJsonb;
 
     @Column(length = 500)
     private String description;
@@ -99,11 +106,11 @@ public class SystemPolicy {
         this.valueText = valueText;
     }
 
-    public java.util.Map<String, Object> getValueJsonb() {
+    public JsonNode getValueJsonb() {
         return valueJsonb;
     }
 
-    public void setValueJsonb(java.util.Map<String, Object> valueJsonb) {
+    public void setValueJsonb(JsonNode valueJsonb) {
         this.valueJsonb = valueJsonb;
     }
 
