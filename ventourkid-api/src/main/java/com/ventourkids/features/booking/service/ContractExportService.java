@@ -58,10 +58,15 @@ public class ContractExportService {
                 .append("<td width=\"50%\"><b>BÊN A (BÊN SỬ DỤNG DỊCH VỤ)</b><br>")
                 .append("Đơn vị: ").append(escape(value(vars, "ten_truong"))).append("<br>")
                 .append("Đại diện: ").append(escape(value(vars, "nguoi_lien_he"))).append("<br>")
-                .append("Chức vụ: ").append(BLANK).append("<br>Điện thoại: ").append(BLANK).append("</td>")
+                .append("Chức vụ: ").append(escape(value(vars, "chuc_vu_a"))).append("<br>")
+                .append("Điện thoại: ").append(escape(value(vars, "dien_thoai_a"))).append("</td>")
                 .append("<td width=\"50%\"><b>BÊN B (BÊN CUNG CẤP DỊCH VỤ)</b><br>")
-                .append("Đơn vị: CÔNG TY VENTOURKIDS<br>Đại diện: ").append(BLANK)
-                .append("<br>Chức vụ: ").append(BLANK).append("<br>Điện thoại: ").append(BLANK).append("</td>")
+                .append("Đơn vị: ").append(escape(value(vars, "ten_cong_ty"))).append("<br>")
+                .append("Đại diện: ").append(escape(value(vars, "dai_dien_b"))).append("<br>")
+                .append("Chức vụ: ").append(escape(value(vars, "chuc_vu_b"))).append("<br>")
+                .append("Điện thoại: ").append(escape(value(vars, "dien_thoai_b"))).append("<br>")
+                .append("Mã số thuế: ").append(escape(value(vars, "mst_b"))).append("<br>")
+                .append("Địa chỉ: ").append(escape(value(vars, "dia_chi_b"))).append("</td>")
                 .append("</tr></table>")
                 .append("<p>Hai bên thống nhất ký kết hợp đồng với các điều khoản sau:</p>");
 

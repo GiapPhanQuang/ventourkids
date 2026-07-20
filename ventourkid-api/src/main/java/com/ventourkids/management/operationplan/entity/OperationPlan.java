@@ -35,6 +35,18 @@ public class OperationPlan {
     @Column(nullable = false, length = 40)
     private OperationPlanStatus status = OperationPlanStatus.PENDING_PLANNING;
 
+    /** Ngày vận hành (tách khỏi cam kết thương mại — dời ngày do thời tiết không đụng hợp đồng). V44. */
+    @Column(name = "planned_date")
+    private java.time.LocalDate plannedDate;
+
+    /** Mốc chốt danh sách; sau mốc trường hết quyền re-import. V44 (dùng ở slice sau). */
+    @Column(name = "roster_locked_at")
+    private Instant rosterLockedAt;
+
+    /** Operator sở hữu plan (self-claim). V44 (dùng ở slice self-claim). */
+    @Column(name = "lead_operator_staff_profile_id")
+    private UUID leadOperatorStaffProfileId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -86,6 +98,30 @@ public class OperationPlan {
 
     public void setStatus(OperationPlanStatus status) {
         this.status = status;
+    }
+
+    public java.time.LocalDate getPlannedDate() {
+        return plannedDate;
+    }
+
+    public void setPlannedDate(java.time.LocalDate plannedDate) {
+        this.plannedDate = plannedDate;
+    }
+
+    public Instant getRosterLockedAt() {
+        return rosterLockedAt;
+    }
+
+    public void setRosterLockedAt(Instant rosterLockedAt) {
+        this.rosterLockedAt = rosterLockedAt;
+    }
+
+    public UUID getLeadOperatorStaffProfileId() {
+        return leadOperatorStaffProfileId;
+    }
+
+    public void setLeadOperatorStaffProfileId(UUID leadOperatorStaffProfileId) {
+        this.leadOperatorStaffProfileId = leadOperatorStaffProfileId;
     }
 
     public Instant getCreatedAt() {

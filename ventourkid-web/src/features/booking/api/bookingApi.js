@@ -132,6 +132,13 @@ export async function submitContractReview(contractId) {
   return unwrap(response)
 }
 
+// Sửa câu chữ điều khoản khi hợp đồng còn DRAFT (chỉ clause editable=true) — thay tải Word về sửa
+// tay rồi upload lại; clauseBodies khớp thứ tự với contract.clauses hiện có.
+export async function updateContractClauses(contractId, clauseBodies) {
+  const response = await axiosClient.patch(`/v1/contracts/${contractId}/clauses`, { clauseBodies })
+  return unwrap(response)
+}
+
 // Hoàn tất hợp đồng ĐÃ KÝ (SIGNED). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
 // (contract-as-acceptance) → booking ACCEPTED rồi CONFIRMED + tạo operation plan.
 export async function finalizeContract(contractId) {

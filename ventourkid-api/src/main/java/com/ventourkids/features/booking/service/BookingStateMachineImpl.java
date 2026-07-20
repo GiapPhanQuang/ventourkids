@@ -56,6 +56,13 @@ public class BookingStateMachineImpl implements BookingStateMachine {
             // PROPOSAL_ACCEPTED (rule ở trên) rồi rule này — 2 history riêng.
             new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("SALES_STAFF")),
+            // Đồng bộ ngược từ OperationPlan (ADR-OPPLAN-state-machine-and-seed §D1) — actor là
+            // SYSTEM vì đây là cascade tự động khi operator/TM đổi trạng thái operation plan, không
+            // phải thao tác trực tiếp của người dùng lên booking (cùng mẫu PROPOSAL_EXPIRED).
+            new TransitionRule(BookingStatus.CONFIRMED, BookingTransitionEvent.TOUR_STARTED,
+                    BookingStatus.ONGOING, Set.of("SYSTEM")),
+            new TransitionRule(BookingStatus.ONGOING, BookingTransitionEvent.TOUR_COMPLETED,
+                    BookingStatus.COMPLETED, Set.of("SYSTEM")),
             new TransitionRule(BookingStatus.DRAFT, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")),
             new TransitionRule(BookingStatus.PENDING, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,

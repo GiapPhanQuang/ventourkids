@@ -8,4 +8,7 @@ import java.util.UUID;
 
 public interface BookingItineraryItemRepository extends JpaRepository<BookingItineraryItem, UUID> {
     List<BookingItineraryItem> findByBookingVersion_IdOrderByStartDatetimeAsc(UUID bookingVersionId);
+
+    /** Thứ tự hiển thị: sort_order trước, rồi giờ bắt đầu — dùng khi seed operation_checkpoints. */
+    List<BookingItineraryItem> findByBookingVersion_IdOrderBySortOrderAscStartDatetimeAsc(UUID bookingVersionId);
 }

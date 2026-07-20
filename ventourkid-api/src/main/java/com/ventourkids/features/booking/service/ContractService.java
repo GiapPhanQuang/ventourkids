@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.service;
 
 import com.ventourkids.features.booking.dto.ContractResponse;
+import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -45,6 +46,13 @@ public interface ContractService {
 
     /** TM từ chối nội dung: PENDING_REVIEW → DRAFT kèm lý do (sale sửa tiếp). */
     ContractResponse reject(UUID contractId, String reason, UUID tourManagerProfileId, UUID actorAccountId);
+
+    /**
+     * Sale sửa câu chữ điều khoản (chỉ khi DRAFT, chỉ clause editable=true) — thay cho việc tải file
+     * Word về sửa tay rồi upload lại, giữ được cơ chế so khớp mẫu chuẩn (computeDeviatedIndexes).
+     */
+    ContractResponse updateClauses(UUID contractId, UpdateContractClausesRequest request, UUID salesProfileId,
+            UUID actorAccountId);
 
     ContractResponse findById(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles);
 

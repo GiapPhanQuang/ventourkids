@@ -98,14 +98,16 @@ public class BookingVersionServiceImpl implements BookingVersionService {
 
     private ProposalTemplateResponse.ItineraryItem toProposalTemplateItem(TourPackageItineraryItem item) {
         ActivityKind kind = item.getKind() == null ? ActivityKind.NORMAL : item.getKind();
+        boolean hasActivity = kind == ActivityKind.NORMAL && item.getActivity() != null;
         return new ProposalTemplateResponse.ItineraryItem(
                 kind,
-                kind == ActivityKind.NORMAL && item.getActivity() != null ? item.getActivity().getId() : null,
-                kind == ActivityKind.NORMAL && item.getActivity() != null ? item.getActivity().getName() : null,
-                kind == ActivityKind.NORMAL && item.getActivity() != null
-                        ? item.getActivity().getDestination().getName()
-                        : null,
-                item.getStartTime());
+                hasActivity ? item.getActivity().getId() : null,
+                hasActivity ? item.getActivity().getName() : null,
+                hasActivity ? item.getActivity().getDestination().getName() : null,
+                item.getStartTime(),
+                item.getTitle(),
+                item.getDescription(),
+                hasActivity ? item.getActivity().getDetail() : null);
     }
 
     @Override
@@ -180,9 +182,12 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 }
                 entity.setKind(kind);
                 entity.setActivityId(kind == ActivityKind.NORMAL ? validateActivity(item.getActivityId()).getId() : null);
-                // start_datetime is NOT NULL — default to now() when the proposal doesn't specify a
-                // per-activity time (Sales Staff can schedule precise times during operation planning).
-                entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : Instant.now());
+                // @NotNull trên CreateProposalRequest.ItineraryItem.startDatetime (cascade @Valid ở
+                // controller) đã đảm bảo non-null tới đây — không còn fallback Instant.now() (lịch
+                // trình không được phép có giờ "giả", kể cả ở giai đoạn đề xuất).
+                entity.setStartDatetime(item.getStartDatetime());
+                entity.setTitle(item.getTitle());
+                entity.setDescription(item.getDescription());
                 version.getItineraryItems().add(entity);
             }
         }
@@ -431,7 +436,10 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                             activity != null && activity.getDestination() != null ? activity.getDestination().getId() : null,
                             activity != null && activity.getDestination() != null ? activity.getDestination().getName()
                                     : school != null ? school.getAddressLine() : null,
-                            it.getStartDatetime());
+                            it.getStartDatetime(),
+                            it.getTitle(),
+                            it.getDescription(),
+                            activity != null ? activity.getDetail() : null);
                 })
                 .toList();
         List<BookingVersionResponse.VehicleLine> vehicles =

@@ -1,6 +1,7 @@
 package com.ventourkids.features.roster.entity;
 
 import com.ventourkids.features.roster.service.AesStringConverter;
+import com.ventourkids.management.operationplan.entity.OperationGroup;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -32,6 +33,14 @@ public class BookingRosterStudent implements Persistable<UUID> {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "operation_plan_id", nullable = false)
     private OperationPlan operationPlan;
+
+    /**
+     * Nhóm hiện trường (V44/EDS-OPPLAN-002 §D4) — null = đã vào chuyến, chưa xếp nhóm. Tiếp nối
+     * hướng gắn-thẳng-lên-roster của V37 (KHÔNG dùng bảng operation_plan_students đã bỏ).
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "operation_group_id")
+    private OperationGroup operationGroup;
 
     @Column(name = "school_id", nullable = false)
     private UUID schoolId;
@@ -274,6 +283,18 @@ public class BookingRosterStudent implements Persistable<UUID> {
 
     public UUID getOperationPlanId() {
         return operationPlan.getId();
+    }
+
+    public OperationGroup getOperationGroup() {
+        return operationGroup;
+    }
+
+    public void setOperationGroup(OperationGroup operationGroup) {
+        this.operationGroup = operationGroup;
+    }
+
+    public UUID getOperationGroupId() {
+        return operationGroup == null ? null : operationGroup.getId();
     }
 
     public UUID getSchoolId() {

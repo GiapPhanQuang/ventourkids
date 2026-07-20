@@ -1,7 +1,10 @@
 package com.ventourkids.features.identity.entity;
 
+import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -15,6 +18,7 @@ import java.util.UUID;
 
 /**
  * Represents the tour guide-specific profile for an account.
+ * Registry fields (guideCode/licenseUrl/status) added per ADR-RESOURCE-01 (V43).
  */
 @Entity
 @Table(name = "tour_guide_profiles")
@@ -25,6 +29,17 @@ public class TourGuideProfile {
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "account_id", nullable = false, unique = true)
     private Account account;
+
+    /** TG-0001 — sinh từ sequence tour_guide_code_seq, bất biến. */
+    @Column(name = "guide_code", nullable = false, unique = true, length = 20)
+    private String guideCode;
+
+    @Column(name = "license_url", length = 500)
+    private String licenseUrl;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private TourGuideStatus status = TourGuideStatus.ACTIVE;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -61,6 +76,30 @@ public class TourGuideProfile {
 
     public void setAccount(Account account) {
         this.account = account;
+    }
+
+    public String getGuideCode() {
+        return guideCode;
+    }
+
+    public void setGuideCode(String guideCode) {
+        this.guideCode = guideCode;
+    }
+
+    public String getLicenseUrl() {
+        return licenseUrl;
+    }
+
+    public void setLicenseUrl(String licenseUrl) {
+        this.licenseUrl = licenseUrl;
+    }
+
+    public TourGuideStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(TourGuideStatus status) {
+        this.status = status;
     }
 
     public Instant getCreatedAt() {
