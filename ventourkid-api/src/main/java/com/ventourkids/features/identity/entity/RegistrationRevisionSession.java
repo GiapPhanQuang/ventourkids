@@ -1,63 +1,103 @@
 package com.ventourkids.features.identity.entity;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.redis.core.RedisHash;
-import org.springframework.data.redis.core.TimeToLive;
-import org.springframework.data.redis.core.index.Indexed;
-
 import java.time.Instant;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
- * Registration revision session — stored in Redis (migrated from PostgreSQL table).
- * TTL is set to 2 hours; sessions older than that are expired automatically by Redis.
+ * Registration revision session — stored in Redis (table {@code registration_revision_sessions} dropped).
+ * TTL is applied by {@link com.ventourkids.features.identity.repository.RegistrationRevisionSessionRepository}.
  */
-@RedisHash("revision_sessions")
 public class RegistrationRevisionSession {
 
-    @Id
     private UUID id;
-
-    @Indexed
     private UUID requestId;
-
-    @Indexed
     private String phone;
-
     private String otpCodeHash;
     private String revisionTokenHash;
     private Instant otpExpiresAt;
     private Instant tokenExpiresAt;
     private Instant consumedAt;
     private Instant createdAt = Instant.now();
+    /** Hours of Redis TTL (default 2). */
+    private long ttlHours = 2L;
 
-    @TimeToLive(unit = TimeUnit.HOURS)
-    private long ttl = 2L;
+    public UUID getId() {
+        return id;
+    }
 
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
+    public void setId(UUID id) {
+        this.id = id;
+    }
 
-    public UUID getRequestId() { return requestId; }
-    public void setRequestId(UUID requestId) { this.requestId = requestId; }
+    public UUID getRequestId() {
+        return requestId;
+    }
 
-    public String getPhone() { return phone; }
-    public void setPhone(String phone) { this.phone = phone; }
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
+    }
 
-    public String getOtpCodeHash() { return otpCodeHash; }
-    public void setOtpCodeHash(String otpCodeHash) { this.otpCodeHash = otpCodeHash; }
+    public String getPhone() {
+        return phone;
+    }
 
-    public String getRevisionTokenHash() { return revisionTokenHash; }
-    public void setRevisionTokenHash(String revisionTokenHash) { this.revisionTokenHash = revisionTokenHash; }
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
 
-    public Instant getOtpExpiresAt() { return otpExpiresAt; }
-    public void setOtpExpiresAt(Instant otpExpiresAt) { this.otpExpiresAt = otpExpiresAt; }
+    public String getOtpCodeHash() {
+        return otpCodeHash;
+    }
 
-    public Instant getTokenExpiresAt() { return tokenExpiresAt; }
-    public void setTokenExpiresAt(Instant tokenExpiresAt) { this.tokenExpiresAt = tokenExpiresAt; }
+    public void setOtpCodeHash(String otpCodeHash) {
+        this.otpCodeHash = otpCodeHash;
+    }
 
-    public Instant getConsumedAt() { return consumedAt; }
-    public void setConsumedAt(Instant consumedAt) { this.consumedAt = consumedAt; }
+    public String getRevisionTokenHash() {
+        return revisionTokenHash;
+    }
 
-    public Instant getCreatedAt() { return createdAt; }
+    public void setRevisionTokenHash(String revisionTokenHash) {
+        this.revisionTokenHash = revisionTokenHash;
+    }
+
+    public Instant getOtpExpiresAt() {
+        return otpExpiresAt;
+    }
+
+    public void setOtpExpiresAt(Instant otpExpiresAt) {
+        this.otpExpiresAt = otpExpiresAt;
+    }
+
+    public Instant getTokenExpiresAt() {
+        return tokenExpiresAt;
+    }
+
+    public void setTokenExpiresAt(Instant tokenExpiresAt) {
+        this.tokenExpiresAt = tokenExpiresAt;
+    }
+
+    public Instant getConsumedAt() {
+        return consumedAt;
+    }
+
+    public void setConsumedAt(Instant consumedAt) {
+        this.consumedAt = consumedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public long getTtlHours() {
+        return ttlHours;
+    }
+
+    public void setTtlHours(long ttlHours) {
+        this.ttlHours = ttlHours;
+    }
 }
