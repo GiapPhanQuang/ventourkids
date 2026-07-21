@@ -6,8 +6,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -31,6 +35,10 @@ public class Role {
     @Column(name = "is_system_role", nullable = false)
     private boolean systemRole = true;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private List<String> permissions = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -42,6 +50,9 @@ public class Role {
         Instant now = Instant.now();
         if (id == null) {
             id = UUID.randomUUID();
+        }
+        if (permissions == null) {
+            permissions = new ArrayList<>();
         }
         createdAt = now;
         updatedAt = now;
@@ -90,6 +101,14 @@ public class Role {
 
     public void setSystemRole(boolean systemRole) {
         this.systemRole = systemRole;
+    }
+
+    public List<String> getPermissions() {
+        return permissions;
+    }
+
+    public void setPermissions(List<String> permissions) {
+        this.permissions = permissions != null ? permissions : new ArrayList<>();
     }
 
     public Instant getCreatedAt() {

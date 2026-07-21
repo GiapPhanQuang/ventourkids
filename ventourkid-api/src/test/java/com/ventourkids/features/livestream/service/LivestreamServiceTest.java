@@ -6,7 +6,6 @@ import com.ventourkids.features.livestream.dto.LivestreamTokenResponse;
 import com.ventourkids.features.livestream.dto.StartLivestreamRequest;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
 import com.ventourkids.features.livestream.entity.LivestreamStatus;
-import com.ventourkids.features.livestream.repository.LivestreamInteractionRepository;
 import com.ventourkids.features.livestream.repository.LivestreamSessionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +81,6 @@ class LivestreamServiceTest {
     // ─── Mocks ───────────────────────────────────────────────────────────────
 
     @Mock private LivestreamSessionRepository sessionRepository;
-    @Mock private LivestreamInteractionRepository interactionRepository;
     @Mock private LiveKitConfig liveKitConfig;
     @Mock private RestTemplate restTemplate;
 

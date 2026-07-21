@@ -1,19 +1,26 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
-import com.ventourkids.features.aiassistant.entity.AiChatQueryLog;
 import com.ventourkids.features.aiassistant.model.AiChatResponseType;
 import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
-import com.ventourkids.features.aiassistant.repository.AiChatQueryLogRepository;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Logs AI chat queries to {@link AuditLog} with domain=AI.
+ * Legacy ai_chat_query_log table dropped; data is forwarded to audit_logs.
+ */
 @Service
 @RequiredArgsConstructor
 public class AiChatQueryLogService {
-    private final AiChatQueryLogRepository repository;
+    private final AuditLogRepository auditLogRepository;
 
     @Transactional
     public void log(
@@ -33,19 +40,28 @@ public class AiChatQueryLogService {
             AiChatResponseType responseType,
             long latencyMs,
             String toolCode) {
-        AiChatQueryLog log = new AiChatQueryLog();
+        AuditLog log = new AuditLog();
+        log.setDomain("AI");
+        log.setAction("QUERY");
+
         if (context != null) {
-            log.setAccountId(context.accountId());
-            log.setClientIp(truncate(context.clientIp(), 64));
+            log.setActorAccountId(context.accountId());
         }
-        log.setQuestionPreview(truncate(question, 200));
-        log.setResponseType(responseType.name());
-        log.setGrounded(response.grounded());
-        log.setLatencyMs((int) Math.min(latencyMs, Integer.MAX_VALUE));
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("question_preview", truncate(question, 200));
+        payload.put("response_type", responseType.name());
+        payload.put("grounded", response.grounded());
+        payload.put("latency_ms", (int) Math.min(latencyMs, Integer.MAX_VALUE));
+        if (context != null && StringUtils.hasText(context.clientIp())) {
+            payload.put("client_ip", truncate(context.clientIp(), 64));
+        }
         if (StringUtils.hasText(toolCode)) {
-            log.setToolCode(truncate(toolCode, 64));
+            payload.put("tool_code", truncate(toolCode, 64));
         }
-        repository.save(log);
+        log.setPayload(payload);
+
+        auditLogRepository.save(log);
     }
 
     private String truncate(String value, int maxLength) {

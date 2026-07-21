@@ -3,10 +3,10 @@ package com.ventourkids.management.operationplan.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
+import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionVehicle;
-import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
-import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
@@ -68,9 +68,7 @@ class OperationPlanServiceImplTest {
     @Mock
     private OperationPrepTaskRepository operationPrepTaskRepository;
     @Mock
-    private BookingItineraryItemRepository bookingItineraryItemRepository;
-    @Mock
-    private BookingVersionVehicleRepository bookingVersionVehicleRepository;
+    private BookingVersionRepository bookingVersionRepository;
     @Mock
     private BookingRepository bookingRepository;
     @Mock
@@ -90,7 +88,7 @@ class OperationPlanServiceImplTest {
     void setUp() {
         operationPlanService = new OperationPlanServiceImpl(operationPlanRepository,
                 operationCheckpointRepository, operationVehicleRepository, operationGroupRepository,
-                operationPrepTaskRepository, bookingItineraryItemRepository, bookingVersionVehicleRepository,
+                operationPrepTaskRepository, bookingVersionRepository,
                 bookingRepository, schoolRepository, activityRepository, stateMachine, readyValidator,
                 eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
@@ -143,9 +141,10 @@ class OperationPlanServiceImplTest {
         BookingItineraryItem pickup = item(ActivityKind.PICKUP, null, null, Instant.parse("2026-09-01T00:00:00Z"));
         BookingItineraryItem museum = item(ActivityKind.NORMAL, null, activityId, Instant.parse("2026-09-01T02:00:00Z"));
         BookingItineraryItem dropoff = item(ActivityKind.DROPOFF, null, null, Instant.parse("2026-09-01T09:00:00Z"));
-        when(bookingItineraryItemRepository
-                .findByBookingVersion_IdOrderBySortOrderAscStartDatetimeAsc(bookingVersionId))
-                .thenReturn(List.of(pickup, museum, dropoff));
+        BookingVersion version = new BookingVersion();
+        version.setId(bookingVersionId);
+        version.setItineraryItems(List.of(pickup, museum, dropoff));
+        when(bookingVersionRepository.findById(bookingVersionId)).thenReturn(Optional.of(version));
 
         Activity activity = new Activity();
         activity.setId(activityId);
@@ -184,8 +183,10 @@ class OperationPlanServiceImplTest {
         line.setId(UUID.randomUUID());
         line.setVehicleType("Xe 45 chỗ");
         line.setQuantity(2);
-        when(bookingVersionVehicleRepository.findByBookingVersion_IdOrderBySortOrderAsc(bookingVersionId))
-                .thenReturn(List.of(line));
+        BookingVersion version = new BookingVersion();
+        version.setId(bookingVersionId);
+        version.setVehicles(List.of(line));
+        when(bookingVersionRepository.findById(bookingVersionId)).thenReturn(Optional.of(version));
         when(operationVehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         operationPlanService.ensureForConfirmedBooking(bookingId, bookingVersionId);
@@ -230,10 +231,8 @@ class OperationPlanServiceImplTest {
 
         operationPlanService.ensureForConfirmedBooking(bookingId, bookingVersionId);
 
-        verify(bookingItineraryItemRepository, never())
-                .findByBookingVersion_IdOrderBySortOrderAscStartDatetimeAsc(any());
+        verify(bookingVersionRepository, never()).findById(any());
         verify(operationCheckpointRepository, never()).save(any());
-        verify(bookingVersionVehicleRepository, never()).findByBookingVersion_IdOrderBySortOrderAsc(any());
         verify(operationVehicleRepository, never()).save(any());
     }
 

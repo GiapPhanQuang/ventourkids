@@ -1,7 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ventourkids.features.aiassistant.config.AiProperties;
+import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.dto.CreateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.entity.AiKnowledgeChunk;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,34 +35,24 @@ class AiKnowledgeChunkServiceTest {
     private KnowledgeChunkingService chunkingService;
 
     @Mock
-    private AiProperties aiProperties;
-
-    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private AiKnowledgeChunkService knowledgeChunkService;
 
     @BeforeEach
     void setUp() {
-        KnowledgeChunkAudienceCodec audienceCodec = new KnowledgeChunkAudienceCodec(new com.fasterxml.jackson.databind.ObjectMapper());
+        KnowledgeChunkAudienceCodec audienceCodec = new KnowledgeChunkAudienceCodec(new ObjectMapper());
         knowledgeChunkService = new AiKnowledgeChunkService(
                 chunkRepository,
                 audienceCodec,
                 chunkingService,
-                aiProperties,
+                AiPropertiesTestSupport.defaults(),
                 eventPublisher
-        );
-    }
-
-    private void stubKnowledgeBaseProperties() {
-        when(aiProperties.knowledgeBase()).thenReturn(
-                new AiProperties.KnowledgeBase("classpath:ai/test-knowledge-base.md", true, "./data/ai-knowledge")
         );
     }
 
     @Test
     void ensureSeededFromClasspath_insertsWhenTableEmpty() {
-        stubKnowledgeBaseProperties();
         when(chunkRepository.count()).thenReturn(0L);
         when(chunkRepository.existsByChunkKey(any())).thenReturn(false);
         when(chunkingService.loadClasspathMarkdownChunks()).thenReturn(List.of(
@@ -124,7 +113,6 @@ class AiKnowledgeChunkServiceTest {
 
     @Test
     void loadApprovedKnowledgeChunks_mapsEnabledRows() {
-        stubKnowledgeBaseProperties();
         AiKnowledgeChunk entity = new AiKnowledgeChunk();
         entity.setChunkKey("guest-faq-001");
         entity.setSection("Guest FAQ");

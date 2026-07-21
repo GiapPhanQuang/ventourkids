@@ -1,12 +1,8 @@
 package com.ventourkids.features.identity.config;
 
 import com.ventourkids.features.identity.entity.AccountRole;
-import com.ventourkids.features.identity.entity.Permission;
 import com.ventourkids.features.identity.entity.Role;
-import com.ventourkids.features.identity.entity.RolePermissionAssignment;
 import com.ventourkids.features.identity.repository.RoleRepository;
-import com.ventourkids.management.admin.repository.PermissionRepository;
-import com.ventourkids.management.admin.repository.RolePermissionAssignmentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -26,21 +22,12 @@ import static org.mockito.Mockito.when;
 class RbacBootstrapRunnerTest {
 
     @Test
-    void seedsMissingRolesPermissionsAndRoleGrants() {
+    void seedsMissingRolesWithPermissionsJsonb() {
         RoleRepository roleRepository = mock(RoleRepository.class);
-        PermissionRepository permissionRepository = mock(PermissionRepository.class);
-        RolePermissionAssignmentRepository rolePermissionRepository = mock(RolePermissionAssignmentRepository.class);
         when(roleRepository.findByCode(any())).thenReturn(Optional.empty());
         when(roleRepository.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(permissionRepository.findByCode(any())).thenReturn(Optional.empty());
-        when(permissionRepository.save(any(Permission.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(rolePermissionRepository.existsById(any())).thenReturn(false);
 
-        RbacBootstrapRunner runner = new RbacBootstrapRunner(
-                roleRepository,
-                permissionRepository,
-                rolePermissionRepository);
-
+        RbacBootstrapRunner runner = new RbacBootstrapRunner(roleRepository);
         runner.run(mock(ApplicationArguments.class));
 
         ArgumentCaptor<Role> roleCaptor = ArgumentCaptor.forClass(Role.class);
@@ -49,27 +36,18 @@ class RbacBootstrapRunnerTest {
                 .extracting(Role::getCode)
                 .contains(AccountRole.ADMIN.name(), AccountRole.PARENT.name(), AccountRole.TOUR_GUIDE.name());
 
-        ArgumentCaptor<Permission> permissionCaptor = ArgumentCaptor.forClass(Permission.class);
-        verify(permissionRepository, atLeastOnce()).save(permissionCaptor.capture());
-        assertThat(permissionCaptor.getAllValues())
-                .extracting(Permission::getCode)
+        Role admin = roleCaptor.getAllValues().stream()
+                .filter(role -> AccountRole.ADMIN.name().equals(role.getCode()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(admin.getPermissions())
                 .contains("ACCOUNT_MANAGE", "APPROVAL_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW");
 
-        ArgumentCaptor<RolePermissionAssignment> grantCaptor =
-                ArgumentCaptor.forClass(RolePermissionAssignment.class);
-        verify(rolePermissionRepository, atLeastOnce()).save(grantCaptor.capture());
-        assertThat(grantCaptor.getAllValues())
-                .anySatisfy(grant -> {
-                    assertThat(grant.getRole().getCode()).isEqualTo("ADMIN");
-                    assertThat(grant.getPermission().getCode()).isEqualTo("ACCOUNT_MANAGE");
-                })
-                .anySatisfy(grant -> {
-                    assertThat(grant.getRole().getCode()).isEqualTo("TOUR_GUIDE");
-                    assertThat(grant.getPermission().getCode()).isEqualTo("LIVESTREAM_MANAGE");
-                })
-                .anySatisfy(grant -> {
-                    assertThat(grant.getRole().getCode()).isEqualTo("TOUR_GUIDE");
-                    assertThat(grant.getPermission().getCode()).isEqualTo("LIVESTREAM_VIEW");
-                });
+        Role tourGuide = roleCaptor.getAllValues().stream()
+                .filter(role -> AccountRole.TOUR_GUIDE.name().equals(role.getCode()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(tourGuide.getPermissions())
+                .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW");
     }
 }

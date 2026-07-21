@@ -12,15 +12,15 @@ import com.ventourkids.features.media.dto.ModerateMediaRequest;
 import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
 import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.FaceProcessingStatus;
-import com.ventourkids.features.media.entity.MediaAuditEvent;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.MediaFaceMatch;
 import com.ventourkids.features.media.entity.MediaStatus;
 import com.ventourkids.features.media.entity.MediaType;
 import com.ventourkids.features.media.entity.TourMedia;
 import com.ventourkids.features.media.event.MediaEventPayload;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
-import com.ventourkids.features.media.repository.MediaAuditEventRepository;
-import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.Timer;
@@ -52,8 +52,7 @@ public class TourMediaService {
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
 
     private final TourMediaRepository tourMediaRepository;
-    private final MediaFaceMatchRepository mediaFaceMatchRepository;
-    private final MediaAuditEventRepository mediaAuditEventRepository;
+    private final AuditLogRepository auditLogRepository;
     private final MediaStorageService mediaStorageService;
     private final InsightFaceClient insightFaceClient;
     private final MediaAccessPolicyService accessPolicyService;
@@ -67,8 +66,7 @@ public class TourMediaService {
 
     public TourMediaService(
             TourMediaRepository tourMediaRepository,
-            MediaFaceMatchRepository mediaFaceMatchRepository,
-            MediaAuditEventRepository mediaAuditEventRepository,
+            AuditLogRepository auditLogRepository,
             MediaStorageService mediaStorageService,
             InsightFaceClient insightFaceClient,
             MediaAccessPolicyService accessPolicyService,
@@ -80,8 +78,7 @@ public class TourMediaService {
             ObjectMapper objectMapper,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled) {
         this.tourMediaRepository = tourMediaRepository;
-        this.mediaFaceMatchRepository = mediaFaceMatchRepository;
-        this.mediaAuditEventRepository = mediaAuditEventRepository;
+        this.auditLogRepository = auditLogRepository;
         this.mediaStorageService = mediaStorageService;
         this.insightFaceClient = insightFaceClient;
         this.accessPolicyService = accessPolicyService;
@@ -173,7 +170,7 @@ public class TourMediaService {
             media = findMedia(media.getId());
         }
 
-        List<MediaFaceMatch> matches = mediaFaceMatchRepository.findByMedia_IdOrderByConfidenceDesc(media.getId());
+        List<MediaFaceMatch> matches = toFaceMatchList(media.getFaceMatches());
 
         // --- Prometheus: upload counter ---
         mediaMetrics.incrementUpload(mediaType.name());
@@ -203,6 +200,7 @@ public class TourMediaService {
         accessPolicyService.assertCanViewTourMedia(actorId, authorities, tourId);
         MediaTimelineFilter effectiveFilter = filter == null ? MediaTimelineFilter.ALL : filter;
         List<MediaStatus> visibleStatuses = List.of(MediaStatus.APPROVED);
+        List<String> visibleStatusNames = visibleStatuses.stream().map(Enum::name).toList();
         String normalizedStudentName = normalizeStudentName(studentName);
 
         Page<TourMedia> page = switch (effectiveFilter) {
@@ -222,14 +220,14 @@ public class TourMediaService {
                     yield tourMediaRepository.findVisibleMediaForStudent(
                             tourId,
                             studentId,
-                            visibleStatuses,
+                            visibleStatusNames,
                             matchThreshold,
                             pageable);
                 }
                 yield tourMediaRepository.findVisibleMediaForStudentName(
                         tourId,
                         normalizedStudentName,
-                        visibleStatuses,
+                        visibleStatusNames,
                         matchThreshold,
                         pageable);
             }
@@ -315,7 +313,6 @@ public class TourMediaService {
             throw new AppException("MED-019", "Only image media can be processed by InsightFace", HttpStatus.CONFLICT);
         }
 
-        mediaFaceMatchRepository.deleteByMedia_Id(media.getId());
         media.getFaceMatches().clear();
         media.setFaceProcessingStatus(FaceProcessingStatus.PROCESSING);
         media.setFaceProcessingError(null);
@@ -338,7 +335,7 @@ public class TourMediaService {
             saved = findMedia(saved.getId());
         }
 
-        List<MediaFaceMatch> matches = mediaFaceMatchRepository.findByMedia_IdOrderByConfidenceDesc(saved.getId());
+        List<MediaFaceMatch> matches = toFaceMatchList(saved.getFaceMatches());
         return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), matches);
     }
 
@@ -393,7 +390,6 @@ public class TourMediaService {
 
         media.setFaceProcessingStatus(FaceProcessingStatus.PROCESSING);
         media.setFaceProcessingError(null);
-        mediaFaceMatchRepository.deleteByMedia_Id(media.getId());
         media.getFaceMatches().clear();
 
         byte[] bytes;
@@ -409,8 +405,7 @@ public class TourMediaService {
 
         processFaces(media, bytes, "media-" + mediaId + ".jpg");
         TourMedia saved = findMedia(mediaId);
-        List<MediaFaceMatch> matches = mediaFaceMatchRepository.findByMedia_IdOrderByConfidenceDesc(mediaId);
-        publishFaceProcessedEvent(saved, matches.size());
+        publishFaceProcessedEvent(saved, saved.getFaceMatches().size());
         if (saved.getStatus() == MediaStatus.APPROVED) {
             publishSearchOutbox("MEDIA_APPROVED", saved);
         }
@@ -425,8 +420,8 @@ public class TourMediaService {
                     media.getTourId(),
                     media.getGroupId());
             for (InsightFaceRecognitionResponse.DetectedFace detectedFace : response.safeFaces()) {
-                MediaFaceMatch faceMatch = toEntity(detectedFace);
-                media.addFaceMatch(faceMatch);
+                MediaFaceMatch faceMatch = toFaceMatch(detectedFace);
+                media.addFaceMatch(toMap(faceMatch));
                 // --- Prometheus: per-match status counter ---
                 mediaMetrics.incrementFaceMatch(faceMatch.getMatchStatus().name());
             }
@@ -441,9 +436,10 @@ public class TourMediaService {
         tourMediaRepository.save(media);
     }
 
-    private MediaFaceMatch toEntity(InsightFaceRecognitionResponse.DetectedFace detectedFace) {
+    private MediaFaceMatch toFaceMatch(InsightFaceRecognitionResponse.DetectedFace detectedFace) {
         BigDecimal confidence = detectedFace.confidence() == null ? BigDecimal.ZERO : detectedFace.confidence();
         MediaFaceMatch match = new MediaFaceMatch();
+        match.setId(UUID.randomUUID());
         match.setStudentId(detectedFace.studentId());
         match.setStudentDisplayName(detectedFace.studentDisplayName());
         match.setConfidence(confidence);
@@ -460,9 +456,43 @@ public class TourMediaService {
         return match;
     }
 
+    private Map<String, Object> toMap(MediaFaceMatch m) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", m.getId() != null ? m.getId().toString() : UUID.randomUUID().toString());
+        map.put("studentId", m.getStudentId() != null ? m.getStudentId().toString() : null);
+        map.put("studentDisplayName", m.getStudentDisplayName());
+        map.put("confidence", m.getConfidence());
+        map.put("boundingBox", m.getBoundingBox());
+        map.put("provider", m.getProvider());
+        map.put("providerFaceId", m.getProviderFaceId());
+        map.put("matchStatus", m.getMatchStatus() != null ? m.getMatchStatus().name() : null);
+        return map;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<MediaFaceMatch> toFaceMatchList(List<Map<String, Object>> rawList) {
+        if (rawList == null) return List.of();
+        return rawList.stream().map(m -> {
+            MediaFaceMatch match = new MediaFaceMatch();
+            Object idVal = m.get("id");
+            if (idVal != null) match.setId(UUID.fromString(idVal.toString()));
+            Object sid = m.get("studentId");
+            if (sid != null) match.setStudentId(UUID.fromString(sid.toString()));
+            match.setStudentDisplayName((String) m.get("studentDisplayName"));
+            Object conf = m.get("confidence");
+            if (conf instanceof Number n) match.setConfidence(new BigDecimal(n.toString()));
+            match.setBoundingBox((String) m.get("boundingBox"));
+            match.setProvider((String) m.get("provider"));
+            match.setProviderFaceId((String) m.get("providerFaceId"));
+            Object status = m.get("matchStatus");
+            if (status != null) match.setMatchStatus(FaceMatchStatus.valueOf(status.toString()));
+            return match;
+        }).toList();
+    }
+
     private MediaItemResponse toItemResponse(TourMedia media) {
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
-        List<MediaFaceMatch> matches = mediaFaceMatchRepository.findByMedia_IdOrderByConfidenceDesc(media.getId());
+        List<MediaFaceMatch> matches = toFaceMatchList(media.getFaceMatches());
         return mapper.toItemResponse(media, url, matches);
     }
 
@@ -534,12 +564,9 @@ public class TourMediaService {
     }
 
     private void recordAudit(UUID mediaId, UUID actorId, String action, String detail) {
-        MediaAuditEvent event = new MediaAuditEvent();
-        event.setMediaId(mediaId);
-        event.setActorAccountId(actorId);
-        event.setAction(action);
-        event.setDetail(detail);
-        mediaAuditEventRepository.save(event);
+        AuditLog log = AuditLog.of("MEDIA", action, actorId, mediaId, "MEDIA");
+        log.setPayload(Map.of("detail", detail != null ? detail : ""));
+        auditLogRepository.save(log);
     }
 
     private void publishPolicyEvent(String eventType, TourMedia media, String reason) {
@@ -584,19 +611,6 @@ public class TourMediaService {
         payload.put("status", media.getStatus().name());
         payload.put("faceProcessingStatus", media.getFaceProcessingStatus().name());
         payload.put("eventCreatedAt", Instant.now().toString());
-        try {
-            jdbcTemplate.update("""
-                    INSERT INTO elasticsearch_sync_outbox
-                        (id, event_type, aggregate_type, aggregate_id, payload, sync_status, retry_count, created_at)
-                    VALUES
-                        (?, ?, 'TOUR_MEDIA', ?, ?::jsonb, 'PENDING', 0, now())
-                    """,
-                    UUID.randomUUID(),
-                    eventType,
-                    media.getId(),
-                    objectMapper.writeValueAsString(payload));
-        } catch (JsonProcessingException exception) {
-            throw new AppException("MED-021", "Unable to serialize media search payload", HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+        kafkaEventPublisher.publishElasticsearchSyncEvent(eventType, payload);
     }
 }

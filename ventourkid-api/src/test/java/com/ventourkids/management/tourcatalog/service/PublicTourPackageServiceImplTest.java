@@ -9,7 +9,6 @@ import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
-import com.ventourkids.management.tourcatalog.repository.TourPackageTagRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,8 +44,6 @@ class PublicTourPackageServiceImplTest {
     @Mock
     private TourPackageItineraryItemRepository itineraryItemRepository;
     @Mock
-    private TourPackageTagRepository tourPackageTagRepository;
-    @Mock
     private TourPackageImageRepository tourPackageImageRepository;
     @Mock
     private MediaStorageService mediaStorageService;
@@ -56,11 +53,10 @@ class PublicTourPackageServiceImplTest {
     @BeforeEach
     void setUp() {
         publicTourPackageService = new PublicTourPackageServiceImpl(tourPackageRepository, itineraryItemRepository,
-                tourPackageTagRepository, tourPackageImageRepository, mediaStorageService);
+                tourPackageImageRepository, mediaStorageService);
         lenient().when(itineraryItemRepository.findByTourPackage_IdOrderByStartTimeAsc(any())).thenReturn(List.of());
         lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(any()))
                 .thenReturn(List.of());
-        lenient().when(tourPackageTagRepository.findByTourPackage_Id(any())).thenReturn(List.of());
         lenient().when(tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(any()))
                 .thenReturn(List.of());
     }

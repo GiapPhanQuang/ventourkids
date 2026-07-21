@@ -4,10 +4,8 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.management.blog.dto.BlogMediaUploadResponse;
-import com.ventourkids.management.blog.entity.BlogMediaAsset;
 import com.ventourkids.management.blog.entity.BlogMediaType;
 import com.ventourkids.management.blog.entity.BlogMediaUsage;
-import com.ventourkids.management.blog.repository.BlogMediaAssetRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,19 +40,16 @@ public class BlogMediaService {
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final DocumentMetadataRepository documentMetadataRepository;
-    private final BlogMediaAssetRepository blogMediaAssetRepository;
     private final String bucketName;
 
     public BlogMediaService(
             S3Client s3Client,
             S3Presigner s3Presigner,
             DocumentMetadataRepository documentMetadataRepository,
-            BlogMediaAssetRepository blogMediaAssetRepository,
             @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-media}}") String bucketName) {
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
         this.documentMetadataRepository = documentMetadataRepository;
-        this.blogMediaAssetRepository = blogMediaAssetRepository;
         this.bucketName = bucketName;
     }
 
@@ -92,21 +87,14 @@ public class BlogMediaService {
             metadata.setVisibility("PUBLIC");
             metadata = documentMetadataRepository.save(metadata);
 
-            BlogMediaAsset asset = new BlogMediaAsset();
-            asset.setDocumentMetadataId(metadata.getId());
-            asset.setUploadedBy(actorId);
-            asset.setMediaType(mediaType);
-            asset.setUsage(usage);
-            asset = blogMediaAssetRepository.save(asset);
-
             return new BlogMediaUploadResponse(
-                    asset.getId(),
-                    "/api/v1/public/blog-media/" + asset.getId(),
+                    metadata.getId(),
+                    "/api/v1/public/blog-media/" + metadata.getId(),
                     metadata.getOriginalFilename(),
                     metadata.getMimeType(),
                     metadata.getSizeBytes(),
-                    asset.getMediaType(),
-                    asset.getUsage());
+                    mediaType,
+                    usage);
         } catch (RuntimeException exception) {
             s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucketName).key(objectKey).build());
             throw exception;
@@ -115,12 +103,9 @@ public class BlogMediaService {
 
     @Transactional(readOnly = true)
     public String generatePublicUrl(UUID assetId) {
-        BlogMediaAsset asset = blogMediaAssetRepository.findById(assetId)
+        DocumentMetadata metadata = documentMetadataRepository.findById(assetId)
                 .orElseThrow(() -> new AppException("BLOG_MEDIA_NOT_FOUND",
                         "Blog media not found", HttpStatus.NOT_FOUND));
-        DocumentMetadata metadata = documentMetadataRepository.findById(asset.getDocumentMetadataId())
-                .orElseThrow(() -> new AppException("BLOG_MEDIA_NOT_FOUND",
-                        "Blog media metadata not found", HttpStatus.NOT_FOUND));
         GetObjectPresignRequest request = GetObjectPresignRequest.builder()
                 .signatureDuration(Duration.ofHours(1))
                 .getObjectRequest(builder -> builder

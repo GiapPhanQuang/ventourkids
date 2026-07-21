@@ -16,9 +16,14 @@ import jakarta.persistence.PostLoad;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Transient;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -111,6 +116,14 @@ public class BookingRosterStudent implements Persistable<UUID> {
 
     @Column(name = "anonymized_at")
     private Instant anonymizedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private List<Map<String, Object>> consents = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "face_samples", columnDefinition = "jsonb")
+    private List<Map<String, Object>> faceSamples = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
@@ -401,6 +414,22 @@ public class BookingRosterStudent implements Persistable<UUID> {
             return "****";
         }
         return "*".repeat(Math.max(0, digits.length() - 4)) + digits.substring(digits.length() - 4);
+    }
+
+    public List<Map<String, Object>> getConsents() {
+        return consents;
+    }
+
+    public void setConsents(List<Map<String, Object>> consents) {
+        this.consents = consents != null ? consents : new ArrayList<>();
+    }
+
+    public List<Map<String, Object>> getFaceSamples() {
+        return faceSamples;
+    }
+
+    public void setFaceSamples(List<Map<String, Object>> faceSamples) {
+        this.faceSamples = faceSamples != null ? faceSamples : new ArrayList<>();
     }
 
     private String blankToNull(String value) {

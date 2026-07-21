@@ -1,117 +1,47 @@
 package com.ventourkids.features.aiassistant.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
-
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "ai_chatbot_config")
+/**
+ * AI Chatbot configuration POJO — table {@code ai_chatbot_config} dropped.
+ * Config is now stored in {@code system_policies} with code=CHATBOT, category=AI_CONFIG,
+ * value_jsonb containing all fields. Stub retained for service compatibility.
+ */
 public class AiChatbotConfig {
-    @Id
     private UUID id;
-
-    @Column(name = "welcome_message", nullable = false, columnDefinition = "TEXT")
     private String welcomeMessage;
-
-    @Column(nullable = false, columnDefinition = "TEXT")
     private String disclaimer;
-
-    @Column(name = "fallback_message", nullable = false, columnDefinition = "TEXT")
     private String fallbackMessage;
-
-    @Column(name = "suggested_questions", nullable = false, columnDefinition = "TEXT")
     private String suggestedQuestions;
-
-    @Column(name = "system_prompt", nullable = false, columnDefinition = "TEXT")
     private String systemPrompt;
-
-    @Column(name = "updated_by")
     private UUID updatedBy;
+    private Instant createdAt = Instant.now();
+    private Instant updatedAt = Instant.now();
 
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+    public AiChatbotConfig() {}
 
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
+    public UUID getId() { return id; }
+    public void setId(UUID id) { this.id = id; }
 
-    @PrePersist
-    void prePersist() {
-        Instant now = Instant.now();
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
-        createdAt = now;
-        updatedAt = now;
-    }
+    public String getWelcomeMessage() { return welcomeMessage; }
+    public void setWelcomeMessage(String welcomeMessage) { this.welcomeMessage = welcomeMessage; }
 
-    @PreUpdate
-    void preUpdate() {
-        updatedAt = Instant.now();
-    }
+    public String getDisclaimer() { return disclaimer; }
+    public void setDisclaimer(String disclaimer) { this.disclaimer = disclaimer; }
 
-    public UUID getId() {
-        return id;
-    }
+    public String getFallbackMessage() { return fallbackMessage; }
+    public void setFallbackMessage(String fallbackMessage) { this.fallbackMessage = fallbackMessage; }
 
-    public void setId(UUID id) {
-        this.id = id;
-    }
+    public String getSuggestedQuestions() { return suggestedQuestions; }
+    public void setSuggestedQuestions(String suggestedQuestions) { this.suggestedQuestions = suggestedQuestions; }
 
-    public String getWelcomeMessage() {
-        return welcomeMessage;
-    }
+    public String getSystemPrompt() { return systemPrompt; }
+    public void setSystemPrompt(String systemPrompt) { this.systemPrompt = systemPrompt; }
 
-    public void setWelcomeMessage(String welcomeMessage) {
-        this.welcomeMessage = welcomeMessage;
-    }
+    public UUID getUpdatedBy() { return updatedBy; }
+    public void setUpdatedBy(UUID updatedBy) { this.updatedBy = updatedBy; }
 
-    public String getDisclaimer() {
-        return disclaimer;
-    }
-
-    public void setDisclaimer(String disclaimer) {
-        this.disclaimer = disclaimer;
-    }
-
-    public String getFallbackMessage() {
-        return fallbackMessage;
-    }
-
-    public void setFallbackMessage(String fallbackMessage) {
-        this.fallbackMessage = fallbackMessage;
-    }
-
-    public String getSuggestedQuestions() {
-        return suggestedQuestions;
-    }
-
-    public void setSuggestedQuestions(String suggestedQuestions) {
-        this.suggestedQuestions = suggestedQuestions;
-    }
-
-    public String getSystemPrompt() {
-        return systemPrompt;
-    }
-
-    public void setSystemPrompt(String systemPrompt) {
-        this.systemPrompt = systemPrompt;
-    }
-
-    public UUID getUpdatedBy() {
-        return updatedBy;
-    }
-
-    public void setUpdatedBy(UUID updatedBy) {
-        this.updatedBy = updatedBy;
-    }
-
-    public Instant getUpdatedAt() {
-        return updatedAt;
-    }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

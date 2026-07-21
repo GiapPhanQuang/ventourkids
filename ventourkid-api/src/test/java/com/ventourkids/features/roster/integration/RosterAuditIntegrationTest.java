@@ -1,11 +1,11 @@
 package com.ventourkids.features.roster.integration;
 
-import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.booking.entity.Booking;
-import com.ventourkids.features.roster.entity.RosterAuditEvent;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
-import com.ventourkids.features.roster.repository.RosterAuditEventRepository;
 import com.ventourkids.features.roster.service.RosterAuditService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,7 +27,7 @@ import static org.mockito.Mockito.verify;
 class RosterAuditIntegrationTest {
 
     @Mock
-    private RosterAuditEventRepository auditEventRepository;
+    private AuditLogRepository auditLogRepository;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -47,16 +47,14 @@ class RosterAuditIntegrationTest {
 
         rosterAuditService.record(batch, response);
 
-        ArgumentCaptor<RosterAuditEvent> captor = ArgumentCaptor.forClass(RosterAuditEvent.class);
-        verify(auditEventRepository).save(captor.capture());
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(captor.capture());
 
-        RosterAuditEvent savedEvent = captor.getValue();
+        AuditLog savedEvent = captor.getValue();
         assertThat(savedEvent).isNotNull();
-        
-        // PII fields shouldn't exist in the audit event
-        // We verify that it captures counts and IDs
-        assertThat(savedEvent).hasFieldOrPropertyWithValue("batchId", batch.getId());
-        assertThat(savedEvent).hasFieldOrPropertyWithValue("status", RosterImportStatus.SUCCESS);
-        assertThat(savedEvent).hasFieldOrPropertyWithValue("totalRows", 10);
+        assertThat(savedEvent.getDomain()).isEqualTo("ROSTER");
+        assertThat(savedEvent.getPayload()).containsEntry("totalRows", 10);
+        assertThat(savedEvent.getPayload()).containsEntry("batchId", batch.getId().toString());
+        assertThat(savedEvent.getPayload()).containsEntry("importStatus", RosterImportStatus.SUCCESS.name());
     }
 }

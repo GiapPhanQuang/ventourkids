@@ -10,6 +10,8 @@ import java.util.UUID;
 public interface AiKnowledgeChunkRepository extends JpaRepository<AiKnowledgeChunk, UUID> {
     List<AiKnowledgeChunk> findAllByOrderBySortOrderAscSectionAscQuestionAsc();
 
+    List<AiKnowledgeChunk> findBySourceTypeOrderBySortOrderAscQuestionAsc(String sourceType);
+
     List<AiKnowledgeChunk> findAllByEnabledTrueOrderBySortOrderAscSectionAscQuestionAsc();
 
     Optional<AiKnowledgeChunk> findByChunkKey(String chunkKey);

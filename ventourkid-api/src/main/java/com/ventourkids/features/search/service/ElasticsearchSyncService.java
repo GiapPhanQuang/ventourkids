@@ -1,10 +1,7 @@
 package com.ventourkids.features.search.service;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
-import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -13,7 +10,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.sql.Timestamp;
@@ -26,69 +22,31 @@ import java.util.UUID;
 @Service
 public class ElasticsearchSyncService {
     private static final Logger log = LoggerFactory.getLogger(ElasticsearchSyncService.class);
-    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
-    };
 
     private final ElasticsearchClient client;
     private final JdbcTemplate jdbcTemplate;
-    private final ObjectMapper objectMapper;
-    private final KafkaEventPublisher kafkaEventPublisher;
     private final String studentsIndex;
     private final String mediaIndex;
 
     public ElasticsearchSyncService(
             ObjectProvider<ElasticsearchClient> clientProvider,
             JdbcTemplate jdbcTemplate,
-            ObjectMapper objectMapper,
-            KafkaEventPublisher kafkaEventPublisher,
             @Value("${elasticsearch.indexes.students:ventourkids-students}") String studentsIndex,
             @Value("${elasticsearch.indexes.media:ventourkids-media}") String mediaIndex) {
         this.client = clientProvider.getIfAvailable();
         this.jdbcTemplate = jdbcTemplate;
-        this.objectMapper = objectMapper;
-        this.kafkaEventPublisher = kafkaEventPublisher;
         this.studentsIndex = studentsIndex;
         this.mediaIndex = mediaIndex;
     }
 
+    /**
+     * Legacy PG outbox table {@code elasticsearch_sync_outbox} was dropped.
+     * Producers now call {@link KafkaEventPublisher#publishElasticsearchSyncEvent} directly.
+     * Kept as a no-op scheduled method so existing config keys remain harmless.
+     */
     @Scheduled(fixedDelayString = "${elasticsearch.outbox.fixed-delay-ms:5000}")
-    @Transactional
     public void relayOutbox() {
-        List<OutboxRow> rows = jdbcTemplate.query("""
-                SELECT id, event_type, payload::text AS payload
-                FROM elasticsearch_sync_outbox
-                WHERE sync_status IN ('PENDING', 'FAILED')
-                  AND retry_count < 5
-                ORDER BY created_at ASC
-                LIMIT 100
-                FOR UPDATE SKIP LOCKED
-                """,
-                (rs, rowNum) -> new OutboxRow(
-                        rs.getObject("id", UUID.class),
-                        rs.getString("event_type"),
-                        rs.getString("payload")));
-
-        for (OutboxRow row : rows) {
-            try {
-                Map<String, Object> payload = objectMapper.readValue(row.payload(), MAP_TYPE);
-                payload.put("outboxId", row.id().toString());
-                kafkaEventPublisher.publishElasticsearchSyncEvent(row.eventType(), payload);
-                jdbcTemplate.update("""
-                        UPDATE elasticsearch_sync_outbox
-                        SET sync_status = 'SYNCED', synced_at = now(), processed_at = now(), last_error = NULL
-                        WHERE id = ?
-                        """,
-                        row.id());
-            } catch (Exception exception) {
-                jdbcTemplate.update("""
-                        UPDATE elasticsearch_sync_outbox
-                        SET sync_status = 'FAILED', retry_count = retry_count + 1, last_error = ?, processed_at = now()
-                        WHERE id = ?
-                        """,
-                        exception.getMessage(),
-                        row.id());
-            }
-        }
+        // no-op — outbox table removed in schema refactor
     }
 
     public void handleSyncEvent(String eventType, Map<String, Object> payload) {
@@ -178,7 +136,7 @@ public class ElasticsearchSyncService {
                 JOIN document_metadata dm ON dm.id = tm.document_metadata_id
                 LEFT JOIN operation_plans op ON op.id = tm.tour_id
                 LEFT JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN school_representative_profiles srp ON srp.id = b.school_representative_profile_id
+                LEFT JOIN user_profiles srp ON srp.id = b.school_representative_profile_id
                 WHERE tm.id = ?
                 """,
                 (rs, rowNum) -> {
@@ -201,10 +159,11 @@ public class ElasticsearchSyncService {
                 },
                 mediaId);
         List<Map<String, Object>> matches = jdbcTemplate.queryForList("""
-                SELECT student_id, student_display_name
-                FROM media_face_matches
-                WHERE media_id = ?
-                  AND student_id IS NOT NULL
+                SELECT (fm->>'student_id') AS student_id, (fm->>'student_display_name') AS student_display_name
+                FROM tour_media tm,
+                     jsonb_array_elements(tm.face_matches) AS fm
+                WHERE tm.id = ?
+                  AND (fm->>'student_id') IS NOT NULL
                 """,
                 mediaId);
         doc.put("taggedStudents", matches.stream().map(row -> String.valueOf(row.get("student_id"))).toList());
@@ -233,8 +192,5 @@ public class ElasticsearchSyncService {
         }
         String[] parts = fullName.trim().split("\\s+");
         return parts[parts.length - 1];
-    }
-
-    private record OutboxRow(UUID id, String eventType, String payload) {
     }
 }

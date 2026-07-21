@@ -2,10 +2,10 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
+import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionVehicle;
-import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
-import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
+import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.repository.SchoolRepository;
@@ -60,8 +60,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final OperationVehicleRepository operationVehicleRepository;
     private final OperationGroupRepository operationGroupRepository;
     private final OperationPrepTaskRepository operationPrepTaskRepository;
-    private final BookingItineraryItemRepository bookingItineraryItemRepository;
-    private final BookingVersionVehicleRepository bookingVersionVehicleRepository;
+    private final BookingVersionRepository bookingVersionRepository;
     private final BookingRepository bookingRepository;
     private final SchoolRepository schoolRepository;
     private final ActivityRepository activityRepository;
@@ -74,8 +73,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationVehicleRepository operationVehicleRepository,
             OperationGroupRepository operationGroupRepository,
             OperationPrepTaskRepository operationPrepTaskRepository,
-            BookingItineraryItemRepository bookingItineraryItemRepository,
-            BookingVersionVehicleRepository bookingVersionVehicleRepository,
+            BookingVersionRepository bookingVersionRepository,
             BookingRepository bookingRepository,
             SchoolRepository schoolRepository,
             ActivityRepository activityRepository,
@@ -87,8 +85,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.operationVehicleRepository = operationVehicleRepository;
         this.operationGroupRepository = operationGroupRepository;
         this.operationPrepTaskRepository = operationPrepTaskRepository;
-        this.bookingItineraryItemRepository = bookingItineraryItemRepository;
-        this.bookingVersionVehicleRepository = bookingVersionVehicleRepository;
+        this.bookingVersionRepository = bookingVersionRepository;
         this.bookingRepository = bookingRepository;
         this.schoolRepository = schoolRepository;
         this.activityRepository = activityRepository;
@@ -119,8 +116,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     /**
-     * Seed operation_checkpoints từ booking_itinerary_items của bản đề xuất được chấp nhận.
-     * Idempotent: chỉ seed khi plan chưa có checkpoint nào (không đè chỉnh sửa của operator).
+     * Seed operation_checkpoints từ {@code booking_versions.itinerary} (JSONB) của bản đề xuất
+     * được chấp nhận. Idempotent: chỉ seed khi plan chưa có checkpoint nào.
      */
     private void seedCheckpointsIfEmpty(OperationPlan plan, UUID bookingVersionId) {
         if (bookingVersionId == null) {
@@ -129,8 +126,15 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         if (operationCheckpointRepository.existsByOperationPlanId(plan.getId())) {
             return;
         }
-        List<BookingItineraryItem> items = bookingItineraryItemRepository
-                .findByBookingVersion_IdOrderBySortOrderAscStartDatetimeAsc(bookingVersionId);
+        List<BookingItineraryItem> items = bookingVersionRepository.findById(bookingVersionId)
+                .map(BookingVersion::getItineraryItems)
+                .orElse(List.of())
+                .stream()
+                .sorted(java.util.Comparator
+                        .comparingInt(BookingItineraryItem::getSortOrder)
+                        .thenComparing(BookingItineraryItem::getStartDatetime,
+                                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .toList();
         if (items.isEmpty()) {
             return;
         }
@@ -186,9 +190,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     /**
-     * Seed operation_vehicles từ booking_version_vehicles (EDS-002 §4) — mỗi dòng {@code quantity}
-     * tạo {@code quantity} bản ghi rỗng biển số/tài xế để operator điền dần. Idempotent theo tồn tại
-     * vehicle (không đè sửa của operator).
+     * Seed operation_vehicles từ {@code booking_versions.vehicles} JSONB — mỗi dòng {@code quantity}
+     * tạo {@code quantity} bản ghi rỗng biển số/tài xế để operator điền dần.
      */
     private void seedVehiclesIfEmpty(OperationPlan plan, UUID bookingVersionId) {
         if (bookingVersionId == null) {
@@ -197,8 +200,12 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         if (operationVehicleRepository.existsByOperationPlanId(plan.getId())) {
             return;
         }
-        List<BookingVersionVehicle> lines = bookingVersionVehicleRepository
-                .findByBookingVersion_IdOrderBySortOrderAsc(bookingVersionId);
+        List<BookingVersionVehicle> lines = bookingVersionRepository.findById(bookingVersionId)
+                .map(BookingVersion::getVehicles)
+                .orElse(List.of())
+                .stream()
+                .sorted(java.util.Comparator.comparingInt(BookingVersionVehicle::getSortOrder))
+                .toList();
         for (BookingVersionVehicle line : lines) {
             for (int i = 0; i < Math.max(line.getQuantity(), 0); i++) {
                 OperationVehicle vehicle = new OperationVehicle();
