@@ -97,8 +97,6 @@ Luồng xử lý:
 6. Gọi InsightFace `/embed` để detect mặt và tạo embedding.
 7. Lưu URL ảnh đại diện vào `booking_roster_students.profile_image_url`.
 8. Nếu có embedding hợp lệ, lưu vector vào `face_embedding.roster_student_id`.
-9. Lưu lịch sử submit vào `face_sample_submissions`.
-
 Nếu ảnh không detect được mặt thì không có embedding để so khớp media. Học sinh chưa được xem là enroll khuôn mặt thành công.
 
 ## Nhận Diện Học Sinh Trong Media
