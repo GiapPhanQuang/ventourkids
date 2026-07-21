@@ -1,8 +1,6 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
-import com.ventourkids.features.roster.entity.RosterStatus;
-import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationGroup;
@@ -15,6 +13,7 @@ import com.ventourkids.management.operationplan.repository.OperationCheckpointRe
 import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationPrepTaskRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,7 +43,7 @@ class OperationPlanReadyValidatorTest {
     @Mock
     private OperationPrepTaskRepository prepTaskRepository;
     @Mock
-    private BookingRosterStudentRepository rosterStudentRepository;
+    private OperationVehicleRosterRepository vehicleRosterRepository;
     @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
@@ -59,7 +58,7 @@ class OperationPlanReadyValidatorTest {
     void setUp() {
         gateProperties = new OperationReadyGateProperties();
         validator = new OperationPlanReadyValidator(checkpointRepository, vehicleRepository, groupRepository,
-                prepTaskRepository, rosterStudentRepository, tourGuideProfileRepository, gateProperties,
+                prepTaskRepository, vehicleRosterRepository, tourGuideProfileRepository, gateProperties,
                 insuranceReadyGate, mealAllergyReadyGate);
     }
 
@@ -74,8 +73,7 @@ class OperationPlanReadyValidatorTest {
     /** Stub mọi nguồn gate về trạng thái "đã đủ điều kiện" — test override từng gate cần fail. */
     private void stubAllPassing(OperationPlan plan) {
         plan.setRosterLockedAt(Instant.now());
-        lenient().when(rosterStudentRepository.countByOperationPlan_IdAndRosterStatusAndOperationGroupIsNull(
-                plan.getId(), RosterStatus.ACTIVE)).thenReturn(0L);
+        lenient().when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(0L);
         lenient().when(groupRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of());
         lenient().when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of());
         lenient().when(prepTaskRepository.findByOperationPlanIdAndImportantTrueAndStatusNotIn(any(), any()))
@@ -115,8 +113,7 @@ class OperationPlanReadyValidatorTest {
     void check_studentsWithoutGroup_failsG11Group() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
-        when(rosterStudentRepository.countByOperationPlan_IdAndRosterStatusAndOperationGroupIsNull(
-                plan.getId(), RosterStatus.ACTIVE)).thenReturn(3L);
+        when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(3L);
 
         ReadyCheckResponse result = validator.check(plan);
 
@@ -138,8 +135,7 @@ class OperationPlanReadyValidatorTest {
         group.setOperationVehicleId(vehicle.getId());
         when(groupRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(group));
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
-        when(rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(group.getId(), RosterStatus.ACTIVE))
-                .thenReturn(35L);
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId())).thenReturn(35L);
 
         ReadyCheckResponse result = validator.check(plan);
 
@@ -156,8 +152,6 @@ class OperationPlanReadyValidatorTest {
         group.setName("Nhóm 1");
         group.setOperationVehicleId(null);
         when(groupRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(group));
-        when(rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(group.getId(), RosterStatus.ACTIVE))
-                .thenReturn(10L);
 
         ReadyCheckResponse result = validator.check(plan);
 

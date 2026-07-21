@@ -26,5 +26,6 @@ public record RosterStudentResponse(
         RosterStatus rosterStatus,
         Instant createdAt,
         Instant updatedAt,
-        UUID operationGroupId) {
+        /** Active vehicle assignment from operation_vehicle_rosters; null if unassigned. */
+        UUID operationVehicleId) {
 }

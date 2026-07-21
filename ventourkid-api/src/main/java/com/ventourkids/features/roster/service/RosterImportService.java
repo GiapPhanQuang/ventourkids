@@ -8,11 +8,15 @@ import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
+import com.ventourkids.features.roster.dto.AccompanyingRow;
 import com.ventourkids.features.roster.dto.ClassImportSummary;
+import com.ventourkids.features.roster.dto.ParsedRosterWorkbook;
+import com.ventourkids.features.roster.dto.RoleImportSummary;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.RosterImportRequest;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
+import com.ventourkids.features.roster.dto.RosterImportScope;
 import com.ventourkids.features.roster.dto.RosterRow;
 import com.ventourkids.features.roster.dto.RosterRowError;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
@@ -59,9 +63,12 @@ public class RosterImportService {
     private final BookingRepository bookingRepository;
     private final RosterImportBatchService batchService;
     private final RosterRowValidator rowValidator;
+    private final AccompanyingRowValidator accompanyingRowValidator;
     private final RosterDuplicateDetector duplicateDetector;
+    private final AccompanyingDuplicateDetector accompanyingDuplicateDetector;
     private final ClassNameNormalizer classNameNormalizer;
     private final BookingRosterService bookingRosterService;
+    private final BookingRosterAccompanyingService accompanyingService;
     private final RosterAuditService auditService;
     private final RosterAuthorizationService authorizationService;
     private final RosterRetentionProperties retentionProperties;
@@ -78,9 +85,12 @@ public class RosterImportService {
                                BookingRepository bookingRepository,
                                RosterImportBatchService batchService,
                                RosterRowValidator rowValidator,
+                               AccompanyingRowValidator accompanyingRowValidator,
                                RosterDuplicateDetector duplicateDetector,
+                               AccompanyingDuplicateDetector accompanyingDuplicateDetector,
                                ClassNameNormalizer classNameNormalizer,
                                BookingRosterService bookingRosterService,
+                               BookingRosterAccompanyingService accompanyingService,
                                RosterAuditService auditService,
                                RosterAuthorizationService authorizationService,
                                RosterRetentionProperties retentionProperties,
@@ -94,9 +104,12 @@ public class RosterImportService {
         this.bookingRepository = bookingRepository;
         this.batchService = batchService;
         this.rowValidator = rowValidator;
+        this.accompanyingRowValidator = accompanyingRowValidator;
         this.duplicateDetector = duplicateDetector;
+        this.accompanyingDuplicateDetector = accompanyingDuplicateDetector;
         this.classNameNormalizer = classNameNormalizer;
         this.bookingRosterService = bookingRosterService;
+        this.accompanyingService = accompanyingService;
         this.auditService = auditService;
         this.authorizationService = authorizationService;
         this.retentionProperties = retentionProperties;
@@ -181,8 +194,9 @@ public class RosterImportService {
                 fileUploadSecurityValidator.safeFilename(request.file().getOriginalFilename()),
                 fileHash,
                 retentionExpiresAt);
-        LOGGER.info("Roster import accepted batchId={} bookingId={} operationPlanId={} mode={} fileSizeBytes={}",
-                batch.getId(), booking.getId(), operationPlan.getId(), request.reImportMode(), fileBytes.length);
+        LOGGER.info("Roster import accepted batchId={} bookingId={} operationPlanId={} scope={} mode={} fileSizeBytes={}",
+                batch.getId(), booking.getId(), operationPlan.getId(), request.importScope(), request.reImportMode(),
+                fileBytes.length);
 
         return new RosterImportWork(
                 request.bookingId(),
@@ -191,6 +205,7 @@ public class RosterImportService {
                 request.file().getOriginalFilename(),
                 request.file().getContentType(),
                 request.reImportMode(),
+                request.importScope(),
                 operationPlan.getId(),
                 booking,
                 schoolId,
@@ -235,10 +250,8 @@ public class RosterImportService {
                 work.uploadedByUserId(),
                 work.authorities(),
                 new InMemoryMultipartFile(work.fileName(), work.contentType(), work.fileBytes()),
-                work.reImportMode());
-        Booking booking = bookingRepository.findById(work.bookingId())
-                .orElseThrow(() -> new AppException(RosterErrorCode.ROSTER_UNAUTHORIZED_BOOKING_ACCESS.name(),
-                        "Booking is not available for roster import", HttpStatus.FORBIDDEN));
+                work.reImportMode(),
+                work.importScope());
         UUID schoolId = work.schoolId();
         Instant retentionExpiresAt = work.retentionExpiresAt();
         RosterImportBatch batch = batchService.findById(work.batch().getId());
@@ -247,11 +260,12 @@ public class RosterImportService {
                         "Operation plan is not available for roster import", HttpStatus.CONFLICT));
 
         long importStartedNanos = System.nanoTime();
-        LOGGER.info("Roster import processing started batchId={} bookingId={} operationPlanId={} mode={} fileSizeBytes={}",
-                batch.getId(), work.bookingId(), operationPlan.getId(), request.reImportMode(), work.fileBytes().length);
-        List<RosterRow> rows;
+        LOGGER.info("Roster import processing started batchId={} bookingId={} operationPlanId={} scope={} mode={} fileSizeBytes={}",
+                batch.getId(), work.bookingId(), operationPlan.getId(), request.importScope(), request.reImportMode(),
+                work.fileBytes().length);
+        ParsedRosterWorkbook workbook;
         try {
-            rows = parseRows(request, batch);
+            workbook = parseWorkbook(request, batch);
         } catch (RosterImportException exception) {
             long failedNanos = System.nanoTime();
             LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} parseFailed=true parseMs={} totalMs={}",
@@ -262,27 +276,40 @@ public class RosterImportService {
             throw exception;
         }
         long parsedNanos = System.nanoTime();
+        List<RosterRow> rows = workbook.students();
+        List<AccompanyingRow> accompanyingRows = workbook.accompanying();
         List<RosterRowError> errors = new ArrayList<>();
-        Set<Integer> failedRowNumbers = new HashSet<>();
-        Set<String> seenKeys = new HashSet<>();
+        Set<Integer> failedStudentRowNumbers = new HashSet<>();
+        Set<Integer> failedAccompanyingRowNumbers = new HashSet<>();
+        Set<String> seenStudentKeys = new HashSet<>();
+        Set<String> seenAccompanyingKeys = new HashSet<>();
         Map<String, ClassImportSummary> classSummary = new LinkedHashMap<>();
+        Map<String, RoleImportSummary> roleSummary = new LinkedHashMap<>();
         List<BookingRosterService.BookingRosterRow> rosterRows = new ArrayList<>();
         List<BookingRosterService.BookingRosterUpdate> rosterUpdates = new ArrayList<>();
+        List<BookingRosterAccompanyingService.AccompanyingPersistRow> accompanyingInserts = new ArrayList<>();
+        List<BookingRosterAccompanyingService.AccompanyingUpdate> accompanyingUpdates = new ArrayList<>();
         int skippedRows = 0;
+        int accompanyingSkippedRows = 0;
         RosterReImportMode mode = request.reImportMode();
         RosterDuplicateDetector.ExistingRosterIndex existingRosterIndex = mode == RosterReImportMode.REPLACE
                 ? RosterDuplicateDetector.ExistingRosterIndex.empty()
                 : duplicateDetector.loadExistingActive(operationPlan.getId());
+        AccompanyingDuplicateDetector.ExistingAccompanyingIndex existingAccompanyingIndex =
+                mode == RosterReImportMode.REPLACE
+                        ? AccompanyingDuplicateDetector.ExistingAccompanyingIndex.empty()
+                        : accompanyingDuplicateDetector.loadExistingActive(operationPlan.getId());
         long existingIndexLoadedNanos = System.nanoTime();
 
         for (RosterRow row : rows) {
             List<RosterRowError> rowErrors = new ArrayList<>(rowValidator.validate(row));
             if (rowErrors.isEmpty()) {
-                duplicateDetector.duplicateInFile(operationPlan.getId(), schoolId, row, seenKeys).ifPresent(rowErrors::add);
+                duplicateDetector.duplicateInFile(operationPlan.getId(), schoolId, row, seenStudentKeys)
+                        .ifPresent(rowErrors::add);
             }
             if (!rowErrors.isEmpty()) {
                 errors.addAll(rowErrors);
-                failedRowNumbers.add(row.rowNumber());
+                failedStudentRowNumbers.add(row.rowNumber());
                 continue;
             }
 
@@ -314,38 +341,106 @@ public class RosterImportService {
             rosterRows.add(rosterRow);
             incrementClassSummary(classSummary, row, normalizedClassName);
         }
+
+        for (AccompanyingRow row : accompanyingRows) {
+            List<RosterRowError> rowErrors = new ArrayList<>(accompanyingRowValidator.validate(row));
+            if (rowErrors.isEmpty() && row.participantRole() != null) {
+                accompanyingDuplicateDetector.duplicateInFile(operationPlan.getId(), row, seenAccompanyingKeys)
+                        .ifPresent(rowErrors::add);
+            }
+            if (!rowErrors.isEmpty()) {
+                errors.addAll(rowErrors);
+                failedAccompanyingRowNumbers.add(row.rowNumber());
+                continue;
+            }
+
+            String phoneHash = identityService.accompanyingPhoneHash(row.phone());
+            String accompanyingIdentityHash = identityService.accompanyingIdentityHash(
+                    operationPlan.getId(), row.participantRole(), row.fullName(), row.phone());
+            BookingRosterAccompanyingService.AccompanyingPersistRow persistRow =
+                    new BookingRosterAccompanyingService.AccompanyingPersistRow(
+                            operationPlan, schoolId, batch, row, phoneHash, accompanyingIdentityHash, retentionExpiresAt);
+
+            if (mode != RosterReImportMode.REPLACE) {
+                var existing = existingAccompanyingIndex.find(accompanyingIdentityHash);
+                if (existing.isPresent() && mode == RosterReImportMode.SKIP_EXISTING) {
+                    accompanyingSkippedRows++;
+                    incrementRoleSummary(roleSummary, row);
+                    continue;
+                }
+                if (existing.isPresent() && mode == RosterReImportMode.UPDATE_EXISTING) {
+                    accompanyingUpdates.add(new BookingRosterAccompanyingService.AccompanyingUpdate(
+                            accompanyingService.referenceById(existing.get()), persistRow));
+                    incrementRoleSummary(roleSummary, row);
+                    continue;
+                }
+            }
+
+            accompanyingInserts.add(persistRow);
+            incrementRoleSummary(roleSummary, row);
+        }
         long rowsPreparedNanos = System.nanoTime();
 
-        if (mode == RosterReImportMode.REPLACE && !rosterRows.isEmpty()) {
-            bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), Instant.now());
+        if (mode == RosterReImportMode.REPLACE) {
+            Instant deletedAt = Instant.now();
+            RosterImportScope scope = request.importScope();
+            boolean replaceStudents = scope == RosterImportScope.STUDENTS
+                    && (!rosterRows.isEmpty()
+                    || (!rows.isEmpty() && failedStudentRowNumbers.size() < rows.size()));
+            boolean replaceAccompanying = scope == RosterImportScope.ACCOMPANYING
+                    && (!accompanyingInserts.isEmpty()
+                    || (!accompanyingRows.isEmpty() && failedAccompanyingRowNumbers.size() < accompanyingRows.size()));
+            if (replaceStudents) {
+                bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
+            }
+            if (replaceAccompanying) {
+                accompanyingService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
+            }
         }
 
         bookingRosterService.updateRows(rosterUpdates);
         bookingRosterService.createRows(rosterRows);
+        accompanyingService.updateRows(accompanyingUpdates);
+        accompanyingService.createRows(accompanyingInserts);
         long rowsPersistedNanos = System.nanoTime();
+
         int insertedRows = rosterRows.size();
         int updatedRows = rosterUpdates.size();
-        int successRows = insertedRows + updatedRows + skippedRows;
-        int failedRows = failedRowNumbers.size();
-        RosterImportStatus status = resolveStatus(rows.size(), successRows);
+        int accompanyingInserted = accompanyingInserts.size();
+        int accompanyingUpdated = accompanyingUpdates.size();
+        int studentSuccess = insertedRows + updatedRows + skippedRows;
+        int accompanyingSuccess = accompanyingInserted + accompanyingUpdated + accompanyingSkippedRows;
+        int successRows = studentSuccess + accompanyingSuccess;
+        int failedRows = failedStudentRowNumbers.size() + failedAccompanyingRowNumbers.size();
+        int totalRows = workbook.totalRows();
+        RosterImportStatus status = resolveStatus(totalRows, successRows);
         String failureCode = status == RosterImportStatus.FAILED ? RosterErrorCode.ROSTER_ALL_ROWS_INVALID.name() : null;
-        RosterImportBatch completed = batchService.complete(batch, status, rows.size(), successRows, failedRows,
+        RosterImportBatch completed = batchService.complete(batch, status, totalRows, successRows, failedRows,
                 failureCode);
         RosterImportResponse response = new RosterImportResponse(
                 completed.getId(),
                 status,
-                rows.size(),
+                totalRows,
                 successRows,
                 failedRows,
                 insertedRows,
                 updatedRows,
                 skippedRows,
+                accompanyingRows.size(),
+                accompanyingSuccess,
+                failedAccompanyingRowNumbers.size(),
+                accompanyingInserted,
+                accompanyingUpdated,
+                accompanyingSkippedRows,
                 List.copyOf(classSummary.values()),
-                List.copyOf(errors));
+                List.copyOf(roleSummary.values()),
+                List.copyOf(errors),
+                List.of());
         auditService.record(completed, response);
-        LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} totalRows={} successRows={} failedRows={} insertRows={} updateRows={} skipRows={} parseMs={} existingIndexMs={} prepareMs={} persistMs={} totalMs={}",
-                completed.getId(), work.bookingId(), operationPlan.getId(), mode, status, rows.size(), successRows,
-                failedRows, insertedRows, updatedRows, skippedRows,
+        LOGGER.info("Roster import timings batchId={} bookingId={} operationPlanId={} mode={} status={} totalRows={} successRows={} failedRows={} insertRows={} updateRows={} skipRows={} accompanyingInsert={} accompanyingUpdate={} accompanyingSkip={} parseMs={} existingIndexMs={} prepareMs={} persistMs={} totalMs={}",
+                completed.getId(), work.bookingId(), operationPlan.getId(), mode, status, totalRows, successRows,
+                failedRows, insertedRows, updatedRows, skippedRows, accompanyingInserted, accompanyingUpdated,
+                accompanyingSkippedRows,
                 elapsedMillis(importStartedNanos, parsedNanos),
                 elapsedMillis(parsedNanos, existingIndexLoadedNanos),
                 elapsedMillis(existingIndexLoadedNanos, rowsPreparedNanos),
@@ -382,9 +477,16 @@ public class RosterImportService {
                     : existing.incrementStudentCount());
     }
 
-    private List<RosterRow> parseRows(RosterImportRequest request, RosterImportBatch batch) {
+    private void incrementRoleSummary(Map<String, RoleImportSummary> roleSummary, AccompanyingRow row) {
+        String role = row.participantRole().name();
+        roleSummary.compute(role, (key, existing) -> existing == null
+                ? new RoleImportSummary(role, 1)
+                : existing.incrementAdultCount());
+    }
+
+    private ParsedRosterWorkbook parseWorkbook(RosterImportRequest request, RosterImportBatch batch) {
         try {
-            return rosterFileParser.parse(request.file());
+            return rosterFileParser.parseWorkbookContent(request.file(), request.importScope());
         } catch (AppException exception) {
             RosterImportBatch completed = batchService.complete(batch, RosterImportStatus.FAILED,
                     0, 0, 0, exception.getCode());
@@ -452,6 +554,7 @@ public class RosterImportService {
             String fileName,
             String contentType,
             RosterReImportMode reImportMode,
+            RosterImportScope importScope,
             UUID operationPlanId,
             Booking booking,
             UUID schoolId,
@@ -460,6 +563,7 @@ public class RosterImportService {
             RosterImportBatch batch) {
         private RosterImportWork {
             authorities = authorities == null ? Set.of() : Set.copyOf(authorities);
+            importScope = importScope == null ? RosterImportScope.STUDENTS : importScope;
             fileBytes = Objects.requireNonNull(fileBytes).clone();
         }
     }
