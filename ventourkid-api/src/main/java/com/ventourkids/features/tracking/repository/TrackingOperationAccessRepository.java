@@ -30,9 +30,10 @@ public class TrackingOperationAccessRepository {
     private static final String ACTIVE_PARENT = """
             EXISTS (
                 SELECT 1
-                FROM parent_profiles pp
-                JOIN parent_trip_links ptl ON ptl.parent_profile_id = pp.id
+                FROM user_profiles pp
+                JOIN parent_links ptl ON ptl.parent_profile_id = pp.id
                 WHERE pp.account_id = ?
+                  AND pp.role_type = 'PARENT'
                   AND ptl.operation_plan_id = op.id
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
@@ -41,8 +42,9 @@ public class TrackingOperationAccessRepository {
     private static final String SCHOOL_SCOPE = """
             EXISTS (
                 SELECT 1
-                FROM school_representative_profiles srp
+                FROM user_profiles srp
                 WHERE srp.account_id = ?
+                  AND srp.role_type = 'SCHOOL_REPRESENTATIVE'
                   AND srp.school_id = b.school_id
             )
             """;
@@ -172,13 +174,14 @@ public class TrackingOperationAccessRepository {
                       ON ovr.operation_vehicle_id = ta.operation_vehicle_id
                      AND ovr.operation_plan_id = ta.operation_plan_id
                      AND ovr.active
-                    JOIN parent_trip_links ptl
+                    JOIN parent_links ptl
                       ON ptl.roster_student_id = ovr.roster_student_id
                      AND ptl.operation_plan_id = ta.operation_plan_id
                      AND ptl.status = 'ACTIVE'
                      AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                    JOIN parent_profiles pp ON pp.id = ptl.parent_profile_id
+                    JOIN user_profiles pp ON pp.id = ptl.parent_profile_id
                     WHERE pp.account_id = ?
+                      AND pp.role_type = 'PARENT'
                       AND ta.operation_plan_id = ?
                       AND ta.target_type = 'VEHICLE'
                       AND ta.active
@@ -206,13 +209,14 @@ public class TrackingOperationAccessRepository {
         return new LinkedHashSet<>(jdbcTemplate.queryForList("""
                 SELECT DISTINCT ovr.operation_vehicle_id
                 FROM operation_vehicle_rosters ovr
-                JOIN parent_trip_links ptl
+                JOIN parent_links ptl
                   ON ptl.roster_student_id = ovr.roster_student_id
                  AND ptl.operation_plan_id = ovr.operation_plan_id
                  AND ptl.status = 'ACTIVE'
                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                JOIN parent_profiles pp ON pp.id = ptl.parent_profile_id
+                JOIN user_profiles pp ON pp.id = ptl.parent_profile_id
                 WHERE pp.account_id = ?
+                  AND pp.role_type = 'PARENT'
                   AND ovr.operation_plan_id = ?
                   AND ovr.active
                 """, UUID.class, principal.accountId(), operationPlanId));
@@ -222,9 +226,10 @@ public class TrackingOperationAccessRepository {
         Boolean value = jdbcTemplate.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1
-                    FROM parent_profiles pp
-                    JOIN parent_trip_links ptl ON ptl.parent_profile_id = pp.id
+                    FROM user_profiles pp
+                    JOIN parent_links ptl ON ptl.parent_profile_id = pp.id
                     WHERE pp.account_id = ?
+                      AND pp.role_type = 'PARENT'
                       AND ptl.operation_plan_id = ?
                       AND ptl.roster_student_id = ?
                       AND ptl.status = 'ACTIVE'
@@ -277,8 +282,9 @@ public class TrackingOperationAccessRepository {
                 SELECT DISTINCT srp.account_id
                 FROM operation_plans op
                 JOIN bookings b ON b.id = op.booking_id
-                JOIN school_representative_profiles srp ON srp.school_id = b.school_id
+                JOIN user_profiles srp ON srp.school_id = b.school_id
                 WHERE op.id = ? AND srp.account_id IS NOT NULL
+                  AND srp.role_type = 'SCHOOL_REPRESENTATIVE'
                 """, UUID.class, operationPlanId));
     }
 
@@ -293,13 +299,14 @@ public class TrackingOperationAccessRepository {
                   ON ovr.operation_vehicle_id = ta.operation_vehicle_id
                  AND ovr.operation_plan_id = ta.operation_plan_id
                  AND ovr.active
-                JOIN parent_trip_links ptl
+                JOIN parent_links ptl
                   ON ptl.operation_plan_id = ta.operation_plan_id
                  AND ptl.roster_student_id = ovr.roster_student_id
                  AND ptl.status = 'ACTIVE'
                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                JOIN parent_profiles pp ON pp.id = ptl.parent_profile_id
+                JOIN user_profiles pp ON pp.id = ptl.parent_profile_id
                 WHERE ta.id = ? AND ta.operation_plan_id = ?
+                  AND pp.role_type = 'PARENT'
                 """, UUID.class, assignmentId, operationPlanId));
     }
 
@@ -316,13 +323,14 @@ public class TrackingOperationAccessRepository {
                  AND consent.school_id = student.school_id
                  AND consent.consent_type = 'INDIVIDUAL_TRACKER'
                  AND consent.status = 'GRANTED'
-                JOIN parent_trip_links trip_link
+                JOIN parent_links trip_link
                   ON trip_link.roster_student_id = student.id
                  AND trip_link.operation_plan_id = assignment.operation_plan_id
                  AND trip_link.status = 'ACTIVE'
                  AND (trip_link.expires_at IS NULL OR trip_link.expires_at > now())
-                JOIN parent_profiles parent ON parent.id = trip_link.parent_profile_id
+                JOIN user_profiles parent ON parent.id = trip_link.parent_profile_id
                 WHERE parent.account_id = ?
+                  AND parent.role_type = 'PARENT'
                   AND assignment.operation_plan_id = ?
                   AND assignment.target_type = 'SELECTED_STUDENT'
                   AND assignment.active
