@@ -25,5 +25,6 @@ public record RosterStudentResponse(
         String notes,
         RosterStatus rosterStatus,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        UUID operationGroupId) {
 }

@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
@@ -358,9 +359,16 @@ public class RosterImportService {
 
     private OperationPlan ensureOperationPlan(Booking booking) {
         return operationPlanRepository.findByBookingId(booking.getId()).orElseGet(() -> {
-            UUID bookingVersionId = bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(booking.getId()).stream()
-                    .findFirst()
+            // Ưu tiên bản ACCEPTED (đúng bản đã ký hợp đồng); "mới nhất theo số" chỉ là fallback phòng
+            // hờ — createProposal() chặn tạo version mới sau khi booking rời PENDING/IN_CONSULTATION
+            // nên trong luồng bình thường 2 cách chọn trùng nhau, nhưng ACCEPTED tường minh và đúng ý
+            // hơn khi có version bị VOID/từ chối nằm sau version đã accept.
+            UUID bookingVersionId = bookingVersionRepository
+                    .findByBooking_IdAndStatus(booking.getId(), BookingVersionStatus.ACCEPTED)
                     .map(BookingVersion::getId)
+                    .or(() -> bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(booking.getId()).stream()
+                            .findFirst()
+                            .map(BookingVersion::getId))
                     .orElseThrow(() -> new AppException("OPPLAN_ROSTER_VERSION_MISSING",
                             "Booking version is missing for roster import", HttpStatus.CONFLICT));
             return operationPlanService.ensureForConfirmedBooking(booking.getId(), bookingVersionId);

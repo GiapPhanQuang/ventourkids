@@ -1,7 +1,6 @@
 package com.ventourkids.features.identity.repository;
 
-import com.ventourkids.features.identity.entity.RolePermissionAssignment;
-import com.ventourkids.features.identity.entity.RolePermissionId;
+import com.ventourkids.features.identity.entity.Role;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -10,22 +9,16 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Read-only repository for resolving effective account permissions.
+ * Read-only repository for resolving effective account permissions from roles.permissions jsonb.
  */
-public interface AccountPermissionRepository extends Repository<RolePermissionAssignment, RolePermissionId> {
-    /**
-     * Returns all permission codes granted through the account's assigned roles.
-     *
-     * @param accountId the account whose permissions should be resolved
-     * @return sorted, distinct permission codes
-     */
+public interface AccountPermissionRepository extends Repository<Role, UUID> {
     @Query(value = """
-            SELECT DISTINCT p.code
+            SELECT DISTINCT perm
             FROM account_roles ar
-            JOIN role_permissions rp ON rp.role_id = ar.role_id
-            JOIN permissions p ON p.id = rp.permission_id
+            JOIN roles r ON r.id = ar.role_id
+            CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(r.permissions, '[]'::jsonb)) AS perm
             WHERE ar.account_id = :accountId
-            ORDER BY p.code
+            ORDER BY perm
             """, nativeQuery = true)
     List<String> findPermissionCodesByAccountId(@Param("accountId") UUID accountId);
 }

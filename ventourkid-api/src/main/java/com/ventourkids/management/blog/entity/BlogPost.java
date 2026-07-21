@@ -8,8 +8,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -95,4 +100,13 @@ public class BlogPost {
     public void setPublishedAt(Instant publishedAt) { this.publishedAt = publishedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "media", nullable = false, columnDefinition = "jsonb")
+    private List<Map<String, Object>> media = new ArrayList<>();
+
+    public List<Map<String, Object>> getMedia() { return media; }
+    public void setMedia(List<Map<String, Object>> media) {
+        this.media = media != null ? media : new ArrayList<>();
+    }
 }

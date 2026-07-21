@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.entity;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Enumerated;
@@ -13,11 +14,14 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -106,14 +110,16 @@ public class BookingVersion {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "itinerary", nullable = false, columnDefinition = "jsonb")
     private List<BookingItineraryItem> itineraryItems = new ArrayList<>();
 
-    @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "additional_items", nullable = false, columnDefinition = "jsonb")
     private List<BookingAdditionalItem> additionalItems = new ArrayList<>();
 
-    /** Nhiều loại xe cho một chuyến (ADR-BOOKING-multiple-vehicle-types-in-proposal). */
-    @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "vehicles", nullable = false, columnDefinition = "jsonb")
     private List<BookingVersionVehicle> vehicles = new ArrayList<>();
 
     @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -298,12 +304,24 @@ public class BookingVersion {
         return itineraryItems;
     }
 
+    public void setItineraryItems(List<BookingItineraryItem> itineraryItems) {
+        this.itineraryItems = itineraryItems != null ? itineraryItems : new ArrayList<>();
+    }
+
     public List<BookingAdditionalItem> getAdditionalItems() {
         return additionalItems;
     }
 
+    public void setAdditionalItems(List<BookingAdditionalItem> additionalItems) {
+        this.additionalItems = additionalItems != null ? additionalItems : new ArrayList<>();
+    }
+
     public List<BookingVersionVehicle> getVehicles() {
         return vehicles;
+    }
+
+    public void setVehicles(List<BookingVersionVehicle> vehicles) {
+        this.vehicles = vehicles != null ? vehicles : new ArrayList<>();
     }
 
     public List<Contract> getContracts() {

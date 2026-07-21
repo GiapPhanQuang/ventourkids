@@ -40,6 +40,11 @@ public record BookingVersionResponse(
             String activityName,
             UUID destinationId,
             String destinationName,
-            Instant startDatetime) {
+            Instant startDatetime,
+            String title,
+            String description,
+            /** Nội dung chung của Activity trong danh mục (Activity.detail) — tách khỏi description
+             * riêng của bước lịch trình này; FE hiện cả hai, không cái nào thay cái nào. */
+            String activityDetail) {
     }
 }

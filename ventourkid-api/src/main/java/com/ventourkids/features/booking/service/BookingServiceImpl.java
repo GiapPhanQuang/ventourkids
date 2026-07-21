@@ -11,10 +11,10 @@ import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
-import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
-import com.ventourkids.features.booking.repository.BookingStatusHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
@@ -40,8 +40,7 @@ public class BookingServiceImpl implements BookingService {
     private final BookingRepository bookingRepository;
     private final BookingVersionRepository bookingVersionRepository;
     private final BookingStateMachine bookingStateMachine;
-    private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
-    private final BookingItineraryItemRepository bookingItineraryItemRepository;
+    private final AuditLogRepository auditLogRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final SalesStaffProfileRepository salesStaffProfileRepository;
     private final ActivityRepository activityRepository;
@@ -50,8 +49,7 @@ public class BookingServiceImpl implements BookingService {
     public BookingServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
             BookingStateMachine bookingStateMachine,
-            BookingStatusHistoryRepository bookingStatusHistoryRepository,
-            BookingItineraryItemRepository bookingItineraryItemRepository,
+            AuditLogRepository auditLogRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             SalesStaffProfileRepository salesStaffProfileRepository,
             ActivityRepository activityRepository,
@@ -59,8 +57,7 @@ public class BookingServiceImpl implements BookingService {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingStateMachine = bookingStateMachine;
-        this.bookingStatusHistoryRepository = bookingStatusHistoryRepository;
-        this.bookingItineraryItemRepository = bookingItineraryItemRepository;
+        this.auditLogRepository = auditLogRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.salesStaffProfileRepository = salesStaffProfileRepository;
         this.activityRepository = activityRepository;
@@ -264,9 +261,14 @@ public class BookingServiceImpl implements BookingService {
     public List<BookingStatusHistoryResponse> findHistory(UUID bookingId, UUID actorProfileId, Set<String> actorRoles) {
         Booking booking = getOrThrow(bookingId);
         assertOwnership(booking, actorProfileId, actorRoles);
-        return bookingStatusHistoryRepository.findByBooking_IdOrderByOccurredAtAsc(bookingId).stream()
-                .map(h -> new BookingStatusHistoryResponse(h.getId(), h.getFromStatus(), h.getToStatus(),
-                        h.getActorAccountId(), h.getReason(), h.getOccurredAt()))
+        return auditLogRepository.findByDomainAndActionAndTargetIdOrderByCreatedAtAsc("BOOKING", "STATUS_CHANGE", bookingId).stream()
+                .map(log -> new BookingStatusHistoryResponse(
+                        log.getId(),
+                        log.getFromStatus() != null ? BookingStatus.valueOf(log.getFromStatus()) : null,
+                        log.getToStatus() != null ? BookingStatus.valueOf(log.getToStatus()) : null,
+                        log.getActorAccountId(),
+                        log.getReason(),
+                        log.getCreatedAt()))
                 .toList();
     }
 
@@ -420,8 +422,9 @@ public class BookingServiceImpl implements BookingService {
         if (latest == null) {
             return null;
         }
-        List<BookingItineraryItem> items =
-                bookingItineraryItemRepository.findByBookingVersion_IdOrderByStartDatetimeAsc(latest.getId());
+        List<BookingItineraryItem> items = latest.getItineraryItems() != null
+                ? latest.getItineraryItems()
+                : List.of();
         if (items.isEmpty()) {
             return null;
         }

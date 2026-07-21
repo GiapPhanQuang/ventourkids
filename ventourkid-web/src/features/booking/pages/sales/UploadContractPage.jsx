@@ -16,6 +16,7 @@ import {
   getBooking,
   getContractForVersion,
   submitContractReview,
+  updateContractClauses,
 } from '../../api/bookingApi'
 
 const MAX_SIZE_BYTES = 10 * 1024 * 1024
@@ -33,16 +34,22 @@ function UploadContractPage() {
   const [booking, setBooking] = useState(null)
   const [bookingVersionId, setBookingVersionId] = useState(null)
   const [contract, setContract] = useState(null)
+  const [clauseDrafts, setClauseDrafts] = useState(null) // [{heading, body, editable, required}] — bản đang sửa tay
   const [busy, setBusy] = useState(false)
   const [file, setFile] = useState(null)
   const [fileError, setFileError] = useState('')
+
+  const applyContract = (data) => {
+    setContract(data)
+    setClauseDrafts(data?.clauses ? data.clauses.map((c) => ({ ...c })) : null)
+  }
 
   const reload = () => {
     getBooking(bookingId).then(setBooking).catch(() => setBooking(null))
     getActiveProposal(bookingId)
       .then((proposal) => {
         setBookingVersionId(proposal.id)
-        getContractForVersion(proposal.id).then(setContract).catch(() => setContract(null))
+        getContractForVersion(proposal.id).then(applyContract).catch(() => applyContract(null))
       })
       .catch((err) => toast.error(err?.message || 'Không tìm thấy đề xuất của booking này.'))
   }
@@ -53,10 +60,28 @@ function UploadContractPage() {
     setBusy(true)
     try {
       const created = await createContractDraft(bookingVersionId, {})
-      setContract(created)
+      applyContract(created)
       toast.success('Đã tạo hợp đồng từ mẫu chuẩn. Kiểm tra nội dung rồi gửi duyệt.')
     } catch (err) {
       toast.error(err?.message || 'Không thể tạo hợp đồng.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const clausesDirty =
+    clauseDrafts && contract?.clauses
+      ? clauseDrafts.some((c, i) => c.body !== contract.clauses[i]?.body)
+      : false
+
+  const handleSaveClauses = async () => {
+    setBusy(true)
+    try {
+      const updated = await updateContractClauses(contract.id, clauseDrafts.map((c) => c.body))
+      applyContract(updated)
+      toast.success('Đã lưu thay đổi nội dung hợp đồng.')
+    } catch (err) {
+      toast.error(err?.message || 'Không thể lưu thay đổi.')
     } finally {
       setBusy(false)
     }
@@ -66,7 +91,7 @@ function UploadContractPage() {
     setBusy(true)
     try {
       const updated = await submitContractReview(contract.id)
-      setContract(updated)
+      applyContract(updated)
       if (updated.status === 'APPROVED_FOR_SIGNING') {
         toast.success('Hợp đồng khớp mẫu chuẩn — duyệt tự động. Xuất Word để in và ký với trường.')
       } else {
@@ -95,7 +120,7 @@ function UploadContractPage() {
     setBusy(true)
     try {
       const updated = await attachSignedFile(contract.id, file)
-      setContract(updated)
+      applyContract(updated)
       toast.success('Đã đính kèm bản hợp đồng đã ký.')
       navigate(`/sales/contracts/${updated.id}/submit`)
     } catch (err) {
@@ -117,6 +142,7 @@ function UploadContractPage() {
         ]}
         title="Hợp đồng chuyến tham quan"
         description="Tạo từ mẫu chuẩn → gửi duyệt nội dung → xuất Word, ký với trường → đính bản scan."
+        onRefresh={reload}
         actions={contract ? <StatusPill status={contract.status} /> : null}
       />
 
@@ -143,9 +169,52 @@ function UploadContractPage() {
                 Quản lý đã từ chối bản trước: {contract.rejectionReason}
               </p>
             ) : null}
-            <pre className="mt-3 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-sm text-neutral-700">
-              {contract.content}
-            </pre>
+
+            <div className="mt-3">
+              <Button variant="outline" size="sm" icon={<FileDown size={14} />} onClick={() => exportContractDoc(contract.id)}>
+                Xuất file Word để xem/in nháp
+              </Button>
+              <p className="mt-1.5 text-xs text-neutral-400">
+                Muốn xem định dạng đẹp thì tải Word về xem — bản chính thức để ký chỉ xuất lại sau khi đã duyệt (Bước 3).
+              </p>
+            </div>
+
+            {status === 'DRAFT' && clauseDrafts ? (
+              <div className="mt-4 space-y-3">
+                {clauseDrafts.map((clause, i) => (
+                  <div key={i} className="rounded-xl border border-neutral-200 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                        Điều {i + 1}. {clause.heading}
+                      </p>
+                      {!clause.editable ? (
+                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-500">
+                          Mẫu chuẩn — không sửa
+                        </span>
+                      ) : null}
+                    </div>
+                    <textarea
+                      rows={3}
+                      readOnly={!clause.editable}
+                      value={clause.body}
+                      onChange={(e) =>
+                        setClauseDrafts((prev) => prev.map((c, idx) => (idx === i ? { ...c, body: e.target.value } : c)))
+                      }
+                      className={`mt-2 w-full rounded-lg border px-2.5 py-1.5 text-sm outline-none ${
+                        clause.editable ? 'border-neutral-200' : 'cursor-not-allowed border-transparent bg-neutral-50 text-neutral-500'
+                      }`}
+                    />
+                  </div>
+                ))}
+                <Button disabled={!clausesDirty || busy} onClick={handleSaveClauses}>
+                  Lưu thay đổi
+                </Button>
+              </div>
+            ) : (
+              <pre className="mt-3 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-sm text-neutral-700">
+                {contract.content}
+              </pre>
+            )}
           </>
         )}
       </Card>

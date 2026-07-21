@@ -63,7 +63,7 @@ public class AttendanceSessionService {
                 FROM operation_plans op
                 JOIN bookings b
                     ON b.id = op.booking_id
-                LEFT JOIN school_representative_profiles srp
+                LEFT JOIN user_profiles srp
                     ON srp.id = b.school_representative_profile_id
                 LEFT JOIN schools s
                     ON s.id = srp.school_id
@@ -547,36 +547,28 @@ public class AttendanceSessionService {
     }
 
     private void writeAudit(UUID sessionId, UUID checkpointId, UUID rosterStudentId, UUID actorId, String action, String reason, Object payload) {
-        String auditStudentColumn = attendanceAuditStudentColumn();
-        if (hasAttendanceAuditCheckpointColumn()) {
-            jdbcTemplate.update("""
-                INSERT INTO attendance_audit_events
-                    (id, session_id, checkpoint_id, %s, actor_id, action, reason, payload, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, now())
-                """.formatted(auditStudentColumn),
-                    UUID.randomUUID(),
-                    sessionId,
-                    checkpointId,
-                    rosterStudentId,
-                    actorId,
-                    action,
-                    reason,
-                    toJson(payload));
-            return;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("sessionId", sessionId);
+        if (checkpointId != null) {
+            body.put("checkpointId", checkpointId);
         }
-
+        if (rosterStudentId != null) {
+            body.put("rosterStudentId", rosterStudentId);
+        }
+        if (payload != null) {
+            body.put("detail", payload);
+        }
         jdbcTemplate.update("""
-                INSERT INTO attendance_audit_events
-                    (id, session_id, %s, actor_id, action, reason, payload, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, now())
-                """.formatted(auditStudentColumn),
+                INSERT INTO audit_logs
+                    (id, domain, action, actor_account_id, target_id, target_type, reason, payload, created_at)
+                VALUES (?, 'ATTENDANCE', ?, ?, ?, 'ATTENDANCE_SESSION', ?, ?::jsonb, now())
+                """,
                 UUID.randomUUID(),
-                sessionId,
-                rosterStudentId,
-                actorId,
                 action,
+                actorId,
+                sessionId,
                 reason,
-                toJson(payload));
+                toJson(body));
     }
 
     private String toJson(Object value) {
@@ -593,18 +585,8 @@ public class AttendanceSessionService {
                 : "student_id";
     }
 
-    private String attendanceAuditStudentColumn() {
-        return hasColumn("public", "attendance_audit_events", "roster_student_id")
-                ? "roster_student_id"
-                : "student_id";
-    }
-
     private boolean hasAttendanceRecordCheckpointColumn() {
         return hasColumn("public", "attendance_records", "checkpoint_id");
-    }
-
-    private boolean hasAttendanceAuditCheckpointColumn() {
-        return hasColumn("public", "attendance_audit_events", "checkpoint_id");
     }
 
     private String attendanceRecordConflictTarget(String studentColumn) {

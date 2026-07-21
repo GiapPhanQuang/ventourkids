@@ -9,10 +9,8 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.identity.entity.School;
-import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
-import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
@@ -58,10 +56,6 @@ class BookingVersionServiceImplTest {
     @Mock
     private BookingVersionRepository bookingVersionRepository;
     @Mock
-    private BookingItineraryItemRepository bookingItineraryItemRepository;
-    @Mock
-    private BookingVersionVehicleRepository bookingVersionVehicleRepository;
-    @Mock
     private ActivityRepository activityRepository;
     @Mock
     private BookingStateMachine bookingStateMachine;
@@ -77,7 +71,7 @@ class BookingVersionServiceImplTest {
     @BeforeEach
     void setUp() {
         bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
-                bookingItineraryItemRepository, bookingVersionVehicleRepository, activityRepository, bookingStateMachine,
+                activityRepository, bookingStateMachine,
                 schoolRepresentativeProfileRepository, tourPackageRepository, tourPackageItineraryItemRepository);
     }
 

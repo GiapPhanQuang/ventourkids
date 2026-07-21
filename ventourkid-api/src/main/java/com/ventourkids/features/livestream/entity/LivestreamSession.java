@@ -1,6 +1,8 @@
 package com.ventourkids.features.livestream.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -99,11 +101,11 @@ public class LivestreamSession {
     private Instant updatedAt;
 
     /**
-     * Danh sách tương tác (chat, reaction) trong phiên này.
-     * Lazy-loaded — chỉ tải khi cần.
+     * Danh sách tương tác (chat, reaction) trong phiên này — stored as JSONB.
      */
-    @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<LivestreamInteraction> interactions = new ArrayList<>();
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "interactions", nullable = false, columnDefinition = "jsonb")
+    private List<java.util.Map<String, Object>> interactions = new ArrayList<>();
 
     @PrePersist
     void prePersist() {
@@ -206,5 +208,9 @@ public class LivestreamSession {
     public Instant getUpdatedAt() { return updatedAt; }
 
     /** @return Danh sách tương tác trong phiên. */
-    public List<LivestreamInteraction> getInteractions() { return interactions; }
+    public List<java.util.Map<String, Object>> getInteractions() { return interactions; }
+
+    public void setInteractions(List<java.util.Map<String, Object>> interactions) {
+        this.interactions = interactions != null ? interactions : new ArrayList<>();
+    }
 }

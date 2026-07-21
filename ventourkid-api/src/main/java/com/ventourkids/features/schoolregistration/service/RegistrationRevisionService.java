@@ -102,13 +102,13 @@ public class RegistrationRevisionService {
         RegistrationRevisionSession session = sessionRepository.findByRequestId(request.getId())
                 .orElse(new RegistrationRevisionSession());
         
-        session.setRequest(request);
+        session.setRequestId(request.getId());
         session.setPhone(normalizedPhone);
         session.setRevisionTokenHash(tokenHash);
         session.setTokenExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
         session.setConsumedAt(null);
         
-        session = sessionRepository.save(session);
+        sessionRepository.save(session);
 
         return new RevisionAccessResponse(session.getId(), rawToken, session.getTokenExpiresAt());
     }
@@ -126,7 +126,8 @@ public class RegistrationRevisionService {
             throw new AppException("INVALID_TOKEN", "Invalid revision token", HttpStatus.UNAUTHORIZED);
         }
 
-        SchoolRepresentativeRegistrationRequest request = session.getRequest();
+        SchoolRepresentativeRegistrationRequest request = requestRepository.findById(session.getRequestId())
+                .orElseThrow(() -> new AppException("REQUEST_NOT_FOUND", "Registration request not found", HttpStatus.NOT_FOUND));
         if (request.getStatus() != RegistrationRequestStatus.REVISION_REQUIRED) {
             throw new AppException("INVALID_STATE", "Request is not in REVISION_REQUIRED state", HttpStatus.BAD_REQUEST);
         }

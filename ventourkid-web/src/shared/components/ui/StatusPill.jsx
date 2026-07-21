@@ -29,6 +29,12 @@ const STATUS_TONE = {
   SIGNED: 'success', // Contract.status — đã đính bản ký
   CANCELLED: 'danger',
   COMPLETED: 'neutral',
+  // OperationPlan.status (KTBMS-OPPLAN) — APPROVED/CANCELLED dùng chung map ở trên.
+  PENDING_PLANNING: 'warning',
+  PLANNING: 'info',
+  IN_REVIEW: 'warning',
+  READY: 'success',
+  IN_PROGRESS: 'info',
 }
 
 export default function StatusPill({ status, label }) {

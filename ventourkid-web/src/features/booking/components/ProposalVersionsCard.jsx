@@ -84,14 +84,16 @@ function VersionRow({ version, defaultOpen }) {
           {version.itineraryItems?.length > 0 ? (
             <div className="mt-4 border-t border-neutral-100 pt-4">
               <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Hoạt động</p>
-              <ul className="mt-1.5 space-y-1 text-sm text-neutral-700">
+              <ul className="mt-1.5 space-y-2 text-sm text-neutral-700">
                 {version.itineraryItems.map((it, index) => (
                   <li key={it.activityId || `${it.kind || 'SLOT'}-${index}`}>
-                    • {it.activityName || 'Hoạt động'}
+                    • {it.title || it.activityName || 'Hoạt động'}
                     {it.destinationName ? <span className="text-neutral-400"> · {it.destinationName}</span> : null}
                     {it.startDatetime ? (
                       <span className="text-neutral-400"> · {new Date(it.startDatetime).toLocaleString('vi-VN')}</span>
                     ) : null}
+                    {it.activityDetail ? <p className="mt-0.5 pl-3 text-xs text-neutral-500">{it.activityDetail}</p> : null}
+                    {it.description ? <p className="mt-0.5 pl-3 text-xs text-neutral-500">{it.description}</p> : null}
                   </li>
                 ))}
               </ul>

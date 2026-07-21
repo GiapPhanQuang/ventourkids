@@ -10,30 +10,28 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Represents the school representative-specific profile for an account.
- *
- * ADR-ALT-01 (2026-07-09, thử nghiệm — chờ auth-dev sign-off): {@code account} giờ NULLABLE.
- * Profile không tài khoản ("managed") = người liên hệ của trường KHÔNG dùng hệ thống, do Sales
- * tạo cho luồng booking kênh OFFLINE; dữ liệu người liên hệ (fullName/positionTitle/phone/email)
- * vốn đã nằm trên bảng này. Khi trường onboard: gắn account vào profile có sẵn (không migrate).
- * LƯU Ý consumer: mọi query giả định account non-null phải tự lọc {@code account IS NOT NULL}.
+ * School representative profile in unified {@code user_profiles} (role_type=SCHOOL_REP).
  */
 @Entity
-@Table(name = "school_representative_profiles")
+@Table(name = "user_profiles")
+@SQLRestriction("role_type = 'SCHOOL_REP'")
 public class SchoolRepresentativeProfile {
     @Id
     private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "account_id", nullable = true, unique = true)
+    @JoinColumn(name = "account_id", nullable = true)
     private Account account;
 
-    /** Audit: account (sale) đã tạo profile managed này — null với profile thường (tự đăng ký). */
+    @Column(name = "role_type", nullable = false, length = 40)
+    private String roleType = UserProfile.ROLE_SCHOOL_REP;
+
     @Column(name = "created_by_account_id")
     private UUID createdByAccountId;
 
@@ -71,6 +69,7 @@ public class SchoolRepresentativeProfile {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        roleType = UserProfile.ROLE_SCHOOL_REP;
         createdAt = now;
         updatedAt = now;
     }
@@ -78,6 +77,7 @@ public class SchoolRepresentativeProfile {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        roleType = UserProfile.ROLE_SCHOOL_REP;
     }
 
     public UUID getId() {

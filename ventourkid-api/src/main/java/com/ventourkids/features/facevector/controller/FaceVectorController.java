@@ -51,6 +51,8 @@ public class FaceVectorController {
             @RequestParam(value = "left", required = false) MultipartFile left,
             @RequestParam(value = "up", required = false) MultipartFile up,
             @RequestParam(value = "down", required = false) MultipartFile down,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "image", required = false) MultipartFile image,
             Authentication authentication) {
         return ApiResponse.success(
                 "Multi-angle face enrollment saved",
@@ -58,7 +60,7 @@ public class FaceVectorController {
                         actorId(authentication),
                         studentId,
                         schoolId,
-                        center,
+                        firstPresent(center, file, image),
                         right,
                         left,
                         up,
@@ -75,6 +77,8 @@ public class FaceVectorController {
             @RequestParam(value = "left", required = false) MultipartFile left,
             @RequestParam(value = "up", required = false) MultipartFile up,
             @RequestParam(value = "down", required = false) MultipartFile down,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "image", required = false) MultipartFile image,
             Authentication authentication) {
         return ApiResponse.success(
                 "Multi-angle face enrollment updated",
@@ -82,7 +86,7 @@ public class FaceVectorController {
                         actorId(authentication),
                         studentId,
                         schoolId,
-                        center,
+                        firstPresent(center, file, image),
                         right,
                         left,
                         up,
@@ -133,6 +137,15 @@ public class FaceVectorController {
 
     private UUID actorId(Authentication authentication) {
         return UUID.fromString(authentication.getName());
+    }
+
+    private MultipartFile firstPresent(MultipartFile... files) {
+        for (MultipartFile file : files) {
+            if (file != null && !file.isEmpty()) {
+                return file;
+            }
+        }
+        return null;
     }
 
 }

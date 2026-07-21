@@ -3,7 +3,6 @@ package com.ventourkids.features.aiassistant.service;
 import com.ventourkids.features.aiassistant.config.AiProperties;
 import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
-import com.ventourkids.features.aiassistant.repository.AiKnowledgeDocumentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.DefaultResourceLoader;
@@ -13,8 +12,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class KnowledgeChunkingServiceTest {
 
@@ -23,9 +20,7 @@ class KnowledgeChunkingServiceTest {
     @BeforeEach
     void setUp() {
         AiProperties properties = AiPropertiesTestSupport.defaults();
-        AiKnowledgeDocumentRepository knowledgeDocumentRepository = mock(AiKnowledgeDocumentRepository.class);
-        when(knowledgeDocumentRepository.findAllByActiveTrueOrderByCreatedAtDesc()).thenReturn(List.of());
-        chunkingService = new KnowledgeChunkingService(properties, new DefaultResourceLoader(), knowledgeDocumentRepository);
+        chunkingService = new KnowledgeChunkingService(properties, new DefaultResourceLoader());
     }
 
     @Test

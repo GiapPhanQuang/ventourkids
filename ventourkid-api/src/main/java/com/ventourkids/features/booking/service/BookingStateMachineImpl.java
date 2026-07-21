@@ -3,8 +3,8 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
-import com.ventourkids.features.booking.entity.BookingStatusHistory;
-import com.ventourkids.features.booking.repository.BookingStatusHistoryRepository;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -32,9 +32,6 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     Set.of("SALES_STAFF")),
             new TransitionRule(BookingStatus.IN_CONSULTATION, BookingTransitionEvent.PROPOSAL_CREATED,
                     BookingStatus.PROPOSAL_SENT, Set.of("SALES_STAFF")),
-            // SALES_STAFF được thêm cho kênh OFFLINE (ADR-ALT-02): accept CHỈ qua finalize hợp đồng
-            // đã ký (contract-as-acceptance), reject = "ghi nhận trường từ chối" với lý do bắt buộc.
-            // Guard theo Booking.channel nằm ở service layer — state machine chỉ biết role.
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_ACCEPTED,
                     BookingStatus.ACCEPTED, Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF")),
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_REJECTED,
@@ -49,13 +46,15 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     BookingStatus.ACCEPTED, Set.of("TOUR_MANAGER")),
             new TransitionRule(BookingStatus.CONTRACT_APPROVED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("TOUR_MANAGER")),
-            // ADR-ALT-02 (2026-07-09): không còn là "skip TM tạm thời" — duyệt hợp đồng đã chuyển lên
-            // TRƯỚC khi ký (ContractStatus.APPROVED_FOR_SIGNING, routing có điều kiện trong
-            // ContractServiceImpl.submitReview). Sau khi bản ký được đính (SIGNED), Sales finalize:
-            // booking ACCEPTED → CONFIRMED bằng rule này. Với kênh OFFLINE, finalize chạy
-            // PROPOSAL_ACCEPTED (rule ở trên) rồi rule này — 2 history riêng.
             new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("SALES_STAFF")),
+            // Đồng bộ ngược từ OperationPlan (ADR-OPPLAN-state-machine-and-seed §D1) — actor là
+            // SYSTEM vì đây là cascade tự động khi operator/TM đổi trạng thái operation plan, không
+            // phải thao tác trực tiếp của người dùng lên booking (cùng mẫu PROPOSAL_EXPIRED).
+            new TransitionRule(BookingStatus.CONFIRMED, BookingTransitionEvent.TOUR_STARTED,
+                    BookingStatus.ONGOING, Set.of("SYSTEM")),
+            new TransitionRule(BookingStatus.ONGOING, BookingTransitionEvent.TOUR_COMPLETED,
+                    BookingStatus.COMPLETED, Set.of("SYSTEM")),
             new TransitionRule(BookingStatus.DRAFT, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")),
             new TransitionRule(BookingStatus.PENDING, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
@@ -63,10 +62,10 @@ public class BookingStateMachineImpl implements BookingStateMachine {
             new TransitionRule(BookingStatus.IN_CONSULTATION, BookingTransitionEvent.CANCEL, BookingStatus.CANCELLED,
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")));
 
-    private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
+    private final AuditLogRepository auditLogRepository;
 
-    public BookingStateMachineImpl(BookingStatusHistoryRepository bookingStatusHistoryRepository) {
-        this.bookingStatusHistoryRepository = bookingStatusHistoryRepository;
+    public BookingStateMachineImpl(AuditLogRepository auditLogRepository) {
+        this.auditLogRepository = auditLogRepository;
     }
 
     @Override
@@ -91,12 +90,10 @@ public class BookingStateMachineImpl implements BookingStateMachine {
         BookingStatus fromStatus = booking.getStatus();
         booking.setStatus(rule.to());
 
-        BookingStatusHistory history = new BookingStatusHistory();
-        history.setBooking(booking);
-        history.setFromStatus(fromStatus);
-        history.setToStatus(rule.to());
-        history.setActorAccountId(actorAccountId);
-        history.setReason(reason);
-        bookingStatusHistoryRepository.save(history);
+        AuditLog log = AuditLog.of("BOOKING", "STATUS_CHANGE", actorAccountId, booking.getId(), "BOOKING");
+        log.setFromStatus(fromStatus.name());
+        log.setToStatus(rule.to().name());
+        log.setReason(reason);
+        auditLogRepository.save(log);
     }
 }

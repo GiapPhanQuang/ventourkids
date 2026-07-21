@@ -5,10 +5,13 @@ import com.ventourkids.features.aiassistant.config.AiProperties;
 import com.ventourkids.features.aiassistant.dto.AiFaqEntryResponse;
 import com.ventourkids.features.aiassistant.dto.CreateAiFaqEntryRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiFaqEntryRequest;
-import com.ventourkids.features.aiassistant.entity.AiFaqEntry;
-import com.ventourkids.features.aiassistant.repository.AiFaqEntryRepository;
+import com.ventourkids.features.aiassistant.entity.AiKnowledgeChunk;
+import com.ventourkids.features.aiassistant.event.AiKnowledgeReindexEvent;
+import com.ventourkids.features.aiassistant.model.AiKnowledgeChunkSourceType;
+import com.ventourkids.features.aiassistant.repository.AiKnowledgeChunkRepository;
 import com.ventourkids.integration.openai.OpenAiEmbeddingClient;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,47 +26,57 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class AiFaqService {
-    private final AiFaqEntryRepository faqEntryRepository;
+    private static final String FAQ_SECTION = "FAQ";
+
+    private final AiKnowledgeChunkRepository chunkRepository;
+    private final KnowledgeChunkAudienceCodec audienceCodec;
     private final AiFaqEmbeddingCache faqEmbeddingCache;
     private final OpenAiEmbeddingClient embeddingClient;
     private final AiProperties aiProperties;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public List<AiFaqEntryResponse> listAll() {
-        return faqEntryRepository.findAllByOrderBySortOrderAscQuestionAsc().stream()
+        return chunkRepository.findBySourceTypeOrderBySortOrderAscQuestionAsc(AiKnowledgeChunkSourceType.FAQ).stream()
                 .map(this::toResponse)
                 .toList();
     }
 
     @Transactional
     public AiFaqEntryResponse create(CreateAiFaqEntryRequest request) {
-        AiFaqEntry entry = new AiFaqEntry();
-        entry.setQuestion(request.question().trim());
-        entry.setAnswer(request.answer().trim());
-        entry.setEnabled(request.enabled());
-        entry.setSortOrder(request.sortOrder());
-        AiFaqEntryResponse response = toResponse(faqEntryRepository.save(entry));
+        UUID id = UUID.randomUUID();
+        AiKnowledgeChunk chunk = new AiKnowledgeChunk();
+        chunk.setId(id);
+        chunk.setSourceType(AiKnowledgeChunkSourceType.FAQ);
+        chunk.setChunkKey("faq-" + id);
+        chunk.setSourceRef(id.toString());
+        chunk.setSection(FAQ_SECTION);
+        chunk.setAudience(audienceCodec.encode(KnowledgeChunkAudienceCodec.ALL_AUDIENCES));
+        applyRequest(chunk, request.question(), request.answer(), request.enabled(), request.sortOrder());
+
+        AiFaqEntryResponse response = toResponse(chunkRepository.save(chunk));
         faqEmbeddingCache.invalidate();
+        triggerReindex();
         return response;
     }
 
     @Transactional
     public AiFaqEntryResponse update(UUID id, UpdateAiFaqEntryRequest request) {
-        AiFaqEntry entry = getEntry(id);
-        entry.setQuestion(request.question().trim());
-        entry.setAnswer(request.answer().trim());
-        entry.setEnabled(request.enabled());
-        entry.setSortOrder(request.sortOrder());
-        AiFaqEntryResponse response = toResponse(faqEntryRepository.save(entry));
+        AiKnowledgeChunk chunk = getChunk(id);
+        applyRequest(chunk, request.question(), request.answer(), request.enabled(), request.sortOrder());
+
+        AiFaqEntryResponse response = toResponse(chunkRepository.save(chunk));
         faqEmbeddingCache.invalidate();
+        triggerReindex();
         return response;
     }
 
     @Transactional
     public void delete(UUID id) {
-        AiFaqEntry entry = getEntry(id);
-        faqEntryRepository.delete(entry);
+        AiKnowledgeChunk chunk = getChunk(id);
+        chunkRepository.delete(chunk);
         faqEmbeddingCache.invalidate();
+        triggerReindex();
     }
 
     @Transactional(readOnly = true)
@@ -73,10 +86,11 @@ public class AiFaqService {
         }
 
         String normalizedQuestion = normalizeQuestion(question);
-        Optional<String> exactMatch = faqEntryRepository.findAllByOrderBySortOrderAscQuestionAsc().stream()
-                .filter(AiFaqEntry::isEnabled)
-                .filter(entry -> normalizeQuestion(entry.getQuestion()).equals(normalizedQuestion))
-                .map(AiFaqEntry::getAnswer)
+        Optional<String> exactMatch = chunkRepository
+                .findBySourceTypeOrderBySortOrderAscQuestionAsc(AiKnowledgeChunkSourceType.FAQ).stream()
+                .filter(AiKnowledgeChunk::isEnabled)
+                .filter(chunk -> normalizeQuestion(chunk.getQuestion()).equals(normalizedQuestion))
+                .map(AiKnowledgeChunk::getAnswer)
                 .findFirst();
         if (exactMatch.isPresent()) {
             return exactMatch;
@@ -89,20 +103,41 @@ public class AiFaqService {
         );
     }
 
-    private AiFaqEntry getEntry(UUID id) {
-        return faqEntryRepository.findById(id)
-                .orElseThrow(() -> new AppException("AI_FAQ_NOT_FOUND", "FAQ entry not found", HttpStatus.NOT_FOUND));
+    private void applyRequest(
+            AiKnowledgeChunk chunk,
+            String question,
+            String answer,
+            boolean enabled,
+            int sortOrder) {
+        chunk.setQuestion(question.trim());
+        chunk.setAnswer(answer.trim());
+        chunk.setEnabled(enabled);
+        chunk.setSortOrder(sortOrder);
     }
 
-    private AiFaqEntryResponse toResponse(AiFaqEntry entry) {
+    private AiKnowledgeChunk getChunk(UUID id) {
+        AiKnowledgeChunk chunk = chunkRepository.findById(id)
+                .orElseThrow(() -> new AppException("AI_FAQ_NOT_FOUND", "FAQ entry not found", HttpStatus.NOT_FOUND));
+        if (!AiKnowledgeChunkSourceType.FAQ.equals(chunk.getSourceType())) {
+            throw new AppException("AI_FAQ_NOT_FOUND", "FAQ entry not found", HttpStatus.NOT_FOUND);
+        }
+        return chunk;
+    }
+
+    private AiFaqEntryResponse toResponse(AiKnowledgeChunk chunk) {
         return new AiFaqEntryResponse(
-                entry.getId(),
-                entry.getQuestion(),
-                entry.getAnswer(),
-                entry.isEnabled(),
-                entry.getSortOrder(),
-                entry.getUpdatedAt()
+                chunk.getId(),
+                chunk.getQuestion(),
+                chunk.getAnswer(),
+                chunk.isEnabled(),
+                chunk.getSortOrder(),
+                chunk.getUpdatedAt()
         );
+    }
+
+    private void triggerReindex() {
+        chunkRepository.flush();
+        eventPublisher.publishEvent(new AiKnowledgeReindexEvent(true));
     }
 
     private String normalizeQuestion(String value) {

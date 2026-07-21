@@ -19,11 +19,9 @@ import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
-import com.ventourkids.management.tourcatalog.repository.TagRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
-import com.ventourkids.management.tourcatalog.repository.TourPackageTagRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -69,10 +67,6 @@ class TourPackageServiceImplTest {
     @Mock
     private DestinationRepository destinationRepository;
     @Mock
-    private TagRepository tagRepository;
-    @Mock
-    private TourPackageTagRepository tourPackageTagRepository;
-    @Mock
     private TourPackageImageRepository tourPackageImageRepository;
     @Mock
     private MediaStorageService mediaStorageService;
@@ -84,10 +78,9 @@ class TourPackageServiceImplTest {
     @BeforeEach
     void setUp() {
         tourPackageService = new TourPackageServiceImpl(tourPackageRepository, itineraryItemRepository,
-                activityRepository, destinationRepository, tagRepository, tourPackageTagRepository, tourPackageImageRepository,
+                activityRepository, destinationRepository, tourPackageImageRepository,
                 mediaStorageService, eventPublisher);
         // toResponse() enriches with tags + itinerary count on every mapping.
-        lenient().when(tourPackageTagRepository.findByTourPackage_Id(any())).thenReturn(List.of());
         lenient().when(itineraryItemRepository.findByTourPackage_IdOrderByStartTimeAsc(any())).thenReturn(List.of());
         lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(any()))
                 .thenReturn(List.of());
