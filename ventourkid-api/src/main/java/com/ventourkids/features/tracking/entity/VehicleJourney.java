@@ -1,13 +1,7 @@
 package com.ventourkids.features.tracking.entity;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import jakarta.persistence.*;
+import lombok.*;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,42 +9,64 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "vehicle_journeys")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class VehicleJourney {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
+
+    @Column(name = "operation_vehicle_id", nullable = false)
     private UUID operationVehicleId;
+
+    @Column(name = "service_date", nullable = false)
     private LocalDate serviceDate;
-    private String status = "READY";
+
+    @Column(name = "status", nullable = false, length = 30)
+    @Builder.Default
+    private String status = "READY"; // READY, BOARDING, IN_TRANSIT, AT_CHECKPOINT, ARRIVED, COMPLETED, CANCELLED
+
+    @Column(name = "departed_at")
     private Instant departedAt;
+
+    @Column(name = "arrived_at")
     private Instant arrivedAt;
+
+    @Column(name = "completed_at")
     private Instant completedAt;
+
+    @Column(name = "started_by_account_id")
     private UUID startedByAccountId;
+
+    @Column(name = "completed_by_account_id")
     private UUID completedByAccountId;
-    @Version private long version;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
+    @Column(name = "created_at", updatable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at")
     private Instant updatedAt;
 
-    @PrePersist void prePersist() { createdAt = updatedAt = Instant.now(); }
-    @PreUpdate void preUpdate() { updatedAt = Instant.now(); }
-    public UUID getId() { return id; }
-    public UUID getOperationPlanId() { return operationPlanId; }
-    public void setOperationPlanId(UUID value) { operationPlanId = value; }
-    public UUID getOperationVehicleId() { return operationVehicleId; }
-    public void setOperationVehicleId(UUID value) { operationVehicleId = value; }
-    public LocalDate getServiceDate() { return serviceDate; }
-    public void setServiceDate(LocalDate value) { serviceDate = value; }
-    public String getStatus() { return status; }
-    public void setStatus(String value) { status = value; }
-    public Instant getDepartedAt() { return departedAt; }
-    public void setDepartedAt(Instant value) { departedAt = value; }
-    public Instant getArrivedAt() { return arrivedAt; }
-    public void setArrivedAt(Instant value) { arrivedAt = value; }
-    public Instant getCompletedAt() { return completedAt; }
-    public void setCompletedAt(Instant value) { completedAt = value; }
-    public UUID getStartedByAccountId() { return startedByAccountId; }
-    public void setStartedByAccountId(UUID value) { startedByAccountId = value; }
-    public void setCompletedByAccountId(UUID value) { completedByAccountId = value; }
-    public UUID getCompletedByAccountId() { return completedByAccountId; }
-}
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) createdAt = Instant.now();
+        if (updatedAt == null) updatedAt = Instant.now();
+    }
 
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+}

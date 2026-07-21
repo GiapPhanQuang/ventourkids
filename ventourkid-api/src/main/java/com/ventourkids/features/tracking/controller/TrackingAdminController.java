@@ -1,56 +1,91 @@
 package com.ventourkids.features.tracking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
-import com.ventourkids.features.tracking.dto.PreciseTelemetryDto;
-import com.ventourkids.features.tracking.service.PreciseTelemetryAccessService;
+import com.ventourkids.features.tracking.dto.DeviceDto.*;
+import com.ventourkids.features.tracking.service.TrackerAssignmentService;
+import com.ventourkids.features.tracking.service.TrackerReplacementService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import org.springframework.web.bind.annotation.RequestParam;
-import com.ventourkids.features.tracking.service.TrackingPrincipal;
 
 @RestController
-@RequestMapping("/api/v1/tracking")
+@RequestMapping("/api/v1/tracking/assignments")
+@RequiredArgsConstructor
 public class TrackingAdminController {
-    private final PreciseTelemetryAccessService preciseTelemetryAccessService;
-    private final com.ventourkids.features.tracking.service.TrackingScopeService trackingScopeService;
 
-    public TrackingAdminController(PreciseTelemetryAccessService preciseTelemetryAccessService,
-                                   com.ventourkids.features.tracking.service.TrackingScopeService trackingScopeService) {
-        this.preciseTelemetryAccessService = preciseTelemetryAccessService;
-        this.trackingScopeService = trackingScopeService;
-    }
+    private final TrackerAssignmentService trackerAssignmentService;
+    private final TrackerReplacementService trackerReplacementService;
 
-    @GetMapping("/raw-telemetry")
-    public ApiResponse<List<PreciseTelemetryDto>> rawTelemetry(
-            @RequestParam UUID operationPlanId,
-            @RequestHeader(name = "X-Tracking-Audit-Reason", required = false) String trackingAuditReason,
-            @RequestHeader(name = "X-Audit-Reason", required = false) String auditReason,
+    @PostMapping
+    public ApiResponse<TrackerAssignmentResponse> assignTracker(
+            @RequestBody AssignTrackerRequest request,
             Authentication authentication) {
-        String reason = trackingAuditReason != null && !trackingAuditReason.isBlank() ? trackingAuditReason : auditReason;
-        boolean allowed = trackingScopeService.canViewRawTelemetry(
-                authentication, operationPlanId, reason != null && !reason.isBlank());
-        TrackingPrincipal principal = TrackingPrincipal.from(authentication).orElse(null);
-        return ApiResponse.success(
-                "Raw telemetry",
-                preciseTelemetryAccessService.latestPreciseTelemetry(operationPlanId, allowed, reason,
-                        principal == null ? null : principal.accountId(),
-                        principal == null ? role(authentication) : principal.role()));
+        return ApiResponse.success("Tracker assigned",
+                trackerAssignmentService.assignTracker(request, actorId(authentication)));
     }
 
-    private String role(Authentication authentication) {
-        if (authentication == null) {
-            return null;
+    @DeleteMapping("/{assignmentId}")
+    public ApiResponse<Void> unassignTracker(@PathVariable UUID assignmentId) {
+        trackerAssignmentService.unassignTracker(assignmentId);
+        return ApiResponse.success("Tracker unassigned");
+    }
+
+    @GetMapping("/operations/{operationPlanId}")
+    public ApiResponse<List<TrackerAssignmentResponse>> getAssignmentsByPlan(@PathVariable UUID operationPlanId) {
+        return ApiResponse.success("Tracker assignments",
+                trackerAssignmentService.getAssignmentsByOperationPlan(operationPlanId));
+    }
+
+    @PostMapping("/replace")
+    public ApiResponse<TrackerAssignmentResponse> replaceTracker(
+            @RequestBody ReplaceTrackerRequest request,
+            Authentication authentication) {
+        normalizeReplaceRequest(request);
+        return ApiResponse.success("Tracker replaced",
+                trackerReplacementService.replaceTracker(request, actorId(authentication)));
+    }
+
+    @PostMapping("/{assignmentId}/replacement-preview")
+    public ApiResponse<Map<String, Object>> replacementPreview(
+            @PathVariable UUID assignmentId,
+            @RequestBody ReplaceTrackerRequest request) {
+        normalizeReplaceRequest(request);
+        request.setCurrentAssignmentId(assignmentId);
+        return ApiResponse.success("Replacement preview",
+                trackerReplacementService.previewReplacement(request));
+    }
+
+    @PostMapping("/{assignmentId}/replace-device")
+    public ApiResponse<TrackerAssignmentResponse> replaceDevice(
+            @PathVariable UUID assignmentId,
+            @RequestBody ReplaceTrackerRequest request,
+            Authentication authentication) {
+        normalizeReplaceRequest(request);
+        request.setCurrentAssignmentId(assignmentId);
+        return ApiResponse.success("Tracker replaced",
+                trackerReplacementService.replaceTracker(request, actorId(authentication)));
+    }
+
+    private void normalizeReplaceRequest(ReplaceTrackerRequest request) {
+        if (request.getQrCodeToken() == null && request.getNewDeviceQrPayload() != null) {
+            request.setQrCodeToken(request.getNewDeviceQrPayload());
         }
-        return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .findFirst()
-                .orElse(null);
+        if (request.getReplacementReason() == null && request.getReason() != null) {
+            request.setReplacementReason(request.getReason());
+        }
+    }
+
+    private UUID actorId(Authentication authentication) {
+        return authentication == null ? null : UUID.fromString(authentication.getName());
     }
 }

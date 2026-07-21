@@ -1,11 +1,8 @@
 package com.ventourkids.features.tracking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
-import com.ventourkids.features.tracking.dto.OperationTrackingPolicyDto;
-import com.ventourkids.features.tracking.dto.UpdateTrackingPolicyRequest;
 import com.ventourkids.features.tracking.service.OperationTrackingPolicyService;
-import jakarta.validation.Valid;
-import org.springframework.security.core.Authentication;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -13,30 +10,32 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/tracking/operations/{operationPlanId}/policy")
+@RequiredArgsConstructor
 public class OperationTrackingPolicyController {
-    private final OperationTrackingPolicyService policyService;
 
-    public OperationTrackingPolicyController(OperationTrackingPolicyService policyService) {
-        this.policyService = policyService;
-    }
+    private final OperationTrackingPolicyService operationTrackingPolicyService;
 
     @GetMapping
-    public ApiResponse<OperationTrackingPolicyDto> get(
-            @PathVariable UUID operationPlanId,
-            Authentication authentication) {
-        return ApiResponse.success("Operation tracking policy", policyService.get(operationPlanId, authentication));
+    public ApiResponse<String> getPolicy(@PathVariable UUID operationPlanId) {
+        return ApiResponse.success("Tracking policy",
+                operationTrackingPolicyService.getTrackingPolicyJson(operationPlanId));
     }
 
     @PutMapping
-    public ApiResponse<OperationTrackingPolicyDto> update(
+    public ApiResponse<Void> updatePolicy(
             @PathVariable UUID operationPlanId,
-            @Valid @RequestBody UpdateTrackingPolicyRequest request,
-            Authentication authentication) {
-        return ApiResponse.success("Operation tracking policy updated",
-                policyService.update(operationPlanId, request, authentication));
+            @RequestBody Map<String, Object> policy) {
+        try {
+            String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(policy);
+            operationTrackingPolicyService.updateTrackingPolicyJson(operationPlanId, json);
+            return ApiResponse.success("Tracking policy updated");
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Invalid tracking policy payload", exception);
+        }
     }
 }

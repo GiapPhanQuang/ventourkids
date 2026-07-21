@@ -1,48 +1,65 @@
 package com.ventourkids.features.tracking.entity;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+import lombok.*;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "operation_vehicles")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class OperationVehicle {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
-    private UUID bookingVersionVehicleId;
-    private String vehicleCode;
-    private String plateNumber;
+
+    @Column(name = "vehicle_type", nullable = false, length = 100)
     private String vehicleType;
-    private Integer capacity;
-    private String status = "ACTIVE";
+
+    @Column(name = "vehicle_id")
+    private UUID vehicleId;
+
+    @Column(name = "seat_capacity")
+    private Integer seatCapacity;
+
+    @Column(name = "plate_number", length = 20)
+    private String plateNumber;
+
+    @Column(name = "driver_name", length = 150)
+    private String driverName;
+
+    @Column(name = "driver_phone", length = 20)
+    private String driverPhone;
+
+    @Column(name = "tour_guide_profile_id")
+    private UUID tourGuideProfileId;
+
+    @Column(name = "tracker_device_code", length = 50)
+    private String trackerDeviceCode;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @PrePersist void prePersist() { createdAt = updatedAt = Instant.now(); }
-    @PreUpdate void preUpdate() { updatedAt = Instant.now(); }
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
-    public UUID getOperationPlanId() { return operationPlanId; }
-    public void setOperationPlanId(UUID value) { operationPlanId = value; }
-    public UUID getBookingVersionVehicleId() { return bookingVersionVehicleId; }
-    public void setBookingVersionVehicleId(UUID value) { bookingVersionVehicleId = value; }
-    public String getVehicleCode() { return vehicleCode; }
-    public void setVehicleCode(String value) { vehicleCode = value; }
-    public String getPlateNumber() { return plateNumber; }
-    public void setPlateNumber(String value) { plateNumber = value; }
-    public String getVehicleType() { return vehicleType; }
-    public void setVehicleType(String value) { vehicleType = value; }
-    public Integer getCapacity() { return capacity; }
-    public void setCapacity(Integer value) { capacity = value; }
-    public String getStatus() { return status; }
-    public void setStatus(String value) { status = value; }
-}
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) createdAt = Instant.now();
+        if (updatedAt == null) updatedAt = Instant.now();
+    }
 
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+}

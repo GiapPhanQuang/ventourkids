@@ -1,16 +1,11 @@
 package com.ventourkids.features.tracking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
-import com.ventourkids.features.tracking.dto.ResolveTrackingAlertRequest;
-import com.ventourkids.features.tracking.dto.TrackingAlertDto;
-import com.ventourkids.features.tracking.dto.TrackingSosRequest;
-import com.ventourkids.features.tracking.entity.TrackingAlertStatus;
-import com.ventourkids.features.tracking.service.TrackingAlertOperationService;
-import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
+import com.ventourkids.features.tracking.dto.OpsDto.AcknowledgeAlertRequest;
+import com.ventourkids.features.tracking.dto.OpsDto.ResolveAlertRequest;
+import com.ventourkids.features.tracking.entity.TrackingAlert;
+import com.ventourkids.features.tracking.service.TrackingAlertService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,53 +15,79 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/tracking/operations/{operationPlanId}")
+@RequestMapping("/api/v1/tracking")
+@RequiredArgsConstructor
 public class TrackingAlertController {
-    private final TrackingAlertOperationService alertService;
 
-    public TrackingAlertController(TrackingAlertOperationService alertService) {
-        this.alertService = alertService;
-    }
+    private final TrackingAlertService trackingAlertService;
 
-    @GetMapping("/alerts")
-    public ApiResponse<Page<TrackingAlertDto>> alerts(
+    @GetMapping("/operations/{operationPlanId}/alerts")
+    public ApiResponse<List<TrackingAlert>> getAlerts(
             @PathVariable UUID operationPlanId,
-            @RequestParam(required = false) TrackingAlertStatus status,
-            @PageableDefault(size = 20, sort = "lastOccurredAt", direction = Sort.Direction.DESC)
-            Pageable pageable,
+            @RequestParam(required = false) String status,
             Authentication authentication) {
         return ApiResponse.success("Tracking alerts",
-                alertService.list(operationPlanId, status, pageable, authentication));
+                trackingAlertService.getAlertsByPlan(operationPlanId, status));
     }
 
-    @PostMapping("/alerts/{alertId}/acknowledge")
-    public ApiResponse<TrackingAlertDto> acknowledge(
+    @PostMapping("/operations/{operationPlanId}/alerts/{alertId}/acknowledge")
+    public ApiResponse<TrackingAlert> acknowledgeAlert(
             @PathVariable UUID operationPlanId,
             @PathVariable UUID alertId,
             Authentication authentication) {
-        return ApiResponse.success("Tracking alert acknowledged",
-                alertService.acknowledge(operationPlanId, alertId, authentication));
+        AcknowledgeAlertRequest request = AcknowledgeAlertRequest.builder().alertId(alertId).build();
+        return ApiResponse.success("Alert acknowledged",
+                trackingAlertService.acknowledgeAlert(request, actorId(authentication)));
     }
 
-    @PostMapping("/alerts/{alertId}/resolve")
-    public ApiResponse<TrackingAlertDto> resolve(
+    @PostMapping("/operations/{operationPlanId}/alerts/{alertId}/resolve")
+    public ApiResponse<TrackingAlert> resolveAlert(
             @PathVariable UUID operationPlanId,
             @PathVariable UUID alertId,
-            @Valid @RequestBody ResolveTrackingAlertRequest request,
+            @RequestBody(required = false) ResolveAlertRequest body,
             Authentication authentication) {
-        return ApiResponse.success("Tracking alert resolved",
-                alertService.resolve(operationPlanId, alertId, request.note(), authentication));
+        ResolveAlertRequest request = ResolveAlertRequest.builder()
+                .alertId(alertId)
+                .resolutionNote(resolveNote(body))
+                .build();
+        return ApiResponse.success("Alert resolved",
+                trackingAlertService.resolveAlert(request, actorId(authentication)));
     }
 
-    @PostMapping("/sos")
-    public ApiResponse<TrackingAlertDto> sos(
-            @PathVariable UUID operationPlanId,
-            @Valid @RequestBody TrackingSosRequest request,
+    @PostMapping("/alerts/ack")
+    public ApiResponse<TrackingAlert> acknowledgeAlertLegacy(
+            @RequestBody AcknowledgeAlertRequest request,
             Authentication authentication) {
-        return ApiResponse.success("SOS created",
-                alertService.sos(operationPlanId, request, authentication));
+        return ApiResponse.success("Alert acknowledged",
+                trackingAlertService.acknowledgeAlert(request, actorId(authentication)));
+    }
+
+    @PostMapping("/alerts/resolve")
+    public ApiResponse<TrackingAlert> resolveAlertLegacy(
+            @RequestBody ResolveAlertRequest request,
+            Authentication authentication) {
+        if (request.getResolutionNote() == null && request.getNote() != null) {
+            request.setResolutionNote(request.getNote());
+        }
+        return ApiResponse.success("Alert resolved",
+                trackingAlertService.resolveAlert(request, actorId(authentication)));
+    }
+
+    private UUID actorId(Authentication authentication) {
+        return authentication == null ? null : UUID.fromString(authentication.getName());
+    }
+
+    private String resolveNote(ResolveAlertRequest body) {
+        if (body == null) {
+            return null;
+        }
+        if (body.getResolutionNote() != null) {
+            return body.getResolutionNote();
+        }
+        return body.getNote();
     }
 }

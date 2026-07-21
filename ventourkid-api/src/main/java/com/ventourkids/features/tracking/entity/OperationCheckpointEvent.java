@@ -1,52 +1,54 @@
 package com.ventourkids.features.tracking.entity;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+import lombok.*;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "operation_checkpoint_events")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class OperationCheckpointEvent {
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Column(name = "journey_id", nullable = false)
     private UUID journeyId;
+
+    @Column(name = "checkpoint_id", nullable = false)
     private UUID checkpointId;
+
+    @Column(name = "telemetry_event_id")
     private UUID telemetryEventId;
+
+    @Column(name = "actor_account_id")
     private UUID actorAccountId;
-    private String eventType;
-    private String source;
+
+    @Column(name = "event_type", nullable = false, length = 40)
+    private String eventType; // ARRIVAL, DEPARTURE
+
+    @Column(name = "source", nullable = false, length = 20)
+    private String source; // GUIDE, GEOFENCE, SYSTEM
+
+    @Column(name = "idempotency_key", length = 120)
     private String idempotencyKey;
+
+    @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
+
+    @Column(name = "created_at", updatable = false)
     private Instant createdAt;
 
     @PrePersist
-    void prePersist() {
-        createdAt = createdAt == null ? Instant.now() : createdAt;
-        occurredAt = occurredAt == null ? Instant.now() : occurredAt;
+    protected void onCreate() {
+        if (createdAt == null) createdAt = Instant.now();
+        if (occurredAt == null) occurredAt = Instant.now();
     }
-
-    public UUID getId() { return id; }
-    public UUID getJourneyId() { return journeyId; }
-    public void setJourneyId(UUID value) { journeyId = value; }
-    public UUID getCheckpointId() { return checkpointId; }
-    public void setCheckpointId(UUID value) { checkpointId = value; }
-    public UUID getTelemetryEventId() { return telemetryEventId; }
-    public void setTelemetryEventId(UUID value) { telemetryEventId = value; }
-    public UUID getActorAccountId() { return actorAccountId; }
-    public void setActorAccountId(UUID value) { actorAccountId = value; }
-    public String getEventType() { return eventType; }
-    public void setEventType(String value) { eventType = value; }
-    public String getSource() { return source; }
-    public void setSource(String value) { source = value; }
-    public String getIdempotencyKey() { return idempotencyKey; }
-    public void setIdempotencyKey(String value) { idempotencyKey = value; }
-    public Instant getOccurredAt() { return occurredAt; }
-    public void setOccurredAt(Instant value) { occurredAt = value; }
 }

@@ -1,74 +1,158 @@
 package com.ventourkids.features.tracking.service;
 
-import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.tracking.dto.OperationCheckpointDto;
-import com.ventourkids.features.tracking.dto.TrackingEtaDto;
-import com.ventourkids.features.tracking.dto.TrackingSnapshotDto;
-import com.ventourkids.features.tracking.entity.TrackingAlertStatus;
-import com.ventourkids.features.tracking.entity.AssignmentTargetType;
-import com.ventourkids.features.tracking.entity.TrackingAuditAction;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.features.tracking.dto.TrackingContractDto.*;
+import com.ventourkids.features.tracking.entity.GpsDevice;
+import com.ventourkids.features.tracking.entity.OperationCheckpoint;
+import com.ventourkids.features.tracking.entity.TrackerAssignment;
+import com.ventourkids.features.tracking.entity.TrackingAlert;
+import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.OperationCheckpointRepository;
-import com.ventourkids.features.tracking.repository.TrackingEtaSnapshotRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.core.Authentication;
+import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
+@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TrackingSnapshotService {
-    private final TrackingScopeService scopeService;
-    private final LocationSnapshotService locationService;
-    private final OperationCheckpointRepository checkpointRepository;
-    private final TrackingEtaSnapshotRepository etaRepository;
-    private final TrackingAlertOperationService alertOperationService;
-    private final TrackerAssignmentRepository assignmentRepository;
-    private final TrackingAuditPersistenceService auditService;
 
-    public TrackingSnapshotService(
-            TrackingScopeService scopeService,
-            LocationSnapshotService locationService,
-            OperationCheckpointRepository checkpointRepository,
-            TrackingEtaSnapshotRepository etaRepository,
-            TrackingAlertOperationService alertOperationService,
-            TrackerAssignmentRepository assignmentRepository,
-            TrackingAuditPersistenceService auditService) {
-        this.scopeService = scopeService;
-        this.locationService = locationService;
-        this.checkpointRepository = checkpointRepository;
-        this.etaRepository = etaRepository;
-        this.alertOperationService = alertOperationService;
-        this.assignmentRepository = assignmentRepository;
-        this.auditService = auditService;
+    private final TrackerAssignmentRepository trackerAssignmentRepository;
+    private final GpsDeviceRepository gpsDeviceRepository;
+    private final OperationCheckpointRepository operationCheckpointRepository;
+    private final TrackingAlertRepository trackingAlertRepository;
+    private final ObjectMapper objectMapper;
+
+    public TrackingSnapshotResponse snapshot(UUID operationPlanId) {
+        List<TrackerLocationView> locations = locationsForPlan(operationPlanId);
+        List<CheckpointView> checkpoints = operationCheckpointRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(operationPlanId)
+                .stream()
+                .map(this::toCheckpoint)
+                .toList();
+        List<AlertView> alerts = trackingAlertRepository
+                .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
+                .stream()
+                .map(this::toAlert)
+                .toList();
+
+        List<Map<String, Object>> etas = new ArrayList<>();
+        for (TrackerAssignment assignment : trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)) {
+            if (assignment.getEtaByCheckpoint() != null && !assignment.getEtaByCheckpoint().isBlank()
+                    && !"{}".equals(assignment.getEtaByCheckpoint())) {
+                try {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> parsed = objectMapper.readValue(assignment.getEtaByCheckpoint(), Map.class);
+                    parsed.put("assignmentId", assignment.getId().toString());
+                    etas.add(parsed);
+                } catch (Exception ignored) {
+                    // skip malformed eta json
+                }
+            }
+        }
+
+        return TrackingSnapshotResponse.builder()
+                .operationPlanId(operationPlanId)
+                .generatedAt(Instant.now())
+                .locations(locations)
+                .etas(etas)
+                .checkpoints(checkpoints)
+                .activeAlerts(alerts)
+                .build();
     }
 
-    public TrackingSnapshotDto snapshot(UUID operationPlanId, Authentication authentication) {
-        TrackingPrincipal principal = scopeService.principal(authentication)
-                .filter(value -> scopeService.canViewOperationPlanLocations(authentication, operationPlanId))
-                .orElseThrow(() -> new AppException(TrackingErrorCodes.LOCATION_SCOPE_DENIED,
-                        "Tracking operation scope denied", HttpStatus.FORBIDDEN));
-        Set<UUID> visible = scopeService.visibleAssignmentIds(authentication, operationPlanId);
-        assignmentRepository.findAllById(visible).stream()
-                .filter(assignment -> assignment.getTargetType() == AssignmentTargetType.SELECTED_STUDENT)
-                .forEach(assignment -> auditService.record(
-                        principal.accountId(), principal.role(), operationPlanId,
-                        AssignmentTargetType.SELECTED_STUDENT, assignment.getTargetId(), assignment.getId(),
-                        TrackingAuditAction.VIEW_SELECTED_STUDENT_LAST_KNOWN,
-                        "TRACKING_SNAPSHOT_SAFETY_VIEW", "ALLOWED", null));
-        var locations = locationService.locationsForOperationPlan(operationPlanId, principal.role(), visible);
-        var etas = etaRepository.findByAssignmentIdIn(visible).stream().map(TrackingEtaDto::from).toList();
-        var checkpoints = checkpointRepository.findByOperationPlanIdOrderBySequenceNo(operationPlanId)
-                .stream().map(OperationCheckpointDto::from).toList();
-        var alerts = alertOperationService.list(operationPlanId, TrackingAlertStatus.OPEN,
-                PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "lastOccurredAt")), authentication)
-                .getContent();
-        return new TrackingSnapshotDto(operationPlanId, Instant.now(), locations, etas, checkpoints, alerts);
+    public List<TrackerLocationView> locationsForPlan(UUID operationPlanId) {
+        return trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
+                .map(this::toLocation)
+                .filter(view -> view.getLatitude() != null && view.getLongitude() != null)
+                .toList();
+    }
+
+    public TrackerLocationView locationForAssignment(UUID assignmentId) {
+        TrackerAssignment assignment = trackerAssignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new IllegalArgumentException("Assignment not found"));
+        return toLocation(assignment);
+    }
+
+    private TrackerLocationView toLocation(TrackerAssignment assignment) {
+        GpsDevice device = gpsDeviceRepository.findById(assignment.getDeviceId()).orElse(null);
+        BigDecimal lat = null;
+        BigDecimal lng = null;
+        BigDecimal speed = null;
+        Integer battery = null;
+        Instant recordedAt = null;
+        if (assignment.getLastLocation() != null) {
+            try {
+                JsonNode node = objectMapper.readTree(assignment.getLastLocation());
+                if (node.hasNonNull("latitude")) lat = node.get("latitude").decimalValue();
+                if (node.hasNonNull("longitude")) lng = node.get("longitude").decimalValue();
+                if (node.hasNonNull("speedKph")) speed = node.get("speedKph").decimalValue();
+                if (node.hasNonNull("batteryLevel")) battery = node.get("batteryLevel").asInt();
+                if (node.hasNonNull("recordedAt")) recordedAt = Instant.parse(node.get("recordedAt").asText());
+            } catch (Exception ignored) {
+                // leave nulls
+            }
+        }
+        Instant seenAt = device != null ? device.getLastSeenAt() : null;
+        Long age = seenAt == null ? null : Duration.between(seenAt, Instant.now()).getSeconds();
+        UUID targetId = assignment.getOperationVehicleId() != null
+                ? assignment.getOperationVehicleId()
+                : assignment.getRosterStudentId() != null
+                ? assignment.getRosterStudentId()
+                : assignment.getTargetId();
+        return TrackerLocationView.builder()
+                .assignmentId(assignment.getId())
+                .targetType(assignment.getTargetType())
+                .targetId(targetId)
+                .deviceId(assignment.getDeviceId())
+                .deviceCode(device != null ? device.getDeviceCode() : null)
+                .latitude(lat)
+                .longitude(lng)
+                .speedKph(speed)
+                .trackerState(device != null ? device.getTrackerState() : null)
+                .batteryLevel(battery != null ? battery : (device != null ? device.getBatteryLevel() : null))
+                .signalQuality(device != null ? device.getSignalQuality() : null)
+                .recordedAt(recordedAt)
+                .lastSeenAgeSeconds(age)
+                .build();
+    }
+
+    private CheckpointView toCheckpoint(OperationCheckpoint checkpoint) {
+        return CheckpointView.builder()
+                .id(checkpoint.getId())
+                .sortOrder(checkpoint.getSortOrder())
+                .kind(checkpoint.getKind())
+                .name(checkpoint.getName())
+                .latitude(checkpoint.getLatitude())
+                .longitude(checkpoint.getLongitude())
+                .plannedStart(checkpoint.getPlannedStart())
+                .plannedEnd(checkpoint.getPlannedEnd())
+                .build();
+    }
+
+    private AlertView toAlert(TrackingAlert alert) {
+        return AlertView.builder()
+                .id(alert.getId())
+                .operationPlanId(alert.getOperationPlanId())
+                .assignmentId(alert.getAssignmentId())
+                .alertType(alert.getAlertType())
+                .severity(alert.getSeverity())
+                .status(alert.getStatus())
+                .title(alert.getTitle())
+                .message(alert.getMessage())
+                .firstOccurredAt(alert.getFirstOccurredAt())
+                .lastOccurredAt(alert.getLastOccurredAt())
+                .build();
     }
 }

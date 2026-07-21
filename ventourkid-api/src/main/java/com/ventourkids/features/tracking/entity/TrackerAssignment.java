@@ -1,170 +1,102 @@
 package com.ventourkids.features.tracking.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "tracker_assignments")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class TrackerAssignment {
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "device_id", nullable = false)
-    private GpsDevice device;
+    @Column(name = "device_id", nullable = false)
+    private UUID deviceId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private AssignmentTargetType targetType;
+    @Column(name = "operation_plan_id")
+    private UUID operationPlanId;
 
-    @Column(nullable = false)
+    @Column(name = "operation_vehicle_id")
+    private UUID operationVehicleId;
+
+    @Column(name = "roster_student_id")
+    private UUID rosterStudentId;
+
+    @Column(name = "target_type", nullable = false, length = 30)
+    private String targetType; // VEHICLE, SELECTED_STUDENT, GROUP
+
+    @Column(name = "target_id")
     private UUID targetId;
 
-    private UUID operationPlanId;
-    private UUID operationVehicleId;
-    private UUID rosterStudentId;
+    @Column(name = "assigned_by_account_id")
     private UUID assignedByAccountId;
-    @Version
-    private long version;
-    private String selectedTrackerReason;
-    private boolean schoolConfirmedAuthorization;
+
+    @Column(name = "active", nullable = false)
+    @Builder.Default
     private boolean active = true;
-    private boolean replaced;
+
+    @Column(name = "replaced", nullable = false)
+    @Builder.Default
+    private boolean replaced = false;
+
+    @Column(name = "selected_tracker_reason")
+    private String selectedTrackerReason;
+
+    @Column(name = "school_confirmed_authorization")
+    @Builder.Default
+    private boolean schoolConfirmedAuthorization = true;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "last_location", columnDefinition = "jsonb")
+    private String lastLocation;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "geofence_states", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default
+    private String geofenceStates = "{}";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "eta_by_checkpoint", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default
+    private String etaByCheckpoint = "{}";
+
+    @Column(name = "assigned_at")
     private Instant assignedAt;
+
+    @Column(name = "replaced_at")
     private Instant replacedAt;
+
+    @Column(name = "created_at", updatable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at")
     private Instant updatedAt;
 
     @PrePersist
-    void prePersist() {
-        Instant now = Instant.now();
-        assignedAt = assignedAt == null ? now : assignedAt;
-        createdAt = now;
-        updatedAt = now;
+    protected void onCreate() {
+        if (createdAt == null) createdAt = Instant.now();
+        if (updatedAt == null) updatedAt = Instant.now();
+        if (assignedAt == null) assignedAt = Instant.now();
     }
 
     @PreUpdate
-    void preUpdate() {
+    protected void onUpdate() {
         updatedAt = Instant.now();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
-    public GpsDevice getDevice() {
-        return device;
-    }
-
-    public void setDevice(GpsDevice device) {
-        this.device = device;
-    }
-
-    public AssignmentTargetType getTargetType() {
-        return targetType;
-    }
-
-    public void setTargetType(AssignmentTargetType targetType) {
-        this.targetType = targetType;
-    }
-
-    public UUID getTargetId() {
-        return targetId;
-    }
-
-    public void setTargetId(UUID targetId) {
-        this.targetId = targetId;
-    }
-
-    public UUID getOperationPlanId() {
-        return operationPlanId;
-    }
-
-    public void setOperationPlanId(UUID operationPlanId) {
-        this.operationPlanId = operationPlanId;
-    }
-
-    public UUID getOperationVehicleId() {
-        return operationVehicleId;
-    }
-
-    public void setOperationVehicleId(UUID operationVehicleId) {
-        this.operationVehicleId = operationVehicleId;
-    }
-
-    public UUID getRosterStudentId() {
-        return rosterStudentId;
-    }
-
-    public void setRosterStudentId(UUID rosterStudentId) {
-        this.rosterStudentId = rosterStudentId;
-    }
-
-    public UUID getAssignedByAccountId() {
-        return assignedByAccountId;
-    }
-
-    public void setAssignedByAccountId(UUID assignedByAccountId) {
-        this.assignedByAccountId = assignedByAccountId;
-    }
-
-    public String getSelectedTrackerReason() {
-        return selectedTrackerReason;
-    }
-
-    public void setSelectedTrackerReason(String selectedTrackerReason) {
-        this.selectedTrackerReason = selectedTrackerReason;
-    }
-
-    public boolean isSchoolConfirmedAuthorization() {
-        return schoolConfirmedAuthorization;
-    }
-
-    public void setSchoolConfirmedAuthorization(boolean schoolConfirmedAuthorization) {
-        this.schoolConfirmedAuthorization = schoolConfirmedAuthorization;
-    }
-
-    public boolean isActive() {
-        return active;
-    }
-
-    public void setActive(boolean active) {
-        this.active = active;
-    }
-
-    public boolean isReplaced() {
-        return replaced;
-    }
-
-    public void setReplaced(boolean replaced) {
-        this.replaced = replaced;
-    }
-
-    public Instant getReplacedAt() {
-        return replacedAt;
-    }
-
-    public void setReplacedAt(Instant replacedAt) {
-        this.replacedAt = replacedAt;
     }
 }

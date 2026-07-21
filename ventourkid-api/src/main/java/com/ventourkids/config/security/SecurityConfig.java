@@ -121,25 +121,30 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
+                                                // Device auth is HMAC signature, not JWT.
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/tracking/device-telemetry",
                                                                 "/api/v1/tracking/telemetry",
                                                                 "/api/v1/tracking/telemetry/batch")
                                                 .permitAll()
+                                                // EventSource cannot set Authorization; ticket is the authz.
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
                                                 .hasRole("TOUR_MANAGER")
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/devices")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/devices",
+                                                                "/api/v1/tracking/devices/register")
                                                 .hasRole("ADMIN")
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/tracking/assignments/*/replace-device",
-                                                                "/api/v1/tracking/assignments/*/replacement-preview")
-                                                .hasRole("TOUR_GUIDE")
+                                                                "/api/v1/tracking/assignments/*/replacement-preview",
+                                                                "/api/v1/tracking/assignments/replace")
+                                                .hasAnyRole("TOUR_GUIDE", "TOUR_OPERATOR_STAFF", "ADMIN")
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
-                                                .hasRole("TOUR_OPERATOR_STAFF")
+                                                .hasAnyRole("TOUR_OPERATOR_STAFF", "ADMIN")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
-                                                .hasAnyRole("ADMIN")
+                                                .hasRole("ADMIN")
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/tracking/devices/*/broker-sync/retry",
                                                                 "/api/v1/tracking/devices/*/revoke")
@@ -148,6 +153,8 @@ public class SecurityConfig {
                                                                 "/api/v1/tracking/devices",
                                                                 "/api/v1/tracking/devices/**")
                                                 .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/realtime-tickets")
+                                                .authenticated()
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/livestreams/start",

@@ -4,76 +4,86 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Cipher;
-import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 
 @Service
 public class DeviceCredentialCryptoService {
-    private static final String VERSION = "v1";
-    private static final String CIPHER_ALGORITHM = "AES/GCM/NoPadding";
-    private static final int KEY_BYTES = 32;
-    private static final int IV_BYTES = 12;
-    private static final int GCM_TAG_BITS = 128;
 
-    private final String encryptionKey;
-    private final SecureRandom secureRandom = new SecureRandom();
+    private final String masterSecret;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
-    public DeviceCredentialCryptoService(@Value("${app.encryption-key:}") String encryptionKey) {
-        this.encryptionKey = encryptionKey;
+    public DeviceCredentialCryptoService(@Value("${app.tracking.master-secret:VentourKidsMasterTrackingSecret2026!}") String masterSecret) {
+        this.masterSecret = masterSecret;
     }
 
-    public String encrypt(String plainSecret) {
-        if (plainSecret == null || plainSecret.isBlank()) {
-            throw new IllegalArgumentException("Device credential secret cannot be blank");
-        }
-        SecretKeySpec keySpec = keySpec();
+    public String generateSecret() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    public String hashSecret(String secret) {
         try {
-            byte[] iv = new byte[IV_BYTES];
-            secureRandom.nextBytes(iv);
-            Cipher cipher = Cipher.getInstance(CIPHER_ALGORITHM);
-            cipher.init(Cipher.ENCRYPT_MODE, keySpec, new GCMParameterSpec(GCM_TAG_BITS, iv));
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(secret.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) hexString.append('0');
+                hexString.append(hex);
+            }
+            return hexString.toString();
+        } catch (Exception e) {
+            throw new RuntimeException("Error hashing secret", e);
+        }
+    }
+
+    public String encryptSecret(String plainSecret) {
+        try {
+            byte[] keyBytes = MessageDigest.getInstance("SHA-256").digest(masterSecret.getBytes(StandardCharsets.UTF_8));
+            SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+            Cipher cipher = Cipher.getInstance("AES");
+            cipher.init(Cipher.ENCRYPT_MODE, keySpec);
             byte[] encrypted = cipher.doFinal(plainSecret.getBytes(StandardCharsets.UTF_8));
-            return VERSION + ":"
-                    + Base64.getUrlEncoder().withoutPadding().encodeToString(iv) + ":"
-                    + Base64.getUrlEncoder().withoutPadding().encodeToString(encrypted);
-        } catch (Exception exception) {
-            throw new IllegalStateException("Unable to encrypt device credential", exception);
+            return Base64.getEncoder().encodeToString(encrypted);
+        } catch (Exception e) {
+            throw new RuntimeException("Error encrypting secret", e);
         }
     }
 
-    public String decrypt(String encryptedSecret) {
-        String[] parts = encryptedSecret == null ? new String[0] : encryptedSecret.split(":");
-        if (parts.length != 3 || !VERSION.equals(parts[0])) {
-            throw new IllegalStateException("Device credential secret has an invalid format");
-        }
-        SecretKeySpec keySpec = keySpec();
+    public String decryptSecret(String encryptedSecret) {
         try {
-            byte[] iv = Base64.getUrlDecoder().decode(parts[1]);
-            byte[] encrypted = Base64.getUrlDecoder().decode(parts[2]);
-            Cipher cipher = Cipher.getInstance(CIPHER_ALGORITHM);
-            cipher.init(Cipher.DECRYPT_MODE, keySpec, new GCMParameterSpec(GCM_TAG_BITS, iv));
-            return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
-        } catch (Exception exception) {
-            throw new IllegalStateException("Unable to decrypt device credential", exception);
+            byte[] keyBytes = MessageDigest.getInstance("SHA-256").digest(masterSecret.getBytes(StandardCharsets.UTF_8));
+            SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+            Cipher cipher = Cipher.getInstance("AES");
+            cipher.init(Cipher.DECRYPT_MODE, keySpec);
+            byte[] decrypted = cipher.doFinal(Base64.getDecoder().decode(encryptedSecret));
+            return new String(decrypted, StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            throw new RuntimeException("Error decrypting secret", e);
         }
     }
 
-    private SecretKeySpec keySpec() {
-        if (encryptionKey == null || encryptionKey.isBlank()) {
-            throw new IllegalStateException("APP_ENCRYPTION_KEY must be configured as base64-encoded 32 bytes");
-        }
-        byte[] key;
+    public boolean verifyHmac(String data, String signature, String secret) {
         try {
-            key = Base64.getDecoder().decode(encryptionKey.trim());
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalStateException("APP_ENCRYPTION_KEY must be valid base64", exception);
+            Mac mac = Mac.getInstance("HmacSHA256");
+            SecretKeySpec keySpec = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            mac.init(keySpec);
+            byte[] hmacBytes = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hmacBytes) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) hexString.append('0');
+                hexString.append(hex);
+            }
+            return hexString.toString().equalsIgnoreCase(signature);
+        } catch (Exception e) {
+            return false;
         }
-        if (key.length != KEY_BYTES) {
-            throw new IllegalStateException("APP_ENCRYPTION_KEY must decode to exactly 32 bytes");
-        }
-        return new SecretKeySpec(key, "AES");
     }
 }

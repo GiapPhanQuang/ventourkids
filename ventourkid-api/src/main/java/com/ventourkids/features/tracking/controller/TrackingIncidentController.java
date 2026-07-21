@@ -1,84 +1,90 @@
 package com.ventourkids.features.tracking.controller;
 
 import com.ventourkids.common.api.ApiResponse;
-import com.ventourkids.features.tracking.dto.CreateTrackingIncidentRequest;
-import com.ventourkids.features.tracking.dto.IncidentSnapshotDto;
-import com.ventourkids.features.tracking.dto.ResolveTrackingIncidentRequest;
-import com.ventourkids.features.tracking.dto.TrackingIncidentDto;
+import com.ventourkids.features.tracking.dto.OpsDto.CreateIncidentRequest;
+import com.ventourkids.features.tracking.entity.IncidentReport;
+import com.ventourkids.features.tracking.entity.TrackingAlert;
+import com.ventourkids.features.tracking.service.TrackingAlertService;
 import com.ventourkids.features.tracking.service.TrackingIncidentService;
-import jakarta.validation.Valid;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/tracking/operations/{operationPlanId}/incidents")
+@RequestMapping("/api/v1/tracking")
+@RequiredArgsConstructor
 public class TrackingIncidentController {
-    private final TrackingIncidentService incidentService;
 
-    public TrackingIncidentController(TrackingIncidentService incidentService) {
-        this.incidentService = incidentService;
-    }
+    private final TrackingIncidentService trackingIncidentService;
+    private final TrackingAlertService trackingAlertService;
 
-    @GetMapping
-    public ApiResponse<Page<TrackingIncidentDto>> incidents(
-            @PathVariable UUID operationPlanId,
-            @PageableDefault(size = 20, sort = "incidentTime", direction = Sort.Direction.DESC)
-            Pageable pageable,
+    @PostMapping("/incidents")
+    public ApiResponse<IncidentReport> createIncident(
+            @RequestBody CreateIncidentRequest request,
             Authentication authentication) {
-        return ApiResponse.success("Tracking incidents",
-                incidentService.list(operationPlanId, pageable, authentication));
+        return ApiResponse.success("Incident created",
+                trackingIncidentService.createIncident(request, actorId(authentication)));
     }
 
-    @PostMapping
-    public ResponseEntity<ApiResponse<TrackingIncidentDto>> create(
+    @PostMapping("/operations/{operationPlanId}/incidents")
+    public ApiResponse<IncidentReport> createIncidentForOperation(
             @PathVariable UUID operationPlanId,
-            @Valid @RequestBody CreateTrackingIncidentRequest request,
+            @RequestBody CreateIncidentRequest request,
             Authentication authentication) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
-                "Tracking incident created",
-                incidentService.create(operationPlanId, request, authentication)));
+        request.setOperationPlanId(operationPlanId);
+        return ApiResponse.success("Incident created",
+                trackingIncidentService.createIncident(request, actorId(authentication)));
     }
 
-    @PostMapping("/{incidentId}/acknowledge")
-    public ApiResponse<TrackingIncidentDto> acknowledge(
-            @PathVariable UUID operationPlanId,
+    @GetMapping("/operations/{operationPlanId}/incidents")
+    public ApiResponse<List<IncidentReport>> getIncidents(@PathVariable UUID operationPlanId) {
+        return ApiResponse.success("Incidents",
+                trackingIncidentService.getIncidentsByPlan(operationPlanId));
+    }
+
+    @PostMapping("/incidents/{incidentId}/resolve")
+    public ApiResponse<IncidentReport> resolveIncident(
             @PathVariable UUID incidentId,
+            @RequestParam(required = false) String note,
             Authentication authentication) {
-        return ApiResponse.success("Tracking incident acknowledged",
-                incidentService.acknowledge(operationPlanId, incidentId, authentication));
+        return ApiResponse.success("Incident resolved",
+                trackingIncidentService.resolveIncident(incidentId, note, actorId(authentication)));
     }
 
-    @PostMapping("/{incidentId}/resolve")
-    public ApiResponse<TrackingIncidentDto> resolve(
+    @PostMapping("/operations/{operationPlanId}/sos")
+    public ApiResponse<TrackingAlert> sendSos(
             @PathVariable UUID operationPlanId,
-            @PathVariable UUID incidentId,
-            @Valid @RequestBody ResolveTrackingIncidentRequest request,
+            @RequestBody SosRequest request,
             Authentication authentication) {
-        return ApiResponse.success("Tracking incident resolved",
-                incidentService.resolve(operationPlanId, incidentId, request.note(), authentication));
+        TrackingAlert alert = trackingAlertService.raiseSos(
+                operationPlanId,
+                request.getAssignmentId(),
+                request.getMessage(),
+                actorId(authentication));
+        return ApiResponse.success("SOS accepted", alert);
     }
 
-    @GetMapping("/{incidentId}/snapshot")
-    public ApiResponse<IncidentSnapshotDto> snapshot(
-            @PathVariable UUID operationPlanId,
-            @PathVariable UUID incidentId,
-            @RequestHeader("X-Audit-Reason") String reason,
-            Authentication authentication) {
-        return ApiResponse.success("Encrypted incident tracking snapshot",
-                incidentService.snapshot(operationPlanId, incidentId, reason, authentication));
+    private UUID actorId(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new IllegalArgumentException("Authentication required");
+        }
+        return UUID.fromString(authentication.getName());
+    }
+
+    @Data
+    public static class SosRequest {
+        private UUID assignmentId;
+        private String message;
+        private Boolean confirmed;
     }
 }

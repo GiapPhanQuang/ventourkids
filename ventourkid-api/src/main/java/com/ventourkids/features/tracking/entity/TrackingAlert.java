@@ -1,15 +1,7 @@
 package com.ventourkids.features.tracking.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -18,73 +10,94 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "tracking_alerts")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class TrackingAlert {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @Column(name = "operation_plan_id", nullable = false)
     private UUID operationPlanId;
+
+    @Column(name = "assignment_id")
     private UUID assignmentId;
+
+    @Column(name = "device_id")
     private UUID deviceId;
-    @Enumerated(EnumType.STRING) private TrackingAlertType alertType;
-    @Enumerated(EnumType.STRING) private TrackingAlertSeverity severity;
-    @Enumerated(EnumType.STRING) private TrackingAlertStatus status = TrackingAlertStatus.OPEN;
+
+    @Column(name = "alert_type", nullable = false, length = 40)
+    private String alertType;
+
+    @Column(name = "severity", nullable = false, length = 20)
+    private String severity; // INFO, WARNING, CRITICAL
+
+    @Column(name = "status", nullable = false, length = 20)
+    @Builder.Default
+    private String status = "OPEN"; // OPEN, ACKNOWLEDGED, RESOLVED, SUPPRESSED
+
+    @Column(name = "dedupe_key", nullable = false, length = 240)
     private String dedupeKey;
+
+    @Column(name = "title", nullable = false, length = 200)
     private String title;
+
+    @Column(name = "message", nullable = false, length = 1000)
     private String message;
+
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
+    @Column(name = "evidence", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default
     private String evidence = "{}";
+
+    @Column(name = "first_occurred_at", nullable = false)
     private Instant firstOccurredAt;
+
+    @Column(name = "last_occurred_at", nullable = false)
     private Instant lastOccurredAt;
+
+    @Column(name = "acknowledged_by_account_id")
     private UUID acknowledgedByAccountId;
+
+    @Column(name = "acknowledged_at")
     private Instant acknowledgedAt;
+
+    @Column(name = "resolved_by_account_id")
     private UUID resolvedByAccountId;
+
+    @Column(name = "resolved_at")
     private Instant resolvedAt;
+
+    @Column(name = "resolution_note", length = 1000)
     private String resolutionNote;
-    private int escalationLevel;
+
+    @Column(name = "escalation_level", nullable = false)
+    @Builder.Default
+    private Integer escalationLevel = 0;
+
+    @Column(name = "next_escalation_at")
     private Instant nextEscalationAt;
+
+    @Column(name = "created_at", updatable = false)
     private Instant createdAt;
+
+    @Column(name = "updated_at")
     private Instant updatedAt;
 
-    @PrePersist void prePersist() { createdAt = updatedAt = Instant.now(); }
-    @PreUpdate void preUpdate() { updatedAt = Instant.now(); }
-    public UUID getId() { return id; }
-    public UUID getOperationPlanId() { return operationPlanId; }
-    public void setOperationPlanId(UUID value) { operationPlanId = value; }
-    public UUID getAssignmentId() { return assignmentId; }
-    public void setAssignmentId(UUID value) { assignmentId = value; }
-    public UUID getDeviceId() { return deviceId; }
-    public void setDeviceId(UUID value) { deviceId = value; }
-    public TrackingAlertType getAlertType() { return alertType; }
-    public void setAlertType(TrackingAlertType value) { alertType = value; }
-    public TrackingAlertSeverity getSeverity() { return severity; }
-    public void setSeverity(TrackingAlertSeverity value) { severity = value; }
-    public TrackingAlertStatus getStatus() { return status; }
-    public void setStatus(TrackingAlertStatus value) { status = value; }
-    public String getDedupeKey() { return dedupeKey; }
-    public void setDedupeKey(String value) { dedupeKey = value; }
-    public String getTitle() { return title; }
-    public void setTitle(String value) { title = value; }
-    public String getMessage() { return message; }
-    public void setMessage(String value) { message = value; }
-    public String getEvidence() { return evidence; }
-    public void setEvidence(String value) { evidence = value; }
-    public Instant getFirstOccurredAt() { return firstOccurredAt; }
-    public void setFirstOccurredAt(Instant value) { firstOccurredAt = value; }
-    public Instant getLastOccurredAt() { return lastOccurredAt; }
-    public void setLastOccurredAt(Instant value) { lastOccurredAt = value; }
-    public UUID getAcknowledgedByAccountId() { return acknowledgedByAccountId; }
-    public void setAcknowledgedByAccountId(UUID value) { acknowledgedByAccountId = value; }
-    public Instant getAcknowledgedAt() { return acknowledgedAt; }
-    public void setAcknowledgedAt(Instant value) { acknowledgedAt = value; }
-    public UUID getResolvedByAccountId() { return resolvedByAccountId; }
-    public void setResolvedByAccountId(UUID value) { resolvedByAccountId = value; }
-    public Instant getResolvedAt() { return resolvedAt; }
-    public void setResolvedAt(Instant value) { resolvedAt = value; }
-    public String getResolutionNote() { return resolutionNote; }
-    public void setResolutionNote(String value) { resolutionNote = value; }
-    public int getEscalationLevel() { return escalationLevel; }
-    public void setEscalationLevel(int value) { escalationLevel = value; }
-    public Instant getNextEscalationAt() { return nextEscalationAt; }
-    public void setNextEscalationAt(Instant value) { nextEscalationAt = value; }
-}
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) createdAt = Instant.now();
+        if (updatedAt == null) updatedAt = Instant.now();
+        if (firstOccurredAt == null) firstOccurredAt = Instant.now();
+        if (lastOccurredAt == null) lastOccurredAt = Instant.now();
+    }
 
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+}

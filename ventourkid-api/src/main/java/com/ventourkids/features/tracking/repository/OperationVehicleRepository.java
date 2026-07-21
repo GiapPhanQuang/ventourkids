@@ -2,13 +2,12 @@ package com.ventourkids.features.tracking.repository;
 
 import com.ventourkids.features.tracking.entity.OperationVehicle;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
+@Repository
 public interface OperationVehicleRepository extends JpaRepository<OperationVehicle, UUID> {
-    List<OperationVehicle> findByOperationPlanIdAndStatusOrderByVehicleCode(UUID operationPlanId, String status);
-    Optional<OperationVehicle> findByIdAndOperationPlanId(UUID id, UUID operationPlanId);
+    List<OperationVehicle> findByOperationPlanId(UUID operationPlanId);
 }
-

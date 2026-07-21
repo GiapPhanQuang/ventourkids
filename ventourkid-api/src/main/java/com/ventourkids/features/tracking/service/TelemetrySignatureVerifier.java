@@ -1,6 +1,6 @@
 package com.ventourkids.features.tracking.service;
 
-import com.ventourkids.features.tracking.dto.RestTelemetryRequest;
+import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestRequest;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
@@ -10,29 +10,30 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+import java.util.Locale;
 
 @Component
 public class TelemetrySignatureVerifier {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
 
-    public boolean verify(RestTelemetryRequest request, String credential) {
-        if (request == null || request.signature() == null || credential == null) {
+    public boolean verify(TelemetryIngestRequest request, String credentialSecret) {
+        if (request == null || request.getSignature() == null || credentialSecret == null) {
             return false;
         }
         try {
-            byte[] expected = hmac(credential, canonicalPayload(request));
-            byte[] supplied = request.resolvedProtocolVersion() >= 2
-                    ? Base64.getUrlDecoder().decode(request.signature())
-                    : Base64.getDecoder().decode(request.signature());
+            byte[] expected = hmac(credentialSecret, canonicalPayload(request));
+            byte[] supplied = resolvedProtocolVersion(request) >= 2
+                    ? Base64.getUrlDecoder().decode(request.getSignature())
+                    : Base64.getDecoder().decode(request.getSignature());
             return MessageDigest.isEqual(expected, supplied);
         } catch (IllegalArgumentException exception) {
             return false;
         }
     }
 
-    public String sign(RestTelemetryRequest request, String credential) {
-        byte[] signature = hmac(credential, canonicalPayload(request));
-        return request.resolvedProtocolVersion() >= 2
+    public String sign(TelemetryIngestRequest request, String credentialSecret) {
+        byte[] signature = hmac(credentialSecret, canonicalPayload(request));
+        return resolvedProtocolVersion(request) >= 2
                 ? Base64.getUrlEncoder().withoutPadding().encodeToString(signature)
                 : Base64.getEncoder().encodeToString(signature);
     }
@@ -45,46 +46,57 @@ public class TelemetrySignatureVerifier {
         return sha256Base64(nonce);
     }
 
-    public String canonicalPayload(RestTelemetryRequest request) {
-        if (request.resolvedProtocolVersion() >= 2) {
+    public int resolvedProtocolVersion(TelemetryIngestRequest request) {
+        if (request.getProtocolVersion() != null) {
+            return request.getProtocolVersion();
+        }
+        if (request.getBootId() != null || (request.getCredentialRef() != null && !request.getCredentialRef().isBlank())) {
+            return 2;
+        }
+        return 1;
+    }
+
+    public String canonicalPayload(TelemetryIngestRequest request) {
+        if (resolvedProtocolVersion(request) >= 2) {
             return canonicalV2(request);
         }
         return String.join("|",
-                safe(request.deviceCode()),
-                request.eventId() == null ? "" : request.eventId().toString(),
-                request.sequenceNo() == null ? "" : request.sequenceNo().toString(),
-                safe(request.nonce()),
-                canonicalDecimal(request.latitude()),
-                canonicalDecimal(request.longitude()),
-                request.recordedAt() == null ? "" : request.recordedAt().toString(),
-                canonicalDecimal(request.accuracyMeters()),
-                safe(request.sourceType()),
-                request.batteryLevel() == null ? "" : request.batteryLevel().toString(),
-                request.signalQuality() == null ? "" : request.signalQuality().toString());
+                safe(request.getDeviceCode()),
+                request.getEventId() == null ? "" : request.getEventId().toString(),
+                request.getSequenceNo() == null ? "" : request.getSequenceNo().toString(),
+                safe(request.getNonce()),
+                canonicalDecimal(request.getLatitude()),
+                canonicalDecimal(request.getLongitude()),
+                request.getRecordedAt() == null ? "" : request.getRecordedAt().toString(),
+                canonicalDecimal(request.getAccuracyMeters()),
+                safe(request.getSourceType()),
+                request.getBatteryLevel() == null ? "" : request.getBatteryLevel().toString(),
+                request.getSignalQuality() == null ? "" : request.getSignalQuality().toString());
     }
 
-    private String canonicalV2(RestTelemetryRequest request) {
+    private String canonicalV2(TelemetryIngestRequest request) {
+        String eventType = request.getEventType() == null ? "POSITION" : request.getEventType();
         return String.join("|",
                 "v2",
-                encoded(request.deviceCode()),
-                encoded(request.credentialRef()),
-                request.bootId() == null ? "" : request.bootId().toString(),
-                request.eventId() == null ? "" : request.eventId().toString(),
-                request.sequenceNo() == null ? "" : request.sequenceNo().toString(),
-                encoded(request.nonce()),
-                safe(request.resolvedEventType()).toUpperCase(java.util.Locale.ROOT),
-                canonicalDecimal(request.latitude()),
-                canonicalDecimal(request.longitude()),
-                canonicalDecimal(request.accuracyMeters()),
-                safe(request.sourceType()).toUpperCase(java.util.Locale.ROOT),
-                canonicalDecimal(request.speedKph()),
-                canonicalDecimal(request.headingDegrees()),
-                canonicalDecimal(request.altitudeMeters()),
-                request.batteryLevel() == null ? "" : request.batteryLevel().toString(),
-                request.signalQuality() == null ? "" : request.signalQuality().toString(),
-                encoded(request.firmwareVersion()),
-                request.isBuffered() ? "1" : "0",
-                request.recordedAt() == null ? "" : Long.toString(request.recordedAt().toEpochMilli()));
+                encoded(request.getDeviceCode()),
+                encoded(request.getCredentialRef()),
+                request.getBootId() == null ? "" : request.getBootId().toString(),
+                request.getEventId() == null ? "" : request.getEventId().toString(),
+                request.getSequenceNo() == null ? "" : request.getSequenceNo().toString(),
+                encoded(request.getNonce()),
+                eventType.toUpperCase(Locale.ROOT),
+                canonicalDecimal(request.getLatitude()),
+                canonicalDecimal(request.getLongitude()),
+                canonicalDecimal(request.getAccuracyMeters()),
+                safe(request.getSourceType()).toUpperCase(Locale.ROOT),
+                canonicalDecimal(request.getSpeedKph()),
+                canonicalDecimal(request.getHeadingDegrees()),
+                canonicalDecimal(request.getAltitudeMeters()),
+                request.getBatteryLevel() == null ? "" : request.getBatteryLevel().toString(),
+                request.getSignalQuality() == null ? "" : request.getSignalQuality().toString(),
+                encoded(request.getFirmwareVersion()),
+                Boolean.TRUE.equals(request.getBuffered()) ? "1" : "0",
+                request.getRecordedAt() == null ? "" : Long.toString(request.getRecordedAt().toEpochMilli()));
     }
 
     private byte[] hmac(String credential, String canonicalPayload) {

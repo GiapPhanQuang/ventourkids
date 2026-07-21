@@ -1,61 +1,50 @@
 package com.ventourkids.features.tracking.mqtt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.tracking.dto.MqttTelemetryPayload;
-import com.ventourkids.features.tracking.service.TelemetryService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Service;
+import com.ventourkids.features.tracking.dto.TelemetryDto.TelemetryIngestRequest;
+import com.ventourkids.features.tracking.service.TelemetryIngestService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
-@Service
-@ConditionalOnProperty(prefix = "spring.mqtt.tracking", name = "enabled", havingValue = "true")
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
 public class MqttTelemetryListener {
-    private static final Logger LOGGER = LoggerFactory.getLogger(MqttTelemetryListener.class);
-    private static final String LEGACY_TOPIC_PREFIX = "ventourkids/tracking/devices/";
-    private static final String V2_TOPIC_PREFIX = "ventourkids/v1/devices/";
-    private static final String TOPIC_SUFFIX = "/telemetry";
 
+    private static final Pattern TOPIC_DEVICE = Pattern.compile(".*/devices/([^/]+)/telemetry$");
+
+    private final TelemetryIngestService telemetryIngestService;
     private final ObjectMapper objectMapper;
-    private final TelemetryService telemetryService;
-
-    public MqttTelemetryListener(ObjectMapper objectMapper, TelemetryService telemetryService) {
-        this.objectMapper = objectMapper;
-        this.telemetryService = telemetryService;
-    }
 
     public void handleMessage(String topic, String payload) {
-        String topicDeviceCode = extractDeviceCode(topic);
-        if (topicDeviceCode == null) {
-            LOGGER.warn("Discarded tracking MQTT message from invalid topic");
-            return;
-        }
         try {
-            MqttTelemetryPayload telemetryPayload = objectMapper.readValue(payload, MqttTelemetryPayload.class);
-            telemetryService.ingestFromMqtt(telemetryPayload, topicDeviceCode);
-        } catch (AppException exception) {
-            LOGGER.warn(
-                    "Discarded invalid tracking MQTT telemetry message: code={} message={}",
-                    exception.getCode(),
-                    exception.getMessage());
-        } catch (Exception exception) {
-            LOGGER.warn("Discarded invalid tracking MQTT telemetry message: {}", exception.getClass().getSimpleName());
+            log.debug("Received MQTT message on topic {}: {}", topic, payload);
+            TelemetryIngestRequest request = objectMapper.readValue(payload, TelemetryIngestRequest.class);
+            request.setIngestionSource("MQTT");
+            String topicDevice = extractDeviceCode(topic);
+            if (topicDevice != null) {
+                if (request.getDeviceCode() == null || request.getDeviceCode().isBlank()) {
+                    request.setDeviceCode(topicDevice);
+                } else if (!request.getDeviceCode().equals(topicDevice)) {
+                    log.warn("MQTT topic device {} does not match payload device {}", topicDevice, request.getDeviceCode());
+                    return;
+                }
+            }
+            telemetryIngestService.ingestTelemetry(request);
+        } catch (Exception e) {
+            log.error("Failed to parse or ingest MQTT telemetry from topic {}", topic, e);
         }
     }
 
-    String extractDeviceCode(String topic) {
-        if (topic == null || !topic.endsWith(TOPIC_SUFFIX)) {
+    private String extractDeviceCode(String topic) {
+        if (topic == null) {
             return null;
         }
-        String unsharedTopic = topic.startsWith("$share/")
-                ? topic.substring(topic.indexOf('/', "$share/".length()) + 1)
-                : topic;
-        String prefix = unsharedTopic.startsWith(V2_TOPIC_PREFIX) ? V2_TOPIC_PREFIX : LEGACY_TOPIC_PREFIX;
-        if (!unsharedTopic.startsWith(prefix)) {
-            return null;
-        }
-        String deviceCode = unsharedTopic.substring(prefix.length(), unsharedTopic.length() - TOPIC_SUFFIX.length());
-        return deviceCode.isBlank() || deviceCode.contains("/") ? null : deviceCode;
+        Matcher matcher = TOPIC_DEVICE.matcher(topic);
+        return matcher.find() ? matcher.group(1) : null;
     }
 }
