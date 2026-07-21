@@ -399,7 +399,7 @@ function ParentDashboardPage() {
         child={selectedChild}
         onClose={() => setFaceEnrollmentOpen(false)}
         onCompleted={async () => {
-          const wasEnrolled = ['ENROLLED', 'ACTIVE'].includes(selectedChild?.faceEnrollment?.status)
+          const wasEnrolled = ['ENROLLED', 'ACTIVE', 'ENROLLING', 'NEEDS_RECAPTURE', 'FAILED'].includes(selectedChild?.faceEnrollment?.status)
           setToastMessage(wasEnrolled ? 'Đã cập nhật khuôn mặt' : 'Đã đăng ký khuôn mặt')
           await refreshChildren()
         }}

@@ -9,11 +9,10 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.ProposalDecisionSource;
-import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
-import com.ventourkids.features.booking.repository.BookingStatusHistoryRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.entity.SalesStaffProfile;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SalesStaffProfileRepository;
@@ -58,9 +57,7 @@ class BookingServiceImplTest {
     @Mock
     private BookingStateMachine bookingStateMachine;
     @Mock
-    private BookingStatusHistoryRepository bookingStatusHistoryRepository;
-    @Mock
-    private BookingItineraryItemRepository bookingItineraryItemRepository;
+    private AuditLogRepository auditLogRepository;
     @Mock
     private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     @Mock
@@ -75,8 +72,7 @@ class BookingServiceImplTest {
     @BeforeEach
     void setUp() {
         bookingService = new BookingServiceImpl(bookingRepository, bookingVersionRepository,
-                bookingStateMachine, bookingStatusHistoryRepository,
-                bookingItineraryItemRepository, schoolRepresentativeProfileRepository,
+                bookingStateMachine, auditLogRepository, schoolRepresentativeProfileRepository,
                 salesStaffProfileRepository, activityRepository, tourPackageRepository);
 
         TourPackage publishedPackage = packageWithCapacity(40, 120);

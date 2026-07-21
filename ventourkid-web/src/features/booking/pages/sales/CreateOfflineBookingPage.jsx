@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Building2, Check, Plus, Search, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -8,6 +8,7 @@ import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import { createBooking } from '../../api/bookingApi'
 import { createManagedSchool, searchManagedSchools } from '../../api/managedSchoolApi'
+import { listTourPackages } from '../../../tourpackage/api/tourPackageApi'
 
 const inputClass = 'w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none'
 
@@ -31,8 +32,18 @@ function CreateOfflineBookingPage() {
   })
 
   // Bước 2 — thông tin booking
-  const [form, setForm] = useState({ expectedStudentCount: '', targetGrade: '', desiredTourDate: '', specialRequirements: '' })
+  const [form, setForm] = useState({ expectedStudentCount: '', targetGrade: '', desiredTourDate: '', specialRequirements: '', tourPackageId: '' })
   const [submitting, setSubmitting] = useState(false)
+  const [tourPackages, setTourPackages] = useState([])
+
+  useEffect(() => {
+    listTourPackages({ status: 'PUBLISHED' })
+      .then(setTourPackages)
+      .catch((error) => {
+        setTourPackages([])
+        toast.error(error?.message || 'Không tải được danh sách gói tour.')
+      })
+  }, [])
 
   const handleSearch = async () => {
     if (!query.trim()) return
@@ -77,6 +88,7 @@ function CreateOfflineBookingPage() {
         targetGrade: form.targetGrade.trim(),
         desiredTourDate: form.desiredTourDate,
         specialRequirements: form.specialRequirements.trim() || undefined,
+        tourPackageId: form.tourPackageId || undefined,
       })
       toast.success('Đã tạo booking cho trường.')
       navigate(`/sales/bookings/${booking.id}`)
@@ -224,6 +236,24 @@ function CreateOfflineBookingPage() {
                   onChange={(e) => setForm((p) => ({ ...p, desiredTourDate: e.target.value }))}
                   className={inputClass}
                 />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs font-medium text-neutral-500">Gói tour tham khảo (tuỳ chọn)</span>
+                <select
+                  value={form.tourPackageId}
+                  onChange={(e) => setForm((p) => ({ ...p, tourPackageId: e.target.value }))}
+                  className={inputClass}
+                >
+                  <option value="">— Không dùng gói tour có sẵn —</option>
+                  {tourPackages.map((pkg) => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-neutral-400">
+                  Chọn để lúc tạo đề xuất tự nạp sẵn giá và lịch trình mẫu — vẫn chỉnh sửa được trước khi gửi.
+                </p>
               </label>
               <label className="block sm:col-span-2">
                 <span className="mb-1.5 block text-xs font-medium text-neutral-500">Yêu cầu đặc biệt / ghi chú tư vấn</span>

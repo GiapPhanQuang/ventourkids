@@ -9,8 +9,12 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -40,6 +44,11 @@ public class ContractTemplate {
     @Column(nullable = false, length = 20)
     @org.hibernate.annotations.ColumnDefault("'ACTIVE'")
     private ContractTemplateStatus status = ContractTemplateStatus.ACTIVE;
+
+    /** Structured clauses (replaces contract_template_clauses table). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private List<ContractTemplateClause> clauses = new ArrayList<>();
 
     @Column(name = "created_at")
     private Instant createdAt;
@@ -108,5 +117,13 @@ public class ContractTemplate {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public List<ContractTemplateClause> getClauses() {
+        return clauses;
+    }
+
+    public void setClauses(List<ContractTemplateClause> clauses) {
+        this.clauses = clauses != null ? clauses : new ArrayList<>();
     }
 }

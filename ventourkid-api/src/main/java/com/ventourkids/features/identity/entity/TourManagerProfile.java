@@ -9,22 +9,24 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Represents the tour manager-specific profile for an account.
- */
 @Entity
-@Table(name = "tour_manager_profiles")
+@Table(name = "user_profiles")
+@SQLRestriction("role_type = 'TOUR_MANAGER'")
 public class TourManagerProfile {
     @Id
     private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, unique = true)
+    @JoinColumn(name = "account_id", nullable = false)
     private Account account;
+
+    @Column(name = "role_type", nullable = false, length = 40)
+    private String roleType = UserProfile.ROLE_TOUR_MANAGER;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -38,6 +40,7 @@ public class TourManagerProfile {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        roleType = UserProfile.ROLE_TOUR_MANAGER;
         createdAt = now;
         updatedAt = now;
     }
@@ -45,6 +48,7 @@ public class TourManagerProfile {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        roleType = UserProfile.ROLE_TOUR_MANAGER;
     }
 
     public UUID getId() {

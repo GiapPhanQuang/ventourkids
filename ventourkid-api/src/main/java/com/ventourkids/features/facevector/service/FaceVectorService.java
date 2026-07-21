@@ -57,7 +57,7 @@ public class FaceVectorService {
     private static final BigDecimal LOW_CONFIDENCE_THRESHOLD = new BigDecimal("0.50");
     private static final int DEFAULT_TOP_K = 5;
     private static final int MAX_TOP_K = 20;
-    private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
 
     private final DocumentMetadataRepository documentMetadataRepository;
@@ -246,22 +246,26 @@ public class FaceVectorService {
         for (PreparedFaceUpload prepared : preparedUploads) {
             FaceEmbeddingProbe probe = extractFirstEmbedding(prepared.bytes(), prepared.safeName());
             InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
-            if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
-                throw new AppException(
-                        "FACE-015",
-                        "No face embedding detected for pose " + prepared.pose(),
-                        HttpStatus.BAD_REQUEST);
+            List<Double> embedding = null;
+            if (firstFace != null && firstFace.embedding() != null && !firstFace.embedding().isEmpty()) {
+                embedding = validateEmbedding(firstFace.embedding());
             }
-            List<Double> embedding = validateEmbedding(firstFace.embedding());
-            if (!poseEmbeddings.isEmpty() && poseEmbeddings.get(0).embedding().size() != embedding.size()) {
+            List<Double> firstEmbedding = poseEmbeddings.stream()
+                    .map(MultiAngleEmbedding::embedding)
+                    .filter(values -> values != null && !values.isEmpty())
+                    .findFirst()
+                    .orElse(null);
+            if (firstEmbedding != null && embedding != null && firstEmbedding.size() != embedding.size()) {
                 throw new AppException("FACE-016", "Detected embeddings have inconsistent dimensions", HttpStatus.BAD_REQUEST);
             }
             poseEmbeddings.add(new MultiAngleEmbedding(prepared, probe.detectedFaceCount(), firstFace, embedding));
         }
 
-        List<Double> aggregatedEmbedding = aggregateEmbeddings(poseEmbeddings.stream()
+        List<List<Double>> detectedEmbeddings = poseEmbeddings.stream()
                 .map(MultiAngleEmbedding::embedding)
-                .toList());
+                .filter(values -> values != null && !values.isEmpty())
+                .toList();
+        List<Double> aggregatedEmbedding = detectedEmbeddings.isEmpty() ? List.of() : aggregateEmbeddings(detectedEmbeddings);
 
         List<FaceEnrollmentCaptureResponse> captures = new ArrayList<>();
         StoredFaceImage profileImage = null;
@@ -273,8 +277,8 @@ public class FaceVectorService {
                     stored,
                     poseEmbedding.upload().pose(),
                     poseEmbedding.detectedFaceCount(),
-                    poseEmbedding.face().providerFaceId(),
-                    poseEmbedding.face().boundingBox(),
+                    poseEmbedding.face() == null ? null : poseEmbedding.face().providerFaceId(),
+                    poseEmbedding.face() == null ? null : poseEmbedding.face().boundingBox(),
                     actorId);
             if (profileImage == null || "CENTER".equals(poseEmbedding.upload().pose())) {
                 profileImage = stored;
@@ -285,32 +289,41 @@ public class FaceVectorService {
                     poseEmbedding.upload().pose(),
                     stored.imageUrl(),
                     poseEmbedding.detectedFaceCount(),
-                    poseEmbedding.face().providerFaceId(),
-                    poseEmbedding.face().boundingBox()));
+                    poseEmbedding.face() == null ? null : poseEmbedding.face().providerFaceId(),
+                    poseEmbedding.face() == null ? null : poseEmbedding.face().boundingBox()));
         }
 
         if (profileImage != null) {
             updateRosterProfileImage(roster.rosterStudentId(), profileImage.imageUrl(), profileImage.documentMetadataId(), Instant.now());
         }
 
-        UUID embeddingId = insertEmbedding(
-                roster.rosterStudentId(),
-                vectorLiteral(aggregatedEmbedding),
-                null,
-                true);
+        UUID embeddingId = null;
+        if (!aggregatedEmbedding.isEmpty()) {
+            embeddingId = insertEmbedding(
+                    roster.rosterStudentId(),
+                    vectorLiteral(aggregatedEmbedding),
+                    null,
+                    true);
+        }
+
+        String enrollmentStatus = embeddingId != null || countEmbeddings(roster.rosterStudentId()) > 0
+                ? "ACTIVE"
+                : "NEEDS_RECAPTURE";
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("rosterStudentId", roster.rosterStudentId());
+        payload.put("studentId", roster.rosterStudentId());
+        payload.put("schoolId", roster.schoolId());
+        payload.put("enrollmentBatchId", enrollmentBatchId);
+        payload.put("operation", updateExisting ? "UPDATE" : "CREATE");
+        payload.put("captureCount", captures.size());
+        payload.put("embeddingId", embeddingId);
+        payload.put("embeddingDimension", aggregatedEmbedding.size());
+        payload.put("enrollmentStatus", enrollmentStatus);
 
         publishOutbox(updateExisting ? "FACE_MULTI_ANGLE_ENROLLMENT_UPDATED" : "FACE_MULTI_ANGLE_ENROLLMENT_SAVED",
                 "ROSTER_STUDENT",
                 roster.rosterStudentId(),
-                Map.of(
-                "rosterStudentId", roster.rosterStudentId(),
-                "studentId", roster.rosterStudentId(),
-                "schoolId", roster.schoolId(),
-                "enrollmentBatchId", enrollmentBatchId,
-                "operation", updateExisting ? "UPDATE" : "CREATE",
-                "captureCount", captures.size(),
-                "embeddingId", embeddingId,
-                "embeddingDimension", aggregatedEmbedding.size()));
+                payload);
 
         return new MultiAngleFaceEnrollmentResponse(
                 roster.rosterStudentId(),
@@ -318,7 +331,7 @@ public class FaceVectorService {
                 roster.schoolId(),
                 enrollmentBatchId,
                 embeddingId,
-                "ACTIVE",
+                enrollmentStatus,
                 captures.size(),
                 aggregatedEmbedding.size(),
                 captures);
@@ -506,45 +519,42 @@ public class FaceVectorService {
             String result,
             UUID actorId,
             int elapsedMs) {
+        // face_attendance_match_log dropped — persist to unified audit_logs (domain=FACE_MATCH).
         UUID logId = UUID.randomUUID();
-        List<String> columns = new ArrayList<>();
-        List<String> placeholders = new ArrayList<>();
-        List<Object> params = new ArrayList<>();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tourId", request.tourId() != null ? request.tourId().toString() : null);
+        payload.put("schoolId", schoolId != null ? schoolId.toString() : null);
+        payload.put("checkpointId", request.checkpointId() != null ? request.checkpointId().toString() : null);
+        payload.put("attendanceSessionId",
+                request.attendanceSessionId() != null ? request.attendanceSessionId().toString() : null);
+        payload.put("inputImageUrl", request.inputImageUrl());
+        payload.put("detectedRosterStudentId",
+                detectedRosterStudentId != null ? detectedRosterStudentId.toString() : null);
+        payload.put("matchedRosterStudentId",
+                matchedRosterStudentId != null ? matchedRosterStudentId.toString() : null);
+        payload.put("confidence", confidence);
+        payload.put("result", result);
+        payload.put("processingTimeMs", elapsedMs);
 
-        addInsertValue(columns, placeholders, params, "id", logId);
-        addInsertValue(columns, placeholders, params, "tour_id", request.tourId());
-        addInsertValue(columns, placeholders, params, "school_id", schoolId);
-        addInsertValue(columns, placeholders, params, "checkpoint_id", request.checkpointId());
-        addInsertValue(columns, placeholders, params, "attendance_session_id", request.attendanceSessionId());
-        addInsertValue(columns, placeholders, params, "input_image_url", request.inputImageUrl());
-        if (hasColumn("public", "face_attendance_match_log", "detected_roster_student_id")) {
-            addInsertValue(columns, placeholders, params, "detected_roster_student_id", detectedRosterStudentId);
+        String payloadJson;
+        try {
+            payloadJson = objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException ex) {
+            payloadJson = "{}";
         }
-        if (hasColumn("public", "face_attendance_match_log", "matched_roster_student_id")) {
-            addInsertValue(columns, placeholders, params, "matched_roster_student_id", matchedRosterStudentId);
-        }
-        addInsertValue(columns, placeholders, params, "confidence", confidence);
-        addInsertValue(columns, placeholders, params, "result", result);
-        addInsertValue(columns, placeholders, params, "processed_by", actorId);
-        addInsertValue(columns, placeholders, params, "processing_time_ms", elapsedMs);
-        addInsertValue(columns, placeholders, params, "created_at", Timestamp.from(Instant.now()));
 
-        jdbcTemplate.update(
-                "INSERT INTO face_attendance_match_log (" + String.join(", ", columns) + ") VALUES ("
-                        + String.join(", ", placeholders) + ")",
-                params.toArray());
+        jdbcTemplate.update("""
+                INSERT INTO audit_logs
+                    (id, domain, action, actor_account_id, target_id, target_type, to_status, payload, created_at)
+                VALUES (?, 'FACE_MATCH', 'ATTENDANCE_CAPTURE', ?, ?, 'ROSTER_STUDENT', ?, CAST(? AS jsonb), ?)
+                """,
+                logId,
+                actorId,
+                detectedRosterStudentId != null ? detectedRosterStudentId : matchedRosterStudentId,
+                result,
+                payloadJson,
+                Timestamp.from(Instant.now()));
         return logId;
-    }
-
-    private void addInsertValue(
-            List<String> columns,
-            List<String> placeholders,
-            List<Object> params,
-            String column,
-            Object value) {
-        columns.add(column);
-        placeholders.add("?");
-        params.add(value);
     }
 
     private void updateAttendanceRecordFromCapture(
@@ -638,7 +648,7 @@ public class FaceVectorService {
         if (sampleCount == 0 && StringUtils.hasText(roster.profileImageUrl())) {
             sampleCount = 1;
         }
-        String status = embeddingCount > 0 ? "ACTIVE" : (sampleCount > 0 ? "ENROLLING" : "NOT_ENROLLED");
+        String status = embeddingCount > 0 ? "ACTIVE" : (sampleCount > 0 ? "NEEDS_RECAPTURE" : "NOT_ENROLLED");
         return new FaceStatusResponse(
                 roster.rosterStudentId(),
                 roster.rosterStudentId(),
@@ -1122,20 +1132,8 @@ public class FaceVectorService {
                 cleanPayload.put(key, value);
             }
         });
-        try {
-            jdbcTemplate.update("""
-                    INSERT INTO elasticsearch_sync_outbox
-                        (id, event_type, aggregate_type, aggregate_id, payload, sync_status, retry_count, created_at)
-                    VALUES
-                        (?, ?, ?, ?, ?::jsonb, 'PENDING', 0, now())
-                    """,
-                    UUID.randomUUID(),
-                    eventType,
-                    aggregateType,
-                    aggregateId,
-                    objectMapper.writeValueAsString(cleanPayload));
-        } catch (JsonProcessingException exception) {
-            throw new AppException("FACE-006", "Unable to serialize face outbox payload", HttpStatus.INTERNAL_SERVER_ERROR);
-        }
+        cleanPayload.put("aggregateType", aggregateType);
+        cleanPayload.put("aggregateId", aggregateId);
+        kafkaEventPublisher.publishElasticsearchSyncEvent(eventType, cleanPayload);
     }
 }

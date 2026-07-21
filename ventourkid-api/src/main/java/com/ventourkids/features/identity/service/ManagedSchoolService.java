@@ -84,7 +84,7 @@ public class ManagedSchoolService {
         if (q.isEmpty()) {
             return List.of();
         }
-        return schoolRepository.findTop20ByNameContainingIgnoreCaseOrderByNameAsc(q).stream()
+        return schoolRepository.findTop20ByNameUnaccent("%" + q.toLowerCase() + "%").stream()
                 .flatMap(school -> {
                     List<SchoolRepresentativeProfile> profiles = profileRepository.findBySchool_Id(school.getId());
                     if (profiles.isEmpty()) {

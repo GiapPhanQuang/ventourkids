@@ -36,34 +36,39 @@ function BookingDetailPage() {
   const [uploadingContract, setUploadingContract] = useState(false)
   const [cancelling, setCancelling] = useState(false)
 
-  useEffect(() => {
-    let mounted = true
+  const reload = (mountedRef) => {
+    const isMounted = () => mountedRef === undefined || mountedRef.current
     getBooking(id)
       .then((data) => {
-        if (!mounted) return
+        if (!isMounted()) return
         setBooking(data)
         if (data?.tourPackageId) {
           getPublicTourPackage(data.tourPackageId)
-            .then((pkg) => mounted && setTourPackage(pkg))
-            .catch(() => mounted && setTourPackage(null))
+            .then((pkg) => isMounted() && setTourPackage(pkg))
+            .catch(() => isMounted() && setTourPackage(null))
         }
       })
       .catch((error) => toast.error(error?.message || 'Không tải được booking.'))
-      .finally(() => mounted && setLoading(false))
+      .finally(() => isMounted() && setLoading(false))
     listProposalVersions(id)
       .then((vs) => {
-        if (!mounted) return
+        if (!isMounted()) return
         setVersions(vs)
         // Hợp đồng gắn với bản đề xuất đã được chấp nhận (hoặc bản mới nhất) — nhà trường xem lại bản đã ký.
         const contractVersion = vs.find((v) => v.status === 'ACCEPTED') || vs[0]
         if (contractVersion) {
-          getContractForVersion(contractVersion.id).then((data) => mounted && setContract(data)).catch(() => mounted && setContract(null))
+          getContractForVersion(contractVersion.id).then((data) => isMounted() && setContract(data)).catch(() => isMounted() && setContract(null))
         }
       })
-      .catch(() => mounted && setVersions([]))
-    getBookingHistory(id).then((data) => mounted && setHistory(data)).catch(() => mounted && setHistory([]))
+      .catch(() => isMounted() && setVersions([]))
+    getBookingHistory(id).then((data) => isMounted() && setHistory(data)).catch(() => isMounted() && setHistory([]))
+  }
+
+  useEffect(() => {
+    const mountedRef = { current: true }
+    reload(mountedRef)
     return () => {
-      mounted = false
+      mountedRef.current = false
     }
   }, [id])
 
@@ -130,6 +135,7 @@ function BookingDetailPage() {
         crumbs={[{ label: 'Danh sách booking', to: '/school-rep/bookings' }, { label: booking.id }]}
         title={tourPackage?.name || booking.displayName || 'Booking chưa gắn gói chuyến tham quan'}
         description={`${booking.schoolName || 'Nhà trường'} · ${booking.expectedStudentCount} học sinh · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
+        onRefresh={() => reload()}
         actions={
           <>
             <StatusPill status={booking.status} />

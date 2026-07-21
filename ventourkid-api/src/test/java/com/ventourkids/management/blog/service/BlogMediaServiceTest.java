@@ -3,10 +3,8 @@ package com.ventourkids.management.blog.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
-import com.ventourkids.management.blog.entity.BlogMediaAsset;
 import com.ventourkids.management.blog.entity.BlogMediaType;
 import com.ventourkids.management.blog.entity.BlogMediaUsage;
-import com.ventourkids.management.blog.repository.BlogMediaAssetRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,8 +36,6 @@ class BlogMediaServiceTest {
     private S3Presigner s3Presigner;
     @Mock
     private DocumentMetadataRepository documentMetadataRepository;
-    @Mock
-    private BlogMediaAssetRepository blogMediaAssetRepository;
 
     private BlogMediaService service;
 
@@ -49,7 +45,6 @@ class BlogMediaServiceTest {
                 s3Client,
                 s3Presigner,
                 documentMetadataRepository,
-                blogMediaAssetRepository,
                 "ventourkids-media-test");
     }
 
@@ -89,7 +84,6 @@ class BlogMediaServiceTest {
     void uploadStoresImageOnS3AndReturnsStableUrl() {
         UUID actorId = UUID.randomUUID();
         UUID metadataId = UUID.randomUUID();
-        UUID assetId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile(
                 "file", "cover.png", "image/png", minimalPngBytes());
 
@@ -100,15 +94,10 @@ class BlogMediaServiceTest {
             metadata.setId(metadataId);
             return metadata;
         });
-        when(blogMediaAssetRepository.save(any(BlogMediaAsset.class))).thenAnswer(invocation -> {
-            BlogMediaAsset asset = invocation.getArgument(0);
-            asset.setId(assetId);
-            return asset;
-        });
 
         var response = service.upload(file, BlogMediaUsage.COVER, actorId);
 
-        assertEquals("/api/v1/public/blog-media/" + assetId, response.url());
+        assertEquals("/api/v1/public/blog-media/" + metadataId, response.url());
         assertEquals(BlogMediaType.IMAGE, response.mediaType());
         assertEquals(BlogMediaUsage.COVER, response.usage());
 
@@ -120,7 +109,7 @@ class BlogMediaServiceTest {
     @Test
     void generatePublicUrlRequiresExistingAsset() {
         UUID assetId = UUID.randomUUID();
-        when(blogMediaAssetRepository.findById(assetId)).thenReturn(Optional.empty());
+        when(documentMetadataRepository.findById(assetId)).thenReturn(Optional.empty());
 
         AppException error = assertThrows(AppException.class, () -> service.generatePublicUrl(assetId));
 

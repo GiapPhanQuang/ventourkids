@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Tag(name = "Search", description = "Protected Elasticsearch-backed student image and media search")
@@ -41,14 +42,16 @@ public class SearchController {
     @Operation(summary = "Search approved tour media by tagged student name")
     @GetMapping("/media")
     public ApiResponse<MediaSearchResponse> searchMedia(
-            @RequestParam String studentName,
+            @RequestParam(required = false) String studentName,
+            @RequestParam(required = false) UUID studentId,
             @RequestParam(required = false) UUID tourId,
             @RequestParam(required = false) UUID schoolId,
             @RequestParam(defaultValue = "true") Boolean approved,
+            @RequestParam(required = false) BigDecimal matchThreshold,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.success(
                 "Media search completed",
-                studentImageSearchService.searchMedia(studentName, tourId, schoolId, approved, page, size));
+                studentImageSearchService.searchMedia(studentName, studentId, tourId, schoolId, approved, matchThreshold, page, size));
     }
 }

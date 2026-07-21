@@ -79,7 +79,7 @@ public class ParentTripLinkService {
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                    AND ptl.roster_student_id = brs.id
@@ -223,7 +223,7 @@ public class ParentTripLinkService {
         Instant expiresAt = expiresAt(candidate.tourDate());
         Timestamp expiresAtTimestamp = Timestamp.from(expiresAt);
         int updated = jdbcTemplate.update("""
-                UPDATE parent_trip_links
+                UPDATE parent_links
                 SET status = 'ACTIVE',
                     contact_phone = ?,
                     expires_at = ?,
@@ -236,10 +236,10 @@ public class ParentTripLinkService {
                 linkId);
         if (updated == 0) {
             jdbcTemplate.update("""
-                    INSERT INTO parent_trip_links
-                        (id, parent_profile_id, operation_plan_id, roster_student_id, status,
+                    INSERT INTO parent_links
+                        (id, parent_profile_id, operation_plan_id, roster_student_id, status, link_type,
                          contact_phone, linked_at, expires_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 'ACTIVE', ?, now(), ?, now(), now())
+                    VALUES (?, ?, ?, ?, 'ACTIVE', 'TRIP', ?, now(), ?, now(), now())
                     """,
                     linkId,
                     parent.profileId(),
@@ -272,7 +272,7 @@ public class ParentTripLinkService {
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                       AND ptl.roster_student_id = brs.id
@@ -344,7 +344,7 @@ public class ParentTripLinkService {
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                       AND ptl.roster_student_id = brs.id
@@ -397,7 +397,7 @@ public class ParentTripLinkService {
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN booking_roster_students brs ON brs.operation_plan_id = op.id
                 JOIN schools sch ON sch.id = brs.school_id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                       AND ptl.roster_student_id = brs.id
@@ -448,9 +448,9 @@ public class ParentTripLinkService {
             ParentContext parent = jdbcTemplate.queryForObject("""
                     SELECT pp.id AS parent_profile_id,
                            a.phone_number
-                    FROM parent_profiles pp
+                    FROM user_profiles pp
                     JOIN accounts a ON a.id = pp.account_id
-                    WHERE pp.account_id = ?
+                    WHERE pp.account_id = ? AND pp.role_type = 'PARENT'
                     """,
                     (rs, rowNum) -> {
                         String phoneNumber = rs.getString("phone_number");
@@ -473,7 +473,7 @@ public class ParentTripLinkService {
     private Optional<UUID> findExistingLink(UUID parentProfileId, UUID operationPlanId, UUID rosterStudentId) {
         List<UUID> rows = jdbcTemplate.query("""
                 SELECT id
-                FROM parent_trip_links
+                FROM parent_links
                 WHERE parent_profile_id = ?
                   AND operation_plan_id = ?
                   AND roster_student_id = ?

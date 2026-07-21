@@ -9,22 +9,27 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Represents the admin-specific profile for an account.
+ * Admin profile row in unified {@code user_profiles} (role_type=ADMIN).
  */
 @Entity
-@Table(name = "admin_profiles")
+@Table(name = "user_profiles")
+@SQLRestriction("role_type = 'ADMIN'")
 public class AdminProfile {
     @Id
     private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, unique = true)
+    @JoinColumn(name = "account_id", nullable = false)
     private Account account;
+
+    @Column(name = "role_type", nullable = false, length = 40)
+    private String roleType = UserProfile.ROLE_ADMIN;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -38,6 +43,7 @@ public class AdminProfile {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        roleType = UserProfile.ROLE_ADMIN;
         createdAt = now;
         updatedAt = now;
     }
@@ -45,6 +51,7 @@ public class AdminProfile {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        roleType = UserProfile.ROLE_ADMIN;
     }
 
     public UUID getId() {

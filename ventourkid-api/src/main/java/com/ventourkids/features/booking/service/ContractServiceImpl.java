@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.ContractResponse;
+import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingStatus;
@@ -225,6 +226,52 @@ public class ContractServiceImpl implements ContractService {
         contract.setStatus(ContractStatus.APPROVED_FOR_SIGNING);
         contract.setReviewedByTourManagerProfileId(tourManagerProfileId);
         contract.setReviewedAt(Instant.now());
+        return toResponse(contractRepository.save(contract));
+    }
+
+    /**
+     * Sale sửa câu chữ điều khoản khi còn DRAFT — thay tải-Word-sửa-tay-upload-lại (ADR-ALT-03 mở
+     * rộng). Chỉ ghi đè clause {@code editable=true} và CHỈ khi nội dung sale gửi lên thật sự khác
+     * bản đã resolve hiện tại (tránh việc gọi lại API với nguyên văn cũ tự nhiên bị coi là "lệch
+     * mẫu"). Một khi đã sửa, clause đó thoát khỏi placeholder — render sau này giữ nguyên chữ sale
+     * gõ (so khớp lệch mẫu → luôn cần TM duyệt, đúng tinh thần ADR-ALT-02: đã tùy biến thì phải qua
+     * người duyệt).
+     */
+    @Override
+    @Transactional
+    public ContractResponse updateClauses(UUID contractId, UpdateContractClausesRequest request,
+            UUID salesProfileId, UUID actorAccountId) {
+        Contract contract = getOrThrow(contractId);
+        Booking booking = contract.getBookingVersion() != null ? contract.getBookingVersion().getBooking() : null;
+        if (booking == null || salesProfileId == null || !salesProfileId.equals(booking.getSalesStaffProfileId())) {
+            throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this contract", HttpStatus.FORBIDDEN);
+        }
+        if (contract.getStatus() != ContractStatus.DRAFT) {
+            throw new AppException("BKG_CONTRACT_NOT_DRAFT",
+                    "Contract clauses can only be edited while DRAFT", HttpStatus.CONFLICT);
+        }
+        List<ContractClauseSnapshot> clauses = contract.getClauses();
+        List<String> bodies = request.getClauseBodies();
+        if (clauses == null || bodies == null || clauses.size() != bodies.size()) {
+            throw new AppException("BKG_CONTRACT_CLAUSE_MISMATCH",
+                    "Clause list does not match the contract's current clauses", HttpStatus.BAD_REQUEST);
+        }
+        Map<String, String> variables = contract.getVariables() == null ? Map.of() : contract.getVariables();
+        for (int i = 0; i < clauses.size(); i++) {
+            ContractClauseSnapshot clause = clauses.get(i);
+            String submitted = bodies.get(i);
+            String currentRendered = ContractTemplateService.resolvePlaceholders(clause.getBody(), variables);
+            if (submitted == null || normalize(submitted).equals(normalize(currentRendered))) {
+                continue;
+            }
+            if (!clause.isEditable()) {
+                throw new AppException("BKG_CONTRACT_CLAUSE_NOT_EDITABLE",
+                        "Clause \"" + clause.getHeading() + "\" is not editable", HttpStatus.BAD_REQUEST);
+            }
+            clause.setBody(submitted);
+        }
+        contract.setClauses(clauses);
+        contract.setContent(contractTemplateService.renderPlainText(clauses, variables));
         return toResponse(contractRepository.save(contract));
     }
 

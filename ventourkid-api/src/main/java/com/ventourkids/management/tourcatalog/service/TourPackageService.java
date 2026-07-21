@@ -55,9 +55,9 @@ public interface TourPackageService {
 
     List<TourPackageItineraryItemResponse> findItineraryItems(UUID packageId);
 
-    void attachTag(UUID packageId, UUID tagId, UUID actorAccountId);
+    void attachTag(UUID packageId, String tagName, UUID actorAccountId);
 
-    void detachTag(UUID packageId, UUID tagId, UUID actorAccountId);
+    void detachTag(UUID packageId, String tagName, UUID actorAccountId);
 
     List<TagResponse> findAllTags();
 

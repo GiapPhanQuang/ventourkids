@@ -1,6 +1,7 @@
 package com.ventourkids.features.roster.entity;
 
 import com.ventourkids.features.roster.service.AesStringConverter;
+import com.ventourkids.management.operationplan.entity.OperationGroup;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -15,9 +16,14 @@ import jakarta.persistence.PostLoad;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Transient;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -32,6 +38,14 @@ public class BookingRosterStudent implements Persistable<UUID> {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "operation_plan_id", nullable = false)
     private OperationPlan operationPlan;
+
+    /**
+     * Nhóm hiện trường (V44/EDS-OPPLAN-002 §D4) — null = đã vào chuyến, chưa xếp nhóm. Tiếp nối
+     * hướng gắn-thẳng-lên-roster của V37 (KHÔNG dùng bảng operation_plan_students đã bỏ).
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "operation_group_id")
+    private OperationGroup operationGroup;
 
     @Column(name = "school_id", nullable = false)
     private UUID schoolId;
@@ -102,6 +116,14 @@ public class BookingRosterStudent implements Persistable<UUID> {
 
     @Column(name = "anonymized_at")
     private Instant anonymizedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private List<Map<String, Object>> consents = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "face_samples", columnDefinition = "jsonb")
+    private List<Map<String, Object>> faceSamples = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
@@ -276,6 +298,18 @@ public class BookingRosterStudent implements Persistable<UUID> {
         return operationPlan.getId();
     }
 
+    public OperationGroup getOperationGroup() {
+        return operationGroup;
+    }
+
+    public void setOperationGroup(OperationGroup operationGroup) {
+        this.operationGroup = operationGroup;
+    }
+
+    public UUID getOperationGroupId() {
+        return operationGroup == null ? null : operationGroup.getId();
+    }
+
     public UUID getSchoolId() {
         return schoolId;
     }
@@ -380,6 +414,22 @@ public class BookingRosterStudent implements Persistable<UUID> {
             return "****";
         }
         return "*".repeat(Math.max(0, digits.length() - 4)) + digits.substring(digits.length() - 4);
+    }
+
+    public List<Map<String, Object>> getConsents() {
+        return consents;
+    }
+
+    public void setConsents(List<Map<String, Object>> consents) {
+        this.consents = consents != null ? consents : new ArrayList<>();
+    }
+
+    public List<Map<String, Object>> getFaceSamples() {
+        return faceSamples;
+    }
+
+    public void setFaceSamples(List<Map<String, Object>> faceSamples) {
+        this.faceSamples = faceSamples != null ? faceSamples : new ArrayList<>();
     }
 
     private String blankToNull(String value) {
