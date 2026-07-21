@@ -63,7 +63,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         for (AccountRole role : AccountRole.values()) {
             grants.put(role, base);
         }
-        // ADMIN: device registry only — no live TRACKING_VIEW (feature/tracking policy).
+        // ADMIN: device registry + resource admin; no live TRACKING_VIEW (feature/tracking policy).
         grants.put(AccountRole.ADMIN, Set.of(
                 "PROFILE_READ", "PROFILE_UPDATE", "DATA_ANONYMIZATION_REQUEST",
                 "DATA_ANONYMIZATION_APPROVE", "ACCOUNT_MANAGE",
@@ -74,6 +74,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
                 "CONTRACT_VIEW", "CONTRACT_MANAGE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
+                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE",
+                "TRANSPORT_PROVIDER_VIEW", "TRANSPORT_PROVIDER_MANAGE",
+                "VEHICLE_VIEW", "VEHICLE_MANAGE",
+                "TRACKER_VIEW", "TRACKER_MANAGE",
+                "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE", "OPERATIONPLAN_APPROVE",
                 "MEDIA_VIEW", "MEDIA_MODERATE"));
         grants.put(AccountRole.PARENT, union(base,
                 "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
@@ -83,18 +88,22 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW"));
         grants.put(AccountRole.SALES_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TOUR_REQUEST_VIEW_ASSIGNED",
-                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW"));
+                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW", "TOURPACKAGE_VIEW"));
         grants.put(AccountRole.TOUR_MANAGER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "APPROVAL_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "TOUR_REQUEST_REVIEW", "BOOKING_VIEW",
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
                 "DATA_RETENTION_MANAGE", "TRACKING_ALERT_MANAGE", "TRACKING_POLICY_MANAGE",
-                "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE"));
+                "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE",
+                "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "TRACKER_VIEW",
+                "OPERATIONPLAN_VIEW", "OPERATIONPLAN_APPROVE"));
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
-                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "TRACKING_ASSIGN"));
+                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "TRACKING_ASSIGN",
+                "VEHICLE_VIEW", "VEHICLE_MANAGE", "TRACKER_VIEW", "TRACKER_MANAGE",
+                "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE"));
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
