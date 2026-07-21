@@ -69,6 +69,7 @@ public class LivestreamService {
     private final LivestreamSessionRepository sessionRepository;
     private final LiveKitConfig liveKitConfig;
     private final RestTemplate restTemplate;
+    private final LivestreamMetrics livestreamMetrics;
 
     /** URL WebSocket hoặc HTTP của LiveKit Server (vd: {@code ws://localhost:7880}). */
     @Value("${livekit.server-url}")
@@ -96,10 +97,12 @@ public class LivestreamService {
     public LivestreamService(
             LivestreamSessionRepository sessionRepository,
             LiveKitConfig liveKitConfig,
-            RestTemplate restTemplate) {
+            RestTemplate restTemplate,
+            LivestreamMetrics livestreamMetrics) {
         this.sessionRepository = sessionRepository;
         this.liveKitConfig = liveKitConfig;
         this.restTemplate = restTemplate;
+        this.livestreamMetrics = livestreamMetrics;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -136,6 +139,7 @@ public class LivestreamService {
             if (isLiveKitRoomActive(liveSession.getLivekitRoomId())) {
                 // Room still alive — issue a fresh publisher token so guide can reconnect
                 String resumeToken = buildToken(guideId.toString(), liveSession.getLivekitRoomId(), true, false);
+                livestreamMetrics.incrementPublish("resume", "success");
                 return new LivestreamTokenResponse(liveSession.getId(), resumeToken, livekitServerUrl);
             }
             // Room is gone — mark old session ended, then fall through to create a new one
@@ -167,8 +171,15 @@ public class LivestreamService {
         session = sessionRepository.save(session);
 
         // 4. Sinh Access Token JWT với quyền PUBLISH (Guide)
-        String token = buildToken(guideId.toString(), roomName, true, false);
+        String token;
+        try {
+            token = buildToken(guideId.toString(), roomName, true, false);
+        } catch (RuntimeException exception) {
+            livestreamMetrics.incrementPublish("start", "failure");
+            throw exception;
+        }
 
+        livestreamMetrics.incrementPublish("start", "success");
         return new LivestreamTokenResponse(session.getId(), token, livekitServerUrl);
     }
 
@@ -185,12 +196,22 @@ public class LivestreamService {
      */
     @Transactional(readOnly = true)
     public LivestreamTokenResponse getViewerToken(UUID tourId, UUID userId) {
-        LivestreamSession session = sessionRepository
-                .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
-                .orElseThrow(() -> new AppException(
-                        "LIV-004", "No active livestream found for this tour", HttpStatus.NOT_FOUND));
+        Optional<LivestreamSession> activeSession = sessionRepository
+                .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE);
+        if (activeSession.isEmpty()) {
+            livestreamMetrics.incrementRoomJoin("failure");
+            throw new AppException("LIV-004", "No active livestream found for this tour", HttpStatus.NOT_FOUND);
+        }
 
-        String token = buildToken(userId.toString(), session.getLivekitRoomId(), false, true);
+        LivestreamSession session = activeSession.get();
+        String token;
+        try {
+            token = buildToken(userId.toString(), session.getLivekitRoomId(), false, true);
+        } catch (RuntimeException exception) {
+            livestreamMetrics.incrementRoomJoin("failure");
+            throw exception;
+        }
+        livestreamMetrics.incrementRoomJoin("success");
         return new LivestreamTokenResponse(session.getId(), token, livekitServerUrl);
     }
 
@@ -219,6 +240,7 @@ public class LivestreamService {
             deleteLiveKitRoom(session.getLivekitRoomId());
         } catch (Exception e) {
             // Log lỗi nhưng vẫn cập nhật DB để tránh session bị treo LIVE mãi
+            livestreamMetrics.incrementPublish("delete_room", "failure");
             log.warn("[LivestreamService] Failed to delete LiveKit room '{}': {}", session.getLivekitRoomId(), e.getMessage());
         }
 
@@ -374,10 +396,13 @@ public class LivestreamService {
             body.put("max_participants", 1001);    // 1 Guide + 1000 Viewers
 
             callLiveKitApi(url, body);
+            livestreamMetrics.incrementPublish("create_room", "success");
             log.info("[LivestreamService] Created LiveKit room: {}", roomName);
         } catch (AppException e) {
+            livestreamMetrics.incrementPublish("create_room", "failure");
             throw e;
         } catch (Exception e) {
+            livestreamMetrics.incrementPublish("create_room", "failure");
             throw new AppException("LIV-005", "Failed to create LiveKit room: " + e.getMessage(),
                     HttpStatus.INTERNAL_SERVER_ERROR);
         }
@@ -394,6 +419,7 @@ public class LivestreamService {
         String url = toHttpUrl(livekitServerUrl) + "/twirp/livekit.RoomService/DeleteRoom";
         Map<String, Object> body = Map.of("room", roomName);
         callLiveKitApi(url, body);
+        livestreamMetrics.incrementPublish("delete_room", "success");
         log.info("[LivestreamService] Deleted LiveKit room: {}", roomName);
     }
 
@@ -433,13 +459,16 @@ public class LivestreamService {
 
             if (response.getBody() != null && response.getBody().containsKey("egress_id")) {
                 String egressId = String.valueOf(response.getBody().get("egress_id"));
+                livestreamMetrics.incrementPublish("egress_start", "success");
                 log.info("[LivestreamService] Started egress {} for room {}", egressId, roomName);
                 return egressId;
             }
 
+            livestreamMetrics.incrementPublish("egress_start", "failure");
             return "egress-" + UUID.randomUUID();
         } catch (Exception e) {
             // Non-critical: Egress failure không nên block toàn bộ livestream flow
+            livestreamMetrics.incrementPublish("egress_start", "failure");
             log.warn("[LivestreamService] Egress start failed for room '{}' (non-critical): {}", roomName, e.getMessage());
             return "egress-" + UUID.randomUUID();
         }
