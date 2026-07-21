@@ -67,7 +67,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     end: Alignment.bottomRight,
                   ),
                   onTap: () {
-                    context.push('/face-attendance');
+                    context.push('/attendance/offline');
                   },
                 ),
                 _buildActionCard(

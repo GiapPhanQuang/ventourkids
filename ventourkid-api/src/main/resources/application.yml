@@ -141,6 +141,9 @@ media:
     base-url: ${INSIGHTFACE_BASE_URL:}
     api-key: ${INSIGHTFACE_API_KEY:}
     match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.72}
+    embedding-model-name: ${INSIGHTFACE_EMBEDDING_MODEL_NAME:InsightFace}
+    embedding-model-version: ${INSIGHTFACE_MODEL_NAME:buffalo_l}
+    embedding-dimension: ${INSIGHTFACE_EMBEDDING_DIMENSION:512}
 
 elasticsearch:
   enabled: ${ELASTICSEARCH_ENABLED:false}

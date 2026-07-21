@@ -10,6 +10,7 @@ import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/presentation/viewmodels/auth_view_model.dart';
 import '../features/auth/presentation/viewmodels/auth_view_state.dart';
+import '../features/attendance/data/datasources/offline_attendance_data_source.dart';
 import '../features/face_attendance/data/datasources/face_remote_data_source.dart';
 import '../features/face_attendance/data/services/mobile_face_embedding_service.dart';
 import '../features/livestream/data/datasources/livestream_remote_data_source.dart';
@@ -106,6 +107,26 @@ final livestreamViewModelProvider =
 final mediaRemoteDataSourceProvider = Provider<MediaRemoteDataSource>((ref) {
   return MediaRemoteDataSourceImpl(ref.watch(dioClientProvider));
 });
+
+final attendanceRemoteDataSourceProvider = Provider<AttendanceRemoteDataSource>(
+  (ref) {
+    return AttendanceRemoteDataSourceImpl(ref.watch(dioClientProvider));
+  },
+);
+
+final attendanceLocalDataSourceProvider = Provider<AttendanceLocalDataSource>((
+  ref,
+) {
+  return const AttendanceLocalDataSourceImpl();
+});
+
+final offlineAttendanceRepositoryProvider =
+    Provider<OfflineAttendanceRepository>((ref) {
+      return OfflineAttendanceRepository(
+        remote: ref.watch(attendanceRemoteDataSourceProvider),
+        local: ref.watch(attendanceLocalDataSourceProvider),
+      );
+    });
 
 final faceRemoteDataSourceProvider = Provider<FaceRemoteDataSource>((ref) {
   return FaceRemoteDataSourceImpl(ref.watch(dioClientProvider));
