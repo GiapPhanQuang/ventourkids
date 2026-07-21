@@ -19,22 +19,17 @@ import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemRespon
 import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
 import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
-import com.ventourkids.management.tourcatalog.entity.Tag;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
-import com.ventourkids.management.tourcatalog.entity.TourPackageTag;
-import com.ventourkids.management.tourcatalog.entity.TourPackageTagId;
 import com.ventourkids.management.tourcatalog.event.TourPackageCreatedEvent;
 import com.ventourkids.management.tourcatalog.event.TourPackagePublishedEvent;
 import com.ventourkids.management.tourcatalog.event.TourPackageStatusChangedEvent;
 import com.ventourkids.management.tourcatalog.event.TourPackageUpdatedEvent;
-import com.ventourkids.management.tourcatalog.repository.TagRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageImageRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
-import com.ventourkids.management.tourcatalog.repository.TourPackageTagRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -45,6 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -63,8 +59,6 @@ public class TourPackageServiceImpl implements TourPackageService {
     private final TourPackageItineraryItemRepository itineraryItemRepository;
     private final ActivityRepository activityRepository;
     private final DestinationRepository destinationRepository;
-    private final TagRepository tagRepository;
-    private final TourPackageTagRepository tourPackageTagRepository;
     private final TourPackageImageRepository tourPackageImageRepository;
     private final MediaStorageService mediaStorageService;
     private final ApplicationEventPublisher eventPublisher;
@@ -73,8 +67,6 @@ public class TourPackageServiceImpl implements TourPackageService {
             TourPackageItineraryItemRepository itineraryItemRepository,
             ActivityRepository activityRepository,
             DestinationRepository destinationRepository,
-            TagRepository tagRepository,
-            TourPackageTagRepository tourPackageTagRepository,
             TourPackageImageRepository tourPackageImageRepository,
             MediaStorageService mediaStorageService,
             ApplicationEventPublisher eventPublisher) {
@@ -82,8 +74,6 @@ public class TourPackageServiceImpl implements TourPackageService {
         this.itineraryItemRepository = itineraryItemRepository;
         this.activityRepository = activityRepository;
         this.destinationRepository = destinationRepository;
-        this.tagRepository = tagRepository;
-        this.tourPackageTagRepository = tourPackageTagRepository;
         this.tourPackageImageRepository = tourPackageImageRepository;
         this.mediaStorageService = mediaStorageService;
         this.eventPublisher = eventPublisher;
@@ -368,40 +358,49 @@ public class TourPackageServiceImpl implements TourPackageService {
 
     @Override
     @Transactional
-    public void attachTag(UUID packageId, UUID tagId, UUID actorAccountId) {
-        TourPackage tourPackage = getOrThrow(packageId);
-        Tag tag = tagRepository.findById(tagId)
-                .orElseThrow(() -> new AppException("PKG_TAG_NOT_FOUND", "Referenced tag not found",
-                        HttpStatus.NOT_FOUND));
-        TourPackageTagId id = new TourPackageTagId(tourPackage.getId(), tag.getId());
-        if (tourPackageTagRepository.existsById(id)) {
-            return; // idempotent attach
+    public void attachTag(UUID packageId, String tagName, UUID actorAccountId) {
+        if (!StringUtils.hasText(tagName)) {
+            throw new AppException("PKG_TAG_INVALID", "Tag name must not be blank", HttpStatus.BAD_REQUEST);
         }
-        TourPackageTag assignment = new TourPackageTag();
-        assignment.setTourPackage(tourPackage);
-        assignment.setTag(tag);
-        tourPackageTagRepository.save(assignment);
+        TourPackage tourPackage = getOrThrow(packageId);
+        String normalized = tagName.trim();
+        String[] existing = tourPackage.getTags();
+        for (String t : existing) {
+            if (t.equalsIgnoreCase(normalized)) {
+                return; // idempotent attach
+            }
+        }
+        String[] updated = Arrays.copyOf(existing, existing.length + 1);
+        updated[existing.length] = normalized;
+        tourPackage.setTags(updated);
+        tourPackageRepository.save(tourPackage);
         eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
     }
 
     @Override
     @Transactional
-    public void detachTag(UUID packageId, UUID tagId, UUID actorAccountId) {
-        getOrThrow(packageId);
-        TourPackageTagId id = new TourPackageTagId(packageId, tagId);
-        if (!tourPackageTagRepository.existsById(id)) {
+    public void detachTag(UUID packageId, String tagName, UUID actorAccountId) {
+        if (!StringUtils.hasText(tagName)) {
+            return;
+        }
+        TourPackage tourPackage = getOrThrow(packageId);
+        String normalized = tagName.trim();
+        String[] existing = tourPackage.getTags();
+        String[] updated = Arrays.stream(existing)
+                .filter(t -> !t.equalsIgnoreCase(normalized))
+                .toArray(String[]::new);
+        if (updated.length == existing.length) {
             return; // idempotent detach
         }
-        tourPackageTagRepository.deleteById(id);
+        tourPackage.setTags(updated);
+        tourPackageRepository.save(tourPackage);
         eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<TagResponse> findAllTags() {
-        return tagRepository.findAll().stream()
-                .map(tag -> new TagResponse(tag.getId(), tag.getName(), tag.getDescription()))
-                .toList();
+        return List.of();
     }
 
     @Override
@@ -620,10 +619,7 @@ public class TourPackageServiceImpl implements TourPackageService {
     }
 
     private TourPackageResponse toResponse(TourPackage tourPackage) {
-        List<String> tagNames = tourPackageTagRepository.findByTourPackage_Id(tourPackage.getId()).stream()
-                .map(assignment -> assignment.getTag().getName())
-                .sorted()
-                .toList();
+        List<String> tagNames = Arrays.stream(tourPackage.getTags()).sorted().toList();
         int itineraryItemCount = itineraryItemRepository
                 .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId()).size();
         return new TourPackageResponse(

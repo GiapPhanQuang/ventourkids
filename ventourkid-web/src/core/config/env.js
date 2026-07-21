@@ -11,13 +11,13 @@ export const env = {
     import.meta.env.WEB_GOOGLE_CLIENT_ID ||
     import.meta.env.GOOGLE_CLIENT_ID ||
     '',
-  trackAsiaApiKey:
-    runtimeEnv.TRACKASIA_API_KEY ||
-    runtimeEnv.WEB_TRACKASIA_API_KEY ||
-    runtimeEnv.VITE_TRACKASIA_API_KEY ||
-    import.meta.env.VITE_TRACKASIA_API_KEY ||
-    import.meta.env.WEB_TRACKASIA_API_KEY ||
-    import.meta.env.TRACKASIA_API_KEY ||
+  map4dWebApiKey:
+    runtimeEnv.MAP4D_WEB_API_KEY ||
+    runtimeEnv.WEB_MAP4D_API_KEY ||
+    runtimeEnv.VITE_MAP4D_WEB_API_KEY ||
+    import.meta.env.VITE_MAP4D_WEB_API_KEY ||
+    import.meta.env.WEB_MAP4D_API_KEY ||
+    import.meta.env.MAP4D_WEB_API_KEY ||
     '',
 }
 

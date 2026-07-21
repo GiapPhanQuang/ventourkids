@@ -37,8 +37,6 @@ public interface BookingService {
     BookingResponse recordRejection(UUID id, String reason, UUID salesProfileId, UUID actorAccountId);
 
     /** BR-13 — validates the active BookingVersion's Contract is APPROVED before confirming. */
-    BookingResponse confirm(UUID id, UUID tourManagerProfileId, UUID actorAccountId);
-
     BookingResponse cancel(UUID id, String reason, Set<String> actorRoles, UUID actorAccountId);
 
     /** BR-118 — full status transition history for the timeline UI. */

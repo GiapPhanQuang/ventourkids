@@ -6,11 +6,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * No-op Kafka event publisher used when {@code spring.kafka.enabled=false}.
+ * No-op Kafka event publisher used when {@code ventourkids.kafka.enabled=false}.
  *
  * <p>This ensures that services injecting {@link KafkaEventPublisher} do not
  * need to check whether Kafka is available — they simply call publish methods
  * and this stub silently drops the events with a TRACE log.
+ *
+ * <p>Uses {@code @ConditionalOnProperty} instead of {@code @ConditionalOnMissingBean}
+ * because this class extends {@link KafkaEventPublisher}: Spring would treat the
+ * subclass candidate as already satisfying {@code KafkaEventPublisher} and skip
+ * registering the no-op bean entirely.
  */
 @Component
 @ConditionalOnProperty(name = "ventourkids.kafka.enabled", havingValue = "false", matchIfMissing = true)

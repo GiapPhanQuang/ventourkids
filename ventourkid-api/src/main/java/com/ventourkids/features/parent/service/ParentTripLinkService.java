@@ -7,9 +7,13 @@ import com.ventourkids.features.parent.dto.ParentTripLinkActivityResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkStudentRequest;
 import com.ventourkids.features.parent.dto.ParentTripLinkVerifyResponse;
+import com.ventourkids.features.parent.dto.ParentTourPackagePreviewResponse;
 import com.ventourkids.features.roster.service.AesStringConverter;
+import com.ventourkids.features.roster.service.RosterEncryptionException;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.integration.sms.SmsClient;
+import com.ventourkids.integration.map4d.Map4dClient;
+import com.ventourkids.integration.map4d.Map4dRouteResponse;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
@@ -39,6 +43,7 @@ public class ParentTripLinkService {
     private final AuthProperties authProperties;
     private final StudentIdentityService studentIdentityService;
     private final SmsClient smsClient;
+    private final Map4dClient map4dClient;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -47,12 +52,14 @@ public class ParentTripLinkService {
             StringRedisTemplate redisTemplate,
             AuthProperties authProperties,
             StudentIdentityService studentIdentityService,
-            SmsClient smsClient) {
+            SmsClient smsClient,
+            Map4dClient map4dClient) {
         this.jdbcTemplate = jdbcTemplate;
         this.redisTemplate = redisTemplate;
         this.authProperties = authProperties;
         this.studentIdentityService = studentIdentityService;
         this.smsClient = smsClient;
+        this.map4dClient = map4dClient;
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +69,7 @@ public class ParentTripLinkService {
                 SELECT op.id AS operation_plan_id,
                        b.id AS booking_id,
                        sch.name AS school_name,
-                       COALESCE(tp.name, 'Tour ' || op.id::text) AS tour_name,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS tour_date,
                        MIN(brs.parent_phone_masked) AS parent_phone_masked,
                        COUNT(DISTINCT brs.id) AS pending_student_count
@@ -71,7 +78,7 @@ public class ParentTripLinkService {
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                    AND ptl.roster_student_id = brs.id
@@ -100,6 +107,47 @@ public class ParentTripLinkService {
     }
 
     @Transactional(readOnly = true)
+    public ParentTourPackagePreviewResponse getPendingTourPackage(UUID parentAccountId, UUID operationPlanId) {
+        ParentContext parent = parentContext(parentAccountId, true);
+        OperationPlanScope scope = findOperationPlanScope(parent, operationPlanId);
+        List<ParentTourPackageRow> packages = jdbcTemplate.query("""
+                SELECT b.tour_package_id, COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name
+                FROM bookings b
+                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                WHERE b.id = ?
+                """,
+                (rs, rowNum) -> new ParentTourPackageRow(
+                        rs.getObject("tour_package_id", UUID.class), rs.getString("tour_name")),
+                scope.bookingId());
+        if (packages.isEmpty() || packages.get(0).tourPackageId() == null) {
+            return new ParentTourPackagePreviewResponse(null, "Hoạt động trải nghiệm", List.of(),
+                    new Map4dRouteResponse(List.of(), List.of()));
+        }
+
+        ParentTourPackageRow tourPackage = packages.get(0);
+        List<ParentTourPackagePreviewResponse.Destination> destinations = jdbcTemplate.query("""
+                SELECT d.destination_name AS name, d.latitude, d.longitude
+                FROM tour_package_itinerary_item item
+                JOIN activity_templates activity ON activity.id = item.activity_id
+                JOIN destinations d ON d.id = activity.destination_id
+                WHERE item.tour_package_id = ?
+                  AND d.latitude IS NOT NULL
+                  AND d.longitude IS NOT NULL
+                GROUP BY d.id, d.destination_name, d.latitude, d.longitude
+                ORDER BY MIN(item.sort_order) ASC, MIN(item.start_time) ASC
+                """,
+                (rs, rowNum) -> new ParentTourPackagePreviewResponse.Destination(
+                        rs.getString("name"), rs.getDouble("latitude"), rs.getDouble("longitude")),
+                tourPackage.tourPackageId());
+        List<Map4dRouteResponse.Stop> stops = destinations.stream()
+                .map(destination -> new Map4dRouteResponse.Stop(
+                        destination.name(), destination.latitude(), destination.longitude()))
+                .toList();
+        return new ParentTourPackagePreviewResponse(
+                tourPackage.tourPackageId(), tourPackage.tourName(), destinations, map4dClient.route(stops));
+    }
+
+    @Transactional(readOnly = true)
     public ParentTripLinkOtpResponse sendOtp(UUID parentAccountId, UUID operationPlanId, ParentTripLinkStudentRequest request) {
         ParentContext parent = parentContext(parentAccountId, true);
         CandidateRow candidate = requireCandidateByIdentity(parent, operationPlanId, request);
@@ -114,7 +162,7 @@ public class ParentTripLinkService {
             throw new AppException("PAR_TRIP_OTP_RESEND_TOO_SOON", "OTP resend cooldown is active", HttpStatus.TOO_MANY_REQUESTS);
         }
 
-        String parentPhone = aesStringConverter.convertToEntityAttribute(candidate.parentPhoneEncrypted());
+        String parentPhone = rosterParentPhoneOrAccountPhone(parent, candidate);
         if (!StringUtils.hasText(parentPhone)) {
             throw new AppException("PAR_TRIP_PARENT_PHONE_MISSING", "Roster parent phone is missing", HttpStatus.BAD_REQUEST);
         }
@@ -130,6 +178,18 @@ public class ParentTripLinkService {
         smsClient.sendOtp(parentPhone, otp);
 
         return new ParentTripLinkOtpResponse(rosterStudentId, candidate.parentPhoneMasked(), ttl.toSeconds());
+    }
+
+    private String rosterParentPhoneOrAccountPhone(ParentContext parent, CandidateRow candidate) {
+        if (!StringUtils.hasText(candidate.parentPhoneEncrypted())) {
+            return parent.phoneNumber();
+        }
+        try {
+            String parentPhone = aesStringConverter.convertToEntityAttribute(candidate.parentPhoneEncrypted());
+            return StringUtils.hasText(parentPhone) ? parentPhone : parent.phoneNumber();
+        } catch (RosterEncryptionException exception) {
+            return parent.phoneNumber();
+        }
     }
 
     @Transactional
@@ -156,7 +216,7 @@ public class ParentTripLinkService {
         Instant expiresAt = expiresAt(candidate.tourDate());
         Timestamp expiresAtTimestamp = Timestamp.from(expiresAt);
         int updated = jdbcTemplate.update("""
-                UPDATE parent_trip_links
+                UPDATE parent_links
                 SET status = 'ACTIVE',
                     contact_phone = ?,
                     expires_at = ?,
@@ -169,10 +229,10 @@ public class ParentTripLinkService {
                 linkId);
         if (updated == 0) {
             jdbcTemplate.update("""
-                    INSERT INTO parent_trip_links
-                        (id, parent_profile_id, operation_plan_id, roster_student_id, status,
+                    INSERT INTO parent_links
+                        (id, parent_profile_id, operation_plan_id, roster_student_id, status, link_type,
                          contact_phone, linked_at, expires_at, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 'ACTIVE', ?, now(), ?, now(), now())
+                    VALUES (?, ?, ?, ?, 'ACTIVE', 'TRIP', ?, now(), ?, now(), now())
                     """,
                     linkId,
                     parent.profileId(),
@@ -205,7 +265,7 @@ public class ParentTripLinkService {
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                       AND ptl.roster_student_id = brs.id
@@ -277,7 +337,7 @@ public class ParentTripLinkService {
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                       AND ptl.roster_student_id = brs.id
@@ -327,7 +387,7 @@ public class ParentTripLinkService {
                 FROM operation_plans op
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN booking_roster_students brs ON brs.operation_plan_id = op.id
-                LEFT JOIN parent_trip_links ptl
+                LEFT JOIN parent_links ptl
                        ON ptl.parent_profile_id = ?
                       AND ptl.operation_plan_id = op.id
                       AND ptl.roster_student_id = brs.id
@@ -360,9 +420,9 @@ public class ParentTripLinkService {
             ParentContext parent = jdbcTemplate.queryForObject("""
                     SELECT pp.id AS parent_profile_id,
                            a.phone_number
-                    FROM parent_profiles pp
+                    FROM user_profiles pp
                     JOIN accounts a ON a.id = pp.account_id
-                    WHERE pp.account_id = ?
+                    WHERE pp.account_id = ? AND pp.role_type = 'PARENT'
                     """,
                     (rs, rowNum) -> {
                         String phoneNumber = rs.getString("phone_number");
@@ -385,7 +445,7 @@ public class ParentTripLinkService {
     private Optional<UUID> findExistingLink(UUID parentProfileId, UUID operationPlanId, UUID rosterStudentId) {
         List<UUID> rows = jdbcTemplate.query("""
                 SELECT id
-                FROM parent_trip_links
+                FROM parent_links
                 WHERE parent_profile_id = ?
                   AND operation_plan_id = ?
                   AND roster_student_id = ?
@@ -426,6 +486,9 @@ public class ParentTripLinkService {
     }
 
     private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String phoneHash) {
+    }
+
+    private record ParentTourPackageRow(UUID tourPackageId, String tourName) {
     }
 
     private record CandidateRow(

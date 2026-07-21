@@ -20,8 +20,6 @@ write_value() {
   write_value API_BASE_URL "${API_BASE_URL:-}"
   write_value WEB_API_BASE_URL "${WEB_API_BASE_URL:-}"
   write_value GOOGLE_CLIENT_ID "${GOOGLE_CLIENT_ID:-}"
-  write_value TRACKASIA_API_KEY "${TRACKASIA_API_KEY:-${VITE_TRACKASIA_API_KEY:-}}"
-  write_value WEB_TRACKASIA_API_KEY "${WEB_TRACKASIA_API_KEY:-}"
-  write_value VITE_TRACKASIA_API_KEY "${VITE_TRACKASIA_API_KEY:-}"
+  write_value MAP4D_WEB_API_KEY "${MAP4D_WEB_API_KEY:-${WEB_MAP4D_API_KEY:-}}"
   printf '}\n'
 } > "$ENV_CONFIG_FILE"

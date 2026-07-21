@@ -19,6 +19,8 @@ import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
 import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 
+import { viewableMediaUrl } from '../../../../shared/utils/mediaUrl'
+
 function formatDate(value) {
   if (!value) return '-'
   return new Intl.DateTimeFormat('vi-VN', {
@@ -28,7 +30,7 @@ function formatDate(value) {
 }
 
 function MediaCard({ item, onOpen }) {
-  const photoUrl = item.url || item.media_url || item.thumbnail_url || item.file_url
+  const photoUrl = viewableMediaUrl(item.url, item.media_url, item.thumbnail_url, item.file_url)
 
   return (
     <Paper
@@ -143,7 +145,7 @@ function MediaCard({ item, onOpen }) {
 
 function LightboxDialog({ item, onClose }) {
   if (!item) return null
-  const photoUrl = item.url || item.media_url || item.thumbnail_url || item.file_url
+  const photoUrl = viewableMediaUrl(item.url, item.media_url, item.thumbnail_url, item.file_url)
 
   return (
     <Dialog

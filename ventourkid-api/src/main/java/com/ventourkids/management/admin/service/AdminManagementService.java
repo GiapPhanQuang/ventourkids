@@ -1,19 +1,17 @@
 package com.ventourkids.management.admin.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.catalog.PermissionCatalog;
 import com.ventourkids.features.identity.entity.Account;
-import com.ventourkids.features.identity.entity.AccountAuditEvent;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AnonymizationRequestStatus;
-import com.ventourkids.features.identity.entity.Permission;
+import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.entity.RefreshSession;
 import com.ventourkids.features.identity.entity.Role;
-import com.ventourkids.features.identity.entity.RolePermissionAssignment;
-import com.ventourkids.features.identity.entity.RolePermissionId;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolStatus;
-import com.ventourkids.features.identity.repository.AccountAuditEventRepository;
 import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import com.ventourkids.features.identity.repository.DataAnonymizationRequestRepository;
 import com.ventourkids.features.identity.repository.RefreshSessionRepository;
@@ -31,11 +29,11 @@ import com.ventourkids.management.admin.dto.SystemPolicyResponse;
 import com.ventourkids.management.admin.dto.UpdateDataRetentionPolicyRequest;
 import com.ventourkids.management.admin.dto.UpdateRolePermissionsRequest;
 import com.ventourkids.management.admin.dto.UpdateSystemPolicyRequest;
-import com.ventourkids.management.admin.entity.DataRetentionPolicy;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.ventourkids.management.admin.entity.ExpirationAction;
 import com.ventourkids.management.admin.entity.SystemPolicy;
-import com.ventourkids.management.admin.repository.DataRetentionPolicyRepository;
-import com.ventourkids.management.admin.repository.PermissionRepository;
-import com.ventourkids.management.admin.repository.RolePermissionAssignmentRepository;
 import com.ventourkids.management.admin.repository.SystemPolicyRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -60,39 +58,33 @@ public class AdminManagementService {
     private final SchoolRepository schoolRepository;
     private final RefreshSessionRepository refreshSessionRepository;
     private final DataAnonymizationRequestRepository anonymizationRequestRepository;
-    private final AccountAuditEventRepository auditEventRepository;
+    private final AuditLogRepository auditLogRepository;
     private final RoleRepository roleRepository;
-    private final PermissionRepository permissionRepository;
-    private final RolePermissionAssignmentRepository rolePermissionAssignmentRepository;
     private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
     private final SystemPolicyRepository systemPolicyRepository;
-    private final DataRetentionPolicyRepository dataRetentionPolicyRepository;
     private final AuditEventService auditEventService;
+    private final ObjectMapper objectMapper;
 
     public AdminManagementService(AccountRepository accountRepository,
                                   SchoolRepository schoolRepository,
                                   RefreshSessionRepository refreshSessionRepository,
                                   DataAnonymizationRequestRepository anonymizationRequestRepository,
-                                  AccountAuditEventRepository auditEventRepository,
+                                  AuditLogRepository auditLogRepository,
                                   RoleRepository roleRepository,
-                                  PermissionRepository permissionRepository,
-                                  RolePermissionAssignmentRepository rolePermissionAssignmentRepository,
                                   AccountRoleAssignmentRepository accountRoleAssignmentRepository,
                                   SystemPolicyRepository systemPolicyRepository,
-                                  DataRetentionPolicyRepository dataRetentionPolicyRepository,
-                                  AuditEventService auditEventService) {
+                                  AuditEventService auditEventService,
+                                  ObjectMapper objectMapper) {
         this.accountRepository = accountRepository;
         this.schoolRepository = schoolRepository;
         this.refreshSessionRepository = refreshSessionRepository;
         this.anonymizationRequestRepository = anonymizationRequestRepository;
-        this.auditEventRepository = auditEventRepository;
+        this.auditLogRepository = auditLogRepository;
         this.roleRepository = roleRepository;
-        this.permissionRepository = permissionRepository;
-        this.rolePermissionAssignmentRepository = rolePermissionAssignmentRepository;
         this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
         this.systemPolicyRepository = systemPolicyRepository;
-        this.dataRetentionPolicyRepository = dataRetentionPolicyRepository;
         this.auditEventService = auditEventService;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -126,8 +118,8 @@ public class AdminManagementService {
 
     @Transactional(readOnly = true)
     public List<PermissionResponse> listPermissions() {
-        return permissionRepository.findAll(Sort.by("code")).stream()
-                .map(this::toPermissionResponse)
+        return PermissionCatalog.all().stream()
+                .map(e -> new PermissionResponse(e.id(), e.code(), e.name(), e.description()))
                 .toList();
     }
 
@@ -135,19 +127,15 @@ public class AdminManagementService {
     public RoleSummaryResponse updateRolePermissions(UUID actorId, UUID roleId, UpdateRolePermissionsRequest request) {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new AppException("ADM_ROLE_NOT_FOUND", "Role not found", HttpStatus.NOT_FOUND));
-        List<Permission> permissions = permissionRepository.findByIdIn(request.permissionIds());
-        if (permissions.size() != request.permissionIds().stream().distinct().count()) {
-            throw new AppException("ADM_PERMISSION_INVALID", "One or more permissions do not exist", HttpStatus.BAD_REQUEST);
-        }
-
-        rolePermissionAssignmentRepository.deleteByRole_Id(roleId);
-        permissions.forEach(permission -> {
-            RolePermissionAssignment assignment = new RolePermissionAssignment();
-            assignment.setRole(role);
-            assignment.setPermission(permission);
-            assignment.setId(new RolePermissionId(role.getId(), permission.getId()));
-            rolePermissionAssignmentRepository.save(assignment);
-        });
+        List<String> codes = request.permissionIds().stream()
+                .map(id -> PermissionCatalog.findById(id)
+                        .orElseThrow(() -> new AppException("ADM_PERMISSION_INVALID",
+                                "One or more permissions do not exist", HttpStatus.BAD_REQUEST))
+                        .code())
+                .distinct()
+                .toList();
+        role.setPermissions(codes);
+        roleRepository.save(role);
         auditEventService.write(actorId, actorId, "ROLE_PERMISSIONS_UPDATED",
                 role.getCode() + ": " + normalizeReason(request.reason()));
         return toRoleSummary(role);
@@ -155,7 +143,7 @@ public class AdminManagementService {
 
     @Transactional(readOnly = true)
     public Page<AuditLogResponse> listAuditLogs(String action, UUID actorAccountId, UUID targetAccountId, Pageable pageable) {
-        Specification<AccountAuditEvent> spec = (root, query, cb) -> cb.conjunction();
+        Specification<AuditLog> spec = (root, query, cb) -> cb.conjunction();
         if (StringUtils.hasText(action)) {
             spec = spec.and((root, query, cb) -> cb.like(cb.upper(root.get("action")), "%" + action.trim().toUpperCase() + "%"));
         }
@@ -163,10 +151,10 @@ public class AdminManagementService {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("actorAccountId"), actorAccountId));
         }
         if (targetAccountId != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("targetAccountId"), targetAccountId));
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("targetId"), targetAccountId));
         }
 
-        Page<AccountAuditEvent> page = auditEventRepository.findAll(spec, pageable);
+        Page<AuditLog> page = auditLogRepository.findAll(spec, pageable);
         Map<UUID, Account> accountById = loadAuditAccounts(page.getContent());
         return page.map(event -> toAuditLogResponse(event, accountById));
     }
@@ -191,18 +179,24 @@ public class AdminManagementService {
 
     @Transactional(readOnly = true)
     public List<DataRetentionPolicyResponse> listRetentionPolicies() {
-        return dataRetentionPolicyRepository.findAll(Sort.by("code")).stream()
+        return systemPolicyRepository.findByCategoryOrderByCode("RETENTION").stream()
                 .map(this::toRetentionPolicyResponse)
                 .toList();
     }
 
     @Transactional
     public DataRetentionPolicyResponse updateRetentionPolicy(UUID actorId, String code, UpdateDataRetentionPolicyRequest request) {
-        DataRetentionPolicy policy = dataRetentionPolicyRepository.findByCode(code)
+        SystemPolicy policy = systemPolicyRepository.findByCode(code)
                 .orElseThrow(() -> new AppException("ADM_RETENTION_NOT_FOUND", "Data retention policy not found", HttpStatus.NOT_FOUND));
-        policy.setRetentionDays(request.retentionDays());
-        policy.setExpirationAction(request.expirationAction());
+        ObjectNode valueMap = policy.getValueJsonb() != null && policy.getValueJsonb().isObject()
+                ? (ObjectNode) policy.getValueJsonb().deepCopy()
+                : objectMapper.createObjectNode();
+        valueMap.put("retentionDays", request.retentionDays());
+        valueMap.put("expirationAction", request.expirationAction().name());
+        policy.setValueJsonb(valueMap);
+        policy.setValueText(String.valueOf(request.retentionDays()));
         policy.setUpdatedBy(actorId);
+        systemPolicyRepository.save(policy);
         auditEventService.write(actorId, actorId, "DATA_RETENTION_POLICY_UPDATED",
                 policy.getCode() + ": " + normalizeReason(request.reason()));
         return toRetentionPolicyResponse(policy);
@@ -250,11 +244,11 @@ public class AdminManagementService {
     }
 
     private RoleSummaryResponse toRoleSummary(Role role) {
-        List<PermissionResponse> permissions = rolePermissionAssignmentRepository
-                .findByRole_IdOrderByPermission_Code(role.getId())
+        List<PermissionResponse> permissions = (role.getPermissions() == null ? List.<String>of() : role.getPermissions())
                 .stream()
-                .map(RolePermissionAssignment::getPermission)
-                .map(this::toPermissionResponse)
+                .map(code -> PermissionCatalog.findByCode(code)
+                        .map(e -> new PermissionResponse(e.id(), e.code(), e.name(), e.description()))
+                        .orElseGet(() -> new PermissionResponse(PermissionCatalog.idForCode(code), code, code, null)))
                 .toList();
         return new RoleSummaryResponse(
                 role.getId(),
@@ -268,27 +262,24 @@ public class AdminManagementService {
         );
     }
 
-    private PermissionResponse toPermissionResponse(Permission permission) {
-        return new PermissionResponse(permission.getId(), permission.getCode(), permission.getName(), permission.getDescription());
-    }
-
-    private Map<UUID, Account> loadAuditAccounts(List<AccountAuditEvent> events) {
+    private Map<UUID, Account> loadAuditAccounts(List<AuditLog> events) {
         List<UUID> ids = events.stream()
-                .flatMap(event -> java.util.stream.Stream.of(event.getActorAccountId(), event.getTargetAccountId()))
+                .flatMap(event -> java.util.stream.Stream.of(event.getActorAccountId(), event.getTargetId()))
+                .filter(java.util.Objects::nonNull)
                 .distinct()
                 .toList();
         return accountRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(Account::getId, Function.identity()));
     }
 
-    private AuditLogResponse toAuditLogResponse(AccountAuditEvent event, Map<UUID, Account> accounts) {
+    private AuditLogResponse toAuditLogResponse(AuditLog event, Map<UUID, Account> accounts) {
         Account actor = accounts.get(event.getActorAccountId());
-        Account target = accounts.get(event.getTargetAccountId());
+        Account target = accounts.get(event.getTargetId());
         return new AuditLogResponse(
                 event.getId(),
                 event.getActorAccountId(),
                 actor == null ? null : actor.getFullName(),
-                event.getTargetAccountId(),
+                event.getTargetId(),
                 target == null ? null : target.getFullName(),
                 event.getAction(),
                 event.getReason(),
@@ -309,13 +300,25 @@ public class AdminManagementService {
         );
     }
 
-    private DataRetentionPolicyResponse toRetentionPolicyResponse(DataRetentionPolicy policy) {
+    private DataRetentionPolicyResponse toRetentionPolicyResponse(SystemPolicy policy) {
+        Map<String, Object> valueMap = valueJsonbAsMap(policy);
+        Integer retentionDays = null;
+        if (valueMap.get("retentionDays") instanceof Number n) {
+            retentionDays = n.intValue();
+        } else if (policy.getValueText() != null) {
+            try { retentionDays = Integer.parseInt(policy.getValueText()); } catch (NumberFormatException ignored) {}
+        }
+        ExpirationAction expirationAction = null;
+        Object actionVal = valueMap.get("expirationAction");
+        if (actionVal instanceof String s) {
+            try { expirationAction = ExpirationAction.valueOf(s); } catch (IllegalArgumentException ignored) {}
+        }
         return new DataRetentionPolicyResponse(
                 policy.getId(),
                 policy.getCode(),
                 policy.getName(),
-                policy.getRetentionDays(),
-                policy.getExpirationAction(),
+                retentionDays,
+                expirationAction,
                 policy.getDescription(),
                 policy.getUpdatedBy(),
                 policy.getUpdatedAt()
@@ -355,5 +358,12 @@ public class AdminManagementService {
 
     private String normalizeReason(String reason) {
         return StringUtils.hasText(reason) ? reason.trim() : "No reason provided";
+    }
+
+    private Map<String, Object> valueJsonbAsMap(SystemPolicy policy) {
+        if (policy.getValueJsonb() == null || !policy.getValueJsonb().isObject()) {
+            return Map.of();
+        }
+        return objectMapper.convertValue(policy.getValueJsonb(), new TypeReference<>() {});
     }
 }

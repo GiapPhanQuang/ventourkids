@@ -99,7 +99,7 @@ function BookingDetailPage() {
       <PageHeader
         crumbs={[{ label: 'Danh sách booking', to: '/sales/bookings' }, { label: booking.id }]}
         title={booking.displayName || booking.schoolName || 'Booking chưa có tên'}
-        description={`${booking.expectedStudentCount} học sinh · Ngày chuyến tham quan dự kiến ${booking.desiredTourDate}`}
+        onRefresh={reload}
         actions={
           <>
             {isOffline ? (

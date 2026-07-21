@@ -34,7 +34,7 @@ export const createProposalSchema = z.object({
   otherInfo: z.string().max(2000, 'Tối đa 2000 ký tự').optional().or(z.literal('')),
 })
 
-// UC-SCH-04 — ProposalDecisionPage (reject branch)
+// UC-SCH-04 — ProposalReviewPage (reject branch, inline)
 export const rejectProposalSchema = z.object({
   reason: z.string().min(1, 'Lý do từ chối là bắt buộc'), // khắc phục gap so với ui_prototype
 })

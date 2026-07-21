@@ -3,6 +3,7 @@ package com.ventourkids.features.booking.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.CreateContractRequest;
+import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.service.ContractService;
 import jakarta.validation.Valid;
@@ -38,11 +39,11 @@ public class ContractController {
     }
 
     @PatchMapping(value = "/api/v1/contracts/{id}/signed-file", consumes = "multipart/form-data")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasRole('SALES_STAFF') or hasRole('SCHOOL_REPRESENTATIVE')")
     public ResponseEntity<ApiResponse<ContractResponse>> attachSignedFile(@PathVariable UUID id,
             @RequestParam("file") MultipartFile file, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.attachSignedFile(id, file, actor.profileId(),
+        ContractResponse response = contractService.attachSignedFile(id, file, actor.profileId(), actor.roles(),
                 actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Signed contract file attached successfully", response));
     }
@@ -65,6 +66,16 @@ public class ContractController {
         BookingActor actor = actorResolver.resolve(authentication);
         ContractResponse response = contractService.finalizeSignedContract(id, actor.profileId(), actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Contract finalized and tour confirmed", response));
+    }
+
+    /** Sale sửa câu chữ điều khoản khi còn DRAFT (clause editable=true) — không cần tải/upload file. */
+    @PatchMapping("/api/v1/contracts/{id}/clauses")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<ContractResponse>> updateClauses(@PathVariable UUID id,
+            @Valid @RequestBody UpdateContractClausesRequest req, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.updateClauses(id, req, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Contract clauses updated", response));
     }
 
     @PatchMapping("/api/v1/contracts/{id}/approve")
@@ -112,8 +123,10 @@ public class ContractController {
     /** Active contract for a booking version (or null) — Sales/School-Rep "Contract" tab. */
     @GetMapping("/api/v1/booking-versions/{bookingVersionId}/contract")
     public ResponseEntity<ApiResponse<ContractResponse>> findActiveByBookingVersion(
-            @PathVariable UUID bookingVersionId) {
-        ContractResponse response = contractService.findActiveByBookingVersion(bookingVersionId);
+            @PathVariable UUID bookingVersionId, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.findActiveByBookingVersion(bookingVersionId, actor.profileId(),
+                actor.roles());
         return ResponseEntity.ok(ApiResponse.success("Contract retrieved successfully", response));
     }
 

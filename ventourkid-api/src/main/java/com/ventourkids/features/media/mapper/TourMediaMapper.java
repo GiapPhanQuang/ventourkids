@@ -7,6 +7,7 @@ import com.ventourkids.features.media.entity.MediaFaceMatch;
 import com.ventourkids.features.media.entity.TourMedia;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
 import java.util.List;
 
 @Component
@@ -40,12 +41,16 @@ public class TourMediaMapper {
                 media.getMediaType(),
                 media.getStatus(),
                 media.getFaceProcessingStatus(),
-                faceMatches.size(),
+                safeFaceMatches(faceMatches).size(),
                 toFaceResponses(faceMatches));
     }
 
     public List<FaceMatchResponse> toFaceResponses(List<MediaFaceMatch> faceMatches) {
-        return faceMatches.stream().map(this::toFaceResponse).toList();
+        return safeFaceMatches(faceMatches).stream().map(this::toFaceResponse).toList();
+    }
+
+    private List<MediaFaceMatch> safeFaceMatches(List<MediaFaceMatch> faceMatches) {
+        return faceMatches == null ? Collections.emptyList() : faceMatches;
     }
 
     private FaceMatchResponse toFaceResponse(MediaFaceMatch match) {

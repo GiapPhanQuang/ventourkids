@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -6,6 +7,7 @@ import { toast } from 'sonner'
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
+import { listPublicTourPackages } from '../../../tourpackage/api/publicTourPackageApi'
 import { createBooking } from '../../api/bookingApi'
 import { createBookingRequestSchema } from '../../schemas/bookingSchemas'
 
@@ -15,9 +17,13 @@ const inputClass = (hasError) =>
 function CreateBookingRequestPage() {
   const { packageId } = useParams()
   const navigate = useNavigate()
+  const [packages, setPackages] = useState([])
+  const [loadingPackages, setLoadingPackages] = useState(true)
   const {
     register,
     handleSubmit,
+    setError,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(createBookingRequestSchema),
@@ -30,9 +36,37 @@ function CreateBookingRequestPage() {
     },
   })
 
+  const selectedPackageId = watch('tourPackageId') || packageId || ''
+  const selectedPackage = packages.find((tourPackage) => tourPackage.id === selectedPackageId)
+
+  useEffect(() => {
+    listPublicTourPackages()
+      .then(setPackages)
+      .catch((error) => toast.error(error?.message || 'Không tải được danh sách gói chuyến tham quan.'))
+      .finally(() => setLoadingPackages(false))
+  }, [])
+
   const onSubmit = async (values) => {
+    const tourPackageId = values.tourPackageId || packageId || undefined
+    const tourPackage = packages.find((item) => item.id === tourPackageId)
+    const studentCount = Number(values.expectedStudentCount)
+    if (tourPackage?.minCapacity != null && studentCount < tourPackage.minCapacity) {
+      setError('expectedStudentCount', {
+        type: 'capacity',
+        message: `Gói này yêu cầu tối thiểu ${tourPackage.minCapacity} học sinh`,
+      })
+      return
+    }
+    if (tourPackage?.maxCapacity != null && studentCount > tourPackage.maxCapacity) {
+      setError('expectedStudentCount', {
+        type: 'capacity',
+        message: `Gói này chỉ phục vụ tối đa ${tourPackage.maxCapacity} học sinh`,
+      })
+      return
+    }
+
     try {
-      const payload = { ...values, tourPackageId: values.tourPackageId || undefined }
+      const payload = { ...values, tourPackageId }
       const booking = await createBooking(payload)
       toast.success('Đã gửi yêu cầu đặt chuyến tham quan.')
       navigate(`/school-rep/bookings/${booking.id}`)
@@ -52,18 +86,32 @@ function CreateBookingRequestPage() {
         <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
-              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Mã gói chuyến tham quan (tourPackageId)</span>
-              <input
+              <span className="mb-1.5 block text-xs font-medium text-neutral-500">Gói chuyến tham quan</span>
+              <select
                 disabled={!!packageId}
-                placeholder="Để trống nếu chưa chọn gói chuyến tham quan"
                 className={`${inputClass(errors.tourPackageId)} ${packageId ? 'bg-neutral-50 text-neutral-500' : ''}`}
                 {...register('tourPackageId')}
-              />
+              >
+                <option value="">
+                  {loadingPackages ? 'Đang tải gói chuyến tham quan...' : 'Chọn gói chuyến tham quan hoặc để trống'}
+                </option>
+                {packageId && !packages.some((tourPackage) => tourPackage.id === packageId) ? (
+                  <option value={packageId}>Gói chuyến tham quan đã chọn</option>
+                ) : null}
+                {packages.map((tourPackage) => (
+                  <option key={tourPackage.id} value={tourPackage.id}>
+                    {tourPackage.name}
+                    {tourPackage.basePrice != null
+                      ? ` · từ ${Number(tourPackage.basePrice).toLocaleString('vi-VN')} đ/HS`
+                      : ''}
+                  </option>
+                ))}
+              </select>
               {errors.tourPackageId ? (
                 <p className="mt-1 text-xs text-red-500">{errors.tourPackageId.message}</p>
               ) : !packageId ? (
                 <p className="mt-1 text-xs text-neutral-400">
-                  Không bắt buộc — có thể bổ sung sau khi có module chọn gói chuyến tham quan.
+                  Có thể để trống nếu trường muốn được tư vấn gói phù hợp.
                 </p>
               ) : null}
             </label>
@@ -71,7 +119,8 @@ function CreateBookingRequestPage() {
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số học sinh dự kiến</span>
               <input
                 type="number"
-                min={1}
+                min={selectedPackage?.minCapacity ?? 1}
+                max={selectedPackage?.maxCapacity ?? 1000}
                 placeholder="Ví dụ: 84"
                 onWheel={(e) => e.currentTarget.blur()}
                 className={inputClass(errors.expectedStudentCount)}
@@ -80,6 +129,12 @@ function CreateBookingRequestPage() {
               {errors.expectedStudentCount && (
                 <p className="mt-1 text-xs text-red-500">{errors.expectedStudentCount.message}</p>
               )}
+              {!errors.expectedStudentCount && selectedPackage
+                && (selectedPackage.minCapacity != null || selectedPackage.maxCapacity != null) ? (
+                <p className="mt-1 text-xs text-neutral-400">
+                  Sức chứa: {selectedPackage.minCapacity ?? 1}–{selectedPackage.maxCapacity ?? 1000} học sinh
+                </p>
+              ) : null}
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Ngày chuyến tham quan dự kiến</span>

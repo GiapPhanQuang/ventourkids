@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.service;
 
 import com.ventourkids.features.booking.dto.ContractResponse;
+import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -30,7 +31,8 @@ public interface ContractService {
     ContractResponse submitReview(UUID contractId, UUID salesProfileId, UUID actorAccountId);
 
     /** Đính bản scan đã ký — BR-ALT-05: chỉ khi APPROVED_FOR_SIGNING; sau khi đính → SIGNED. */
-    ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID salesProfileId, UUID actorAccountId);
+    ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
+            java.util.Set<String> actorRoles, UUID actorAccountId);
 
     /**
      * Hoàn tất hợp đồng SIGNED. Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
@@ -45,10 +47,18 @@ public interface ContractService {
     /** TM từ chối nội dung: PENDING_REVIEW → DRAFT kèm lý do (sale sửa tiếp). */
     ContractResponse reject(UUID contractId, String reason, UUID tourManagerProfileId, UUID actorAccountId);
 
+    /**
+     * Sale sửa câu chữ điều khoản (chỉ khi DRAFT, chỉ clause editable=true) — thay cho việc tải file
+     * Word về sửa tay rồi upload lại, giữ được cơ chế so khớp mẫu chuẩn (computeDeviatedIndexes).
+     */
+    ContractResponse updateClauses(UUID contractId, UpdateContractClausesRequest request, UUID salesProfileId,
+            UUID actorAccountId);
+
     ContractResponse findById(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles);
 
     /** Contract đang sống (không REJECTED) của một booking version — null nếu chưa có. */
-    ContractResponse findActiveByBookingVersion(UUID bookingVersionId);
+    ContractResponse findActiveByBookingVersion(UUID bookingVersionId, UUID actorProfileId,
+            java.util.Set<String> actorRoles);
 
     /** File Word .doc render server-side (ADR-ALT-03) — sale in/chỉnh rồi ký với trường. */
     byte[] exportDoc(UUID contractId);

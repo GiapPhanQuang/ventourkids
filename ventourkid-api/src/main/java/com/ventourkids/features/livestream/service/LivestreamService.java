@@ -10,10 +10,8 @@ import com.ventourkids.features.livestream.dto.ReplayUrlResponse;
 import com.ventourkids.features.livestream.dto.SendInteractionRequest;
 import com.ventourkids.features.livestream.dto.StartLivestreamRequest;
 import com.ventourkids.features.livestream.entity.InteractionType;
-import com.ventourkids.features.livestream.entity.LivestreamInteraction;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
 import com.ventourkids.features.livestream.entity.LivestreamStatus;
-import com.ventourkids.features.livestream.repository.LivestreamInteractionRepository;
 import com.ventourkids.features.livestream.repository.LivestreamSessionRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -69,7 +67,6 @@ import java.util.UUID;
  * <p>Tham chiếu thiết kế: {@code KTBMS-MEDIA-IMP-001} §8.1</p>
  *
  * @see LivestreamSessionRepository
- * @see LivestreamInteractionRepository
  * @see LiveKitConfig
  */
 @Service
@@ -79,7 +76,6 @@ public class LivestreamService {
     private static final Logger log = LoggerFactory.getLogger(LivestreamService.class);
 
     private final LivestreamSessionRepository sessionRepository;
-    private final LivestreamInteractionRepository interactionRepository;
     private final LiveKitConfig liveKitConfig;
     private final RestTemplate restTemplate;
 
@@ -102,18 +98,15 @@ public class LivestreamService {
     /**
      * Constructor injection — tất cả dependency bắt buộc.
      *
-     * @param sessionRepository     Repository cho {@link LivestreamSession}.
-     * @param interactionRepository Repository cho {@link LivestreamInteraction}.
-     * @param liveKitConfig         Cấu hình chứa API Key và Secret để build JWT.
-     * @param restTemplate          HTTP client để gọi LiveKit Twirp REST API.
+     * @param sessionRepository Repository cho {@link LivestreamSession}.
+     * @param liveKitConfig     Cấu hình chứa API Key và Secret để build JWT.
+     * @param restTemplate      HTTP client để gọi LiveKit Twirp REST API.
      */
     public LivestreamService(
             LivestreamSessionRepository sessionRepository,
-            LivestreamInteractionRepository interactionRepository,
             LiveKitConfig liveKitConfig,
             RestTemplate restTemplate) {
         this.sessionRepository = sessionRepository;
-        this.interactionRepository = interactionRepository;
         this.liveKitConfig = liveKitConfig;
         this.restTemplate = restTemplate;
     }
@@ -142,9 +135,21 @@ public class LivestreamService {
      */
     public LivestreamTokenResponse startLivestream(StartLivestreamRequest request, UUID guideId) {
         UUID tourId = request.tourId();
-        // Kiểm tra conflict: guide này đã có stream active cho tour này chưa
-        if (sessionRepository.existsByTourIdAndGuideIdAndStatus(tourId, guideId, LivestreamStatus.LIVE)) {
-            throw new AppException("LIV-003", "Livestream already running for this tour", HttpStatus.CONFLICT);
+
+        // Check for existing LIVE session — if room is still active on LiveKit, resume it
+        Optional<LivestreamSession> existing = sessionRepository
+                .findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(tourId, guideId, LivestreamStatus.LIVE);
+
+        if (existing.isPresent()) {
+            LivestreamSession liveSession = existing.get();
+            if (isLiveKitRoomActive(liveSession.getLivekitRoomId())) {
+                // Room still alive — issue a fresh publisher token so guide can reconnect
+                String resumeToken = buildToken(guideId.toString(), liveSession.getLivekitRoomId(), true, false);
+                return new LivestreamTokenResponse(liveSession.getId(), resumeToken, livekitServerUrl);
+            }
+            // Room is gone — mark old session ended, then fall through to create a new one
+            liveSession.setStatus(LivestreamStatus.ENDED);
+            sessionRepository.save(liveSession);
         }
 
         String roomName = java.util.UUID.randomUUID().toString();
@@ -293,18 +298,29 @@ public class LivestreamService {
             throw new AppException("LIV-004", "Livestream session is not active", HttpStatus.NOT_FOUND);
         }
 
-        LivestreamInteraction interaction = new LivestreamInteraction();
-        interaction.setSession(session);
-        interaction.setUserId(userId);
-        
-        interaction.setSenderName(request.senderName() != null ? request.senderName() : "Ẩn danh");
-        interaction.setSenderRole(request.senderRole() != null ? request.senderRole() : "PARENT");
+        UUID interactionId = UUID.randomUUID();
+        java.time.Instant now = java.time.Instant.now();
+        java.util.Map<String, Object> interactionMap = new java.util.LinkedHashMap<>();
+        interactionMap.put("id", interactionId.toString());
+        interactionMap.put("sessionId", session.getId().toString());
+        interactionMap.put("userId", userId != null ? userId.toString() : null);
+        interactionMap.put("senderName", request.senderName() != null ? request.senderName() : "Ẩn danh");
+        interactionMap.put("senderRole", request.senderRole() != null ? request.senderRole() : "PARENT");
+        interactionMap.put("type", request.type().name());
+        interactionMap.put("payload", request.payload());
+        interactionMap.put("createdAt", now.toString());
+        session.getInteractions().add(interactionMap);
+        sessionRepository.save(session);
 
-        interaction.setType(InteractionType.valueOf(request.type().name()));
-        interaction.setPayload(request.payload());
-        LivestreamInteraction saved = interactionRepository.save(interaction);
-
-        return mapInteraction(saved);
+        return new LivestreamInteractionResponse(
+                interactionId,
+                session.getId(),
+                userId,
+                (String) interactionMap.get("senderName"),
+                (String) interactionMap.get("senderRole"),
+                InteractionType.valueOf(request.type().name()),
+                request.payload(),
+                now);
     }
 
     /**
@@ -316,7 +332,18 @@ public class LivestreamService {
      */
     @Transactional(readOnly = true)
     public Page<LivestreamInteractionResponse> getInteractions(UUID sessionId, Pageable pageable) {
-        return interactionRepository.findBySessionId(sessionId, pageable).map(this::mapInteraction);
+        LivestreamSession session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new AppException("LIV-004", "Livestream session not found", HttpStatus.NOT_FOUND));
+        java.util.List<java.util.Map<String, Object>> all = session.getInteractions() != null
+                ? session.getInteractions() : java.util.List.of();
+        java.util.List<LivestreamInteractionResponse> responses = all.stream()
+                .map(m -> mapInteractionMap(session.getId(), m))
+                .toList();
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), responses.size());
+        java.util.List<LivestreamInteractionResponse> page = start >= responses.size()
+                ? java.util.List.of() : responses.subList(start, end);
+        return new org.springframework.data.domain.PageImpl<>(page, pageable, responses.size());
     }
 
     /**
@@ -729,22 +756,14 @@ public class LivestreamService {
         );
     }
 
-    /**
-     * Map {@link LivestreamInteraction} entity sang {@link LivestreamInteractionResponse} DTO.
-     *
-     * @param interaction Entity cần map.
-     * @return DTO response.
-     */
-    private LivestreamInteractionResponse mapInteraction(LivestreamInteraction interaction) {
-        return new LivestreamInteractionResponse(
-                interaction.getId(),
-                interaction.getSession().getId(),
-                interaction.getUserId(),
-                interaction.getSenderName() != null ? interaction.getSenderName() : "Ẩn danh",
-                interaction.getSenderRole() != null ? interaction.getSenderRole() : "PARENT",
-                interaction.getType(),
-                interaction.getPayload(),
-                interaction.getCreatedAt()
-        );
+    private LivestreamInteractionResponse mapInteractionMap(UUID sessionId, java.util.Map<String, Object> m) {
+        UUID id = m.get("id") != null ? UUID.fromString(m.get("id").toString()) : UUID.randomUUID();
+        UUID userId = m.get("userId") != null ? UUID.fromString(m.get("userId").toString()) : null;
+        String senderName = (String) m.getOrDefault("senderName", "Ẩn danh");
+        String senderRole = (String) m.getOrDefault("senderRole", "PARENT");
+        InteractionType type = m.get("type") != null ? InteractionType.valueOf(m.get("type").toString()) : InteractionType.CHAT;
+        String payload = (String) m.get("payload");
+        java.time.Instant createdAt = m.get("createdAt") != null ? java.time.Instant.parse(m.get("createdAt").toString()) : java.time.Instant.now();
+        return new LivestreamInteractionResponse(id, sessionId, userId, senderName, senderRole, type, payload, createdAt);
     }
 }

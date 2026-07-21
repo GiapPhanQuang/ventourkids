@@ -2,12 +2,16 @@ package com.ventourkids.features.booking.service;
 
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
+import com.ventourkids.features.booking.dto.ProposalTemplateResponse;
 
 import java.util.UUID;
 
 public interface BookingVersionService {
     /** BR-08 (booking status gate), BR-09 (required fields), BR-10 (single active version). */
     BookingVersionResponse createProposal(UUID bookingId, CreateProposalRequest req, UUID salesProfileId, UUID actorAccountId);
+
+    /** Loads the selected package's itinerary and base price for the assigned Sales Staff. */
+    ProposalTemplateResponse getProposalTemplate(UUID bookingId, UUID salesProfileId);
 
     /** BR-112 — accepted version becomes immutable. */
     BookingVersionResponse accept(UUID versionId, UUID schoolRepProfileId, UUID actorAccountId);

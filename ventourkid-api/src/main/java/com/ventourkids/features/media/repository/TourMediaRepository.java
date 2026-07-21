@@ -27,43 +27,67 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
 
     Page<TourMedia> findByTourIdAndStatus(UUID tourId, MediaStatus status, Pageable pageable);
 
-    @Query("""
-            select m
-            from TourMedia m
-            where m.tourId = :tourId
-              and m.status in :statuses
-              and exists (
-                  select 1
-                  from MediaFaceMatch f
-                  where f.media = m
-                    and f.studentId = :studentId
-                    and f.confidence >= :threshold
+    @Query(value = """
+            SELECT m.*
+            FROM tour_media m
+            WHERE m.tour_id = :tourId
+              AND m.status IN :statuses
+              AND EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements(m.face_matches) AS f
+                  WHERE (f->>'student_id')::uuid = :studentId
+                    AND (f->>'confidence')::numeric >= :threshold
               )
-            """)
+            """,
+            countQuery = """
+            SELECT count(*)
+            FROM tour_media m
+            WHERE m.tour_id = :tourId
+              AND m.status IN :statuses
+              AND EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements(m.face_matches) AS f
+                  WHERE (f->>'student_id')::uuid = :studentId
+                    AND (f->>'confidence')::numeric >= :threshold
+              )
+            """,
+            nativeQuery = true)
     Page<TourMedia> findVisibleMediaForStudent(
             @Param("tourId") UUID tourId,
             @Param("studentId") UUID studentId,
-            @Param("statuses") Collection<MediaStatus> statuses,
+            @Param("statuses") Collection<String> statuses,
             @Param("threshold") java.math.BigDecimal threshold,
             Pageable pageable);
 
-    @Query("""
-            select m
-            from TourMedia m
-            where m.tourId = :tourId
-              and m.status in :statuses
-              and exists (
-                  select 1
-                  from MediaFaceMatch f
-                  where f.media = m
-                    and lower(f.studentDisplayName) like concat('%', :studentName, '%')
-                    and f.confidence >= :threshold
+    @Query(value = """
+            SELECT m.*
+            FROM tour_media m
+            WHERE m.tour_id = :tourId
+              AND m.status IN :statuses
+              AND EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements(m.face_matches) AS f
+                  WHERE lower(f->>'student_display_name') LIKE concat('%', :studentName, '%')
+                    AND (f->>'confidence')::numeric >= :threshold
               )
-            """)
+            """,
+            countQuery = """
+            SELECT count(*)
+            FROM tour_media m
+            WHERE m.tour_id = :tourId
+              AND m.status IN :statuses
+              AND EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements(m.face_matches) AS f
+                  WHERE lower(f->>'student_display_name') LIKE concat('%', :studentName, '%')
+                    AND (f->>'confidence')::numeric >= :threshold
+              )
+            """,
+            nativeQuery = true)
     Page<TourMedia> findVisibleMediaForStudentName(
             @Param("tourId") UUID tourId,
             @Param("studentName") String studentName,
-            @Param("statuses") Collection<MediaStatus> statuses,
+            @Param("statuses") Collection<String> statuses,
             @Param("threshold") java.math.BigDecimal threshold,
             Pageable pageable);
 }

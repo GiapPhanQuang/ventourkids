@@ -1,7 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
-import com.ventourkids.features.aiassistant.entity.AiFaqEntry;
-import com.ventourkids.features.aiassistant.repository.AiFaqEntryRepository;
+import com.ventourkids.features.aiassistant.entity.AiKnowledgeChunk;
+import com.ventourkids.features.aiassistant.repository.AiKnowledgeChunkRepository;
 import com.ventourkids.features.aiassistant.util.VectorMath;
 import com.ventourkids.integration.openai.OpenAiEmbeddingClient;
 import lombok.RequiredArgsConstructor;
@@ -15,23 +15,26 @@ import java.util.UUID;
 
 /**
  * Caches FAQ question embeddings for semantic instant-answer matching.
+ * Reads FAQ entries from ai_knowledge_chunk (sourceType=FAQ).
  */
 @Service
 @RequiredArgsConstructor
 public class AiFaqEmbeddingCache {
-    private final AiFaqEntryRepository faqEntryRepository;
+    private static final String SOURCE_TYPE_FAQ = "FAQ";
+
+    private final AiKnowledgeChunkRepository chunkRepository;
     private final OpenAiEmbeddingClient embeddingClient;
 
     private volatile List<IndexedFaq> indexedFaqs = List.of();
 
     public void refresh() {
         List<IndexedFaq> refreshed = new ArrayList<>();
-        for (AiFaqEntry entry : faqEntryRepository.findAllByOrderBySortOrderAscQuestionAsc()) {
-            if (!entry.isEnabled()) {
+        for (AiKnowledgeChunk chunk : chunkRepository.findBySourceTypeOrderBySortOrderAscQuestionAsc(SOURCE_TYPE_FAQ)) {
+            if (!chunk.isEnabled()) {
                 continue;
             }
-            refreshed.add(new IndexedFaq(entry.getId(), entry.getQuestion(), entry.getAnswer(),
-                    embeddingClient.embed(entry.getQuestion())));
+            refreshed.add(new IndexedFaq(chunk.getId(), chunk.getQuestion(), chunk.getAnswer(),
+                    embeddingClient.embed(chunk.getQuestion())));
         }
         indexedFaqs = List.copyOf(refreshed);
     }

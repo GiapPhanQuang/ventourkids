@@ -1,8 +1,9 @@
 spring:
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
+      # Blog inline video allows up to 50 MB; keep headroom for multipart overhead.
+      max-file-size: 55MB
+      max-request-size: 55MB
   config:
     import:
       - optional:file:.env[.properties]
@@ -18,9 +19,6 @@ spring:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
-    hikari:
-      data-source-properties:
-        reWriteBatchedInserts: true
   data:
     redis.repositories.enabled: false
     redis:
@@ -102,11 +100,13 @@ sms:
     token: ${SMS_GATEWAY_TOKEN:}
     timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
 
-trackasia:
-  api-key: ${TRACKASIA_API_KEY:${WEB_TRACKASIA_API_KEY:${VITE_TRACKASIA_API_KEY:}}}
-  base-url: ${TRACKASIA_BASE_URL:https://maps.track-asia.com/api/v2/place}
-  default-size: ${TRACKASIA_DEFAULT_SIZE:5}
-  timeout-seconds: ${TRACKASIA_TIMEOUT_SECONDS:10}
+map4d:
+  api-key: ${MAP4D_API_KEY:${WEB_MAP4D_API_KEY:${VITE_MAP4D_API_KEY:}}}
+  base-url: ${MAP4D_BASE_URL:https://api.map4d.vn/sdk}
+  autosuggest-path: ${MAP4D_AUTOSUGGEST_PATH:autosuggest}
+  detail-path: ${MAP4D_DETAIL_PATH:place/detail/{id}}
+  default-size: ${MAP4D_DEFAULT_SIZE:5}
+  timeout-seconds: ${MAP4D_TIMEOUT_SECONDS:10}
 
 email:
   otp:

@@ -5,6 +5,7 @@ import RootLayout from './layouts/RootLayout'
 import ProtectedRoute from '../features/auth/components/ProtectedRoute'
 import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
+import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
 import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
@@ -46,10 +47,8 @@ import CreateBookingRequestPage from '../features/booking/pages/schoolRep/Create
 import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
-import ProposalDecisionPage from '../features/booking/pages/schoolRep/ProposalDecisionPage'
 import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
 import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
-import ConfirmTourInstancePage from '../features/booking/pages/tourManager/ConfirmTourInstancePage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
 import ActivityListPage from '../features/activity/pages/ActivityListPage'
@@ -61,6 +60,24 @@ import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTou
 import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
 import IncidentManagementPage from '../features/incident/pages/IncidentManagementPage'
 import IncidentStatisticsPage from '../features/incident/pages/IncidentStatisticsPage'
+import PublicBlogListPage from '../features/blog/pages/PublicBlogListPage'
+import PublicBlogDetailPage from '../features/blog/pages/PublicBlogDetailPage'
+import BlogPostListPage from '../features/blog/pages/BlogPostListPage'
+import BlogPostEditorPage from '../features/blog/pages/BlogPostEditorPage'
+import TourGuideListPage from '../features/resource/pages/TourGuideListPage'
+import TourGuideDetailPage from '../features/resource/pages/TourGuideDetailPage'
+import TransportProviderListPage from '../features/resource/pages/TransportProviderListPage'
+import TransportProviderDetailPage from '../features/resource/pages/TransportProviderDetailPage'
+import VehicleTypeListPage from '../features/resource/pages/VehicleTypeListPage'
+import VehicleTypeDetailPage from '../features/resource/pages/VehicleTypeDetailPage'
+import VehicleListPage from '../features/resource/pages/VehicleListPage'
+import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
+import TrackerListPage from '../features/resource/pages/TrackerListPage'
+import TrackerDetailPage from '../features/resource/pages/TrackerDetailPage'
+import OperationPlanQueuePage from '../features/operation-plan/pages/OperationPlanQueuePage'
+import OperationPlanWorkspacePage from '../features/operation-plan/pages/OperationPlanWorkspacePage'
+import OperationPlanReviewQueuePage from '../features/operation-plan/pages/OperationPlanReviewQueuePage'
+import OperationPlanReviewPage from '../features/operation-plan/pages/OperationPlanReviewPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -104,6 +121,14 @@ export const router = createBrowserRouter([
         element: <LoginPage />,
       },
       {
+        path: '/forgot-password',
+        element: <ForgotPasswordPage />,
+      },
+      {
+        path: '/reset-password',
+        element: <ForgotPasswordPage />,
+      },
+      {
         path: '/register',
         element: <RegisterPage />,
       },
@@ -126,6 +151,9 @@ export const router = createBrowserRouter([
       // existing protected /tours route (different feature).
       { path: '/tour-packages', element: <PublicTourPackageListPage /> },
       { path: '/tour-packages/:id', element: <PublicTourPackageDetailPage /> },
+      // UC-PUB-05 — public news and announcements; published content only.
+      { path: '/blog', element: <PublicBlogListPage /> },
+      { path: '/blog/:slug', element: <PublicBlogDetailPage /> },
       {
         path: '/ai-assistant',
         element: <AiAssistantLauncherPage redirectTo="/home" />,
@@ -157,7 +185,6 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings', element: schoolOnly(<BookingListPage />) },
               { path: '/school-rep/bookings/:id', element: schoolOnly(<SchoolRepBookingDetailPage />) },
               { path: '/school-rep/bookings/:id/proposal', element: schoolOnly(<ProposalReviewPage />) },
-              { path: '/school-rep/bookings/:id/proposal/decide', element: schoolOnly(<ProposalDecisionPage />) },
               // === Booking feature (MF02) — Sales Staff ===
               { path: '/sales/bookings', element: salesOnly(<BookingQueuePage />) },
               // Kênh OFFLINE (ADR-ALT-01): sale tạo booking hộ trường không dùng hệ thống.
@@ -166,10 +193,9 @@ export const router = createBrowserRouter([
               { path: '/sales/bookings/:id/proposal/new', element: salesOnly(<CreateProposalPage />) },
               { path: '/sales/bookings/:id/contract/upload', element: salesOnly(<UploadContractPage />) },
               { path: '/sales/contracts/:contractId/submit', element: salesOnly(<SubmitApprovalPage />) },
-              // === Booking feature (MF02) — Tour Manager (chỉ phần UC-TM-07 Contract/Confirm) ===
+              // === Booking feature (MF02) — Tour Manager contract review ===
               { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
               { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
-              { path: '/tour-manager/contracts/:id/confirm', element: tourManagerOnly(<ConfirmTourInstancePage />) },
               // === Incident Management (Epic 17) ===
               { path: '/tour-manager/incidents', element: incidentManagerAccess(<IncidentManagementPage />) },
               { path: '/tour-manager/incidents/statistics', element: incidentManagerAccess(<IncidentStatisticsPage />) },
@@ -290,6 +316,96 @@ export const router = createBrowserRouter([
               {
                 path: '/management/tour-packages/:id',
                 element: <AccessRoute permissions={[PERMISSIONS.TOURPACKAGE_VIEW]}><TourPackageDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts/new',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostEditorPage /></AccessRoute>,
+              },
+              {
+                path: '/management/blog-posts/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.BLOG_MANAGE]}><BlogPostEditorPage /></AccessRoute>,
+              },
+              // === Resource management (ADR-RESOURCE-00: permission-only gating, admin-first seed) ===
+              {
+                path: '/management/tour-guides',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURGUIDE_VIEW]}><TourGuideListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-guides/new',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURGUIDE_MANAGE]}><TourGuideDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/tour-guides/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.TOURGUIDE_VIEW]}><TourGuideDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/transport-providers',
+                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/transport-providers/new',
+                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_MANAGE]}><TransportProviderDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/transport-providers/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/vehicle-types',
+                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleTypeListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/vehicle-types/new',
+                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_MANAGE]}><VehicleTypeDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/vehicle-types/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleTypeDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/vehicles',
+                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/vehicles/new',
+                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_MANAGE]}><VehicleDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/vehicles/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/trackers',
+                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_VIEW]}><TrackerListPage /></AccessRoute>,
+              },
+              {
+                path: '/management/trackers/new',
+                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_MANAGE]}><TrackerDetailPage /></AccessRoute>,
+              },
+              {
+                path: '/management/trackers/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.TRACKER_VIEW]}><TrackerDetailPage /></AccessRoute>,
+              },
+              // === Operation Plan (ADR-OPPLAN-state-machine-and-seed — KTBMS-OPPLAN-EDS-003) ===
+              {
+                path: '/operator/operation-plans',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}><OperationPlanQueuePage /></AccessRoute>,
+              },
+              {
+                path: '/operator/operation-plans/:id',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}><OperationPlanWorkspacePage /></AccessRoute>,
+              },
+              {
+                path: '/tour-manager/operation-plans',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}><OperationPlanReviewQueuePage /></AccessRoute>,
+              },
+              {
+                path: '/tour-manager/operation-plans/:id/review',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}><OperationPlanReviewPage /></AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

@@ -8,4 +8,5 @@ import java.util.UUID;
 
 public interface SystemPolicyRepository extends JpaRepository<SystemPolicy, UUID> {
     Optional<SystemPolicy> findByCode(String code);
+    java.util.List<SystemPolicy> findByCategoryOrderByCode(String category);
 }

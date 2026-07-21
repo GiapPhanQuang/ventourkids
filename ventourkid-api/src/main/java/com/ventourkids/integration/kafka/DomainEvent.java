@@ -1,7 +1,6 @@
 package com.ventourkids.integration.kafka;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import lombok.Builder;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -13,14 +12,13 @@ import java.util.UUID;
  * <pre>
  * {
  *   "eventId":   "...",   // unique per event
- *   "eventType": "...",   // e.g. MEDIA_UPLOADED, FACE_MATCH_COMPLETED
+ *   "eventType": "...",   // e.g. MEDIA_UPLOADED, MEDIA_FACE_PROCESSED
  *   "domain":    "...",   // media | attendance | incident | ...
  *   "occurredAt": "...",  // ISO-8601 UTC
  *   "payload":   { ... }  // domain-specific data
  * }
  * </pre>
  */
-@Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record DomainEvent(
         String eventId,
@@ -33,12 +31,11 @@ public record DomainEvent(
      * Creates a new event with a generated UUID and current timestamp.
      */
     public static DomainEvent of(String eventType, String domain, Object payload) {
-        return DomainEvent.builder()
-                .eventId(UUID.randomUUID().toString())
-                .eventType(eventType)
-                .domain(domain)
-                .occurredAt(Instant.now())
-                .payload(payload)
-                .build();
+        return new DomainEvent(
+                UUID.randomUUID().toString(),
+                eventType,
+                domain,
+                Instant.now(),
+                payload);
     }
 }

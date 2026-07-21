@@ -143,7 +143,23 @@ function ActiveTourCard({ selectedChild, currentTour, loading }) {
   }
 
   const faceStatus = selectedChild.faceEnrollment?.status || 'NOT_ENROLLED'
-  const isFaceEnrolled = faceStatus === 'ENROLLED'
+  const isFaceEnrolled = ['ENROLLED', 'ACTIVE'].includes(faceStatus)
+  const isFaceEnrollmentPending = faceStatus === 'ENROLLING'
+  const needsFaceRecapture = ['NEEDS_RECAPTURE', 'FAILED'].includes(faceStatus)
+  const faceStatusText = isFaceEnrolled
+    ? 'ĐÃ ĐĂNG KÝ (ENROLLED)'
+    : isFaceEnrollmentPending
+      ? 'ĐANG XỬ LÝ ẢNH'
+      : 'CHƯA ĐĂNG KÝ'
+  const faceStatusHelper = isFaceEnrolled
+    ? 'AI sẵn sàng tự động điểm danh & phát hiện khuôn mặt con'
+    : isFaceEnrollmentPending
+      ? 'Ảnh nhận diện đã được lưu, InsightFace đang xử lý vector khuôn mặt'
+      : 'Vui lòng bổ sung ảnh nhận diện để kích hoạt tính năng an toàn AI'
+  const displayedFaceStatusText = needsFaceRecapture ? 'CẦN CHỤP LẠI ẢNH' : faceStatusText
+  const displayedFaceStatusHelper = needsFaceRecapture
+    ? 'Ảnh đã được lưu nhưng InsightFace chưa tạo được vector. Vui lòng chụp lại ảnh rõ mặt, đủ sáng.'
+    : faceStatusHelper
 
   return (
     <Card
@@ -240,14 +256,10 @@ function ActiveTourCard({ selectedChild, currentTour, loading }) {
           <Grid item xs={12} sm={6}>
             <SafetyStatusCard
               title="Nhận diện khuôn mặt (Face ID)"
-              status={isFaceEnrolled ? 'ĐÃ ĐĂNG KÝ (ENROLLED)' : 'CHƯA ĐĂNG KÝ'}
+              status={displayedFaceStatusText}
               isPositive={isFaceEnrolled}
               icon={isFaceEnrolled ? CheckCircleOutlinedIcon : WarningAmberOutlinedIcon}
-              helperText={
-                isFaceEnrolled
-                  ? 'AI sẵn sàng tự động điểm danh & phát hiện khuôn mặt con'
-                  : 'Vui lòng bổ sung ảnh nhận diện để kích hoạt tính năng an toàn AI'
-              }
+              helperText={displayedFaceStatusHelper}
             />
           </Grid>
         </Grid>

@@ -16,6 +16,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TablePagination,
   TableRow,
@@ -259,9 +260,9 @@ function MediaReviewPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
-          <Box>
-            <Typography variant="h4" fontWeight={800}>Duyệt media</Typography>
-            <Typography color="text.secondary">Duyệt ảnh/video đang chờ trước khi hiển thị trên timeline.</Typography>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ overflowWrap: 'anywhere' }} variant="h4" fontWeight={800}>Duyệt media</Typography>
+            <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>Duyệt ảnh/video đang chờ trước khi hiển thị trên timeline.</Typography>
           </Box>
           <Chip color="warning" label={pendingCountLabel} sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }} />
         </Stack>
@@ -300,7 +301,8 @@ function MediaReviewPage() {
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
         {loading && <LinearProgress />}
-        <Table>
+        <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
+        <Table sx={{ minWidth: 1180 }}>
           <TableHead>
             <TableRow>
               <TableCell>Media</TableCell>
@@ -367,8 +369,8 @@ function MediaReviewPage() {
                   <Typography variant="body2">{formatDate(item.createdAt)}</Typography>
                   <Typography color="text.secondary" variant="caption">Chụp lúc: {formatDate(item.capturedAt)}</Typography>
                 </TableCell>
-                <TableCell align="right" sx={{ minWidth: 220 }}>
-                  <Stack direction="row" justifyContent="flex-end" spacing={1}>
+                <TableCell align="right" sx={{ minWidth: 330 }}>
+                  <Stack direction="row" flexWrap="nowrap" justifyContent="flex-end" spacing={1} sx={{ whiteSpace: 'nowrap' }}>
                     <Tooltip title="Xem chi tiết">
                       <IconButton onClick={() => setSelectedMedia(item)}>
                         <VisibilityOutlinedIcon />
@@ -411,6 +413,7 @@ function MediaReviewPage() {
             ))}
           </TableBody>
         </Table>
+        </TableContainer>
         <TablePagination
           component="div"
           count={total}

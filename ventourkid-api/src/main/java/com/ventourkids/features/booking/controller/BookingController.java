@@ -88,14 +88,6 @@ public class BookingController {
     public record RecordRejectionRequest(String reason) {
     }
 
-    @PatchMapping("/{id}/confirm")
-    @PreAuthorize("hasRole('TOUR_MANAGER')")
-    public ResponseEntity<ApiResponse<BookingResponse>> confirm(@PathVariable UUID id, Authentication authentication) {
-        BookingActor actor = actorResolver.resolve(authentication);
-        BookingResponse response = bookingService.confirm(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Tour instance confirmed successfully", response));
-    }
-
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<ApiResponse<BookingResponse>> cancel(@PathVariable UUID id,
             @RequestBody(required = false) CancelRequest req, Authentication authentication) {

@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
  * <ul>
  *   <li>Prometheus counters for sent / error events per topic</li>
  *   <li>Async callback logging for delivery confirmation</li>
- *   <li>Conditional activation — only active when {@code spring.kafka.enabled=true}</li>
+ *   <li>Conditional activation — only active when {@code ventourkids.kafka.enabled=true}</li>
  * </ul>
  */
 @Component

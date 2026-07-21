@@ -13,7 +13,7 @@ public record OfflineSyncRequest(
 ) {
     public record RecordItem(
             @NotNull UUID attendanceSessionId,
-            @NotNull UUID studentId,
+            @NotNull UUID rosterStudentId,
             @NotNull String finalStatus,
             Instant recordedAt,
             String reason

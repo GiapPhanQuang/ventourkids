@@ -4,6 +4,7 @@ import com.ventourkids.features.booking.entity.ContractClauseSnapshot;
 import com.ventourkids.features.booking.entity.ContractStatus;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,11 +12,16 @@ public record ContractResponse(
         UUID id,
         UUID bookingVersionId,
         UUID bookingId,
+        String schoolName,
+        String tourSummary,
+        String desiredTourDate,
+        int numberOfStudents,
+        BigDecimal totalValue,
         ContractStatus status,
         String content,
         /** Version của template lúc sinh hợp đồng — null với hợp đồng tự soạn/legacy. */
         Integer templateVersion,
-        /** Snapshot điều khoản (body còn nguyên placeholder) — null với hợp đồng tự soạn/legacy. */
+        /** Điều khoản đã merge biến số để hiển thị; snapshot nguyên gốc vẫn được lưu trong Contract. */
         List<ContractClauseSnapshot> clauses,
         /** Index các điều khoản lệch so với template (màn TM highlight); -1 = lệch cấu trúc/toàn bộ. */
         List<Integer> deviatedClauseIndexes,

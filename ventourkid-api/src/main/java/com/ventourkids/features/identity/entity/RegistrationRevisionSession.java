@@ -1,58 +1,25 @@
 package com.ventourkids.features.identity.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
-
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Session for a representative to revise a registration request.
+ * Registration revision session — stored in Redis (table {@code registration_revision_sessions} dropped).
+ * TTL is applied by {@link com.ventourkids.features.identity.repository.RegistrationRevisionSessionRepository}.
  */
-@Entity
-@Table(name = "registration_revision_sessions")
 public class RegistrationRevisionSession {
-    @Id
+
     private UUID id;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "request_id", nullable = false)
-    private SchoolRepresentativeRegistrationRequest request;
-
-    @Column(nullable = false, length = 20)
+    private UUID requestId;
     private String phone;
-
-    @Column(name = "otp_code_hash", length = 255)
     private String otpCodeHash;
-
-    @Column(name = "revision_token_hash", length = 255)
     private String revisionTokenHash;
-
-    @Column(name = "otp_expires_at")
     private Instant otpExpiresAt;
-
-    @Column(name = "token_expires_at")
     private Instant tokenExpiresAt;
-
-    @Column(name = "consumed_at")
     private Instant consumedAt;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
-
-    @PrePersist
-    void prePersist() {
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
-        createdAt = Instant.now();
-    }
+    private Instant createdAt = Instant.now();
+    /** Hours of Redis TTL (default 2). */
+    private long ttlHours = 2L;
 
     public UUID getId() {
         return id;
@@ -62,12 +29,12 @@ public class RegistrationRevisionSession {
         this.id = id;
     }
 
-    public SchoolRepresentativeRegistrationRequest getRequest() {
-        return request;
+    public UUID getRequestId() {
+        return requestId;
     }
 
-    public void setRequest(SchoolRepresentativeRegistrationRequest request) {
-        this.request = request;
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 
     public String getPhone() {
@@ -120,5 +87,17 @@ public class RegistrationRevisionSession {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public long getTtlHours() {
+        return ttlHours;
+    }
+
+    public void setTtlHours(long ttlHours) {
+        this.ttlHours = ttlHours;
     }
 }

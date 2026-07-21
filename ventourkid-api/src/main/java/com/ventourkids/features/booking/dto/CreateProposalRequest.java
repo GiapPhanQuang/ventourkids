@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -45,9 +46,10 @@ public class CreateProposalRequest {
     @Positive
     private BigDecimal pricePerStudent;
 
-    /** Deposit as a percentage (0–100); depositAmount is computed from it server-side. */
+    /** Deposit as a percentage greater than 0 and at most 100; computed server-side. */
     @NotNull
     @Positive
+    @DecimalMax("100")
     private BigDecimal depositPercent;
 
     private String otherInfo;
@@ -97,7 +99,20 @@ public class CreateProposalRequest {
 
         private UUID activityId;
 
+        /**
+         * Bắt buộc cho MỌI kind (kể cả PICKUP/DROPOFF) — lịch trình không được phép thiếu giờ, kể cả
+         * ở giai đoạn đề xuất (trước operation plan). FE tự điền mốc mặc định khi thêm hoạt động
+         * (giờ cuối +1h / 08:00 ngày tour) — trường này chỉ nên null nếu client có lỗi, không phải
+         * một trạng thái hợp lệ cần server tự bù bằng Instant.now().
+         */
+        @NotNull
         private Instant startDatetime;
+
+        /** Tiêu đề bước lịch trình (align tour_package_itinerary_item — BOOKING-EDS-001 §5.4c). Optional — null → fallback tên Activity. */
+        @jakarta.validation.constraints.Size(max = 200)
+        private String title;
+
+        private String description;
 
         public ActivityKind getKind() {
             return kind;
@@ -121,6 +136,22 @@ public class CreateProposalRequest {
 
         public void setStartDatetime(Instant startDatetime) {
             this.startDatetime = startDatetime;
+        }
+
+        public String getTitle() {
+            return title;
+        }
+
+        public void setTitle(String title) {
+            this.title = title;
+        }
+
+        public String getDescription() {
+            return description;
+        }
+
+        public void setDescription(String description) {
+            this.description = description;
         }
     }
 

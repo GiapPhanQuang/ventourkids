@@ -3,20 +3,25 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
+import com.ventourkids.features.booking.dto.ProposalTemplateResponse;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.BookingVersionVehicle;
-import com.ventourkids.features.booking.repository.BookingItineraryItemRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
-import com.ventourkids.features.booking.repository.BookingVersionVehicleRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
+import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.destination.entity.DestinationStatus;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
+import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,28 +42,64 @@ public class BookingVersionServiceImpl implements BookingVersionService {
 
     private final BookingRepository bookingRepository;
     private final BookingVersionRepository bookingVersionRepository;
-    private final BookingItineraryItemRepository bookingItineraryItemRepository;
-    private final BookingVersionVehicleRepository bookingVersionVehicleRepository;
     private final ActivityRepository activityRepository;
     private final BookingStateMachine bookingStateMachine;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
+    private final TourPackageRepository tourPackageRepository;
+    private final TourPackageItineraryItemRepository tourPackageItineraryItemRepository;
 
     private static final ZoneId ZONE_VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     public BookingVersionServiceImpl(BookingRepository bookingRepository,
             BookingVersionRepository bookingVersionRepository,
-            BookingItineraryItemRepository bookingItineraryItemRepository,
-            BookingVersionVehicleRepository bookingVersionVehicleRepository,
             ActivityRepository activityRepository,
             BookingStateMachine bookingStateMachine,
-            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository) {
+            SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
+            TourPackageRepository tourPackageRepository,
+            TourPackageItineraryItemRepository tourPackageItineraryItemRepository) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
-        this.bookingItineraryItemRepository = bookingItineraryItemRepository;
-        this.bookingVersionVehicleRepository = bookingVersionVehicleRepository;
         this.activityRepository = activityRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
+        this.tourPackageRepository = tourPackageRepository;
+        this.tourPackageItineraryItemRepository = tourPackageItineraryItemRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProposalTemplateResponse getProposalTemplate(UUID bookingId, UUID salesProfileId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND", "Booking not found", HttpStatus.NOT_FOUND));
+        if (!salesProfileId.equals(booking.getSalesStaffProfileId())) {
+            throw new AppException("BKG_ACCESS_DENIED", "You are not assigned to this booking", HttpStatus.FORBIDDEN);
+        }
+        if (booking.getTourPackageId() == null) {
+            return new ProposalTemplateResponse(null, null, null, List.of());
+        }
+        TourPackage tourPackage = tourPackageRepository.findById(booking.getTourPackageId())
+                .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND", "Tour package not found", HttpStatus.NOT_FOUND));
+        List<ProposalTemplateResponse.ItineraryItem> itineraryItems = tourPackageItineraryItemRepository
+                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId())
+                .stream()
+                .map(this::toProposalTemplateItem)
+                .toList();
+        return new ProposalTemplateResponse(
+                tourPackage.getId(), tourPackage.getName(), tourPackage.getBasePrice(), itineraryItems);
+    }
+
+    private ProposalTemplateResponse.ItineraryItem toProposalTemplateItem(TourPackageItineraryItem item) {
+        ActivityKind kind = item.getKind() == null ? ActivityKind.NORMAL : item.getKind();
+        boolean hasActivity = kind == ActivityKind.NORMAL && item.getActivity() != null;
+        return new ProposalTemplateResponse.ItineraryItem(
+                kind,
+                hasActivity ? item.getActivity().getId() : null,
+                hasActivity ? item.getActivity().getName() : null,
+                hasActivity ? item.getActivity().getDestination().getName() : null,
+                item.getStartTime(),
+                item.getTitle(),
+                item.getDescription(),
+                hasActivity ? item.getActivity().getDetail() : null);
     }
 
     @Override
@@ -125,17 +166,19 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         if (req.getItineraryItems() != null) {
             for (CreateProposalRequest.ItineraryItem item : req.getItineraryItems()) {
                 BookingItineraryItem entity = new BookingItineraryItem();
-                entity.setBookingVersion(version);
                 ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
                 if (kind == ActivityKind.NORMAL && item.getActivityId() == null) {
                     throw new AppException("BKG_PROPOSAL_MISSING_FIELDS",
                             "Normal itinerary item requires activityId", HttpStatus.BAD_REQUEST);
                 }
                 entity.setKind(kind);
-                entity.setActivityId(kind == ActivityKind.NORMAL ? item.getActivityId() : null);
-                // start_datetime is NOT NULL — default to now() when the proposal doesn't specify a
-                // per-activity time (Sales Staff can schedule precise times during operation planning).
-                entity.setStartDatetime(item.getStartDatetime() != null ? item.getStartDatetime() : Instant.now());
+                entity.setActivityId(kind == ActivityKind.NORMAL ? validateActivity(item.getActivityId()).getId() : null);
+                // @NotNull trên CreateProposalRequest.ItineraryItem.startDatetime (cascade @Valid ở
+                // controller) đã đảm bảo non-null tới đây — không còn fallback Instant.now() (lịch
+                // trình không được phép có giờ "giả", kể cả ở giai đoạn đề xuất).
+                entity.setStartDatetime(item.getStartDatetime());
+                entity.setTitle(item.getTitle());
+                entity.setDescription(item.getDescription());
                 version.getItineraryItems().add(entity);
             }
         }
@@ -148,6 +191,19 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 Set.of("SALES_STAFF"), actorAccountId, null);
         bookingRepository.save(booking);
         return toResponse(saved);
+    }
+
+    private Activity validateActivity(UUID activityId) {
+        Activity activity = activityRepository.findById(activityId)
+                .orElseThrow(() -> new AppException("PKG_ACTIVITY_NOT_FOUND",
+                        "Referenced activity not found", HttpStatus.NOT_FOUND));
+        if (activity.getStatus() != ActivityStatus.ACTIVE
+                || activity.getDestination() == null
+                || activity.getDestination().getStatus() != DestinationStatus.ACTIVE) {
+            throw new AppException("PKG_ACTIVITY_NOT_USABLE",
+                    "Activity is not usable (inactive activity or inactive destination)", HttpStatus.CONFLICT);
+        }
+        return activity;
     }
 
     /**
@@ -175,7 +231,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                     continue;
                 }
                 BookingVersionVehicle vehicle = new BookingVersionVehicle();
-                vehicle.setBookingVersion(version);
+                vehicle.setId(java.util.UUID.randomUUID());
                 vehicle.setVehicleType(line.getVehicleType().trim());
                 vehicle.setQuantity(line.getQuantity());
                 vehicle.setNote(line.getNote() != null && !line.getNote().isBlank() ? line.getNote().trim() : null);
@@ -221,7 +277,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
 
     private void addSchoolSlot(BookingVersion version, ActivityKind kind, Instant startDatetime) {
         BookingItineraryItem entity = new BookingItineraryItem();
-        entity.setBookingVersion(version);
+        entity.setId(UUID.randomUUID());
         entity.setKind(kind);
         entity.setActivityId(null);
         entity.setStartDatetime(startDatetime);
@@ -239,6 +295,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     @Transactional
     public BookingVersionResponse accept(UUID versionId, UUID schoolRepProfileId, UUID actorAccountId) {
         BookingVersion version = getOrThrow(versionId);
+        assertCanView(version.getBooking(), schoolRepProfileId, Set.of("SCHOOL_REPRESENTATIVE"));
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.ACCEPTED); // BR-112 — from here on, immutable
@@ -256,6 +313,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     @Transactional
     public BookingVersionResponse reject(UUID versionId, String reason, UUID schoolRepProfileId, UUID actorAccountId) {
         BookingVersion version = getOrThrow(versionId);
+        assertCanView(version.getBooking(), schoolRepProfileId, Set.of("SCHOOL_REPRESENTATIVE"));
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.VOID); // BR-110
@@ -342,8 +400,12 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     private BookingVersionResponse toResponse(BookingVersion version) {
-        List<BookingItineraryItem> items =
-                bookingItineraryItemRepository.findByBookingVersion_IdOrderByStartDatetimeAsc(version.getId());
+        List<BookingItineraryItem> items = version.getItineraryItems() != null
+                ? version.getItineraryItems().stream()
+                        .sorted(java.util.Comparator.comparing(
+                                i -> i.getStartDatetime() != null ? i.getStartDatetime() : Instant.MIN))
+                        .toList()
+                : List.of();
         // Resolve activity + destination names in one batch (cross-context read into catalog).
         List<UUID> activityIds = items.stream()
                 .map(BookingItineraryItem::getActivityId)
@@ -360,7 +422,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 : null;
         List<BookingVersionResponse.ItineraryItem> itineraryItems = items.stream()
                 .map(it -> {
-                    Activity activity = activitiesById.get(it.getActivityId());
+                    Activity activity = it.getActivityId() == null ? null : activitiesById.get(it.getActivityId());
                     ActivityKind kind = it.getKind() != null ? it.getKind() : ActivityKind.NORMAL;
                     return new BookingVersionResponse.ItineraryItem(
                             kind,
@@ -369,13 +431,18 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                             activity != null && activity.getDestination() != null ? activity.getDestination().getId() : null,
                             activity != null && activity.getDestination() != null ? activity.getDestination().getName()
                                     : school != null ? school.getAddressLine() : null,
-                            it.getStartDatetime());
+                            it.getStartDatetime(),
+                            it.getTitle(),
+                            it.getDescription(),
+                            activity != null ? activity.getDetail() : null);
                 })
                 .toList();
-        List<BookingVersionResponse.VehicleLine> vehicles =
-                bookingVersionVehicleRepository.findByBookingVersion_IdOrderBySortOrderAsc(version.getId()).stream()
+        List<BookingVersionResponse.VehicleLine> vehicles = version.getVehicles() != null
+                ? version.getVehicles().stream()
+                        .sorted(java.util.Comparator.comparingInt(BookingVersionVehicle::getSortOrder))
                         .map(v -> new BookingVersionResponse.VehicleLine(v.getVehicleType(), v.getQuantity(), v.getNote()))
-                        .toList();
+                        .toList()
+                : List.of();
         return new BookingVersionResponse(
                 version.getId(),
                 version.getBooking() != null ? version.getBooking().getId() : null,

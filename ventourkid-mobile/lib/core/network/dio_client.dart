@@ -5,18 +5,23 @@ import '../storage/token_storage.dart';
 import 'api_exception.dart';
 
 class DioClient {
-  DioClient({required TokenStorage tokenStorage})
-    : _tokenStorage = tokenStorage {
-    dio = Dio(
-      BaseOptions(
-        baseUrl: AppConfig.apiBaseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-        sendTimeout: const Duration(seconds: 15),
-        headers: const {'Content-Type': 'application/json'},
-      ),
-    );
-    _refreshDio = Dio(dio.options.copyWith());
+  DioClient({
+    required TokenStorage tokenStorage,
+    Dio? httpClient,
+    Dio? refreshHttpClient,
+  }) : _tokenStorage = tokenStorage {
+    dio =
+        httpClient ??
+        Dio(
+          BaseOptions(
+            baseUrl: AppConfig.apiBaseUrl,
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 15),
+            sendTimeout: const Duration(seconds: 15),
+            headers: const {'Content-Type': 'application/json'},
+          ),
+        );
+    _refreshDio = refreshHttpClient ?? Dio(dio.options.copyWith());
 
     dio.interceptors.add(
       InterceptorsWrapper(

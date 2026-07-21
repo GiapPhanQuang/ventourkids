@@ -29,7 +29,7 @@ import {
   getDestination,
   updateDestination,
 } from '../api/destinationApi'
-import { autocompletePlaces, getPlaceDetail } from '../api/trackAsiaApi'
+import { autocompletePlaces, getPlaceDetail } from '../api/map4dApi'
 import { destinationSchema, toDestinationPayload } from '../schemas/destinationSchema'
 
 const STATUS_LABELS = { ACTIVE: 'Đang hợp tác', INACTIVE: 'Ngừng hợp tác' }
@@ -90,18 +90,15 @@ function InfoRow({ icon: Icon, label, value }) {
 function CoordBadge({ lat, lng }) {
   if (!lat && !lng) return null
   return (
-    <a
-      href={`https://www.google.com/maps?q=${lat},${lng}`}
-      target="_blank"
-      rel="noopener noreferrer"
+    <div
       className="mt-3 flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/60 px-3.5 py-2.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100"
     >
       <Compass size={14} />
       <span>
         {Number(lat).toFixed(5)}, {Number(lng).toFixed(5)}
       </span>
-      <span className="ml-auto text-blue-400">↗ Google Maps</span>
-    </a>
+      <span className="ml-auto text-blue-400">Tọa độ</span>
+    </div>
   )
 }
 
@@ -208,7 +205,7 @@ function DestinationDetailPage() {
     }
   }
 
-  const applyTrackAsiaPlace = async (prediction) => {
+  const applyMap4dPlace = async (prediction) => {
     if (!prediction?.place_id) return
     setPlaceLoading(true)
     try {
@@ -230,7 +227,7 @@ function DestinationDetailPage() {
       setPlaceQuery(address || prediction.description || name)
       setPlaceSuggestions([])
       setShowExtra(true)
-      toast.success('Đã lấy tọa độ từ TrackAsia.')
+      toast.success('Đã lấy tọa độ từ Map4D.')
     } catch (err) {
       toast.error(err?.message || 'Không lấy được chi tiết địa điểm.')
     } finally {
@@ -329,7 +326,7 @@ function DestinationDetailPage() {
                         key={item.place_id || item.reference || item.description}
                         type="button"
                         className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-neutral-50"
-                        onClick={() => applyTrackAsiaPlace(item)}
+                        onClick={() => applyMap4dPlace(item)}
                       >
                         <MapPin className="mt-0.5 shrink-0 text-blue-400" size={15} />
                         <span className="min-w-0">

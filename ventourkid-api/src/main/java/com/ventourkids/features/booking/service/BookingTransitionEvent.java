@@ -16,5 +16,9 @@ public enum BookingTransitionEvent {
     CONTRACT_APPROVED,
     CONTRACT_REJECTED,
     TOUR_CONFIRMED,
+    /** Đồng bộ từ OperationPlan READY→IN_PROGRESS (ADR-OPPLAN-state-machine-and-seed §D1). Actor SYSTEM. */
+    TOUR_STARTED,
+    /** Đồng bộ từ OperationPlan IN_PROGRESS→COMPLETED. Actor SYSTEM. */
+    TOUR_COMPLETED,
     CANCEL
 }
