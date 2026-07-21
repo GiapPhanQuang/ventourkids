@@ -218,4 +218,61 @@ public class LivestreamController {
         Page<LivestreamInteractionResponse> page = livestreamService.getInteractions(sessionId, pageable);
         return ApiResponse.success("Interactions retrieved", page);
     }
+
+    /**
+     * Lấy N phiên ENDED có recording mới nhất — toàn platform.
+     * Dùng cho panel "Video đã lưu" trong Live Operations dashboard.
+     *
+     * @param limit Số lượng tối đa (mặc định 10, tối đa 50).
+     * @return Danh sách phiên có recording, mới nhất trước.
+     */
+    @Operation(summary = "Danh sách video đã lưu gần đây (toàn platform)",
+               description = "Trả về N session ENDED có s3Url mới nhất. Dùng cho dashboard panel.")
+    @GetMapping("/replays/recent")
+    public ApiResponse<List<ReplaySessionResponse>> getRecentReplays(
+            @RequestParam(defaultValue = "10") int limit) {
+        int safeLimit = Math.min(limit, 50);
+        List<ReplaySessionResponse> sessions = livestreamService.getRecentReplays(safeLimit);
+        return ApiResponse.success("Recent replays retrieved", sessions);
+    }
+
+    /**
+     * Lấy danh sách các phiên livestream đã kết thúc của một tour (VOD Replay).
+     *
+     * <p>Dùng cho trang lịch sử replay — hiển thị card từng phiên đã ghi hình.</p>
+     *
+     * @param tourId UUID của tour cần tra cứu.
+     * @return Danh sách phiên ENDED sắp xếp mới nhất trước.
+     */
+    @Operation(summary = "Danh sách replay (VOD) của một tour",
+               description = "Trả về các session ENDED có recording. Dùng cho trang lịch sử replay.")
+    @GetMapping("/{tourId}/replays")
+    public ApiResponse<List<ReplaySessionResponse>> getReplaySessions(
+            @Parameter(description = "UUID của tour") @PathVariable UUID tourId,
+            Principal principal) {
+
+        List<ReplaySessionResponse> sessions = livestreamService.getReplaySessions(tourId);
+        return ApiResponse.success("Replay sessions retrieved", sessions);
+    }
+
+    /**
+     * Sinh presigned S3 URL để phát video replay của một phiên livestream.
+     *
+     * <p>URL có hiệu lực trong 2 giờ. Frontend nên tự-refresh trước khi hết hạn.</p>
+     *
+     * @param sessionId UUID của phiên cần lấy URL.
+     * @param principal Principal từ Spring Security JWT.
+     * @return {@link ReplayUrlResponse} chứa presigned URL và metadata.
+     */
+    @Operation(summary = "Lấy presigned URL để phát video replay",
+               description = "Sinh HTTPS presigned URL từ S3. Hết hạn sau 2 giờ.")
+    @GetMapping("/sessions/{sessionId}/replay-url")
+    public ApiResponse<ReplayUrlResponse> getReplayPresignedUrl(
+            @Parameter(description = "UUID của phiên livestream") @PathVariable UUID sessionId,
+            Principal principal) {
+
+        ReplayUrlResponse response = livestreamService.getReplayPresignedUrl(sessionId);
+        return ApiResponse.success("Replay URL generated", response);
+    }
 }
+

@@ -25,6 +25,12 @@ import '../features/parent/data/repositories/parent_dashboard_repository_impl.da
 import '../features/parent/domain/repositories/parent_dashboard_repository.dart';
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_model.dart';
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_state.dart';
+import '../features/incident/data/datasources/incident_remote_data_source.dart';
+import '../features/incident/data/datasources/incident_remote_data_source_impl.dart';
+import '../features/incident/data/repositories/incident_repository_impl.dart';
+import '../features/incident/domain/repositories/incident_repository.dart';
+import '../features/incident/presentation/viewmodels/incident_view_model.dart';
+import '../features/incident/presentation/viewmodels/incident_view_state.dart';
 import 'route_guards.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) {
@@ -117,4 +123,19 @@ final mobileFaceEmbeddingServiceProvider = Provider<MobileFaceEmbeddingService>(
     ref.onDispose(service.dispose);
     return service;
   },
+);
+
+// ─── Incident providers (Epic 17) ───────────────────────────────────────────
+
+final incidentRemoteDataSourceProvider = Provider<IncidentRemoteDataSource>(
+  (ref) => IncidentRemoteDataSourceImpl(ref.watch(dioClientProvider)),
+);
+
+final incidentRepositoryProvider = Provider<IncidentRepository>(
+  (ref) => IncidentRepositoryImpl(ref.watch(incidentRemoteDataSourceProvider)),
+);
+
+final incidentViewModelProvider =
+    StateNotifierProvider<IncidentViewModel, IncidentViewState>(
+  (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
 );

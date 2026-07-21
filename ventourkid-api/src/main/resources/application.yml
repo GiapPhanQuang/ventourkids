@@ -230,3 +230,11 @@ openai:
   embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
   timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}
+
+# ─── Incident Management (Epic 17) ────────────────────────────────────────────
+# BR-102: Unacknowledged OPEN incidents are auto-escalated after this many minutes.
+# BR-102 defers the exact value to deployment configuration — override in production.
+incident:
+  auto-escalate-minutes: ${INCIDENT_AUTO_ESCALATE_MINUTES:30}
+  # How often (ms) the auto-escalation scheduled task runs. Default: every 5 minutes.
+  auto-escalate-check-ms: ${INCIDENT_AUTO_ESCALATE_CHECK_MS:300000}

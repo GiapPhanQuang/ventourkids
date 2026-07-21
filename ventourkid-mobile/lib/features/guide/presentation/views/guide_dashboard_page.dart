@@ -115,7 +115,13 @@ class GuideDashboardPage extends ConsumerWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  onTap: () {},
+                  onTap: () {
+                    // TODO: Replace with actual active tour ID from state/provider
+                    // when tour session management is implemented.
+                    // For now, use a dev placeholder that makes the tourId visible.
+                    const devTourId = 'aaaaaaaa-0000-4000-8000-000000000001';
+                    context.push('/incident/list?tourId=$devTourId');
+                  },
                 ),
               ],
             ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),

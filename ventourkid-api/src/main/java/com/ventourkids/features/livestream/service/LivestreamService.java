@@ -5,6 +5,8 @@ import com.ventourkids.features.livestream.config.LiveKitConfig;
 import com.ventourkids.features.livestream.dto.LivestreamInteractionResponse;
 import com.ventourkids.features.livestream.dto.LivestreamSessionResponse;
 import com.ventourkids.features.livestream.dto.LivestreamTokenResponse;
+import com.ventourkids.features.livestream.dto.ReplaySessionResponse;
+import com.ventourkids.features.livestream.dto.ReplayUrlResponse;
 import com.ventourkids.features.livestream.dto.SendInteractionRequest;
 import com.ventourkids.features.livestream.dto.StartLivestreamRequest;
 import com.ventourkids.features.livestream.entity.InteractionType;
@@ -28,9 +30,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
@@ -327,6 +336,111 @@ public class LivestreamService {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // PUBLIC — VOD Replay
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Lấy danh sách các phiên livestream đã kết thúc của một tour (VOD).
+     *
+     * <p>Chỉ trả về các phiên có {@link LivestreamStatus#ENDED}.
+     * Client dùng danh sách này để hiển thị trang lịch sử replay.</p>
+     *
+     * @param tourId UUID của tour cần tra cứu.
+     * @return Danh sách {@link ReplaySessionResponse} sắp xếp mới nhất trước.
+     */
+    @Transactional(readOnly = true)
+    public List<ReplaySessionResponse> getReplaySessions(UUID tourId) {
+        return sessionRepository
+                .findAllByTourIdAndStatusOrderByEndedAtDesc(tourId, LivestreamStatus.ENDED)
+                .stream()
+                .map(this::mapReplaySession)
+                .toList();
+    }
+
+    /**
+     * Sinh presigned S3 URL để phát video replay của một phiên livestream.
+     *
+     * <p>URL có thời hạn 2 giờ. Frontend nên tự-refresh trước khi hết hạn.</p>
+     *
+     * @param sessionId UUID của phiên cần lấy URL.
+     * @return {@link ReplayUrlResponse} chứa presigned URL và metadata.
+     * @throws AppException {@code LIV-007 404} nếu session không tồn tại.
+     * @throws AppException {@code LIV-008 404} nếu recording chưa sẵn sàng (s3Url chưa có).
+     */
+    @Transactional(readOnly = true)
+    public ReplayUrlResponse getReplayPresignedUrl(UUID sessionId) {
+        LivestreamSession session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new AppException(
+                        "LIV-007", "Replay session not found", HttpStatus.NOT_FOUND));
+
+        String s3Key = session.getS3Url();
+        if (s3Key == null || s3Key.isBlank()) {
+            throw new AppException(
+                    "LIV-008", "Recording is not ready yet. Please try again later.", HttpStatus.NOT_FOUND);
+        }
+
+        // Sinh presigned URL qua AWS SDK v2 S3Presigner
+        Duration expiry = Duration.ofHours(2);
+        Instant expiresAt = Instant.now().plus(expiry);
+
+        AwsBasicCredentials credentials = AwsBasicCredentials.create(awsAccessKey, awsSecretKey);
+        try (S3Presigner presigner = S3Presigner.builder()
+                .region(Region.of(awsRegion))
+                .credentialsProvider(StaticCredentialsProvider.create(credentials))
+                .build()) {
+
+            GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                    .bucket(awsBucketName)
+                    .key(s3Key)
+                    .build();
+
+            GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+                    .signatureDuration(expiry)
+                    .getObjectRequest(getObjectRequest)
+                    .build();
+
+            String presignedUrl = presigner.presignGetObject(presignRequest).url().toString();
+
+            long durationSec = (session.getStartedAt() != null && session.getEndedAt() != null)
+                    ? Duration.between(session.getStartedAt(), session.getEndedAt()).getSeconds()
+                    : -1L;
+
+            log.info("[LivestreamService] Generated presigned URL for session {}, expires at {}", sessionId, expiresAt);
+
+            return new ReplayUrlResponse(
+                    session.getId(),
+                    presignedUrl,
+                    expiresAt,
+                    session.getTitle(),
+                    session.getStartedAt(),
+                    session.getEndedAt(),
+                    durationSec
+            );
+        }
+    }
+
+    /**
+     * Map {@link LivestreamSession} sang {@link ReplaySessionResponse} cho tính năng VOD.
+     */
+    private ReplaySessionResponse mapReplaySession(LivestreamSession session) {
+        long durationSec = (session.getStartedAt() != null && session.getEndedAt() != null)
+                ? Duration.between(session.getStartedAt(), session.getEndedAt()).getSeconds()
+                : -1L;
+        return new ReplaySessionResponse(
+                session.getId(),
+                session.getTourId(),
+                session.getGuideId(),
+                session.getTitle(),
+                session.getDescription(),
+                session.getThumbnailUrl(),
+                session.getStartedAt(),
+                session.getEndedAt(),
+                durationSec,
+                session.getS3Url() != null && !session.getS3Url().isBlank()
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // PRIVATE — LiveKit Twirp REST API Calls
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -571,6 +685,22 @@ public class LivestreamService {
      */
     private String toHttpUrl(String wsUrl) {
         return wsUrl.replace("wss://", "https://").replace("ws://", "http://");
+    }
+
+    /**
+     * Lấy N phiên ENDED có recording mới nhất — toàn platform.
+     * Dùng cho panel "Video đã lưu" trên Live Operations dashboard.
+     *
+     * @param limit Số lượng phiên tối đa cần trả về.
+     * @return Danh sách {@link ReplaySessionResponse} mới nhất trước.
+     */
+    public List<ReplaySessionResponse> getRecentReplays(int limit) {
+        return sessionRepository
+                .findRecentEndedWithRecording(LivestreamStatus.ENDED,
+                        org.springframework.data.domain.PageRequest.of(0, limit))
+                .stream()
+                .map(this::mapReplaySession)
+                .toList();
     }
 
     // ─────────────────────────────────────────────────────────────────────────

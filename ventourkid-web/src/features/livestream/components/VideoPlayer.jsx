@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Box, Stack, Typography, keyframes } from '@mui/material'
+import { Box, Button, Stack, Typography, keyframes } from '@mui/material'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import LiveBadge from './LiveBadge'
 import StreamDuration from './StreamDuration'
@@ -87,6 +87,7 @@ export default function VideoPlayer({
   thumbnailUrl,
   onReceiveData,
   sendDataRef,
+  onViewReplay,
 }) {
   const [isLocalEnded, setIsLocalEnded] = useState(false)
   const currentStatus = isLocalEnded ? 'ended' : status
@@ -203,7 +204,7 @@ export default function VideoPlayer({
             alignItems: 'center',
             display: 'flex',
             flexDirection: 'column',
-            gap: 1,
+            gap: 1.5,
             height: '100%',
             justifyContent: 'center',
             width: '100%',
@@ -215,6 +216,25 @@ export default function VideoPlayer({
           <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: 13 }}>
             Video ghi hình sẽ sớm được lưu vào mục Media của Tour.
           </Typography>
+          {onViewReplay && (
+            <Button
+              aria-label="Xem lại video"
+              onClick={(e) => { e.stopPropagation(); onViewReplay() }}
+              variant="contained"
+              size="small"
+              sx={{
+                mt: 0.5,
+                bgcolor: '#4299E1',
+                '&:hover': { bgcolor: '#2B6CB0' },
+                fontWeight: 700,
+                fontSize: 13,
+                borderRadius: 2,
+                px: 2.5,
+              }}
+            >
+              📼 Xem lại video
+            </Button>
+          )}
         </Box>
       )}
 

@@ -1,9 +1,12 @@
-import { Box, Button, Chip, CircularProgress, Divider, Paper, Stack, Typography } from '@mui/material'
+import { Box, Button, Chip, CircularProgress, Divider, Paper, Stack, Typography, Grid } from '@mui/material'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import LiveTvOutlinedIcon from '@mui/icons-material/LiveTvOutlined'
+import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined'
 import { useLivestreamSessions } from '../hooks/useLivestreamSessions'
+import { useRecentReplays } from '../hooks/useRecentReplays'
 import LivestreamRow from '../components/LivestreamRow'
+import ReplayCard from '../components/ReplayCard'
 
 // Removed mock data
 
@@ -16,8 +19,10 @@ import LivestreamRow from '../components/LivestreamRow'
  */
 export default function LiveOperationsPage() {
   const { data, isLoading, refetch, isFetching } = useLivestreamSessions()
+  const { data: replaysData, isLoading: isLoadingReplays } = useRecentReplays(6)
 
   const sessions = Array.isArray(data) ? data : (data?.data ?? [])
+  const recentReplays = Array.isArray(replaysData) ? replaysData : (replaysData?.data ?? [])
 
   const totalViewers = sessions.reduce((acc, s) => acc + (s.viewerCount ?? 0), 0)
 
@@ -193,12 +198,44 @@ export default function LiveOperationsPage() {
       </Paper>
 
       {/* ── Usage note ─────────────────────────────────────────────────────── */}
-      <Box sx={{ mt: 2 }}>
+      <Box sx={{ mt: 2, mb: 6 }}>
         <Typography color="text.disabled" sx={{ fontSize: 11 }}>
           * Nhấn vào tên tour hoặc nút "Xem" để mở màn hình xem Livestream đầy đủ.
           Nút "Dừng Stream" chỉ hiển thị cho Admin và Tour Manager trong trang xem chi tiết.
         </Typography>
       </Box>
+
+      {/* ── Recent Replays ─────────────────────────────────────────────────── */}
+      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }}>
+        <OndemandVideoOutlinedIcon sx={{ color: '#4299E1', fontSize: 22 }} />
+        <Typography sx={{ fontSize: 18, fontWeight: 700 }}>
+          Video đã lưu gần đây
+        </Typography>
+      </Stack>
+      
+      {isLoadingReplays && (
+        <Stack alignItems="center" sx={{ py: 4 }}>
+          <CircularProgress size={32} sx={{ color: '#4299E1' }} />
+        </Stack>
+      )}
+
+      {!isLoadingReplays && recentReplays.length === 0 && (
+        <Paper elevation={0} sx={{ p: 4, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 2 }}>
+          <Typography color="text.secondary" sx={{ fontSize: 14 }}>
+            Chưa có video livestream nào được lưu.
+          </Typography>
+        </Paper>
+      )}
+
+      {!isLoadingReplays && recentReplays.length > 0 && (
+        <Grid container spacing={2.5} sx={{ mb: 4 }}>
+          {recentReplays.map((session) => (
+            <Grid item xs={12} sm={6} lg={4} key={session.id}>
+              <ReplayCard session={session} />
+            </Grid>
+          ))}
+        </Grid>
+      )}
     </Box>
   )
 }

@@ -42,6 +42,8 @@ class ParentDashboardPage extends ConsumerWidget {
       case 2:
         _showTripInfo(context, data);
       case 3:
+        _showLivestream(context, data); // Mở thẳng panel VOD
+      case 4:
         context.go('/profile');
     }
   }
@@ -474,6 +476,20 @@ class ParentDashboardPage extends ConsumerWidget {
             icon: const Icon(Icons.play_arrow_rounded),
             label: const Text('Xem livestream'),
           ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: liveAllowed
+                ? () {
+                    Navigator.pop(context); // Đóng panel
+                    context.push('/livestream/replay', extra: {
+                      'tourId': 'parent-tour-001', // Dummy ID for now
+                      'title': data.trip?.tourName ?? 'Livestream',
+                    });
+                  }
+                : null,
+            icon: const Icon(Icons.replay_rounded),
+            label: const Text('Xem lại livestream (VOD)'),
+          ),
         ],
       ),
     );
@@ -685,6 +701,11 @@ class ParentDashboardPage extends ConsumerWidget {
             selectedIcon: Icon(Icons.route_rounded),
             icon: Icon(Icons.route_outlined),
             label: 'Chuyến',
+          ),
+          NavigationDestination(
+            selectedIcon: Icon(Icons.play_circle_filled_rounded),
+            icon: Icon(Icons.play_circle_outline_rounded),
+            label: 'Video', // Tab xem VOD / Livestream
           ),
           NavigationDestination(
             selectedIcon: Icon(Icons.person_rounded),

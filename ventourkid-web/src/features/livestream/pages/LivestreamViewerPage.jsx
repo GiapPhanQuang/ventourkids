@@ -291,6 +291,7 @@ export default function LivestreamViewerPage() {
               viewerCount={session.viewerCount}
               onReceiveData={handleReceiveData}
               sendDataRef={sendDataRef}
+              onViewReplay={() => navigate(`/tours/${tourId}/livestream/history`)}
             />
           )}
         </Grid>

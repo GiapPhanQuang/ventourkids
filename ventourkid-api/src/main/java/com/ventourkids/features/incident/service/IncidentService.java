@@ -1,0 +1,78 @@
+package com.ventourkids.features.incident.service;
+
+import com.ventourkids.features.incident.dto.AttachEvidenceRequest;
+import com.ventourkids.features.incident.dto.CreateIncidentRequest;
+import com.ventourkids.features.incident.dto.IncidentEvidenceResponse;
+import com.ventourkids.features.incident.dto.IncidentReportResponse;
+import com.ventourkids.features.incident.dto.IncidentSummaryResponse;
+import com.ventourkids.features.incident.dto.MissingStudentRequest;
+import com.ventourkids.features.incident.entity.IncidentStatus;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Field-side incident operations (UC-INC-01, UC-INC-02, UC-EMG-01, UC-GUI-03).
+ *
+ * <p>Covers creation and evidence attachment by Tour Guide / Teacher.
+ * Tour Manager review operations (acknowledge, escalate, resolve) are in
+ * {@link com.ventourkids.management.incidentreview.service.IncidentReviewService}.</p>
+ */
+public interface IncidentService {
+
+    /**
+     * Create a new incident report (UC-INC-01, UC-GUI-03, BR-101).
+     *
+     * @param req   the incident details provided by the field actor
+     * @param actorId account ID of the authenticated Tour Guide or Teacher
+     * @return the persisted incident as a full detail response
+     */
+    IncidentReportResponse createIncident(CreateIncidentRequest req, UUID actorId);
+
+    /**
+     * Attach evidence to an existing open incident (UC-INC-02, BR-59).
+     *
+     * @param incidentId target incident
+     * @param req        evidence payload
+     * @param actorId    account ID of the uploader
+     * @return the persisted evidence item
+     */
+    IncidentEvidenceResponse attachEvidence(UUID incidentId, AttachEvidenceRequest req, UUID actorId);
+
+    /**
+     * Handle missing student emergency escalation (UC-EMG-01, BR-103).
+     *
+     * <p>Automatically:
+     * <ul>
+     *   <li>Creates a LOST_STUDENT / CRITICAL incident.</li>
+     *   <li>Attaches last checkpoint and tracker snapshot context.</li>
+     *   <li>Publishes {@link com.ventourkids.features.incident.event.MissingStudentEscalatedEvent}.</li>
+     * </ul>
+     * </p>
+     *
+     * @param req     missing student details
+     * @param actorId account ID of the reporter
+     * @return the created incident
+     */
+    IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId);
+
+    /**
+     * Get full detail of a single incident (accessible by reporter and managers).
+     */
+    IncidentReportResponse getIncidentById(UUID incidentId, UUID actorId);
+
+    /**
+     * List incidents for a tour, optionally filtered by status.
+     */
+    List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter);
+
+    /**
+     * List incidents reported by a specific field actor (Guide/Teacher self-view).
+     */
+    List<IncidentSummaryResponse> getIncidentsByReporter(UUID reporterId);
+
+    /**
+     * List incidents involving a specific student (UC-PAR-09 — parent view).
+     */
+    List<IncidentSummaryResponse> getIncidentsByStudent(UUID studentId, UUID requestingParentId);
+}

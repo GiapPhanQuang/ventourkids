@@ -20,6 +20,8 @@ import LandingPage from '../shared/landing/pages/LandingPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
+import ReplayHistoryPage from '../features/livestream/pages/ReplayHistoryPage'
+import ReplayPlayerPage from '../features/livestream/pages/ReplayPlayerPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
@@ -57,6 +59,8 @@ import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDeta
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
 import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
+import IncidentManagementPage from '../features/incident/pages/IncidentManagementPage'
+import IncidentStatisticsPage from '../features/incident/pages/IncidentStatisticsPage'
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -76,6 +80,12 @@ const adminOnly = (element, permission) => (
 const salesOnly = (element) => <AccessRoute roles={[USER_ROLES.SALES_STAFF]}>{element}</AccessRoute>
 
 const tourManagerOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_MANAGER]}>{element}</AccessRoute>
+
+const incidentManagerAccess = (element) => (
+  <AccessRoute roles={[USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN]}>
+    {element}
+  </AccessRoute>
+)
 
 export const router = createBrowserRouter([
   {
@@ -160,6 +170,9 @@ export const router = createBrowserRouter([
               { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
               { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
               { path: '/tour-manager/contracts/:id/confirm', element: tourManagerOnly(<ConfirmTourInstancePage />) },
+              // === Incident Management (Epic 17) ===
+              { path: '/tour-manager/incidents', element: incidentManagerAccess(<IncidentManagementPage />) },
+              { path: '/tour-manager/incidents/statistics', element: incidentManagerAccess(<IncidentStatisticsPage />) },
               {
                 path: '/tours',
                 element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,
@@ -292,6 +305,14 @@ export const router = createBrowserRouter([
               {
                 path: '/tours/:tourId/livestream',
                 element: <LivestreamViewerPage />,
+              },
+              {
+                path: '/tours/:tourId/livestream/history',
+                element: <ReplayHistoryPage />,
+              },
+              {
+                path: '/tours/:tourId/livestream/sessions/:sessionId/replay',
+                element: <ReplayPlayerPage />,
               },
             ],
           },

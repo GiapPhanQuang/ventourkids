@@ -54,9 +54,38 @@ export async function sendInteraction(sessionId, type, payload, senderName, send
 }
 
 /**
+ * Lấy danh sách video đã lưu gần đây trên toàn nền tảng (VOD Replay)
+ * W-LS-01: Live Operations Panel
+ */
+export async function getRecentReplays(limit = 10) {
+  const { data } = await axios.get(`${BASE_URL}/replays/recent`, { params: { limit } })
+  return data.data // Array of ReplaySessionResponse
+}
+
+/**
  * Lấy thông tin chi tiết một phiên livestream theo tourId
  */
 export async function getLivestreamSession(tourId) {
   const { data } = await axios.get(`${BASE_URL}/${tourId}/session`)
   return data
 }
+
+/**
+ * Lấy danh sách các phiên livestream đã kết thúc của một tour (VOD Replay)
+ * W-LS-03: Replay History Page
+ */
+export async function getReplaySessions(tourId) {
+  const { data } = await axios.get(`${BASE_URL}/${tourId}/replays`)
+  return data.data // Array of ReplaySessionResponse
+}
+
+/**
+ * Lấy presigned S3 URL để phát lại video của một phiên
+ * W-LS-04: Replay Player Page
+ * @returns { presignedUrl, expiresAt, title, startedAt, endedAt, durationSeconds }
+ */
+export async function getReplayPresignedUrl(sessionId) {
+  const { data } = await axios.get(`${BASE_URL}/sessions/${sessionId}/replay-url`)
+  return data.data // ReplayUrlResponse
+}
+
