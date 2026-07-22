@@ -59,6 +59,93 @@ class BlogPostServiceImplTest {
     }
 
     @Test
+    void createThrowsWhenAuthorNotFound() {
+        UUID authorId = UUID.randomUUID();
+        when(accountRepository.findById(authorId)).thenReturn(Optional.empty());
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.create(request("Tin mới"), authorId));
+
+        assertEquals("BLOG_AUTHOR_NOT_FOUND", error.getCode());
+    }
+
+    @Test
+    void createUsesDefaultAuthorNameWhenFullNameBlank() {
+        UUID authorId = UUID.randomUUID();
+        Account author = new Account();
+        author.setFullName("   ");
+        when(accountRepository.findById(authorId)).thenReturn(Optional.of(author));
+        when(blogHtmlSanitizer.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertEquals("VentourKids", service.create(request("Tin tức"), authorId).authorName());
+    }
+
+    @Test
+    void createUsesFallbackSlugWhenTitleHasNoAlphanumericChars() {
+        UUID authorId = UUID.randomUUID();
+        Account author = new Account();
+        author.setFullName("Ban biên tập");
+        when(accountRepository.findById(authorId)).thenReturn(Optional.of(author));
+        when(blogHtmlSanitizer.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertEquals("bai-viet", service.create(request("###"), authorId).slug());
+    }
+
+    @Test
+    void createPersistsCoverImageUrlWhenProvided() {
+        UUID authorId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Account author = new Account();
+        author.setFullName("Ban biên tập");
+        when(accountRepository.findById(authorId)).thenReturn(Optional.of(author));
+        when(blogHtmlSanitizer.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        String coverUrl = "/api/v1/public/blog-media/" + mediaId;
+        var response = service.create(
+                new UpsertBlogPostRequest("Tin tức", "Tóm tắt", "<p>Nội dung</p>", coverUrl, BlogPostCategory.NEWS),
+                authorId);
+
+        assertEquals(coverUrl, response.coverImageUrl());
+    }
+
+    @Test
+    void createSanitizesContentBeforeSave() {
+        UUID authorId = UUID.randomUUID();
+        Account author = new Account();
+        author.setFullName("Ban biên tập");
+        when(accountRepository.findById(authorId)).thenReturn(Optional.of(author));
+        when(blogHtmlSanitizer.sanitize(anyString())).thenReturn("<p>An toàn</p>");
+        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.create(
+                request("Tin tức"),
+                authorId);
+
+        assertEquals("<p>An toàn</p>", response.content());
+    }
+
+    @Test
+    void createPersistsRequestFields() {
+        UUID authorId = UUID.randomUUID();
+        Account author = new Account();
+        author.setFullName("Ban biên tập");
+        when(accountRepository.findById(authorId)).thenReturn(Optional.of(author));
+        when(blogHtmlSanitizer.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var request = new UpsertBlogPostRequest(
+                "Thông báo mới", "Mô tả ngắn", "<p>Chi tiết</p>", null, BlogPostCategory.TOUR_STORY);
+        var response = service.create(request, authorId);
+
+        assertEquals("Thông báo mới", response.title());
+        assertEquals("Mô tả ngắn", response.excerpt());
+        assertEquals(BlogPostCategory.TOUR_STORY, response.category());
+    }
+
+    @Test
     void duplicateSlugReceivesNumericSuffix() {
         UUID authorId = UUID.randomUUID();
         Account author = new Account();

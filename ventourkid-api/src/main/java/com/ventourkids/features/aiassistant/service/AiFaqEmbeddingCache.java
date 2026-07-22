@@ -1,6 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.entity.AiKnowledgeChunk;
+import com.ventourkids.features.aiassistant.model.AiKnowledgeChunkSourceType;
 import com.ventourkids.features.aiassistant.repository.AiKnowledgeChunkRepository;
 import com.ventourkids.features.aiassistant.util.VectorMath;
 import com.ventourkids.integration.openai.OpenAiEmbeddingClient;
@@ -20,8 +21,6 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class AiFaqEmbeddingCache {
-    private static final String SOURCE_TYPE_FAQ = "FAQ";
-
     private final AiKnowledgeChunkRepository chunkRepository;
     private final OpenAiEmbeddingClient embeddingClient;
 
@@ -29,7 +28,8 @@ public class AiFaqEmbeddingCache {
 
     public void refresh() {
         List<IndexedFaq> refreshed = new ArrayList<>();
-        for (AiKnowledgeChunk chunk : chunkRepository.findBySourceTypeOrderBySortOrderAscQuestionAsc(SOURCE_TYPE_FAQ)) {
+        for (AiKnowledgeChunk chunk : chunkRepository.findBySourceTypeOrderBySortOrderAscQuestionAsc(
+                AiKnowledgeChunkSourceType.FAQ)) {
             if (!chunk.isEnabled()) {
                 continue;
             }

@@ -89,7 +89,7 @@ public class AdminManagementService {
 
     @Transactional(readOnly = true)
     public AdminDashboardResponse dashboard() {
-        List<AuditLogResponse> recentAudit = listAuditLogs(null, null, null,
+        List<AuditLogResponse> recentAudit = listAuditLogs(null, null, null, null,
                 PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent();
         return new AdminDashboardResponse(
                 accountRepository.count(),
@@ -142,8 +142,16 @@ public class AdminManagementService {
     }
 
     @Transactional(readOnly = true)
-    public Page<AuditLogResponse> listAuditLogs(String action, UUID actorAccountId, UUID targetAccountId, Pageable pageable) {
+    public Page<AuditLogResponse> listAuditLogs(
+            String domain,
+            String action,
+            UUID actorAccountId,
+            UUID targetAccountId,
+            Pageable pageable) {
         Specification<AuditLog> spec = (root, query, cb) -> cb.conjunction();
+        if (StringUtils.hasText(domain)) {
+            spec = spec.and((root, query, cb) -> cb.equal(cb.upper(root.get("domain")), domain.trim().toUpperCase()));
+        }
         if (StringUtils.hasText(action)) {
             spec = spec.and((root, query, cb) -> cb.like(cb.upper(root.get("action")), "%" + action.trim().toUpperCase() + "%"));
         }

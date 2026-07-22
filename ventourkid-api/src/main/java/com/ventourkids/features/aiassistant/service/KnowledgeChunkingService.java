@@ -2,9 +2,7 @@ package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.aiassistant.config.AiProperties;
-import com.ventourkids.features.aiassistant.entity.AiKnowledgeDocument;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
-import com.ventourkids.features.aiassistant.repository.AiKnowledgeDocumentRepository;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpStatus;
@@ -15,8 +13,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,15 +43,10 @@ public class KnowledgeChunkingService {
 
     private final AiProperties aiProperties;
     private final ResourceLoader resourceLoader;
-    private final AiKnowledgeDocumentRepository knowledgeDocumentRepository;
 
-    public KnowledgeChunkingService(
-            AiProperties aiProperties,
-            ResourceLoader resourceLoader,
-            AiKnowledgeDocumentRepository knowledgeDocumentRepository) {
+    public KnowledgeChunkingService(AiProperties aiProperties, ResourceLoader resourceLoader) {
         this.aiProperties = aiProperties;
         this.resourceLoader = resourceLoader;
-        this.knowledgeDocumentRepository = knowledgeDocumentRepository;
     }
 
     /**
@@ -80,25 +71,6 @@ public class KnowledgeChunkingService {
         } catch (IOException exception) {
             throw new AppException("AI_KB_NOT_LOADED", "Failed to read knowledge base", HttpStatus.SERVICE_UNAVAILABLE);
         }
-    }
-
-    public List<KnowledgeChunk> loadUploadedDocumentChunks() {
-        List<KnowledgeChunk> chunks = new ArrayList<>();
-        for (AiKnowledgeDocument document : knowledgeDocumentRepository.findAllByActiveTrueOrderByCreatedAtDesc()) {
-            Path path = Path.of(document.getStoragePath());
-            if (!Files.exists(path)) {
-                continue;
-            }
-            try {
-                List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
-                String sectionName = stripExtension(document.getOriginalFileName());
-                chunks.addAll(parseMarkdown(lines, sectionName));
-            } catch (IOException exception) {
-                throw new AppException("AI_KB_NOT_LOADED", "Failed to read uploaded knowledge document: "
-                        + document.getOriginalFileName(), HttpStatus.SERVICE_UNAVAILABLE);
-            }
-        }
-        return chunks;
     }
 
     List<KnowledgeChunk> parseMarkdown(List<String> lines) {
@@ -189,10 +161,5 @@ public class KnowledgeChunkingService {
                 .replaceAll("[^a-z0-9]+", "-")
                 .replaceAll("^-|-$", "");
         return normalized.isBlank() ? "general" : normalized;
-    }
-
-    private String stripExtension(String fileName) {
-        int dotIndex = fileName.lastIndexOf('.');
-        return dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
     }
 }

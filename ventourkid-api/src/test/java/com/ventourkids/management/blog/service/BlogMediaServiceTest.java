@@ -3,6 +3,7 @@ package com.ventourkids.management.blog.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
+import com.ventourkids.management.blog.dto.BlogMediaAssetJson;
 import com.ventourkids.management.blog.entity.BlogMediaType;
 import com.ventourkids.management.blog.entity.BlogMediaUsage;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -36,6 +39,8 @@ class BlogMediaServiceTest {
     private S3Presigner s3Presigner;
     @Mock
     private DocumentMetadataRepository documentMetadataRepository;
+    @Mock
+    private BlogMediaLibraryStore blogMediaLibraryStore;
 
     private BlogMediaService service;
 
@@ -45,6 +50,7 @@ class BlogMediaServiceTest {
                 s3Client,
                 s3Presigner,
                 documentMetadataRepository,
+                blogMediaLibraryStore,
                 "ventourkids-media-test");
     }
 
@@ -81,7 +87,7 @@ class BlogMediaServiceTest {
     }
 
     @Test
-    void uploadStoresImageOnS3AndReturnsStableUrl() {
+    void uploadStoresImageOnS3AndReturnsStableAssetUrl() {
         UUID actorId = UUID.randomUUID();
         UUID metadataId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile(
@@ -94,22 +100,48 @@ class BlogMediaServiceTest {
             metadata.setId(metadataId);
             return metadata;
         });
+        when(blogMediaLibraryStore.append(any(BlogMediaAssetJson.class), eq(actorId)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = service.upload(file, BlogMediaUsage.COVER, actorId);
 
-        assertEquals("/api/v1/public/blog-media/" + metadataId, response.url());
+        assertEquals("/api/v1/public/blog-media/" + response.id(), response.url());
         assertEquals(BlogMediaType.IMAGE, response.mediaType());
         assertEquals(BlogMediaUsage.COVER, response.usage());
 
         ArgumentCaptor<PutObjectRequest> putCaptor = ArgumentCaptor.forClass(PutObjectRequest.class);
         verify(s3Client).putObject(putCaptor.capture(), any(RequestBody.class));
         assertTrue(putCaptor.getValue().key().startsWith("blog-media/" + actorId + "/"));
+
+        ArgumentCaptor<BlogMediaAssetJson> assetCaptor = ArgumentCaptor.forClass(BlogMediaAssetJson.class);
+        verify(blogMediaLibraryStore).append(assetCaptor.capture(), eq(actorId));
+        assertEquals(metadataId, assetCaptor.getValue().documentMetadataId());
+        assertEquals(actorId, assetCaptor.getValue().uploadedBy());
+        assertEquals(response.id(), assetCaptor.getValue().id());
     }
 
     @Test
     void generatePublicUrlRequiresExistingAsset() {
         UUID assetId = UUID.randomUUID();
-        when(documentMetadataRepository.findById(assetId)).thenReturn(Optional.empty());
+        when(blogMediaLibraryStore.findById(assetId)).thenReturn(Optional.empty());
+
+        AppException error = assertThrows(AppException.class, () -> service.generatePublicUrl(assetId));
+
+        assertEquals("BLOG_MEDIA_NOT_FOUND", error.getCode());
+    }
+
+    @Test
+    void generatePublicUrlRequiresDocumentMetadata() {
+        UUID assetId = UUID.randomUUID();
+        UUID metadataId = UUID.randomUUID();
+        when(blogMediaLibraryStore.findById(assetId)).thenReturn(Optional.of(new BlogMediaAssetJson(
+                assetId,
+                metadataId,
+                UUID.randomUUID(),
+                BlogMediaType.IMAGE,
+                BlogMediaUsage.CONTENT,
+                Instant.now())));
+        when(documentMetadataRepository.findById(metadataId)).thenReturn(Optional.empty());
 
         AppException error = assertThrows(AppException.class, () -> service.generatePublicUrl(assetId));
 
