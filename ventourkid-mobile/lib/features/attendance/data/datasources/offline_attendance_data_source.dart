@@ -1,0 +1,341 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../core/network/dio_client.dart';
+import '../../domain/entities/offline_attendance.dart';
+
+abstract interface class AttendanceRemoteDataSource {
+  Future<List<AttendanceTour>> listActiveTours();
+
+  Future<List<AttendanceStudent>> listStudents(String tourId);
+
+  Future<AttendanceSessionDraft> startSession({
+    required String tourId,
+    required String checkpointId,
+    List<String> groupIds = const [],
+  });
+
+  Future<OfflineSyncSummary> syncOffline(List<OfflineAttendanceMark> records);
+}
+
+class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
+  const AttendanceRemoteDataSourceImpl(this._dio);
+
+  final DioClient _dio;
+
+  @override
+  Future<List<AttendanceTour>> listActiveTours() async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours',
+    );
+    return _dataList(response.data).map(AttendanceTour.fromJson).toList();
+  }
+
+  @override
+  Future<List<AttendanceStudent>> listStudents(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/students',
+    );
+    return _dataList(response.data).map(AttendanceStudent.fromJson).toList();
+  }
+
+  @override
+  Future<AttendanceSessionDraft> startSession({
+    required String tourId,
+    required String checkpointId,
+    List<String> groupIds = const [],
+  }) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/sessions/start',
+      data: {
+        'tourId': tourId,
+        'checkpointId': checkpointId,
+        'sessionType': 'MANUAL',
+        if (groupIds.isNotEmpty) 'groupIds': groupIds,
+      },
+    );
+    final data = response.data?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid attendance session response');
+    }
+    return AttendanceSessionDraft.fromJson({
+      ...data,
+      'tourId': tourId,
+      'startedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<OfflineSyncSummary> syncOffline(
+    List<OfflineAttendanceMark> records,
+  ) async {
+    if (records.isEmpty) {
+      return OfflineSyncSummary.empty();
+    }
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/offline/sync',
+      data: {'records': records.map((record) => record.toSyncJson()).toList()},
+    );
+    final data = response.data?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid offline sync response');
+    }
+    return OfflineSyncSummary.fromJson(data);
+  }
+
+  List<Map<String, dynamic>> _dataList(Map<String, dynamic>? body) {
+    final data = body?['data'];
+    if (data is! List) return const [];
+    return data.whereType<Map<String, dynamic>>().toList();
+  }
+}
+
+abstract interface class AttendanceLocalDataSource {
+  Future<List<AttendanceTour>> getCachedTours();
+
+  Future<void> saveTours(List<AttendanceTour> tours);
+
+  Future<List<AttendanceStudent>> getCachedStudents(String tourId);
+
+  Future<void> saveStudents(String tourId, List<AttendanceStudent> students);
+
+  Future<AttendanceSessionDraft?> getActiveSession();
+
+  Future<void> saveActiveSession(AttendanceSessionDraft session);
+
+  Future<void> clearActiveSession();
+
+  Future<List<OfflineAttendanceMark>> getQueue();
+
+  Future<List<OfflineAttendanceMark>> getPendingQueue({String? sessionId});
+
+  Future<void> upsertMark(OfflineAttendanceMark mark);
+
+  Future<void> applySyncSummary(OfflineSyncSummary summary);
+}
+
+class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
+  static const _toursKey = 'attendance.offline.tours';
+  static const _activeSessionKey = 'attendance.offline.activeSession';
+  static const _queueKey = 'attendance.offline.queue';
+  static const _studentsPrefix = 'attendance.offline.students.';
+
+  const AttendanceLocalDataSourceImpl();
+
+  @override
+  Future<List<AttendanceTour>> getCachedTours() async {
+    final rows = await _readList(_toursKey);
+    return rows.map(AttendanceTour.fromJson).toList();
+  }
+
+  @override
+  Future<void> saveTours(List<AttendanceTour> tours) async {
+    await _writeList(_toursKey, tours.map((tour) => tour.toJson()).toList());
+  }
+
+  @override
+  Future<List<AttendanceStudent>> getCachedStudents(String tourId) async {
+    final rows = await _readList('$_studentsPrefix$tourId');
+    return rows.map(AttendanceStudent.fromJson).toList();
+  }
+
+  @override
+  Future<void> saveStudents(
+    String tourId,
+    List<AttendanceStudent> students,
+  ) async {
+    await _writeList(
+      '$_studentsPrefix$tourId',
+      students.map((student) => student.toJson()).toList(),
+    );
+  }
+
+  @override
+  Future<AttendanceSessionDraft?> getActiveSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString(_activeSessionKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return AttendanceSessionDraft.fromJson(decoded);
+      }
+    } on FormatException {
+      await preferences.remove(_activeSessionKey);
+    }
+    return null;
+  }
+
+  @override
+  Future<void> saveActiveSession(AttendanceSessionDraft session) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      _activeSessionKey,
+      jsonEncode(session.toJson()),
+    );
+  }
+
+  @override
+  Future<void> clearActiveSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_activeSessionKey);
+  }
+
+  @override
+  Future<List<OfflineAttendanceMark>> getQueue() async {
+    final rows = await _readList(_queueKey);
+    return rows.map(OfflineAttendanceMark.fromJson).toList();
+  }
+
+  @override
+  Future<List<OfflineAttendanceMark>> getPendingQueue({
+    String? sessionId,
+  }) async {
+    final queue = await getQueue();
+    return queue
+        .where(
+          (record) =>
+              record.isPendingSync &&
+              (sessionId == null || record.attendanceSessionId == sessionId),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> upsertMark(OfflineAttendanceMark mark) async {
+    final queue = await getQueue();
+    final index = queue.indexWhere((record) => record.syncKey == mark.syncKey);
+    if (index >= 0) {
+      queue[index] = mark;
+    } else {
+      queue.add(mark);
+    }
+    await _saveQueue(queue);
+  }
+
+  @override
+  Future<void> applySyncSummary(OfflineSyncSummary summary) async {
+    if (summary.records.isEmpty) return;
+    final resultByKey = {
+      for (final record in summary.records) record.syncKey: record.result,
+    };
+    final queue = await getQueue();
+    final next = <OfflineAttendanceMark>[];
+    for (final mark in queue) {
+      final result = resultByKey[mark.syncKey];
+      if (result == null) {
+        next.add(mark);
+      } else if (result != 'SYNCED') {
+        next.add(mark.copyWith(syncResult: result));
+      }
+    }
+    await _saveQueue(next);
+  }
+
+  Future<void> _saveQueue(List<OfflineAttendanceMark> queue) async {
+    await _writeList(
+      _queueKey,
+      queue.map((record) => record.toJson()).toList(),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _readList(String key) async {
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString(key);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<Map<String, dynamic>>().toList();
+      }
+    } on FormatException {
+      await preferences.remove(key);
+    }
+    return const [];
+  }
+
+  Future<void> _writeList(String key, List<Map<String, dynamic>> rows) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(key, jsonEncode(rows));
+  }
+}
+
+class OfflineAttendanceRepository {
+  const OfflineAttendanceRepository({
+    required AttendanceRemoteDataSource remote,
+    required AttendanceLocalDataSource local,
+  }) : _remote = remote,
+       _local = local;
+
+  final AttendanceRemoteDataSource _remote;
+  final AttendanceLocalDataSource _local;
+
+  Future<List<AttendanceTour>> getCachedTours() => _local.getCachedTours();
+
+  Future<List<AttendanceTour>> refreshTours() async {
+    final tours = await _remote.listActiveTours();
+    await _local.saveTours(tours);
+    return tours;
+  }
+
+  Future<List<AttendanceStudent>> getCachedStudents(String tourId) {
+    return _local.getCachedStudents(tourId);
+  }
+
+  Future<List<AttendanceStudent>> refreshStudents(String tourId) async {
+    final students = await _remote.listStudents(tourId);
+    await _local.saveStudents(tourId, students);
+    return students;
+  }
+
+  Future<AttendanceSessionDraft?> getActiveSession() {
+    return _local.getActiveSession();
+  }
+
+  Future<AttendanceSessionDraft> startSession({
+    required String tourId,
+    required String checkpointId,
+  }) async {
+    final session = await _remote.startSession(
+      tourId: tourId,
+      checkpointId: checkpointId,
+    );
+    await _local.saveActiveSession(session);
+    return session;
+  }
+
+  Future<List<OfflineAttendanceMark>> getQueue() => _local.getQueue();
+
+  Future<List<OfflineAttendanceMark>> getPendingQueue({String? sessionId}) {
+    return _local.getPendingQueue(sessionId: sessionId);
+  }
+
+  Future<void> markStudent({
+    required AttendanceSessionDraft session,
+    required AttendanceStudent student,
+    required String finalStatus,
+  }) {
+    final now = DateTime.now().toUtc();
+    final mark = OfflineAttendanceMark(
+      localId:
+          '${session.sessionId}_${student.rosterStudentId}_${now.microsecondsSinceEpoch}',
+      attendanceSessionId: session.sessionId,
+      rosterStudentId: student.rosterStudentId,
+      finalStatus: finalStatus,
+      recordedAt: now,
+      reason: 'Mobile offline attendance',
+      studentName: student.fullName,
+      tourId: session.tourId,
+      checkpointId: session.checkpointId,
+    );
+    return _local.upsertMark(mark);
+  }
+
+  Future<OfflineSyncSummary> syncPending({String? sessionId}) async {
+    final records = await _local.getPendingQueue(sessionId: sessionId);
+    final summary = await _remote.syncOffline(records);
+    await _local.applySyncSummary(summary);
+    return summary;
+  }
+}

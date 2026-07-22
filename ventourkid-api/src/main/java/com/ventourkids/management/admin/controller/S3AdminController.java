@@ -2,9 +2,12 @@ package com.ventourkids.management.admin.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.admin.dto.S3AdminListResponse;
+import com.ventourkids.management.admin.dto.S3AdminObjectResponse;
 import com.ventourkids.management.admin.dto.S3AdminPresignedUrlResponse;
 import com.ventourkids.management.admin.dto.S3AdminUploadResponse;
+import com.ventourkids.management.admin.dto.UpdateS3ObjectRequest;
 import com.ventourkids.management.admin.service.S3AdminService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -12,6 +15,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -57,6 +62,17 @@ public class S3AdminController {
     ) {
         return ApiResponse.success("S3 object uploaded successfully",
                 s3AdminService.uploadObject(actorId(authentication), file, prefix));
+    }
+
+    @PutMapping("/objects")
+    @PreAuthorize("hasAuthority('MEDIA_MANAGE')")
+    public ApiResponse<S3AdminObjectResponse> updateObject(
+            Authentication authentication,
+            @RequestParam String key,
+            @Valid @RequestBody UpdateS3ObjectRequest request
+    ) {
+        return ApiResponse.success("S3 object updated successfully",
+                s3AdminService.updateObject(actorId(authentication), key, request));
     }
 
     @DeleteMapping("/objects")

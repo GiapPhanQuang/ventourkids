@@ -13,6 +13,8 @@ public record FaceAttendanceCaptureRequest(
         UUID checkpointId,
         UUID attendanceSessionId,
         String inputImageUrl,
+        String modelName,
+        String modelVersion,
         List<Double> embedding,
         Integer topK,
         BigDecimal matchThreshold

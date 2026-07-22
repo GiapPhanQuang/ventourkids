@@ -97,6 +97,7 @@ export function getUserPermissions(user) {
 
 export function hasAnyPermission(user, requiredPermissions = []) {
   if (!requiredPermissions.length) return true
+  if (getUserRole(user) === USER_ROLES.ADMIN) return true
   const permissions = getUserPermissions(user)
   return permissions.includes('*') || requiredPermissions.some((item) => permissions.includes(item))
 }

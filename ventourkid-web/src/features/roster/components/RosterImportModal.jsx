@@ -65,25 +65,31 @@ function formatFileSize(bytes) {
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
 
-const REIMPORT_MODES = [
-  {
-    value: 'SKIP_EXISTING',
-    title: 'Bỏ qua học sinh đã có (Khuyến nghị)',
-    desc: 'Chỉ thêm mới các học sinh chưa tồn tại trong danh sách Booking.',
-  },
-  {
-    value: 'UPDATE_EXISTING',
-    title: 'Cập nhật thông tin học sinh',
-    desc: 'Thêm mới học sinh chưa có và cập nhật thông tin nếu học sinh đã tồn tại.',
-  },
-  {
-    value: 'REPLACE',
-    title: 'Ghi đè toàn bộ danh sách',
-    desc: 'Xóa toàn bộ danh sách hiện tại của Booking này và thay bằng file mới.',
-  },
-]
+function reimportModes(importScope) {
+  const isAccompanying = importScope === 'ACCOMPANYING'
+  const entity = isAccompanying ? 'giáo viên / phụ huynh đi kèm' : 'học sinh'
+  return [
+    {
+      value: 'SKIP_EXISTING',
+      title: 'Bỏ qua bản ghi đã có (Khuyến nghị)',
+      desc: `Chỉ thêm mới ${entity} chưa tồn tại trong roster của Booking.`,
+    },
+    {
+      value: 'UPDATE_EXISTING',
+      title: 'Cập nhật thông tin đã có',
+      desc: `Thêm mới và cập nhật ${entity} nếu đã tồn tại (theo mã định danh).`,
+    },
+    {
+      value: 'REPLACE',
+      title: isAccompanying ? 'Ghi đè danh sách GV / PH đi kèm' : 'Ghi đè danh sách học sinh',
+      desc: isAccompanying
+        ? 'Xóa toàn bộ giáo viên và phụ huynh đi kèm hiện tại rồi thay bằng file mới. Danh sách học sinh không bị ảnh hưởng.'
+        : 'Xóa toàn bộ học sinh hiện tại rồi thay bằng file mới. Danh sách GV / PH đi kèm không bị ảnh hưởng.',
+    },
+  ]
+}
 
-function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported }) {
+function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope = 'STUDENTS', onImported }) {
   const [status, setStatus] = useState(STATUS.IDLE)
   const [file, setFile] = useState(null)
   const [reImportMode, setReImportMode] = useState('SKIP_EXISTING')
@@ -91,6 +97,11 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
   const [errorMsg, setErrorMsg] = useState('')
   const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef(null)
+
+  const isAccompanying = importScope === 'ACCOMPANYING'
+  const scopeLabel = isAccompanying ? 'giáo viên / phụ huynh đi kèm' : 'học sinh'
+  const title = isAccompanying ? 'Import giáo viên, phụ huynh đi kèm' : 'Import học sinh'
+  const modes = reimportModes(importScope)
 
   const resetState = () => {
     setStatus(STATUS.IDLE)
@@ -138,23 +149,23 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
     setErrorMsg('')
 
     try {
-      const response = await rosterApi.uploadRoster(bookingId, file, reImportMode)
+      const response = await rosterApi.uploadRoster(bookingId, file, reImportMode, importScope)
       setResult(response)
       if (response.status === 'STARTED') {
-        toast.success('Đã bắt đầu xử lý import danh sách học sinh.')
+        toast.success(`Đã bắt đầu xử lý import ${scopeLabel}.`)
         await pollImportStatus(response.importBatchId)
         return
       }
       setStatus(resultStatus(response.status))
-      onImported?.(response)
-      toast.success('Import danh sách học sinh hoàn tất.')
+      onImported?.(response, importScope)
+      toast.success(`Import ${scopeLabel} hoàn tất.`)
     } catch (error) {
       const details = error?.details
       const responseDetails = details?.data ?? details
       setStatus(STATUS.FAILED)
       setResult(responseDetails || null)
       setErrorMsg(error?.message || 'Không thể upload file danh sách. Vui lòng kiểm tra lại file.')
-      toast.error(error?.message || 'Import danh sách thất bại.')
+      toast.error(error?.message || `Import ${scopeLabel} thất bại.`)
     }
   }
 
@@ -168,8 +179,8 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
       setResult(response)
       if (isTerminalStatus(response?.status)) {
         setStatus(resultStatus(response.status))
-        onImported?.(response)
-        toast.success('Import danh sách học sinh hoàn tất.')
+        onImported?.(response, importScope)
+        toast.success(`Import ${scopeLabel} hoàn tất.`)
         return
       }
     }
@@ -178,7 +189,6 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
 
   const renderIdleState = () => (
     <Stack spacing={3}>
-      {/* Required column guide */}
       <Alert
         severity="info"
         icon={<InfoOutlinedIcon />}
@@ -191,24 +201,41 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
         }}
       >
         <Typography variant="subtitle2" fontWeight={700} color="info.dark">
-          Yêu cầu về cấu trúc file Excel (.xlsx) / CSV
+          {isAccompanying ? 'Cấu trúc file giáo viên / phụ huynh đi kèm' : 'Cấu trúc file học sinh'}
         </Typography>
-        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          <b>Các header bắt buộc:</b> Họ tên học sinh (fullName), Ngày sinh (dateOfBirth), Lớp (className),
-          SĐT phụ huynh (parentPhone), Mã định danh (identityNumber), Mã HS (studentCode), Giới tính (gender).
-        </Typography>
-        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-          Chỉ nội dung của identityNumber có thể để trống theo từng dòng. Cột tùy chọn: Tên phụ huynh (parentName), Ghi chú (notes).
-        </Typography>
+        {isAccompanying ? (
+          <>
+            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+              Cột bắt buộc: Họ tên (fullName), Vai trò (participantRole), SĐT (phone).
+            </Typography>
+            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+              Vai trò chính: TEACHER (GV) hoặc ACCOMPANYING_PARENT (PH đi cùng). Có thể thêm TOUR_GUIDE / MEDICAL_STAFF
+              nếu cần. Cột tùy chọn: Lớp phụ trách (assignedClassName).
+            </Typography>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+              Hỗ trợ Excel (.xlsx) hoặc CSV. File này không import học sinh.
+            </Typography>
+          </>
+        ) : (
+          <>
+            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+              Cột bắt buộc: Họ tên (fullName), Ngày sinh (dateOfBirth), Lớp (className), SĐT phụ huynh (parentPhone),
+              Mã định danh (identityNumber), Mã HS (studentCode), Giới tính (gender).
+            </Typography>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+              Hỗ trợ Excel (.xlsx) / CSV. identityNumber có thể để trống theo dòng. Cột tùy chọn: parentName, notes.
+              File này không import giáo viên / phụ huynh đi kèm.
+            </Typography>
+          </>
+        )}
       </Alert>
 
-      {/* Re-import mode cards */}
       <Box>
         <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
           1. Chọn chế độ xử lý trùng lặp dữ liệu
         </Typography>
         <Grid container spacing={1.5}>
-          {REIMPORT_MODES.map((mode) => {
+          {modes.map((mode) => {
             const isSelected = reImportMode === mode.value
             return (
               <Grid item xs={12} key={mode.value}>
@@ -251,10 +278,9 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
         </Grid>
       </Box>
 
-      {/* File Drop zone */}
       <Box>
         <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
-          2. Chọn file danh sách
+          2. Chọn file danh sách {scopeLabel}
         </Typography>
         {!file ? (
           <Box
@@ -359,7 +385,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
   const renderUploadingState = () => (
     <Box sx={{ py: 6, px: 2, textAlign: 'center' }}>
       <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
-        Đang xử lý và kiểm tra dữ liệu danh sách...
+        Đang xử lý và kiểm tra dữ liệu {scopeLabel}...
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
         Vui lòng không đóng trang trong quá trình hệ thống đang phân tích các dòng dữ liệu.
@@ -393,8 +419,8 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
             bgcolor: isSuccess
               ? 'rgba(16, 185, 129, 0.05)'
               : isPartial
-              ? 'rgba(245, 158, 11, 0.05)'
-              : 'rgba(239, 68, 68, 0.05)',
+                ? 'rgba(245, 158, 11, 0.05)'
+                : 'rgba(239, 68, 68, 0.05)',
           }}
         >
           <Stack direction="row" spacing={2} alignItems="center">
@@ -406,19 +432,29 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
             <Box>
               <Typography variant="h6" fontWeight={800}>
                 {isSuccess
-                  ? 'Import danh sách thành công 100%'
+                  ? `Import ${scopeLabel} thành công 100%`
                   : isPartial
-                  ? 'Import thành công một phần dữ liệu'
-                  : 'Import danh sách thất bại'}
+                    ? 'Import thành công một phần dữ liệu'
+                    : `Import ${scopeLabel} thất bại`}
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 Tổng số <b>{result?.totalRows ?? 0}</b> dòng • Thành công: <b>{result?.successCount ?? 0}</b> • Lỗi:{' '}
                 <b>{result?.failedCount ?? 0}</b>
               </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Thêm mới: {result?.insertedCount ?? 0} • Cập nhật: {result?.updatedCount ?? 0} • Bỏ qua:{' '}
-                {result?.skippedCount ?? 0}
-              </Typography>
+              {!isAccompanying && (
+                <Typography variant="caption" color="text.secondary">
+                  Thêm mới: {result?.insertedCount ?? 0} • Cập nhật: {result?.updatedCount ?? 0} • Bỏ qua:{' '}
+                  {result?.skippedCount ?? 0}
+                </Typography>
+              )}
+              {isAccompanying && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  GV / PH: {result?.accompanyingSuccessCount ?? result?.successCount ?? 0}/
+                  {result?.accompanyingTotalRows ?? result?.totalRows ?? 0} thành công (thêm{' '}
+                  {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} • bỏ qua{' '}
+                  {result?.accompanyingSkippedCount ?? 0})
+                </Typography>
+              )}
             </Box>
           </Stack>
         </Paper>
@@ -428,7 +464,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
         {result?.missingHeaders?.length > 0 && (
           <Alert severity="error" sx={{ borderRadius: 2 }}>
             <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
-              File Excel thiếu các cột bắt buộc sau:
+              File thiếu các cột bắt buộc sau:
             </Typography>
             <Stack direction="row" gap={1} flexWrap="wrap">
               {result.missingHeaders.map((header) => (
@@ -450,6 +486,26 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
                   label={`Lớp ${item.className}: ${item.studentCount} HS`}
                   variant="outlined"
                   size="small"
+                  sx={{ fontWeight: 600 }}
+                />
+              ))}
+            </Stack>
+          </Box>
+        )}
+
+        {result?.roleSummary?.length > 0 && (
+          <Box>
+            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              Phân bố theo vai trò (GV / PH)
+            </Typography>
+            <Stack direction="row" gap={1} flexWrap="wrap">
+              {result.roleSummary.map((item) => (
+                <Chip
+                  key={item.participantRole}
+                  label={`${item.participantRole}: ${item.adultCount}`}
+                  variant="outlined"
+                  size="small"
+                  color="secondary"
                   sx={{ fontWeight: 600 }}
                 />
               ))}
@@ -496,7 +552,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
     <Dialog
       open={open}
       onClose={status === STATUS.UPLOADING ? undefined : handleClose}
-      maxWidth="sm"
+      maxWidth="md"
       fullWidth
       PaperProps={{
         sx: {
@@ -518,7 +574,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
       >
         <Box>
           <Typography variant="h6" fontWeight={800}>
-            Tải lên Danh sách Học sinh
+            {title}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {bookingLabel || 'Chưa chọn booking'}

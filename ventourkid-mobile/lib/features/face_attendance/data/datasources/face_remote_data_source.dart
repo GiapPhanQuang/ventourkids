@@ -81,6 +81,8 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
         if (attendanceSessionId != null && attendanceSessionId.isNotEmpty)
           'attendanceSessionId': attendanceSessionId,
         'inputImageUrl': face.imageUrl,
+        'modelName': face.modelName,
+        'modelVersion': face.modelVersion,
         'embedding': face.embedding,
         'topK': topK,
         'matchThreshold': matchThreshold,

@@ -111,6 +111,29 @@ public class StudentIdentityService {
     }
 
     /**
+     * Stable non-PII key for accompanying adults within an operation plan.
+     * Prefer phone when present; otherwise role + normalized name.
+     */
+    public String accompanyingIdentityHash(UUID operationPlanId,
+                                           com.ventourkids.features.roster.entity.AccompanyingParticipantRole role,
+                                           String fullName,
+                                           String phone) {
+        String normalizedPhone = normalizePhoneForLookup(phone);
+        if (!normalizedPhone.isBlank()) {
+            return sha256(operationPlanId + "|ACCOMPANYING|" + role.name() + "|PHONE|" + normalizedPhone);
+        }
+        return sha256(operationPlanId + "|ACCOMPANYING|" + role.name() + "|NAME|" + normalize(fullName));
+    }
+
+    public String accompanyingPhoneHash(String phone) {
+        String normalizedPhone = normalizePhoneForLookup(phone);
+        if (normalizedPhone.isBlank()) {
+            return null;
+        }
+        return sha256("ACCOMPANYING_PHONE|" + normalizedPhone);
+    }
+
+    /**
      * Hashes fallback identity fields for database matching.
      *
      * @param schoolId school identifier

@@ -7,18 +7,18 @@
 > `media_student_match` branch for group-photo recognition.
 > Shared face contract: `04-Implement/face-filter/KTBMS-FACE-MEDIA-SHARED-CORE.md`.
 
-Service n├áy d├╣ng ─æß╗â ph├ít hiß╗çn khu├┤n mß║╖t, tß║ío embedding v├á ─æß╗æi chiß║┐u hß╗ìc sinh trong ß║únh chuyß║┐n ─æi.
+Service này dùng để phát hiện khuôn mặt, tạo embedding và đối chiếu học sinh trong ảnh chuyến đi.
 
-InsightFace kh├┤ng l╞░u ß║únh hß╗ìc sinh b├¬n trong service. ß║ónh ─æ╞░ß╗úc l╞░u ß╗ƒ S3, c├▓n vector khu├┤n mß║╖t d├╣ng ─æß╗â so khß╗¢p ─æ╞░ß╗úc l╞░u trong database.
+InsightFace không lưu ảnh học sinh bên trong service. Ảnh được lưu ở S3, còn vector khuôn mặt dùng để so khớp được lưu trong database.
 
-## Dß╗» Liß╗çu Li├¬n Quan
+## Dữ Liệu Liên Quan
 
-- `booking_roster_students`: danh s├ích hß╗ìc sinh.
-- `parent_child_links`: link t├ái khoß║ún cha/mß║╣ vß╗¢i hß╗ìc sinh.
-- `child_consents`: consent cß╗ºa phß╗Ñ huynh, v├¡ dß╗Ñ `FACE_ATTENDANCE`.
-- `face_embedding`: vector khu├┤n mß║╖t, trß╗Å trß╗▒c tiß║┐p tß╗¢i `booking_roster_students.id`.
-- `tour_media`: media chuyß║┐n ─æi ─æ├ú upload.
-- `media_face_matches`: kß║┐t quß║ú nhß║¡n diß╗çn hß╗ìc sinh trong media.
+- `booking_roster_students`: danh sách học sinh.
+- `parent_child_links`: link tài khoản cha/mẹ với học sinh.
+- `child_consents`: consent của phụ huynh, ví dụ `FACE_ATTENDANCE`.
+- `face_embedding`: vector khuôn mặt, trỏ trực tiếp tới `booking_roster_students.id`.
+- `tour_media`: media chuyến đi đã upload.
+- `media_face_matches`: kết quả nhận diện học sinh trong media.
 
 ## Shared Face Core
 
@@ -42,26 +42,31 @@ Face Profile + Face Embedding
 
 ## API InsightFace
 
-- `GET /health`: kiß╗âm tra service.
-- `POST /embed`: nhß║¡n ß║únh khu├┤n mß║╖t, trß║ú embedding.
-- `POST /recognize`: nhß║¡n ß║únh media, detect mß║╖t v├á t├¼m hß╗ìc sinh khß╗¢p.
+- `GET /health`: kiểm tra service.
+- `POST /embed`: nhận ảnh khuôn mặt, trả embedding.
+- `POST /recognize`: nhận ảnh media, detect mặt và tìm học sinh khớp.
 
-Chß║íy local:
+Chạy local:
 
 ```bash
 docker compose --profile face up --build insightface
 ```
 
-Cß║Ñu h├¼nh Spring Boot:
+Cấu hình Spring Boot:
 
 ```properties
 INSIGHTFACE_ENABLED=true
 INSIGHTFACE_BASE_URL=http://insightface:8088
 ```
 
-## Link Cha/Mß║╣ Vß╗¢i Hß╗ìc Sinh
+Ngưỡng liên quan:
 
-Link t├ái khoß║ún cha/mß║╣ vß╗¢i hß╗ìc sinh kh├┤ng tß╗▒ ─æ─âng k├╜ khu├┤n mß║╖t.
+- `INSIGHTFACE_CANDIDATE_THRESHOLD` mặc định `0.50`: dưới mức này coi là `UNKNOWN`, tránh gắn bừa người lạ vào học sinh gần nhất.
+- `INSIGHTFACE_MATCH_THRESHOLD` mặc định `0.63`: backend dùng để phân biệt `MATCHED` và `LOW_CONFIDENCE`.
+
+## Link Cha/Mẹ Với Học Sinh
+
+Link tài khoản cha/mẹ với học sinh không tự đăng ký khuôn mặt.
 
 Endpoint:
 
@@ -69,17 +74,17 @@ Endpoint:
 POST /api/v1/parents/link-child/{studentId}
 ```
 
-Luß╗ông xß╗¡ l├╜:
+Luồng xử lý:
 
-1. Parent chß╗ìn hß╗ìc sinh tß╗½ `booking_roster_students`.
-2. API kiß╗âm tra hß╗ìc sinh c├▓n `ACTIVE`.
-3. API tß║ío/cß║¡p nhß║¡t `parent_child_links`.
-4. L╞░u th├┤ng tin phß╗Ñ huynh nhß║¡p: ng╞░ß╗¥i gi├ím hß╗Ö, quan hß╗ç, sß╗æ ─æiß╗çn thoß║íi, ghi ch├║.
-5. Link c├│ trß║íng th├íi `ACTIVE`.
+1. Parent chọn học sinh từ `booking_roster_students`.
+2. API kiểm tra học sinh còn `ACTIVE`.
+3. API tạo/cập nhật `parent_child_links`.
+4. Lưu thông tin phụ huynh nhập: người giám hộ, quan hệ, số điện thoại, ghi chú.
+5. Link có trạng thái `ACTIVE`.
 
-Sau b╞░ß╗¢c n├áy parent xem ─æ╞░ß╗úc th├┤ng tin con. Muß╗æn nhß║¡n diß╗çn khu├┤n mß║╖t th├¼ phß║úi upload ß║únh ─æ─âng k├╜ ß╗ƒ b╞░ß╗¢c tiß║┐p theo.
+Sau bước này parent xem được thông tin con. Muốn nhận diện khuôn mặt thì phải upload ảnh đăng ký ở bước tiếp theo.
 
-## ─É─âng K├╜ ß║ónh Khu├┤n Mß║╖t
+## Đăng Ký Ảnh Khuôn Mặt
 
 Endpoint:
 
@@ -87,94 +92,95 @@ Endpoint:
 POST /api/v1/parents/children/{studentId}/face/samples/upload
 ```
 
-Luß╗ông xß╗¡ l├╜:
+Luồng xử lý:
 
-1. Kiß╗âm tra parent ─æ├ú link `ACTIVE` vß╗¢i hß╗ìc sinh.
-2. Kiß╗âm tra/g├ín consent `FACE_ATTENDANCE = GRANTED`.
-3. Validate ß║únh: JPEG, PNG, WebP v├á tß╗æi ─æa 10MB.
-4. Upload ß║únh l├¬n S3.
-5. L╞░u metadata ß║únh v├áo `document_metadata`.
-6. Gß╗ìi InsightFace `/embed` ─æß╗â detect mß║╖t v├á tß║ío embedding.
-7. L╞░u URL ß║únh ─æß║íi diß╗çn v├áo `booking_roster_students.profile_image_url`.
-8. Nß║┐u c├│ embedding hß╗úp lß╗ç, l╞░u vector v├áo `face_embedding.roster_student_id`.
-Nß║┐u ß║únh kh├┤ng detect ─æ╞░ß╗úc mß║╖t th├¼ kh├┤ng c├│ embedding ─æß╗â so khß╗¢p media. Hß╗ìc sinh ch╞░a ─æ╞░ß╗úc xem l├á enroll khu├┤n mß║╖t th├ánh c├┤ng.
+1. Kiểm tra parent đã link `ACTIVE` với học sinh.
+2. Kiểm tra/gán consent `FACE_ATTENDANCE = GRANTED`.
+3. Validate ảnh: JPEG, PNG, WebP và tối đa 10MB.
+4. Upload ảnh lên S3.
+5. Lưu metadata ảnh vào `document_metadata`.
+6. Gọi InsightFace `/embed` để detect mặt và tạo embedding.
+7. Lưu URL ảnh đại diện vào `booking_roster_students.profile_image_url`.
+8. Nếu có embedding hợp lệ, lưu vector vào `face_embedding.roster_student_id`.
+Nếu ảnh không detect được mặt thì không có embedding để so khớp media. Học sinh chưa được xem là enroll khuôn mặt thành công.
 
-## Nhß║¡n Diß╗çn Hß╗ìc Sinh Trong Media
+## Nhận Diện Học Sinh Trong Media
 
-Khi upload ß║únh chuyß║┐n ─æi:
+Khi upload ảnh chuyến đi:
 
-1. API l╞░u media l├¬n S3 v├á tß║ío `tour_media`.
-2. API publish `MEDIA_UPLOADED` v├áo `media.events` (logical alias
+1. API lưu media lên S3 và tạo `tour_media`.
+2. API publish `MEDIA_UPLOADED` vào `media.events` (logical alias
    `media.uploaded`).
-3. Server AI Worker nhß║¡n event v├á tß║úi ß║únh tß╗½ S3.
-4. Worker gß╗ìi InsightFace `/recognize`.
-5. InsightFace detect tß║Ñt cß║ú khu├┤n mß║╖t trong ß║únh.
-6. Mß╗ùi khu├┤n mß║╖t ─æ╞░ß╗úc chuyß╗ân th├ánh embedding ─æ├ú normalize.
-7. Service query `face_embedding` bß║▒ng pgvector.
-8. Chß╗ë so vß╗¢i `booking_roster_students` v├á `face_embedding` ─æang `ACTIVE`.
-9. Lu├┤n scope theo `tourId`; nß║┐u c├│ `groupId` th├¼ d├╣ng cß╗Öt nh├│m/lß╗¢p sß║╡n c├│.
-10. Nß║┐u confidence ─æß║ít ng╞░ß╗íng, trß║ú vß╗ü `booking_roster_students.id` l├ám `studentId`.
-11. Worker l╞░u logical `media_student_match` v├áo `media_face_matches`.
-12. Worker publish `MEDIA_FACE_PROCESSED`.
-13. Trang duyß╗çt media hiß╗ân thß╗ï hß╗ìc sinh ─æ╞░ß╗úc match.
+3. Server AI Worker nhận event và tải ảnh từ S3.
+4. Worker gọi InsightFace `/recognize`.
+5. InsightFace detect tất cả khuôn mặt trong ảnh.
+6. Mỗi khuôn mặt được chuyển thành embedding đã normalize.
+7. Service query `face_embedding` bằng pgvector.
+8. Chỉ so với `booking_roster_students` và `face_embedding` đang `ACTIVE`.
+9. Luôn scope theo `tourId`; nếu có `groupId` thì dùng cột nhóm/lớp sẵn có.
+10. Trả về ứng viên học sinh gần nhất nếu confidence đạt ngưỡng candidate.
+11. Backend phân loại kết quả thành `MATCHED`, `LOW_CONFIDENCE`, hoặc `UNKNOWN`.
+12. Worker lưu logical `media_student_match` vào `media_face_matches`.
+13. Worker publish `MEDIA_FACE_PROCESSED`.
+14. Trang duyệt media hiển thị học sinh được match.
 
-So khß╗¢p vector:
+So khớp vector:
 
 ```sql
 ORDER BY fe.embedding <=> input_embedding
 ```
 
-## Gß╗ìi Lß║íi InsightFace
+## Gọi Lại InsightFace
 
-N├║t **Gß╗ìi lß║íi** ß╗ƒ trang duyß╗çt media d├╣ng ─æß╗â xß╗¡ l├╜ lß║íi ß║únh:
+Nút **Gọi lại** ở trang duyệt media dùng để xử lý lại ảnh:
 
-1. API set trß║íng th├íi media vß╗ü `PROCESSING`.
-2. API publish lß║íi `MEDIA_UPLOADED` vß╗¢i `attempt` t─âng th├¬m.
-3. Server AI Worker tß║úi lß║íi ß║únh media tß╗½ S3.
-4. Worker x├│a match c┼⌐ trong `media_face_matches`.
-5. Worker gß╗ìi lß║íi `/recognize`.
-6. Worker l╞░u kß║┐t quß║ú mß╗¢i v├á publish `MEDIA_FACE_PROCESSED`.
+1. API set trạng thái media về `PROCESSING`.
+2. API publish lại `MEDIA_UPLOADED` với `attempt` tăng thêm.
+3. Server AI Worker tải lại ảnh media từ S3.
+4. Worker xóa match cũ trong `media_face_matches`.
+5. Worker gọi lại `/recognize`.
+6. Worker lưu kết quả mới và publish `MEDIA_FACE_PROCESSED`.
 
-D├╣ng khi vß╗½a seed th├¬m embedding, sß╗¡a service, hoß║╖c InsightFace lß╗ùi tß║ím thß╗¥i.
+Dùng khi vừa seed thêm embedding, sửa service, hoặc InsightFace lỗi tạm thời.
 
-## H╞░ß╗¢ng Scale
+## Hướng Scale
 
 Face processing for media should run async by default:
 
-1. Upload media chß╗ë l╞░u S3 v├á DB.
-2. API publish `MEDIA_UPLOADED` v├áo Kafka topic `media.events`.
-3. Face worker ─æß╗ìc job.
-4. Worker tß║úi ß║únh tß╗½ S3.
-5. Worker gß╗ìi InsightFace hoß║╖c chß║íy model.
-6. Worker l╞░u `media_face_matches`.
-7. Worker cß║¡p nhß║¡t `face_processing_status`.
-8. UI poll/refetch trß║íng th├íi.
+1. Upload media chỉ lưu S3 và DB.
+2. API publish `MEDIA_UPLOADED` vào Kafka topic `media.events`.
+3. Face worker đọc job.
+4. Worker tải ảnh từ S3.
+5. Worker gọi InsightFace hoặc chạy model.
+6. Worker lưu `media_face_matches`.
+7. Worker cập nhật `face_processing_status`.
+8. UI poll/refetch trạng thái.
 
-Lß╗úi ├¡ch:
+Lợi ích:
 
-- Upload nhanh h╞ín.
-- Retry dß╗à h╞ín.
-- Scale ngang nhiß╗üu worker.
-- Lß╗ùi InsightFace kh├┤ng l├ám hß╗Ång request upload.
+- Upload nhanh hơn.
+- Retry dễ hơn.
+- Scale ngang nhiều worker.
+- Lỗi InsightFace không làm hỏng request upload.
 
-## Luß╗ông Kafka Chuß║⌐n
+## Luồng Kafka Chuẩn
 
-Luß╗ông n├áy t├ích viß╗çc upload media khß╗Åi viß╗çc nhß║¡n diß╗çn khu├┤n mß║╖t.
+Luồng này tách việc upload media khỏi việc nhận diện khuôn mặt.
 
 ### 1. Producer: API Upload Media
 
-Khi ng╞░ß╗¥i d├╣ng upload ß║únh chuyß║┐n ─æi:
+Khi người dùng upload ảnh chuyến đi:
 
-1. API upload file l├¬n S3.
-2. API tß║ío record `tour_media`.
+1. API upload file lên S3.
+2. API tạo record `tour_media`.
 3. API set `face_processing_status = PROCESSING`.
-4. API publish message v├áo Kafka topic `media.events` vß╗¢i event type:
+4. API publish message vào Kafka topic `media.events` với event type:
 
 ```text
 MEDIA_UPLOADED
 ```
 
-Payload gß╗úi ├╜:
+Payload gợi ý:
 
 ```json
 {
@@ -192,29 +198,29 @@ Payload gß╗úi ├╜:
 
 ### 2. Consumer: Face Worker
 
-Face worker subscribe topic `media.events` v├á chß╗ë xß╗¡ l├╜ event type
+Face worker subscribe topic `media.events` và chỉ xử lý event type
 `MEDIA_UPLOADED` cho media type `IMAGE`.
 
-Luß╗ông xß╗¡ l├╜:
+Luồng xử lý:
 
-1. Nhß║¡n message tß╗½ Kafka.
-2. Lock hoß║╖c kiß╗âm tra `tour_media.face_processing_status`.
-3. Set trß║íng th├íi th├ánh `PROCESSING`.
-4. Tß║úi ß║únh tß╗½ S3 bß║▒ng `documentMetadataId` hoß║╖c `objectKey`.
-5. Gß╗ìi InsightFace `/recognize`.
-6. X├│a match c┼⌐ cß╗ºa media nß║┐u ─æ├óy l├á retry.
-7. L╞░u match mß╗¢i v├áo `media_face_matches`.
-8. Cß║¡p nhß║¡t `tour_media.face_processing_status = COMPLETED`.
-9. Publish event kß║┐t quß║ú:
+1. Nhận message từ Kafka.
+2. Lock hoặc kiểm tra `tour_media.face_processing_status`.
+3. Set trạng thái thành `PROCESSING`.
+4. Tải ảnh từ S3 bằng `documentMetadataId` hoặc `objectKey`.
+5. Gọi InsightFace `/recognize`.
+6. Xóa match cũ của media nếu đây là retry.
+7. Lưu match mới vào `media_face_matches`.
+8. Cập nhật `tour_media.face_processing_status = COMPLETED`.
+9. Publish event kết quả:
 
 ```text
 MEDIA_FACE_PROCESSED
 ```
 
-Nß║┐u lß╗ùi:
+Nếu lỗi:
 
-1. Cß║¡p nhß║¡t `tour_media.face_processing_status = FAILED`.
-2. L╞░u `face_processing_error`.
+1. Cập nhật `tour_media.face_processing_status = FAILED`.
+2. Lưu `face_processing_error`.
 3. Publish event:
 
 ```text
@@ -223,19 +229,19 @@ MEDIA_FACE_PROCESSED
 
 ### 3. Retry
 
-N├║t **Gß╗ìi lß║íi** tr├¬n m├án duyß╗çt media kh├┤ng n├¬n xß╗¡ l├╜ trß╗▒c tiß║┐p trong request. N├║t n├áy n├¬n publish lß║íi Kafka message:
+Nút **Gọi lại** trên màn duyệt media không nên xử lý trực tiếp trong request. Nút này nên publish lại Kafka message:
 
 ```text
 MEDIA_UPLOADED
 ```
 
-Kh├íc biß╗çt:
+Khác biệt:
 
-- `attempt` t─âng th├¬m 1.
-- C├│ thß╗â th├¬m `retryReason`.
-- Worker x├│a match c┼⌐ tr╞░ß╗¢c khi l╞░u match mß╗¢i.
+- `attempt` tăng thêm 1.
+- Có thể thêm `retryReason`.
+- Worker xóa match cũ trước khi lưu match mới.
 
-Payload retry gß╗úi ├╜:
+Payload retry gợi ý:
 
 ```json
 {
@@ -252,25 +258,25 @@ Payload retry gß╗úi ├╜:
 
 ### 4. Idempotency
 
-Worker cß║ºn xß╗¡ l├╜ idempotent ─æß╗â tr├ính Kafka gß╗¡i tr├╣ng message:
+Worker cần xử lý idempotent để tránh Kafka gửi trùng message:
 
-- D├╣ng `mediaId` l├ám kh├│a ch├¡nh cß╗ºa job.
-- Nß║┐u media ─æ├ú `COMPLETED` v├á kh├┤ng phß║úi retry th├¼ bß╗Å qua.
-- Nß║┐u l├á retry th├¼ x├│a match c┼⌐ rß╗ôi xß╗¡ l├╜ lß║íi.
-- Kh├┤ng tß║ío th├¬m bß║úng job mß║╖c ─æß╗ïnh; d├╣ng `tour_media.face_processing_status`,
-  `face_processing_error`, Kafka retry metadata, log v├á metric ─æß╗â tracking.
+- Dùng `mediaId` làm khóa chính của job.
+- Nếu media đã `COMPLETED` và không phải retry thì bỏ qua.
+- Nếu là retry thì xóa match cũ rồi xử lý lại.
+- Không tạo thêm bảng job mặc định; dùng `tour_media.face_processing_status`,
+  `face_processing_error`, Kafka retry metadata, log và metric để tracking.
 
-### 5. Topic / Event Gß╗úi ├¥
+### 5. Topic / Event Gợi Ý
 
-- `MEDIA_UPLOADED`: y├¬u cß║ºu worker xß╗¡ l├╜ ß║únh mß╗¢i.
-- `MEDIA_FACE_PROCESSED`: xß╗¡ l├╜ th├ánh c├┤ng hoß║╖c thß║Ñt bß║íi; payload mang status.
-- `MEDIA_FACE_MATCH_FOUND`: optional, ph├ít event khi match ─æ╞░ß╗úc hß╗ìc sinh.
+- `MEDIA_UPLOADED`: yêu cầu worker xử lý ảnh mới.
+- `MEDIA_FACE_PROCESSED`: xử lý thành công hoặc thất bại; payload mang status.
+- `MEDIA_FACE_MATCH_FOUND`: optional, phát event khi match được học sinh.
 
-## Tr╞░ß╗¥ng Hß╗úp Upload Cß║ú Ngh├¼n ß║ónh
+## Trường Hợp Upload Cả Nghìn Ảnh
 
-Nß║┐u upload cß║ú ngh├¼n ß║únh media c├╣ng l├║c, kh├┤ng n├¬n xß╗¡ l├╜ InsightFace trß╗▒c tiß║┐p trong request upload. Request upload chß╗ë n├¬n l╞░u dß╗» liß╗çu v├á ─æß║⌐y job v├áo Kafka.
+Nếu upload cả nghìn ảnh media cùng lúc, không nên xử lý InsightFace trực tiếp trong request upload. Request upload chỉ nên lưu dữ liệu và đẩy job vào Kafka.
 
-Luß╗ông ─æß╗ü xuß║Ñt:
+Luồng đề xuất:
 
 ```text
 Bulk Upload
@@ -285,43 +291,43 @@ Bulk Upload
   -> UI progress
 ```
 
-API upload cß║ºn l├ám nhanh:
+API upload cần làm nhanh:
 
-1. Upload file l├¬n S3.
-2. Tß║ío record `tour_media`.
+1. Upload file lên S3.
+2. Tạo record `tour_media`.
 3. Set `face_processing_status = PROCESSING`.
-4. Publish tß╗½ng media th├ánh mß╗Öt Kafka message.
-5. Trß║ú response cho user, kh├┤ng chß╗¥ InsightFace xß╗¡ l├╜ xong.
+4. Publish từng media thành một Kafka message.
+5. Trả response cho user, không chờ InsightFace xử lý xong.
 
-Face worker xß╗¡ l├╜ tß╗½ tß╗½:
+Face worker xử lý từ từ:
 
-1. ─Éß╗ìc job tß╗½ Kafka.
-2. Giß╗¢i hß║ín concurrency, v├¡ dß╗Ñ 2-5 ß║únh/worker t├╣y CPU/GPU.
-3. Tß║úi ß║únh tß╗½ S3.
-4. Gß╗ìi InsightFace `/recognize`.
+1. Đọc job từ Kafka.
+2. Giới hạn concurrency, ví dụ 2-5 ảnh/worker tùy CPU/GPU.
+3. Tải ảnh từ S3.
+4. Gọi InsightFace `/recognize`.
 5. Match vector trong DB.
-6. L╞░u `media_face_matches`.
-7. Cß║¡p nhß║¡t trß║íng th├íi media.
+6. Lưu `media_face_matches`.
+7. Cập nhật trạng thái media.
 
-C╞í chß║┐ cß║ºn c├│ khi xß╗¡ l├╜ sß╗æ l╞░ß╗úng lß╗¢n:
+Cơ chế cần có khi xử lý số lượng lớn:
 
-- **Backpressure**: Kafka giß╗» h├áng ─æß╗úi, worker xß╗¡ l├╜ theo tß╗æc ─æß╗Ö chß╗ïu ─æ╞░ß╗úc.
-- **Worker pool**: scale ngang nhiß╗üu worker khi cß║ºn.
-- **Rate limit**: tr├ính gß╗ìi InsightFace qu├í tß║úi.
-- **Retry giß╗¢i hß║ín**: retry tß╗æi ─æa 3 lß║ºn cho lß╗ùi tß║ím thß╗¥i.
-- **Dead-letter topic**: ─æß║⌐y job lß╗ùi nhiß╗üu lß║ºn v├áo `MEDIA_FACE_PROCESS_DLQ`.
-- **Progress tracking**: admin xem ─æ╞░ß╗úc ─æ├ú xß╗¡ l├╜ bao nhi├¬u ß║únh tr├¬n tß╗òng sß╗æ.
-- **Idempotency**: c├╣ng mß╗Öt `mediaId` kh├┤ng bß╗ï xß╗¡ l├╜ tr├╣ng.
-- **Roster filter**: chß╗ë match vß╗¢i hß╗ìc sinh trong tour ─æ├│ ─æß╗â nhanh v├á ├¡t sai h╞ín.
-- **pgvector index**: cß║ºn HNSW/IVFFLAT khi bß║úng `face_embedding` lß╗¢n.
+- **Backpressure**: Kafka giữ hàng đợi, worker xử lý theo tốc độ chịu được.
+- **Worker pool**: scale ngang nhiều worker khi cần.
+- **Rate limit**: tránh gọi InsightFace quá tải.
+- **Retry giới hạn**: retry tối đa 3 lần cho lỗi tạm thời.
+- **Dead-letter topic**: đẩy job lỗi nhiều lần vào `MEDIA_FACE_PROCESS_DLQ`.
+- **Progress tracking**: admin xem được đã xử lý bao nhiêu ảnh trên tổng số.
+- **Idempotency**: cùng một `mediaId` không bị xử lý trùng.
+- **Roster filter**: chỉ match với học sinh trong tour đó để nhanh và ít sai hơn.
+- **pgvector index**: cần HNSW/IVFFLAT khi bảng `face_embedding` lớn.
 
-Gß╗úi ├╜ bß║úng tracking:
+Gợi ý bảng tracking:
 
 ```text
 Use `tour_media.face_processing_status` + logs/metrics by default
 ```
 
-C├íc cß╗Öt n├¬n c├│:
+Các cột nên có:
 
 - `id`
 - `media_id`
@@ -334,24 +340,24 @@ C├íc cß╗Öt n├¬n c├│:
 - `created_at`
 - `updated_at`
 
-UI n├¬n hiß╗ân thß╗ï tiß║┐n ─æß╗Ö theo tour:
+UI nên hiển thị tiến độ theo tour:
 
-- Tß╗òng sß╗æ ß║únh.
-- Sß╗æ ß║únh `PENDING`.
-- Sß╗æ ß║únh `PROCESSING`.
-- Sß╗æ ß║únh `COMPLETED`.
-- Sß╗æ ß║únh `FAILED`.
-- N├║t retry cho ß║únh lß╗ùi hoß║╖c retry to├án bß╗Ö ß║únh lß╗ùi.
+- Tổng số ảnh.
+- Số ảnh `PENDING`.
+- Số ảnh `PROCESSING`.
+- Số ảnh `COMPLETED`.
+- Số ảnh `FAILED`.
+- Nút retry cho ảnh lỗi hoặc retry toàn bộ ảnh lỗi.
 
-## Tß╗æi ╞»u N├¬n L├ám
+## Tối Ưu Nên Làm
 
-- Th├¬m index pgvector HNSW cho `face_embedding.embedding`.
-- Khi match media, ╞░u ti├¬n lß╗ìc theo roster cß╗ºa tour thay v├¼ to├án tr╞░ß╗¥ng.
-- Mß╗ùi hß╗ìc sinh n├¬n c├│ 3-5 ß║únh sample thay v├¼ 1 ß║únh.
-- Chß╗ë d├╣ng sample r├╡ mß║╖t, ├¡t mß╗¥, ├ính s├íng tß╗æt l├ám embedding ch├¡nh.
-- Nß║┐u dß╗» liß╗çu rß║Ñt lß╗¢n, c├ón nhß║»c Qdrant, Milvus hoß║╖c Elasticsearch vector search.
+- Thêm index pgvector HNSW cho `face_embedding.embedding`.
+- Khi match media, ưu tiên lọc theo roster của tour thay vì toàn trường.
+- Mỗi học sinh nên có 3-5 ảnh sample thay vì 1 ảnh.
+- Chỉ dùng sample rõ mặt, ít mờ, ánh sáng tốt làm embedding chính.
+- Nếu dữ liệu rất lớn, cân nhắc Qdrant, Milvus hoặc Elasticsearch vector search.
 
-V├¡ dß╗Ñ index:
+Ví dụ index:
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_face_embedding_embedding_hnsw

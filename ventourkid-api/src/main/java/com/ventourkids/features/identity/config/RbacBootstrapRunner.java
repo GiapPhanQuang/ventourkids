@@ -79,7 +79,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "VEHICLE_VIEW", "VEHICLE_MANAGE",
                 "TRACKER_VIEW", "TRACKER_MANAGE",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE", "OPERATIONPLAN_APPROVE",
-                "MEDIA_VIEW", "MEDIA_MODERATE"));
+                "MEDIA_VIEW", "MEDIA_MANAGE", "MEDIA_MODERATE", "BLOG_MANAGE"));
         grants.put(AccountRole.PARENT, union(base,
                 "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,

@@ -4,7 +4,6 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
-import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
@@ -20,15 +19,18 @@ import com.ventourkids.management.operationplan.entity.OperationGroup;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +48,7 @@ public class OperationGroupServiceImpl implements OperationGroupService {
     private final OperationGroupRepository groupRepository;
     private final OperationPlanRepository planRepository;
     private final OperationVehicleRepository vehicleRepository;
+    private final OperationVehicleRosterRepository vehicleRosterRepository;
     private final BookingRosterStudentRepository rosterStudentRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TrackerRepository trackerRepository;
@@ -53,12 +56,14 @@ public class OperationGroupServiceImpl implements OperationGroupService {
     public OperationGroupServiceImpl(OperationGroupRepository groupRepository,
             OperationPlanRepository planRepository,
             OperationVehicleRepository vehicleRepository,
+            OperationVehicleRosterRepository vehicleRosterRepository,
             BookingRosterStudentRepository rosterStudentRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             TrackerRepository trackerRepository) {
         this.groupRepository = groupRepository;
         this.planRepository = planRepository;
         this.vehicleRepository = vehicleRepository;
+        this.vehicleRosterRepository = vehicleRosterRepository;
         this.rosterStudentRepository = rosterStudentRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.trackerRepository = trackerRepository;
@@ -177,12 +182,34 @@ public class OperationGroupServiceImpl implements OperationGroupService {
             throw new AppException("ROSTER_STUDENT_NOT_FOUND",
                     "Roster student does not belong to this plan", HttpStatus.NOT_FOUND);
         }
+
+        OperationVehicleRoster existing = vehicleRosterRepository
+                .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(planId, rosterStudentId)
+                .orElse(null);
+
         if (req.getOperationGroupId() == null) {
-            student.setOperationGroup(null);
-        } else {
-            student.setOperationGroup(getGroupOrThrow(planId, req.getOperationGroupId()));
+            if (existing != null) {
+                existing.unassign(Instant.now());
+                vehicleRosterRepository.save(existing);
+            }
+            return;
         }
-        rosterStudentRepository.save(student);
+
+        OperationGroup group = getGroupOrThrow(planId, req.getOperationGroupId());
+        if (group.getOperationVehicleId() == null) {
+            throw new AppException("OPPLAN_GROUP_VEHICLE_REQUIRED",
+                    "Assign a vehicle to the group before placing students into it",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+
+        Instant now = Instant.now();
+        if (existing == null) {
+            vehicleRosterRepository.save(new OperationVehicleRoster(
+                    planId, group.getOperationVehicleId(), rosterStudentId, actorAccountId));
+        } else {
+            existing.reassign(group.getOperationVehicleId(), actorAccountId, now);
+            vehicleRosterRepository.save(existing);
+        }
     }
 
     private void requireNotLocked(OperationPlan plan, boolean actorIsManagerOrAdmin) {
@@ -211,8 +238,9 @@ public class OperationGroupServiceImpl implements OperationGroupService {
     }
 
     private OperationGroupResponse toResponse(OperationGroup g) {
-        int studentCount = (int) rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(
-                g.getId(), RosterStatus.ACTIVE);
+        int studentCount = g.getOperationVehicleId() == null
+                ? 0
+                : (int) vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(g.getOperationVehicleId());
         String guideName = null;
         if (g.getTourGuideProfileId() != null) {
             guideName = tourGuideProfileRepository.findById(g.getTourGuideProfileId())

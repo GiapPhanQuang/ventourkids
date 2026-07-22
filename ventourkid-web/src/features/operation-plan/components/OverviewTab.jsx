@@ -4,7 +4,7 @@ import Card from '../../../shared/components/ui/Card'
 
 /** Tổng quan — số HS ở đây là ROSTER THỰC TẾ (đã nhập), khác số cam kết ban đầu ở BookingSummaryHeader phía trên (ước tính lúc chốt đề xuất). */
 function OverviewTab({ plan, booking, students }) {
-  const unassignedStudents = students.filter((s) => !s.operationGroupId).length
+  const unassignedStudents = students.filter((s) => !s.operationVehicleId && !s.operationGroupId).length
   const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
   const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE').length
   const donePrepTasks = plan.prepTasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length

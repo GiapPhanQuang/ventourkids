@@ -6,10 +6,13 @@ import EmptyState from '../../../shared/components/ui/EmptyState'
 import { assignStudentToGroup } from '../api/operationPlanApi'
 
 /**
- * Không có thư viện kéo-thả trong dự án — thay "kéo em vào nhóm" (EDS-003 §3.2 Tab E) bằng dropdown
- * chọn nhóm trên từng dòng học sinh, cùng hiệu quả cuối cùng (gọi đúng POST .../students/{id}/group).
+ * Không có thư viện kéo-thả trong dự án — thay "kéo em vào nhóm" bằng dropdown chọn nhóm.
+ * Gán nhóm lưu qua operation_vehicle_rosters (xe của nhóm), không còn operation_group_id trên roster.
  */
 function StudentRow({ student, plan, canEdit, reload }) {
+  const currentGroupId =
+    plan.groups.find((g) => g.operationVehicleId && g.operationVehicleId === student.operationVehicleId)?.id || ''
+
   const handleChange = async (e) => {
     try {
       await assignStudentToGroup(plan.id, student.id, { operationGroupId: e.target.value || null })
@@ -26,15 +29,16 @@ function StudentRow({ student, plan, canEdit, reload }) {
         <p className="text-xs text-neutral-500">{student.className || '—'}</p>
       </div>
       <select
-        value={student.operationGroupId || ''}
+        value={currentGroupId}
         disabled={!canEdit}
         onChange={handleChange}
         className="w-40 shrink-0 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50"
       >
         <option value="">Chưa xếp nhóm</option>
         {plan.groups.map((g) => (
-          <option key={g.id} value={g.id}>
+          <option key={g.id} value={g.id} disabled={!g.operationVehicleId}>
             {g.name}
+            {!g.operationVehicleId ? ' (chưa gán xe)' : ''}
           </option>
         ))}
       </select>
@@ -53,13 +57,13 @@ function StudentsTab({ plan, students, canEdit, reload }) {
     )
   }
 
-  const unassigned = students.filter((s) => !s.operationGroupId)
+  const unassigned = students.filter((s) => !s.operationVehicleId)
 
   return (
     <div className="space-y-4">
       {unassigned.length > 0 && (
         <p className="rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
-          {unassigned.length} em chưa xếp nhóm.
+          {unassigned.length} em chưa xếp nhóm/xe.
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -76,7 +80,9 @@ function StudentsTab({ plan, students, canEdit, reload }) {
           </div>
         </Card>
         {plan.groups.map((group) => {
-          const members = students.filter((s) => s.operationGroupId === group.id)
+          const members = students.filter(
+            (s) => group.operationVehicleId && s.operationVehicleId === group.operationVehicleId,
+          )
           return (
             <Card key={group.id}>
               <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
