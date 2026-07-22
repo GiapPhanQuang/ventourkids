@@ -2,8 +2,6 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
-import com.ventourkids.features.roster.entity.RosterStatus;
-import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReadyGateResult;
 import com.ventourkids.management.operationplan.entity.OperationGroup;
@@ -15,6 +13,7 @@ import com.ventourkids.management.operationplan.repository.OperationCheckpointRe
 import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationPrepTaskRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.springframework.stereotype.Component;
 
@@ -37,7 +36,7 @@ public class OperationPlanReadyValidator {
     private final OperationVehicleRepository vehicleRepository;
     private final OperationGroupRepository groupRepository;
     private final OperationPrepTaskRepository prepTaskRepository;
-    private final BookingRosterStudentRepository rosterStudentRepository;
+    private final OperationVehicleRosterRepository vehicleRosterRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationReadyGateProperties gateProperties;
     private final InsuranceReadyGate insuranceReadyGate;
@@ -47,7 +46,7 @@ public class OperationPlanReadyValidator {
             OperationVehicleRepository vehicleRepository,
             OperationGroupRepository groupRepository,
             OperationPrepTaskRepository prepTaskRepository,
-            BookingRosterStudentRepository rosterStudentRepository,
+            OperationVehicleRosterRepository vehicleRosterRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationReadyGateProperties gateProperties,
             InsuranceReadyGate insuranceReadyGate,
@@ -56,7 +55,7 @@ public class OperationPlanReadyValidator {
         this.vehicleRepository = vehicleRepository;
         this.groupRepository = groupRepository;
         this.prepTaskRepository = prepTaskRepository;
-        this.rosterStudentRepository = rosterStudentRepository;
+        this.vehicleRosterRepository = vehicleRosterRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.gateProperties = gateProperties;
         this.insuranceReadyGate = insuranceReadyGate;
@@ -87,17 +86,15 @@ public class OperationPlanReadyValidator {
                 passed ? null : "Danh sách học sinh chưa được chốt (roster_locked_at trống).");
     }
 
-    // G11-group — F2: mọi em ACTIVE phải có operation_group_id.
+    // G11-group — mọi em ACTIVE phải được gán xe (operation_vehicle_rosters).
     private ReadyGateResult checkGroupAssignment(OperationPlan plan) {
-        long unassigned = rosterStudentRepository.countByOperationPlan_IdAndRosterStatusAndOperationGroupIsNull(
-                plan.getId(), RosterStatus.ACTIVE);
+        long unassigned = vehicleRosterRepository.countUnassignedActiveStudents(plan.getId());
         boolean passed = unassigned == 0;
         return new ReadyGateResult("G11-group", passed,
-                passed ? null : unassigned + " học sinh chưa được xếp vào nhóm nào.");
+                passed ? null : unassigned + " học sinh chưa được xếp vào xe/nhóm nào.");
     }
 
-    // G11-vehicle — BR-32: seat_capacity >= sĩ số nhóm. accompanying_adults_count CHƯA có ở booking
-    // (gap ghi nhận — xem memory project_resource_mgmt_docs), tạm tính thuần số học sinh trong nhóm.
+    // G11-vehicle — BR-32: seat_capacity >= sĩ số nhóm (học sinh gán qua vehicle của nhóm).
     private ReadyGateResult checkVehicleCapacity(OperationPlan plan) {
         List<OperationGroup> groups = groupRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
         Map<java.util.UUID, OperationVehicle> vehiclesById = vehicleRepository
@@ -105,10 +102,11 @@ public class OperationPlanReadyValidator {
                 .collect(Collectors.toMap(OperationVehicle::getId, Function.identity()));
         List<String> problems = new ArrayList<>();
         for (OperationGroup group : groups) {
-            long studentCount = rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(
-                    group.getId(), RosterStatus.ACTIVE);
             OperationVehicle vehicle = group.getOperationVehicleId() == null
                     ? null : vehiclesById.get(group.getOperationVehicleId());
+            long studentCount = vehicle == null
+                    ? 0
+                    : vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
             if (vehicle == null) {
                 problems.add("Nhóm \"" + group.getName() + "\" chưa được gán xe.");
             } else if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() < studentCount) {

@@ -1,6 +1,7 @@
 package com.ventourkids.features.roster.integration;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.roster.service.AccompanyingTemplateValidator;
 import com.ventourkids.features.roster.service.RosterFileParser;
 import com.ventourkids.features.roster.service.RosterTemplateValidator;
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RosterParserPerformanceTest {
 
     private final RosterTemplateValidator validator = new RosterTemplateValidator();
-    private final RosterFileParser parser = new RosterFileParser(validator);
+    private final RosterFileParser parser = new RosterFileParser(validator, new AccompanyingTemplateValidator());
 
     @Test
     void parse_1500RowsCsv_SuccessfullyAndQuickly() {

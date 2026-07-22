@@ -5,7 +5,6 @@ import {
   Chip,
   Collapse,
   Divider,
-  Grid,
   IconButton,
   LinearProgress,
   List,
@@ -21,9 +20,11 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
-import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
+import FamilyRestroomOutlinedIcon from '@mui/icons-material/FamilyRestroomOutlined'
 import ErrorOutlinedIcon from '@mui/icons-material/ErrorOutlined'
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
+
+import { accompanyingRoleLabel } from '../constants'
 
 function formatDate(dateStr) {
   if (!dateStr) return 'Chưa xác định'
@@ -40,10 +41,16 @@ function formatDate(dateStr) {
   }
 }
 
-export function RosterSummaryCards({ selectedBooking, students, classOptions, latestResult }) {
+function countActiveByRole(adults, role) {
+  return adults.filter((a) => a.rosterStatus === 'ACTIVE' && a.participantRole === role).length
+}
+
+export function RosterSummaryCards({ selectedBooking, students, adults = [], classOptions, latestResult }) {
   const [showErrors, setShowErrors] = useState(false)
 
   const activeStudentsCount = students.filter((s) => s.rosterStatus === 'ACTIVE').length
+  const activeTeacherCount = countActiveByRole(adults, 'TEACHER')
+  const activeParentCount = countActiveByRole(adults, 'ACCOMPANYING_PARENT')
   const expectedCount = selectedBooking?.expectedStudentCount
   const completionRate =
     expectedCount && expectedCount > 0
@@ -57,10 +64,19 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
 
   return (
     <Stack spacing={2.5}>
-      {/* 4 KPI Summary Cards */}
-      <Grid container spacing={2}>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card
+      {/* KPI Summary Cards */}
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2,
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            lg: 'repeat(5, minmax(0, 1fr))',
+          },
+        }}
+      >
+        <Card
             variant="outlined"
             sx={{
               p: 2.25,
@@ -139,10 +155,8 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
               </Box>
             </Stack>
           </Card>
-        </Grid>
 
-        <Grid item xs={12} sm={6} md={3}>
-          <Card
+        <Card
             variant="outlined"
             sx={{
               p: 2.25,
@@ -199,10 +213,8 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
               </Box>
             </Stack>
           </Card>
-        </Grid>
 
-        <Grid item xs={12} sm={6} md={3}>
-          <Card
+        <Card
             variant="outlined"
             sx={{
               p: 2.25,
@@ -224,7 +236,7 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
             <Stack spacing={1.5}>
               <Stack direction="row" justifyContent="space-between" alignItems="center">
                 <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                  Trạng thái hoạt động
+                  Giáo viên đi kèm
                 </Typography>
                 <Box
                   sx={{
@@ -238,43 +250,81 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
                     color: 'success.main',
                   }}
                 >
-                  <VerifiedUserOutlinedIcon fontSize="small" />
+                  <SchoolOutlinedIcon fontSize="small" />
                 </Box>
               </Stack>
               <Box>
                 <Stack direction="row" alignItems="baseline" spacing={1}>
                   <Typography variant="h5" fontWeight={800} color="text.primary">
-                    {activeStudentsCount}
+                    {activeTeacherCount}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    học sinh Active
+                    giáo viên Active
                   </Typography>
                 </Stack>
-                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Chip
-                    label={`Hoạt động: ${activeStudentsCount}`}
-                    size="small"
-                    color="success"
-                    variant="outlined"
-                    sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600 }}
-                  />
-                  {students.length - activeStudentsCount > 0 && (
-                    <Chip
-                      label={`Khác: ${students.length - activeStudentsCount}`}
-                      size="small"
-                      color="default"
-                      variant="outlined"
-                      sx={{ height: 22, fontSize: '0.7rem' }}
-                    />
-                  )}
-                </Stack>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                  {activeTeacherCount === 0 ? 'Chưa import giáo viên đi kèm' : 'Đã có trong danh sách đi kèm'}
+                </Typography>
               </Box>
             </Stack>
           </Card>
-        </Grid>
 
-        <Grid item xs={12} sm={6} md={3}>
-          <Card
+        <Card
+            variant="outlined"
+            sx={{
+              p: 2.25,
+              borderRadius: 3,
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              boxShadow: '0 2px 12px rgba(0,0,0,0.03)',
+              border: '1px solid',
+              borderColor: 'divider',
+              transition: 'all 0.2s ease-in-out',
+              '&:hover': {
+                borderColor: 'secondary.main',
+                boxShadow: '0 4px 18px rgba(124, 58, 237, 0.08)',
+              },
+            }}
+          >
+            <Stack spacing={1.5}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  Phụ huynh đi kèm
+                </Typography>
+                <Box
+                  sx={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 2,
+                    bgcolor: 'secondary.50',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'secondary.main',
+                  }}
+                >
+                  <FamilyRestroomOutlinedIcon fontSize="small" />
+                </Box>
+              </Stack>
+              <Box>
+                <Stack direction="row" alignItems="baseline" spacing={1}>
+                  <Typography variant="h5" fontWeight={800} color="text.primary">
+                    {activeParentCount}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    phụ huynh Active
+                  </Typography>
+                </Stack>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                  {activeParentCount === 0 ? 'Chưa import phụ huynh đi kèm' : 'Đã có trong danh sách đi kèm'}
+                </Typography>
+              </Box>
+            </Stack>
+          </Card>
+
+        <Card
             variant="outlined"
             sx={{
               p: 2.25,
@@ -334,8 +384,7 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
               </Box>
             </Stack>
           </Card>
-        </Grid>
-      </Grid>
+      </Box>
 
       {/* Latest Import Banner */}
       {latestResult && (
@@ -403,6 +452,14 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
                   <Typography variant="caption" color="success.main" display="block">Thành công</Typography>
                   <Typography variant="body2" fontWeight={700} color="success.main">{latestResult.successCount ?? 0}</Typography>
                 </Box>
+                {(latestResult.accompanyingTotalRows ?? 0) > 0 && (
+                  <Box sx={{ px: 1.5, py: 0.5, bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'info.light' }}>
+                    <Typography variant="caption" color="info.main" display="block">GV / PH đi kèm</Typography>
+                    <Typography variant="body2" fontWeight={700} color="info.main">
+                      {latestResult.accompanyingSuccessCount ?? 0}/{latestResult.accompanyingTotalRows}
+                    </Typography>
+                  </Box>
+                )}
                 {(latestResult.failedCount ?? 0) > 0 && (
                   <Box sx={{ px: 1.5, py: 0.5, bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'error.light' }}>
                     <Typography variant="caption" color="error.main" display="block">Lỗi</Typography>
@@ -432,6 +489,29 @@ export function RosterSummaryCards({ selectedBooking, students, classOptions, la
                           border: '1px solid',
                           borderColor: 'divider',
                         }}
+                      />
+                    ))}
+                  </Stack>
+                </Box>
+              </>
+            )}
+
+            {latestResult.roleSummary?.length > 0 && (
+              <>
+                <Divider />
+                <Box>
+                  <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', mb: 1, display: 'block' }}>
+                    Phân bố GV / PH theo vai trò
+                  </Typography>
+                  <Stack direction="row" gap={1} flexWrap="wrap">
+                    {latestResult.roleSummary.map((item) => (
+                      <Chip
+                        key={item.participantRole}
+                        label={`${accompanyingRoleLabel(item.participantRole)}: ${item.adultCount}`}
+                        size="small"
+                        color="secondary"
+                        variant="outlined"
+                        sx={{ fontWeight: 600 }}
                       />
                     ))}
                   </Stack>

@@ -1,11 +1,13 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterAuditAction;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.roster.repository.RosterImportBatchRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -23,10 +25,12 @@ import static org.mockito.Mockito.when;
 
 class RosterRetentionServiceTest {
     private final BookingRosterStudentRepository rosterStudentRepository = mock(BookingRosterStudentRepository.class);
+    private final BookingRosterAccompanyingRepository accompanyingRepository =
+            mock(BookingRosterAccompanyingRepository.class);
     private final RosterImportBatchRepository batchRepository = mock(RosterImportBatchRepository.class);
     private final RosterAuditService auditService = mock(RosterAuditService.class);
     private final RosterRetentionService service =
-            new RosterRetentionService(rosterStudentRepository, batchRepository, auditService);
+            new RosterRetentionService(rosterStudentRepository, accompanyingRepository, batchRepository, auditService);
 
     @Test
     void anonymizesExpiredActiveRosterRowsAndBatches() {
@@ -58,6 +62,8 @@ class RosterRetentionServiceTest {
 
         when(rosterStudentRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
                 now, RosterStatus.ACTIVE)).thenReturn(List.of(row));
+        when(accompanyingRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
+                now, AccompanyingRosterStatus.ACTIVE)).thenReturn(List.of());
         when(batchRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndStatusNot(
                 now, RosterImportStatus.ANONYMIZED)).thenReturn(List.of(batch));
 
@@ -67,6 +73,7 @@ class RosterRetentionServiceTest {
         assertThat(row.getRosterStatus()).isEqualTo(RosterStatus.ANONYMIZED);
         assertThat(batch.getStatus()).isEqualTo(RosterImportStatus.ANONYMIZED);
         verify(rosterStudentRepository).saveAll(List.of(row));
+        verify(accompanyingRepository).saveAll(List.of());
         verify(batchRepository).saveAll(List.of(batch));
         verify(auditService).recordRetention(batch, 1, RosterAuditAction.ROSTER_ANONYMIZED);
     }
