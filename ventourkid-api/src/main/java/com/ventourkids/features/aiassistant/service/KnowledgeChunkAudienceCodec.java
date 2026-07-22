@@ -8,9 +8,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 
 @Component
 public class KnowledgeChunkAudienceCodec {
+    static final List<String> ALL_AUDIENCES = List.of("guest", "parent", "school_representative");
+
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
 
@@ -22,7 +25,7 @@ public class KnowledgeChunkAudienceCodec {
 
     public String encode(List<String> audience) {
         try {
-            return objectMapper.writeValueAsString(audience);
+            return objectMapper.writeValueAsString(normalizeAudienceList(audience));
         } catch (JsonProcessingException exception) {
             throw new AppException("AI_KB_AUDIENCE_INVALID", "Invalid audience list", HttpStatus.BAD_REQUEST);
         }
@@ -32,10 +35,36 @@ public class KnowledgeChunkAudienceCodec {
         if (audienceJson == null || audienceJson.isBlank()) {
             return List.of("guest");
         }
-        try {
-            return objectMapper.readValue(audienceJson, STRING_LIST);
-        } catch (JsonProcessingException exception) {
-            throw new AppException("AI_KB_AUDIENCE_INVALID", "Invalid audience JSON", HttpStatus.BAD_REQUEST);
+
+        String trimmed = audienceJson.trim();
+        if ("ALL".equalsIgnoreCase(trimmed)) {
+            return ALL_AUDIENCES;
         }
+
+        if (trimmed.startsWith("[")) {
+            try {
+                return normalizeAudienceList(objectMapper.readValue(trimmed, STRING_LIST));
+            } catch (JsonProcessingException exception) {
+                throw new AppException("AI_KB_AUDIENCE_INVALID", "Invalid audience JSON", HttpStatus.BAD_REQUEST);
+            }
+        }
+
+        return normalizeAudienceList(List.of(trimmed));
+    }
+
+    private List<String> normalizeAudienceList(List<String> audience) {
+        if (audience == null || audience.isEmpty()) {
+            return List.of("guest");
+        }
+        boolean includesAll = audience.stream()
+                .anyMatch(value -> value != null && "ALL".equalsIgnoreCase(value.trim()));
+        if (includesAll) {
+            return ALL_AUDIENCES;
+        }
+        return audience.stream()
+                .filter(value -> value != null && !value.isBlank())
+                .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
     }
 }

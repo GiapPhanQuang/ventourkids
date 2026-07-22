@@ -20,19 +20,6 @@ export const updateAiChatbotFaq = async (id, payload) =>
 export const deleteAiChatbotFaq = async (id) =>
   unwrap(await axiosClient.delete(`${BASE_URL}/faqs/${id}`))
 
-export const getAiKnowledgeDocuments = async () => unwrap(await axiosClient.get(`${BASE_URL}/knowledge`))
-
-export const uploadAiKnowledgeDocument = async (file) => {
-  const formData = new FormData()
-  formData.append('file', file)
-  return unwrap(await axiosClient.post(`${BASE_URL}/knowledge`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  }))
-}
-
-export const deleteAiKnowledgeDocument = async (id) =>
-  unwrap(await axiosClient.delete(`${BASE_URL}/knowledge/${id}`))
-
 export const reindexAiKnowledge = async () => unwrap(await axiosClient.post(`${BASE_URL}/reindex`))
 
 export const getAiKnowledgeChunks = async () => unwrap(await axiosClient.get(`${BASE_URL}/chunks`))

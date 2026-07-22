@@ -20,6 +20,23 @@ Run scripts in Supabase SQL Editor or via helper scripts (for example `scripts/a
 
 Apply files in version order (`V1`, `V2`, …). Most statements use `IF NOT EXISTS` / `ON CONFLICT DO NOTHING` so re-running is usually safe.
 
+Recent reference scripts for the DB refactor:
+
+- `V49__system_policies_value_jsonb.sql` — adds `value_jsonb`, migrates `ai_chatbot_config` → `system_policies` (`CHATBOT`)
+- `V50__ai_knowledge_chunk_audience_all.sql` — normalizes legacy `audience = 'ALL'` on `ai_knowledge_chunk`
+- `V51__migrate_ai_faq_entry_to_knowledge_chunk.sql` — migrates `ai_faq_entry` → `ai_knowledge_chunk` (`source_type=FAQ`)
+- `V52__blog_media_library_policy.sql` — seeds `system_policies` `MEDIA_LIBRARY` (blog media catalog JSON); migrates `blog_media_assets` when present
+- `V53__ai_message_fk_conversation.sql` — FK `ai_message.conversation_id` → `ai_conversation(id)` CASCADE; FK `ai_conversation.account_id` → `accounts(id)` SET NULL
+
+Consolidated storage (no dedicated tables):
+
+- Chatbot config → `system_policies` code `CHATBOT` (`value_jsonb`)
+- FAQ → `ai_knowledge_chunk` (`source_type=FAQ`)
+- Blog media catalog → `system_policies` code `MEDIA_LIBRARY` (`value_jsonb` array)
+- AI query audit → `audit_logs` (`domain=AI`, `action=QUERY`, `target_type=AI_QUERY`)
+
+After restore/migration, reindex embeddings: `POST /api/v1/admin/ai-chatbot/reindex` (requires `OPENAI_API_KEY`; set `AI_VECTOR_STORE_MODE=pgvector` to persist embeddings in DB).
+
 ## Local workflow
 
 1. Stop the Spring Boot app (reduces Supabase connection pool pressure).

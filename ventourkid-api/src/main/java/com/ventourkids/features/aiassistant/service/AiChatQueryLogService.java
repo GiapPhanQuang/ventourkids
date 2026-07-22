@@ -14,12 +14,17 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Logs AI chat queries to {@link AuditLog} with domain=AI.
- * Legacy ai_chat_query_log table dropped; data is forwarded to audit_logs.
+ * Logs AI chat query metadata to {@link AuditLog} ({@code domain=AI}, {@code action=QUERY},
+ * {@code target_type=AI_QUERY}). Replaces the legacy {@code ai_chat_query_log} table.
  */
 @Service
 @RequiredArgsConstructor
 public class AiChatQueryLogService {
+
+    static final String DOMAIN = "AI";
+    static final String ACTION = "QUERY";
+    static final String TARGET_TYPE = "AI_QUERY";
+
     private final AuditLogRepository auditLogRepository;
 
     @Transactional
@@ -41,24 +46,23 @@ public class AiChatQueryLogService {
             long latencyMs,
             String toolCode) {
         AuditLog log = new AuditLog();
-        log.setDomain("AI");
-        log.setAction("QUERY");
+        log.setDomain(DOMAIN);
+        log.setAction(ACTION);
+        log.setTargetType(TARGET_TYPE);
+        log.setReason(truncate(question, 200));
 
         if (context != null) {
             log.setActorAccountId(context.accountId());
         }
 
         Map<String, Object> payload = new HashMap<>();
-        payload.put("question_preview", truncate(question, 200));
-        payload.put("response_type", responseType.name());
         payload.put("grounded", response.grounded());
         payload.put("latency_ms", (int) Math.min(latencyMs, Integer.MAX_VALUE));
+        payload.put("response_type", responseType.name());
         if (context != null && StringUtils.hasText(context.clientIp())) {
             payload.put("client_ip", truncate(context.clientIp(), 64));
         }
-        if (StringUtils.hasText(toolCode)) {
-            payload.put("tool_code", truncate(toolCode, 64));
-        }
+        payload.put("tool_code", StringUtils.hasText(toolCode) ? truncate(toolCode, 64) : null);
         log.setPayload(payload);
 
         auditLogRepository.save(log);
