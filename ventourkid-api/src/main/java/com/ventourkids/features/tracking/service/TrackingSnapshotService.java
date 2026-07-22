@@ -49,16 +49,21 @@ public class TrackingSnapshotService {
 
         List<Map<String, Object>> etas = new ArrayList<>();
         for (TrackerAssignment assignment : trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)) {
-            if (assignment.getEtaByCheckpoint() != null && !assignment.getEtaByCheckpoint().isBlank()
-                    && !"{}".equals(assignment.getEtaByCheckpoint())) {
-                try {
+            if (assignment.getEtaByCheckpoint() == null || assignment.getEtaByCheckpoint().isBlank()
+                    || "{}".equals(assignment.getEtaByCheckpoint())) {
+                continue;
+            }
+            try {
+                var root = objectMapper.readTree(assignment.getEtaByCheckpoint());
+                var next = root.has("_next") ? root.get("_next") : root;
+                if (next != null && next.isObject()) {
                     @SuppressWarnings("unchecked")
-                    Map<String, Object> parsed = objectMapper.readValue(assignment.getEtaByCheckpoint(), Map.class);
-                    parsed.put("assignmentId", assignment.getId().toString());
+                    Map<String, Object> parsed = objectMapper.convertValue(next, Map.class);
+                    parsed.putIfAbsent("assignmentId", assignment.getId().toString());
                     etas.add(parsed);
-                } catch (Exception ignored) {
-                    // skip malformed eta json
                 }
+            } catch (Exception ignored) {
+                // skip malformed eta json
             }
         }
 

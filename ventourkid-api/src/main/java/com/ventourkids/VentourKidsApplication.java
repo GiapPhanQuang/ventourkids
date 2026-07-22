@@ -21,7 +21,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
                 OpenAiProperties.class,
                 JwtProperties.class,
                 SmsProperties.class,
-                Map4dProperties.class
+                Map4dProperties.class,
+                com.ventourkids.features.tracking.config.BrokerProvisioningProperties.class,
+                com.ventourkids.features.tracking.mqtt.MqttConfig.class
 })
 public class VentourKidsApplication {
 
