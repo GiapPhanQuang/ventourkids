@@ -78,7 +78,9 @@ public final class PermissionCatalog {
         put(map, "DATA_RETENTION_MANAGE", "Manage data retention", "Configure data retention policies");
         put(map, "MEDIA_UPLOAD", "Upload tour media", "Upload tour photos and videos for moderation");
         put(map, "MEDIA_VIEW", "View tour media", "View approved tour media timeline");
+        put(map, "MEDIA_MANAGE", "Manage media storage", "Manage stored media objects");
         put(map, "MEDIA_MODERATE", "Moderate tour media", "Review, approve, or reject uploaded tour media");
+        put(map, "BLOG_MANAGE", "Manage blog posts", "Create, update, publish, and archive blog posts");
         return Map.copyOf(map);
     }
 

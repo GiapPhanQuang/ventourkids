@@ -31,6 +31,7 @@ class Settings(BaseModel):
         int(os.getenv("INSIGHTFACE_DET_HEIGHT", "640")),
     )
     match_threshold: float = float(os.getenv("INSIGHTFACE_MATCH_THRESHOLD", "0.72"))
+    candidate_threshold: float = float(os.getenv("INSIGHTFACE_CANDIDATE_THRESHOLD", "0.50"))
     top_k: int = int(os.getenv("INSIGHTFACE_TOP_K", "1"))
     db_enabled: bool = os.getenv("INSIGHTFACE_DB_SEARCH_ENABLED", "true").lower() == "true"
     postgres_url: str = os.getenv("POSTGRES_URL", "")
@@ -120,7 +121,6 @@ async def recognize(
     img = await read_image(image)
     embeddings = extract_embeddings(img)
     resolved_school_id = schoolId
-    assigned_students: set[UUID] = set()
     faces: list[FaceMatch] = []
 
     for detected in embeddings:
@@ -129,11 +129,8 @@ async def recognize(
             tourId,
             groupId,
             resolved_school_id,
-            assigned_students,
             cfg,
         )
-        if match:
-            assigned_students.add(match["student_id"])
         faces.append(
             FaceMatch(
                 studentId=match.get("student_id") if match else None,
@@ -145,11 +142,14 @@ async def recognize(
         )
 
     logger.info(
-        "Recognized %s faces for tourId=%s groupId=%s schoolId=%s",
+        "Recognized %s faces with %s nearest candidates for tourId=%s groupId=%s schoolId=%s threshold=%s candidateThreshold=%s",
         len(faces),
+        sum(1 for face in faces if face.studentId is not None),
         tourId,
         groupId,
         resolved_school_id,
+        cfg.match_threshold,
+        cfg.candidate_threshold,
     )
     return FaceResponse(faces=faces)
 
@@ -202,7 +202,6 @@ def find_best_match(
     tour_id: UUID,
     group_id: UUID | None,
     school_id: UUID | None,
-    excluded_student_ids: set[UUID],
     cfg: Settings,
 ) -> dict[str, Any] | None:
     if not cfg.db_enabled:
@@ -260,11 +259,6 @@ def find_best_match(
             filters.append("(" + " OR ".join(group_filters) + ")")
             params.extend(group_params)
 
-    if excluded_student_ids:
-        placeholders = ", ".join(["%s::uuid"] * len(excluded_student_ids))
-        filters.append(f"brs.id NOT IN ({placeholders})")
-        params.extend(str(student_id) for student_id in excluded_student_ids)
-
     params.extend([vector, max(1, cfg.top_k)])
     where_clause = "\n          AND ".join(filters)
 
@@ -288,8 +282,8 @@ def find_best_match(
                 row = cur.fetchone()
                 if not row:
                     return None
-                confidence = float(row[2])
-                if confidence < cfg.match_threshold:
+                confidence = clamp_confidence(float(row[2]))
+                if confidence < cfg.candidate_threshold:
                     return None
                 return {
                     "student_id": row[0],
@@ -361,3 +355,7 @@ def postgres_dsn(cfg: Settings) -> str:
         auth += f":{quote(cfg.postgres_password)}"
     netloc = f"{auth}@{parsed.netloc}"
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+
+
+def clamp_confidence(confidence: float) -> float:
+    return max(0.0, min(1.0, confidence))

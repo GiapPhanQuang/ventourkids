@@ -23,6 +23,13 @@ class TourMediaItem {
 
   factory TourMediaItem.fromJson(Map<String, dynamic> json) {
     final matches = json['faceMatches'];
+    final faceMatches = matches is List
+        ? matches
+              .whereType<Map<String, dynamic>>()
+              .map(TourMediaFaceMatch.fromJson)
+              .toList()
+        : const <TourMediaFaceMatch>[];
+    final sortedMatches = [...faceMatches]..sort(_compareFaceMatches);
     return TourMediaItem(
       id: json['id']?.toString() ?? '',
       tourId: json['tourId']?.toString() ?? '',
@@ -33,14 +40,18 @@ class TourMediaItem {
           json['faceProcessingStatus']?.toString() ?? 'NOT_REQUIRED',
       caption: json['caption']?.toString(),
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
-      faceMatches: matches is List
-          ? matches
-                .whereType<Map<String, dynamic>>()
-                .map(TourMediaFaceMatch.fromJson)
-                .toList()
-          : const [],
+      faceMatches: sortedMatches,
     );
   }
+}
+
+const _faceMatchStatusOrder = {'MATCHED': 0, 'LOW_CONFIDENCE': 1, 'UNKNOWN': 2};
+
+int _compareFaceMatches(TourMediaFaceMatch a, TourMediaFaceMatch b) {
+  final statusA = _faceMatchStatusOrder[a.matchStatus] ?? 9;
+  final statusB = _faceMatchStatusOrder[b.matchStatus] ?? 9;
+  if (statusA != statusB) return statusA.compareTo(statusB);
+  return b.confidence.compareTo(a.confidence);
 }
 
 class TourMediaFaceMatch {

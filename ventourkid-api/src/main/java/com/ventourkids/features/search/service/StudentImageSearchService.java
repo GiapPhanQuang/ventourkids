@@ -40,6 +40,14 @@ public class StudentImageSearchService {
                     + "\u1ef3\u00fd\u1ef5\u1ef7\u1ef9\u0111";
     private static final String VIETNAMESE_TARGET =
             "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+    private static final String MOCK_MUSEUM_MEDIA_URL =
+            "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=900&q=80";
+    private static final Map<UUID, String> MOCK_MEDIA_URLS_BY_DOCUMENT_ID = Map.of(
+            UUID.fromString("00000000-0000-4000-8000-00000000d101"), MOCK_MUSEUM_MEDIA_URL
+    );
+    private static final Map<String, String> MOCK_MEDIA_URLS_BY_RAW_URL = Map.of(
+            "s3://ventourkids-mock/media/mock-tour-photo-001.jpg", MOCK_MUSEUM_MEDIA_URL
+    );
 
     public StudentImageSearchService(
             ObjectProvider<ElasticsearchClient> clientProvider,
@@ -128,6 +136,7 @@ public class StudentImageSearchService {
             int size) {
         boolean hasRosterStudentIdColumn = hasColumn("public", "booking_roster_students", "student_id");
         boolean hasProfileImageUrlColumn = hasColumn("public", "booking_roster_students", "profile_image_url");
+        boolean hasProfileImageDocumentMetadataIdColumn = hasColumn("public", "booking_roster_students", "profile_image_document_metadata_id");
         String studentIdentityExpression = hasRosterStudentIdColumn
                 ? "coalesce(brs.student_id::text, brs.id::text)"
                 : "brs.id::text";
@@ -141,6 +150,9 @@ public class StudentImageSearchService {
         String profileImageSelect = hasProfileImageUrlColumn
                 ? "brs.profile_image_url"
                 : "NULL::text";
+        String profileImageDocumentMetadataSelect = hasProfileImageDocumentMetadataIdColumn
+                ? "brs.profile_image_document_metadata_id"
+                : "NULL::uuid";
         StringBuilder where = new StringBuilder("""
                 WHERE brs.roster_status = 'ACTIVE'
                   AND (
@@ -215,6 +227,7 @@ public class StudentImageSearchService {
                         ELSE 'NOT_ENROLLED'
                     END AS face_status,
                     %s AS profile_image_url,
+                    %s AS profile_image_document_metadata_id,
                     CASE
                         WHEN lower(coalesce(brs.full_name_masked, '')) = ? THEN 3.0
                         WHEN lower(coalesce(brs.full_name_masked, '')) LIKE ? THEN 2.0
@@ -224,17 +237,21 @@ public class StudentImageSearchService {
                 %s
                 ORDER BY score DESC, brs.updated_at DESC NULLS LAST, full_name ASC
                 LIMIT ? OFFSET ?
-                """.formatted(groupSelect, enrollingStatusWhen, profileImageSelect, where),
-                (rs, rowNum) -> new StudentImageSearchResponse.StudentImageHit(
-                        rs.getObject("student_id", UUID.class),
-                        rs.getString("full_name"),
-                        rs.getString("class_name"),
-                        rs.getString("face_status"),
-                        rs.getString("profile_image_url"),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getObject("class_id", UUID.class),
-                        rs.getObject("tour_id", UUID.class),
-                        rs.getDouble("score")),
+                """.formatted(groupSelect, enrollingStatusWhen, profileImageSelect, profileImageDocumentMetadataSelect, where),
+                (rs, rowNum) -> {
+                    UUID profileImageDocumentMetadataId = rs.getObject("profile_image_document_metadata_id", UUID.class);
+                    String profileImageUrl = profileImageUrl(profileImageDocumentMetadataId, rs.getString("profile_image_url"));
+                    return new StudentImageSearchResponse.StudentImageHit(
+                            rs.getObject("student_id", UUID.class),
+                            rs.getString("full_name"),
+                            rs.getString("class_name"),
+                            rs.getString("face_status"),
+                            profileImageUrl,
+                            rs.getObject("school_id", UUID.class),
+                            rs.getObject("class_id", UUID.class),
+                            rs.getObject("tour_id", UUID.class),
+                            rs.getDouble("score"));
+                },
                 prepend(searchParams, name.trim().toLowerCase(), searchPattern).toArray());
 
         return new StudentImageSearchResponse(total == null ? hits.size() : total, hits);
@@ -496,11 +513,30 @@ public class StudentImageSearchService {
     }
 
     private String mediaUrl(UUID documentMetadataId, String fallback) {
+        String mockUrl = mockMediaUrl(documentMetadataId, fallback);
+        if (mockUrl != null) {
+            return mockUrl;
+        }
         try {
             return mediaStorageService.generatePresignedGetUrl(documentMetadataId);
         } catch (RuntimeException exception) {
             return fallback;
         }
+    }
+
+    private String profileImageUrl(UUID documentMetadataId, String fallback) {
+        if (documentMetadataId == null) {
+            return fallback;
+        }
+        return mediaUrl(documentMetadataId, fallback);
+    }
+
+    private String mockMediaUrl(UUID documentMetadataId, String fallback) {
+        String byDocumentId = documentMetadataId == null ? null : MOCK_MEDIA_URLS_BY_DOCUMENT_ID.get(documentMetadataId);
+        if (StringUtils.hasText(byDocumentId)) {
+            return byDocumentId;
+        }
+        return StringUtils.hasText(fallback) ? MOCK_MEDIA_URLS_BY_RAW_URL.get(fallback) : null;
     }
 
     private String normalizeSearchText(String value) {
