@@ -7,6 +7,7 @@ import '../features/auth/presentation/views/forgot_password_page.dart';
 import '../features/auth/presentation/views/login_page.dart';
 import '../features/auth/presentation/views/register_parent_page.dart';
 import '../features/auth/presentation/views/verify_otp_page.dart';
+import '../features/attendance/presentation/views/offline_attendance_page.dart';
 import '../features/face_attendance/presentation/views/face_attendance_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
@@ -137,6 +138,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/face-attendance',
         builder: (context, state) => const FaceAttendancePage(),
+      ),
+      GoRoute(
+        path: '/attendance/offline',
+        builder: (context, state) => const OfflineAttendancePage(),
       ),
       GoRoute(path: '/tours', builder: (context, state) => const ToursPage()),
     ],

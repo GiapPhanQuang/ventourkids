@@ -1,35 +1,30 @@
 package com.ventourkids.integration.openai;
 
 import com.ventourkids.common.exception.AppException;
+import dev.langchain4j.data.embedding.Embedding;
+import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.model.openai.OpenAiEmbeddingModel;
+import dev.langchain4j.model.output.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
-import java.util.List;
 
 /**
- * OpenAI embeddings client using the REST API.
+ * OpenAI embeddings client backed by LangChain4j.
  */
 @Component
 public class OpenAiEmbeddingClient {
     private static final Logger log = LoggerFactory.getLogger(OpenAiEmbeddingClient.class);
 
     private final OpenAiProperties properties;
-    private final RestClient restClient;
+    private volatile EmbeddingModel embeddingModel;
 
-    public OpenAiEmbeddingClient(OpenAiProperties properties, RestClient.Builder restClientBuilder) {
+    public OpenAiEmbeddingClient(OpenAiProperties properties) {
         this.properties = properties;
-        this.restClient = restClientBuilder
-                .requestFactory(requestFactory(properties.timeoutSeconds()))
-                .build();
     }
 
     public float[] embed(String text) {
@@ -41,44 +36,45 @@ public class OpenAiEmbeddingClient {
             throw new AppException("VALIDATION_FAILED", "Embedding input is required", HttpStatus.BAD_REQUEST);
         }
 
-        String url = properties.baseUrl().replaceAll("/+$", "") + "/v1/embeddings";
-        OpenAiEmbeddingModels.EmbeddingRequest request = new OpenAiEmbeddingModels.EmbeddingRequest(
-                properties.embeddingModel(),
-                text
-        );
-
         try {
-            OpenAiEmbeddingModels.EmbeddingResponse response = restClient.post()
-                    .uri(url)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.apiKey())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
-                    .retrieve()
-                    .body(OpenAiEmbeddingModels.EmbeddingResponse.class);
-
-            if (response == null || response.data() == null || response.data().isEmpty()) {
+            Response<Embedding> response = embeddingModel().embed(text);
+            if (response == null || response.content() == null) {
                 throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI returned an empty embedding response",
                         HttpStatus.SERVICE_UNAVAILABLE);
             }
-
-            List<Double> values = response.data().get(0).embedding();
-            float[] embedding = new float[values.size()];
-            for (int index = 0; index < values.size(); index++) {
-                embedding[index] = values.get(index).floatValue();
-            }
-            return embedding;
-        } catch (RestClientException exception) {
+            return response.content().vector();
+        } catch (AppException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
             log.warn("OpenAI embedding request failed: {}", exception.getMessage());
             throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI embedding request failed",
                     HttpStatus.SERVICE_UNAVAILABLE);
         }
     }
 
-    private static SimpleClientHttpRequestFactory requestFactory(int timeoutSeconds) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        int timeoutMillis = (int) Duration.ofSeconds(Math.max(timeoutSeconds, 1)).toMillis();
-        factory.setConnectTimeout(timeoutMillis);
-        factory.setReadTimeout(timeoutMillis);
-        return factory;
+    private EmbeddingModel embeddingModel() {
+        EmbeddingModel current = embeddingModel;
+        if (current == null) {
+            synchronized (this) {
+                current = embeddingModel;
+                if (current == null) {
+                    current = OpenAiEmbeddingModel.builder()
+                            .apiKey(properties.apiKey())
+                            .baseUrl(normalizeBaseUrl(properties.baseUrl()))
+                            .modelName(properties.embeddingModel())
+                            .timeout(Duration.ofSeconds(Math.max(properties.timeoutSeconds(), 1)))
+                            .maxRetries(1)
+                            .build();
+                    embeddingModel = current;
+                }
+            }
+        }
+        return current;
+    }
+
+    private static String normalizeBaseUrl(String baseUrl) {
+        String effectiveBaseUrl = StringUtils.hasText(baseUrl) ? baseUrl : "https://api.openai.com";
+        String normalized = effectiveBaseUrl.replaceAll("/+$", "");
+        return normalized.endsWith("/v1") ? normalized : normalized + "/v1";
     }
 }

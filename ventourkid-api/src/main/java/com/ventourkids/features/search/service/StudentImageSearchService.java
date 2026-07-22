@@ -40,6 +40,14 @@ public class StudentImageSearchService {
                     + "\u1ef3\u00fd\u1ef5\u1ef7\u1ef9\u0111";
     private static final String VIETNAMESE_TARGET =
             "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd";
+    private static final String MOCK_MUSEUM_MEDIA_URL =
+            "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=900&q=80";
+    private static final Map<UUID, String> MOCK_MEDIA_URLS_BY_DOCUMENT_ID = Map.of(
+            UUID.fromString("00000000-0000-4000-8000-00000000d101"), MOCK_MUSEUM_MEDIA_URL
+    );
+    private static final Map<String, String> MOCK_MEDIA_URLS_BY_RAW_URL = Map.of(
+            "s3://ventourkids-mock/media/mock-tour-photo-001.jpg", MOCK_MUSEUM_MEDIA_URL
+    );
 
     public StudentImageSearchService(
             ObjectProvider<ElasticsearchClient> clientProvider,
@@ -126,15 +134,34 @@ public class StudentImageSearchService {
             Boolean enrolled,
             int page,
             int size) {
+        boolean hasRosterStudentIdColumn = hasColumn("public", "booking_roster_students", "student_id");
+        boolean hasProfileImageUrlColumn = hasColumn("public", "booking_roster_students", "profile_image_url");
+        boolean hasProfileImageDocumentMetadataIdColumn = hasColumn("public", "booking_roster_students", "profile_image_document_metadata_id");
+        String studentIdentityExpression = hasRosterStudentIdColumn
+                ? "coalesce(brs.student_id::text, brs.id::text)"
+                : "brs.id::text";
+        String groupColumn = rosterGroupColumn();
+        String groupSelect = groupColumn == null
+                ? "NULL::uuid AS class_id"
+                : "brs.%s AS class_id".formatted(groupColumn);
+        String enrollingStatusWhen = hasProfileImageUrlColumn
+                ? "                        WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'\n"
+                : "";
+        String profileImageSelect = hasProfileImageUrlColumn
+                ? "brs.profile_image_url"
+                : "NULL::text";
+        String profileImageDocumentMetadataSelect = hasProfileImageDocumentMetadataIdColumn
+                ? "brs.profile_image_document_metadata_id"
+                : "NULL::uuid";
         StringBuilder where = new StringBuilder("""
                 WHERE brs.roster_status = 'ACTIVE'
                   AND (
                       lower(coalesce(brs.full_name_masked, '')) LIKE ?
                       OR lower(coalesce(brs.student_code_hash, '')) LIKE ?
-                      OR lower(coalesce(brs.student_id::text, brs.id::text)) LIKE ?
+                      OR lower(%s) LIKE ?
                       OR translate(lower(coalesce(brs.full_name_masked, '')), '%s', '%s') LIKE ?
                   )
-                """.formatted(VIETNAMESE_SOURCE, VIETNAMESE_TARGET));
+                """.formatted(studentIdentityExpression, VIETNAMESE_SOURCE, VIETNAMESE_TARGET));
         List<Object> params = new ArrayList<>();
         String searchPattern = "%" + name.trim().toLowerCase() + "%";
         String normalizedSearchPattern = "%" + normalizeSearchText(name) + "%";
@@ -148,8 +175,12 @@ public class StudentImageSearchService {
             params.add(schoolId);
         }
         if (classId != null) {
-            where.append(" AND brs.class_id = ?\n");
-            params.add(classId);
+            if (groupColumn == null) {
+                where.append(" AND false\n");
+            } else {
+                where.append(" AND brs.%s = ?\n".formatted(groupColumn));
+                params.add(classId);
+            }
         }
         if (tourId != null) {
             where.append(" AND brs.operation_plan_id = ?\n");
@@ -181,7 +212,7 @@ public class StudentImageSearchService {
                 SELECT
                     brs.id AS student_id,
                     brs.school_id,
-                    brs.class_id,
+                    %s,
                     brs.operation_plan_id AS tour_id,
                     brs.class_name,
                     COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
@@ -192,10 +223,11 @@ public class StudentImageSearchService {
                             WHERE fe.roster_student_id = brs.id
                               AND fe.status = 'ACTIVE'
                         ) THEN 'ACTIVE'
-                        WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
+%s
                         ELSE 'NOT_ENROLLED'
                     END AS face_status,
-                    brs.profile_image_url,
+                    %s AS profile_image_url,
+                    %s AS profile_image_document_metadata_id,
                     CASE
                         WHEN lower(coalesce(brs.full_name_masked, '')) = ? THEN 3.0
                         WHEN lower(coalesce(brs.full_name_masked, '')) LIKE ? THEN 2.0
@@ -205,17 +237,21 @@ public class StudentImageSearchService {
                 %s
                 ORDER BY score DESC, brs.updated_at DESC NULLS LAST, full_name ASC
                 LIMIT ? OFFSET ?
-                """.formatted(where),
-                (rs, rowNum) -> new StudentImageSearchResponse.StudentImageHit(
-                        rs.getObject("student_id", UUID.class),
-                        rs.getString("full_name"),
-                        rs.getString("class_name"),
-                        rs.getString("face_status"),
-                        rs.getString("profile_image_url"),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getObject("class_id", UUID.class),
-                        rs.getObject("tour_id", UUID.class),
-                        rs.getDouble("score")),
+                """.formatted(groupSelect, enrollingStatusWhen, profileImageSelect, profileImageDocumentMetadataSelect, where),
+                (rs, rowNum) -> {
+                    UUID profileImageDocumentMetadataId = rs.getObject("profile_image_document_metadata_id", UUID.class);
+                    String profileImageUrl = profileImageUrl(profileImageDocumentMetadataId, rs.getString("profile_image_url"));
+                    return new StudentImageSearchResponse.StudentImageHit(
+                            rs.getObject("student_id", UUID.class),
+                            rs.getString("full_name"),
+                            rs.getString("class_name"),
+                            rs.getString("face_status"),
+                            profileImageUrl,
+                            rs.getObject("school_id", UUID.class),
+                            rs.getObject("class_id", UUID.class),
+                            rs.getObject("tour_id", UUID.class),
+                            rs.getDouble("score"));
+                },
                 prepend(searchParams, name.trim().toLowerCase(), searchPattern).toArray());
 
         return new StudentImageSearchResponse(total == null ? hits.size() : total, hits);
@@ -282,19 +318,46 @@ public class StudentImageSearchService {
             BigDecimal matchThreshold,
             int page,
             int size) {
+        boolean hasRosterStudentIdColumn = hasColumn("public", "booking_roster_students", "student_id");
+        String rosterJoin = hasRosterStudentIdColumn
+                ? "LEFT JOIN booking_roster_students brs ON brs.id = mfm.student_id OR brs.student_id = mfm.student_id\n"
+                : "LEFT JOIN booking_roster_students brs ON brs.id = mfm.student_id\n";
+        String mediaFaceMatchFrom = """
+                FROM tour_media tm
+                JOIN LATERAL (
+                    SELECT
+                        CASE
+                            WHEN COALESCE(face.value->>'studentId', face.value->>'student_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                            THEN COALESCE(face.value->>'studentId', face.value->>'student_id')::uuid
+                            ELSE NULL
+                        END AS student_id,
+                        COALESCE(face.value->>'studentDisplayName', face.value->>'student_display_name') AS student_display_name,
+                        COALESCE(NULLIF(face.value->>'confidence', '')::numeric, 0) AS confidence,
+                        COALESCE(face.value->>'matchStatus', face.value->>'match_status') AS match_status
+                    FROM jsonb_array_elements(COALESCE(tm.face_matches, '[]'::jsonb)) AS face(value)
+                ) mfm ON true
+                %s
+                LEFT JOIN operation_plans op ON op.id = tm.tour_id
+                LEFT JOIN bookings b ON b.id = op.booking_id
+                LEFT JOIN user_profiles srp ON srp.id = b.school_representative_profile_id
+                """.formatted(rosterJoin);
         StringBuilder where = new StringBuilder("""
                 WHERE mfm.student_id IS NOT NULL
-                  AND mfm.match_status <> 'UNKNOWN'
+                  AND COALESCE(mfm.match_status, 'UNKNOWN') <> 'UNKNOWN'
                   AND mfm.confidence >= ?
                 """);
         List<Object> params = new ArrayList<>();
         params.add(matchThreshold);
 
         if (studentId != null) {
-            where.append(" AND (mfm.student_id = ? OR brs.id = ? OR brs.student_id = ?)\n");
+            where.append(hasRosterStudentIdColumn
+                    ? " AND (mfm.student_id = ? OR brs.id = ? OR brs.student_id = ?)\n"
+                    : " AND (mfm.student_id = ? OR brs.id = ?)\n");
             params.add(studentId);
             params.add(studentId);
-            params.add(studentId);
+            if (hasRosterStudentIdColumn) {
+                params.add(studentId);
+            }
         } else {
             where.append("""
                   AND (
@@ -321,7 +384,8 @@ public class StudentImageSearchService {
             params.add(tourId);
         }
         if (schoolId != null) {
-            where.append(" AND srp.school_id = ?\n");
+            where.append(" AND (brs.school_id = ? OR srp.school_id = ?)\n");
+            params.add(schoolId);
             params.add(schoolId);
         }
         if (approved == null || approved) {
@@ -330,14 +394,9 @@ public class StudentImageSearchService {
 
         Long total = jdbcTemplate.queryForObject("""
                 SELECT count(DISTINCT tm.id)
-                FROM tour_media tm
-                JOIN media_face_matches mfm ON mfm.media_id = tm.id
-                LEFT JOIN booking_roster_students brs ON brs.id = mfm.student_id OR brs.student_id = mfm.student_id
-                LEFT JOIN operation_plans op ON op.id = tm.tour_id
-                LEFT JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN school_representative_profiles srp ON srp.id = b.school_representative_profile_id
                 %s
-                """.formatted(where),
+                %s
+                """.formatted(mediaFaceMatchFrom, where),
                 Long.class,
                 params.toArray());
 
@@ -353,18 +412,13 @@ public class StudentImageSearchService {
                     COALESCE(tm.captured_at, tm.created_at) AS taken_at,
                     max(mfm.confidence) AS score,
                     string_agg(DISTINCT COALESCE(mfm.student_display_name, brs.full_name_masked, mfm.student_id::text), '||') AS tagged_student_names
-                FROM tour_media tm
-                JOIN media_face_matches mfm ON mfm.media_id = tm.id
-                LEFT JOIN booking_roster_students brs ON brs.id = mfm.student_id OR brs.student_id = mfm.student_id
+                %s
                 JOIN document_metadata dm ON dm.id = tm.document_metadata_id
-                LEFT JOIN operation_plans op ON op.id = tm.tour_id
-                LEFT JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN school_representative_profiles srp ON srp.id = b.school_representative_profile_id
                 %s
                 GROUP BY tm.id, tm.document_metadata_id, dm.storage_provider, dm.bucket_name, dm.object_key, tm.status, tm.captured_at, tm.created_at
                 ORDER BY max(mfm.confidence) DESC, COALESCE(tm.captured_at, tm.created_at) DESC
                 LIMIT ? OFFSET ?
-                """.formatted(where),
+                """.formatted(mediaFaceMatchFrom, where),
                 (rs, rowNum) -> {
                     UUID documentMetadataId = rs.getObject("document_metadata_id", UUID.class);
                     String rawFileUrl = rs.getString("raw_file_url");
@@ -459,11 +513,30 @@ public class StudentImageSearchService {
     }
 
     private String mediaUrl(UUID documentMetadataId, String fallback) {
+        String mockUrl = mockMediaUrl(documentMetadataId, fallback);
+        if (mockUrl != null) {
+            return mockUrl;
+        }
         try {
             return mediaStorageService.generatePresignedGetUrl(documentMetadataId);
         } catch (RuntimeException exception) {
             return fallback;
         }
+    }
+
+    private String profileImageUrl(UUID documentMetadataId, String fallback) {
+        if (documentMetadataId == null) {
+            return fallback;
+        }
+        return mediaUrl(documentMetadataId, fallback);
+    }
+
+    private String mockMediaUrl(UUID documentMetadataId, String fallback) {
+        String byDocumentId = documentMetadataId == null ? null : MOCK_MEDIA_URLS_BY_DOCUMENT_ID.get(documentMetadataId);
+        if (StringUtils.hasText(byDocumentId)) {
+            return byDocumentId;
+        }
+        return StringUtils.hasText(fallback) ? MOCK_MEDIA_URLS_BY_RAW_URL.get(fallback) : null;
     }
 
     private String normalizeSearchText(String value) {
@@ -479,5 +552,36 @@ public class StudentImageSearchService {
         result.addAll(Arrays.asList(prefix));
         result.addAll(values);
         return result;
+    }
+
+    private boolean hasColumn(String schema, String table, String column) {
+        try {
+            Boolean exists = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = ?
+                          AND table_name = ?
+                          AND column_name = ?
+                    )
+                    """,
+                    Boolean.class,
+                    schema,
+                    table,
+                    column);
+            return Boolean.TRUE.equals(exists);
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
+    private String rosterGroupColumn() {
+        if (hasColumn("public", "booking_roster_students", "operation_group_id")) {
+            return "operation_group_id";
+        }
+        if (hasColumn("public", "booking_roster_students", "class_id")) {
+            return "class_id";
+        }
+        return null;
     }
 }

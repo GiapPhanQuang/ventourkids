@@ -17,6 +17,7 @@ import com.ventourkids.features.media.entity.MediaType;
 import com.ventourkids.features.media.entity.TourMedia;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -48,6 +49,7 @@ import static org.mockito.Mockito.when;
 class TourMediaServiceTest {
     private final TourMediaRepository tourMediaRepository = mock(TourMediaRepository.class);
     private final AuditLogRepository auditLogRepository = mock(AuditLogRepository.class);
+    private final DocumentMetadataRepository documentMetadataRepository = mock(DocumentMetadataRepository.class);
     private final MediaStorageService mediaStorageService = mock(MediaStorageService.class);
     private final InsightFaceClient insightFaceClient = mock(InsightFaceClient.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
@@ -62,6 +64,7 @@ class TourMediaServiceTest {
         service = new TourMediaService(
                 tourMediaRepository,
                 auditLogRepository,
+                documentMetadataRepository,
                 mediaStorageService,
                 insightFaceClient,
                 new MediaAccessPolicyService(),
@@ -102,9 +105,13 @@ class TourMediaServiceTest {
                 "fake-image".getBytes());
         DocumentMetadata metadata = new DocumentMetadata();
         metadata.setId(UUID.randomUUID());
+        metadata.setObjectKey("tour-media/" + tourId + "/class-a.jpg");
+        metadata.setMimeType("image/jpeg");
+        metadata.setOriginalFilename("class-a.jpg");
 
         when(mediaStorageService.uploadTourMedia(any(byte[].class), eq("class-a.jpg"), eq("image/jpeg"), eq(tourId)))
                 .thenReturn(metadata);
+        when(documentMetadataRepository.findById(metadata.getId())).thenReturn(Optional.of(metadata));
         when(mediaStorageService.download(metadata.getId())).thenReturn("fake-image".getBytes());
         when(insightFaceClient.recognize(any(byte[].class), anyString(), eq(tourId), eq(groupId)))
                 .thenReturn(new InsightFaceRecognitionResponse(List.of(
@@ -342,6 +349,12 @@ class TourMediaServiceTest {
         media.setGroupId(UUID.randomUUID());
         media.setFaceProcessingStatus(FaceProcessingStatus.PROCESSING);
         savedMedia.set(media);
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setId(media.getDocumentMetadataId());
+        metadata.setObjectKey("tour-media/" + tourId + "/activity.jpg");
+        metadata.setMimeType("image/jpeg");
+        metadata.setOriginalFilename("activity.jpg");
+        when(documentMetadataRepository.findById(media.getDocumentMetadataId())).thenReturn(Optional.of(metadata));
         when(mediaStorageService.download(media.getDocumentMetadataId())).thenReturn("image".getBytes());
         when(insightFaceClient.recognize(any(byte[].class), anyString(), eq(tourId), eq(media.getGroupId())))
                 .thenReturn(new InsightFaceRecognitionResponse(List.of(
@@ -375,6 +388,28 @@ class TourMediaServiceTest {
                         FaceMatchStatus.LOW_CONFIDENCE.name());
         assertThat(new java.math.BigDecimal(savedMedia.get().getFaceMatches().get(1).get("confidence").toString()))
                 .isEqualByComparingTo("0.72");
+        verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());
+    }
+
+    @Test
+    void processUploadedMediaFacesSkipsImagesOutsideTourMediaPrefix() {
+        UUID mediaId = UUID.randomUUID();
+        TourMedia media = sampleMedia(mediaId);
+        media.setFaceProcessingStatus(FaceProcessingStatus.PROCESSING);
+        savedMedia.set(media);
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setId(media.getDocumentMetadataId());
+        metadata.setObjectKey("blog-media/admin/post-cover.jpg");
+        metadata.setMimeType("image/jpeg");
+        metadata.setOriginalFilename("post-cover.jpg");
+        when(documentMetadataRepository.findById(media.getDocumentMetadataId())).thenReturn(Optional.of(metadata));
+
+        service.processUploadedMediaFaces(mediaId);
+
+        assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.NOT_REQUIRED);
+        assertThat(savedMedia.get().getFaceMatches()).isEmpty();
+        verify(mediaStorageService, never()).download(media.getDocumentMetadataId());
+        verify(insightFaceClient, never()).recognize(any(byte[].class), anyString(), any(UUID.class), any(UUID.class));
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());
     }
 
