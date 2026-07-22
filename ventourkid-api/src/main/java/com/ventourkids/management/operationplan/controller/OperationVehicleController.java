@@ -1,6 +1,8 @@
 package com.ventourkids.management.operationplan.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
+import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -79,5 +81,26 @@ public class OperationVehicleController {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Registry vehicle linked",
                 vehicleService.link(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
+    }
+
+    @PatchMapping("/{vehicleRowId}/guide")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationVehicleResponse>> assignGuide(@PathVariable UUID planId,
+            @PathVariable UUID vehicleRowId, @RequestBody AssignVehicleGuideRequest req,
+            Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Guide assigned",
+                vehicleService.assignGuide(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
+    }
+
+    @PatchMapping("/{vehicleRowId}/tracker")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationVehicleResponse>> assignTracker(@PathVariable UUID planId,
+            @PathVariable UUID vehicleRowId, @RequestBody AssignVehicleTrackerRequest req,
+            Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Tracker assigned",
+                vehicleService.assignTracker(planId, vehicleRowId, req, actor.accountId(),
+                        actor.isManagerOrAdmin())));
     }
 }

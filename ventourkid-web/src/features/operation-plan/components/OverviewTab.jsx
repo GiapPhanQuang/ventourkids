@@ -4,7 +4,7 @@ import Card from '../../../shared/components/ui/Card'
 
 /** Tổng quan — số HS ở đây là ROSTER THỰC TẾ (đã nhập), khác số cam kết ban đầu ở BookingSummaryHeader phía trên (ước tính lúc chốt đề xuất). */
 function OverviewTab({ plan, booking, students }) {
-  const unassignedStudents = students.filter((s) => !s.operationGroupId).length
+  const unassignedStudents = students.filter((s) => !s.operationVehicleId).length
   const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
   const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE').length
   const donePrepTasks = plan.prepTasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length
@@ -31,8 +31,8 @@ function OverviewTab({ plan, booking, students }) {
       hint: countDiffers
         ? `Khác số cam kết ban đầu (${committedCount} em) — kiểm tra lại nếu chưa chủ đích`
         : unassignedStudents > 0
-          ? `${unassignedStudents} em chưa xếp nhóm`
-          : 'Đã xếp nhóm đầy đủ',
+          ? `${unassignedStudents} em chưa xếp xe`
+          : 'Đã xếp xe đầy đủ',
     },
     {
       icon: ListChecks,
@@ -54,21 +54,21 @@ function OverviewTab({ plan, booking, students }) {
         </Card>
       ))}
       <Card className="sm:col-span-2 lg:col-span-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Nhóm</p>
-        {plan.groups.length > 0 ? (
+        <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Xe</p>
+        {plan.vehicles.length > 0 ? (
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {plan.groups.map((g) => (
-              <div key={g.id} className="rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-                <p className="font-medium text-neutral-900">{g.name}</p>
+            {plan.vehicles.map((v) => (
+              <div key={v.id} className="rounded-lg border border-neutral-200 px-3 py-2 text-sm">
+                <p className="font-medium text-neutral-900">{v.vehicleType}</p>
                 <p className="text-xs text-neutral-500">
-                  {g.studentCount} học sinh · {g.tourGuideFullName || 'chưa có HDV'} ·{' '}
-                  {g.trackerDeviceCode || 'chưa gán tracker'}
+                  {v.studentCount} học sinh · {v.tourGuideFullName || 'chưa có HDV'} ·{' '}
+                  {v.trackerDeviceCode || 'chưa gán tracker'}
                 </p>
               </div>
             ))}
           </div>
         ) : (
-          <p className="mt-2 text-sm text-neutral-500">Chưa tạo nhóm nào — sang tab "Nhóm" để bắt đầu.</p>
+          <p className="mt-2 text-sm text-neutral-500">Chưa tạo dòng xe nào — sang tab "Xe" để bắt đầu.</p>
         )}
       </Card>
     </div>

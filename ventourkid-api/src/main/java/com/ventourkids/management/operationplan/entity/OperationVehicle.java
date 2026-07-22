@@ -11,11 +11,14 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A vehicle slot within an operation plan (EDS-002 §2/§4). Seeded (empty plate/driver) from
- * {@code booking_version_vehicles} — one row per unit of {@code quantity} — then filled in by the
- * operator during PLANNING. {@code operationPlanId} raw UUID matches OperationCheckpoint's
- * established style in this package (ADR-01 cross-context convention); {@code vehicleId} raw UUID
- * because it crosses into the Resource Management bounded context (R2 registry).
+ * A vehicle slot within an operation plan (EDS-002 §2/§4) — also the field-management unit: the DB
+ * dropped the separate {@code operation_groups} table and folded guide/tracker assignment directly
+ * onto {@code operation_vehicles} (no doc records this decision; inferred from the current schema).
+ * Seeded (empty plate/driver) from {@code booking_version_vehicles} — one row per unit of
+ * {@code quantity} — then filled in by the operator during PLANNING. {@code operationPlanId} raw
+ * UUID matches OperationCheckpoint's established style in this package (ADR-01 cross-context
+ * convention); {@code vehicleId}/{@code tourGuideProfileId} raw UUID because they cross into the
+ * Resource Management / Identity bounded contexts (R2/R1 registries).
  */
 @Entity
 @Table(name = "operation_vehicles")
@@ -45,6 +48,14 @@ public class OperationVehicle {
 
     @Column(name = "driver_phone", length = 20)
     private String driverPhone;
+
+    /** FK tour_guide_profiles (R1) — status ACTIVE check enforced ở service khi gán. */
+    @Column(name = "tour_guide_profile_id")
+    private UUID tourGuideProfileId;
+
+    /** Lookup trackers.device_code (R3) — không phải FK id, khớp cách gán QR-first của registry. */
+    @Column(name = "tracker_device_code", length = 50)
+    private String trackerDeviceCode;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -129,6 +140,22 @@ public class OperationVehicle {
 
     public void setDriverPhone(String driverPhone) {
         this.driverPhone = driverPhone;
+    }
+
+    public UUID getTourGuideProfileId() {
+        return tourGuideProfileId;
+    }
+
+    public void setTourGuideProfileId(UUID tourGuideProfileId) {
+        this.tourGuideProfileId = tourGuideProfileId;
+    }
+
+    public String getTrackerDeviceCode() {
+        return trackerDeviceCode;
+    }
+
+    public void setTrackerDeviceCode(String trackerDeviceCode) {
+        this.trackerDeviceCode = trackerDeviceCode;
     }
 
     public Instant getCreatedAt() {

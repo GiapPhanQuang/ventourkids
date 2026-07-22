@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Bus, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Bus, Plus, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import {
+  assignOperationVehicleGuide,
+  assignOperationVehicleTracker,
   createOperationVehicle,
   deleteOperationVehicle,
   linkOperationVehicleToRegistry,
   updateOperationVehicle,
 } from '../api/operationVehicleApi'
 import { listVehicles } from '../../resource/api/vehicleApi'
+import { listTourGuides } from '../../resource/api/tourGuideApi'
+import { listTrackers } from '../../resource/api/trackerApi'
 
-function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles }) {
+function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles, guides, trackers }) {
   const [draft, setDraft] = useState({
     seatCapacity: vehicle.seatCapacity ?? '',
     plateNumber: vehicle.plateNumber || '',
@@ -21,6 +25,8 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles }) {
     driverPhone: vehicle.driverPhone || '',
   })
   const [saving, setSaving] = useState(false)
+
+  const overCapacity = vehicle.seatCapacity != null && vehicle.studentCount > vehicle.seatCapacity
 
   const dirty =
     Number(draft.seatCapacity) !== (vehicle.seatCapacity ?? '') ||
@@ -68,6 +74,24 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles }) {
     }
   }
 
+  const handleGuide = async (e) => {
+    try {
+      await assignOperationVehicleGuide(planId, vehicle.id, { tourGuideProfileId: e.target.value || null })
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Gán hướng dẫn viên không thành công.')
+    }
+  }
+
+  const handleTracker = async (e) => {
+    try {
+      await assignOperationVehicleTracker(planId, vehicle.id, { deviceCode: e.target.value || null })
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Gán tracker không thành công.')
+    }
+  }
+
   return (
     <Card>
       <div className="flex items-center justify-between">
@@ -78,6 +102,12 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles }) {
           </button>
         )}
       </div>
+
+      <p className={`mt-1 flex items-center gap-1.5 text-xs ${overCapacity ? 'text-red-600' : 'text-neutral-500'}`}>
+        <Users size={12} /> {vehicle.studentCount} học sinh
+        {vehicle.seatCapacity != null ? ` / ${vehicle.seatCapacity} chỗ` : ''}
+        {overCapacity && <AlertTriangle size={12} />}
+      </p>
 
       {canEdit && (
         <select
@@ -133,6 +163,41 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles }) {
         </label>
       </div>
 
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs text-neutral-500">
+          Hướng dẫn viên
+          <select
+            value={vehicle.tourGuideProfileId || ''}
+            disabled={!canEdit}
+            onChange={handleGuide}
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+          >
+            <option value="">— Chưa gán —</option>
+            {guides.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.fullName} ({g.guideCode})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-neutral-500">
+          Tracker
+          <select
+            value={vehicle.trackerDeviceCode || ''}
+            disabled={!canEdit}
+            onChange={handleTracker}
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+          >
+            <option value="">— Chưa gán —</option>
+            {trackers.map((t) => (
+              <option key={t.id} value={t.deviceCode}>
+                {t.deviceCode}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
       {canEdit && (
         <div className="mt-3 flex justify-end">
           <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
@@ -146,6 +211,8 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles }) {
 
 function VehiclesTab({ plan, students, canEdit, reload }) {
   const [registryVehicles, setRegistryVehicles] = useState([])
+  const [guides, setGuides] = useState([])
+  const [trackers, setTrackers] = useState([])
   const [newType, setNewType] = useState('')
   const [newCapacity, setNewCapacity] = useState('')
   const [creating, setCreating] = useState(false)
@@ -154,6 +221,8 @@ function VehiclesTab({ plan, students, canEdit, reload }) {
     listVehicles({ status: 'ACTIVE' })
       .then(setRegistryVehicles)
       .catch(() => setRegistryVehicles([]))
+    listTourGuides({ status: 'ACTIVE' }).then(setGuides).catch(() => setGuides([]))
+    listTrackers({ status: 'AVAILABLE' }).then(setTrackers).catch(() => setTrackers([]))
   }, [])
 
   const totalSeats = plan.vehicles.reduce((sum, v) => sum + (v.seatCapacity || 0), 0)
@@ -223,6 +292,8 @@ function VehiclesTab({ plan, students, canEdit, reload }) {
               canEdit={canEdit}
               reload={reload}
               registryVehicles={registryVehicles}
+              guides={guides}
+              trackers={trackers}
             />
           ))}
         </div>

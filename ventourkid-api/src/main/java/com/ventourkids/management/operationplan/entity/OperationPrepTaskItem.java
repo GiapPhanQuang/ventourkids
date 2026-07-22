@@ -1,14 +1,5 @@
 package com.ventourkids.management.operationplan.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
-
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,69 +8,26 @@ import java.util.UUID;
  * {@code booking_additional_items} line marked {@code ops_relevant=true}, or MANUAL (operator-added).
  * {@code important=true} tasks must be DONE before the plan can reach READY (gate G-PREP); regular
  * tasks left un-DONE only warn, they don't block.
+ *
+ * <p>Plain value object (NOT a JPA {@code @Entity}) — stored as one element of the
+ * {@code operation_plans.prep_tasks} jsonb array (see {@link OperationPlan#getPrepTasks()}), not a
+ * dedicated table. Each item is addressed by its own {@code id} for individual status updates.
  */
-@Entity
-@Table(name = "operation_prep_tasks")
-public class OperationPrepTask {
-    @Id
+public class OperationPrepTaskItem {
     private UUID id;
-
-    @Column(name = "operation_plan_id", nullable = false)
-    private UUID operationPlanId;
-
-    @Column(nullable = false, length = 200)
     private String title;
-
-    @Column(length = 1000)
     private String description;
-
-    @Enumerated(EnumType.STRING)
-    @Column(length = 30)
     private OperationPrepTaskCategory category;
-
     private Integer quantity;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
     private OperationPrepTaskStatus status = OperationPrepTaskStatus.TODO;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
     private OperationPrepTaskSource source = OperationPrepTaskSource.MANUAL;
-
     /** Link về booking_additional_items khi source=SEEDED — null khi MANUAL. */
-    @Column(name = "source_service_item_id")
     private UUID sourceServiceItemId;
-
-    @Column(nullable = false)
-    private boolean important = false;
-
-    @Column(name = "due_offset_days")
+    private boolean important;
     private Integer dueOffsetDays;
-
-    @Column(name = "assignee_account_id")
     private UUID assigneeAccountId;
-
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
-
-    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
-
-    @PrePersist
-    void prePersist() {
-        Instant now = Instant.now();
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
-        createdAt = now;
-        updatedAt = now;
-    }
-
-    @PreUpdate
-    void preUpdate() {
-        updatedAt = Instant.now();
-    }
 
     public UUID getId() {
         return id;
@@ -87,14 +35,6 @@ public class OperationPrepTask {
 
     public void setId(UUID id) {
         this.id = id;
-    }
-
-    public UUID getOperationPlanId() {
-        return operationPlanId;
-    }
-
-    public void setOperationPlanId(UUID operationPlanId) {
-        this.operationPlanId = operationPlanId;
     }
 
     public String getTitle() {
@@ -181,7 +121,15 @@ public class OperationPrepTask {
         return createdAt;
     }
 
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

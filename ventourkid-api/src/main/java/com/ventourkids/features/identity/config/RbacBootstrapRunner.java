@@ -73,25 +73,47 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
                 "CONTRACT_VIEW", "CONTRACT_MANAGE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
-                "MEDIA_VIEW", "MEDIA_MODERATE"));
+                "MEDIA_VIEW", "MEDIA_MODERATE",
+                // ADR-05 catalog/registry/operation-plan permissions (§ tourcatalog, resource-management,
+                // operation-plan-core) — restored 2026-07-21: missing here since this Java-driven bootstrap
+                // became the sole source of roles.permissions, silently locking every role (incl. ADMIN)
+                // out of these features. Admin always gets full VIEW+MANAGE across the board.
+                "ACTIVITY_VIEW", "ACTIVITY_MANAGE", "DESTINATION_VIEW", "DESTINATION_MANAGE",
+                "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
+                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "TRANSPORT_PROVIDER_MANAGE",
+                "VEHICLE_VIEW", "VEHICLE_MANAGE", "TRACKER_VIEW", "TRACKER_MANAGE",
+                "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE", "OPERATIONPLAN_APPROVE",
+                "AI_CHATBOT_MANAGE", "BLOG_MANAGE", "MEDIA_MANAGE"));
         grants.put(AccountRole.PARENT, union(base, "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,
                 "DASHBOARD_SCHOOL_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "TOUR_REQUEST_CREATE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
                 "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW"));
+        // TOURPACKAGE_VIEW: sale cần tham chiếu gói tour có sẵn khi tạo booking OFFLINE (ADR-ALT-01).
         grants.put(AccountRole.SALES_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TOUR_REQUEST_VIEW_ASSIGNED",
-                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW"));
+                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW", "TOURPACKAGE_VIEW"));
+        // Đủ VIEW registry (V46) + full catalog quản lý (V39) + duyệt Operation Plan (V44, APPROVE
+        // không MANAGE — operator giữ MANAGE) — TM không tự tay quản lý guide/provider/vehicle/tracker.
         grants.put(AccountRole.TOUR_MANAGER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "APPROVAL_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "TOUR_REQUEST_REVIEW", "BOOKING_VIEW",
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
-                "DATA_RETENTION_MANAGE"));
+                "DATA_RETENTION_MANAGE",
+                "DESTINATION_VIEW", "DESTINATION_MANAGE", "ACTIVITY_VIEW", "ACTIVITY_MANAGE",
+                "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
+                "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "TRACKER_VIEW",
+                "OPERATIONPLAN_VIEW", "OPERATIONPLAN_APPROVE"));
+        // VEHICLE_MANAGE/TRACKER_MANAGE riêng cho operator (V46 — tự đăng ký xe/tracker mới không
+        // chờ admin); OPERATIONPLAN_MANAGE (không APPROVE — TM giữ duyệt).
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
-                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE"));
+                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
+                "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
+                "TRACKER_VIEW", "TRACKER_MANAGE", "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE"));
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));

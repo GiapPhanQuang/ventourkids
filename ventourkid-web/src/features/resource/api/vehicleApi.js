@@ -1,9 +1,9 @@
 import { axiosClient, unwrap } from './resourceHttp'
 
 // Vehicle registry — KTBMS-RESOURCE-EDS-003.
-export async function listVehicles({ status, providerId, vehicleTypeId, keyword } = {}) {
+export async function listVehicles({ status, providerId, keyword } = {}) {
   const response = await axiosClient.get('/v1/vehicles', {
-    params: { status, providerId, vehicleTypeId, keyword },
+    params: { status, providerId, keyword },
   })
   return unwrap(response, [])
 }

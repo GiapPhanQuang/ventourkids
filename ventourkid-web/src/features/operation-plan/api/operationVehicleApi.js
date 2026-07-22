@@ -25,3 +25,13 @@ export async function linkOperationVehicleToRegistry(planId, vehicleRowId, paylo
   const response = await axiosClient.patch(`/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/link`, payload)
   return unwrap(response)
 }
+
+export async function assignOperationVehicleGuide(planId, vehicleRowId, payload) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/guide`, payload)
+  return unwrap(response)
+}
+
+export async function assignOperationVehicleTracker(planId, vehicleRowId, payload) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/tracker`, payload)
+  return unwrap(response)
+}

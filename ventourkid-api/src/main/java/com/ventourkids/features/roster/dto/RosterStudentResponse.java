@@ -26,5 +26,5 @@ public record RosterStudentResponse(
         RosterStatus rosterStatus,
         Instant createdAt,
         Instant updatedAt,
-        UUID operationGroupId) {
+        UUID operationVehicleId) {
 }

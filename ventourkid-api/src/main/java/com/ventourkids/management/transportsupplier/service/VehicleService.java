@@ -15,7 +15,7 @@ public interface VehicleService {
 
     VehicleResponse findById(UUID id);
 
-    List<VehicleResponse> findAll(VehicleStatus statusFilter, UUID providerId, UUID vehicleTypeId, String keyword);
+    List<VehicleResponse> findAll(VehicleStatus statusFilter, UUID providerId, String keyword);
 
     VehicleResponse activate(UUID id, UUID actorAccountId);
 

@@ -335,7 +335,7 @@ public class StudentImageSearchService {
                 LEFT JOIN booking_roster_students brs ON brs.id = mfm.student_id OR brs.student_id = mfm.student_id
                 LEFT JOIN operation_plans op ON op.id = tm.tour_id
                 LEFT JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN school_representative_profiles srp ON srp.id = b.school_representative_profile_id
+                LEFT JOIN user_profiles srp ON srp.id = b.school_representative_profile_id AND srp.role_type = 'SCHOOL_REP'
                 %s
                 """.formatted(where),
                 Long.class,
@@ -359,7 +359,7 @@ public class StudentImageSearchService {
                 JOIN document_metadata dm ON dm.id = tm.document_metadata_id
                 LEFT JOIN operation_plans op ON op.id = tm.tour_id
                 LEFT JOIN bookings b ON b.id = op.booking_id
-                LEFT JOIN school_representative_profiles srp ON srp.id = b.school_representative_profile_id
+                LEFT JOIN user_profiles srp ON srp.id = b.school_representative_profile_id AND srp.role_type = 'SCHOOL_REP'
                 %s
                 GROUP BY tm.id, tm.document_metadata_id, dm.storage_provider, dm.bucket_name, dm.object_key, tm.status, tm.captured_at, tm.created_at
                 ORDER BY max(mfm.confidence) DESC, COALESCE(tm.captured_at, tm.created_at) DESC

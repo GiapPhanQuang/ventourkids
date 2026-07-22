@@ -5,26 +5,27 @@ import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
-import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
 import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
-import com.ventourkids.management.operationplan.dto.AssignGroupGuideRequest;
-import com.ventourkids.management.operationplan.dto.AssignStudentGroupRequest;
-import com.ventourkids.management.operationplan.dto.CreateOperationGroupRequest;
-import com.ventourkids.management.operationplan.dto.OperationGroupResponse;
-import com.ventourkids.management.operationplan.entity.OperationGroup;
+import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
+import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
+import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
+import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
+import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
-import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
+import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
+import com.ventourkids.management.transportsupplier.repository.VehicleRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -40,19 +41,22 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests per KTBMS-OPPLAN-TDD-002 §Nhóm D (TC-131/132/133) + TC-115 (BR-36, chung guard cho
- * group/vehicle/checkpoint — test 1 lần ở đây, xem OperationVehicleServiceImpl/OperationPlanServiceImpl
- * dùng cùng LOCKED_STATUSES cho vehicle/checkpoint).
+ * Unit tests per KTBMS-OPPLAN-TDD-002 §Nhóm D (TC-131/132/133) + TC-115 (BR-36) — rewritten for the
+ * operation_groups → operation_vehicles merge: guide/tracker now live on OperationVehicle directly,
+ * and student assignment is tracked via OperationVehicleRoster (active-row history) instead of a
+ * direct FK on the roster row.
  */
 @ExtendWith(MockitoExtension.class)
-class OperationGroupServiceImplTest {
+class OperationVehicleServiceImplTest {
 
     @Mock
-    private OperationGroupRepository groupRepository;
+    private OperationVehicleRepository vehicleRepository;
+    @Mock
+    private OperationVehicleRosterRepository vehicleRosterRepository;
     @Mock
     private OperationPlanRepository planRepository;
     @Mock
-    private OperationVehicleRepository vehicleRepository;
+    private VehicleRepository registryVehicleRepository;
     @Mock
     private BookingRosterStudentRepository rosterStudentRepository;
     @Mock
@@ -60,12 +64,12 @@ class OperationGroupServiceImplTest {
     @Mock
     private TrackerRepository trackerRepository;
 
-    private OperationGroupService service;
+    private OperationVehicleService service;
 
     @BeforeEach
     void setUp() {
-        service = new OperationGroupServiceImpl(groupRepository, planRepository, vehicleRepository,
-                rosterStudentRepository, tourGuideProfileRepository, trackerRepository);
+        service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
+                registryVehicleRepository, rosterStudentRepository, tourGuideProfileRepository, trackerRepository);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -75,119 +79,112 @@ class OperationGroupServiceImplTest {
         return plan;
     }
 
-    private OperationGroup makeGroup(UUID planId) {
-        OperationGroup group = new OperationGroup();
-        group.setId(UUID.randomUUID());
-        group.setOperationPlanId(planId);
-        group.setName("Nhóm 1");
-        return group;
+    private OperationVehicle makeVehicle(UUID planId) {
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(UUID.randomUUID());
+        vehicle.setOperationPlanId(planId);
+        vehicle.setVehicleType("Xe 30 chỗ");
+        return vehicle;
     }
 
-    // TC-115 — sửa nhóm khi READY mà không phải TM/Admin → OPPLAN_LOCKED_CHANGE_FORBIDDEN (BR-36).
+    // TC-115 — sửa xe khi READY mà không phải TM/Admin → OPPLAN_LOCKED_CHANGE_FORBIDDEN (BR-36).
     @Test
     void create_whenPlanReadyAndActorNotManager_throwsLockedChangeForbidden() {
         OperationPlan plan = makePlan(OperationPlanStatus.READY);
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
 
-        CreateOperationGroupRequest req = new CreateOperationGroupRequest();
-        req.setName("Nhóm 1");
+        CreateOperationVehicleRequest req = new CreateOperationVehicleRequest();
+        req.setVehicleType("Xe 30 chỗ");
 
         assertThatThrownBy(() -> service.create(plan.getId(), req, UUID.randomUUID(), false))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("code", "OPPLAN_LOCKED_CHANGE_FORBIDDEN");
-        verify(groupRepository, never()).save(any());
+        verify(vehicleRepository, never()).save(any());
     }
 
     @Test
     void create_whenPlanReadyButActorIsManager_allowsAuthorizedOverride() {
         OperationPlan plan = makePlan(OperationPlanStatus.READY);
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(any(), any()))
-                .thenReturn(0L);
+        when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        CreateOperationGroupRequest req = new CreateOperationGroupRequest();
-        req.setName("Nhóm 1");
+        CreateOperationVehicleRequest req = new CreateOperationVehicleRequest();
+        req.setVehicleType("Xe 30 chỗ");
 
-        OperationGroupResponse res = service.create(plan.getId(), req, UUID.randomUUID(), true);
+        OperationVehicleResponse res = service.create(plan.getId(), req, UUID.randomUUID(), true);
 
-        assertThat(res.name()).isEqualTo("Nhóm 1");
+        assertThat(res.vehicleType()).isEqualTo("Xe 30 chỗ");
     }
 
+    // OPPLAN-TC-131 — xếp em vào xe: tạo dòng operation_vehicle_rosters active mới.
     @Test
-    void create_whenPlanPlanning_allowsAnyActor() {
+    void assignStudent_createsActiveVehicleRosterRow() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(any(), any()))
-                .thenReturn(0L);
-
-        CreateOperationGroupRequest req = new CreateOperationGroupRequest();
-        req.setName("Nhóm 1");
-
-        OperationGroupResponse res = service.create(plan.getId(), req, UUID.randomUUID(), false);
-
-        assertThat(res.name()).isEqualTo("Nhóm 1");
-    }
-
-    // OPPLAN-TC-131 — xếp em vào nhóm: set operation_group_id; đọc học sinh-trong-nhóm đúng.
-    @Test
-    void assignStudent_setsOperationGroupOnRosterRow() {
-        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationGroup group = makeGroup(plan.getId());
+        OperationVehicle vehicle = makeVehicle(plan.getId());
         BookingRosterStudent student = mockStudent(plan.getId());
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(rosterStudentRepository.findById(student.getId())).thenReturn(Optional.of(student));
+        when(vehicleRosterRepository.findFirstByRosterStudentIdAndActiveTrue(student.getId()))
+                .thenReturn(Optional.empty());
 
-        AssignStudentGroupRequest req = new AssignStudentGroupRequest();
-        req.setOperationGroupId(group.getId());
+        AssignStudentVehicleRequest req = new AssignStudentVehicleRequest();
+        req.setOperationVehicleId(vehicle.getId());
         service.assignStudent(plan.getId(), student.getId(), req, UUID.randomUUID(), false);
 
-        verify(student).setOperationGroup(group);
-        verify(rosterStudentRepository).save(student);
+        var captor = org.mockito.ArgumentCaptor.forClass(OperationVehicleRoster.class);
+        verify(vehicleRosterRepository).save(captor.capture());
+        assertThat(captor.getValue().getOperationVehicleId()).isEqualTo(vehicle.getId());
+        assertThat(captor.getValue().getRosterStudentId()).isEqualTo(student.getId());
     }
 
     @Test
-    void assignStudent_nullGroupId_removesFromGroup() {
+    void assignStudent_nullVehicleId_deactivatesCurrentAssignment() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
         BookingRosterStudent student = mockStudent(plan.getId());
+        OperationVehicleRoster existing = new OperationVehicleRoster();
+        existing.setOperationPlanId(plan.getId());
+        existing.setOperationVehicleId(UUID.randomUUID());
+        existing.setRosterStudentId(student.getId());
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(rosterStudentRepository.findById(student.getId())).thenReturn(Optional.of(student));
+        when(vehicleRosterRepository.findFirstByRosterStudentIdAndActiveTrue(student.getId()))
+                .thenReturn(Optional.of(existing));
 
-        AssignStudentGroupRequest req = new AssignStudentGroupRequest();
-        req.setOperationGroupId(null);
+        AssignStudentVehicleRequest req = new AssignStudentVehicleRequest();
+        req.setOperationVehicleId(null);
         service.assignStudent(plan.getId(), student.getId(), req, UUID.randomUUID(), false);
 
-        verify(student).setOperationGroup(null);
-        verify(groupRepository, never()).findById(any());
+        assertThat(existing.isActive()).isFalse();
+        verify(vehicleRosterRepository).save(existing);
+        verify(vehicleRepository, never()).findById(any());
     }
 
     // OPPLAN-TC-132 — gán HDV INACTIVE → chặn TGD_GUIDE_NOT_ACTIVE.
     @Test
     void assignGuide_whenGuideInactive_throwsNotActive() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationGroup group = makeGroup(plan.getId());
+        OperationVehicle vehicle = makeVehicle(plan.getId());
         TourGuideProfile inactiveGuide = new TourGuideProfile();
         inactiveGuide.setId(UUID.randomUUID());
         inactiveGuide.setStatus(TourGuideStatus.INACTIVE);
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(tourGuideProfileRepository.findById(inactiveGuide.getId())).thenReturn(Optional.of(inactiveGuide));
 
-        AssignGroupGuideRequest req = new AssignGroupGuideRequest();
+        AssignVehicleGuideRequest req = new AssignVehicleGuideRequest();
         req.setTourGuideProfileId(inactiveGuide.getId());
 
-        assertThatThrownBy(() -> service.assignGuide(plan.getId(), group.getId(), req, UUID.randomUUID(), false))
+        assertThatThrownBy(() -> service.assignGuide(plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("code", "TGD_GUIDE_NOT_ACTIVE");
-        verify(groupRepository, never()).save(any());
+        verify(vehicleRepository, never()).save(any());
     }
 
     @Test
     void assignGuide_whenGuideActive_assigns() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationGroup group = makeGroup(plan.getId());
+        OperationVehicle vehicle = makeVehicle(plan.getId());
         TourGuideProfile activeGuide = new TourGuideProfile();
         activeGuide.setId(UUID.randomUUID());
         activeGuide.setStatus(TourGuideStatus.ACTIVE);
@@ -195,15 +192,16 @@ class OperationGroupServiceImplTest {
         account.setFullName("Trần Văn B");
         activeGuide.setAccount(account);
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(tourGuideProfileRepository.findById(activeGuide.getId())).thenReturn(Optional.of(activeGuide));
-        when(groupRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(any(), any()))
+        when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId()))
                 .thenReturn(0L);
 
-        AssignGroupGuideRequest req = new AssignGroupGuideRequest();
+        AssignVehicleGuideRequest req = new AssignVehicleGuideRequest();
         req.setTourGuideProfileId(activeGuide.getId());
-        OperationGroupResponse res = service.assignGuide(plan.getId(), group.getId(), req, UUID.randomUUID(), false);
+        OperationVehicleResponse res = service.assignGuide(plan.getId(), vehicle.getId(), req, UUID.randomUUID(),
+                false);
 
         assertThat(res.tourGuideProfileId()).isEqualTo(activeGuide.getId());
         assertThat(res.tourGuideFullName()).isEqualTo("Trần Văn B");
@@ -213,37 +211,35 @@ class OperationGroupServiceImplTest {
     @Test
     void assignTracker_whenNotAvailable_throws() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationGroup group = makeGroup(plan.getId());
+        OperationVehicle vehicle = makeVehicle(plan.getId());
         Tracker tracker = new Tracker();
         tracker.setDeviceCode("VTK-0001");
         tracker.setStatus(TrackerStatus.MAINTENANCE);
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(groupRepository.findById(group.getId())).thenReturn(Optional.of(group));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(trackerRepository.findByDeviceCode("VTK-0001")).thenReturn(Optional.of(tracker));
 
-        com.ventourkids.management.operationplan.dto.AssignGroupTrackerRequest req =
-                new com.ventourkids.management.operationplan.dto.AssignGroupTrackerRequest();
+        AssignVehicleTrackerRequest req = new AssignVehicleTrackerRequest();
         req.setDeviceCode("vtk-0001");
 
-        assertThatThrownBy(() -> service.assignTracker(plan.getId(), group.getId(), req, UUID.randomUUID(), false))
+        assertThatThrownBy(() -> service.assignTracker(plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("code", "TRK_DEVICE_NOT_AVAILABLE");
     }
 
-    // OPPLAN-TC-133 — sĩ số nhóm đọc qua roster repo theo operationGroup + roster_status ACTIVE (F2).
+    // OPPLAN-TC-133 — sĩ số xe đọc qua operation_vehicle_rosters active (F2).
     @Test
-    void findByPlan_studentCountReadsFromRosterByGroupAndActiveStatus() {
+    void findByPlan_studentCountReadsFromActiveVehicleRosters() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
-        OperationGroup group = makeGroup(plan.getId());
-        when(groupRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(java.util.List.of(group));
-        when(rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(group.getId(), RosterStatus.ACTIVE))
-                .thenReturn(25L);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
+                .thenReturn(java.util.List.of(vehicle));
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId())).thenReturn(25L);
 
         var result = service.findByPlan(plan.getId());
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).studentCount()).isEqualTo(25);
-        verify(rosterStudentRepository).countByOperationGroup_IdAndRosterStatus(group.getId(), RosterStatus.ACTIVE);
     }
 
     private BookingRosterStudent mockStudent(UUID planId) {

@@ -64,8 +64,6 @@ import TourGuideListPage from '../features/resource/pages/TourGuideListPage'
 import TourGuideDetailPage from '../features/resource/pages/TourGuideDetailPage'
 import TransportProviderListPage from '../features/resource/pages/TransportProviderListPage'
 import TransportProviderDetailPage from '../features/resource/pages/TransportProviderDetailPage'
-import VehicleTypeListPage from '../features/resource/pages/VehicleTypeListPage'
-import VehicleTypeDetailPage from '../features/resource/pages/VehicleTypeDetailPage'
 import VehicleListPage from '../features/resource/pages/VehicleListPage'
 import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
 import TrackerListPage from '../features/resource/pages/TrackerListPage'
@@ -340,18 +338,6 @@ export const router = createBrowserRouter([
               {
                 path: '/management/transport-providers/:id',
                 element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicle-types',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleTypeListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicle-types/new',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_MANAGE]}><VehicleTypeDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicle-types/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleTypeDetailPage /></AccessRoute>,
               },
               {
                 path: '/management/vehicles',

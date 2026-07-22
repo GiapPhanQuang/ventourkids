@@ -14,7 +14,6 @@ import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
-import com.ventourkids.management.operationplan.dto.OperationGroupResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.OperationPrepTaskResponse;
@@ -23,17 +22,16 @@ import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReviewDecisionRequest;
 import com.ventourkids.management.operationplan.dto.UpdateCheckpointRequest;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
-import com.ventourkids.management.operationplan.entity.OperationGroup;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
-import com.ventourkids.management.operationplan.entity.OperationPrepTask;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
-import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
-import com.ventourkids.management.operationplan.repository.OperationPrepTaskRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -58,8 +56,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final OperationPlanRepository operationPlanRepository;
     private final OperationCheckpointRepository operationCheckpointRepository;
     private final OperationVehicleRepository operationVehicleRepository;
-    private final OperationGroupRepository operationGroupRepository;
-    private final OperationPrepTaskRepository operationPrepTaskRepository;
+    private final OperationVehicleRosterRepository operationVehicleRosterRepository;
+    private final TourGuideProfileRepository tourGuideProfileRepository;
     private final BookingVersionRepository bookingVersionRepository;
     private final BookingRepository bookingRepository;
     private final SchoolRepository schoolRepository;
@@ -71,8 +69,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
             OperationCheckpointRepository operationCheckpointRepository,
             OperationVehicleRepository operationVehicleRepository,
-            OperationGroupRepository operationGroupRepository,
-            OperationPrepTaskRepository operationPrepTaskRepository,
+            OperationVehicleRosterRepository operationVehicleRosterRepository,
+            TourGuideProfileRepository tourGuideProfileRepository,
             BookingVersionRepository bookingVersionRepository,
             BookingRepository bookingRepository,
             SchoolRepository schoolRepository,
@@ -83,8 +81,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.operationVehicleRepository = operationVehicleRepository;
-        this.operationGroupRepository = operationGroupRepository;
-        this.operationPrepTaskRepository = operationPrepTaskRepository;
+        this.operationVehicleRosterRepository = operationVehicleRosterRepository;
+        this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingRepository = bookingRepository;
         this.schoolRepository = schoolRepository;
@@ -414,18 +412,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         List<OperationVehicleResponse> vehicles = operationVehicleRepository
                 .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())
                 .stream()
-                .map(v -> new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(),
-                        v.getSeatCapacity(), v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(),
-                        v.getCreatedAt(), v.getUpdatedAt()))
+                .map(this::toVehicleResponse)
                 .toList();
-        List<OperationGroupResponse> groups = operationGroupRepository
-                .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())
-                .stream()
-                .map(this::toGroupResponse)
-                .toList();
-        List<OperationPrepTaskResponse> prepTasks = operationPrepTaskRepository
-                .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())
-                .stream()
+        List<OperationPrepTaskResponse> prepTasks = plan.getPrepTasks().stream()
+                .sorted(java.util.Comparator.comparing(OperationPrepTaskItem::getCreatedAt))
                 .map(t -> new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(),
                         t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(),
                         t.getDueOffsetDays()))
@@ -434,13 +424,17 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 plan.getId(), plan.getBookingId(), plan.getBookingVersionId(),
                 plan.getStatus().name(), plan.getPlannedDate(),
                 plan.getLeadOperatorStaffProfileId(), plan.getRosterLockedAt(),
-                checkpoints, vehicles, groups, prepTasks);
+                checkpoints, vehicles, prepTasks);
     }
 
-    private OperationGroupResponse toGroupResponse(OperationGroup g) {
-        int studentCount = 0; // set bởi OperationGroupServiceImpl khi cần (tránh N+1 ở list thuần)
-        return new OperationGroupResponse(g.getId(), g.getName(), g.getOperationVehicleId(),
-                g.getTourGuideProfileId(), null, g.getTeacherName(), g.getTeacherPhone(),
-                g.getTrackerDeviceCode(), studentCount);
+    private OperationVehicleResponse toVehicleResponse(OperationVehicle v) {
+        int studentCount = (int) operationVehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v.getId());
+        String guideName = v.getTourGuideProfileId() == null ? null : tourGuideProfileRepository
+                .findById(v.getTourGuideProfileId())
+                .map(p -> p.getAccount().getFullName())
+                .orElse(null);
+        return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(), v.getSeatCapacity(),
+                v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(), v.getTourGuideProfileId(), guideName,
+                v.getTrackerDeviceCode(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
     }
 }

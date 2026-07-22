@@ -2,8 +2,8 @@ package com.ventourkids.management.operationplan.dto;
 
 import java.util.UUID;
 
-/** operationVehicleId=null → bỏ gán xe khỏi nhóm. */
-public class AssignGroupVehicleRequest {
+/** operationVehicleId=null → gỡ em khỏi xe hiện tại (về trạng thái "đã vào chuyến, chưa xếp xe"). */
+public class AssignStudentVehicleRequest {
     private UUID operationVehicleId;
 
     public UUID getOperationVehicleId() {
