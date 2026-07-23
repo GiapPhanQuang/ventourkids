@@ -72,13 +72,14 @@ public class AdminManagementController {
     @GetMapping("/audit-logs")
     @PreAuthorize("hasAuthority('AUDIT_LOG_VIEW')")
     public ApiResponse<Page<AuditLogResponse>> listAuditLogs(
+            @RequestParam(required = false) String domain,
             @RequestParam(required = false) String action,
             @RequestParam(required = false) UUID actorAccountId,
             @RequestParam(required = false) UUID targetAccountId,
             Pageable pageable
     ) {
         return ApiResponse.success("Audit logs retrieved successfully",
-                adminManagementService.listAuditLogs(action, actorAccountId, targetAccountId, pageable));
+                adminManagementService.listAuditLogs(domain, action, actorAccountId, targetAccountId, pageable));
     }
 
     @GetMapping("/system-policies")

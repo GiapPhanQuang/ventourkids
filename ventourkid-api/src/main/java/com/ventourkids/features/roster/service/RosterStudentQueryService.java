@@ -25,14 +25,14 @@ import java.util.stream.Collectors;
 public class RosterStudentQueryService {
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final OperationPlanRepository operationPlanRepository;
-    private final OperationVehicleRosterRepository operationVehicleRosterRepository;
+    private final OperationVehicleRosterRepository vehicleRosterRepository;
 
     public RosterStudentQueryService(BookingRosterStudentRepository bookingRosterStudentRepository,
             OperationPlanRepository operationPlanRepository,
-            OperationVehicleRosterRepository operationVehicleRosterRepository) {
+            OperationVehicleRosterRepository vehicleRosterRepository) {
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.operationPlanRepository = operationPlanRepository;
-        this.operationVehicleRosterRepository = operationVehicleRosterRepository;
+        this.vehicleRosterRepository = vehicleRosterRepository;
     }
 
     @Transactional(readOnly = true)
@@ -46,7 +46,7 @@ public class RosterStudentQueryService {
         List<BookingRosterStudent> students = status == null
                 ? bookingRosterStudentRepository.findByOperationPlan_Id(operationPlanId)
                 : bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, status);
-        Map<UUID, UUID> vehicleIdByStudentId = operationVehicleRosterRepository
+        Map<UUID, UUID> vehicleIdByStudentId = vehicleRosterRepository
                 .findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
                 .collect(Collectors.toMap(OperationVehicleRoster::getRosterStudentId,
                         OperationVehicleRoster::getOperationVehicleId, (a, b) -> a));

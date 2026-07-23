@@ -2,16 +2,12 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
-import com.ventourkids.features.roster.entity.BookingRosterStudent;
-import com.ventourkids.features.roster.entity.RosterStatus;
-import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReadyGateResult;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
-import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
@@ -20,9 +16,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * READY validator (EDS-002 §6). Every hard gate must pass for {@code ready=true}; a task that is
@@ -36,7 +29,6 @@ public class OperationPlanReadyValidator {
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
-    private final BookingRosterStudentRepository rosterStudentRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationReadyGateProperties gateProperties;
     private final InsuranceReadyGate insuranceReadyGate;
@@ -45,7 +37,6 @@ public class OperationPlanReadyValidator {
     public OperationPlanReadyValidator(OperationCheckpointRepository checkpointRepository,
             OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
-            BookingRosterStudentRepository rosterStudentRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationReadyGateProperties gateProperties,
             InsuranceReadyGate insuranceReadyGate,
@@ -53,7 +44,6 @@ public class OperationPlanReadyValidator {
         this.checkpointRepository = checkpointRepository;
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
-        this.rosterStudentRepository = rosterStudentRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.gateProperties = gateProperties;
         this.insuranceReadyGate = insuranceReadyGate;
@@ -86,15 +76,7 @@ public class OperationPlanReadyValidator {
 
     // G11-group — F2: mọi em ACTIVE phải có 1 dòng operation_vehicle_rosters active (xếp vào 1 xe).
     private ReadyGateResult checkVehicleAssignment(OperationPlan plan) {
-        Set<UUID> activeStudentIds = rosterStudentRepository
-                .findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE).stream()
-                .map(BookingRosterStudent::getId)
-                .collect(Collectors.toSet());
-        Set<UUID> assignedStudentIds = vehicleRosterRepository.findByOperationPlanIdAndActiveTrue(plan.getId())
-                .stream()
-                .map(OperationVehicleRoster::getRosterStudentId)
-                .collect(Collectors.toSet());
-        long unassigned = activeStudentIds.stream().filter(id -> !assignedStudentIds.contains(id)).count();
+        long unassigned = vehicleRosterRepository.countUnassignedActiveStudents(plan.getId());
         boolean passed = unassigned == 0;
         return new ReadyGateResult("G11-group", passed,
                 passed ? null : unassigned + " học sinh chưa được xếp vào xe nào.");

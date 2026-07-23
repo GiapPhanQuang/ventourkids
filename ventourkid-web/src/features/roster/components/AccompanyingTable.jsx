@@ -1,0 +1,314 @@
+import {
+  Avatar,
+  Box,
+  Chip,
+  CircularProgress,
+  FormControl,
+  InputAdornment,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material'
+import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
+import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
+import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
+
+import AppEmptyView from '../../../shared/components/AppEmptyView'
+import { ACCOMPANYING_STATUS_OPTIONS, accompanyingRoleLabel } from '../constants'
+
+function getAvatarColor(name = '') {
+  const colors = [
+    { bg: '#EEF2FF', text: '#4F46E5' },
+    { bg: '#ECFDF5', text: '#059669' },
+    { bg: '#FFF7ED', text: '#EA580C' },
+    { bg: '#FDF2F8', text: '#DB2777' },
+    { bg: '#F0F9FF', text: '#0284C7' },
+  ]
+  let hash = 0
+  for (let i = 0; i < name.length; i += 1) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return colors[Math.abs(hash) % colors.length]
+}
+
+function getInitials(name = '') {
+  if (!name) return 'NL'
+  const parts = name.trim().split(/\s+/)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
+
+const ROLE_CHIP_COLOR = {
+  TEACHER: 'primary',
+  ACCOMPANYING_PARENT: 'secondary',
+  TOUR_GUIDE: 'info',
+  MEDICAL_STAFF: 'warning',
+}
+
+export function AccompanyingTable({
+  adults,
+  visibleAdults,
+  loading,
+  filters,
+  setFilters,
+  roleOptions,
+  selectedBookingId,
+  onRefresh,
+}) {
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        borderRadius: 3,
+        overflow: 'hidden',
+        border: '1px solid',
+        borderColor: 'divider',
+        boxShadow: '0 2px 14px rgba(0,0,0,0.02)',
+      }}
+    >
+      <Box sx={{ p: 2.5, bgcolor: 'background.paper' }}>
+        <Stack spacing={2}>
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ md: 'center' }}
+            spacing={2}
+          >
+            <Box>
+              <Typography variant="h6" fontWeight={800} color="text.primary">
+                GV / PH đi kèm theo Booking
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Hiển thị <b>{visibleAdults.length}</b> / <b>{adults.length}</b> người đi kèm
+              </Typography>
+            </Box>
+            {onRefresh && (
+              <Chip
+                label="Làm mới danh sách"
+                onClick={onRefresh}
+                disabled={!selectedBookingId || loading}
+                variant="outlined"
+                color="primary"
+                sx={{ fontWeight: 600, cursor: 'pointer' }}
+              />
+            )}
+          </Stack>
+
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+            <TextField
+              label="Tìm kiếm GV / PH"
+              placeholder="Họ tên, SĐT, lớp phụ trách..."
+              size="small"
+              fullWidth
+              value={filters.query}
+              onChange={(e) => setFilters((curr) => ({ ...curr, query: e.target.value }))}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchOutlinedIcon fontSize="small" color="action" />
+                  </InputAdornment>
+                ),
+              }}
+            />
+
+            <FormControl size="small" sx={{ minWidth: { xs: '100%', md: 200 } }}>
+              <InputLabel id="accompanying-role-filter-label">Vai trò</InputLabel>
+              <Select
+                labelId="accompanying-role-filter-label"
+                label="Vai trò"
+                value={filters.role}
+                onChange={(e) => setFilters((curr) => ({ ...curr, role: e.target.value }))}
+              >
+                <MenuItem value="">Tất cả vai trò</MenuItem>
+                {roleOptions.map((role) => (
+                  <MenuItem key={role} value={role}>
+                    {accompanyingRoleLabel(role)}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <FormControl size="small" sx={{ minWidth: { xs: '100%', md: 220 } }}>
+              <InputLabel id="accompanying-status-filter-label">Trạng thái</InputLabel>
+              <Select
+                labelId="accompanying-status-filter-label"
+                label="Trạng thái"
+                value={filters.status}
+                onChange={(e) => setFilters((curr) => ({ ...curr, status: e.target.value }))}
+              >
+                {ACCOMPANYING_STATUS_OPTIONS.map((option) => (
+                  <MenuItem key={option.value} value={option.value}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Stack>
+        </Stack>
+      </Box>
+
+      {loading ? (
+        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center" sx={{ p: 6 }}>
+          <CircularProgress size={24} />
+          <Typography variant="body2" color="text.secondary" fontWeight={500}>
+            Đang tải danh sách GV / PH đi kèm...
+          </Typography>
+        </Stack>
+      ) : visibleAdults.length > 0 ? (
+        <TableContainer sx={{ maxHeight: 560 }}>
+          <Table stickyHeader size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: 3 }}>Họ tên</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Vai trò</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>SĐT</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lớp phụ trách</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Trạng thái</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3 }}>Provision</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {visibleAdults.map((adult) => {
+                const fullName = adult.fullName || adult.fullNameMasked || 'N/A'
+                const avatarTheme = getAvatarColor(fullName)
+                return (
+                  <TableRow key={adult.id} hover>
+                    <TableCell sx={{ pl: 3, py: 1.5 }}>
+                      <Stack direction="row" spacing={1.5} alignItems="center">
+                        <Avatar
+                          sx={{
+                            width: 36,
+                            height: 36,
+                            bgcolor: avatarTheme.bg,
+                            color: avatarTheme.text,
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {getInitials(fullName)}
+                        </Avatar>
+                        <Box>
+                          <Stack direction="row" alignItems="center" spacing={1}>
+                            <Typography variant="body2" fontWeight={700}>
+                              {fullName}
+                            </Typography>
+                            {adult.rowNumber != null && (
+                              <Chip
+                                label={`#${adult.rowNumber}`}
+                                size="small"
+                                sx={{ height: 18, fontSize: '0.65rem', fontWeight: 600, bgcolor: 'grey.100' }}
+                              />
+                            )}
+                          </Stack>
+                        </Box>
+                      </Stack>
+                    </TableCell>
+
+                    <TableCell>
+                      <Chip
+                        label={accompanyingRoleLabel(adult.participantRole)}
+                        size="small"
+                        color={ROLE_CHIP_COLOR[adult.participantRole] || 'default'}
+                        variant="outlined"
+                        sx={{ fontWeight: 600 }}
+                      />
+                    </TableCell>
+
+                    <TableCell>
+                      {adult.phone || adult.phoneMasked ? (
+                        <Stack direction="row" spacing={0.5} alignItems="center">
+                          <PhoneOutlinedIcon sx={{ color: 'text.secondary', fontSize: 15 }} />
+                          <Typography variant="body2" fontWeight={600}>
+                            {adult.phone || adult.phoneMasked}
+                          </Typography>
+                        </Stack>
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">
+                          —
+                        </Typography>
+                      )}
+                    </TableCell>
+
+                    <TableCell>
+                      {adult.assignedClassName ? (
+                        <Chip
+                          icon={<SchoolOutlinedIcon sx={{ fontSize: '14px !important' }} />}
+                          label={`Lớp ${adult.assignedClassName}`}
+                          size="small"
+                          sx={{
+                            fontWeight: 600,
+                            bgcolor: 'info.50',
+                            color: 'info.main',
+                          }}
+                        />
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">
+                          —
+                        </Typography>
+                      )}
+                    </TableCell>
+
+                    <TableCell>
+                      <Chip
+                        icon={
+                          adult.rosterStatus === 'ACTIVE' ? (
+                            <CheckCircleIcon sx={{ fontSize: '14px !important' }} />
+                          ) : undefined
+                        }
+                        label={adult.rosterStatus}
+                        size="small"
+                        color={
+                          adult.rosterStatus === 'ACTIVE'
+                            ? 'success'
+                            : adult.rosterStatus === 'WITHDRAWN'
+                            ? 'warning'
+                            : adult.rosterStatus === 'ANONYMIZED'
+                            ? 'default'
+                            : 'default'
+                        }
+                        sx={{ fontWeight: 700, height: 24, fontSize: '0.72rem' }}
+                      />
+                    </TableCell>
+
+                    <TableCell sx={{ pr: 3 }}>
+                      <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                        {adult.accountProvisionStatus || 'PENDING'}
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      ) : (
+        <Box sx={{ p: 5 }}>
+          {selectedBookingId ? (
+            <AppEmptyView
+              title="Chưa có GV / PH đi kèm"
+              description="Import bằng nút Import GV / PH đi kèm (fullName, participantRole=TEACHER hoặc ACCOMPANYING_PARENT, phone) hoặc đổi bộ lọc để xem dữ liệu đã nhập."
+            />
+          ) : (
+            <AppEmptyView
+              title="Chưa chọn Booking"
+              description="Vui lòng chọn một booking để xem danh sách giáo viên và phụ huynh đi kèm."
+            />
+          )}
+        </Box>
+      )}
+    </Paper>
+  )
+}
+
+export default AccompanyingTable

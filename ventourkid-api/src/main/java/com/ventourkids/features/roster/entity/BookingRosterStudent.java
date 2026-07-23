@@ -27,6 +27,7 @@ import java.util.UUID;
 
 /**
  * Operation-plan-scoped roster row. Student PII is retained only for the booking retention window.
+ * Vehicle assignment is stored in {@code operation_vehicle_rosters}, not on this table.
  */
 @Entity
 @Table(name = "booking_roster_students")

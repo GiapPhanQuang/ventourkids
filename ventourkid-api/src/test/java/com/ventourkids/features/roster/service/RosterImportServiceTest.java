@@ -5,6 +5,7 @@ import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.roster.config.RosterRetentionProperties;
+import com.ventourkids.features.roster.dto.ParsedRosterWorkbook;
 import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.RosterImportRequest;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
@@ -45,8 +46,11 @@ class RosterImportServiceTest {
     private final BookingRepository bookingRepository = mock(BookingRepository.class);
     private final RosterImportBatchService batchService = mock(RosterImportBatchService.class);
     private final RosterRowValidator rowValidator = mock(RosterRowValidator.class);
+    private final AccompanyingRowValidator accompanyingRowValidator = mock(AccompanyingRowValidator.class);
     private final RosterDuplicateDetector duplicateDetector = mock(RosterDuplicateDetector.class);
+    private final AccompanyingDuplicateDetector accompanyingDuplicateDetector = mock(AccompanyingDuplicateDetector.class);
     private final BookingRosterService bookingRosterService = mock(BookingRosterService.class);
+    private final BookingRosterAccompanyingService accompanyingService = mock(BookingRosterAccompanyingService.class);
     private final RosterAuditService auditService = mock(RosterAuditService.class);
     private final RosterAuthorizationService authorizationService = mock(RosterAuthorizationService.class);
     private final BookingVersionRepository bookingVersionRepository = mock(BookingVersionRepository.class);
@@ -74,7 +78,8 @@ class RosterImportServiceTest {
         batch = new RosterImportBatch(booking, schoolId, UUID.randomUUID(), "file.csv", "hash",
                 Instant.now().plusSeconds(86400));
         service = new RosterImportService(fileValidator, parser, identityService, bookingRepository, batchService,
-                rowValidator, duplicateDetector, new ClassNameNormalizer(), bookingRosterService, auditService,
+                rowValidator, accompanyingRowValidator, duplicateDetector, accompanyingDuplicateDetector,
+                new ClassNameNormalizer(), bookingRosterService, accompanyingService, auditService,
                 authorizationService, retentionProperties, transactionManager,
                 bookingVersionRepository, operationPlanRepository, operationPlanService);
         when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
@@ -88,6 +93,9 @@ class RosterImportServiceTest {
         when(duplicateDetector.duplicateInFile(any(), any(), any(), any())).thenReturn(Optional.empty());
         when(duplicateDetector.loadExistingActive(operationPlan.getId()))
                 .thenReturn(RosterDuplicateDetector.ExistingRosterIndex.empty());
+        when(accompanyingDuplicateDetector.duplicateInFile(any(), any(), any())).thenReturn(Optional.empty());
+        when(accompanyingDuplicateDetector.loadExistingActive(operationPlan.getId()))
+                .thenReturn(AccompanyingDuplicateDetector.ExistingAccompanyingIndex.empty());
         when(batchService.complete(any(), any(), anyInt(), anyInt(), anyInt(), any()))
                 .thenAnswer(invocation -> {
                     RosterImportBatch target = invocation.getArgument(0);
@@ -99,7 +107,8 @@ class RosterImportServiceTest {
 
     @Test
     void importsValidRowsIntoOperationPlanScopedRoster() {
-        when(parser.parse(any())).thenReturn(List.of(row(2, "S001", "6A1"), row(3, "S002", "6A1")));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(
+                List.of(row(2, "S001", "6A1"), row(3, "S002", "6A1")), List.of()));
         when(rowValidator.validate(any())).thenReturn(List.of());
 
         RosterImportResponse response = service.importRoster(request());
@@ -120,7 +129,7 @@ class RosterImportServiceTest {
     void returnsPartialSuccessWhenSomeRowsFailValidation() {
         RosterRow valid = row(2, "S001", "6A1");
         RosterRow invalid = row(3, "", "");
-        when(parser.parse(any())).thenReturn(List.of(valid, invalid));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(List.of(valid, invalid), List.of()));
         when(rowValidator.validate(valid)).thenReturn(List.of());
         when(rowValidator.validate(invalid)).thenReturn(List.of(new RosterRowError(
                 3, "className", RosterErrorCode.ROSTER_CLASS_NAME_REQUIRED, "Class name is required")));
@@ -137,7 +146,7 @@ class RosterImportServiceTest {
     @Test
     void throwsWhenAllRowsInvalid() {
         RosterRow invalid = row(2, "", "");
-        when(parser.parse(any())).thenReturn(List.of(invalid));
+        when(parser.parseWorkbookContent(any(), any())).thenReturn(new ParsedRosterWorkbook(List.of(invalid), List.of()));
         when(rowValidator.validate(invalid)).thenReturn(List.of(new RosterRowError(
                 2, "className", RosterErrorCode.ROSTER_CLASS_NAME_REQUIRED, "Class name is required")));
 

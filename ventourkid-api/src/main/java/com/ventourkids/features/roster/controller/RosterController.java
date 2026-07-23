@@ -3,11 +3,15 @@ package com.ventourkids.features.roster.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.roster.dto.AccompanyingAdultResponse;
+import com.ventourkids.features.roster.dto.RosterImportScope;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterImportRequest;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.dto.RosterStudentResponse;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.service.AccompanyingQueryService;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.RosterImportException;
 import com.ventourkids.features.roster.service.RosterImportService;
@@ -39,21 +43,21 @@ import java.util.stream.Collectors;
 public class RosterController {
     private final RosterImportService rosterImportService;
     private final RosterStudentQueryService rosterStudentQueryService;
+    private final AccompanyingQueryService accompanyingQueryService;
     private final RosterAuthorizationService authorizationService;
     private final BookingRepository bookingRepository;
 
     /**
      * Creates a roster controller.
-     *
-     * @param rosterImportService roster import service
-     * @param authorizationService roster authorization service
      */
     public RosterController(RosterImportService rosterImportService,
                             RosterStudentQueryService rosterStudentQueryService,
+                            AccompanyingQueryService accompanyingQueryService,
                             RosterAuthorizationService authorizationService,
                             BookingRepository bookingRepository) {
         this.rosterImportService = rosterImportService;
         this.rosterStudentQueryService = rosterStudentQueryService;
+        this.accompanyingQueryService = accompanyingQueryService;
         this.authorizationService = authorizationService;
         this.bookingRepository = bookingRepository;
     }
@@ -73,6 +77,7 @@ public class RosterController {
             @PathVariable UUID bookingId,
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "reImportMode", defaultValue = "SKIP_EXISTING") RosterReImportMode reImportMode,
+            @RequestParam(value = "importScope", defaultValue = "STUDENTS") RosterImportScope importScope,
             Authentication authentication) {
         Authentication currentAuthentication = resolveAuthentication(authentication);
         if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
@@ -85,7 +90,8 @@ public class RosterController {
         }
         try {
             RosterImportResponse response = rosterImportService.startAsyncImport(new RosterImportRequest(
-                    bookingId, actorId(currentAuthentication), authorities(currentAuthentication), file, reImportMode));
+                    bookingId, actorId(currentAuthentication), authorities(currentAuthentication), file, reImportMode,
+                    importScope));
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.success("Roster import started", response));
         } catch (RosterImportException exception) {
             return ResponseEntity.status(exception.getStatus()).body(new ApiResponse<>(
@@ -133,6 +139,27 @@ public class RosterController {
         }
         return ResponseEntity.ok(ApiResponse.success("Roster students retrieved",
                 rosterStudentQueryService.list(bookingId, status, className, query)));
+    }
+
+    @GetMapping("/accompanying")
+    public ResponseEntity<ApiResponse<List<AccompanyingAdultResponse>>> listAccompanying(
+            @PathVariable UUID bookingId,
+            @RequestParam(value = "status", defaultValue = "ACTIVE") AccompanyingRosterStatus status,
+            @RequestParam(value = "query", required = false) String query,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Roster accompanying adults retrieved",
+                accompanyingQueryService.list(bookingId, status, query)));
     }
 
     private Authentication resolveAuthentication(Authentication authentication) {

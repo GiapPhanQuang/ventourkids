@@ -189,26 +189,31 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                     "Roster student does not belong to this plan", HttpStatus.NOT_FOUND);
         }
 
-        var existing = vehicleRosterRepository.findFirstByRosterStudentIdAndActiveTrue(rosterStudentId).orElse(null);
+        OperationVehicleRoster existing = vehicleRosterRepository
+                .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(planId, rosterStudentId)
+                .orElse(null);
         boolean alreadyOnTargetVehicle = existing != null
                 && existing.getOperationVehicleId().equals(req.getOperationVehicleId());
         if (alreadyOnTargetVehicle) {
             return;
         }
-        if (existing != null) {
-            existing.deactivate(Instant.now());
-            vehicleRosterRepository.save(existing);
-        }
+
+        Instant now = Instant.now();
         if (req.getOperationVehicleId() == null) {
+            if (existing != null) {
+                existing.unassign(now);
+                vehicleRosterRepository.save(existing);
+            }
             return;
         }
         OperationVehicle vehicle = getVehicleOrThrow(planId, req.getOperationVehicleId());
-        OperationVehicleRoster roster = new OperationVehicleRoster();
-        roster.setOperationPlanId(planId);
-        roster.setOperationVehicleId(vehicle.getId());
-        roster.setRosterStudentId(rosterStudentId);
-        roster.setAssignedByAccountId(actorAccountId);
-        vehicleRosterRepository.save(roster);
+        if (existing == null) {
+            vehicleRosterRepository.save(new OperationVehicleRoster(
+                    planId, vehicle.getId(), rosterStudentId, actorAccountId));
+        } else {
+            existing.reassign(vehicle.getId(), actorAccountId, now);
+            vehicleRosterRepository.save(existing);
+        }
     }
 
     private void requireNotLocked(OperationPlan plan, boolean actorIsManagerOrAdmin) {

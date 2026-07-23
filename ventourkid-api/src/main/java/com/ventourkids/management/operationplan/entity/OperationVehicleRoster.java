@@ -3,9 +3,11 @@ package com.ventourkids.management.operationplan.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import org.springframework.data.domain.Persistable;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -13,12 +15,11 @@ import java.util.UUID;
 /**
  * Student → vehicle assignment history (replaces the dropped {@code operation_groups} /
  * {@code operation_group_id} direct-FK model). Reassigning a student deactivates the previous row
- * ({@code active=false}, {@code unassignedAt} set) instead of overwriting it, so past assignments
- * stay auditable.
+ * instead of overwriting it, so past assignments stay auditable.
  */
 @Entity
 @Table(name = "operation_vehicle_rosters")
-public class OperationVehicleRoster {
+public class OperationVehicleRoster implements Persistable<UUID> {
     @Id
     private UUID id;
 
@@ -38,78 +39,83 @@ public class OperationVehicleRoster {
     private boolean active = true;
 
     @Column(name = "assigned_at", nullable = false)
-    private Instant assignedAt;
+    private Instant assignedAt = Instant.now();
 
     @Column(name = "unassigned_at")
     private Instant unassignedAt;
 
     @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+    private Instant createdAt = Instant.now();
 
     @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
+    private Instant updatedAt = Instant.now();
 
-    @PrePersist
-    void prePersist() {
-        Instant now = Instant.now();
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
-        if (assignedAt == null) {
-            assignedAt = now;
-        }
-        createdAt = now;
-        updatedAt = now;
+    @Transient
+    private boolean isNew = true;
+
+    protected OperationVehicleRoster() {
     }
 
-    @PreUpdate
-    void preUpdate() {
-        updatedAt = Instant.now();
+    public OperationVehicleRoster(UUID operationPlanId,
+                                  UUID operationVehicleId,
+                                  UUID rosterStudentId,
+                                  UUID assignedByAccountId) {
+        this.id = UUID.randomUUID();
+        this.operationPlanId = operationPlanId;
+        this.operationVehicleId = operationVehicleId;
+        this.rosterStudentId = rosterStudentId;
+        this.assignedByAccountId = assignedByAccountId;
     }
 
+    public void unassign(Instant at) {
+        this.active = false;
+        this.unassignedAt = at;
+        this.updatedAt = at;
+    }
+
+    public void reassign(UUID operationVehicleId, UUID assignedByAccountId, Instant at) {
+        this.operationVehicleId = operationVehicleId;
+        this.assignedByAccountId = assignedByAccountId;
+        this.active = true;
+        this.assignedAt = at;
+        this.unassignedAt = null;
+        this.updatedAt = at;
+    }
+
+    @Override
     public UUID getId() {
         return id;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @PostLoad
+    @PostPersist
+    void markNotNew() {
+        this.isNew = false;
     }
 
     public UUID getOperationPlanId() {
         return operationPlanId;
     }
 
-    public void setOperationPlanId(UUID operationPlanId) {
-        this.operationPlanId = operationPlanId;
-    }
-
     public UUID getOperationVehicleId() {
         return operationVehicleId;
-    }
-
-    public void setOperationVehicleId(UUID operationVehicleId) {
-        this.operationVehicleId = operationVehicleId;
     }
 
     public UUID getRosterStudentId() {
         return rosterStudentId;
     }
 
-    public void setRosterStudentId(UUID rosterStudentId) {
-        this.rosterStudentId = rosterStudentId;
-    }
-
     public UUID getAssignedByAccountId() {
         return assignedByAccountId;
     }
 
-    public void setAssignedByAccountId(UUID assignedByAccountId) {
-        this.assignedByAccountId = assignedByAccountId;
-    }
-
     public boolean isActive() {
         return active;
-    }
-
-    public void deactivate(Instant unassignedAt) {
-        this.active = false;
-        this.unassignedAt = unassignedAt;
     }
 
     public Instant getAssignedAt() {

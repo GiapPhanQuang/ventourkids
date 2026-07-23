@@ -26,6 +26,7 @@ import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -43,8 +44,8 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests per KTBMS-OPPLAN-TDD-002 §Nhóm D (TC-131/132/133) + TC-115 (BR-36) — rewritten for the
  * operation_groups → operation_vehicles merge: guide/tracker now live on OperationVehicle directly,
- * and student assignment is tracked via OperationVehicleRoster (active-row history) instead of a
- * direct FK on the roster row.
+ * and student assignment is tracked via OperationVehicleRoster (active-row history, plan-scoped
+ * lookup) instead of a direct FK on the roster row.
  */
 @ExtendWith(MockitoExtension.class)
 class OperationVehicleServiceImplTest {
@@ -125,14 +126,15 @@ class OperationVehicleServiceImplTest {
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(rosterStudentRepository.findById(student.getId())).thenReturn(Optional.of(student));
-        when(vehicleRosterRepository.findFirstByRosterStudentIdAndActiveTrue(student.getId()))
-                .thenReturn(Optional.empty());
+        when(vehicleRosterRepository.findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(
+                plan.getId(), student.getId())).thenReturn(Optional.empty());
+        when(vehicleRosterRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         AssignStudentVehicleRequest req = new AssignStudentVehicleRequest();
         req.setOperationVehicleId(vehicle.getId());
         service.assignStudent(plan.getId(), student.getId(), req, UUID.randomUUID(), false);
 
-        var captor = org.mockito.ArgumentCaptor.forClass(OperationVehicleRoster.class);
+        ArgumentCaptor<OperationVehicleRoster> captor = ArgumentCaptor.forClass(OperationVehicleRoster.class);
         verify(vehicleRosterRepository).save(captor.capture());
         assertThat(captor.getValue().getOperationVehicleId()).isEqualTo(vehicle.getId());
         assertThat(captor.getValue().getRosterStudentId()).isEqualTo(student.getId());
@@ -142,14 +144,12 @@ class OperationVehicleServiceImplTest {
     void assignStudent_nullVehicleId_deactivatesCurrentAssignment() {
         OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
         BookingRosterStudent student = mockStudent(plan.getId());
-        OperationVehicleRoster existing = new OperationVehicleRoster();
-        existing.setOperationPlanId(plan.getId());
-        existing.setOperationVehicleId(UUID.randomUUID());
-        existing.setRosterStudentId(student.getId());
+        OperationVehicleRoster existing = new OperationVehicleRoster(
+                plan.getId(), UUID.randomUUID(), student.getId(), UUID.randomUUID());
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(rosterStudentRepository.findById(student.getId())).thenReturn(Optional.of(student));
-        when(vehicleRosterRepository.findFirstByRosterStudentIdAndActiveTrue(student.getId()))
-                .thenReturn(Optional.of(existing));
+        when(vehicleRosterRepository.findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(
+                plan.getId(), student.getId())).thenReturn(Optional.of(existing));
 
         AssignStudentVehicleRequest req = new AssignStudentVehicleRequest();
         req.setOperationVehicleId(null);
@@ -240,6 +240,7 @@ class OperationVehicleServiceImplTest {
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).studentCount()).isEqualTo(25);
+        verify(vehicleRosterRepository).countByOperationVehicleIdAndActiveTrue(vehicle.getId());
     }
 
     private BookingRosterStudent mockStudent(UUID planId) {

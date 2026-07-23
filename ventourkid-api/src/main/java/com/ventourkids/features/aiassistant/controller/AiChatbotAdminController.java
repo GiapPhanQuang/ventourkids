@@ -3,7 +3,6 @@ package com.ventourkids.features.aiassistant.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.aiassistant.dto.AiChatbotConfigResponse;
 import com.ventourkids.features.aiassistant.dto.AiFaqEntryResponse;
-import com.ventourkids.features.aiassistant.dto.AiKnowledgeDocumentResponse;
 import com.ventourkids.features.aiassistant.dto.CreateAiFaqEntryRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiChatbotConfigRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiFaqEntryRequest;
@@ -13,7 +12,6 @@ import com.ventourkids.features.aiassistant.dto.AiKnowledgeChunkResponse;
 import com.ventourkids.features.aiassistant.dto.CreateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.service.AiKnowledgeChunkService;
-import com.ventourkids.features.aiassistant.service.AiKnowledgeDocumentService;
 import com.ventourkids.features.aiassistant.service.KnowledgeBaseIndexer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,14 +34,13 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 import java.util.UUID;
 
-@Tag(name = "AI Chatbot Admin", description = "Admin management for chatbot configuration, FAQ and knowledge documents")
+@Tag(name = "AI Chatbot Admin", description = "Admin management for chatbot configuration, FAQ and knowledge chunks")
 @RestController
 @RequestMapping("/api/v1/admin/ai-chatbot")
 @RequiredArgsConstructor
 public class AiChatbotAdminController {
     private final AiChatbotConfigService chatbotConfigService;
     private final AiFaqService faqService;
-    private final AiKnowledgeDocumentService knowledgeDocumentService;
     private final AiKnowledgeChunkService knowledgeChunkService;
     private final KnowledgeBaseIndexer knowledgeBaseIndexer;
 
@@ -95,31 +92,6 @@ public class AiChatbotAdminController {
         return ApiResponse.success("Chatbot FAQ entry deleted successfully", null);
     }
 
-    @GetMapping("/knowledge")
-    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "List uploaded knowledge documents")
-    public ApiResponse<List<AiKnowledgeDocumentResponse>> listKnowledgeDocuments() {
-        return ApiResponse.success("Knowledge documents retrieved successfully", knowledgeDocumentService.listAll());
-    }
-
-    @PostMapping(value = "/knowledge", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "Upload markdown knowledge document")
-    public ApiResponse<AiKnowledgeDocumentResponse> uploadKnowledgeDocument(
-            Authentication authentication,
-            @RequestPart("file") MultipartFile file) {
-        return ApiResponse.success("Knowledge document uploaded successfully",
-                knowledgeDocumentService.upload(actorId(authentication), file));
-    }
-
-    @DeleteMapping("/knowledge/{id}")
-    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "Delete uploaded knowledge document")
-    public ApiResponse<Void> deleteKnowledgeDocument(@PathVariable UUID id) {
-        knowledgeDocumentService.delete(id);
-        return ApiResponse.success("Knowledge document deleted successfully", null);
-    }
-
     @GetMapping("/chunks")
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
     @Operation(summary = "List knowledge base chunks")
@@ -158,7 +130,7 @@ public class AiChatbotAdminController {
 
     @PostMapping(value = "/chunks/import-markdown", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "Import markdown file into knowledge chunks (without keeping a document record)")
+    @Operation(summary = "Import markdown file into knowledge chunks")
     public ApiResponse<Integer> importMarkdownChunks(
             Authentication authentication,
             @RequestPart("file") MultipartFile file) throws java.io.IOException {

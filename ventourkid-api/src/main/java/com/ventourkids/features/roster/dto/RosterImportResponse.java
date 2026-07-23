@@ -8,17 +8,24 @@ import java.util.UUID;
 /**
  * Result returned by a roster import request.
  *
- * @param importBatchId  import batch identifier
- * @param status         final import status
- * @param totalRows      number of parsed data rows
- * @param successCount   number of persisted rows
- * @param failedCount    number of rejected rows
- * @param insertedCount  number of newly inserted rows
- * @param updatedCount   number of existing rows updated in UPDATE_EXISTING mode
- * @param skippedCount   number of existing rows accepted without changes in SKIP_EXISTING mode
- * @param classSummary   PII-free per-class counters
- * @param errors         PII-free row errors
- * @param missingHeaders missing required template headers, if the file template is invalid
+ * @param importBatchId           import batch identifier
+ * @param status                  final import status
+ * @param totalRows               number of parsed data rows (students + accompanying)
+ * @param successCount            number of accepted rows (insert + update + skip)
+ * @param failedCount             number of rejected rows
+ * @param insertedCount           newly inserted student rows
+ * @param updatedCount            updated student rows
+ * @param skippedCount            skipped student rows
+ * @param accompanyingTotalRows   accompanying adult rows parsed
+ * @param accompanyingSuccessCount accompanying adult rows accepted
+ * @param accompanyingFailedCount accompanying adult rows rejected
+ * @param accompanyingInsertedCount newly inserted accompanying rows
+ * @param accompanyingUpdatedCount updated accompanying rows
+ * @param accompanyingSkippedCount skipped accompanying rows
+ * @param classSummary            PII-free per-class counters (students)
+ * @param roleSummary             PII-free per-role counters (accompanying)
+ * @param errors                  PII-free row errors
+ * @param missingHeaders          missing required template headers
  */
 public record RosterImportResponse(
         UUID importBatchId,
@@ -29,9 +36,32 @@ public record RosterImportResponse(
         int insertedCount,
         int updatedCount,
         int skippedCount,
+        int accompanyingTotalRows,
+        int accompanyingSuccessCount,
+        int accompanyingFailedCount,
+        int accompanyingInsertedCount,
+        int accompanyingUpdatedCount,
+        int accompanyingSkippedCount,
         List<ClassImportSummary> classSummary,
+        List<RoleImportSummary> roleSummary,
         List<RosterRowError> errors,
         List<String> missingHeaders) {
+
+    public RosterImportResponse(UUID importBatchId,
+                                RosterImportStatus status,
+                                int totalRows,
+                                int successCount,
+                                int failedCount,
+                                int insertedCount,
+                                int updatedCount,
+                                int skippedCount,
+                                List<ClassImportSummary> classSummary,
+                                List<RosterRowError> errors,
+                                List<String> missingHeaders) {
+        this(importBatchId, status, totalRows, successCount, failedCount, insertedCount, updatedCount, skippedCount,
+                0, 0, 0, 0, 0, 0, classSummary, List.of(), errors, missingHeaders);
+    }
+
     public RosterImportResponse(UUID importBatchId,
                                 RosterImportStatus status,
                                 int totalRows,

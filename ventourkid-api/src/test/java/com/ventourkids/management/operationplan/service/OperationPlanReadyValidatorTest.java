@@ -1,9 +1,6 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
-import com.ventourkids.features.roster.entity.BookingRosterStudent;
-import com.ventourkids.features.roster.entity.RosterStatus;
-import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -32,7 +29,8 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests per KTBMS-OPPLAN-TDD-002 §Nhóm E — TC-141..146 (READY validator + gates). Rewritten
  * for the operation_groups → operation_vehicles merge (see OperationVehicleRoster): "group"
- * assignment is now tracked as an active row in operation_vehicle_rosters per student.
+ * assignment is now tracked as an active row in operation_vehicle_rosters per student, and the
+ * unassigned-student count is a single repository query (countUnassignedActiveStudents).
  */
 @ExtendWith(MockitoExtension.class)
 class OperationPlanReadyValidatorTest {
@@ -43,8 +41,6 @@ class OperationPlanReadyValidatorTest {
     private OperationVehicleRepository vehicleRepository;
     @Mock
     private OperationVehicleRosterRepository vehicleRosterRepository;
-    @Mock
-    private BookingRosterStudentRepository rosterStudentRepository;
     @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
@@ -59,7 +55,7 @@ class OperationPlanReadyValidatorTest {
     void setUp() {
         gateProperties = new OperationReadyGateProperties();
         validator = new OperationPlanReadyValidator(checkpointRepository, vehicleRepository, vehicleRosterRepository,
-                rosterStudentRepository, tourGuideProfileRepository, gateProperties,
+                tourGuideProfileRepository, gateProperties,
                 insuranceReadyGate, mealAllergyReadyGate);
     }
 
@@ -74,10 +70,7 @@ class OperationPlanReadyValidatorTest {
     /** Stub mọi nguồn gate về trạng thái "đã đủ điều kiện" — test override từng gate cần fail. */
     private void stubAllPassing(OperationPlan plan) {
         plan.setRosterLockedAt(Instant.now());
-        lenient().when(rosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(),
-                RosterStatus.ACTIVE)).thenReturn(List.of());
-        lenient().when(vehicleRosterRepository.findByOperationPlanIdAndActiveTrue(plan.getId()))
-                .thenReturn(List.of());
+        lenient().when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(0L);
         lenient().when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of());
         lenient().when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
                 .thenReturn(List.of());
@@ -113,11 +106,7 @@ class OperationPlanReadyValidatorTest {
     void check_studentsWithoutVehicle_failsG11Group() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
-        BookingRosterStudent s1 = mockStudent(UUID.randomUUID());
-        BookingRosterStudent s2 = mockStudent(UUID.randomUUID());
-        BookingRosterStudent s3 = mockStudent(UUID.randomUUID());
-        when(rosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
-                .thenReturn(List.of(s1, s2, s3));
+        when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(3L);
 
         ReadyCheckResponse result = validator.check(plan);
 
@@ -264,12 +253,6 @@ class OperationPlanReadyValidatorTest {
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G17-meal").passed()).isFalse();
-    }
-
-    private BookingRosterStudent mockStudent(UUID id) {
-        BookingRosterStudent student = org.mockito.Mockito.mock(BookingRosterStudent.class);
-        lenient().when(student.getId()).thenReturn(id);
-        return student;
     }
 
     private com.ventourkids.management.operationplan.dto.ReadyGateResult gate(ReadyCheckResponse response,

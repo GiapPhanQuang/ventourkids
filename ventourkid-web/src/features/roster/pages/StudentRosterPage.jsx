@@ -10,6 +10,8 @@ import {
   Paper,
   Select,
   Stack,
+  Tab,
+  Tabs,
   Typography,
 } from '@mui/material'
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
@@ -22,6 +24,7 @@ import { toast } from 'sonner'
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import { listBookings } from '../../booking/api/bookingApi'
 import { rosterApi } from '../api/rosterApi'
+import AccompanyingTable from '../components/AccompanyingTable'
 import RosterImportModal from '../components/RosterImportModal'
 import RosterSummaryCards from '../components/RosterSummaryCards'
 import RosterTable from '../components/RosterTable'
@@ -46,6 +49,8 @@ function StudentRosterPage() {
   const [bookings, setBookings] = useState([])
   const [selectedBookingId, setSelectedBookingId] = useState('')
   const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState('students')
+
   const [students, setStudents] = useState([])
   const [studentsLoading, setStudentsLoading] = useState(false)
   const [studentFilters, setStudentFilters] = useState({
@@ -53,7 +58,17 @@ function StudentRosterPage() {
     className: '',
     status: 'ACTIVE',
   })
+
+  const [adults, setAdults] = useState([])
+  const [adultsLoading, setAdultsLoading] = useState(false)
+  const [adultFilters, setAdultFilters] = useState({
+    query: '',
+    role: '',
+    status: 'ACTIVE',
+  })
+
   const [importModalOpen, setImportModalOpen] = useState(false)
+  const [importScope, setImportScope] = useState('STUDENTS')
   const [latestResult, setLatestResult] = useState(null)
 
   const selectedBooking = useMemo(
@@ -90,6 +105,35 @@ function StudentRosterPage() {
     }
   }, [])
 
+  const fetchAdults = useCallback(async (bookingId, statusFilter) => {
+    if (!bookingId) {
+      setAdults([])
+      setAdultsLoading(false)
+      return
+    }
+    try {
+      const data = await rosterApi.listAccompanying(bookingId, { status: statusFilter })
+      setAdults(data)
+    } catch (error) {
+      toast.error(error?.message || 'Không thể tải danh sách GV / PH đi kèm.')
+    } finally {
+      setAdultsLoading(false)
+    }
+  }, [])
+
+  const refreshRosterLists = useCallback(
+    async (bookingId) => {
+      if (!bookingId) return
+      setStudentsLoading(true)
+      setAdultsLoading(true)
+      await Promise.all([
+        fetchStudents(bookingId, studentFilters.status),
+        fetchAdults(bookingId, adultFilters.status),
+      ])
+    },
+    [adultFilters.status, fetchAdults, fetchStudents, studentFilters.status],
+  )
+
   useEffect(() => {
     listBookings()
       .then((data) => {
@@ -103,14 +147,30 @@ function StudentRosterPage() {
 
   useEffect(() => {
     if (!selectedBookingId) {
+      setStudents([])
+      setAdults([])
       return
     }
+    setStudentsLoading(true)
     rosterApi
       .listStudents(selectedBookingId, { status: studentFilters.status })
       .then((data) => setStudents(data))
       .catch((error) => toast.error(error?.message || 'Không thể tải danh sách học sinh.'))
       .finally(() => setStudentsLoading(false))
   }, [selectedBookingId, studentFilters.status])
+
+  useEffect(() => {
+    if (!selectedBookingId) {
+      setAdults([])
+      return
+    }
+    setAdultsLoading(true)
+    rosterApi
+      .listAccompanying(selectedBookingId, { status: adultFilters.status })
+      .then((data) => setAdults(data))
+      .catch((error) => toast.error(error?.message || 'Không thể tải danh sách GV / PH đi kèm.'))
+      .finally(() => setAdultsLoading(false))
+  }, [selectedBookingId, adultFilters.status])
 
   const handleRefreshBookings = async () => {
     setLoading(true)
@@ -123,15 +183,27 @@ function StudentRosterPage() {
     await fetchStudents(selectedBookingId, studentFilters.status)
   }
 
-  const handleImported = (result) => {
+  const handleRefreshAdults = async () => {
+    if (!selectedBookingId) return
+    setAdultsLoading(true)
+    await fetchAdults(selectedBookingId, adultFilters.status)
+  }
+
+  const handleImported = (result, scope = 'STUDENTS') => {
     setLatestResult({
       bookingId: selectedBookingId,
       bookingName: bookingLabel(selectedBooking),
       importedAt: new Date().toISOString(),
+      importScope: scope,
       ...result,
     })
-    setStudentsLoading(true)
-    fetchStudents(selectedBookingId, studentFilters.status)
+    setActiveTab(scope === 'ACCOMPANYING' ? 'accompanying' : 'students')
+    refreshRosterLists(selectedBookingId)
+  }
+
+  const openImportModal = (scope) => {
+    setImportScope(scope)
+    setImportModalOpen(true)
   }
 
   const classOptions = useMemo(
@@ -139,34 +211,59 @@ function StudentRosterPage() {
     [students],
   )
 
+  const roleOptions = useMemo(
+    () => [...new Set(adults.map((adult) => adult.participantRole).filter(Boolean))].sort(),
+    [adults],
+  )
+
   const visibleStudents = useMemo(() => {
     const query = studentFilters.query.trim().toLowerCase()
     const className = studentFilters.className.trim().toLowerCase()
     return students.filter((student) => {
-      const matchesQuery = !query || [
-        student.fullName,
-        student.fullNameMasked,
-        student.parentPhone,
-        student.parentPhoneMasked,
-        student.gender,
-        student.notes,
-        student.studentCode,
-      ].some((value) => String(value || '').toLowerCase().includes(query))
+      const matchesQuery =
+        !query ||
+        [
+          student.fullName,
+          student.fullNameMasked,
+          student.parentPhone,
+          student.parentPhoneMasked,
+          student.gender,
+          student.notes,
+          student.studentCode,
+        ].some((value) => String(value || '').toLowerCase().includes(query))
       const matchesClass = !className || String(student.className || '').toLowerCase() === className
       return matchesQuery && matchesClass
     })
   }, [students, studentFilters.className, studentFilters.query])
 
+  const visibleAdults = useMemo(() => {
+    const query = adultFilters.query.trim().toLowerCase()
+    const role = adultFilters.role.trim().toUpperCase()
+    return adults.filter((adult) => {
+      const matchesQuery =
+        !query ||
+        [
+          adult.fullName,
+          adult.fullNameMasked,
+          adult.phone,
+          adult.phoneMasked,
+          adult.assignedClassName,
+          adult.participantRole,
+        ].some((value) => String(value || '').toLowerCase().includes(query))
+      const matchesRole = !role || String(adult.participantRole || '').toUpperCase() === role
+      return matchesQuery && matchesRole
+    })
+  }, [adults, adultFilters.query, adultFilters.role])
+
   const canImport = Boolean(selectedBookingId)
 
   return (
     <Stack spacing={3.5}>
-      {/* Page Header */}
       <AppPageHeader
-        title="Quản lý Danh sách Học sinh (Student Roster)"
-        description="Nhập và theo dõi danh sách học sinh tham quan theo từng Booking chuyến đi. Dữ liệu được bảo mật theo Booking và áp dụng chính sách lưu trữ (Data Retention)."
+        title="Quản lý Roster chuyến đi"
+        description="Nhập và theo dõi danh sách học sinh, giáo viên đi kèm và phụ huynh đi kèm theo từng Booking. Dữ liệu PII được mã hóa và áp dụng chính sách lưu trữ."
         action={
-          <Stack direction="row" spacing={1.25}>
+          <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
             <Button
               variant="outlined"
               startIcon={<RefreshOutlinedIcon />}
@@ -179,7 +276,7 @@ function StudentRosterPage() {
             <Button
               variant="contained"
               startIcon={<UploadFileIcon />}
-              onClick={() => setImportModalOpen(true)}
+              onClick={() => openImportModal('STUDENTS')}
               disabled={!canImport || loading}
               sx={{
                 borderRadius: 2,
@@ -188,13 +285,22 @@ function StudentRosterPage() {
                 boxShadow: '0 4px 14px rgba(37, 99, 235, 0.25)',
               }}
             >
-              Import danh sách Excel/CSV
+              Import học sinh
+            </Button>
+            <Button
+              variant="outlined"
+              color="secondary"
+              startIcon={<UploadFileIcon />}
+              onClick={() => openImportModal('ACCOMPANYING')}
+              disabled={!canImport || loading}
+              sx={{ borderRadius: 2, fontWeight: 700, px: 2.5 }}
+            >
+              Import GV / PH đi kèm
             </Button>
           </Stack>
         }
       />
 
-      {/* Booking Selector Card */}
       <Paper
         variant="outlined"
         sx={{
@@ -237,7 +343,9 @@ function StudentRosterPage() {
                   onChange={(event) => {
                     setSelectedBookingId(event.target.value)
                     setLatestResult(null)
+                    setActiveTab('students')
                     setStudentFilters({ query: '', className: '', status: 'ACTIVE' })
+                    setAdultFilters({ query: '', role: '', status: 'ACTIVE' })
                   }}
                   sx={{ borderRadius: 2, fontWeight: 600 }}
                 >
@@ -275,16 +383,35 @@ function StudentRosterPage() {
                 <Stack direction="row" spacing={1} alignItems="center">
                   <GroupsOutlinedIcon color="action" fontSize="small" />
                   <Typography variant="body2" color="text.secondary">
-                    Số lượng học sinh dự kiến:{' '}
+                    Học sinh dự kiến:{' '}
                     <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
                       {selectedBooking.expectedStudentCount ?? 'Chưa cập nhật'}
+                    </Typography>
+                    {' · '}
+                    Đã import:{' '}
+                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                      {students.filter((s) => s.rosterStatus === 'ACTIVE').length} HS
+                    </Typography>
+                    {' · '}
+                    GV:{' '}
+                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                      {adults.filter((a) => a.rosterStatus === 'ACTIVE' && a.participantRole === 'TEACHER').length}
+                    </Typography>
+                    {' · '}
+                    PH đi kèm:{' '}
+                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                      {
+                        adults.filter(
+                          (a) => a.rosterStatus === 'ACTIVE' && a.participantRole === 'ACCOMPANYING_PARENT',
+                        ).length
+                      }
                     </Typography>
                   </Typography>
                 </Stack>
                 <Stack direction="row" spacing={1} alignItems="center">
                   <EventOutlinedIcon color="action" fontSize="small" />
                   <Typography variant="body2" color="text.secondary">
-                    Ngày khởi hành dự kiến:{' '}
+                    Ngày khởi hành:{' '}
                     <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
                       {formatDate(selectedBooking.desiredTourDate)}
                     </Typography>
@@ -294,40 +421,73 @@ function StudentRosterPage() {
             </Box>
           ) : !loading && bookings.length === 0 ? (
             <Alert severity="warning" sx={{ borderRadius: 2 }}>
-              Tài khoản trường hiện chưa có booking nào. Vui lòng tạo đề xuất hoặc xác nhận booking trước khi nhập danh sách học sinh.
+              Tài khoản trường hiện chưa có booking nào. Vui lòng tạo đề xuất hoặc xác nhận booking trước khi nhập roster.
             </Alert>
           ) : null}
         </Stack>
       </Paper>
 
-      {/* KPI Overview Cards & Latest Import Banner */}
       {selectedBooking && (
         <RosterSummaryCards
           selectedBooking={selectedBooking}
           students={students}
+          adults={adults}
           classOptions={classOptions}
           latestResult={latestResult}
         />
       )}
 
-      {/* Roster Data Table */}
-      <RosterTable
-        students={students}
-        visibleStudents={visibleStudents}
-        studentsLoading={studentsLoading}
-        studentFilters={studentFilters}
-        setStudentFilters={setStudentFilters}
-        classOptions={classOptions}
-        selectedBookingId={selectedBookingId}
-        onRefresh={handleRefreshStudents}
-      />
+      <Box>
+        <Tabs
+          value={activeTab}
+          onChange={(_event, value) => setActiveTab(value)}
+          sx={{
+            mb: 2,
+            minHeight: 48,
+            '& .MuiTab-root': { fontWeight: 700, minHeight: 48, textTransform: 'none' },
+          }}
+        >
+          <Tab
+            value="students"
+            label={`Học sinh (${students.filter((s) => s.rosterStatus === 'ACTIVE').length})`}
+          />
+          <Tab
+            value="accompanying"
+            label={`GV / PH đi kèm (${adults.filter((a) => a.rosterStatus === 'ACTIVE').length})`}
+          />
+        </Tabs>
 
-      {/* Import Excel / CSV Modal */}
+        {activeTab === 'students' ? (
+          <RosterTable
+            students={students}
+            visibleStudents={visibleStudents}
+            studentsLoading={studentsLoading}
+            studentFilters={studentFilters}
+            setStudentFilters={setStudentFilters}
+            classOptions={classOptions}
+            selectedBookingId={selectedBookingId}
+            onRefresh={handleRefreshStudents}
+          />
+        ) : (
+          <AccompanyingTable
+            adults={adults}
+            visibleAdults={visibleAdults}
+            loading={adultsLoading}
+            filters={adultFilters}
+            setFilters={setAdultFilters}
+            roleOptions={roleOptions}
+            selectedBookingId={selectedBookingId}
+            onRefresh={handleRefreshAdults}
+          />
+        )}
+      </Box>
+
       <RosterImportModal
         open={importModalOpen}
         onClose={() => setImportModalOpen(false)}
         bookingId={selectedBookingId}
         bookingLabel={bookingLabel(selectedBooking)}
+        importScope={importScope}
         onImported={handleImported}
       />
     </Stack>
