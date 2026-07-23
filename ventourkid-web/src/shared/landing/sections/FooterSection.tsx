@@ -1,23 +1,33 @@
 import { Camera, Compass, Video, X } from 'lucide-react'
 import { motion } from 'motion/react'
+import { Link } from 'react-router-dom'
 
 import BrandLogo from '../components/BrandLogo'
 import MarketingPillButton from '../components/MarketingPillButton'
 import { fadeUp, heroImage } from '../data/landingData'
 
+const quickLinks = [
+  { label: 'Trang chủ', href: '#home' },
+  { label: 'Gói tour', href: '#packages' },
+  { label: 'Tin tức', href: '#blog' },
+  { label: 'Cách đặt tour', href: '#how-it-works' },
+]
+
 function FooterSection() {
   return (
     <motion.footer {...fadeUp} className="mb-4 w-full bg-white pb-16" id="contact">
       <div className="relative min-h-[620px] w-full overflow-hidden md:min-h-screen">
-        <img alt="Bromo magic" className="absolute inset-0 size-full object-cover" src={heroImage} />
+        <img alt="Hành trình trải nghiệm VentourKids" className="absolute inset-0 size-full object-cover" src={heroImage} />
         <div className="absolute inset-0 bg-black/40" />
         <div className="relative z-10 flex min-h-[620px] flex-col items-center justify-center px-5 text-center text-white md:min-h-screen md:px-6">
-          <h2 className="max-w-[980px] text-4xl font-semibold leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">Experience the Magic of Mount Bromo Today</h2>
+          <h2 className="max-w-[980px] text-4xl font-semibold leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[72px] lg:leading-none">
+            Sẵn sàng tổ chức tour trải nghiệm cho học sinh?
+          </h2>
           <p className="mt-5 max-w-[620px] text-base leading-7 text-white/90 sm:mt-6 sm:text-lg sm:leading-8">
-            Discover breathtaking views, volcanic landscapes, and unforgettable moments in one of Indonesia's most iconic destinations.
+            Xem các gói đã công bố, chọn lịch trình phù hợp khối lớp và gửi yêu cầu đặt tour qua VentourKids.
           </p>
           <div className="mt-8">
-            <MarketingPillButton>Reserve Your Tour Now</MarketingPillButton>
+            <MarketingPillButton href="/tour-packages">Xem gói tour ngay</MarketingPillButton>
           </div>
         </div>
       </div>
@@ -25,37 +35,58 @@ function FooterSection() {
         <div>
           <BrandLogo />
           <p className="mt-6 max-w-[270px] text-sm leading-6 text-neutral-500">
-            We provide curated Mount Bromo travel experiences with expert local guides, safe transportation, and unforgettable sunrise moments.
+            Nền tảng hỗ trợ nhà trường tổ chức tour trải nghiệm an toàn, lịch trình rõ ràng và vận hành minh bạch.
           </p>
         </div>
         <div>
-          <h3 className="text-base font-medium">Quick Links</h3>
+          <h3 className="text-base font-medium">Liên kết</h3>
           <div className="mt-5 grid gap-3 text-sm text-neutral-500">
-            {['Home', 'Packages', 'Gallery', 'How it works'].map((item) => (
-              <a href="#home" key={item}>
-                {item}
+            {quickLinks.map((item) => (
+              <a className="hover:!text-neutral-800" href={item.href} key={item.label}>
+                {item.label}
               </a>
             ))}
           </div>
         </div>
         <div>
-          <h3 className="text-base font-medium">Contact Info</h3>
+          <h3 className="text-base font-medium">Liên hệ</h3>
           <div className="mt-5 grid gap-3 text-sm text-neutral-500">
-            <span>hello@ventourkids.com</span>
-            <span>+62 8XX XXXX XXX</span>
-            <span>East Java, Indonesia</span>
+            <a className="hover:!text-neutral-800" href="mailto:hello@ventourkids.com">
+              hello@ventourkids.com
+            </a>
+            <span>Hà Nội, Việt Nam</span>
+            <Link className="hover:!text-neutral-800" to="/blog">
+              Tin tức & thông báo
+            </Link>
           </div>
         </div>
         <div>
           <div className="flex flex-col gap-2 rounded-[18px] border border-neutral-200 p-2 sm:flex-row sm:rounded-full">
-            <input className="min-h-11 min-w-0 flex-1 bg-transparent px-4 text-sm outline-none" placeholder="Enter your email address" />
-            <motion.button className="rounded-full bg-neutral-950 px-6 py-3 text-sm text-white" whileHover={{ scale: 1.04 }}>
-              Subscribe
+            <input
+              aria-label="Email nhận thông tin"
+              className="min-h-11 min-w-0 flex-1 bg-transparent px-4 text-sm outline-none"
+              placeholder="Email của bạn"
+              type="email"
+            />
+            <motion.button
+              className="rounded-full bg-neutral-950 px-6 py-3 text-sm !text-white"
+              type="button"
+              whileHover={{ scale: 1.04 }}
+            >
+              Đăng ký
             </motion.button>
           </div>
-          <div className="mt-10 flex justify-center gap-4">
+          <p className="mt-3 text-xs text-neutral-400">
+            Form đăng ký sẽ kết nối hệ thống sau — hiện chưa gửi dữ liệu.
+          </p>
+          <div className="mt-8 flex justify-center gap-4">
             {[Video, Compass, Camera, X].map((Icon, index) => (
-              <button className="grid size-10 place-items-center rounded-full border border-neutral-200" key={index}>
+              <button
+                aria-label="Mạng xã hội (sắp có)"
+                className="grid size-10 place-items-center rounded-full border border-neutral-200"
+                key={index}
+                type="button"
+              >
                 <Icon size={17} />
               </button>
             ))}
@@ -63,7 +94,7 @@ function FooterSection() {
         </div>
       </div>
       <div className="mx-auto mt-16 max-w-[940px] border-t border-neutral-100 px-8 pt-8 text-center text-sm">
-        (c) 2026 VentourKids. All rights reserved.
+        © 2026 VentourKids. Bảo lưu mọi quyền.
       </div>
     </motion.footer>
   )
