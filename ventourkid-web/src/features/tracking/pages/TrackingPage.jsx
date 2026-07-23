@@ -294,6 +294,7 @@ export default function TrackingPage() {
     } finally {
       setAlertBusy(false)
     }
+  }
 
   const handleClaimOperation = async () => {
     if (!operationPlanId || claimBusy) return
@@ -313,7 +314,6 @@ export default function TrackingPage() {
     } finally {
       setClaimBusy(false)
     }
-  }
   }
 
   const handleResolve = async () => {

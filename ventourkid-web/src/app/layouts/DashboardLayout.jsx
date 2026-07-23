@@ -51,7 +51,6 @@ import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined'
 import AirportShuttleOutlinedIcon from '@mui/icons-material/AirportShuttleOutlined'
-import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 
