@@ -23,9 +23,7 @@ import CheckCircleOutlineOutlinedIcon from '@mui/icons-material/CheckCircleOutli
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import CollectionsOutlinedIcon from '@mui/icons-material/CollectionsOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
-import FamilyRestroomOutlinedIcon from '@mui/icons-material/FamilyRestroomOutlined'
 import ImageSearchOutlinedIcon from '@mui/icons-material/ImageSearchOutlined'
-import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined'
 import PersonSearchOutlinedIcon from '@mui/icons-material/PersonSearchOutlined'
 import PlaylistAddCheckOutlinedIcon from '@mui/icons-material/PlaylistAddCheckOutlined'
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
@@ -44,31 +42,21 @@ import {
   captureFaceAttendanceImage,
   closeAttendanceSession,
   getAttendanceResults,
-  getChildCurrentTour,
-  getChildMedia,
-  getChildProfile,
-  getChildTourHistory,
   getMediaReviewQueue,
   getTripMedia,
   listTripMedia,
-  linkChild,
-  linkChildByStudentId,
-  linkChildByFace,
   listActiveAttendanceTourStudents,
   listActiveAttendanceTours,
   moderateTripMedia,
   overrideAttendanceRecord,
   retryTripMediaFaceProcessing,
   searchMedia,
-  searchParentChildren,
   searchStudentImages,
   startAttendanceSession,
-  submitParentFaceSample,
   syncOfflineAttendance,
-  uploadParentFaceSample,
   uploadTripMedia,
 } from '../api/faceOpsApi'
-import { asOptional, parseJsonArray, prettyJson } from '../utils/json'
+import { parseJsonArray, prettyJson } from '../utils/json'
 
 const emptyUuid = ''
 const defaultEmbedding = Array.from({ length: 512 }, () => 0)
@@ -89,6 +77,86 @@ const mockAttendanceCheckpoints = [
     name: 'Diem tham quan',
   },
 ]
+const mockTripMediaTourContexts = [
+  {
+    tourId: '00000000-0000-4000-8000-00000000b001',
+    tourName: 'MUSEUM DISCOVERY TOUR',
+    status: 'ACTIVE',
+    schoolId: '00000000-0000-4000-8000-00000000f001',
+    schoolName: 'Mock School',
+    rosterCount: 10,
+    activities: [
+      {
+        id: '00000000-0000-4000-8000-00000000ac01',
+        name: 'Museum welcome and orientation',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000ac02',
+        name: 'Ancient artifacts gallery',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000ac03',
+        name: 'Hands-on discovery lab',
+      },
+    ],
+    checkpoints: [
+      {
+        id: '10000000-0000-4000-8000-00000000c001',
+        activityId: '00000000-0000-4000-8000-00000000ac01',
+        name: 'Museum entrance',
+      },
+      {
+        id: '10000000-0000-4000-8000-00000000c002',
+        activityId: '00000000-0000-4000-8000-00000000ac02',
+        name: 'Gallery A checkpoint',
+      },
+      {
+        id: '10000000-0000-4000-8000-00000000c003',
+        activityId: '00000000-0000-4000-8000-00000000ac03',
+        name: 'Discovery lab station',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000c001',
+        activityId: '',
+        name: 'Active tour checkpoint',
+      },
+    ],
+    groups: [
+      {
+        id: '00000000-0000-4000-8000-00000000c001',
+        name: 'Group A - Bus 1',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000c002',
+        name: 'Group B - Bus 2',
+      },
+    ],
+  },
+]
+
+function isMuseumDiscoveryTourName(value = '') {
+  const normalized = value.toLowerCase()
+  return normalized.includes('museum') && normalized.includes('discovery')
+}
+
+function resolveTripMediaTourContext(tourId, activeTours = []) {
+  const directContext = mockTripMediaTourContexts.find((tour) => tour.tourId === tourId)
+  if (directContext) return directContext
+
+  const activeTour = activeTours.find((tour) => tour.tourId === tourId)
+  if (!activeTour || !isMuseumDiscoveryTourName(activeTour.tourName || '')) return null
+
+  const museumContext = mockTripMediaTourContexts[0]
+  return {
+    ...museumContext,
+    tourId: activeTour.tourId,
+    tourName: activeTour.tourName || museumContext.tourName,
+    schoolId: activeTour.schoolId || museumContext.schoolId,
+    schoolName: activeTour.schoolName || museumContext.schoolName,
+    status: activeTour.status || museumContext.status,
+    rosterCount: activeTour.rosterCount ?? museumContext.rosterCount,
+  }
+}
 
 function compactParams(params) {
   return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined && value !== ''))
@@ -143,6 +211,21 @@ function matchLabel(match) {
   return confidence ? `${name} (${confidence})` : name
 }
 
+const FACE_MATCH_STATUS_ORDER = {
+  MATCHED: 0,
+  LOW_CONFIDENCE: 1,
+  UNKNOWN: 2,
+}
+
+function sortedFaceMatches(matches = []) {
+  return [...matches].sort((a, b) => {
+    const statusA = FACE_MATCH_STATUS_ORDER[a.matchStatus] ?? 9
+    const statusB = FACE_MATCH_STATUS_ORDER[b.matchStatus] ?? 9
+    if (statusA !== statusB) return statusA - statusB
+    return Number(b.confidence || 0) - Number(a.confidence || 0)
+  })
+}
+
 function attendanceStatusColor(status) {
   if (status === 'PRESENT') return 'success'
   if (status === 'ABSENT') return 'error'
@@ -167,6 +250,50 @@ function attendanceMethodLabel(method) {
 function formatConfidence(value) {
   if (value == null || value === '') return ''
   return `${Math.round(Number(value) * 100)}%`
+}
+
+function studentImageUrl(student) {
+  return viewableMediaUrl(
+    student?.primaryFaceImageUrl,
+    student?.profileImageUrl,
+    student?.imageUrl,
+    student?.primary_face_image_url,
+    student?.profile_image_url,
+    student?.image_url,
+  )
+}
+
+const mockMediaImageUrls = {
+  '00000000-0000-4000-8000-00000000d201': 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=900&q=80',
+  's3://ventourkids-mock/media/mock-tour-photo-001.jpg': 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=900&q=80',
+}
+
+function mediaSearchImageUrl(item) {
+  return mockMediaImageUrls[item?.mediaId] || viewableMediaUrl(
+    item?.thumbnailUrl,
+    item?.fileUrl,
+    item?.thumbnail_url,
+    item?.file_url,
+    item?.imageUrl,
+    item?.image_url,
+  ) || mockMediaImageUrls[item?.thumbnailUrl]
+    || mockMediaImageUrls[item?.fileUrl]
+    || mockMediaImageUrls[item?.thumbnail_url]
+    || mockMediaImageUrls[item?.file_url]
+}
+
+function SearchResultImage({ alt, fallback, url }) {
+  const [failed, setFailed] = useState(false)
+  if (!url || failed) return fallback
+  return (
+    <Box
+      alt={alt}
+      component="img"
+      src={url}
+      sx={{ height: '100%', objectFit: 'cover', width: '100%' }}
+      onError={() => setFailed(true)}
+    />
+  )
 }
 
 function requireValue(value, label) {
@@ -319,33 +446,6 @@ function FaceOpsConsolePage() {
       reason: 'Offline field sync',
     },
   ]))
-  const [linkForm, setLinkForm] = useState({
-    studentCode: '',
-    fullName: '',
-    dateOfBirth: '',
-    schoolCode: '',
-  })
-  const [faceLinkForm, setFaceLinkForm] = useState({
-    schoolCode: '',
-    inputImageUrl: 's3://ventourkids-local/faces/parent-link-scan.jpg',
-    matchThreshold: '0.80',
-    topK: '5',
-    embedding: prettyJson(defaultEmbedding),
-  })
-  const [parentStudentId, setParentStudentId] = useState('')
-  const [sampleUrl, setSampleUrl] = useState('s3://ventourkids-local/faces/parent-submission.jpg')
-  const [parentSearchQuery, setParentSearchQuery] = useState('')
-  const [parentSearchResults, setParentSearchResults] = useState([])
-  const [parentFaceSampleFile, setParentFaceSampleFile] = useState(null)
-  const [linkUpdateForm, setLinkUpdateForm] = useState({
-    guardianName: '',
-    relationship: 'Parent',
-    phone: '',
-    note: '',
-  })
-  const [mediaTourId, setMediaTourId] = useState('')
-  const [historyYear, setHistoryYear] = useState(new Date().getFullYear().toString())
-
   const [studentSearch, setStudentSearch] = useState({
     name: '',
     schoolId: '',
@@ -400,20 +500,37 @@ function FaceOpsConsolePage() {
   const [mediaSearchResults, setMediaSearchResults] = useState([])
 
   const activeTitle = useMemo(() => {
-    if (tab === 'parent') return 'Parent'
     if (tab === 'search') return 'Search and Elasticsearch'
     if (tab === 'media') return 'Trip Media'
     return 'Face Attendance'
   }, [tab])
-  const canLinkChild = Object.values(linkForm).every((value) => String(value || '').trim())
-  const canSearchChild = Boolean(parentSearchQuery.trim())
-  const canLinkChildByFace = Boolean(faceLinkForm.schoolCode.trim() && faceLinkForm.embedding.trim())
-  const hasParentStudentId = Boolean(parentStudentId.trim())
-  const canSubmitLinkUpdate = Boolean(parentStudentId.trim() && linkUpdateForm.guardianName.trim() && linkUpdateForm.relationship.trim() && linkUpdateForm.phone.trim())
   const canUploadTripMedia = Boolean(tripMediaUploadForm.tourId.trim() && tripMediaFile)
   const canLoadTripMedia = Boolean(tripMediaTimelineForm.tourId.trim())
   const canActOnReviewMedia = Boolean(tripMediaReviewForm.mediaId.trim())
   const hasSessionId = Boolean(sessionId.trim())
+  const canSearchSelectedStudentMedia = Boolean(mediaSearchForm.studentId.trim())
+  const tripMediaTourOptions = useMemo(() => {
+    const byId = new Map()
+    mockTripMediaTourContexts.forEach((tour) => byId.set(tour.tourId, { ...tour, mocked: true }))
+    activeTours.forEach((tour) => {
+      const context = resolveTripMediaTourContext(tour.tourId, [tour])
+      byId.set(tour.tourId, context ? { ...tour, mocked: true } : tour)
+    })
+    return Array.from(byId.values())
+  }, [activeTours])
+  const selectedTripMediaTourContext = useMemo(
+    () => resolveTripMediaTourContext(tripMediaUploadForm.tourId, activeTours),
+    [activeTours, tripMediaUploadForm.tourId],
+  )
+  const tripMediaActivityOptions = selectedTripMediaTourContext?.activities || []
+  const tripMediaCheckpointOptions = useMemo(() => {
+    const checkpoints = selectedTripMediaTourContext?.checkpoints || []
+    if (!tripMediaUploadForm.activityId) return checkpoints
+    return checkpoints.filter((checkpoint) => (
+      !checkpoint.activityId || checkpoint.activityId === tripMediaUploadForm.activityId
+    ))
+  }, [selectedTripMediaTourContext, tripMediaUploadForm.activityId])
+  const tripMediaGroupOptions = selectedTripMediaTourContext?.groups || []
   const selectedTour = useMemo(
     () => activeTours.find((tour) => tour.tourId === sessionForm.tourId),
     [activeTours, sessionForm.tourId],
@@ -660,9 +777,6 @@ function FaceOpsConsolePage() {
       } else if (data?.sessionId && Array.isArray(data?.records)) {
         setAttendanceSessionResults(data)
       }
-      if (data?.studentId) {
-        setParentStudentId(String(data.studentId))
-      }
     } catch (err) {
       setError(errorPayload(err))
       setResult({ action: label, receivedAt: new Date().toISOString() })
@@ -890,15 +1004,9 @@ function FaceOpsConsolePage() {
     }
   })
 
-  const searchChildForLink = () => runRequest('Search child for link', async () => {
-    requireValue(parentSearchQuery, 'Student ID, student code, or name')
-    const data = await searchParentChildren({ query: parentSearchQuery, size: 10 })
-    setParentSearchResults(Array.isArray(data) ? data : [])
-    return data
-  })
-
   const updateStudentMediaSearch = (field, value) => {
     setSelectedSearchStudent(null)
+    setMediaSearchResults([])
     setStudentSearch((prev) => ({ ...prev, [field]: value, page: '0' }))
     if (field === 'name') {
       setMediaSearchForm((prev) => ({ ...prev, studentId: '', studentName: value, page: '0' }))
@@ -910,7 +1018,7 @@ function FaceOpsConsolePage() {
 
   const mediaParamsForStudent = (student = selectedSearchStudent, overrides = {}) => compactParams({
     studentId: student?.studentId || mediaSearchForm.studentId,
-    studentName: student?.fullName || mediaSearchForm.studentName || studentSearch.name,
+    studentName: (student || mediaSearchForm.studentId) ? '' : mediaSearchForm.studentName || studentSearch.name,
     tourId: student?.tourId || mediaSearchForm.tourId || studentSearch.tourId,
     schoolId: student?.schoolId || mediaSearchForm.schoolId || studentSearch.schoolId,
     approved: mediaSearchForm.approved || 'false',
@@ -922,7 +1030,7 @@ function FaceOpsConsolePage() {
 
   const loadMediaForSearchStudent = async (student = selectedSearchStudent, overrides = {}) => {
     const params = mediaParamsForStudent(student, overrides)
-    requireValue(params.studentId || params.studentName, 'Student')
+    requireValue(params.studentId, 'Selected Student ID')
     const data = await searchMedia(params)
     setMediaSearchResults(Array.isArray(data?.hits) ? data.hits : [])
     return data
@@ -930,6 +1038,7 @@ function FaceOpsConsolePage() {
 
   const searchStudentImagesWithMedia = () => runRequest('Search students and media', async () => {
     requireValue(studentSearch.name, 'Name')
+    setMediaSearchResults([])
     const studentData = await searchStudentImages(compactParams({ ...studentSearch, page: '0' }))
     const hits = Array.isArray(studentData?.hits) ? studentData.hits : []
     setStudentSearchResults(hits)
@@ -944,6 +1053,7 @@ function FaceOpsConsolePage() {
   })
 
   const searchDetectedStudentMedia = () => runRequest('Search media', async () => {
+    requireValue(mediaSearchForm.studentId, 'Selected Student ID')
     return loadMediaForSearchStudent()
   })
 
@@ -969,65 +1079,34 @@ function FaceOpsConsolePage() {
     return runRequest('Search selected student media', () => loadMediaForSearchStudent(student, { page: '0' }))
   }
 
-  const selectParentSearchResult = (student) => {
-    setParentStudentId(student.studentId || '')
-    setParentSearchQuery(student.fullName || parentSearchQuery)
-    setLinkForm((prev) => ({
+  const selectTripMediaTour = (tourId) => {
+    const context = resolveTripMediaTourContext(tourId, activeTours)
+    const activityId = context?.activities?.[0]?.id || ''
+    const checkpointId = context?.checkpoints?.find((checkpoint) => checkpoint.activityId === activityId)?.id
+      || context?.checkpoints?.[0]?.id
+      || ''
+    const groupId = context?.groups?.[0]?.id || ''
+    setTripMediaUploadForm((prev) => ({
       ...prev,
-      studentCode: student.studentCode || prev.studentCode,
-      fullName: student.fullName || prev.fullName,
-      dateOfBirth: student.dateOfBirth || prev.dateOfBirth,
-      schoolCode: student.schoolId || prev.schoolCode,
+      tourId,
+      activityId,
+      checkpointId,
+      groupId,
     }))
+    setTripMediaTimelineForm((prev) => ({ ...prev, tourId }))
+    setTripMediaReviewForm((prev) => ({ ...prev, tourId }))
   }
 
-  const submitLinkUpdateWithFace = () => runRequest('Link child and upload face', async () => {
-    requireValue(parentStudentId, 'Student ID')
-    requireFields(linkUpdateForm, [
-      ['guardianName', 'Parent or guardian name'],
-      ['relationship', 'Relationship'],
-      ['phone', 'Phone'],
-    ])
-    const link = await linkChildByStudentId(parentStudentId, {
-      guardianName: linkUpdateForm.guardianName,
-      relationship: linkUpdateForm.relationship,
-      phone: linkUpdateForm.phone,
-      note: linkUpdateForm.note,
-    })
-    let faceSample = null
-    if (parentFaceSampleFile) {
-      faceSample = await uploadParentFaceSample(parentStudentId, parentFaceSampleFile)
-      if (faceSample?.imageUrl) {
-        setSampleUrl(faceSample.imageUrl)
-      }
-    }
-    return {
-      link,
-      linkUpdate: {
-        studentId: parentStudentId,
-        guardianName: linkUpdateForm.guardianName,
-        relationship: linkUpdateForm.relationship,
-        phone: linkUpdateForm.phone,
-        note: linkUpdateForm.note,
-      },
-      faceSample,
-    }
-  })
-
-  const linkSelectedChild = (student) => runRequest('Link child by selected ID', async () => {
-    requireValue(student.studentId, 'Student ID')
-    const data = await linkChildByStudentId(student.studentId)
-    selectParentSearchResult(student)
-    return data
-  })
-
-  const uploadParentSample = () => runRequest('Upload parent face sample', async () => {
-    requireValue(parentStudentId, 'Student ID')
-    if (!parentFaceSampleFile) {
-      throw makeFormError('Face image file is required', ['Face image'])
-    }
-    return uploadParentFaceSample(parentStudentId, parentFaceSampleFile)
-  })
+  const selectTripMediaActivity = (activityId) => {
+    const checkpointId = selectedTripMediaTourContext?.checkpoints?.find((checkpoint) => checkpoint.activityId === activityId)?.id
+      || selectedTripMediaTourContext?.checkpoints?.find((checkpoint) => !checkpoint.activityId)?.id
+      || ''
+    setTripMediaUploadForm((prev) => ({
+      ...prev,
+      activityId,
+      checkpointId,
+    }))
+  }
 
   const submitTripMediaUpload = () => runRequest('Upload trip media', async () => {
     requireValue(tripMediaUploadForm.tourId, 'Tour ID')
@@ -1636,262 +1715,6 @@ function FaceOpsConsolePage() {
     </Stack>
   )
 
-  const parentPanel = (
-    <Stack spacing={2.5}>
-      <FormSection
-        title="Find Child"
-        action={<Button disabled={!canSearchChild} loading={isLoading('Search child for link')} onClick={searchChildForLink} startIcon={<PersonSearchOutlinedIcon />} variant="contained">Search</Button>}
-      >
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12 }}>
-            <AppTextField
-              label="Student ID, student code, or child name"
-              value={parentSearchQuery}
-              onChange={(e) => setParentSearchQuery(e.target.value)}
-            />
-          </Grid>
-          {parentSearchResults.length > 0 ? (
-            <Grid size={{ xs: 12 }}>
-              <Stack
-                spacing={0}
-                sx={{
-                  border: '1px solid',
-                  borderColor: 'divider',
-                  borderRadius: 1,
-                  overflow: 'hidden',
-                }}
-              >
-                {parentSearchResults.map((student) => (
-                  <Box
-                    key={student.studentId}
-                    sx={{
-                      alignItems: { xs: 'stretch', md: 'center' },
-                      borderTop: '1px solid',
-                      borderColor: 'divider',
-                      display: 'grid',
-                      gap: 1,
-                      gridTemplateColumns: { xs: '1fr', md: '1.7fr 1fr auto' },
-                      px: 1.5,
-                      py: 1,
-                      '&:first-of-type': { borderTop: 0 },
-                    }}
-                  >
-                    <Box>
-                      <Typography fontWeight={800} variant="body2">{student.fullName}</Typography>
-                      <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">
-                        {student.studentId}
-                      </Typography>
-                    </Box>
-                    <Box>
-                      <Typography color="text.secondary" variant="body2">{student.schoolName || '-'}</Typography>
-                      <Typography color="text.secondary" variant="caption">{student.className || student.studentCode || '-'}</Typography>
-                    </Box>
-                    <Stack direction="row" spacing={1}>
-                      <Button onClick={() => selectParentSearchResult(student)} size="small" variant="outlined">Select</Button>
-                      <Button disabled={student.linked} loading={isLoading('Link child by selected ID')} onClick={() => linkSelectedChild(student)} size="small" variant="contained">
-                        {student.linked ? 'Linked' : 'Link'}
-                      </Button>
-                    </Stack>
-                  </Box>
-                ))}
-              </Stack>
-            </Grid>
-          ) : null}
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Link Details and Face Image"
-        action={(
-          <Stack direction="row" flexWrap="wrap" gap={1}>
-            <Button
-              disabled={!canSubmitLinkUpdate}
-              loading={isLoading('Link child and upload face')}
-              onClick={submitLinkUpdateWithFace}
-              startIcon={<SaveOutlinedIcon />}
-              variant="contained"
-            >
-              Link & Upload
-            </Button>
-            <Button
-              disabled={!hasParentStudentId || !parentFaceSampleFile}
-              loading={isLoading('Upload parent face sample')}
-              onClick={uploadParentSample}
-              startIcon={<UploadFileOutlinedIcon />}
-              variant="outlined"
-            >
-              Upload Only
-            </Button>
-          </Stack>
-        )}
-      >
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12 }}>
-            <AppTextField
-              label="Selected student ID"
-              value={parentStudentId}
-              onChange={(e) => setParentStudentId(e.target.value)}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, md: 4 }}>
-            <AppTextField
-              label="Parent or guardian name"
-              value={linkUpdateForm.guardianName}
-              onChange={(e) => setLinkUpdateForm({ ...linkUpdateForm, guardianName: e.target.value })}
-            />
-          </Grid>
-          <Grid size={{ xs: 12, md: 4 }}>
-            <TextField
-              fullWidth
-              label="Relationship"
-              onChange={(e) => setLinkUpdateForm({ ...linkUpdateForm, relationship: e.target.value })}
-              select
-              size="small"
-              value={linkUpdateForm.relationship}
-            >
-              <MenuItem value="Parent">Parent</MenuItem>
-              <MenuItem value="Mother">Mother</MenuItem>
-              <MenuItem value="Father">Father</MenuItem>
-              <MenuItem value="Guardian">Guardian</MenuItem>
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, md: 4 }}>
-            <AppTextField
-              label="Phone"
-              value={linkUpdateForm.phone}
-              onChange={(e) => setLinkUpdateForm({ ...linkUpdateForm, phone: e.target.value })}
-            />
-          </Grid>
-          <Grid size={{ xs: 12 }}>
-            <AppTextField
-              label="Note"
-              value={linkUpdateForm.note}
-              onChange={(e) => setLinkUpdateForm({ ...linkUpdateForm, note: e.target.value })}
-            />
-          </Grid>
-          <Grid size={{ xs: 12 }}>
-            <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-              <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
-                Choose face image
-                <input
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  type="file"
-                  onChange={(event) => setParentFaceSampleFile(event.target.files?.[0] || null)}
-                />
-              </Button>
-              <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">
-                {parentFaceSampleFile ? `${parentFaceSampleFile.name} (${Math.round(parentFaceSampleFile.size / 1024)} KB)` : 'No file selected'}
-              </Typography>
-            </Stack>
-          </Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Link Child"
-        action={<Button disabled={!canLinkChild} loading={isLoading('Link child')} onClick={() => runRequest('Link child', () => {
-          requireFields(linkForm, [
-            ['studentCode', 'Student code'],
-            ['fullName', 'Full name'],
-            ['dateOfBirth', 'Date of birth'],
-            ['schoolCode', 'School code'],
-          ])
-          return linkChild(linkForm)
-        })} startIcon={<LinkOutlinedIcon />} variant="contained">Link</Button>}
-      >
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Student code" value={linkForm.studentCode} onChange={(e) => setLinkForm({ ...linkForm, studentCode: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Full name" value={linkForm.fullName} onChange={(e) => setLinkForm({ ...linkForm, fullName: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Date of birth" placeholder="2018-05-15" value={linkForm.dateOfBirth} onChange={(e) => setLinkForm({ ...linkForm, dateOfBirth: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School code / School ID / School name" value={linkForm.schoolCode} onChange={(e) => setLinkForm({ ...linkForm, schoolCode: e.target.value })} /></Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Link Child by Face Scan"
-        action={<Button disabled={!canLinkChildByFace} loading={isLoading('Link child by face')} onClick={() => runRequest('Link child by face', () => {
-          requireFields(faceLinkForm, [
-            ['schoolCode', 'School code'],
-            ['embedding', 'Embedding JSON array'],
-          ])
-          return linkChildByFace({
-            schoolCode: faceLinkForm.schoolCode,
-            inputImageUrl: asOptional(faceLinkForm.inputImageUrl),
-            matchThreshold: Number(faceLinkForm.matchThreshold),
-            topK: Number(faceLinkForm.topK),
-            embedding: parseJsonArray(faceLinkForm.embedding),
-          })
-        })} startIcon={<CameraAltOutlinedIcon />} variant="contained">Scan Link</Button>}
-      >
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="School code / School ID / School name" value={faceLinkForm.schoolCode} onChange={(e) => setFaceLinkForm({ ...faceLinkForm, schoolCode: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Input image URL" value={faceLinkForm.inputImageUrl} onChange={(e) => setFaceLinkForm({ ...faceLinkForm, inputImageUrl: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Match threshold" value={faceLinkForm.matchThreshold} onChange={(e) => setFaceLinkForm({ ...faceLinkForm, matchThreshold: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Top K" value={faceLinkForm.topK} onChange={(e) => setFaceLinkForm({ ...faceLinkForm, topK: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12 }}>
-            <EmbeddingField
-              label="Scan embedding JSON array"
-              value={faceLinkForm.embedding}
-              onChange={(e) => setFaceLinkForm({ ...faceLinkForm, embedding: e.target.value })}
-            />
-          </Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Child Portal APIs"
-        action={(
-          <Stack direction="row" flexWrap="wrap" gap={1}>
-            <Button disabled={!hasParentStudentId} loading={isLoading('Get child profile')} onClick={() => runRequest('Get child profile', () => getChildProfile(parentStudentId))} startIcon={<FamilyRestroomOutlinedIcon />} variant="contained">Profile</Button>
-            <Button disabled={!hasParentStudentId} loading={isLoading('Get current tour')} onClick={() => runRequest('Get current tour', () => getChildCurrentTour(parentStudentId))} variant="outlined">Current Tour</Button>
-            <Button disabled={!hasParentStudentId} loading={isLoading('Get tour history')} onClick={() => runRequest('Get tour history', () => getChildTourHistory(parentStudentId, compactParams({ year: historyYear }))) } variant="outlined">History</Button>
-            <Button disabled={!hasParentStudentId} loading={isLoading('Get child media')} onClick={() => runRequest('Get child media', () => getChildMedia(parentStudentId, compactParams({ tourId: mediaTourId, page: 0, size: 20 }))) } variant="outlined">Media</Button>
-          </Stack>
-        )}
-      >
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12 }}><AppTextField label="Student ID" value={parentStudentId} onChange={(e) => setParentStudentId(e.target.value)} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="History year" value={historyYear} onChange={(e) => setHistoryYear(e.target.value)} /></Grid>
-          <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Media tour ID" value={mediaTourId} onChange={(e) => setMediaTourId(e.target.value)} /></Grid>
-        </Grid>
-      </FormSection>
-
-      <FormSection
-        title="Parent Face Sample"
-        action={(
-          <Stack direction="row" spacing={1}>
-            <Button disabled={!hasParentStudentId || !parentFaceSampleFile} loading={isLoading('Upload parent face sample')} onClick={uploadParentSample} startIcon={<UploadFileOutlinedIcon />} variant="contained">Upload Sample</Button>
-            <Button disabled={!hasParentStudentId} loading={isLoading('Submit parent face sample')} onClick={() => runRequest('Submit parent face sample', () => {
-              requireValue(sampleUrl, 'Sample image URL')
-              return submitParentFaceSample(parentStudentId, { imageUrl: sampleUrl, capturedAt: new Date().toISOString() })
-            })} variant="outlined">Submit Sample</Button>
-          </Stack>
-        )}
-      >
-        <Grid container spacing={2}>
-          <Grid size={{ xs: 12 }}>
-            <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-              <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
-                Choose face image
-                <input
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  type="file"
-                  onChange={(event) => setParentFaceSampleFile(event.target.files?.[0] || null)}
-                />
-              </Button>
-              <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">
-                {parentFaceSampleFile ? `${parentFaceSampleFile.name} (${Math.round(parentFaceSampleFile.size / 1024)} KB)` : 'No file selected'}
-              </Typography>
-            </Stack>
-          </Grid>
-          <Grid size={{ xs: 12 }}><AppTextField label="Sample image URL" value={sampleUrl} onChange={(e) => setSampleUrl(e.target.value)} /></Grid>
-        </Grid>
-      </FormSection>
-    </Stack>
-  )
-
   const searchPanel = (
     <Stack spacing={2.5}>
       <FormSection
@@ -1899,7 +1722,7 @@ function FaceOpsConsolePage() {
         action={(
           <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
             <Button loading={isLoading('Search students and media')} onClick={searchStudentImagesWithMedia} startIcon={<PersonSearchOutlinedIcon />} variant="outlined">Search students</Button>
-            <Button loading={isLoading('Search media')} onClick={searchDetectedStudentMedia} startIcon={<ImageSearchOutlinedIcon />} variant="contained">Search media</Button>
+            <Button disabled={!canSearchSelectedStudentMedia} loading={isLoading('Search media')} onClick={searchDetectedStudentMedia} startIcon={<ImageSearchOutlinedIcon />} variant="contained">Search selected media</Button>
           </Stack>
         )}
       >
@@ -1907,6 +1730,7 @@ function FaceOpsConsolePage() {
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Student name" value={studentSearch.name} onChange={(e) => updateStudentMediaSearch('name', e.target.value)} /></Grid>
           <Grid size={{ xs: 12, md: 6 }}><AppTextField label="Selected Student ID" value={mediaSearchForm.studentId} onChange={(e) => {
             setSelectedSearchStudent(null)
+            setMediaSearchResults([])
             setMediaSearchForm({ ...mediaSearchForm, studentId: e.target.value, page: '0' })
           }} /></Grid>
           <Grid size={{ xs: 12, md: 4 }}><AppTextField label="School ID" value={studentSearch.schoolId} onChange={(e) => updateStudentMediaSearch('schoolId', e.target.value)} /></Grid>
@@ -1936,6 +1760,7 @@ function FaceOpsConsolePage() {
                 >
                   {studentSearchResults.map((student) => {
                     const selected = selectedSearchStudent?.studentId === student.studentId || mediaSearchForm.studentId === student.studentId
+                    const photoUrl = studentImageUrl(student)
                     return (
                       <Paper
                         key={student.studentId}
@@ -1964,11 +1789,11 @@ function FaceOpsConsolePage() {
                               width: 58,
                             }}
                           >
-                            {viewableMediaUrl(student.primaryFaceImageUrl) ? (
-                              <Box alt={student.fullName || student.studentId} component="img" src={viewableMediaUrl(student.primaryFaceImageUrl)} sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
-                            ) : (
-                              <PersonSearchOutlinedIcon color="action" />
-                            )}
+                            <SearchResultImage
+                              alt={student.fullName || student.studentId}
+                              fallback={<PersonSearchOutlinedIcon color="action" />}
+                              url={photoUrl}
+                            />
                           </Box>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography fontWeight={800} noWrap>{student.fullName || 'Unknown student'}</Typography>
@@ -2002,45 +1827,43 @@ function FaceOpsConsolePage() {
                   gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
                 }}
               >
-                {mediaSearchResults.map((item) => (
-                  <Paper key={item.mediaId} variant="outlined" sx={{ borderRadius: 1, overflow: 'hidden' }}>
-                    <Box
-                      sx={{
-                        alignItems: 'center',
-                        aspectRatio: '16 / 10',
-                        bgcolor: 'action.hover',
-                        display: 'flex',
-                        justifyContent: 'center',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {viewableMediaUrl(item.thumbnailUrl, item.fileUrl) ? (
-                        <Box
+                {mediaSearchResults.map((item) => {
+                  const imageUrl = mediaSearchImageUrl(item)
+                  return (
+                    <Paper key={item.mediaId} variant="outlined" sx={{ borderRadius: 1, overflow: 'hidden' }}>
+                      <Box
+                        sx={{
+                          alignItems: 'center',
+                          aspectRatio: '16 / 10',
+                          bgcolor: 'action.hover',
+                          display: 'flex',
+                          justifyContent: 'center',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <SearchResultImage
                           alt={(item.taggedStudentNames || []).join(', ') || item.mediaId}
-                          component="img"
-                          src={viewableMediaUrl(item.thumbnailUrl, item.fileUrl)}
-                          sx={{ height: '100%', objectFit: 'cover', width: '100%' }}
+                          fallback={<Typography color="text.secondary" variant="body2">Image URL unavailable</Typography>}
+                          url={imageUrl}
                         />
-                      ) : (
-                        <Typography color="text.secondary" variant="body2">Image URL unavailable</Typography>
-                      )}
-                    </Box>
-                    <Stack spacing={0.75} sx={{ p: 1.25 }}>
-                      <Stack direction="row" flexWrap="wrap" spacing={0.5} useFlexGap>
-                        {(item.taggedStudentNames || []).map((name) => (
-                          <Chip key={name} label={name} size="small" />
-                        ))}
+                      </Box>
+                      <Stack spacing={0.75} sx={{ p: 1.25 }}>
+                        <Stack direction="row" flexWrap="wrap" spacing={0.5} useFlexGap>
+                          {(item.taggedStudentNames || []).map((name) => (
+                            <Chip key={name} label={name} size="small" />
+                          ))}
+                        </Stack>
+                        <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">
+                          Media ID: {item.mediaId}
+                        </Typography>
+                        <Stack direction="row" justifyContent="space-between" spacing={1}>
+                          <Chip label={item.moderationStatus || 'UNKNOWN'} size="small" variant="outlined" />
+                          {item.score == null ? null : <Chip label={`${Math.round(Number(item.score) * 100)}%`} size="small" color="success" />}
+                        </Stack>
                       </Stack>
-                      <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">
-                        Media ID: {item.mediaId}
-                      </Typography>
-                      <Stack direction="row" justifyContent="space-between" spacing={1}>
-                        <Chip label={item.moderationStatus || 'UNKNOWN'} size="small" variant="outlined" />
-                        {item.score == null ? null : <Chip label={`${Math.round(Number(item.score) * 100)}%`} size="small" color="success" />}
-                      </Stack>
-                    </Stack>
-                  </Paper>
-                ))}
+                    </Paper>
+                  )
+                })}
               </Box>
             ) : (
               <Alert severity="info">Select a student result to load exact InsightFace media matches.</Alert>
@@ -2072,19 +1895,15 @@ function FaceOpsConsolePage() {
             <TextField
               fullWidth
               label="Active tour"
-              onChange={(e) => {
-                setTripMediaUploadForm({ ...tripMediaUploadForm, tourId: e.target.value })
-                setTripMediaTimelineForm((prev) => ({ ...prev, tourId: e.target.value }))
-                setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
-              }}
+              onChange={(e) => selectTripMediaTour(e.target.value)}
               select
               size="small"
               value={tripMediaUploadForm.tourId}
             >
               <MenuItem value="">Manual Tour ID</MenuItem>
-              {activeTours.map((tour) => (
+              {tripMediaTourOptions.map((tour) => (
                 <MenuItem key={tour.tourId} value={tour.tourId}>
-                  {tour.tourName} - {tour.schoolName || 'Unknown school'} - {tour.status}
+                  {tour.tourName} - {tour.schoolName || 'Unknown school'} - {tour.status}{tour.mocked ? ' - mock' : ''}
                 </MenuItem>
               ))}
             </TextField>
@@ -2094,15 +1913,73 @@ function FaceOpsConsolePage() {
               label="Tour ID"
               value={tripMediaUploadForm.tourId}
               onChange={(e) => {
-                setTripMediaUploadForm({ ...tripMediaUploadForm, tourId: e.target.value })
+                setTripMediaUploadForm({
+                  ...tripMediaUploadForm,
+                  tourId: e.target.value,
+                  activityId: '',
+                  checkpointId: '',
+                  groupId: '',
+                })
                 setTripMediaTimelineForm((prev) => ({ ...prev, tourId: e.target.value }))
                 setTripMediaReviewForm((prev) => ({ ...prev, tourId: e.target.value }))
               }}
             />
           </Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Activity ID" value={tripMediaUploadForm.activityId} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, activityId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Checkpoint ID" value={tripMediaUploadForm.checkpointId} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, checkpointId: e.target.value })} /></Grid>
-          <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Group ID" value={tripMediaUploadForm.groupId} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, groupId: e.target.value })} /></Grid>
+          {selectedTripMediaTourContext ? (
+            <>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <TextField
+                  fullWidth
+                  label="Activity"
+                  onChange={(e) => selectTripMediaActivity(e.target.value)}
+                  select
+                  size="small"
+                  value={tripMediaUploadForm.activityId}
+                >
+                  <MenuItem value="">No activity</MenuItem>
+                  {tripMediaActivityOptions.map((activity) => (
+                    <MenuItem key={activity.id} value={activity.id}>{activity.name}</MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <TextField
+                  fullWidth
+                  label="Checkpoint"
+                  onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, checkpointId: e.target.value })}
+                  select
+                  size="small"
+                  value={tripMediaUploadForm.checkpointId}
+                >
+                  <MenuItem value="">No checkpoint</MenuItem>
+                  {tripMediaCheckpointOptions.map((checkpoint) => (
+                    <MenuItem key={checkpoint.id} value={checkpoint.id}>{checkpoint.name}</MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+              <Grid size={{ xs: 12, md: 4 }}>
+                <TextField
+                  fullWidth
+                  label="Group"
+                  onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, groupId: e.target.value })}
+                  select
+                  size="small"
+                  value={tripMediaUploadForm.groupId}
+                >
+                  <MenuItem value="">No group</MenuItem>
+                  {tripMediaGroupOptions.map((group) => (
+                    <MenuItem key={group.id} value={group.id}>{group.name}</MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+            </>
+          ) : (
+            <>
+              <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Activity ID" value={tripMediaUploadForm.activityId} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, activityId: e.target.value })} /></Grid>
+              <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Checkpoint ID" value={tripMediaUploadForm.checkpointId} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, checkpointId: e.target.value })} /></Grid>
+              <Grid size={{ xs: 12, md: 4 }}><AppTextField label="Group ID" value={tripMediaUploadForm.groupId} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, groupId: e.target.value })} /></Grid>
+            </>
+          )}
           <Grid size={{ xs: 12 }}><AppTextField label="Caption" value={tripMediaUploadForm.caption} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, caption: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}>
             <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
@@ -2243,7 +2120,7 @@ function FaceOpsConsolePage() {
                     ) : null}
                     {item.faceMatches?.length ? (
                       <Stack direction="row" flexWrap="wrap" gap={0.5}>
-                        {item.faceMatches.slice(0, 4).map((match) => (
+                        {sortedFaceMatches(item.faceMatches).slice(0, 4).map((match) => (
                           <Chip key={match.id || `${match.studentId}-${match.confidence}`} label={matchLabel(match)} size="small" />
                         ))}
                         {item.faceMatches.length > 4 ? <Chip label={`+${item.faceMatches.length - 4}`} size="small" /> : null}
@@ -2445,7 +2322,7 @@ function FaceOpsConsolePage() {
             </Grid>
             {selectedTripMedia.faceMatches?.length ? (
               <Stack direction="row" flexWrap="wrap" gap={0.75}>
-                {selectedTripMedia.faceMatches.map((match) => (
+                {sortedFaceMatches(selectedTripMedia.faceMatches).map((match) => (
                   <Chip
                     key={match.id || `${match.studentId}-${match.confidence}`}
                     label={`${matchLabel(match)}${match.matchStatus ? ` - ${match.matchStatus}` : ''}`}
@@ -2470,7 +2347,7 @@ function FaceOpsConsolePage() {
     <Box>
       <AppPageHeader
         title="Face Ops Test Console"
-        description="Quick web surface for face attendance, parent-child linking, and Elasticsearch search APIs."
+        description="Quick web surface for face attendance, trip media, and Elasticsearch search APIs."
         action={<Chip color="primary" icon={<SearchOutlinedIcon />} label={activeTitle} variant="outlined" />}
       />
 
@@ -2483,7 +2360,6 @@ function FaceOpsConsolePage() {
           variant="scrollable"
         >
           <Tab icon={<FactCheckOutlinedIcon />} iconPosition="start" label="Attendance" value="attendance" />
-          <Tab icon={<FamilyRestroomOutlinedIcon />} iconPosition="start" label="Parent" value="parent" />
           <Tab icon={<CollectionsOutlinedIcon />} iconPosition="start" label="Trip Media" value="media" />
           <Tab icon={<ImageSearchOutlinedIcon />} iconPosition="start" label="Search" value="search" />
         </Tabs>
@@ -2492,7 +2368,6 @@ function FaceOpsConsolePage() {
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, lg: 7 }}>
           {tab === 'attendance' ? attendancePanel : null}
-          {tab === 'parent' ? parentPanel : null}
           {tab === 'media' ? mediaPanel : null}
           {tab === 'search' ? searchPanel : null}
         </Grid>

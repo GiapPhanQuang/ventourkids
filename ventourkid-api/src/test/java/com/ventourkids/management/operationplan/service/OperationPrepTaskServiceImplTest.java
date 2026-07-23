@@ -4,16 +4,15 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.management.operationplan.dto.CreatePrepTaskRequest;
 import com.ventourkids.management.operationplan.dto.OperationPrepTaskResponse;
 import com.ventourkids.management.operationplan.dto.UpdatePrepTaskStatusRequest;
-import com.ventourkids.management.operationplan.entity.OperationPrepTask;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskCategory;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskSource;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
-import com.ventourkids.management.operationplan.repository.OperationPrepTaskRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -32,12 +31,14 @@ import static org.mockito.Mockito.when;
  * line-items-and-contract-modeling đã đặc tả (gap ghi nhận, xem memory project_resource_mgmt_docs).
  * seedPrepTasksIfEmpty() do đó CHƯA được implement — operator tạo mọi task bằng tay (MANUAL) cho
  * tới khi field đó có ở phía booking, khớp EDS-000 §9.3 "degrade graceful".
+ *
+ * <p>2026-07-21: prep task chuyển từ bảng riêng sang 1 phần tử trong
+ * {@code operation_plans.prep_tasks} (jsonb) — test giờ mock {@link OperationPlanRepository} thay
+ * vì repository riêng, và assert bằng cách đọc lại {@code plan.getPrepTasks()} sau khi service lưu.
  */
 @ExtendWith(MockitoExtension.class)
 class OperationPrepTaskServiceImplTest {
 
-    @Mock
-    private OperationPrepTaskRepository prepTaskRepository;
     @Mock
     private OperationPlanRepository planRepository;
 
@@ -45,15 +46,22 @@ class OperationPrepTaskServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new OperationPrepTaskServiceImpl(prepTaskRepository, planRepository);
+        service = new OperationPrepTaskServiceImpl(planRepository);
+    }
+
+    private OperationPlan planWithId(UUID planId) {
+        OperationPlan plan = new OperationPlan();
+        plan.setId(planId);
+        return plan;
     }
 
     // OPPLAN-TC-135 — operator thêm task MANUAL.
     @Test
     void create_alwaysSetsSourceManual() {
         UUID planId = UUID.randomUUID();
-        when(planRepository.existsById(planId)).thenReturn(true);
-        when(prepTaskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        OperationPlan plan = planWithId(planId);
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(planRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         CreatePrepTaskRequest req = new CreatePrepTaskRequest();
         req.setTitle("Chuẩn bị 80 suất bữa phụ");
@@ -67,12 +75,14 @@ class OperationPrepTaskServiceImplTest {
         assertThat(res.status()).isEqualTo(OperationPrepTaskStatus.TODO);
         assertThat(res.important()).isTrue();
         assertThat(res.quantity()).isEqualTo(80);
+        assertThat(plan.getPrepTasks()).hasSize(1);
+        assertThat(plan.getPrepTasks().get(0).getId()).isEqualTo(res.id());
     }
 
     @Test
     void create_whenPlanMissing_throwsNotFound() {
         UUID planId = UUID.randomUUID();
-        when(planRepository.existsById(planId)).thenReturn(false);
+        when(planRepository.findById(planId)).thenReturn(Optional.empty());
 
         CreatePrepTaskRequest req = new CreatePrepTaskRequest();
         req.setTitle("x");
@@ -86,12 +96,13 @@ class OperationPrepTaskServiceImplTest {
     @Test
     void updateStatus_todoToDone() {
         UUID planId = UUID.randomUUID();
-        OperationPrepTask task = new OperationPrepTask();
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
         task.setId(UUID.randomUUID());
-        task.setOperationPlanId(planId);
         task.setStatus(OperationPrepTaskStatus.TODO);
-        when(prepTaskRepository.findById(task.getId())).thenReturn(Optional.of(task));
-        when(prepTaskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        OperationPlan plan = planWithId(planId);
+        plan.setPrepTasks(new java.util.ArrayList<>(java.util.List.of(task)));
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(planRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         UpdatePrepTaskStatusRequest req = new UpdatePrepTaskStatusRequest();
         req.setStatus(OperationPrepTaskStatus.DONE);
@@ -103,12 +114,13 @@ class OperationPrepTaskServiceImplTest {
     @Test
     void updateStatus_notApplicableForOptionalTask() {
         UUID planId = UUID.randomUUID();
-        OperationPrepTask task = new OperationPrepTask();
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
         task.setId(UUID.randomUUID());
-        task.setOperationPlanId(planId);
         task.setStatus(OperationPrepTaskStatus.TODO);
-        when(prepTaskRepository.findById(task.getId())).thenReturn(Optional.of(task));
-        when(prepTaskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        OperationPlan plan = planWithId(planId);
+        plan.setPrepTasks(new java.util.ArrayList<>(java.util.List.of(task)));
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(planRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         UpdatePrepTaskStatusRequest req = new UpdatePrepTaskStatusRequest();
         req.setStatus(OperationPrepTaskStatus.NOT_APPLICABLE);
@@ -119,15 +131,17 @@ class OperationPrepTaskServiceImplTest {
 
     @Test
     void updateStatus_whenTaskBelongsToDifferentPlan_throwsNotFound() {
-        OperationPrepTask task = new OperationPrepTask();
+        UUID planId = UUID.randomUUID();
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
         task.setId(UUID.randomUUID());
-        task.setOperationPlanId(UUID.randomUUID());
-        when(prepTaskRepository.findById(task.getId())).thenReturn(Optional.of(task));
+        // plan tồn tại nhưng KHÔNG chứa task này trong prepTasks — mô phỏng taskId thuộc plan khác.
+        OperationPlan plan = planWithId(planId);
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
 
         UpdatePrepTaskStatusRequest req = new UpdatePrepTaskStatusRequest();
         req.setStatus(OperationPrepTaskStatus.DONE);
 
-        assertThatThrownBy(() -> service.updateStatus(UUID.randomUUID(), task.getId(), req, UUID.randomUUID()))
+        assertThatThrownBy(() -> service.updateStatus(planId, task.getId(), req, UUID.randomUUID()))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("code", "OPPLAN_PREP_TASK_NOT_FOUND");
     }

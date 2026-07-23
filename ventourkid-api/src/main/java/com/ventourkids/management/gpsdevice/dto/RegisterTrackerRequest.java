@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size;
 
 public class RegisterTrackerRequest {
     @NotBlank
-    @Size(max = 50)
+    @Size(max = 80)
     private String deviceCode;
 
     public String getDeviceCode() {

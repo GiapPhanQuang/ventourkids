@@ -17,7 +17,7 @@ public interface OperationPlanStateMachine {
     /**
      * @param plan   the plan to transition (mutated in place on success)
      * @param event  the transition event being requested
-     * @param actorAccountId the acting account's id, recorded in OperationPlanStatusHistory
+     * @param actorAccountId the acting account's id, recorded in AuditLog (domain=OPERATION_PLAN)
      * @param reason optional free-text reason (e.g. TM return note, cancel reason), nullable
      * @throws com.ventourkids.common.exception.AppException {@code OPPLAN_INVALID_STATUS_TRANSITION}
      *         if no rule matches (plan.status, event)

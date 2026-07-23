@@ -33,7 +33,18 @@ export const rosterApi = {
     return unwrap(response, [])
   },
 
-  uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING') => {
+  listAccompanying: async (bookingId, filters = {}) => {
+    if (!bookingId) return []
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/accompanying`, {
+      params: {
+        status: filters.status || 'ACTIVE',
+        query: filters.query || undefined,
+      },
+    })
+    return unwrap(response, [])
+  },
+
+  uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING', importScope = 'STUDENTS') => {
     if (!bookingId) {
       throw new Error('Please select a booking before importing.')
     }
@@ -41,6 +52,7 @@ export const rosterApi = {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('reImportMode', reImportMode)
+    formData.append('importScope', importScope)
 
     const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/import`, formData, {
       headers: {

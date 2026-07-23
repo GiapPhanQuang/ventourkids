@@ -14,12 +14,11 @@ import { STATUS_LABELS } from '../constants'
 import OverviewTab from '../components/OverviewTab'
 import CheckpointsTab from '../components/CheckpointsTab'
 import VehiclesTab from '../components/VehiclesTab'
-import GroupsTab from '../components/GroupsTab'
 import StudentsTab from '../components/StudentsTab'
 import PrepTasksTab from '../components/PrepTasksTab'
 import ReadyCheckTab from '../components/ReadyCheckTab'
 
-const TABS = ['Tổng quan', 'Lịch trình', 'Xe', 'Nhóm', 'Học sinh', 'Chuẩn bị', 'Sẵn sàng']
+const TABS = ['Tổng quan', 'Lịch trình', 'Xe', 'Học sinh', 'Chuẩn bị', 'Sẵn sàng']
 
 function OperationPlanReviewPage() {
   const { id } = useParams()
@@ -119,7 +118,6 @@ function OperationPlanReviewPage() {
         {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
         {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
         {tab === 'Xe' && <VehiclesTab {...tabProps} />}
-        {tab === 'Nhóm' && <GroupsTab {...tabProps} />}
         {tab === 'Học sinh' && <StudentsTab {...tabProps} />}
         {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
         {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}

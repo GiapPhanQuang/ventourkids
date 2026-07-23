@@ -50,10 +50,9 @@ public class VehicleController {
     public ResponseEntity<ApiResponse<List<VehicleResponse>>> findAll(
             @RequestParam(required = false) VehicleStatus status,
             @RequestParam(required = false) UUID providerId,
-            @RequestParam(required = false) UUID vehicleTypeId,
             @RequestParam(required = false) String keyword) {
         return ResponseEntity.ok(ApiResponse.success("Vehicles",
-                service.findAll(status, providerId, vehicleTypeId, keyword)));
+                service.findAll(status, providerId, keyword)));
     }
 
     @GetMapping("/{id}")

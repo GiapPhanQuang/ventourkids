@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -26,6 +27,9 @@ import {
 } from '@mui/material'
 import CheckCircleOutlineOutlinedIcon from '@mui/icons-material/CheckCircleOutlineOutlined'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
+import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
+import CollectionsOutlinedIcon from '@mui/icons-material/CollectionsOutlined'
+import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { toast } from 'sonner'
@@ -106,6 +110,21 @@ function matchLabel(match) {
   return confidence ? `${name} (${confidence})` : name
 }
 
+const FACE_MATCH_STATUS_ORDER = {
+  MATCHED: 0,
+  LOW_CONFIDENCE: 1,
+  UNKNOWN: 2,
+}
+
+function sortedFaceMatches(matches = []) {
+  return [...matches].sort((a, b) => {
+    const statusA = FACE_MATCH_STATUS_ORDER[a.matchStatus] ?? 9
+    const statusB = FACE_MATCH_STATUS_ORDER[b.matchStatus] ?? 9
+    if (statusA !== statusB) return statusA - statusB
+    return Number(b.confidence || 0) - Number(a.confidence || 0)
+  })
+}
+
 function MediaPreview({ item }) {
   const boxSx = {
     alignItems: 'center',
@@ -154,6 +173,7 @@ function MediaPreview({ item }) {
 }
 
 function MediaReviewPage() {
+  const navigate = useNavigate()
   const [items, setItems] = useState([])
   const [tourId, setTourId] = useState('')
   const [page, setPage] = useState(0)
@@ -261,12 +281,46 @@ function MediaReviewPage() {
       <Box>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
           <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ overflowWrap: 'anywhere' }} variant="h4" fontWeight={800}>Duyệt media</Typography>
-            <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>Duyệt ảnh/video đang chờ trước khi hiển thị trên timeline.</Typography>
+            <Typography sx={{ overflowWrap: 'anywhere' }} variant="h4" fontWeight={800}>Duyệt media chuyến đi</Typography>
+            <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>Trang này chỉ hiển thị ảnh/video tour đang chờ duyệt trước khi lên timeline.</Typography>
           </Box>
           <Chip color="warning" label={pendingCountLabel} sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }} />
         </Stack>
       </Box>
+
+      <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
+        <Stack spacing={1.5}>
+          <Alert severity="info">
+            Trang này chỉ hiện media chuyến đi đang chờ duyệt. Nếu cần xem tất cả media S3, media bài viết, hoặc blog post, dùng các lối tắt bên dưới.
+          </Alert>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+            <Button
+              fullWidth
+              onClick={() => navigate('/management/media')}
+              startIcon={<PermMediaOutlinedIcon />}
+              variant="outlined"
+            >
+              Tất cả media S3
+            </Button>
+            <Button
+              fullWidth
+              onClick={() => navigate('/management/media?prefix=blog-media/')}
+              startIcon={<CollectionsOutlinedIcon />}
+              variant="outlined"
+            >
+              Media bài viết
+            </Button>
+            <Button
+              fullWidth
+              onClick={() => navigate('/management/blog-posts')}
+              startIcon={<ArticleOutlinedIcon />}
+              variant="outlined"
+            >
+              Tất cả bài viết
+            </Button>
+          </Stack>
+        </Stack>
+      </Paper>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
@@ -316,7 +370,7 @@ function MediaReviewPage() {
             {!loading && !items.length ? (
               <TableRow>
                 <TableCell colSpan={5}>
-                  <Alert severity="info">Không có media nào đang chờ duyệt.</Alert>
+                  <Alert severity="info">Không có media chuyến đi nào đang chờ duyệt. Media bài viết và blog post không nằm trong hàng chờ này.</Alert>
                 </TableCell>
               </TableRow>
             ) : items.map((item) => (
@@ -355,7 +409,7 @@ function MediaReviewPage() {
                     ) : null}
                     {item.faceMatches?.length ? (
                       <Stack direction="row" spacing={0.5} flexWrap="wrap">
-                        {item.faceMatches.slice(0, 3).map((match) => (
+                        {sortedFaceMatches(item.faceMatches).slice(0, 3).map((match) => (
                           <Chip key={match.id} label={matchLabel(match)} size="small" />
                         ))}
                         {item.faceMatches.length > 3 ? <Chip label={`+${item.faceMatches.length - 3}`} size="small" /> : null}

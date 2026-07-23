@@ -43,6 +43,8 @@ export const PERMISSIONS = Object.freeze({
   AUDIT_LOG_VIEW: 'AUDIT_LOG_VIEW',
   TOUR_VIEW: 'TOUR_VIEW',
   TRACKING_VIEW: 'TRACKING_VIEW',
+  GPS_DEVICE_MANAGE: 'GPS_DEVICE_MANAGE',
+  TRACKING_ASSIGN: 'TRACKING_ASSIGN',
   TOUR_REQUEST_VIEW: 'TOUR_REQUEST_VIEW',
   ROSTER_VIEW: 'ROSTER_VIEW',
   DOCUMENT_REVIEW: 'DOCUMENT_REVIEW',
@@ -99,6 +101,7 @@ export function getUserPermissions(user) {
 
 export function hasAnyPermission(user, requiredPermissions = []) {
   if (!requiredPermissions.length) return true
+  if (getUserRole(user) === USER_ROLES.ADMIN) return true
   const permissions = getUserPermissions(user)
   return permissions.includes('*') || requiredPermissions.some((item) => permissions.includes(item))
 }

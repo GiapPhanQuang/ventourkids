@@ -2,27 +2,20 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
-import com.ventourkids.features.roster.entity.RosterStatus;
-import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReadyGateResult;
-import com.ventourkids.management.operationplan.entity.OperationGroup;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
-import com.ventourkids.management.operationplan.entity.OperationPrepTask;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
-import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
-import com.ventourkids.management.operationplan.repository.OperationPrepTaskRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * READY validator (EDS-002 §6). Every hard gate must pass for {@code ready=true}; a task that is
@@ -35,9 +28,7 @@ public class OperationPlanReadyValidator {
 
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
-    private final OperationGroupRepository groupRepository;
-    private final OperationPrepTaskRepository prepTaskRepository;
-    private final BookingRosterStudentRepository rosterStudentRepository;
+    private final OperationVehicleRosterRepository vehicleRosterRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationReadyGateProperties gateProperties;
     private final InsuranceReadyGate insuranceReadyGate;
@@ -45,18 +36,14 @@ public class OperationPlanReadyValidator {
 
     public OperationPlanReadyValidator(OperationCheckpointRepository checkpointRepository,
             OperationVehicleRepository vehicleRepository,
-            OperationGroupRepository groupRepository,
-            OperationPrepTaskRepository prepTaskRepository,
-            BookingRosterStudentRepository rosterStudentRepository,
+            OperationVehicleRosterRepository vehicleRosterRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationReadyGateProperties gateProperties,
             InsuranceReadyGate insuranceReadyGate,
             MealAllergyReadyGate mealAllergyReadyGate) {
         this.checkpointRepository = checkpointRepository;
         this.vehicleRepository = vehicleRepository;
-        this.groupRepository = groupRepository;
-        this.prepTaskRepository = prepTaskRepository;
-        this.rosterStudentRepository = rosterStudentRepository;
+        this.vehicleRosterRepository = vehicleRosterRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.gateProperties = gateProperties;
         this.insuranceReadyGate = insuranceReadyGate;
@@ -68,7 +55,7 @@ public class OperationPlanReadyValidator {
         List<String> warnings = new ArrayList<>();
 
         gates.add(checkRoster(plan));
-        gates.add(checkGroupAssignment(plan));
+        gates.add(checkVehicleAssignment(plan));
         gates.add(checkVehicleCapacity(plan));
         gates.add(checkPrepTasks(plan, warnings));
         gates.add(checkGuideAssignment(plan));
@@ -87,32 +74,26 @@ public class OperationPlanReadyValidator {
                 passed ? null : "Danh sách học sinh chưa được chốt (roster_locked_at trống).");
     }
 
-    // G11-group — F2: mọi em ACTIVE phải có operation_group_id.
-    private ReadyGateResult checkGroupAssignment(OperationPlan plan) {
-        long unassigned = rosterStudentRepository.countByOperationPlan_IdAndRosterStatusAndOperationGroupIsNull(
-                plan.getId(), RosterStatus.ACTIVE);
+    // G11-group — F2: mọi em ACTIVE phải có 1 dòng operation_vehicle_rosters active (xếp vào 1 xe).
+    private ReadyGateResult checkVehicleAssignment(OperationPlan plan) {
+        long unassigned = vehicleRosterRepository.countUnassignedActiveStudents(plan.getId());
         boolean passed = unassigned == 0;
         return new ReadyGateResult("G11-group", passed,
-                passed ? null : unassigned + " học sinh chưa được xếp vào nhóm nào.");
+                passed ? null : unassigned + " học sinh chưa được xếp vào xe nào.");
     }
 
-    // G11-vehicle — BR-32: seat_capacity >= sĩ số nhóm. accompanying_adults_count CHƯA có ở booking
-    // (gap ghi nhận — xem memory project_resource_mgmt_docs), tạm tính thuần số học sinh trong nhóm.
+    // G11-vehicle — BR-32: seat_capacity >= sĩ số xe. accompanying_adults_count CHƯA có ở booking
+    // (gap ghi nhận — xem memory project_resource_mgmt_docs), tạm tính thuần số học sinh trên xe.
     private ReadyGateResult checkVehicleCapacity(OperationPlan plan) {
-        List<OperationGroup> groups = groupRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
-        Map<java.util.UUID, OperationVehicle> vehiclesById = vehicleRepository
-                .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()).stream()
-                .collect(Collectors.toMap(OperationVehicle::getId, Function.identity()));
+        List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
         List<String> problems = new ArrayList<>();
-        for (OperationGroup group : groups) {
-            long studentCount = rosterStudentRepository.countByOperationGroup_IdAndRosterStatus(
-                    group.getId(), RosterStatus.ACTIVE);
-            OperationVehicle vehicle = group.getOperationVehicleId() == null
-                    ? null : vehiclesById.get(group.getOperationVehicleId());
-            if (vehicle == null) {
-                problems.add("Nhóm \"" + group.getName() + "\" chưa được gán xe.");
-            } else if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() < studentCount) {
-                problems.add("Nhóm \"" + group.getName() + "\" (" + studentCount
+        for (OperationVehicle vehicle : vehicles) {
+            long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
+            if (studentCount == 0) {
+                continue;
+            }
+            if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() < studentCount) {
+                problems.add("Xe \"" + vehicle.getVehicleType() + "\" (" + studentCount
                         + " học sinh) vượt sức chứa xe (" + vehicle.getSeatCapacity() + ").");
             }
         }
@@ -124,11 +105,13 @@ public class OperationPlanReadyValidator {
     private ReadyGateResult checkPrepTasks(OperationPlan plan, List<String> warnings) {
         List<OperationPrepTaskStatus> excluded = List.of(
                 OperationPrepTaskStatus.DONE, OperationPrepTaskStatus.NOT_APPLICABLE);
-        List<OperationPrepTask> pendingImportant = prepTaskRepository
-                .findByOperationPlanIdAndImportantTrueAndStatusNotIn(plan.getId(), excluded);
+        List<OperationPrepTaskItem> pendingImportant = plan.getPrepTasks().stream()
+                .filter(OperationPrepTaskItem::isImportant)
+                .filter(t -> !excluded.contains(t.getStatus()))
+                .toList();
         boolean passed = pendingImportant.isEmpty();
 
-        long pendingRegular = prepTaskRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()).stream()
+        long pendingRegular = plan.getPrepTasks().stream()
                 .filter(t -> !t.isImportant() && !excluded.contains(t.getStatus()))
                 .count();
         if (pendingRegular > 0) {
@@ -138,19 +121,24 @@ public class OperationPlanReadyValidator {
                 passed ? null : pendingImportant.size() + " công việc chuẩn bị QUAN TRỌNG chưa hoàn tất.");
     }
 
-    // G11-guide — BR-33: mỗi nhóm có HDV, HDV đó còn ACTIVE trong registry (không check trùng lịch — backlog).
+    // G11-guide — BR-33: mỗi xe có chở học sinh phải có HDV, HDV đó còn ACTIVE trong registry
+    // (không check trùng lịch — backlog). Xe chưa xếp học sinh nào (dư/dự phòng) không bắt buộc.
     private ReadyGateResult checkGuideAssignment(OperationPlan plan) {
-        List<OperationGroup> groups = groupRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
+        List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
         List<String> problems = new ArrayList<>();
-        for (OperationGroup group : groups) {
-            if (group.getTourGuideProfileId() == null) {
-                problems.add("Nhóm \"" + group.getName() + "\" chưa được gán hướng dẫn viên.");
+        for (OperationVehicle vehicle : vehicles) {
+            long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
+            if (studentCount == 0) {
                 continue;
             }
-            TourGuideProfile guide = tourGuideProfileRepository.findById(group.getTourGuideProfileId())
+            if (vehicle.getTourGuideProfileId() == null) {
+                problems.add("Xe \"" + vehicle.getVehicleType() + "\" chưa được gán hướng dẫn viên.");
+                continue;
+            }
+            TourGuideProfile guide = tourGuideProfileRepository.findById(vehicle.getTourGuideProfileId())
                     .orElse(null);
             if (guide == null || guide.getStatus() != TourGuideStatus.ACTIVE) {
-                problems.add("Hướng dẫn viên của nhóm \"" + group.getName() + "\" không còn hoạt động.");
+                problems.add("Hướng dẫn viên của xe \"" + vehicle.getVehicleType() + "\" không còn hoạt động.");
             }
         }
         boolean passed = problems.isEmpty();

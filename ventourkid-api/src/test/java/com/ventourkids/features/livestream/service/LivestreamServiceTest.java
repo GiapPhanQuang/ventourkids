@@ -19,7 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -161,30 +160,23 @@ class LivestreamServiceTest {
          * <p>Expected: Returns token for the same sessionId without calling createRoom.</p>
          */
         @Test
-        @DisplayName("TC-001-RESUME: Tour đã có stream active và room sống → Resume session")
-        @SuppressWarnings("rawtypes")
-        void shouldResumeWhenStreamAlreadyRunning() {
+        @DisplayName("TC-001-CONFLICT: Tour đã có stream active → LIV-003 Conflict")
+        void shouldThrowConflictWhenStreamAlreadyRunning() {
             // Arrange
-            LivestreamSession liveSession = makeLiveSession();
-            when(sessionRepository.findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
-                    .thenReturn(Optional.of(liveSession));
+            when(sessionRepository.existsByTourIdAndGuideIdAndStatus(TOUR_ID, GUIDE_ID, LivestreamStatus.LIVE))
+                    .thenReturn(true);
 
             // Mock isLiveKitRoomActive = true
-            ResponseEntity<Map> listRoomsResp = ResponseEntity.ok(Map.of("rooms", List.of(Map.of("name", liveSession.getLivekitRoomId()))));
-            when(restTemplate.postForEntity(contains("/twirp/livekit.RoomService/ListRooms"), any(), eq(Map.class)))
-                    .thenReturn(listRoomsResp);
 
-            // Act
+            // Act & Assert
             StartLivestreamRequest request = new StartLivestreamRequest(TOUR_ID, "Test Title", "Test Desc", null);
-            LivestreamTokenResponse response = livestreamService.startLivestream(request, GUIDE_ID);
-
-            // Assert
-            assertThat(response).isNotNull();
-            assertThat(response.sessionId()).isEqualTo(liveSession.getId());
-            assertThat(response.token()).isNotBlank();
+            assertThatThrownBy(() -> livestreamService.startLivestream(request, GUIDE_ID))
+                    .isInstanceOf(AppException.class)
+                    .extracting("code")
+                    .isEqualTo("LIV-003");
             
             // Đảm bảo không tạo room mới
-            verify(restTemplate, never()).postForEntity(contains("/twirp/livekit.RoomService/CreateRoom"), any(), any());
+            verifyNoInteractions(restTemplate);
             verify(sessionRepository, never()).save(any());
         }
     }

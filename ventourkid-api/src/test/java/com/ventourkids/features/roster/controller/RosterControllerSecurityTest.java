@@ -2,6 +2,7 @@ package com.ventourkids.features.roster.controller;
 
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
+import com.ventourkids.features.roster.service.AccompanyingQueryService;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.RosterImportService;
 import com.ventourkids.features.roster.service.RosterStudentQueryService;
@@ -44,6 +45,9 @@ class RosterControllerSecurityTest {
 
     @MockBean
     private RosterStudentQueryService rosterStudentQueryService;
+
+    @MockBean
+    private AccompanyingQueryService accompanyingQueryService;
 
     @MockBean
     private BookingRepository bookingRepository;

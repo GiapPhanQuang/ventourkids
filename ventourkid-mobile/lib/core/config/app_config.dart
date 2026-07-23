@@ -14,4 +14,9 @@ class AppConfig {
     defaultValue:
         '356287825696-rjcnj6dam3n0r4sk5sor670hufg7n1cl.apps.googleusercontent.com',
   );
+
+  static const String map4dAccessKey = String.fromEnvironment(
+    'MAP4D_ACCESS_KEY',
+    defaultValue: '',
+  );
 }

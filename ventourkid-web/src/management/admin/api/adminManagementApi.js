@@ -56,6 +56,9 @@ export const uploadS3Object = async ({ file, prefix }) => {
   }))
 }
 
+export const updateS3Object = async (key, payload) =>
+  unwrap(await axiosClient.put(`${BASE_URL}/media/s3/objects`, payload, { params: { key } }))
+
 export const deleteS3Object = async (key) =>
   unwrap(await axiosClient.delete(`${BASE_URL}/media/s3/objects`, { params: { key } }))
 

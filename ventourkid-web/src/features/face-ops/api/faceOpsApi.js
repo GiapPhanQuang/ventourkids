@@ -35,42 +35,6 @@ export const closeAttendanceSession = async (sessionId) =>
 export const syncOfflineAttendance = async (payload) =>
   unwrap(await axiosClient.post('/v1/offline/sync', payload))
 
-export const linkChild = async (payload) =>
-  unwrap(await axiosClient.post('/v1/parents/link-child', payload))
-
-export const searchParentChildren = async (params) =>
-  unwrap(await axiosClient.get('/v1/parents/link-child/search', { params }))
-
-export const linkChildByStudentId = async (studentId, payload = {}) =>
-  unwrap(await axiosClient.post(`/v1/parents/link-child/${studentId}`, payload))
-
-export const linkChildByFace = async (payload) =>
-  unwrap(await axiosClient.post('/v1/parents/link-child/face', payload))
-
-export const getChildProfile = async (studentId) =>
-  unwrap(await axiosClient.get(`/v1/parents/children/${studentId}`))
-
-export const submitParentFaceSample = async (studentId, payload) =>
-  unwrap(await axiosClient.post(`/v1/parents/children/${studentId}/face/samples`, payload))
-
-export const uploadParentFaceSample = async (studentId, file) => {
-  const formData = new FormData()
-  formData.append('file', file)
-  formData.append('capturedAt', new Date().toISOString())
-  return unwrap(await axiosClient.post(`/v1/parents/children/${studentId}/face/samples/upload`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  }))
-}
-
-export const getChildCurrentTour = async (studentId) =>
-  unwrap(await axiosClient.get(`/v1/parents/children/${studentId}/tours/current`))
-
-export const getChildTourHistory = async (studentId, params = {}) =>
-  unwrap(await axiosClient.get(`/v1/parents/children/${studentId}/tours/history`, { params }))
-
-export const getChildMedia = async (studentId, params = {}) =>
-  unwrap(await axiosClient.get(`/v1/parents/children/${studentId}/media`, { params }))
-
 export const searchStudentImages = async (params) =>
   unwrap(await axiosClient.get('/v1/search/students/images', { params }))
 

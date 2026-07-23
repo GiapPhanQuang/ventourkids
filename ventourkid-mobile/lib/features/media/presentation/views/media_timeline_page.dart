@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/tour_media_item.dart';
+import '../widgets/media_activity_panel.dart';
 
 class MediaTimelinePage extends ConsumerStatefulWidget {
   const MediaTimelinePage({super.key, required this.tourId});
@@ -121,87 +122,105 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(
-        title: const Text('Thư viện ảnh chuyến đi'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.pop(),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Làm mới',
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh_rounded),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: AppTheme.surfaceLight,
+        appBar: AppBar(
+          title: const Text('Thư viện ảnh chuyến đi'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => context.pop(),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Column(
-              children: [
-                _Toolbar(
-                  filters: _filters,
-                  selected: _filter,
-                  studentNameController: _studentNameController,
-                  captionController: _captionController,
-                  selectedFile: _selectedFile,
-                  uploading: _uploading,
-                  onFilterChanged: (value) {
-                    setState(() => _filter = value);
-                    _reload();
-                  },
-                  onStudentChanged: _reload,
-                  onPickGallery: _pickGallery,
-                  onPickCamera: _pickCamera,
-                  onClearSelectedFile: () =>
-                      setState(() => _selectedFile = null),
-                  onUpload: _uploadSelectedFile,
-                ),
-                Expanded(
-                  child: FutureBuilder<List<TourMediaItem>>(
-                    future: _future,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      final items = snapshot.data ?? const [];
-                      if (items.isEmpty) {
-                        return Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              _filter == 'MY_CHILD' && _studentFilterName.isEmpty
-                                  ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
-                                  : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        );
-                      }
-                      return RefreshIndicator(
-                        onRefresh: () async => _reload(),
-                        child: GridView.builder(
-                          padding: const EdgeInsets.all(16),
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 240,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio: 0.78,
+          actions: [
+            IconButton(
+              tooltip: 'Làm mới',
+              onPressed: _reload,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+          bottom: const TabBar(
+            tabs: [
+              Tab(icon: Icon(Icons.photo_library_outlined), text: 'Thu vien'),
+              Tab(icon: Icon(Icons.route_outlined), text: 'Di chuyen'),
+            ],
+          ),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: TabBarView(
+                children: [
+                  Column(
+                    children: [
+                      _Toolbar(
+                        filters: _filters,
+                        selected: _filter,
+                        studentNameController: _studentNameController,
+                        captionController: _captionController,
+                        selectedFile: _selectedFile,
+                        uploading: _uploading,
+                        onFilterChanged: (value) {
+                          setState(() => _filter = value);
+                          _reload();
+                        },
+                        onStudentChanged: _reload,
+                        onPickGallery: _pickGallery,
+                        onPickCamera: _pickCamera,
+                        onClearSelectedFile: () =>
+                            setState(() => _selectedFile = null),
+                        onUpload: _uploadSelectedFile,
+                      ),
+                      Expanded(
+                        child: FutureBuilder<List<TourMediaItem>>(
+                          future: _future,
+                          builder: (context, snapshot) {
+                            if (snapshot.connectionState ==
+                                ConnectionState.waiting) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            final items = snapshot.data ?? const [];
+                            if (items.isEmpty) {
+                              return Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Text(
+                                    _filter == 'MY_CHILD' &&
+                                            _studentFilterName.isEmpty
+                                        ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
+                                        : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              );
+                            }
+                            return RefreshIndicator(
+                              onRefresh: () async => _reload(),
+                              child: GridView.builder(
+                                padding: const EdgeInsets.all(16),
+                                gridDelegate:
+                                    const SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 240,
+                                      mainAxisSpacing: 12,
+                                      crossAxisSpacing: 12,
+                                      childAspectRatio: 0.78,
+                                    ),
+                                itemCount: items.length,
+                                itemBuilder: (context, index) =>
+                                    _MediaTile(item: items[index]),
                               ),
-                          itemCount: items.length,
-                          itemBuilder: (context, index) =>
-                              _MediaTile(item: items[index]),
+                            );
+                          },
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                  MediaActivityPanel(tourId: widget.tourId),
+                ],
+              ),
             ),
           ),
         ),

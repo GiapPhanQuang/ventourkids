@@ -10,7 +10,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RosterFileParserTest {
-    private final RosterFileParser parser = new RosterFileParser(new RosterTemplateValidator());
+    private final RosterFileParser parser = new RosterFileParser(
+            new RosterTemplateValidator(), new AccompanyingTemplateValidator());
 
     @Test
     void parsesCsvRosterRows() {

@@ -6,6 +6,8 @@ import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/parent_dashboard.dart';
 
+
+
 class ParentDashboardPage extends ConsumerWidget {
   const ParentDashboardPage({super.key});
 
@@ -74,6 +76,8 @@ class ParentDashboardPage extends ConsumerWidget {
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
         context.go('/media/timeline');
+      case ParentQuickActionKind.trackingMap:
+        context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
         _showComingSoon(context, action.label);
     }
@@ -923,6 +927,7 @@ class _QuickAccessButton extends StatelessWidget {
     ParentQuickActionKind.livestream => Icons.videocam_outlined,
     ParentQuickActionKind.postTourHistory => Icons.history_outlined,
     ParentQuickActionKind.media => Icons.photo_library_outlined,
+    ParentQuickActionKind.trackingMap => Icons.map_outlined,
     ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
   };
 
@@ -1887,6 +1892,14 @@ class _ParentDrawer extends StatelessWidget {
               leading: const Icon(Icons.history_outlined),
               title: const Text('Lịch sử sau tour'),
               onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
+            ),
+            ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: const Text('Theo dõi hành trình'),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.go('/tracking');
+              },
             ),
             const Spacer(),
             const Divider(height: 1),
