@@ -91,6 +91,8 @@ public class SecurityConfig {
                                                 // require authentication (ADR-09, UC-PUB-02/03/04).
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/public/**")
                                                 .permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/livekit")
+                                                .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
                                                 .requestMatchers("/api/v1/admin/school-registrations/**")
@@ -161,6 +163,8 @@ public class SecurityConfig {
                                                                 "/api/v1/livestreams/*/stop")
                                                 .hasAuthority("LIVESTREAM_MANAGE")
                                                 .requestMatchers("/api/v1/livestreams/**")
+                                                .hasAuthority("LIVESTREAM_VIEW")
+                                                .requestMatchers("/api/v1/parent/livestreams/**")
                                                 .hasAuthority("LIVESTREAM_VIEW")
                                                 // Actuator endpoints — accessible by Prometheus (no auth)
                                                 .requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/info")

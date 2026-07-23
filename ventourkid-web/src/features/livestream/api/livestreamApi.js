@@ -13,11 +13,22 @@ export async function getActiveLivestreamSessions() {
 
 /**
  * Lấy subscriber token để Viewer xem stream
- * W-LS-02: Viewer Page
+ * @param {string} tourId
+ * @param {string} [sessionId] — bắt buộc khi tour có nhiều luồng LIVE
  */
-export async function getViewerToken(tourId) {
-  const { data } = await axios.get(`${BASE_URL}/${tourId}/watch`)
+export async function getViewerToken(tourId, sessionId) {
+  const { data } = await axios.get(`${BASE_URL}/${tourId}/watch`, {
+    params: sessionId ? { sessionId } : {},
+  })
   return data.data // { sessionId, token, wsUrl }
+}
+
+/**
+ * Danh sách livestream parent được xem (cross-tour)
+ */
+export async function getParentActiveLivestreams() {
+  const { data } = await axios.get('/api/v1/parent/livestreams/active')
+  return data.data
 }
 
 /**

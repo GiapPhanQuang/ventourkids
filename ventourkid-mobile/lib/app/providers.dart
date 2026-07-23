@@ -23,6 +23,8 @@ import '../features/media/data/datasources/media_activity_local_data_source.dart
 import '../features/media/data/datasources/media_remote_data_source.dart';
 
 import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
+import '../features/parent/data/datasources/parent_dashboard_remote_data_source.dart';
+import '../features/parent/data/datasources/parent_dashboard_remote_data_source_impl.dart';
 import '../features/parent/data/repositories/parent_dashboard_repository_impl.dart';
 import '../features/parent/domain/repositories/parent_dashboard_repository.dart';
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_model.dart';
@@ -77,11 +79,18 @@ final parentDashboardLocalDataSourceProvider =
       return const ParentDashboardLocalDataSourceImpl();
     });
 
+final parentDashboardRemoteDataSourceProvider =
+    Provider<ParentDashboardRemoteDataSource>((ref) {
+      return ParentDashboardRemoteDataSourceImpl(ref.watch(dioClientProvider));
+    });
+
 final parentDashboardRepositoryProvider = Provider<ParentDashboardRepository>((
   ref,
 ) {
   return ParentDashboardRepositoryImpl(
-    ref.watch(parentDashboardLocalDataSourceProvider),
+    localDataSource: ref.watch(parentDashboardLocalDataSourceProvider),
+    remoteDataSource: ref.watch(parentDashboardRemoteDataSourceProvider),
+    livestreamRemoteDataSource: ref.watch(livestreamRemoteDataSourceProvider),
   );
 });
 

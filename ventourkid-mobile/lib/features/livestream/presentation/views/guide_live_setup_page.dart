@@ -11,6 +11,7 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../../app/providers.dart';
+import '../../data/models/livestream_setup_models.dart';
 
 class GuideLiveSetupPage extends ConsumerStatefulWidget {
   const GuideLiveSetupPage({super.key, required this.tourId});
@@ -24,6 +25,14 @@ class GuideLiveSetupPage extends ConsumerStatefulWidget {
 class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
   bool _permissionsGranted = false;
   bool _isRequesting = true;
+  bool _loadingOptions = true;
+  String? _optionsError;
+
+  LivestreamSetupOptions? _options;
+  String? _selectedVehicleId;
+  String? _selectedCheckpointId;
+  String _audienceScope = 'VEHICLE';
+  final Set<String> _selectedAudienceVehicleIds = {};
 
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -38,7 +47,11 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
   @override
   void initState() {
     super.initState();
-    _requestPermissions();
+    _bootstrap();
+  }
+
+  Future<void> _bootstrap() async {
+    await Future.wait([_requestPermissions(), _loadSetupOptions()]);
   }
 
   @override
@@ -46,6 +59,49 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     _titleController.dispose();
     _descriptionController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadSetupOptions() async {
+    setState(() {
+      _loadingOptions = true;
+      _optionsError = null;
+    });
+    try {
+      final options = await ref
+          .read(livestreamRepositoryProvider)
+          .getGuideSetupOptions(tourId: widget.tourId);
+      if (!mounted) return;
+      setState(() {
+        _options = options;
+        _selectedVehicleId = _resolveDefaultVehicle(options);
+        _selectedCheckpointId = options.checkpoints.isNotEmpty
+            ? options.checkpoints.first.id
+            : null;
+        if (_selectedVehicleId != null) {
+          _selectedAudienceVehicleIds
+            ..clear()
+            ..add(_selectedVehicleId!);
+        }
+        _loadingOptions = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _optionsError = e.toString();
+        _loadingOptions = false;
+      });
+    }
+  }
+
+  String? _resolveDefaultVehicle(LivestreamSetupOptions options) {
+    if (options.myVehicleIds.isNotEmpty) {
+      final match = options.vehicles
+          .where((v) => options.myVehicleIds.contains(v.id))
+          .map((v) => v.id)
+          .toList();
+      if (match.isNotEmpty) return match.first;
+    }
+    return options.vehicles.isNotEmpty ? options.vehicles.first.id : null;
   }
 
   Future<void> _requestPermissions() async {
@@ -72,10 +128,12 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
       }
     }
 
-    setState(() {
-      _permissionsGranted = granted;
-      _isRequesting = false;
-    });
+    if (mounted) {
+      setState(() {
+        _permissionsGranted = granted;
+        _isRequesting = false;
+      });
+    }
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -92,7 +150,6 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
         return;
       }
 
-      // Resize to max 640 width to keep size small
       final resizedImage = img.copyResize(decodedImage, width: 640);
       final compressedBytes = img.encodeJpg(resizedImage, quality: 60);
       final base64String = base64Encode(compressedBytes);
@@ -107,18 +164,42 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     }
   }
 
+  List<String>? _audienceVehicleIdsForStart() {
+    if (_audienceScope == 'SELECTED_VEHICLES') {
+      return _selectedAudienceVehicleIds.toList();
+    }
+    return null;
+  }
+
   Future<void> _startStream() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedVehicleId == null || _selectedCheckpointId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng chọn xe và checkpoint')),
+      );
+      return;
+    }
+    if (_audienceScope == 'SELECTED_VEHICLES' &&
+        _selectedAudienceVehicleIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chọn ít nhất một xe cho phạm vi xem')),
+      );
+      return;
+    }
 
     final success = await ref
         .read(livestreamViewModelProvider.notifier)
         .startLivestream(
           widget.tourId,
+          _selectedVehicleId!,
+          _selectedCheckpointId!,
           _titleController.text.trim(),
           _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
           _thumbnailBase64,
+          audienceScope: _audienceScope,
+          audienceVehicleIds: _audienceVehicleIdsForStart(),
         );
 
     if (success && mounted) {
@@ -157,11 +238,12 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
             VideoTrackRenderer(_previewVideoTrack!)
           else
             Container(color: Colors.black),
-
           SafeArea(
             child: Center(
-              child: _isRequesting
+              child: _isRequesting || _loadingOptions
                   ? const CircularProgressIndicator(color: Colors.white)
+                  : _optionsError != null
+                  ? _buildOptionsError()
                   : _buildSetupPreview(state),
             ),
           ),
@@ -170,7 +252,36 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     );
   }
 
+  Widget _buildOptionsError() {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Iconsax.warning_2_copy, color: Colors.orange, size: 48),
+          const SizedBox(height: 12),
+          Text(
+            'Không tải được cấu hình tour',
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _optionsError!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: _loadSetupOptions, child: const Text('Thử lại')),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSetupPreview(dynamic state) {
+    final options = _options!;
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
@@ -180,6 +291,7 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               child: Form(
                 key: _formKey,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_previewVideoTrack == null)
                       const Icon(
@@ -190,108 +302,93 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                     const SizedBox(height: 16),
                     const Text(
                       'Chuẩn bị phát sóng',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Hãy đảm bảo camera và micro hoạt động tốt.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70),
+                    const SizedBox(height: 24),
+                    _buildDropdownField(
+                      label: 'Xe phát sóng *',
+                      value: _selectedVehicleId,
+                      items: options.vehicles
+                          .map(
+                            (v) => DropdownMenuItem(
+                              value: v.id,
+                              child: Text(v.label, style: const TextStyle(color: Colors.black)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedVehicleId = value;
+                          if (value != null &&
+                              _audienceScope == 'SELECTED_VEHICLES') {
+                            _selectedAudienceVehicleIds.add(value);
+                          }
+                        });
+                      },
                     ),
-                    const SizedBox(height: 32),
-
+                    const SizedBox(height: 12),
+                    _buildDropdownField(
+                      label: 'Checkpoint *',
+                      value: _selectedCheckpointId,
+                      items: options.checkpoints
+                          .map(
+                            (cp) => DropdownMenuItem(
+                              value: cp.id,
+                              child: Text(cp.name, style: const TextStyle(color: Colors.black)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          setState(() => _selectedCheckpointId = value),
+                    ),
+                    const SizedBox(height: 16),
+                    _buildAudienceScopeSelector(options),
+                    const SizedBox(height: 16),
                     TextFormField(
                       controller: _titleController,
                       style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        labelText: 'Tiêu đề Livestream *',
-                        labelStyle: const TextStyle(color: Colors.white70),
-                        hintText: 'Ví dụ: Khám phá bảo tàng thiên nhiên...',
-                        hintStyle: const TextStyle(color: Colors.white30),
-                        filled: true,
-                        fillColor: Colors.black54,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                      decoration: _inputDecoration('Tiêu đề Livestream *', 'Ví dụ: Khám phá bảo tàng...'),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
                           ? 'Vui lòng nhập tiêu đề'
                           : null,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _descriptionController,
                       style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        labelText: 'Mô tả ngắn (tùy chọn)',
-                        labelStyle: const TextStyle(color: Colors.white70),
-                        filled: true,
-                        fillColor: Colors.black54,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                      decoration: _inputDecoration('Mô tả ngắn (tùy chọn)', null),
                       maxLines: 2,
                     ),
                     const SizedBox(height: 16),
                     _buildThumbnailPicker(),
-                    const SizedBox(height: 32),
-
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white24),
+                    const SizedBox(height: 16),
+                    _buildPermissionBanner(),
+                    if (state.errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        state.errorMessage!,
+                        style: const TextStyle(color: Colors.redAccent),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _permissionsGranted
-                                ? Iconsax.tick_circle_copy
-                                : Iconsax.warning_2_copy,
-                            color: _permissionsGranted
-                                ? Colors.green
-                                : Colors.orange,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _permissionsGranted
-                                  ? 'Đã cấp quyền Camera & Micro'
-                                  : 'Chưa cấp đủ quyền!',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: _permissionsGranted
-                                    ? Colors.green[800]
-                                    : Colors.orange[800],
-                              ),
-                            ),
-                          ),
-                          if (!_permissionsGranted)
-                            TextButton(
-                              onPressed: _requestPermissions,
-                              child: const Text('Cấp lại'),
-                            ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
             ),
           ),
-
           SizedBox(
             width: double.infinity,
             height: 56,
             child: FilledButton(
-              onPressed: (_permissionsGranted && !state.isLoading)
+              onPressed: (_permissionsGranted &&
+                      !state.isLoading &&
+                      _selectedVehicleId != null &&
+                      _selectedCheckpointId != null)
                   ? _startStream
                   : null,
               style: FilledButton.styleFrom(
@@ -315,12 +412,146 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     );
   }
 
+  InputDecoration _inputDecoration(String label, String? hint) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Colors.white70),
+      hintText: hint,
+      hintStyle: const TextStyle(color: Colors.white30),
+      filled: true,
+      fillColor: Colors.black54,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    );
+  }
+
+  Widget _buildDropdownField({
+    required String label,
+    required String? value,
+    required List<DropdownMenuItem<String>> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return DropdownButtonFormField<String>(
+      value: value,
+      items: items,
+      onChanged: onChanged,
+      dropdownColor: Colors.white,
+      decoration: _inputDecoration(label, null),
+      style: const TextStyle(color: Colors.white),
+    );
+  }
+
+  Widget _buildAudienceScopeSelector(LivestreamSetupOptions options) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Ai được xem?',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          ),
+          RadioListTile<String>(
+            value: 'VEHICLE',
+            groupValue: _audienceScope,
+            onChanged: (v) => setState(() => _audienceScope = v!),
+            title: const Text('Chỉ xe của tôi', style: TextStyle(color: Colors.white)),
+            activeColor: Colors.white,
+            contentPadding: EdgeInsets.zero,
+          ),
+          RadioListTile<String>(
+            value: 'TOUR',
+            groupValue: _audienceScope,
+            onChanged: (v) => setState(() => _audienceScope = v!),
+            title: const Text('Cả đoàn', style: TextStyle(color: Colors.white)),
+            activeColor: Colors.white,
+            contentPadding: EdgeInsets.zero,
+          ),
+          RadioListTile<String>(
+            value: 'SELECTED_VEHICLES',
+            groupValue: _audienceScope,
+            onChanged: (v) => setState(() => _audienceScope = v!),
+            title: const Text('Chọn xe', style: TextStyle(color: Colors.white)),
+            activeColor: Colors.white,
+            contentPadding: EdgeInsets.zero,
+          ),
+          if (_audienceScope == 'SELECTED_VEHICLES') ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: options.vehicles.map((vehicle) {
+                final selected =
+                    _selectedAudienceVehicleIds.contains(vehicle.id);
+                return FilterChip(
+                  label: Text(vehicle.label),
+                  selected: selected,
+                  onSelected: (on) {
+                    setState(() {
+                      if (on) {
+                        _selectedAudienceVehicleIds.add(vehicle.id);
+                      } else {
+                        _selectedAudienceVehicleIds.remove(vehicle.id);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPermissionBanner() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            _permissionsGranted
+                ? Iconsax.tick_circle_copy
+                : Iconsax.warning_2_copy,
+            color: _permissionsGranted ? Colors.green : Colors.orange,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _permissionsGranted
+                  ? 'Đã cấp quyền Camera & Micro'
+                  : 'Chưa cấp đủ quyền!',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: _permissionsGranted ? Colors.green[200] : Colors.orange[200],
+              ),
+            ),
+          ),
+          if (!_permissionsGranted)
+            TextButton(
+              onPressed: _requestPermissions,
+              child: const Text('Cấp lại'),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildThumbnailPicker() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Ảnh Thumbnail (hiển thị khi chờ vào stream)',
+          'Ảnh Thumbnail (tùy chọn)',
           style: TextStyle(color: Colors.white70, fontSize: 14),
         ),
         const SizedBox(height: 8),
@@ -330,16 +561,9 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               child: OutlinedButton.icon(
                 onPressed: () => _pickImage(ImageSource.gallery),
                 icon: const Icon(Iconsax.gallery_copy, color: Colors.white),
-                label: const Text(
-                  'Thư viện',
-                  style: TextStyle(color: Colors.white),
-                ),
+                label: const Text('Thư viện', style: TextStyle(color: Colors.white)),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.white30),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
               ),
             ),
@@ -348,16 +572,9 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               child: OutlinedButton.icon(
                 onPressed: () => _pickImage(ImageSource.camera),
                 icon: const Icon(Iconsax.camera_copy, color: Colors.white),
-                label: const Text(
-                  'Chụp ảnh',
-                  style: TextStyle(color: Colors.white),
-                ),
+                label: const Text('Chụp ảnh', style: TextStyle(color: Colors.white)),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.white30),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
               ),
             ),
@@ -372,13 +589,6 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               height: 150,
               width: double.infinity,
               fit: BoxFit.cover,
-            ),
-          ),
-          TextButton(
-            onPressed: () => setState(() => _thumbnailBase64 = null),
-            child: const Text(
-              'Xóa ảnh',
-              style: TextStyle(color: Colors.redAccent),
             ),
           ),
         ],

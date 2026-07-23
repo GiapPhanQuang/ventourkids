@@ -79,7 +79,10 @@ class GuideDashboardPage extends ConsumerWidget {
                     end: Alignment.bottomRight,
                   ),
                   onTap: () {
-                    context.push('/livestream/setup');
+                    const devTourId = 'aaaaaaaa-0000-4000-8000-000000000001';
+                    context.push(
+                      '/livestream/setup?tourId=$devTourId',
+                    );
                   },
                 ),
                 _buildActionCard(

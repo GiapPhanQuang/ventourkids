@@ -1,5 +1,5 @@
 import { Box, Breadcrumbs, Button, CircularProgress, Grid, Link, Stack, Typography, Paper } from '@mui/material'
-import { useParams, useNavigate, Link as RouterLink } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams, Link as RouterLink } from 'react-router-dom'
 import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined'
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined'
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined'
@@ -35,6 +35,8 @@ const MOCK_SESSION = {
  */
 export default function LivestreamViewerPage() {
   const { tourId } = useParams()
+  const [searchParams] = useSearchParams()
+  const sessionId = searchParams.get('sessionId') || undefined
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const role = getUserRole(user)
@@ -49,7 +51,7 @@ export default function LivestreamViewerPage() {
     sendChatMutation,
     sendReactionMutation,
     stopStreamMutation,
-  } = useLivestreamViewer(tourId, user, role)
+  } = useLivestreamViewer(tourId, user, role, sessionId)
 
   // Role-based access
   const canStop = [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER].includes(role)

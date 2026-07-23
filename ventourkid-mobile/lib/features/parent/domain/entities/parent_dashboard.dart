@@ -60,6 +60,42 @@ class ParentDashboardData {
   final List<ParentPostTourHistory> postTourHistory;
   final bool isAccompanyingParent;
   final bool schoolAllowsWelfareNote;
+
+  ParentDashboardData copyWith({
+    String? updatedLabel,
+    int? notificationCount,
+    ParentJourneySummary? currentJourney,
+    List<ParentQuickAction>? quickActions,
+    List<ParentAlert>? recentAlerts,
+    ParentChildSummary? child,
+    List<ParentDocumentStatus>? documents,
+    List<ParentAuthorizationSummary>? authorizations,
+    ParentTripInfo? trip,
+    bool clearTrip = false,
+    List<ParentIncidentReport>? incidents,
+    List<ParentMediaSubmission>? mediaSubmissions,
+    List<ParentPostTourHistory>? postTourHistory,
+    bool? isAccompanyingParent,
+    bool? schoolAllowsWelfareNote,
+  }) {
+    return ParentDashboardData(
+      updatedLabel: updatedLabel ?? this.updatedLabel,
+      notificationCount: notificationCount ?? this.notificationCount,
+      currentJourney: currentJourney ?? this.currentJourney,
+      quickActions: quickActions ?? this.quickActions,
+      recentAlerts: recentAlerts ?? this.recentAlerts,
+      child: child ?? this.child,
+      documents: documents ?? this.documents,
+      authorizations: authorizations ?? this.authorizations,
+      trip: clearTrip ? null : (trip ?? this.trip),
+      incidents: incidents ?? this.incidents,
+      mediaSubmissions: mediaSubmissions ?? this.mediaSubmissions,
+      postTourHistory: postTourHistory ?? this.postTourHistory,
+      isAccompanyingParent: isAccompanyingParent ?? this.isAccompanyingParent,
+      schoolAllowsWelfareNote:
+          schoolAllowsWelfareNote ?? this.schoolAllowsWelfareNote,
+    );
+  }
 }
 
 class ParentJourneySummary {
@@ -99,6 +135,7 @@ class ParentAlert {
 
 class ParentChildSummary {
   const ParentChildSummary({
+    this.rosterStudentId,
     required this.name,
     required this.statusLabel,
     required this.schoolName,
@@ -109,6 +146,7 @@ class ParentChildSummary {
     required this.linkedAtLabel,
   });
 
+  final String? rosterStudentId;
   final String name;
   final String statusLabel;
   final String schoolName;
@@ -155,6 +193,8 @@ class ParentAuthorizationSummary {
 
 class ParentTripInfo {
   const ParentTripInfo({
+    this.tourId,
+    this.rosterStudentId,
     required this.tourName,
     required this.tourDate,
     required this.vehicleLabel,
@@ -169,6 +209,8 @@ class ParentTripInfo {
     required this.schedule,
   });
 
+  final String? tourId;
+  final String? rosterStudentId;
   final String tourName;
   final String tourDate;
   final String vehicleLabel;

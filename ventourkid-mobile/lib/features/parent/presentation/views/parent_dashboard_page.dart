@@ -4,12 +4,19 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 
 
 
 class ParentDashboardPage extends ConsumerWidget {
   const ParentDashboardPage({super.key});
+
+  String? _resolveTourId(ParentDashboardData data) {
+    final tourId = data.trip?.tourId;
+    if (tourId == null || tourId.isEmpty) return null;
+    return tourId;
+  }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
     final success = await ref.read(authViewModelProvider.notifier).logout();
@@ -35,6 +42,7 @@ class ParentDashboardPage extends ConsumerWidget {
 
   void _selectNavigation(
     BuildContext context,
+    WidgetRef ref,
     ParentDashboardData data,
     int index,
   ) {
@@ -42,9 +50,9 @@ class ParentDashboardPage extends ConsumerWidget {
       case 1:
         _showChildProfile(context, data);
       case 2:
-        _showTripInfo(context, data);
+        _showTripInfo(context, ref, data);
       case 3:
-        _showLivestream(context, data); // Mở thẳng panel VOD
+        _showLivestream(context, ref, data);
       case 4:
         context.go('/profile');
     }
@@ -52,6 +60,7 @@ class ParentDashboardPage extends ConsumerWidget {
 
   void _openQuickAction(
     BuildContext context,
+    WidgetRef ref,
     ParentDashboardData data,
     ParentQuickAction action,
   ) {
@@ -65,13 +74,13 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.authorizations:
         _showAuthorizations(context, data);
       case ParentQuickActionKind.tripInfo:
-        _showTripInfo(context, data);
+        _showTripInfo(context, ref, data);
       case ParentQuickActionKind.incidents:
         _showIncidents(context, data);
       case ParentQuickActionKind.mediaUpload:
         _showMediaUpload(context, data);
       case ParentQuickActionKind.livestream:
-        _showLivestream(context, data);
+        _showLivestream(context, ref, data);
       case ParentQuickActionKind.postTourHistory:
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
@@ -259,7 +268,11 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _showTripInfo(BuildContext context, ParentDashboardData data) {
+  Future<void> _showTripInfo(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) {
     final trip = data.trip;
     return _showPanel(
       context,
@@ -341,7 +354,11 @@ class ParentDashboardPage extends ConsumerWidget {
                     ),
                     if (trip.livestreamActive)
                       FilledButton.icon(
-                        onPressed: () => _showLivestream(context, data),
+                        onPressed: () => _openParentLivestream(
+                          context,
+                          ref,
+                          tourIdFilter: trip.tourId,
+                        ),
                         icon: const Icon(Icons.play_circle_outline),
                         label: const Text('Mở livestream'),
                       ),
@@ -436,7 +453,41 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _showLivestream(BuildContext context, ParentDashboardData data) {
+  Future<void> _openParentLivestream(
+    BuildContext context,
+    WidgetRef ref, {
+    String? tourIdFilter,
+  }) async {
+    try {
+      final sessions =
+          await ref.read(livestreamRepositoryProvider).getParentActiveLivestreams();
+      if (!context.mounted) return;
+      final selected = await showParentLivestreamPicker(
+        context,
+        sessions,
+        tourIdFilter: tourIdFilter,
+      );
+      if (selected == null || !context.mounted) return;
+      context.push(
+        '/livestream/watch',
+        extra: {
+          'tourId': selected.tourId,
+          'sessionId': selected.sessionId,
+          'title': selected.title ?? selected.tourName,
+        },
+      );
+    } catch (e) {
+      if (context.mounted) {
+        _showMessage(context, 'Không thể tải danh sách livestream: $e');
+      }
+    }
+  }
+
+  Future<void> _showLivestream(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) {
     final liveAllowed = data.authorizations.any(
       (item) =>
           item.kind == ParentAuthorizationKind.livestream &&
@@ -472,21 +523,25 @@ class ParentDashboardPage extends ConsumerWidget {
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: liveAllowed
-                ? () => _showMessage(
-                    context,
-                    'Mở trình xem livestream đang hoạt động.',
-                  )
+                ? () {
+                    Navigator.pop(context);
+                    _openParentLivestream(
+                      context,
+                      ref,
+                      tourIdFilter: _resolveTourId(data),
+                    );
+                  }
                 : null,
             icon: const Icon(Icons.play_arrow_rounded),
             label: const Text('Xem livestream'),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: liveAllowed
+            onPressed: liveAllowed && _resolveTourId(data) != null
                 ? () {
-                    Navigator.pop(context); // Đóng panel
+                    Navigator.pop(context);
                     context.push('/livestream/replay', extra: {
-                      'tourId': 'parent-tour-001', // Dummy ID for now
+                      'tourId': _resolveTourId(data),
                       'title': data.trip?.tourName ?? 'Livestream',
                     });
                   }
@@ -603,6 +658,7 @@ class ParentDashboardPage extends ConsumerWidget {
           Navigator.of(context).pop();
           _openQuickAction(
             context,
+            ref,
             data,
             ParentQuickAction(kind: kind, label: ''),
           );
@@ -655,12 +711,12 @@ class ParentDashboardPage extends ConsumerWidget {
               const SizedBox(height: 18),
               _JourneyCard(
                 journey: data.currentJourney,
-                onTap: () => _showTripInfo(context, data),
+                onTap: () => _showTripInfo(context, ref, data),
               ),
               const SizedBox(height: 20),
               _QuickAccessSection(
                 actions: data.quickActions,
-                onPressed: (action) => _openQuickAction(context, data, action),
+                onPressed: (action) => _openQuickAction(context, ref, data, action),
               ),
               const SizedBox(height: 20),
               _ChildProfileSummary(
@@ -689,7 +745,7 @@ class ParentDashboardPage extends ConsumerWidget {
         indicatorColor: AppTheme.secondaryContainer,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         onDestinationSelected: (index) =>
-            _selectNavigation(context, data, index),
+            _selectNavigation(context, ref, data, index),
         destinations: const [
           NavigationDestination(
             selectedIcon: Icon(Icons.home_rounded),

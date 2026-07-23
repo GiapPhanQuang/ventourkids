@@ -18,14 +18,17 @@ import {
  * - stopStreamMutation: admin stop stream
  *
  * @param {string} tourId
+ * @param {object} user
+ * @param {string} role
+ * @param {string} [sessionId] — bắt buộc khi tour có nhiều luồng LIVE
  */
-export function useLivestreamViewer(tourId, user, role) {
+export function useLivestreamViewer(tourId, user, role, sessionId) {
   const queryClient = useQueryClient()
 
   // Lấy subscriber token để connect LiveKit
   const tokenQuery = useQuery({
-    queryKey: ['livestream', 'viewerToken', tourId],
-    queryFn: () => getViewerToken(tourId),
+    queryKey: ['livestream', 'viewerToken', tourId, sessionId ?? 'default'],
+    queryFn: () => getViewerToken(tourId, sessionId),
     enabled: !!tourId,
     retry: 1,
     staleTime: 0,
@@ -33,13 +36,13 @@ export function useLivestreamViewer(tourId, user, role) {
   })
 
   // Extract sessionId from the resolved token data
-  const sessionId = tokenQuery.data?.sessionId
+  const resolvedSessionId = sessionId || tokenQuery.data?.sessionId
 
   // Poll interactions mỗi 3 giây per spec §9 API Binding Map
   const interactionsQuery = useQuery({
-    queryKey: ['livestream', 'interactions', sessionId],
+    queryKey: ['livestream', 'interactions', resolvedSessionId],
     queryFn: async () => {
-      const data = await getLivestreamInteractions(sessionId)
+      const data = await getLivestreamInteractions(resolvedSessionId)
       // Map ra format dùng trong ChatPanel
       return (data ?? []).map((item) => ({
         id: item.id,
@@ -50,7 +53,7 @@ export function useLivestreamViewer(tourId, user, role) {
         timeLabel: dayjs(item.createdAt).format('HH:mm'),
       }))
     },
-    enabled: !!sessionId,
+    enabled: !!resolvedSessionId,
     refetchInterval: false,
     staleTime: Infinity,
     placeholderData: [],
@@ -60,13 +63,13 @@ export function useLivestreamViewer(tourId, user, role) {
     mutationFn: (text) => {
       const senderName = user?.fullName || user?.name || 'Ẩn danh'
       const senderRole = role || 'PARENT'
-      return sendInteraction(sessionId, 'CHAT', text, senderName, senderRole)
+      return sendInteraction(resolvedSessionId, 'CHAT', text, senderName, senderRole)
     },
     // Không cần invalidateQueries vì đã dùng DataChannel để update UI real-time
   })
 
   const sendReactionMutation = useMutation({
-    mutationFn: (reactionKey) => sendInteraction(sessionId, 'REACTION', reactionKey),
+    mutationFn: (reactionKey) => sendInteraction(resolvedSessionId, 'REACTION', reactionKey),
   })
 
   const stopStreamMutation = useMutation({

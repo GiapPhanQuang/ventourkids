@@ -20,6 +20,8 @@ import org.springframework.util.StringUtils;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
+
+import static com.ventourkids.features.aiassistant.service.KnowledgeChunkAudienceCodec.ALL_AUDIENCES;
 import java.util.Optional;
 import java.util.UUID;
 

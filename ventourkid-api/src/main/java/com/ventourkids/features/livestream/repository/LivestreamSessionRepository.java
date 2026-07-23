@@ -44,6 +44,13 @@ public interface LivestreamSessionRepository extends JpaRepository<LivestreamSes
      */
     Optional<LivestreamSession> findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(UUID tourId, UUID guideId, LivestreamStatus status);
 
+    Optional<LivestreamSession> findFirstByTourIdAndOperationVehicleIdAndStatusOrderByStartedAtDesc(
+            UUID tourId, UUID operationVehicleId, LivestreamStatus status);
+
+    List<LivestreamSession> findAllByTourIdAndStatusOrderByStartedAtDesc(UUID tourId, LivestreamStatus status);
+
+    boolean existsByTourIdAndOperationVehicleIdAndStatus(UUID tourId, UUID operationVehicleId, LivestreamStatus status);
+
     /**
      * Tìm phiên livestream theo LiveKit Room ID.
      *

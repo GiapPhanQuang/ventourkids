@@ -1,5 +1,6 @@
 package com.ventourkids.features.aiassistant.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.dto.CreateAiFaqEntryRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiFaqEntryRequest;
@@ -29,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.argThat;
 
 @ExtendWith(MockitoExtension.class)
 class AiFaqServiceTest {
@@ -59,6 +61,16 @@ class AiFaqServiceTest {
                 AiPropertiesTestSupport.defaults(),
                 eventPublisher
         );
+    }
+
+    @Test
+    void create_persistsAudienceAsJsonArray() {
+        when(chunkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        faqService.create(new CreateAiFaqEntryRequest("Question?", "Answer.", true, 1));
+
+        verify(chunkRepository).save(argThat(chunk ->
+                audienceCodec.encode(KnowledgeChunkAudienceCodec.ALL_AUDIENCES).equals(chunk.getAudience())));
     }
 
     @Test

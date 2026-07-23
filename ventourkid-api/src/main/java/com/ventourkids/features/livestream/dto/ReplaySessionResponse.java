@@ -1,5 +1,7 @@
 package com.ventourkids.features.livestream.dto;
 
+import com.ventourkids.features.livestream.entity.LivestreamAudienceScope;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -23,6 +25,9 @@ public record ReplaySessionResponse(
         UUID id,
         UUID tourId,
         UUID guideId,
+        UUID operationVehicleId,
+        UUID checkpointId,
+        LivestreamAudienceScope audienceScope,
         String title,
         String description,
         String thumbnailUrl,

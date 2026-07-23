@@ -13,6 +13,9 @@ import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
 import '../features/livestream/presentation/views/guide_stream_summary_page.dart';
+import '../features/livestream/presentation/views/parent_livestream_viewer_page.dart';
+import '../features/livestream/presentation/views/parent_replay_history_page.dart';
+import '../features/livestream/presentation/views/parent_replay_player_page.dart';
 import '../features/media/presentation/views/media_timeline_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
@@ -79,9 +82,65 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/livestream/setup',
         builder: (context, state) {
-          final tourId =
-              state.extra as String? ?? '00000000-0000-0000-0000-000000000000';
+          final tourId = state.uri.queryParameters['tourId'] ??
+              (state.extra is Map
+                  ? (state.extra as Map)['tourId'] as String?
+                  : null) ??
+              (state.extra as String?) ??
+              'aaaaaaaa-0000-4000-8000-000000000001';
           return GuideLiveSetupPage(tourId: tourId);
+        },
+      ),
+      GoRoute(
+        path: '/livestream/replay',
+        builder: (context, state) {
+          final extra = state.extra is Map<String, dynamic>
+              ? state.extra as Map<String, dynamic>
+              : <String, dynamic>{};
+          final tourId = extra['tourId'] as String? ??
+              state.uri.queryParameters['tourId'] ??
+              '';
+          final title = extra['title'] as String?;
+          return ParentReplayHistoryPage(tourId: tourId, title: title);
+        },
+        routes: [
+          GoRoute(
+            path: ':sessionId',
+            builder: (context, state) {
+              final extra = state.extra is Map<String, dynamic>
+                  ? state.extra as Map<String, dynamic>
+                  : <String, dynamic>{};
+              final tourId = extra['tourId'] as String? ??
+                  state.uri.queryParameters['tourId'] ??
+                  '';
+              final title = extra['title'] as String?;
+              return ParentReplayPlayerPage(
+                tourId: tourId,
+                sessionId: state.pathParameters['sessionId'] ?? '',
+                title: title,
+              );
+            },
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/livestream/watch',
+        builder: (context, state) {
+          final extra = state.extra is Map<String, dynamic>
+              ? state.extra as Map<String, dynamic>
+              : <String, dynamic>{};
+          final tourId = extra['tourId'] as String? ??
+              state.uri.queryParameters['tourId'] ??
+              '';
+          final sessionId = extra['sessionId'] as String? ??
+              state.uri.queryParameters['sessionId'] ??
+              '';
+          final title = extra['title'] as String?;
+          return ParentLivestreamViewerPage(
+            tourId: tourId,
+            sessionId: sessionId,
+            title: title,
+          );
         },
       ),
       GoRoute(
