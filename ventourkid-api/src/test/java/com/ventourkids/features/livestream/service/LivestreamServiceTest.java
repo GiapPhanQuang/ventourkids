@@ -11,7 +11,6 @@ import com.ventourkids.features.livestream.repository.LivestreamSessionAudienceR
 import com.ventourkids.features.livestream.repository.LivestreamSessionRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
-import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,7 +71,6 @@ class LivestreamServiceTest {
     @Mock private LivestreamAccessService accessService;
     @Mock private OperationCheckpointRepository checkpointRepository;
     @Mock private OperationVehicleRepository vehicleRepository;
-    @Mock private OperationGroupRepository operationGroupRepository;
     @Mock private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock private KafkaEventPublisher kafkaEventPublisher;
     @Mock private JdbcTemplate jdbcTemplate;

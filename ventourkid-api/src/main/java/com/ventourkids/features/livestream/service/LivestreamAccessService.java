@@ -11,7 +11,6 @@ import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
-import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import org.springframework.http.HttpStatus;
@@ -44,7 +43,6 @@ public class LivestreamAccessService {
     private final OperationPlanRepository operationPlanRepository;
     private final OperationVehicleRepository operationVehicleRepository;
     private final OperationCheckpointRepository operationCheckpointRepository;
-    private final OperationGroupRepository operationGroupRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final LivestreamSessionAudienceRepository audienceRepository;
 
@@ -53,14 +51,12 @@ public class LivestreamAccessService {
             OperationPlanRepository operationPlanRepository,
             OperationVehicleRepository operationVehicleRepository,
             OperationCheckpointRepository operationCheckpointRepository,
-            OperationGroupRepository operationGroupRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             LivestreamSessionAudienceRepository audienceRepository) {
         this.jdbcTemplate = jdbcTemplate;
         this.operationPlanRepository = operationPlanRepository;
         this.operationVehicleRepository = operationVehicleRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
-        this.operationGroupRepository = operationGroupRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.audienceRepository = audienceRepository;
     }
@@ -78,9 +74,7 @@ public class LivestreamAccessService {
                 .orElseThrow(() -> new AppException(
                         "LIV-007", "Tour guide profile not found for this account", HttpStatus.FORBIDDEN));
 
-        boolean assigned = operationGroupRepository.existsByOperationPlanIdAndOperationVehicleIdAndTourGuideProfileId(
-                vehicle.getOperationPlanId(), vehicle.getId(), guideProfile.getId());
-        if (!assigned) {
+        if (!guideProfile.getId().equals(vehicle.getTourGuideProfileId())) {
             throw new AppException(
                     "LIV-007", "You are not assigned to broadcast for this vehicle", HttpStatus.FORBIDDEN);
         }
@@ -246,10 +240,12 @@ public class LivestreamAccessService {
 
     public Set<UUID> resolveParentVehicleIds(UUID accountId, UUID tourId) {
         List<UUID> fromRoster = jdbcTemplate.query("""
-                SELECT DISTINCT og.operation_vehicle_id AS vehicle_id
+                SELECT DISTINCT ovr.operation_vehicle_id AS vehicle_id
                 FROM parent_links pl
                 JOIN booking_roster_students brs ON brs.id = pl.roster_student_id
-                LEFT JOIN operation_groups og ON og.id = brs.operation_group_id
+                JOIN operation_vehicle_rosters ovr ON ovr.roster_student_id = brs.id
+                    AND ovr.operation_plan_id = pl.operation_plan_id
+                    AND ovr.active = true
                 WHERE pl.operation_plan_id = ?
                   AND pl.status = 'ACTIVE'
                   AND (pl.link_type IS NULL OR pl.link_type = 'CHILD')
@@ -259,7 +255,7 @@ public class LivestreamAccessService {
                             SELECT pp.id FROM parent_profiles pp WHERE pp.account_id = ?
                         )
                   )
-                  AND og.operation_vehicle_id IS NOT NULL
+                  AND ovr.operation_vehicle_id IS NOT NULL
                 """,
                 (rs, rowNum) -> rs.getObject("vehicle_id", UUID.class),
                 tourId,
@@ -304,11 +300,13 @@ public class LivestreamAccessService {
                 FROM parent_links pl
                 LEFT JOIN parent_profiles pp ON pp.id = pl.parent_profile_id
                 JOIN booking_roster_students brs ON brs.id = pl.roster_student_id
-                JOIN operation_groups og ON og.id = brs.operation_group_id
+                JOIN operation_vehicle_rosters ovr ON ovr.roster_student_id = brs.id
+                    AND ovr.operation_plan_id = pl.operation_plan_id
+                    AND ovr.active = true
                 WHERE pl.operation_plan_id = ?
                   AND pl.status = 'ACTIVE'
                   AND (pl.link_type IS NULL OR pl.link_type = 'CHILD')
-                  AND og.operation_vehicle_id IN (%s)
+                  AND ovr.operation_vehicle_id IN (%s)
                   AND COALESCE(pl.parent_user_id, pp.account_id) IS NOT NULL
                 """.formatted(placeholders),
                 (rs, rowNum) -> rs.getObject("account_id", UUID.class),

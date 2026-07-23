@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.tracking.dto.OpsDto.*;
 import com.ventourkids.features.tracking.entity.IncidentReport;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
-import com.ventourkids.features.tracking.repository.IncidentReportRepository;
+import com.ventourkids.features.tracking.repository.TrackingIncidentReportRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TrackingIncidentService {
 
-    private final IncidentReportRepository incidentReportRepository;
+    private final TrackingIncidentReportRepository incidentReportRepository;
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final ObjectMapper objectMapper;
 

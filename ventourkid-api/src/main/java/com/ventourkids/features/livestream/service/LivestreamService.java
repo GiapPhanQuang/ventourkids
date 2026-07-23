@@ -23,9 +23,7 @@ import com.ventourkids.features.livestream.repository.LivestreamSessionRepositor
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
-import com.ventourkids.management.operationplan.entity.OperationGroup;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
-import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -98,7 +96,6 @@ public class LivestreamService {
     private final LivestreamAccessService accessService;
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
-    private final OperationGroupRepository operationGroupRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final JdbcTemplate jdbcTemplate;
@@ -130,7 +127,6 @@ public class LivestreamService {
             LivestreamAccessService accessService,
             OperationCheckpointRepository checkpointRepository,
             OperationVehicleRepository vehicleRepository,
-            OperationGroupRepository operationGroupRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             KafkaEventPublisher kafkaEventPublisher,
             JdbcTemplate jdbcTemplate) {
@@ -141,7 +137,6 @@ public class LivestreamService {
         this.accessService = accessService;
         this.checkpointRepository = checkpointRepository;
         this.vehicleRepository = vehicleRepository;
-        this.operationGroupRepository = operationGroupRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.jdbcTemplate = jdbcTemplate;
@@ -384,11 +379,9 @@ public class LivestreamService {
                         .toList();
 
         List<UUID> myVehicleIds = tourGuideProfileRepository.findByAccount_Id(guideAccountId)
-                .map(profile -> operationGroupRepository.findByOperationPlanIdOrderByCreatedAtAsc(tourId).stream()
-                        .filter(group -> profile.getId().equals(group.getTourGuideProfileId()))
-                        .map(OperationGroup::getOperationVehicleId)
-                        .filter(java.util.Objects::nonNull)
-                        .distinct()
+                .map(profile -> vehicleEntities.stream()
+                        .filter(v -> profile.getId().equals(v.getTourGuideProfileId()))
+                        .map(OperationVehicle::getId)
                         .toList())
                 .orElse(List.of());
 

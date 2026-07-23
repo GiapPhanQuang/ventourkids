@@ -8,7 +8,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
+@Entity(name = "TrackingIncidentReport")
 @Table(name = "incident_reports")
 @Getter
 @Setter
