@@ -3,7 +3,6 @@ import { Link as RouterLink } from 'react-router-dom'
 import {
   Box,
   Button,
-  Chip,
   Divider,
   IconButton,
   Paper,
@@ -65,7 +64,10 @@ function AiChatbotManagementPage() {
   }
 
   useEffect(() => {
-    loadAll()
+    void (async () => {
+      await Promise.resolve()
+      await loadAll()
+    })()
   }, [])
 
   const saveConfig = async () => {

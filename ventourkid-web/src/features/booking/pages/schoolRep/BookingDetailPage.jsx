@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Calendar, ExternalLink, FileText, PackageOpen, Upload, Users, XCircle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -36,7 +36,7 @@ function BookingDetailPage() {
   const [uploadingContract, setUploadingContract] = useState(false)
   const [cancelling, setCancelling] = useState(false)
 
-  const reload = (mountedRef) => {
+  const reload = useCallback((mountedRef) => {
     const isMounted = () => mountedRef === undefined || mountedRef.current
     getBooking(id)
       .then((data) => {
@@ -62,7 +62,7 @@ function BookingDetailPage() {
       })
       .catch(() => isMounted() && setVersions([]))
     getBookingHistory(id).then((data) => isMounted() && setHistory(data)).catch(() => isMounted() && setHistory([]))
-  }
+  }, [id])
 
   useEffect(() => {
     const mountedRef = { current: true }
@@ -70,7 +70,7 @@ function BookingDetailPage() {
     return () => {
       mountedRef.current = false
     }
-  }, [id])
+  }, [id, reload])
 
   if (loading) {
     return (

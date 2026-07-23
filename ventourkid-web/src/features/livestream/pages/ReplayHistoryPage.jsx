@@ -15,28 +15,13 @@ import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined'
 import VideocamOffOutlinedIcon from '@mui/icons-material/VideocamOffOutlined'
 import OndemandVideoOutlinedIcon from '@mui/icons-material/OndemandVideoOutlined'
 import dayjs from 'dayjs'
-import duration from 'dayjs/plugin/duration'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/vi'
 import { useReplaySessions } from '../hooks/useReplaySessions'
 import ReplayCard from '../components/ReplayCard'
 
-dayjs.extend(duration)
 dayjs.extend(relativeTime)
 dayjs.locale('vi')
-
-/**
- * Định dạng thời lượng từ giây → "1g 23p 45g"
- */
-function formatDuration(seconds) {
-  if (!seconds || seconds < 0) return '--:--'
-  const d = dayjs.duration(seconds, 'seconds')
-  const h = Math.floor(d.asHours())
-  const m = d.minutes()
-  const s = d.seconds()
-  if (h > 0) return `${h}g ${m.toString().padStart(2, '0')}p ${s.toString().padStart(2, '0')}g`
-  return `${m.toString().padStart(2, '0')}p ${s.toString().padStart(2, '0')}g`
-}
 
 /**
  * ReplayHistoryPage — W-LS-03

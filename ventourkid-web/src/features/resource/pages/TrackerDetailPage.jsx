@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -80,7 +80,7 @@ function TrackerDetailPage() {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     reset,
     formState: { errors },
   } = useForm({
@@ -88,7 +88,7 @@ function TrackerDetailPage() {
     defaultValues: { status: '', reason: '' },
   })
   const [saving, setSaving] = useState(false)
-  const selectedStatus = watch('status')
+  const selectedStatus = useWatch({ control, name: 'status' })
   const reasonRequired = REASON_REQUIRED_STATUSES.includes(selectedStatus)
 
   const onSubmit = async (values) => {

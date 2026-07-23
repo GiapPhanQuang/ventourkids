@@ -146,30 +146,62 @@ function StudentRosterPage() {
   }, [])
 
   useEffect(() => {
-    if (!selectedBookingId) {
-      setStudents([])
-      setAdults([])
-      return
+    let cancelled = false
+
+    async function loadStudents() {
+      await Promise.resolve()
+      if (cancelled) return
+
+      if (!selectedBookingId) {
+        setStudents([])
+        setAdults([])
+        return
+      }
+
+      setStudentsLoading(true)
+      try {
+        const data = await rosterApi.listStudents(selectedBookingId, { status: studentFilters.status })
+        if (!cancelled) setStudents(data)
+      } catch (error) {
+        if (!cancelled) toast.error(error?.message || 'Không thể tải danh sách học sinh.')
+      } finally {
+        if (!cancelled) setStudentsLoading(false)
+      }
     }
-    setStudentsLoading(true)
-    rosterApi
-      .listStudents(selectedBookingId, { status: studentFilters.status })
-      .then((data) => setStudents(data))
-      .catch((error) => toast.error(error?.message || 'Không thể tải danh sách học sinh.'))
-      .finally(() => setStudentsLoading(false))
+
+    void loadStudents()
+    return () => {
+      cancelled = true
+    }
   }, [selectedBookingId, studentFilters.status])
 
   useEffect(() => {
-    if (!selectedBookingId) {
-      setAdults([])
-      return
+    let cancelled = false
+
+    async function loadAdults() {
+      await Promise.resolve()
+      if (cancelled) return
+
+      if (!selectedBookingId) {
+        setAdults([])
+        return
+      }
+
+      setAdultsLoading(true)
+      try {
+        const data = await rosterApi.listAccompanying(selectedBookingId, { status: adultFilters.status })
+        if (!cancelled) setAdults(data)
+      } catch (error) {
+        if (!cancelled) toast.error(error?.message || 'Không thể tải danh sách GV / PH đi kèm.')
+      } finally {
+        if (!cancelled) setAdultsLoading(false)
+      }
     }
-    setAdultsLoading(true)
-    rosterApi
-      .listAccompanying(selectedBookingId, { status: adultFilters.status })
-      .then((data) => setAdults(data))
-      .catch((error) => toast.error(error?.message || 'Không thể tải danh sách GV / PH đi kèm.'))
-      .finally(() => setAdultsLoading(false))
+
+    void loadAdults()
+    return () => {
+      cancelled = true
+    }
   }, [selectedBookingId, adultFilters.status])
 
   const handleRefreshBookings = async () => {

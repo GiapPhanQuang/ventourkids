@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useIncidents } from '../hooks/useIncidents'
 import { useIncidentDetail } from '../hooks/useIncidentDetail'
 import { useIncidentActions } from '../hooks/useIncidentActions'

@@ -91,7 +91,10 @@ function AiKnowledgeChunksPage() {
   }, [])
 
   useEffect(() => {
-    loadChunks()
+    void (async () => {
+      await Promise.resolve()
+      await loadChunks()
+    })()
   }, [loadChunks])
 
   const sections = useMemo(
