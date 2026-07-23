@@ -25,6 +25,7 @@ import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
 import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined'
+import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
@@ -123,9 +124,13 @@ const adminNavSections = [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.GPS_DEVICE_MANAGE },
+      { label: 'Gan thiet bi GPS', path: '/operations/gps-assignments', icon: GpsFixedOutlinedIcon, roles: [USER_ROLES.TOUR_OPERATOR_STAFF] },
+      { label: 'Thay thiet bi GPS', path: '/operations/gps-replacements', icon: GpsFixedOutlinedIcon, roles: [USER_ROLES.TOUR_GUIDE] },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
       { label: 'Duyệt media', path: '/management/media-review', icon: RuleOutlinedIcon, permission: PERMISSIONS.MEDIA_MODERATE },
       { label: 'Media S3', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
+      { label: 'Media bài viết', path: '/management/media?prefix=blog-media/', icon: ArticleOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
       { label: 'System policies', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
       { label: 'Trợ lý AI', path: '/management/ai-assistant', icon: LightbulbOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },

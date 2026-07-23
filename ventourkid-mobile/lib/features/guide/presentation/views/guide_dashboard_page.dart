@@ -67,7 +67,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     end: Alignment.bottomRight,
                   ),
                   onTap: () {
-                    context.push('/face-attendance');
+                    context.push('/attendance/offline');
                   },
                 ),
                 _buildActionCard(
@@ -102,7 +102,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  onTap: () {},
+                  onTap: () => context.push('/tracking'),
                 ),
                 _buildActionCard(
                   title: 'Báo cáo sự cố',
@@ -115,7 +115,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  onTap: () {},
+                  onTap: () => context.push('/tracking'),
                 ),
               ],
             ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),

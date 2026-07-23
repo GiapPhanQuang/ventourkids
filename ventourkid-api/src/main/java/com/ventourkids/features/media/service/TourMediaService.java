@@ -1,6 +1,7 @@
 package com.ventourkids.features.media.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
@@ -14,6 +15,7 @@ import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.FaceProcessingStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.MediaFaceMatch;
 import com.ventourkids.features.media.entity.MediaStatus;
@@ -26,7 +28,9 @@ import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.Timer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -38,9 +42,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -50,9 +56,13 @@ public class TourMediaService {
     private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final Set<String> VIDEO_MIME_TYPES = Set.of("video/mp4", "video/quicktime", "video/webm");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
+    private static final String TOUR_MEDIA_PREFIX = "tour-media/";
+    private static final String FACE_PROCESSING_SCOPE_MESSAGE =
+            "InsightFace only processes images stored under tour-media/";
 
     private final TourMediaRepository tourMediaRepository;
     private final AuditLogRepository auditLogRepository;
+    private final DocumentMetadataRepository documentMetadataRepository;
     private final MediaStorageService mediaStorageService;
     private final InsightFaceClient insightFaceClient;
     private final MediaAccessPolicyService accessPolicyService;
@@ -67,6 +77,7 @@ public class TourMediaService {
     public TourMediaService(
             TourMediaRepository tourMediaRepository,
             AuditLogRepository auditLogRepository,
+            DocumentMetadataRepository documentMetadataRepository,
             MediaStorageService mediaStorageService,
             InsightFaceClient insightFaceClient,
             MediaAccessPolicyService accessPolicyService,
@@ -79,6 +90,7 @@ public class TourMediaService {
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled) {
         this.tourMediaRepository = tourMediaRepository;
         this.auditLogRepository = auditLogRepository;
+        this.documentMetadataRepository = documentMetadataRepository;
         this.mediaStorageService = mediaStorageService;
         this.insightFaceClient = insightFaceClient;
         this.accessPolicyService = accessPolicyService;
@@ -245,10 +257,7 @@ public class TourMediaService {
     @Transactional(readOnly = true)
     public Page<MediaItemResponse> getReviewQueue(UUID actorId, Set<String> authorities, UUID tourId, Pageable pageable) {
         accessPolicyService.assertCanModerate(actorId, authorities);
-        Page<TourMedia> page = tourId == null
-                ? tourMediaRepository.findByStatus(MediaStatus.PENDING_REVIEW, pageable)
-                : tourMediaRepository.findByTourIdAndStatus(tourId, MediaStatus.PENDING_REVIEW, pageable);
-        return page.map(this::toItemResponse);
+        return getReviewQueueFromDatabase(tourId, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -311,6 +320,20 @@ public class TourMediaService {
         TourMedia media = findMedia(mediaId);
         if (media.getMediaType() != MediaType.IMAGE) {
             throw new AppException("MED-019", "Only image media can be processed by InsightFace", HttpStatus.CONFLICT);
+        }
+
+        DocumentMetadata metadata = findDocumentMetadata(media.getDocumentMetadataId());
+        if (metadata == null) {
+            media.getFaceMatches().clear();
+            media.setFaceProcessingStatus(FaceProcessingStatus.FAILED);
+            media.setFaceProcessingError("Unable to resolve media storage metadata for face processing");
+            TourMedia saved = tourMediaRepository.save(media);
+            return mapper.toItemResponse(saved, null, List.of());
+        }
+        if (!isTourMediaImage(metadata)) {
+            TourMedia saved = skipFaceProcessing(media);
+            recordAudit(saved.getId(), actorId, "SKIP_FACE_PROCESSING", FACE_PROCESSING_SCOPE_MESSAGE);
+            return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), List.of());
         }
 
         media.getFaceMatches().clear();
@@ -388,6 +411,20 @@ public class TourMediaService {
             return;
         }
 
+        DocumentMetadata metadata = findDocumentMetadata(media.getDocumentMetadataId());
+        if (metadata == null) {
+            media.setFaceProcessingStatus(FaceProcessingStatus.FAILED);
+            media.setFaceProcessingError("Unable to resolve media storage metadata for face processing");
+            TourMedia failed = tourMediaRepository.save(media);
+            publishFaceProcessedEvent(failed, 0);
+            return;
+        }
+        if (!isTourMediaImage(metadata)) {
+            TourMedia skipped = skipFaceProcessing(media);
+            publishFaceProcessedEvent(skipped, 0);
+            return;
+        }
+
         media.setFaceProcessingStatus(FaceProcessingStatus.PROCESSING);
         media.setFaceProcessingError(null);
         media.getFaceMatches().clear();
@@ -403,7 +440,7 @@ public class TourMediaService {
             return;
         }
 
-        processFaces(media, bytes, "media-" + mediaId + ".jpg");
+        processFaces(media, bytes, faceProcessingFilename(metadata, mediaId));
         TourMedia saved = findMedia(mediaId);
         publishFaceProcessedEvent(saved, saved.getFaceMatches().size());
         if (saved.getStatus() == MediaStatus.APPROVED) {
@@ -434,6 +471,37 @@ public class TourMediaService {
             mediaMetrics.recordFaceProcessing(timerSample, "failed");
         }
         tourMediaRepository.save(media);
+    }
+
+    private DocumentMetadata findDocumentMetadata(UUID documentMetadataId) {
+        if (documentMetadataId == null) {
+            return null;
+        }
+        return documentMetadataRepository.findById(documentMetadataId).orElse(null);
+    }
+
+    private boolean isTourMediaImage(DocumentMetadata metadata) {
+        if (metadata == null || !StringUtils.hasText(metadata.getObjectKey())) {
+            return false;
+        }
+        String mimeType = metadata.getMimeType() == null
+                ? ""
+                : metadata.getMimeType().toLowerCase(Locale.ROOT);
+        return metadata.getObjectKey().startsWith(TOUR_MEDIA_PREFIX) && mimeType.startsWith("image/");
+    }
+
+    private TourMedia skipFaceProcessing(TourMedia media) {
+        media.getFaceMatches().clear();
+        media.setFaceProcessingStatus(FaceProcessingStatus.NOT_REQUIRED);
+        media.setFaceProcessingError(null);
+        return tourMediaRepository.save(media);
+    }
+
+    private String faceProcessingFilename(DocumentMetadata metadata, UUID mediaId) {
+        if (metadata != null && StringUtils.hasText(metadata.getOriginalFilename())) {
+            return metadata.getOriginalFilename();
+        }
+        return "media-" + mediaId + ".jpg";
     }
 
     private MediaFaceMatch toFaceMatch(InsightFaceRecognitionResponse.DetectedFace detectedFace) {
@@ -494,6 +562,135 @@ public class TourMediaService {
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
         List<MediaFaceMatch> matches = toFaceMatchList(media.getFaceMatches());
         return mapper.toItemResponse(media, url, matches);
+    }
+
+    private Page<MediaItemResponse> getReviewQueueFromDatabase(UUID tourId, Pageable pageable) {
+        String groupSelect = hasColumn("public", "tour_media", "group_id")
+                ? "tm.group_id"
+                : "NULL::uuid";
+        StringBuilder where = new StringBuilder("WHERE tm.status = ?\n");
+        List<Object> params = new java.util.ArrayList<>();
+        params.add(MediaStatus.PENDING_REVIEW.name());
+        if (tourId != null) {
+            where.append("  AND tm.tour_id = ?\n");
+            params.add(tourId);
+        }
+
+        Long total = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM tour_media tm
+                %s
+                """.formatted(where),
+                Long.class,
+                params.toArray());
+
+        List<Object> pageParams = new java.util.ArrayList<>(params);
+        pageParams.add(pageable.getPageSize());
+        pageParams.add(pageable.getOffset());
+        List<MediaItemResponse> items = jdbcTemplate.query("""
+                SELECT
+                    tm.id,
+                    tm.tour_id,
+                    tm.activity_id,
+                    tm.checkpoint_id,
+                    %s AS group_id,
+                    tm.uploader_account_id,
+                    tm.uploader_role,
+                    tm.document_metadata_id,
+                    tm.media_type,
+                    tm.status,
+                    tm.caption,
+                    tm.rejection_reason,
+                    tm.face_processing_status,
+                    tm.face_processing_error,
+                    tm.captured_at,
+                    tm.created_at,
+                    COALESCE(tm.face_matches, '[]'::jsonb)::text AS face_matches
+                FROM tour_media tm
+                %s
+                ORDER BY %s
+                LIMIT ? OFFSET ?
+                """.formatted(groupSelect, where, reviewQueueOrderBy(pageable.getSort())),
+                (rs, rowNum) -> {
+                    UUID documentMetadataId = rs.getObject("document_metadata_id", UUID.class);
+                    return new MediaItemResponse(
+                            rs.getObject("id", UUID.class),
+                            rs.getObject("tour_id", UUID.class),
+                            rs.getObject("activity_id", UUID.class),
+                            rs.getObject("checkpoint_id", UUID.class),
+                            rs.getObject("group_id", UUID.class),
+                            rs.getObject("uploader_account_id", UUID.class),
+                            rs.getString("uploader_role"),
+                            documentMetadataId,
+                            mediaStorageService.generatePresignedGetUrl(documentMetadataId),
+                            MediaType.valueOf(rs.getString("media_type")),
+                            MediaStatus.valueOf(rs.getString("status")),
+                            rs.getString("caption"),
+                            rs.getString("rejection_reason"),
+                            FaceProcessingStatus.valueOf(rs.getString("face_processing_status")),
+                            rs.getString("face_processing_error"),
+                            instant(rs.getTimestamp("captured_at")),
+                            instant(rs.getTimestamp("created_at")),
+                            mapper.toFaceResponses(toFaceMatchList(readFaceMatches(rs.getString("face_matches")))));
+                },
+                pageParams.toArray());
+
+        return new PageImpl<>(items, pageable, total == null ? items.size() : total);
+    }
+
+    private String reviewQueueOrderBy(Sort sort) {
+        if (sort == null || sort.isUnsorted()) {
+            return "tm.created_at DESC";
+        }
+        return sort.stream()
+                .map(order -> {
+                    String column = switch (order.getProperty()) {
+                        case "createdAt", "created_at" -> "tm.created_at";
+                        case "capturedAt", "captured_at" -> "tm.captured_at";
+                        case "status" -> "tm.status";
+                        case "mediaType", "media_type" -> "tm.media_type";
+                        default -> "tm.created_at";
+                    };
+                    return column + (order.isAscending() ? " ASC" : " DESC");
+                })
+                .distinct()
+                .collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    private List<Map<String, Object>> readFaceMatches(String value) {
+        if (!StringUtils.hasText(value)) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(value, new TypeReference<>() {});
+        } catch (JsonProcessingException exception) {
+            return List.of();
+        }
+    }
+
+    private Instant instant(Timestamp value) {
+        return value == null ? null : value.toInstant();
+    }
+
+    private boolean hasColumn(String schema, String table, String column) {
+        try {
+            Boolean exists = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = ?
+                          AND table_name = ?
+                          AND column_name = ?
+                    )
+                    """,
+                    Boolean.class,
+                    schema,
+                    table,
+                    column);
+            return Boolean.TRUE.equals(exists);
+        } catch (RuntimeException exception) {
+            return false;
+        }
     }
 
     private TourMedia findMedia(UUID mediaId) {

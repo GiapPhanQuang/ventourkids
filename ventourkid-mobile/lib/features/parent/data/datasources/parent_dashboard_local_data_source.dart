@@ -41,6 +41,10 @@ class ParentDashboardLocalDataSourceImpl
       ),
       ParentQuickAction(kind: ParentQuickActionKind.incidents, label: 'Sự cố'),
       ParentQuickAction(
+        kind: ParentQuickActionKind.trackingMap,
+        label: 'Theo dõi',
+      ),
+      ParentQuickAction(
         kind: ParentQuickActionKind.mediaUpload,
         label: 'Gửi media',
       ),

@@ -1,6 +1,7 @@
 package com.ventourkids.features.livestream.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.livestream.service.LivestreamMetrics;
 import com.ventourkids.features.livestream.service.LivestreamService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,6 +36,7 @@ public class LivestreamWebhookController {
     private static final Logger log = LoggerFactory.getLogger(LivestreamWebhookController.class);
 
     private final LivestreamService livestreamService;
+    private final LivestreamMetrics livestreamMetrics;
     private final WebhookReceiver webhookReceiver;
 
     /**
@@ -49,9 +51,11 @@ public class LivestreamWebhookController {
      */
     public LivestreamWebhookController(
             LivestreamService livestreamService,
+            LivestreamMetrics livestreamMetrics,
             @Value("${livekit.api-key}") String apiKey,
             @Value("${livekit.api-secret}") String apiSecret) {
         this.livestreamService = livestreamService;
+        this.livestreamMetrics = livestreamMetrics;
         this.webhookReceiver = new WebhookReceiver(apiKey, apiSecret);
     }
 
@@ -84,6 +88,7 @@ public class LivestreamWebhookController {
         try {
             event = webhookReceiver.receive(body, authHeader);
         } catch (Exception e) {
+            livestreamMetrics.incrementWebhook("signature", "failure");
             log.warn("[LiveKit Webhook] Signature verification failed: {}", e.getMessage());
             return ResponseEntity.badRequest()
                     .body(ApiResponse.error("Invalid LiveKit webhook signature"));
@@ -94,8 +99,14 @@ public class LivestreamWebhookController {
         // 2. Xử lý sự kiện theo loại
         switch (event.getEvent()) {
             case "egress_ended" -> handleEgressEnded(event);
-            case "room_finished" -> log.info("[LiveKit Webhook] Room finished: {}", event.getRoom().getName());
-            default -> log.debug("[LiveKit Webhook] Unhandled event type: {}", event.getEvent());
+            case "room_finished" -> {
+                livestreamMetrics.incrementWebhook(event.getEvent(), "success");
+                log.info("[LiveKit Webhook] Room finished: {}", event.getRoom().getName());
+            }
+            default -> {
+                livestreamMetrics.incrementWebhook(event.getEvent(), "success");
+                log.debug("[LiveKit Webhook] Unhandled event type: {}", event.getEvent());
+            }
         }
 
         return ResponseEntity.ok(ApiResponse.success("Webhook processed"));
@@ -124,11 +135,14 @@ public class LivestreamWebhookController {
             if (s3Url != null) {
                 // Xây dựng S3 URL đầy đủ nếu cần (LiveKit trả về key, không phải full URL)
                 livestreamService.handleEgressEndedWebhook(egressId, s3Url);
+                livestreamMetrics.incrementWebhook(event.getEvent(), "success");
                 log.info("[LiveKit Webhook] Egress {} ended, S3 URL: {}", egressId, s3Url);
             } else {
+                livestreamMetrics.incrementWebhook(event.getEvent(), "failure");
                 log.warn("[LiveKit Webhook] Egress {} ended but no file result found", egressId);
             }
         } catch (Exception e) {
+            livestreamMetrics.incrementWebhook(event.getEvent(), "failure");
             log.error("[LiveKit Webhook] Failed to process egress_ended event: {}", e.getMessage(), e);
         }
     }

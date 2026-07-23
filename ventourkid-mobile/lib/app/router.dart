@@ -7,6 +7,7 @@ import '../features/auth/presentation/views/forgot_password_page.dart';
 import '../features/auth/presentation/views/login_page.dart';
 import '../features/auth/presentation/views/register_parent_page.dart';
 import '../features/auth/presentation/views/verify_otp_page.dart';
+import '../features/attendance/presentation/views/offline_attendance_page.dart';
 import '../features/face_attendance/presentation/views/face_attendance_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
@@ -16,6 +17,9 @@ import '../features/media/presentation/views/media_timeline_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
+import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_screen.dart';
+import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_operations_screen.dart';
+import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_operations_screen.dart';
 import 'providers.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -138,7 +142,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/face-attendance',
         builder: (context, state) => const FaceAttendancePage(),
       ),
+      GoRoute(
+        path: '/attendance/offline',
+        builder: (context, state) => const OfflineAttendancePage(),
+      ),
       GoRoute(path: '/tours', builder: (context, state) => const ToursPage()),
+      GoRoute(
+        path: '/tracking',
+        builder: (context, state) => const TrackingOperationsScreen(),
+      ),
+      GoRoute(
+        path: '/tracking',
+        builder: (context, state) => const TrackingOperationsScreen(),
+      ),
+      GoRoute(
+        path: '/tracking/:operationPlanId',
+        builder: (context, state) {
+          final operationPlanId = state.pathParameters['operationPlanId']!;
+          return TrackingScreen(operationPlanId: operationPlanId);
+        },
+      ),
     ],
   );
 });

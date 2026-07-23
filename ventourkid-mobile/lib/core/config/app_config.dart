@@ -1,7 +1,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:18080/api',
+    defaultValue: 'http://192.168.1.16:8080',
   );
 
   static const String appEnv = String.fromEnvironment(
@@ -13,5 +13,10 @@ class AppConfig {
     'GOOGLE_CLIENT_ID',
     defaultValue:
         '356287825696-rjcnj6dam3n0r4sk5sor670hufg7n1cl.apps.googleusercontent.com',
+  );
+
+  static const String map4dAccessKey = String.fromEnvironment(
+    'MAP4D_ACCESS_KEY',
+    defaultValue: '',
   );
 }

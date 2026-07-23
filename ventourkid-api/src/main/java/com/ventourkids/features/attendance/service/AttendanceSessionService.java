@@ -91,6 +91,10 @@ public class AttendanceSessionService {
     @Transactional(readOnly = true)
     public List<ActiveAttendanceStudentResponse> listActiveTourStudents(UUID tourId) {
         ensureActiveTour(tourId);
+        String groupColumn = rosterGroupColumn();
+        String groupSelect = groupColumn == null
+                ? "NULL::uuid AS class_id"
+                : "brs.%s AS class_id".formatted(groupColumn);
         return jdbcTemplate.query("""
                 SELECT DISTINCT
                     brs.id AS roster_student_id,
@@ -98,13 +102,13 @@ public class AttendanceSessionService {
                     COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
                     NULL::date AS date_of_birth,
                     brs.gender,
-                    brs.class_id,
+                    %s,
                     brs.class_name
                 FROM booking_roster_students brs
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY brs.class_name, full_name
-                """,
+                """.formatted(groupSelect),
                 (rs, rowNum) -> new ActiveAttendanceStudentResponse(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getString("student_code"),
@@ -367,6 +371,10 @@ public class AttendanceSessionService {
 
     private List<StudentRosterItem> loadRoster(UUID tourId, List<UUID> groupIds) {
         if (groupIds != null && !groupIds.isEmpty()) {
+            String groupColumn = rosterGroupColumn();
+            if (groupColumn == null) {
+                return List.of();
+            }
             String placeholders = String.join(",", groupIds.stream().map(id -> "?").toList());
             List<Object> params = new ArrayList<>();
             params.add(tourId);
@@ -377,10 +385,10 @@ public class AttendanceSessionService {
                         brs.school_id
                     FROM booking_roster_students brs
                     WHERE brs.operation_plan_id = ?
-                      AND brs.class_id IN (%s)
+                      AND brs.%s IN (%s)
                       AND brs.roster_status = 'ACTIVE'
                     ORDER BY roster_student_id
-                    """.formatted(placeholders),
+                    """.formatted(groupColumn, placeholders),
                     (rs, rowNum) -> new StudentRosterItem(
                             rs.getObject("roster_student_id", UUID.class),
                             rs.getObject("school_id", UUID.class)),
@@ -583,6 +591,16 @@ public class AttendanceSessionService {
         return hasColumn("public", "attendance_records", "roster_student_id")
                 ? "roster_student_id"
                 : "student_id";
+    }
+
+    private String rosterGroupColumn() {
+        if (hasColumn("public", "booking_roster_students", "operation_group_id")) {
+            return "operation_group_id";
+        }
+        if (hasColumn("public", "booking_roster_students", "class_id")) {
+            return "class_id";
+        }
+        return null;
     }
 
     private boolean hasAttendanceRecordCheckpointColumn() {

@@ -25,6 +25,9 @@ import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminScho
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
+import GpsDeviceAssignmentPage from '../management/admin/pages/GpsDeviceAssignmentPage'
+import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
+import GpsDeviceReplacementPage from '../management/admin/pages/GpsDeviceReplacementPage'
 import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
@@ -91,6 +94,10 @@ const adminOnly = (element, permission) => (
 const salesOnly = (element) => <AccessRoute roles={[USER_ROLES.SALES_STAFF]}>{element}</AccessRoute>
 
 const tourManagerOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_MANAGER]}>{element}</AccessRoute>
+
+const tourOperatorOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_OPERATOR_STAFF]}>{element}</AccessRoute>
+
+const tourGuideOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_GUIDE]}>{element}</AccessRoute>
 
 export const router = createBrowserRouter([
   {
@@ -193,6 +200,15 @@ export const router = createBrowserRouter([
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
               },
               {
+                path: '/operations/gps-assignments',
+                element: tourOperatorOnly(<GpsDeviceAssignmentPage />),
+              },
+              {
+                path: '/operations/gps-replacements',
+                element: tourGuideOnly(<GpsDeviceReplacementPage />),
+              },
+
+              {
                 path: '/face-ops',
                 element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT, USER_ROLES.SCHOOL_REPRESENTATIVE]}><FaceOpsConsolePage /></AccessRoute>,
               },
@@ -266,6 +282,10 @@ export const router = createBrowserRouter([
               },
               // === Catalog management (ADR-05: permission-only gating, no roles prop —
               // any role the admin grants the permission to can use these screens) ===
+              {
+                path: '/management/gps-devices',
+                element: adminOnly(<GpsDeviceManagementPage />, PERMISSIONS.GPS_DEVICE_MANAGE),
+              },
               {
                 path: '/management/destinations',
                 element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationListPage /></AccessRoute>,
@@ -397,6 +417,7 @@ export const router = createBrowserRouter([
               },
             ],
           },
+
         ],
       },
       {

@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.util.UUID;
 
 @Component
+@org.springframework.context.annotation.Import(com.ventourkids.common.exception.CustomErrorResponseWriter.class)
 public class AccountStatusFilter extends OncePerRequestFilter {
     private final AccountRepository accountRepository;
     private final CustomErrorResponseWriter errorResponseWriter;

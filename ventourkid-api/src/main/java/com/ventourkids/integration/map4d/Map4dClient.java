@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class Map4dClient {
@@ -71,6 +72,40 @@ public class Map4dClient {
         } catch (RestClientException exception) {
             throw map4dUnavailable();
         }
+    }
+
+    public Optional<Map4dRouteResponse.Stop> geocodeStop(String name, String query) {
+        if (!StringUtils.hasText(query)) {
+            return Optional.empty();
+        }
+        Map<String, Object> autocomplete = autocomplete(query, 1);
+        List<?> predictions = listValue(autocomplete.get("predictions"));
+        if (predictions == null || predictions.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<?, ?> prediction = mapValue(predictions.get(0));
+        if (prediction == null) {
+            return Optional.empty();
+        }
+        String placeId = firstText(prediction, "place_id", "placeId", "id");
+        if (!StringUtils.hasText(placeId)) {
+            return Optional.empty();
+        }
+
+        Map<String, Object> details = details(placeId);
+        Map<?, ?> result = mapValue(details.get("result"));
+        if (result == null) {
+            return Optional.empty();
+        }
+        Map<?, ?> geometry = mapValue(result.get("geometry"));
+        Map<?, ?> location = geometry == null ? null : mapValue(geometry.get("location"));
+        Double latitude = location == null ? null : numberValue(firstPresent(location, "lat", "latitude"));
+        Double longitude = location == null ? null : numberValue(firstPresent(location, "lng", "lon", "longitude"));
+        if (latitude == null || longitude == null) {
+            return Optional.empty();
+        }
+        String stopName = firstNonBlank(name, firstText(result, "name"), firstText(result, "formatted_address"), query);
+        return Optional.of(new Map4dRouteResponse.Stop(stopName, latitude, longitude));
     }
 
     /**

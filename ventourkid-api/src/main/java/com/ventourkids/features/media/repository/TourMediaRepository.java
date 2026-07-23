@@ -34,9 +34,13 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
-                  FROM jsonb_array_elements(m.face_matches) AS f
-                  WHERE (f->>'student_id')::uuid = :studentId
-                    AND (f->>'confidence')::numeric >= :threshold
+                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
+                  WHERE CASE
+                          WHEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                          THEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '')::uuid
+                          ELSE NULL
+                        END = :studentId
+                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
               )
             """,
             countQuery = """
@@ -46,9 +50,13 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
-                  FROM jsonb_array_elements(m.face_matches) AS f
-                  WHERE (f->>'student_id')::uuid = :studentId
-                    AND (f->>'confidence')::numeric >= :threshold
+                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
+                  WHERE CASE
+                          WHEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                          THEN NULLIF(COALESCE(f->>'studentId', f->>'student_id'), '')::uuid
+                          ELSE NULL
+                        END = :studentId
+                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
               )
             """,
             nativeQuery = true)
@@ -66,9 +74,9 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
-                  FROM jsonb_array_elements(m.face_matches) AS f
-                  WHERE lower(f->>'student_display_name') LIKE concat('%', :studentName, '%')
-                    AND (f->>'confidence')::numeric >= :threshold
+                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
+                  WHERE lower(COALESCE(f->>'studentDisplayName', f->>'student_display_name', '')) LIKE concat('%', :studentName, '%')
+                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
               )
             """,
             countQuery = """
@@ -78,9 +86,9 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
-                  FROM jsonb_array_elements(m.face_matches) AS f
-                  WHERE lower(f->>'student_display_name') LIKE concat('%', :studentName, '%')
-                    AND (f->>'confidence')::numeric >= :threshold
+                  FROM jsonb_array_elements(COALESCE(m.face_matches, '[]'::jsonb)) AS f
+                  WHERE lower(COALESCE(f->>'studentDisplayName', f->>'student_display_name', '')) LIKE concat('%', :studentName, '%')
+                    AND COALESCE(NULLIF(f->>'confidence', '')::numeric, 0) >= :threshold
               )
             """,
             nativeQuery = true)

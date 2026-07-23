@@ -33,10 +33,14 @@ android {
         applicationId = "com.ventourkids.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 21)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["map4dAccessKey"] =
+            project.findProperty("MAP4D_ACCESS_KEY")?.toString()
+                ?: System.getenv("MAP4D_ACCESS_KEY")
+                ?: ""
     }
 
     buildTypes {

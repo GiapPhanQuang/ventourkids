@@ -99,7 +99,7 @@ class DioClient {
 
     try {
       final response = await _refreshDio.post<Map<String, dynamic>>(
-        '/v1/auth/refresh',
+        '/api/v1/auth/refresh',
         data: {'refreshToken': refreshToken},
       );
       final data = response.data?['data'];

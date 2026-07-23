@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,10 +72,30 @@ public class ElasticsearchSyncService {
         if (studentId == null) {
             return;
         }
+        boolean hasRosterStudentIdColumn = hasColumn("public", "booking_roster_students", "student_id");
+        boolean hasProfileImageUrlColumn = hasColumn("public", "booking_roster_students", "profile_image_url");
+        String lookupCondition = hasRosterStudentIdColumn
+                ? "(brs.id = ? OR brs.student_id = ?)"
+                : "brs.id = ?";
+        String groupColumn = rosterGroupColumn();
+        String groupSelect = groupColumn == null
+                ? "NULL::uuid AS class_id"
+                : "brs.%s AS class_id".formatted(groupColumn);
+        String enrollingStatusWhen = hasProfileImageUrlColumn
+                ? "                           WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'\n"
+                : "";
+        String profileImageSelect = hasProfileImageUrlColumn
+                ? "brs.profile_image_url"
+                : "NULL::text";
+        List<Object> params = new ArrayList<>();
+        params.add(studentId);
+        if (hasRosterStudentIdColumn) {
+            params.add(studentId);
+        }
         Map<String, Object> doc = jdbcTemplate.queryForObject("""
                 SELECT brs.id AS student_id,
                        brs.school_id,
-                       brs.class_id,
+                       %s,
                        op.id AS tour_id,
                        brs.class_name,
                        COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
@@ -85,17 +106,17 @@ public class ElasticsearchSyncService {
                                  AND fe.status = 'ACTIVE'
                                  AND fe.is_primary = true
                            ) THEN 'ACTIVE'
-                           WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'
+%s
                            ELSE 'NOT_ENROLLED'
                        END AS face_status,
-                       brs.profile_image_url AS image_url
+                       %s AS image_url
                 FROM booking_roster_students brs
                 JOIN operation_plans op ON op.id = brs.operation_plan_id
-                WHERE (brs.id = ? OR brs.student_id = ?)
+                WHERE %s
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY brs.updated_at DESC NULLS LAST
                 LIMIT 1
-                """,
+                """.formatted(groupSelect, enrollingStatusWhen, profileImageSelect, lookupCondition),
                 (rs, rowNum) -> {
                     Map<String, Object> map = new LinkedHashMap<>();
                     map.put("studentId", rs.getString("student_id"));
@@ -110,8 +131,7 @@ public class ElasticsearchSyncService {
                     map.put("updatedAt", Instant.now().toString());
                     return map;
                 },
-                studentId,
-                studentId);
+                params.toArray());
         client.index(i -> i.index(studentsIndex).id(studentId.toString()).document(doc));
     }
 
@@ -159,15 +179,25 @@ public class ElasticsearchSyncService {
                 },
                 mediaId);
         List<Map<String, Object>> matches = jdbcTemplate.queryForList("""
-                SELECT (fm->>'student_id') AS student_id, (fm->>'student_display_name') AS student_display_name
+                SELECT
+                    NULLIF(COALESCE(fm->>'studentId', fm->>'student_id'), '') AS student_id,
+                    NULLIF(COALESCE(fm->>'studentDisplayName', fm->>'student_display_name'), '') AS student_display_name
                 FROM tour_media tm,
-                     jsonb_array_elements(tm.face_matches) AS fm
+                     jsonb_array_elements(COALESCE(tm.face_matches, '[]'::jsonb)) AS fm
                 WHERE tm.id = ?
-                  AND (fm->>'student_id') IS NOT NULL
+                  AND NULLIF(COALESCE(fm->>'studentId', fm->>'student_id'), '') IS NOT NULL
                 """,
                 mediaId);
-        doc.put("taggedStudents", matches.stream().map(row -> String.valueOf(row.get("student_id"))).toList());
-        doc.put("taggedStudentNames", matches.stream().map(row -> String.valueOf(row.get("student_display_name"))).toList());
+        doc.put("taggedStudents", matches.stream()
+                .map(row -> row.get("student_id"))
+                .filter(value -> value != null)
+                .map(String::valueOf)
+                .toList());
+        doc.put("taggedStudentNames", matches.stream()
+                .map(row -> row.get("student_display_name"))
+                .filter(value -> value != null)
+                .map(String::valueOf)
+                .toList());
         client.index(i -> i.index(mediaIndex).id(mediaId.toString()).document(doc));
     }
 
@@ -192,5 +222,36 @@ public class ElasticsearchSyncService {
         }
         String[] parts = fullName.trim().split("\\s+");
         return parts[parts.length - 1];
+    }
+
+    private String rosterGroupColumn() {
+        if (hasColumn("public", "booking_roster_students", "operation_group_id")) {
+            return "operation_group_id";
+        }
+        if (hasColumn("public", "booking_roster_students", "class_id")) {
+            return "class_id";
+        }
+        return null;
+    }
+
+    private boolean hasColumn(String schema, String table, String column) {
+        try {
+            Boolean exists = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = ?
+                          AND table_name = ?
+                          AND column_name = ?
+                    )
+                    """,
+                    Boolean.class,
+                    schema,
+                    table,
+                    column);
+            return Boolean.TRUE.equals(exists);
+        } catch (RuntimeException exception) {
+            return false;
+        }
     }
 }

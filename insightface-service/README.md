@@ -59,6 +59,11 @@ INSIGHTFACE_ENABLED=true
 INSIGHTFACE_BASE_URL=http://insightface:8088
 ```
 
+Ngưỡng liên quan:
+
+- `INSIGHTFACE_CANDIDATE_THRESHOLD` mặc định `0.50`: dưới mức này coi là `UNKNOWN`, tránh gắn bừa người lạ vào học sinh gần nhất.
+- `INSIGHTFACE_MATCH_THRESHOLD` mặc định `0.63`: backend dùng để phân biệt `MATCHED` và `LOW_CONFIDENCE`.
+
 ## Link Cha/Mẹ Với Học Sinh
 
 Link tài khoản cha/mẹ với học sinh không tự đăng ký khuôn mặt.
@@ -113,10 +118,11 @@ Khi upload ảnh chuyến đi:
 7. Service query `face_embedding` bằng pgvector.
 8. Chỉ so với `booking_roster_students` và `face_embedding` đang `ACTIVE`.
 9. Luôn scope theo `tourId`; nếu có `groupId` thì dùng cột nhóm/lớp sẵn có.
-10. Nếu confidence đạt ngưỡng, trả về `booking_roster_students.id` làm `studentId`.
-11. Worker lưu logical `media_student_match` vào `media_face_matches`.
-12. Worker publish `MEDIA_FACE_PROCESSED`.
-13. Trang duyệt media hiển thị học sinh được match.
+10. Trả về ứng viên học sinh gần nhất nếu confidence đạt ngưỡng candidate.
+11. Backend phân loại kết quả thành `MATCHED`, `LOW_CONFIDENCE`, hoặc `UNKNOWN`.
+12. Worker lưu logical `media_student_match` vào `media_face_matches`.
+13. Worker publish `MEDIA_FACE_PROCESSED`.
+14. Trang duyệt media hiển thị học sinh được match.
 
 So khớp vector:
 

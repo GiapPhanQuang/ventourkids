@@ -48,5 +48,9 @@ class JwtAuthenticationFilterTest {
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN")));
         assertTrue(authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("APPROVAL_VIEW")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("MEDIA_MANAGE")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("BLOG_MANAGE")));
     }
 }

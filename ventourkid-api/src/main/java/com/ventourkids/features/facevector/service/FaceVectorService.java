@@ -55,6 +55,9 @@ public class FaceVectorService {
     private static final Logger log = LoggerFactory.getLogger(FaceVectorService.class);
     private static final BigDecimal DEFAULT_MATCH_THRESHOLD = new BigDecimal("0.72");
     private static final BigDecimal LOW_CONFIDENCE_THRESHOLD = new BigDecimal("0.50");
+    private static final BigDecimal LOW_CONFIDENCE_AUTO_ATTENDANCE_THRESHOLD = new BigDecimal("0.60");
+    private static final String DEFAULT_FACE_MODEL_NAME = "InsightFace";
+    private static final String DEFAULT_FACE_MODEL_VERSION = "buffalo_l";
     private static final int DEFAULT_TOP_K = 5;
     private static final int MAX_TOP_K = 20;
     private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
@@ -67,6 +70,9 @@ public class FaceVectorService {
     private final S3Client s3Client;
     private final String bucketName;
     private final KafkaEventPublisher kafkaEventPublisher;
+    private final String expectedFaceModelName;
+    private final String expectedFaceModelVersion;
+    private final int expectedEmbeddingDimension;
 
     public FaceVectorService(
             DocumentMetadataRepository documentMetadataRepository,
@@ -75,7 +81,10 @@ public class FaceVectorService {
             ObjectMapper objectMapper,
             S3Client s3Client,
             @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-local}}") String bucketName,
-            KafkaEventPublisher kafkaEventPublisher) {
+            KafkaEventPublisher kafkaEventPublisher,
+            @Value("${media.insightface.embedding-model-name:InsightFace}") String expectedFaceModelName,
+            @Value("${media.insightface.embedding-model-version:buffalo_l}") String expectedFaceModelVersion,
+            @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension) {
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
@@ -83,6 +92,13 @@ public class FaceVectorService {
         this.s3Client = s3Client;
         this.bucketName = bucketName;
         this.kafkaEventPublisher = kafkaEventPublisher;
+        this.expectedFaceModelName = StringUtils.hasText(expectedFaceModelName)
+                ? expectedFaceModelName.trim()
+                : DEFAULT_FACE_MODEL_NAME;
+        this.expectedFaceModelVersion = StringUtils.hasText(expectedFaceModelVersion)
+                ? expectedFaceModelVersion.trim()
+                : DEFAULT_FACE_MODEL_VERSION;
+        this.expectedEmbeddingDimension = Math.max(1, expectedEmbeddingDimension);
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +117,7 @@ public class FaceVectorService {
         UUID embeddingId = null;
         int embeddingDimension = 0;
         if (accepted && request.embedding() != null && !request.embedding().isEmpty()) {
+            validateEmbeddingModel(request.modelName(), request.modelVersion());
             List<Double> embedding = validateEmbedding(request.embedding());
             embeddingDimension = embedding.size();
             embeddingId = insertEmbedding(
@@ -169,6 +186,8 @@ public class FaceVectorService {
             Boolean primaryEmbedding) {
         FaceImageUploadResponse upload = uploadEnrollmentImage(studentId, file);
         List<Double> resolvedEmbedding = embedding == null || embedding.isEmpty() ? upload.embedding() : embedding;
+        String resolvedModelName = StringUtils.hasText(modelName) ? modelName : expectedFaceModelName;
+        String resolvedModelVersion = StringUtils.hasText(modelVersion) ? modelVersion : expectedFaceModelVersion;
         FaceEnrollmentRequest request = new FaceEnrollmentRequest(
                 studentId,
                 schoolId,
@@ -182,8 +201,8 @@ public class FaceVectorService {
                 accepted,
                 capturedAt,
                 modelId,
-                modelName,
-                modelVersion,
+                resolvedModelName,
+                resolvedModelVersion,
                 resolvedEmbedding,
                 primaryEmbedding);
         return enroll(actorId, request);
@@ -354,11 +373,13 @@ public class FaceVectorService {
         BigDecimal confidence = null;
 
         if (request.embedding() != null && !request.embedding().isEmpty()) {
+            validateEmbeddingModel(request.modelName(), request.modelVersion());
+            List<Double> embedding = validateEmbedding(request.embedding());
             candidates = searchSimilar(
                     schoolId,
                     request.tourId(),
                     request.groupId(),
-                    validateEmbedding(request.embedding()),
+                    embedding,
                     normalizeTopK(request.topK()));
             if (candidates.isEmpty()) {
                 result = "NOT_MATCHED";
@@ -449,6 +470,8 @@ public class FaceVectorService {
                 checkpointId,
                 attendanceSessionId,
                 "camera://" + safeName,
+                expectedFaceModelName,
+                expectedFaceModelVersion,
                 firstFace.embedding(),
                 topK,
                 matchThreshold));
@@ -568,7 +591,11 @@ public class FaceVectorService {
             return;
         }
 
-        String finalStatus = "MATCHED".equals(result) ? "PRESENT" : "PENDING";
+        boolean autoPresent = "MATCHED".equals(result)
+                || ("LOW_CONFIDENCE".equals(result)
+                && confidence != null
+                && confidence.compareTo(LOW_CONFIDENCE_AUTO_ATTENDANCE_THRESHOLD) >= 0);
+        String finalStatus = autoPresent ? "PRESENT" : "PENDING";
         String method = "MATCHED".equals(result) ? "FACE_RECOGNITION" : "LOW_CONFIDENCE";
         String studentColumn = attendanceRecordStudentColumn();
         if (hasColumn("public", "attendance_records", "checkpoint_id")) {
@@ -699,19 +726,30 @@ public class FaceVectorService {
         if (!StringUtils.hasText(imageUrl)) {
             return;
         }
+        if (!hasColumn("public", "booking_roster_students", "profile_image_url")) {
+            return;
+        }
+        List<String> assignments = new ArrayList<>();
+        List<Object> params = new ArrayList<>();
+        assignments.add("profile_image_url = ?");
+        params.add(imageUrl);
+        if (hasColumn("public", "booking_roster_students", "profile_image_document_metadata_id")) {
+            assignments.add("profile_image_document_metadata_id = COALESCE(?, profile_image_document_metadata_id)");
+            params.add(documentMetadataId);
+        }
+        if (hasColumn("public", "booking_roster_students", "profile_image_uploaded_at")) {
+            assignments.add("profile_image_uploaded_at = COALESCE(?, now())");
+            params.add(capturedAt == null ? null : Timestamp.from(capturedAt));
+        }
+        assignments.add("updated_at = now()");
+        params.add(rosterStudentId);
         jdbcTemplate.update("""
                 UPDATE booking_roster_students
-                SET profile_image_url = ?,
-                    profile_image_document_metadata_id = COALESCE(?, profile_image_document_metadata_id),
-                    profile_image_uploaded_at = COALESCE(?, now()),
-                    updated_at = now()
+                SET %s
                 WHERE id = ?
                   AND roster_status = 'ACTIVE'
-                """,
-                imageUrl,
-                documentMetadataId,
-                capturedAt == null ? null : Timestamp.from(capturedAt),
-                rosterStudentId);
+                """.formatted(String.join(",\n                    ", assignments)),
+                params.toArray());
     }
 
     private long countEmbeddings(UUID rosterStudentId) {
@@ -738,20 +776,32 @@ public class FaceVectorService {
     }
 
     private RosterFaceRow resolveRosterStudent(UUID studentId, UUID schoolId) {
-        List<Object> params = new java.util.ArrayList<>();
+        boolean hasRosterStudentIdColumn = hasColumn("public", "booking_roster_students", "student_id");
+        String lookupCondition = hasRosterStudentIdColumn
+                ? "(id = ? OR student_id = ?)"
+                : "id = ?";
+        String profileImageSelect = hasColumn("public", "booking_roster_students", "profile_image_url")
+                ? "profile_image_url"
+                : "NULL::text AS profile_image_url";
+        String profileImageUploadedAtSelect = hasColumn("public", "booking_roster_students", "profile_image_uploaded_at")
+                ? "profile_image_uploaded_at"
+                : "NULL::timestamp AS profile_image_uploaded_at";
+        List<Object> params = new ArrayList<>();
         params.add(studentId);
-        params.add(studentId);
+        if (hasRosterStudentIdColumn) {
+            params.add(studentId);
+        }
         String schoolFilter = "";
         if (schoolId != null) {
             schoolFilter = " AND school_id = ?";
             params.add(schoolId);
         }
         List<RosterFaceRow> rows = jdbcTemplate.query("""
-                SELECT id, school_id, profile_image_url, profile_image_uploaded_at
+                SELECT id, school_id, %s, %s
                 FROM booking_roster_students
-                WHERE (id = ? OR student_id = ?)
+                WHERE %s
                   AND roster_status = 'ACTIVE'
-                """ + schoolFilter + """
+                """.formatted(profileImageSelect, profileImageUploadedAtSelect, lookupCondition) + schoolFilter + """
                 ORDER BY updated_at DESC NULLS LAST
                 LIMIT 1
                 """,
@@ -803,8 +853,13 @@ public class FaceVectorService {
             params.add(tourId);
         }
         if (groupId != null) {
-            sql.append("  AND brs.class_id = ?\n");
-            params.add(groupId);
+            String groupColumn = rosterGroupColumn();
+            if (groupColumn == null) {
+                sql.append("  AND false\n");
+            } else {
+                sql.append("  AND brs.").append(groupColumn).append(" = ?\n");
+                params.add(groupId);
+            }
         }
         sql.append("""
                 ORDER BY fe.embedding OPERATOR(extensions.<=>) ?::extensions.vector
@@ -841,12 +896,32 @@ public class FaceVectorService {
         if (embedding == null || embedding.isEmpty()) {
             throw new AppException("FACE-004", "Embedding is required", HttpStatus.BAD_REQUEST);
         }
+        if (embedding.size() != expectedEmbeddingDimension) {
+            throw new AppException(
+                    "FACE-022",
+                    "Embedding dimension must be " + expectedEmbeddingDimension,
+                    HttpStatus.BAD_REQUEST);
+        }
         for (Double value : embedding) {
             if (value == null || value.isNaN() || value.isInfinite()) {
                 throw new AppException("FACE-005", "Embedding contains invalid values", HttpStatus.BAD_REQUEST);
             }
         }
         return embedding;
+    }
+
+    private void validateEmbeddingModel(String modelName, String modelVersion) {
+        if (!expectedFaceModelName.equalsIgnoreCase(trimToEmpty(modelName))
+                || !expectedFaceModelVersion.equalsIgnoreCase(trimToEmpty(modelVersion))) {
+            throw new AppException(
+                    "FACE-021",
+                    "Face embedding model must be " + expectedFaceModelName + "/" + expectedFaceModelVersion,
+                    HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private String trimToEmpty(String value) {
+        return value == null ? "" : value.trim();
     }
 
     private void validateFaceImageUpload(UUID studentId, MultipartFile file) {
@@ -979,6 +1054,16 @@ public class FaceVectorService {
         return hasColumn("public", "attendance_records", "roster_student_id")
                 ? "roster_student_id"
                 : "student_id";
+    }
+
+    private String rosterGroupColumn() {
+        if (hasColumn("public", "booking_roster_students", "operation_group_id")) {
+            return "operation_group_id";
+        }
+        if (hasColumn("public", "booking_roster_students", "class_id")) {
+            return "class_id";
+        }
+        return null;
     }
 
     private boolean hasColumn(String schema, String table, String column) {
