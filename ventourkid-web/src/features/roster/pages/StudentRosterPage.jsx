@@ -23,11 +23,17 @@ import { toast } from 'sonner'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
 import { listBookings } from '../../booking/api/bookingApi'
+import { getOperationPlanByBooking } from '../../operation-plan/api/operationPlanApi'
+import { useAuthStore } from '../../auth/store/authStore'
+import { canInviteParents } from '../../auth/accessControl'
+import { parentInvitationApi, fieldInvitationApi } from '../api/parentInvitationApi'
 import { rosterApi } from '../api/rosterApi'
 import AccompanyingTable from '../components/AccompanyingTable'
 import RosterImportModal from '../components/RosterImportModal'
 import RosterSummaryCards from '../components/RosterSummaryCards'
 import RosterTable from '../components/RosterTable'
+import InviteParentDialog from '../components/InviteParentDialog'
+import InviteFieldAdultDialog from '../components/InviteFieldAdultDialog'
 
 function bookingLabel(booking) {
   if (!booking) return ''
@@ -46,6 +52,8 @@ function formatDate(value) {
 }
 
 function StudentRosterPage() {
+  const user = useAuthStore((state) => state.user)
+  const canInvite = canInviteParents(user)
   const [bookings, setBookings] = useState([])
   const [selectedBookingId, setSelectedBookingId] = useState('')
   const [loading, setLoading] = useState(true)
@@ -70,6 +78,18 @@ function StudentRosterPage() {
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [importScope, setImportScope] = useState('STUDENTS')
   const [latestResult, setLatestResult] = useState(null)
+
+  const [operationPlan, setOperationPlan] = useState(null)
+  
+  // Invitation State (Students)
+  const [selectedStudentIds, setSelectedStudentIds] = useState([])
+  const [studentInviteStatusMap, setStudentInviteStatusMap] = useState({})
+  const [parentInviteModal, setParentInviteModal] = useState({ open: false, isResend: false })
+  
+  // Invitation State (Adults)
+  const [selectedAdultIds, setSelectedAdultIds] = useState([])
+  const [adultInviteStatusMap, setAdultInviteStatusMap] = useState({})
+  const [adultInviteModal, setAdultInviteModal] = useState({ open: false, isResend: false })
 
   const selectedBooking = useMemo(
     () => bookings.find((booking) => booking.id === selectedBookingId) || null,
@@ -155,13 +175,44 @@ function StudentRosterPage() {
       if (!selectedBookingId) {
         setStudents([])
         setAdults([])
+        setOperationPlan(null)
+        setStudentInviteStatusMap({})
+        setAdultInviteStatusMap({})
         return
       }
 
       setStudentsLoading(true)
       try {
-        const data = await rosterApi.listStudents(selectedBookingId, { status: studentFilters.status })
-        if (!cancelled) setStudents(data)
+        const [planId, studentsData] = await Promise.all([
+          rosterApi.getOperationPlanId(selectedBookingId).catch(() =>
+            getOperationPlanByBooking(selectedBookingId)
+              .then((plan) => plan?.id || null)
+              .catch(() => null),
+          ),
+          rosterApi.listStudents(selectedBookingId, { status: studentFilters.status }),
+        ])
+
+        if (!cancelled) {
+          const plan = planId ? { id: planId } : null
+          setOperationPlan(plan)
+          setStudents(studentsData)
+
+          if (plan?.id) {
+            parentInvitationApi.listInvitations(plan.id)
+              .then(invites => {
+                if (!cancelled) {
+                  const map = {}
+                  invites.forEach(inv => {
+                    map[inv.rosterStudentId] = inv.outcome
+                  })
+                  setStudentInviteStatusMap(map)
+                }
+              })
+              .catch(err => console.warn('Failed to fetch parent invitations', err))
+          } else {
+            setStudentInviteStatusMap({})
+          }
+        }
       } catch (error) {
         if (!cancelled) toast.error(error?.message || 'Không thể tải danh sách học sinh.')
       } finally {
@@ -190,7 +241,22 @@ function StudentRosterPage() {
       setAdultsLoading(true)
       try {
         const data = await rosterApi.listAccompanying(selectedBookingId, { status: adultFilters.status })
-        if (!cancelled) setAdults(data)
+        if (!cancelled) {
+          setAdults(data)
+          if (operationPlan) {
+            fieldInvitationApi.listFieldInvitations(operationPlan.id)
+              .then(invites => {
+                if (!cancelled) {
+                  const map = {}
+                  invites.forEach(inv => {
+                    map[inv.accompanyingId] = inv.outcome
+                  })
+                  setAdultInviteStatusMap(map)
+                }
+              })
+              .catch(err => console.warn('Failed to fetch field invitations', err))
+          }
+        }
       } catch (error) {
         if (!cancelled) toast.error(error?.message || 'Không thể tải danh sách GV / PH đi kèm.')
       } finally {
@@ -247,6 +313,32 @@ function StudentRosterPage() {
     () => [...new Set(adults.map((adult) => adult.participantRole).filter(Boolean))].sort(),
     [adults],
   )
+
+  const handleParentInviteSuccess = useCallback(async () => {
+    if (operationPlan) {
+      try {
+        const invites = await parentInvitationApi.listInvitations(operationPlan.id)
+        const map = {}
+        invites.forEach(inv => { map[inv.rosterStudentId] = inv.outcome })
+        setStudentInviteStatusMap(map)
+      } catch (e) {
+        console.warn('Failed to refresh parent invites after success', e)
+      }
+    }
+  }, [operationPlan])
+
+  const handleAdultInviteSuccess = useCallback(async () => {
+    if (operationPlan) {
+      try {
+        const invites = await fieldInvitationApi.listFieldInvitations(operationPlan.id)
+        const map = {}
+        invites.forEach(inv => { map[inv.accompanyingId] = inv.outcome })
+        setAdultInviteStatusMap(map)
+      } catch (e) {
+        console.warn('Failed to refresh field invites after success', e)
+      }
+    }
+  }, [operationPlan])
 
   const visibleStudents = useMemo(() => {
     const query = studentFilters.query.trim().toLowerCase()
@@ -489,7 +581,22 @@ function StudentRosterPage() {
           />
         </Tabs>
 
-        {activeTab === 'students' ? (
+        {canInvite && selectedBookingId && !operationPlan && !studentsLoading && (
+          <Alert severity="info" sx={{ mb: 2, borderRadius: 2 }}>
+            Không lấy được operation plan cho booking này.
+            Nếu roster đang trống, Ops có thể chưa tạo plan; nếu roster đã có học sinh mà vẫn báo vậy,
+            hãy reload sau khi API cập nhật quyền.
+          </Alert>
+        )}
+
+        {canInvite && operationPlan && (
+          <Alert severity="success" sx={{ mb: 2, borderRadius: 2 }} variant="outlined">
+            Đã gắn operation plan. Tick học sinh/người đi kèm ở bảng bên dưới rồi dùng nút{' '}
+            <b>Mời phụ huynh</b> hoặc <b>Mời cài app</b> trên thanh công cụ của bảng.
+          </Alert>
+        )}
+
+        {activeTab === 'students' && (
           <RosterTable
             students={students}
             visibleStudents={visibleStudents}
@@ -499,8 +606,16 @@ function StudentRosterPage() {
             classOptions={classOptions}
             selectedBookingId={selectedBookingId}
             onRefresh={handleRefreshStudents}
+            operationPlanId={canInvite ? operationPlan?.id : null}
+            selectedIds={selectedStudentIds}
+            onSelectionChange={setSelectedStudentIds}
+            inviteStatusMap={studentInviteStatusMap}
+            onInvite={canInvite ? () => setParentInviteModal({ open: true, isResend: false }) : undefined}
+            onResend={canInvite ? () => setParentInviteModal({ open: true, isResend: true }) : undefined}
           />
-        ) : (
+        )}
+
+        {activeTab === 'accompanying' && (
           <AccompanyingTable
             adults={adults}
             visibleAdults={visibleAdults}
@@ -510,6 +625,12 @@ function StudentRosterPage() {
             roleOptions={roleOptions}
             selectedBookingId={selectedBookingId}
             onRefresh={handleRefreshAdults}
+            operationPlanId={canInvite ? operationPlan?.id : null}
+            selectedIds={selectedAdultIds}
+            onSelectionChange={setSelectedAdultIds}
+            inviteStatusMap={adultInviteStatusMap}
+            onInvite={canInvite ? () => setAdultInviteModal({ open: true, isResend: false }) : undefined}
+            onResend={canInvite ? () => setAdultInviteModal({ open: true, isResend: true }) : undefined}
           />
         )}
       </Box>
@@ -518,10 +639,31 @@ function StudentRosterPage() {
         open={importModalOpen}
         onClose={() => setImportModalOpen(false)}
         bookingId={selectedBookingId}
-        bookingLabel={bookingLabel(selectedBooking)}
-        importScope={importScope}
-        onImported={handleImported}
+        scope={importScope}
+        onImported={(result) => handleImported(result, importScope)}
       />
+
+      {operationPlan && (
+        <InviteParentDialog
+          open={parentInviteModal.open}
+          onClose={() => setParentInviteModal({ open: false, isResend: false })}
+          operationPlanId={operationPlan.id}
+          isResend={parentInviteModal.isResend}
+          selectedStudents={students.filter((s) => selectedStudentIds.includes(s.id))}
+          onSuccess={handleParentInviteSuccess}
+        />
+      )}
+
+      {operationPlan && (
+        <InviteFieldAdultDialog
+          open={adultInviteModal.open}
+          onClose={() => setAdultInviteModal({ open: false, isResend: false })}
+          operationPlanId={operationPlan.id}
+          isResend={adultInviteModal.isResend}
+          selectedAdults={adults.filter((a) => selectedAdultIds.includes(a.id))}
+          onSuccess={handleAdultInviteSuccess}
+        />
+      )}
     </Stack>
   )
 }

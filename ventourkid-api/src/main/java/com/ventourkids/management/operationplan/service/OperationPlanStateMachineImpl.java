@@ -7,11 +7,13 @@ import com.ventourkids.features.booking.service.BookingStateMachine;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -59,16 +61,21 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
             Set.of(OperationPlanTransitionEvent.START);
     private static final Set<OperationPlanTransitionEvent> SYNCS_BOOKING_COMPLETED =
             Set.of(OperationPlanTransitionEvent.COMPLETE);
+    private static final Set<OperationPlanStatus> EXPIRES_FIELD_GRANTS = EnumSet.of(
+            OperationPlanStatus.COMPLETED, OperationPlanStatus.CANCELLED);
 
     private final AuditLogRepository auditLogRepository;
     private final BookingRepository bookingRepository;
     private final BookingStateMachine bookingStateMachine;
+    private final TripFieldGrantService tripFieldGrantService;
 
     public OperationPlanStateMachineImpl(AuditLogRepository auditLogRepository,
-            BookingRepository bookingRepository, BookingStateMachine bookingStateMachine) {
+            BookingRepository bookingRepository, BookingStateMachine bookingStateMachine,
+            TripFieldGrantService tripFieldGrantService) {
         this.auditLogRepository = auditLogRepository;
         this.bookingRepository = bookingRepository;
         this.bookingStateMachine = bookingStateMachine;
+        this.tripFieldGrantService = tripFieldGrantService;
     }
 
     @Override
@@ -94,6 +101,10 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
             syncBooking(plan, BookingTransitionEvent.TOUR_STARTED, actorAccountId);
         } else if (SYNCS_BOOKING_COMPLETED.contains(event)) {
             syncBooking(plan, BookingTransitionEvent.TOUR_COMPLETED, actorAccountId);
+        }
+
+        if (EXPIRES_FIELD_GRANTS.contains(rule.to())) {
+            tripFieldGrantService.expireAllForPlan(plan.getId());
         }
     }
 

@@ -18,6 +18,11 @@ import AiChatPanel from './AiChatPanel'
 
 const HIDDEN_ON_PATHS = ['/login', '/forgot-password', '/reset-password', '/register', '/register/school']
 
+function isHiddenPath(pathname) {
+  if (HIDDEN_ON_PATHS.includes(pathname)) return true
+  return pathname.startsWith('/invite/')
+}
+
 const LANDING_NEUTRAL = {
   canvas: '#efefef',
   ink: '#0a0a0a',
@@ -42,7 +47,7 @@ function AiChatBubbleWidget() {
   const { messages, isLoading, sendMessage, clearChat } = useAiChat()
   const { config, loading } = useAiChatConfig()
 
-  if (HIDDEN_ON_PATHS.includes(location.pathname)) {
+  if (isHiddenPath(location.pathname)) {
     return null
   }
 

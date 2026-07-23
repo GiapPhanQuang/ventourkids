@@ -72,7 +72,7 @@ public class OperationPlanController {
     }
 
     @GetMapping("/by-booking/{bookingId}")
-    @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'ROSTER_VIEW', 'BOOKING_VIEW')")
     public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> getByBooking(
             @PathVariable UUID bookingId) {
         return ResponseEntity.ok(ApiResponse.success("Operation plan detail",

@@ -1,6 +1,8 @@
 import {
   Avatar,
   Box,
+  Button,
+  Checkbox,
   Chip,
   CircularProgress,
   FormControl,
@@ -23,6 +25,18 @@ import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
+import SendIcon from '@mui/icons-material/Send'
+import ReplayIcon from '@mui/icons-material/Replay'
+
+// Invite outcome badge config
+const INVITE_BADGE = {
+  INVITED: { label: 'Đã mời', color: 'success' },
+  RESENT: { label: 'Đã gửi lại', color: 'info' },
+  LINKED_EXISTING: { label: 'Đã kích hoạt', color: 'default' },
+  SKIPPED_NO_PHONE: { label: 'Thiếu SĐT', color: 'warning' },
+  SKIPPED_ROLE: { label: 'Vai trò ko hợp lệ', color: 'warning' },
+  FAILED: { label: 'Lỗi', color: 'error' },
+}
 
 import AppEmptyView from '../../../shared/components/AppEmptyView'
 import { ACCOMPANYING_STATUS_OPTIONS, accompanyingRoleLabel } from '../constants'
@@ -65,7 +79,38 @@ export function AccompanyingTable({
   roleOptions,
   selectedBookingId,
   onRefresh,
+  // Invitation props
+  operationPlanId,
+  selectedIds = [],
+  onSelectionChange,
+  onInvite,
+  onResend,
+  inviteStatusMap = {},
 }) {
+  const selectableAdults = visibleAdults.filter((a) => a.rosterStatus === 'ACTIVE' && (a.participantRole === 'TEACHER' || a.participantRole === 'ACCOMPANYING_PARENT'))
+  const allSelected = selectableAdults.length > 0 && selectableAdults.every((a) => selectedIds.includes(a.id))
+  const someSelected = selectableAdults.some((a) => selectedIds.includes(a.id))
+
+  function handleToggleAll() {
+    if (!onSelectionChange) return
+    if (allSelected) {
+      onSelectionChange([])
+    } else {
+      onSelectionChange(selectableAdults.map((a) => a.id))
+    }
+  }
+
+  function handleToggleOne(id) {
+    if (!onSelectionChange) return
+    if (selectedIds.includes(id)) {
+      onSelectionChange(selectedIds.filter((x) => x !== id))
+    } else {
+      onSelectionChange([...selectedIds, id])
+    }
+  }
+
+  const showInviteFeature = !!operationPlanId && !!onInvite
+
   return (
     <Paper
       variant="outlined"
@@ -91,18 +136,53 @@ export function AccompanyingTable({
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 Hiển thị <b>{visibleAdults.length}</b> / <b>{adults.length}</b> người đi kèm
+                {selectedIds.length > 0 && (
+                  <> · <b>{selectedIds.length}</b> đã chọn</>
+                )}
               </Typography>
             </Box>
-            {onRefresh && (
-              <Chip
-                label="Làm mới danh sách"
-                onClick={onRefresh}
-                disabled={!selectedBookingId || loading}
-                variant="outlined"
-                color="primary"
-                sx={{ fontWeight: 600, cursor: 'pointer' }}
-              />
-            )}
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+              {showInviteFeature && (
+                <>
+                  <Button
+                    id="accompanying-invite-btn"
+                    size="small"
+                    variant="contained"
+                    color="primary"
+                    startIcon={<SendIcon />}
+                    disabled={selectedIds.length === 0 || loading}
+                    onClick={() => onInvite(selectedIds)}
+                    sx={{ fontWeight: 700, textTransform: 'none' }}
+                  >
+                    Mời cài app ({selectedIds.length})
+                  </Button>
+                  {onResend && (
+                    <Button
+                      id="accompanying-resend-invite-btn"
+                      size="small"
+                      variant="outlined"
+                      color="primary"
+                      startIcon={<ReplayIcon />}
+                      disabled={selectedIds.length === 0 || loading}
+                      onClick={() => onResend(selectedIds)}
+                      sx={{ fontWeight: 700, textTransform: 'none' }}
+                    >
+                      Gửi lại
+                    </Button>
+                  )}
+                </>
+              )}
+              {onRefresh && (
+                <Chip
+                  label="Làm mới"
+                  onClick={onRefresh}
+                  disabled={!selectedBookingId || loading}
+                  variant="outlined"
+                  color="primary"
+                  sx={{ fontWeight: 600, cursor: 'pointer' }}
+                />
+              )}
+            </Stack>
           </Stack>
 
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -170,11 +250,25 @@ export function AccompanyingTable({
           <Table stickyHeader size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: 3 }}>Họ tên</TableCell>
+                {showInviteFeature && (
+                  <TableCell padding="checkbox" sx={{ bgcolor: 'grey.50' }}>
+                    <Checkbox
+                      size="small"
+                      checked={allSelected}
+                      indeterminate={someSelected && !allSelected}
+                      onChange={handleToggleAll}
+                      disabled={selectableAdults.length === 0}
+                    />
+                  </TableCell>
+                )}
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: showInviteFeature ? 0 : 3 }}>Họ tên</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Vai trò</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>SĐT</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lớp phụ trách</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Trạng thái</TableCell>
+                {showInviteFeature && (
+                  <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lời mời</TableCell>
+                )}
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3 }}>Provision</TableCell>
               </TableRow>
             </TableHead>
@@ -182,9 +276,31 @@ export function AccompanyingTable({
               {visibleAdults.map((adult) => {
                 const fullName = adult.fullName || adult.fullNameMasked || 'N/A'
                 const avatarTheme = getAvatarColor(fullName)
+                const isInvitable = adult.rosterStatus === 'ACTIVE' && (adult.participantRole === 'TEACHER' || adult.participantRole === 'ACCOMPANYING_PARENT')
+                const isChecked = selectedIds.includes(adult.id)
+                const inviteOutcome = inviteStatusMap[adult.id]
                 return (
-                  <TableRow key={adult.id} hover>
-                    <TableCell sx={{ pl: 3, py: 1.5 }}>
+                  <TableRow 
+                    key={adult.id} 
+                    hover 
+                    selected={isChecked}
+                    sx={{
+                      '&:last-child td, &:last-child th': { border: 0 },
+                      transition: 'background-color 0.15s ease',
+                      ...(isChecked && { bgcolor: 'primary.50' }),
+                    }}
+                  >
+                    {showInviteFeature && (
+                      <TableCell padding="checkbox">
+                        <Checkbox
+                          size="small"
+                          checked={isChecked}
+                          disabled={!isInvitable}
+                          onChange={() => handleToggleOne(adult.id)}
+                        />
+                      </TableCell>
+                    )}
+                    <TableCell sx={{ pl: showInviteFeature ? 0 : 3, py: 1.5 }}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
                         <Avatar
                           sx={{
@@ -261,25 +377,34 @@ export function AccompanyingTable({
 
                     <TableCell>
                       <Chip
-                        icon={
-                          adult.rosterStatus === 'ACTIVE' ? (
-                            <CheckCircleIcon sx={{ fontSize: '14px !important' }} />
-                          ) : undefined
-                        }
+                        icon={adult.rosterStatus === 'ACTIVE' ? <CheckCircleIcon sx={{ fontSize: '14px !important' }} /> : undefined}
                         label={adult.rosterStatus}
                         size="small"
                         color={
                           adult.rosterStatus === 'ACTIVE'
                             ? 'success'
-                            : adult.rosterStatus === 'WITHDRAWN'
-                            ? 'warning'
                             : adult.rosterStatus === 'ANONYMIZED'
-                            ? 'default'
+                            ? 'warning'
                             : 'default'
                         }
                         sx={{ fontWeight: 700, height: 24, fontSize: '0.72rem' }}
                       />
                     </TableCell>
+
+                    {showInviteFeature && (
+                      <TableCell>
+                        {inviteOutcome && INVITE_BADGE[inviteOutcome] ? (
+                          <Chip
+                            label={INVITE_BADGE[inviteOutcome].label}
+                            color={INVITE_BADGE[inviteOutcome].color}
+                            size="small"
+                            sx={{ fontWeight: 700, fontSize: '0.68rem', height: 22 }}
+                          />
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">—</Typography>
+                        )}
+                      </TableCell>
+                    )}
 
                     <TableCell sx={{ pr: 3 }}>
                       <Typography variant="caption" color="text.secondary" fontWeight={600}>

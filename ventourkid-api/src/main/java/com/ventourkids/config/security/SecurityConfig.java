@@ -77,6 +77,9 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/school-representative-requests/phone-verification",
                                                                 "/api/v1/auth/school-representative-requests/revision/otp/request",
                                                                 "/api/v1/auth/school-representative-requests/revision/otp/verify",
+                                                                // Invitation activation — public; auth is via challenge JWT claim, not Bearer
+                                                                "/api/v1/auth/invitations/accept",
+                                                                "/api/v1/auth/invitations/set-password",
                                                                 "/api/v1/ai/query",
                                                                 "/api/v1/ai/conversations",
                                                                 "/api/v1/ai/messages/stream")

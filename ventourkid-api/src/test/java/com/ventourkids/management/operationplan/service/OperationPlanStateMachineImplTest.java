@@ -8,6 +8,7 @@ import com.ventourkids.features.booking.service.BookingStateMachine;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,12 +42,15 @@ class OperationPlanStateMachineImplTest {
     private BookingRepository bookingRepository;
     @Mock
     private BookingStateMachine bookingStateMachine;
+    @Mock
+    private TripFieldGrantService tripFieldGrantService;
 
     private OperationPlanStateMachine stateMachine;
 
     @BeforeEach
     void setUp() {
-        stateMachine = new OperationPlanStateMachineImpl(auditLogRepository, bookingRepository, bookingStateMachine);
+        stateMachine = new OperationPlanStateMachineImpl(
+                auditLogRepository, bookingRepository, bookingStateMachine, tripFieldGrantService);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {

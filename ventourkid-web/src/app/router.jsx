@@ -6,6 +6,7 @@ import ProtectedRoute from '../features/auth/components/ProtectedRoute'
 import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
 import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
+import InviteLandingPage from '../features/auth/pages/InviteLandingPage'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
 import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
@@ -126,6 +127,10 @@ export const router = createBrowserRouter([
         element: <LoginPage />,
       },
       {
+        path: '/invite/:token',
+        element: <InviteLandingPage />,
+      },
+      {
         path: '/forgot-password',
         element: <ForgotPasswordPage />,
       },
@@ -227,7 +232,19 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/students',
-                element: schoolOnly(<StudentRosterPage />, PERMISSIONS.ROSTER_VIEW),
+                element: (
+                  <AccessRoute
+                    roles={[
+                      USER_ROLES.ADMIN,
+                      USER_ROLES.SCHOOL_REPRESENTATIVE,
+                      USER_ROLES.SALES_STAFF,
+                      USER_ROLES.TOUR_OPERATOR_STAFF,
+                      USER_ROLES.TOUR_MANAGER,
+                    ]}
+                  >
+                    <StudentRosterPage />
+                  </AccessRoute>
+                ),
               },
               {
                 path: '/documents',

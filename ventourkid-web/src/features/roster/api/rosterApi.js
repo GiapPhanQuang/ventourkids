@@ -44,6 +44,17 @@ export const rosterApi = {
     return unwrap(response, [])
   },
 
+  /**
+   * Resolve operation plan id for a booking using roster auth (ROSTER_VIEW),
+   * so School Rep can invite without needing OPERATIONPLAN_VIEW.
+   */
+  getOperationPlanId: async (bookingId) => {
+    if (!bookingId) return null
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/operation-plan`)
+    const data = unwrap(response, null)
+    return data?.operationPlanId || data?.id || null
+  },
+
   uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING', importScope = 'STUDENTS') => {
     if (!bookingId) {
       throw new Error('Please select a booking before importing.')

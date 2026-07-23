@@ -109,6 +109,14 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}
+  parent-invitation:
+    ttl-hours: ${PARENT_INVITE_TTL_HOURS:72}
+    challenge-ttl-seconds: ${PARENT_INVITE_CHALLENGE_TTL_SECONDS:900}
+    token-bytes: ${PARENT_INVITE_TOKEN_BYTES:32}
+    max-roster-ids-per-request: ${PARENT_INVITE_MAX_ROSTER_IDS:100}
+    resend-cooldown-seconds: ${PARENT_INVITE_RESEND_COOLDOWN_SECONDS:60}
+    public-base-url: ${PARENT_INVITE_PUBLIC_BASE_URL:https://app.ventourkids.local}
+    sms-template: '${PARENT_INVITE_SMS_TEMPLATE:VentourKids: Mo link de kich hoat tai khoan phu huynh (het han 72h): {url}}'
 
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}

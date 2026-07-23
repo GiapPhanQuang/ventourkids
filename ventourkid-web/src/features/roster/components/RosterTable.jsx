@@ -1,6 +1,8 @@
 import {
   Avatar,
   Box,
+  Button,
+  Checkbox,
   Chip,
   CircularProgress,
   FormControl,
@@ -24,8 +26,19 @@ import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import SendIcon from '@mui/icons-material/Send'
+import ReplayIcon from '@mui/icons-material/Replay'
 
 import AppEmptyView from '../../../shared/components/AppEmptyView'
+
+// Invite outcome badge config
+const INVITE_BADGE = {
+  INVITED: { label: 'Đã mời', color: 'success' },
+  RESENT: { label: 'Đã gửi lại', color: 'info' },
+  LINKED_EXISTING_ACTIVE: { label: 'Đã kích hoạt', color: 'default' },
+  SKIPPED_NO_PHONE: { label: 'Thiếu SĐT', color: 'warning' },
+  FAILED: { label: 'Lỗi', color: 'error' },
+}
 
 // Deterministic soft color for student avatar initials
 function getAvatarColor(name = '') {
@@ -60,7 +73,39 @@ export function RosterTable({
   classOptions,
   selectedBookingId,
   onRefresh,
+  // Invitation props (optional — feature is hidden when operationPlanId is absent)
+  operationPlanId,
+  selectedIds = [],
+  onSelectionChange,
+  onInvite,
+  onResend,
+  inviteStatusMap = {}, // map[studentId -> outcome string] from invitation status query
 }) {
+  const selectableStudents = visibleStudents.filter((s) => s.rosterStatus === 'ACTIVE')
+  const allSelected =
+    selectableStudents.length > 0 && selectableStudents.every((s) => selectedIds.includes(s.id))
+  const someSelected = selectableStudents.some((s) => selectedIds.includes(s.id))
+
+  function handleToggleAll() {
+    if (!onSelectionChange) return
+    if (allSelected) {
+      onSelectionChange([])
+    } else {
+      onSelectionChange(selectableStudents.map((s) => s.id))
+    }
+  }
+
+  function handleToggleOne(id) {
+    if (!onSelectionChange) return
+    if (selectedIds.includes(id)) {
+      onSelectionChange(selectedIds.filter((x) => x !== id))
+    } else {
+      onSelectionChange([...selectedIds, id])
+    }
+  }
+
+  const showInviteFeature = !!operationPlanId && !!onInvite
+
   return (
     <Paper
       variant="outlined"
@@ -72,6 +117,7 @@ export function RosterTable({
         boxShadow: '0 2px 14px rgba(0,0,0,0.02)',
       }}
     >
+
       {/* Table Toolbar / Filter section */}
       <Box sx={{ p: 2.5, bgcolor: 'background.paper' }}>
         <Stack spacing={2}>
@@ -82,20 +128,54 @@ export function RosterTable({
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 Hiển thị <b>{visibleStudents.length}</b> / <b>{students.length}</b> học sinh
+                {selectedIds.length > 0 && (
+                  <> · <b>{selectedIds.length}</b> đã chọn</>
+                )}
               </Typography>
             </Box>
-            {onRefresh && (
-              <Box>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+              {/* Invite/Resend buttons — shown only when operationPlanId available */}
+              {showInviteFeature && (
+                <>
+                  <Button
+                    id="roster-invite-parents-btn"
+                    size="small"
+                    variant="contained"
+                    color="primary"
+                    startIcon={<SendIcon />}
+                    disabled={selectedIds.length === 0 || studentsLoading}
+                    onClick={() => onInvite(selectedIds)}
+                    sx={{ fontWeight: 700, textTransform: 'none' }}
+                  >
+                    Mời phụ huynh ({selectedIds.length})
+                  </Button>
+                  {onResend && (
+                    <Button
+                      id="roster-resend-invite-btn"
+                      size="small"
+                      variant="outlined"
+                      color="primary"
+                      startIcon={<ReplayIcon />}
+                      disabled={selectedIds.length === 0 || studentsLoading}
+                      onClick={() => onResend(selectedIds)}
+                      sx={{ fontWeight: 700, textTransform: 'none' }}
+                    >
+                      Gửi lại
+                    </Button>
+                  )}
+                </>
+              )}
+              {onRefresh && (
                 <Chip
-                  label="Làm mới danh sách"
+                  label="Làm mới"
                   onClick={onRefresh}
                   disabled={!selectedBookingId || studentsLoading}
                   variant="outlined"
                   color="primary"
                   sx={{ fontWeight: 600, cursor: 'pointer' }}
                 />
-              </Box>
-            )}
+              )}
+            </Stack>
           </Stack>
 
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -162,13 +242,28 @@ export function RosterTable({
           <Table stickyHeader size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: 3 }}>Học sinh</TableCell>
+                {showInviteFeature && (
+                  <TableCell padding="checkbox" sx={{ bgcolor: 'grey.50' }}>
+                    <Checkbox
+                      id="roster-table-select-all-checkbox"
+                      size="small"
+                      checked={allSelected}
+                      indeterminate={someSelected && !allSelected}
+                      onChange={handleToggleAll}
+                      disabled={selectableStudents.length === 0}
+                    />
+                  </TableCell>
+                )}
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: showInviteFeature ? 0 : 3 }}>Học sinh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lớp</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Ngày sinh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Giới tính</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Phụ huynh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>SĐT Phụ huynh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Trạng thái</TableCell>
+                {showInviteFeature && (
+                  <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lời mời</TableCell>
+                )}
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3 }}>Ghi chú</TableCell>
               </TableRow>
             </TableHead>
@@ -176,16 +271,32 @@ export function RosterTable({
               {visibleStudents.map((student) => {
                 const fullName = student.fullName || student.fullNameMasked || 'N/A'
                 const avatarTheme = getAvatarColor(fullName)
+                const isActive = student.rosterStatus === 'ACTIVE'
+                const isChecked = selectedIds.includes(student.id)
+                const inviteOutcome = inviteStatusMap[student.id]
                 return (
                   <TableRow
                     key={student.id}
                     hover
+                    selected={isChecked}
                     sx={{
                       '&:last-child td, &:last-child th': { border: 0 },
                       transition: 'background-color 0.15s ease',
+                      ...(isChecked && { bgcolor: 'primary.50' }),
                     }}
                   >
-                    <TableCell sx={{ pl: 3, py: 1.5 }}>
+                    {showInviteFeature && (
+                      <TableCell padding="checkbox">
+                        <Checkbox
+                          id={`roster-row-checkbox-${student.id}`}
+                          size="small"
+                          checked={isChecked}
+                          disabled={!isActive}
+                          onChange={() => handleToggleOne(student.id)}
+                        />
+                      </TableCell>
+                    )}
+                    <TableCell sx={{ pl: showInviteFeature ? 0 : 3, py: 1.5 }}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
                         <Avatar
                           sx={{
@@ -288,6 +399,22 @@ export function RosterTable({
                         sx={{ fontWeight: 700, height: 24, fontSize: '0.72rem' }}
                       />
                     </TableCell>
+
+                    {/* Invite status column */}
+                    {showInviteFeature && (
+                      <TableCell>
+                        {inviteOutcome && INVITE_BADGE[inviteOutcome] ? (
+                          <Chip
+                            label={INVITE_BADGE[inviteOutcome].label}
+                            color={INVITE_BADGE[inviteOutcome].color}
+                            size="small"
+                            sx={{ fontWeight: 700, fontSize: '0.68rem', height: 22 }}
+                          />
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">—</Typography>
+                        )}
+                      </TableCell>
+                    )}
 
                     <TableCell sx={{ maxWidth: 220, pr: 3 }}>
                       {student.notes ? (

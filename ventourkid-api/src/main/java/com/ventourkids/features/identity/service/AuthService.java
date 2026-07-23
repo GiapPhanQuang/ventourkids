@@ -256,6 +256,12 @@ public class AuthService {
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
         }
+        // Guard: provisioned invitation accounts must set their password via the invitation link first
+        if (account.isMustChangePassword()) {
+            throw new AppException("AUTH_MUST_ACTIVATE_INVITATION",
+                    "Account must be activated via the invitation link before logging in",
+                    HttpStatus.FORBIDDEN);
+        }
 
         String accessToken = generateAccessToken(account);
         String refreshToken = refreshTokenService.create(

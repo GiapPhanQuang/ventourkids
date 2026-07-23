@@ -110,3 +110,16 @@ export function canAccess(user, { roles = [], permissions = [] } = {}) {
   const roleAllowed = !roles.length || roles.includes(getUserRole(user))
   return roleAllowed && hasAnyPermission(user, permissions)
 }
+
+export const PARENT_INVITE_ROLES = Object.freeze([
+  USER_ROLES.ADMIN,
+  USER_ROLES.SCHOOL_REPRESENTATIVE,
+  USER_ROLES.SALES_STAFF,
+  USER_ROLES.TOUR_OPERATOR_STAFF,
+  USER_ROLES.TOUR_MANAGER,
+  USER_ROLES.TOUR_GUIDE,
+])
+
+export function canInviteParents(user) {
+  return PARENT_INVITE_ROLES.includes(getUserRole(user))
+}

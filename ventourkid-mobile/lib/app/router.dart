@@ -3,9 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 import '../features/auth/domain/entities/register_draft.dart';
+import '../features/auth/presentation/views/accept_invitation_page.dart';
 import '../features/auth/presentation/views/forgot_password_page.dart';
 import '../features/auth/presentation/views/login_page.dart';
 import '../features/auth/presentation/views/register_parent_page.dart';
+import '../features/auth/presentation/views/set_password_from_invite_page.dart';
 import '../features/auth/presentation/views/verify_otp_page.dart';
 import '../features/attendance/presentation/views/offline_attendance_page.dart';
 import '../features/face_attendance/presentation/views/face_attendance_page.dart';
@@ -25,6 +27,25 @@ import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_
 import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_operations_screen.dart';
 import 'providers.dart';
 
+bool _isPublicAuthRoute(String path) {
+  if ({
+    '/login',
+    '/register-parent',
+    '/forgot-password',
+    '/verify-otp',
+    '/invite/set-password',
+  }.contains(path)) {
+    return true;
+  }
+  return path.startsWith('/invite/');
+}
+
+String _homeForRole(String? role) {
+  if (role == 'TOUR_GUIDE') return '/guide/dashboard';
+  if (role == 'TEACHER') return '/face-attendance';
+  return '/parent/dashboard';
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final routeGuards = ref.watch(routeGuardsProvider);
 
@@ -32,22 +53,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: '/home',
     redirect: (context, state) async {
       final isAuthenticated = await routeGuards.isAuthenticated;
-      final isAuthRoute = {
-        '/login',
-        '/register-parent',
-        '/forgot-password',
-        '/verify-otp',
-      }.contains(state.uri.path);
+      final path = state.uri.path;
+      final isAuthRoute = _isPublicAuthRoute(path);
 
       if (!isAuthenticated && !isAuthRoute) {
         return '/login';
       }
-      if (isAuthenticated && (isAuthRoute || state.uri.path == '/home')) {
-        final role = await routeGuards.userRole;
-        if (role == 'TOUR_GUIDE') {
-          return '/guide/dashboard';
+      if (isAuthenticated && (isAuthRoute || path == '/home')) {
+        // Stay on invite activation while challenge is in progress.
+        if (path.startsWith('/invite/')) {
+          return null;
         }
-        return '/parent/dashboard';
+        final role = await routeGuards.userRole;
+        return _homeForRole(role);
       }
       return null;
     },
@@ -70,6 +88,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             identifier: state.uri.queryParameters['identifier'],
           );
         },
+      ),
+      GoRoute(
+        path: '/invite/set-password',
+        builder: (context, state) {
+          final extra = state.extra is Map
+              ? Map<String, dynamic>.from(state.extra as Map)
+              : <String, dynamic>{};
+          final challengeToken = extra['challengeToken']?.toString() ?? '';
+          if (challengeToken.isEmpty) {
+            return const AcceptInvitationPage(token: '');
+          }
+          return SetPasswordFromInvitePage(
+            challengeToken: challengeToken,
+            phoneNumberMasked: extra['phoneNumberMasked']?.toString() ?? '',
+            fullName: extra['fullName']?.toString(),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/invite/:token',
+        builder: (context, state) => AcceptInvitationPage(
+          token: state.pathParameters['token'] ?? '',
+        ),
       ),
       GoRoute(
         path: '/parent/dashboard',
