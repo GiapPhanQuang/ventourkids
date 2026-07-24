@@ -72,10 +72,6 @@ spring:
       keep-alive-seconds: ${TRACKING_MQTT_KEEP_ALIVE_SECONDS:30}
       max-inflight: ${TRACKING_MQTT_MAX_INFLIGHT:100}
 
-supabase:
-  url: ${SUPABASE_URL}
-  secret-key: ${SUPABASE_SECRET_KEY}
-
 security:
   jwt:
     access-secret: ${JWT_ACCESS_SECRET:default-secret-key-that-is-at-least-32-bytes-long}

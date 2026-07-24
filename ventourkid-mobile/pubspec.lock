@@ -1011,10 +1011,9 @@ packages:
   map4d_map:
     dependency: "direct main"
     description:
-      name: map4d_map
-      sha256: "771cf243cd5f4ff3183e9aef95b32e8cbce4f896f661165e3bad57d84278afa4"
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/map4d_map"
+      relative: true
+    source: path
     version: "3.1.0"
   matcher:
     dependency: transitive
