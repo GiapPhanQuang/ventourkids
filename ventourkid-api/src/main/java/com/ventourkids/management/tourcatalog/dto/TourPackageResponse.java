@@ -22,6 +22,7 @@ public record TourPackageResponse(
         Integer maxCapacity,
         BigDecimal basePrice,
         TourPackageStatus status,
+        List<TourPackageImageResponse> images,
         List<String> tagNames,
         int itineraryItemCount,
         Instant createdAt,

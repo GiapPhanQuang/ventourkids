@@ -13,6 +13,8 @@ public enum BookingStatus {
     CONTRACT_UPLOADED,
     CONTRACT_APPROVED,
     CONFIRMED,
+    /** Set externally by the Tour Operations module while the tour is in progress. */
+    ONGOING,
     CANCELLED,
     /** Set externally by the Tour Operations module once the tour finishes. Not writable from this module. */
     COMPLETED

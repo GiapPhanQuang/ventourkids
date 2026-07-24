@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 
 @Component
+@org.springframework.web.bind.annotation.ControllerAdvice
 public class CustomErrorResponseWriter {
     private final ObjectMapper objectMapper;
 
@@ -21,7 +22,7 @@ public class CustomErrorResponseWriter {
         if (response.isCommitted()) {
             return;
         }
-        response.setStatus(HttpServletResponse.SC_OK);
+        response.setStatus(originalStatus.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
         objectMapper.writeValue(response.getOutputStream(), ErrorResponse.of(code, message, originalStatus));

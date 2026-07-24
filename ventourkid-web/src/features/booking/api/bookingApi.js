@@ -45,8 +45,16 @@ export async function claimBooking(bookingId) {
   return unwrap(response)
 }
 
-export async function confirmBooking(bookingId) {
-  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/confirm`)
+// Sale từ chối booking được phân cho mình → hệ thống chuyển cho sale kế tiếp trong round-robin.
+export async function declineBooking(bookingId) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/decline`)
+  return unwrap(response)
+}
+
+// Kênh OFFLINE — sale ghi nhận hộ việc trường TỪ CHỐI đề xuất (lý do bắt buộc).
+// Chiều chấp nhận KHÔNG có API riêng: bản hợp đồng ký chính là sự chấp nhận (finalize).
+export async function recordRejection(bookingId, reason) {
+  const response = await axiosClient.patch(`/v1/bookings/${bookingId}/record-rejection`, { reason })
   return unwrap(response)
 }
 
@@ -64,6 +72,11 @@ export async function getActiveProposal(bookingId) {
 export async function listProposalVersions(bookingId) {
   const response = await axiosClient.get(`/v1/bookings/${bookingId}/versions`)
   return unwrap(response, [])
+}
+
+export async function getProposalTemplate(bookingId) {
+  const response = await axiosClient.get(`/v1/bookings/${bookingId}/proposal-template`)
+  return unwrap(response, null)
 }
 
 export async function createProposal(bookingId, payload) {
@@ -100,7 +113,8 @@ export async function attachSignedFile(contractId, file) {
   return unwrap(response)
 }
 
-export async function listContracts(status = 'SUBMITTED') {
+// Mặc định PENDING_REVIEW — hàng chờ TM duyệt NỘI DUNG trước khi ký (vòng đời mới).
+export async function listContracts(status = 'PENDING_REVIEW') {
   const response = await axiosClient.get('/v1/contracts', { params: { status } })
   return unwrap(response, [])
 }
@@ -111,15 +125,36 @@ export async function getContractForVersion(bookingVersionId) {
   return unwrap(response, null)
 }
 
-export async function submitContract(contractId) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/submit`)
+// Gửi duyệt NỘI DUNG trước khi ký — routing có điều kiện: khớp mẫu chuẩn + dưới ngưỡng + kênh
+// ONLINE thì auto APPROVED_FOR_SIGNING, ngược lại PENDING_REVIEW chờ Quản lý duyệt.
+export async function submitContractReview(contractId) {
+  const response = await axiosClient.patch(`/v1/contracts/${contractId}/submit-review`)
   return unwrap(response)
 }
 
-// TẠM THỜI skip duyệt của Tour Manager: hoàn tất hợp đồng đã ký → booking CONFIRMED + tạo operation plan.
+// Sửa câu chữ điều khoản khi hợp đồng còn DRAFT (chỉ clause editable=true) — thay tải Word về sửa
+// tay rồi upload lại; clauseBodies khớp thứ tự với contract.clauses hiện có.
+export async function updateContractClauses(contractId, clauseBodies) {
+  const response = await axiosClient.patch(`/v1/contracts/${contractId}/clauses`, { clauseBodies })
+  return unwrap(response)
+}
+
+// Hoàn tất hợp đồng ĐÃ KÝ (SIGNED). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
+// (contract-as-acceptance) → booking ACCEPTED rồi CONFIRMED + tạo operation plan.
 export async function finalizeContract(contractId) {
   const response = await axiosClient.patch(`/v1/contracts/${contractId}/finalize`)
   return unwrap(response)
+}
+
+// Tải file Word (.doc) render server-side — trả blob, tự kích hoạt download.
+export async function exportContractDoc(contractId) {
+  const response = await axiosClient.get(`/v1/contracts/${contractId}/export`, { responseType: 'blob' })
+  const url = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `hop-dong-${contractId.slice(0, 8)}.doc`
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 export async function approveContract(contractId) {

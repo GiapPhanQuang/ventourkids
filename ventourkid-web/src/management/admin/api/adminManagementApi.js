@@ -40,3 +40,33 @@ export const revokeSession = async (sessionId) =>
 
 export const getSchools = async (params) =>
   unwrap(await axiosClient.get(`${BASE_URL}/schools`, { params }))
+
+export const getS3Objects = async (params) =>
+  unwrap(await axiosClient.get(`${BASE_URL}/media/s3/objects`, { params }))
+
+export const getS3DownloadUrl = async (key) =>
+  unwrap(await axiosClient.get(`${BASE_URL}/media/s3/download-url`, { params: { key } }))
+
+export const uploadS3Object = async ({ file, prefix }) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return unwrap(await axiosClient.post(`${BASE_URL}/media/s3/uploads`, formData, {
+    params: { prefix: prefix || undefined },
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }))
+}
+
+export const updateS3Object = async (key, payload) =>
+  unwrap(await axiosClient.put(`${BASE_URL}/media/s3/objects`, payload, { params: { key } }))
+
+export const deleteS3Object = async (key) =>
+  unwrap(await axiosClient.delete(`${BASE_URL}/media/s3/objects`, { params: { key } }))
+
+export const getMediaReviewQueue = async (params) =>
+  unwrap(await axiosClient.get('/v1/media/review-queue', { params }))
+
+export const moderateMedia = async (mediaId, payload) =>
+  unwrap(await axiosClient.post(`/v1/media/${mediaId}/moderation`, payload))
+
+export const retryMediaFaceProcessing = async (mediaId) =>
+  unwrap(await axiosClient.post(`/v1/media/${mediaId}/face-processing/retry`))

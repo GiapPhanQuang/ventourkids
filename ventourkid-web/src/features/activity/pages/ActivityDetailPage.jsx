@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -59,7 +59,7 @@ function ActivityDetailPage() {
     register,
     handleSubmit,
     reset,
-    watch,
+    control,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(activitySchema),
@@ -101,7 +101,7 @@ function ActivityDetailPage() {
     ]
   }, [destinations, activity])
 
-  const selectedDestinationId = watch('destinationId')
+  const selectedDestinationId = useWatch({ control, name: 'destinationId' })
   const currentDestinationInactive =
     activity && selectedDestinationId === activity.destinationId
     && !destinations.some((d) => d.id === activity.destinationId)

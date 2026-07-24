@@ -1,5 +1,6 @@
 package com.ventourkids.security.jwt;
 
+import com.ventourkids.features.identity.catalog.PermissionCatalog;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -14,7 +15,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import jakarta.servlet.http.Cookie;
 
 /**
@@ -60,21 +63,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 Claims claims = jwtTokenProvider.parse(token);
-                if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
+                if ("INVITE_SET_PASSWORD".equals(claims.get("typ", String.class))) {
+                    // Challenge tokens must not authenticate API requests
+                    SecurityContextHolder.clearContext();
+                } else if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
                     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                    List<?> roles = claims.get("roles", List.class);
-                    if (roles != null) {
-                        roles.stream()
-                                .map(String::valueOf)
-                                .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
-                                .forEach(authorities::add);
-                    }
+                    Set<String> roles = addRoleAuthorities(claims.get("roles"), authorities);
                     List<?> permissions = claims.get("permissions", List.class);
                     if (permissions != null) {
                         permissions.stream()
                                 .map(String::valueOf)
                                 .map(SimpleGrantedAuthority::new)
                                 .forEach(authorities::add);
+                    }
+                    if (roles.contains("ADMIN")) {
+                        addAdminPermissionAuthorities(authorities);
                     }
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             claims.getSubject(),
@@ -87,6 +90,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    private Set<String> addRoleAuthorities(Object rolesClaim, List<SimpleGrantedAuthority> authorities) {
+        Set<String> roles = new LinkedHashSet<>();
+        if (rolesClaim instanceof List<?> roleClaims) {
+            roleClaims.stream()
+                    .map(String::valueOf)
+                    .filter(StringUtils::hasText)
+                    .forEach(role -> {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                        roles.add(role);
+                    });
+            return roles;
+        }
+
+        String role = String.valueOf(rolesClaim);
+        if (StringUtils.hasText(role) && !"null".equals(role)) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+            roles.add(role);
+        }
+        return roles;
+    }
+
+    private void addAdminPermissionAuthorities(List<SimpleGrantedAuthority> authorities) {
+        PermissionCatalog.all().stream()
+                .map(PermissionCatalog.Entry::code)
+                .map(SimpleGrantedAuthority::new)
+                .forEach(authorities::add);
     }
 
     /**

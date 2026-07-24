@@ -8,16 +8,20 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * Minimal Operation Plan stub created when a booking is confirmed (BR-30 — an operation plan may
- * only exist for a CONFIRMED booking). Deliberately thin: it gives the Tour Operations module a
- * row to hook onto (itinerary, vehicle/guide assignments, attendance... per BR-31) without that
- * module existing yet. Cross-context references (booking, version) are raw UUIDs, matching the
- * Booking bounded-context convention (ADR-01/ADR-02).
+ * Operation plan for a confirmed booking. Columns align with {@code operation_plans}
+ * in the 51-table schema (planned_date / roster_locked_at / lead / JSONB blobs).
  */
 @Entity
 @Table(name = "operation_plans")
@@ -34,6 +38,30 @@ public class OperationPlan {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
     private OperationPlanStatus status = OperationPlanStatus.PENDING_PLANNING;
+
+    /** Ngày vận hành (tách khỏi cam kết thương mại). */
+    @Column(name = "planned_date")
+    private LocalDate plannedDate;
+
+    /** Mốc chốt danh sách; sau mốc trường hết quyền re-import. */
+    @Column(name = "roster_locked_at")
+    private Instant rosterLockedAt;
+
+    /** Operator sở hữu plan (self-claim). */
+    @Column(name = "lead_operator_staff_profile_id")
+    private UUID leadOperatorStaffProfileId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "tracking_policy", columnDefinition = "jsonb")
+    private Map<String, Object> trackingPolicy = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "prep_tasks", columnDefinition = "jsonb")
+    private List<OperationPrepTaskItem> prepTasks = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "staff", columnDefinition = "jsonb")
+    private List<Map<String, Object>> staff = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -86,6 +114,54 @@ public class OperationPlan {
 
     public void setStatus(OperationPlanStatus status) {
         this.status = status;
+    }
+
+    public LocalDate getPlannedDate() {
+        return plannedDate;
+    }
+
+    public void setPlannedDate(LocalDate plannedDate) {
+        this.plannedDate = plannedDate;
+    }
+
+    public Instant getRosterLockedAt() {
+        return rosterLockedAt;
+    }
+
+    public void setRosterLockedAt(Instant rosterLockedAt) {
+        this.rosterLockedAt = rosterLockedAt;
+    }
+
+    public UUID getLeadOperatorStaffProfileId() {
+        return leadOperatorStaffProfileId;
+    }
+
+    public void setLeadOperatorStaffProfileId(UUID leadOperatorStaffProfileId) {
+        this.leadOperatorStaffProfileId = leadOperatorStaffProfileId;
+    }
+
+    public Map<String, Object> getTrackingPolicy() {
+        return trackingPolicy;
+    }
+
+    public void setTrackingPolicy(Map<String, Object> trackingPolicy) {
+        this.trackingPolicy = trackingPolicy != null ? trackingPolicy : new HashMap<>();
+    }
+
+    public List<OperationPrepTaskItem> getPrepTasks() {
+        return prepTasks;
+    }
+
+    public void setPrepTasks(List<OperationPrepTaskItem> prepTasks) {
+        this.prepTasks = prepTasks != null ? prepTasks : new ArrayList<>();
+    }
+
+    public List<Map<String, Object>> getStaff() {
+        return staff;
+    }
+
+    public void setStaff(List<Map<String, Object>> staff) {
+        this.staff = staff != null ? staff : new ArrayList<>();
     }
 
     public Instant getCreatedAt() {

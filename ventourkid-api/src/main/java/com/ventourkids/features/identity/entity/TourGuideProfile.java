@@ -1,7 +1,10 @@
 package com.ventourkids.features.identity.entity;
 
+import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -9,22 +12,39 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Represents the tour guide-specific profile for an account.
+ * Tour-guide profile row on unified {@code user_profiles} (role_type=TOUR_GUIDE).
+ * Registry fields (guideCode/licenseUrl/status) per ADR-RESOURCE-01.
  */
 @Entity
-@Table(name = "tour_guide_profiles")
+@Table(name = "user_profiles")
+@SQLRestriction("role_type = 'TOUR_GUIDE'")
 public class TourGuideProfile {
     @Id
     private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, unique = true)
+    @JoinColumn(name = "account_id", nullable = false)
     private Account account;
+
+    @Column(name = "role_type", nullable = false, length = 40)
+    private String roleType = UserProfile.ROLE_TOUR_GUIDE;
+
+    /** TG-0001 — sinh từ sequence tour_guide_code_seq khi có; bất biến sau tạo. */
+    @Column(name = "guide_code", length = 20)
+    private String guideCode;
+
+    @Column(name = "license_url", length = 500)
+    private String licenseUrl;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private TourGuideStatus status = TourGuideStatus.ACTIVE;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -38,6 +58,10 @@ public class TourGuideProfile {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        roleType = UserProfile.ROLE_TOUR_GUIDE;
+        if (status == null) {
+            status = TourGuideStatus.ACTIVE;
+        }
         createdAt = now;
         updatedAt = now;
     }
@@ -45,6 +69,7 @@ public class TourGuideProfile {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        roleType = UserProfile.ROLE_TOUR_GUIDE;
     }
 
     public UUID getId() {
@@ -61,6 +86,30 @@ public class TourGuideProfile {
 
     public void setAccount(Account account) {
         this.account = account;
+    }
+
+    public String getGuideCode() {
+        return guideCode;
+    }
+
+    public void setGuideCode(String guideCode) {
+        this.guideCode = guideCode;
+    }
+
+    public String getLicenseUrl() {
+        return licenseUrl;
+    }
+
+    public void setLicenseUrl(String licenseUrl) {
+        this.licenseUrl = licenseUrl;
+    }
+
+    public TourGuideStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(TourGuideStatus status) {
+        this.status = status;
     }
 
     public Instant getCreatedAt() {

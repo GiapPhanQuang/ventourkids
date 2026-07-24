@@ -5,7 +5,15 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Only the browser-specific Map4D key may be exposed to the client bundle.
+  envPrefix: ['VITE_', 'GOOGLE_CLIENT_ID', 'MAP4D_WEB_API_KEY'],
   envDir: '../../',
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/test/setup.js',
+    css: false,
+  },
   server: {
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',

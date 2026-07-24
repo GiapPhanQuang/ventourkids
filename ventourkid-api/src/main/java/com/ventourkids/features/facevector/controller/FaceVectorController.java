@@ -1,0 +1,151 @@
+package com.ventourkids.features.facevector.controller;
+
+import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
+import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
+import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
+import com.ventourkids.features.facevector.dto.FaceSearchRequest;
+import com.ventourkids.features.facevector.dto.FaceSearchResult;
+import com.ventourkids.features.facevector.dto.FaceStatusResponse;
+import com.ventourkids.features.facevector.service.FaceVectorService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.UUID;
+
+@Tag(name = "Face Vector", description = "Face enrollment, vector search, and face-assisted attendance")
+@RestController
+@RequestMapping("/api/v1/face")
+public class FaceVectorController {
+    private final FaceVectorService faceVectorService;
+
+    public FaceVectorController(FaceVectorService faceVectorService) {
+        this.faceVectorService = faceVectorService;
+    }
+
+    @Operation(summary = "Get a student's face profile and enrollment status")
+    @GetMapping("/students/{studentId}/status")
+    public ApiResponse<FaceStatusResponse> getStatus(@PathVariable UUID studentId) {
+        return ApiResponse.success("Face status retrieved", faceVectorService.getStatus(studentId));
+    }
+
+    @Operation(summary = "Capture one to five face angles, store images, and save one aggregated embedding")
+    @PostMapping(value = "/enrollments/multi-angle", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<MultiAngleFaceEnrollmentResponse> enrollMultiAngle(
+            @RequestParam UUID studentId,
+            @RequestParam(required = false) UUID schoolId,
+            @RequestParam(value = "center", required = false) MultipartFile center,
+            @RequestParam(value = "right", required = false) MultipartFile right,
+            @RequestParam(value = "left", required = false) MultipartFile left,
+            @RequestParam(value = "up", required = false) MultipartFile up,
+            @RequestParam(value = "down", required = false) MultipartFile down,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "image", required = false) MultipartFile image,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Multi-angle face enrollment saved",
+                faceVectorService.enrollMultiAngle(
+                        actorId(authentication),
+                        studentId,
+                        schoolId,
+                        firstPresent(center, file, image),
+                        right,
+                        left,
+                        up,
+                        down));
+    }
+
+    @Operation(summary = "Recapture one to five face angles and replace the active face embedding")
+    @PostMapping(value = "/enrollments/multi-angle/update", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<MultiAngleFaceEnrollmentResponse> updateMultiAngle(
+            @RequestParam UUID studentId,
+            @RequestParam(required = false) UUID schoolId,
+            @RequestParam(value = "center", required = false) MultipartFile center,
+            @RequestParam(value = "right", required = false) MultipartFile right,
+            @RequestParam(value = "left", required = false) MultipartFile left,
+            @RequestParam(value = "up", required = false) MultipartFile up,
+            @RequestParam(value = "down", required = false) MultipartFile down,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "image", required = false) MultipartFile image,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Multi-angle face enrollment updated",
+                faceVectorService.updateMultiAngle(
+                        actorId(authentication),
+                        studentId,
+                        schoolId,
+                        firstPresent(center, file, image),
+                        right,
+                        left,
+                        up,
+                        down));
+    }
+
+    @Operation(summary = "Search nearest enrolled student faces by embedding")
+    @PostMapping("/search")
+    public ApiResponse<List<FaceSearchResult>> search(@Valid @RequestBody FaceSearchRequest request) {
+        return ApiResponse.success("Face candidates retrieved", faceVectorService.search(request));
+    }
+
+    @Operation(summary = "Capture face-assisted attendance and write match log")
+    @PostMapping("/attendance/captures")
+    public ApiResponse<FaceAttendanceCaptureResponse> captureAttendance(
+            @Valid @RequestBody FaceAttendanceCaptureRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face attendance capture processed",
+                faceVectorService.captureAttendance(actorId(authentication), request));
+    }
+
+    @Operation(summary = "Capture face-assisted attendance from an uploaded camera image")
+    @PostMapping(value = "/attendance/captures/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<FaceAttendanceCaptureResponse> captureAttendanceImage(
+            @RequestParam UUID tourId,
+            @RequestParam(required = false) UUID schoolId,
+            @RequestParam(required = false) UUID groupId,
+            @RequestParam(required = false) UUID checkpointId,
+            @RequestParam(required = false) UUID attendanceSessionId,
+            @RequestParam(required = false) java.math.BigDecimal matchThreshold,
+            @RequestParam(required = false) Integer topK,
+            @RequestParam("file") MultipartFile file,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face attendance capture processed",
+                faceVectorService.captureAttendanceImage(
+                        actorId(authentication),
+                        tourId,
+                        schoolId,
+                        groupId,
+                        checkpointId,
+                        attendanceSessionId,
+                        matchThreshold,
+                        topK,
+                        file));
+    }
+
+    private UUID actorId(Authentication authentication) {
+        return UUID.fromString(authentication.getName());
+    }
+
+    private MultipartFile firstPresent(MultipartFile... files) {
+        for (MultipartFile file : files) {
+            if (file != null && !file.isEmpty()) {
+                return file;
+            }
+        }
+        return null;
+    }
+
+}

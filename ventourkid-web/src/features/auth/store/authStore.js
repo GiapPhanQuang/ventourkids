@@ -18,6 +18,12 @@ export const useAuthStore = create((set) => ({
     set({ user, isAuthenticated: Boolean(user), isInitialized: true })
   },
   initialize: async () => {
+    const cachedUser = getUser()
+    if (!cachedUser) {
+      set({ user: null, isAuthenticated: false, isInitialized: true })
+      return
+    }
+
     try {
       const user = await getSession({ skipAuthRefresh: true })
       persistUser(user, isUserRemembered())

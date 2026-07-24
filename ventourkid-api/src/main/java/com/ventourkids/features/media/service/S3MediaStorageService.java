@@ -1,0 +1,125 @@
+package com.ventourkids.features.media.service;
+
+import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.core.sync.ResponseTransformer;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.UUID;
+
+@Service
+public class S3MediaStorageService implements MediaStorageService {
+    private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
+    private final DocumentMetadataRepository documentMetadataRepository;
+    private final String bucketName;
+
+    public S3MediaStorageService(
+            S3Client s3Client,
+            S3Presigner s3Presigner,
+            DocumentMetadataRepository documentMetadataRepository,
+            @Value("${aws.s3.bucket:${aws.bucket-name:ventourkids-media}}") String bucketName) {
+        this.s3Client = s3Client;
+        this.s3Presigner = s3Presigner;
+        this.documentMetadataRepository = documentMetadataRepository;
+        this.bucketName = bucketName;
+    }
+
+    @Override
+    public DocumentMetadata uploadTourMedia(byte[] bytes, String originalFilename, String contentType, UUID tourId) {
+        String safeName = sanitizeFilename(originalFilename);
+        String objectKey = "tour-media/" + tourId + "/" + UUID.randomUUID() + "-" + safeName;
+        return upload(bytes, safeName, contentType, objectKey);
+    }
+
+    @Override
+    public DocumentMetadata uploadTourPackageImage(
+            byte[] bytes,
+            String originalFilename,
+            String contentType,
+            UUID tourPackageId) {
+        String safeName = sanitizeFilename(originalFilename);
+        String objectKey = "tour-packages/" + tourPackageId + "/" + UUID.randomUUID() + "-" + safeName;
+        return upload(bytes, safeName, contentType, objectKey);
+    }
+
+    private DocumentMetadata upload(byte[] bytes, String safeName, String contentType, String objectKey) {
+        String mimeType = StringUtils.hasText(contentType) ? contentType : "application/octet-stream";
+
+        PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+                .bucket(bucketName)
+                .key(objectKey)
+                .contentType(mimeType)
+                .build();
+
+        var putResult = s3Client.putObject(putObjectRequest, RequestBody.fromBytes(bytes));
+
+        DocumentMetadata metadata = new DocumentMetadata();
+        metadata.setBucketName(bucketName);
+        metadata.setObjectKey(objectKey);
+        metadata.setOriginalFilename(safeName);
+        metadata.setMimeType(mimeType);
+        metadata.setSizeBytes(bytes.length);
+        metadata.setChecksumSha256(sha256(bytes));
+        metadata.setEtag(putResult.eTag());
+        metadata.setVisibility("PRIVATE");
+        return documentMetadataRepository.save(metadata);
+    }
+
+    @Override
+    public byte[] download(UUID documentMetadataId) {
+        DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId)
+                .orElseThrow(() -> new IllegalArgumentException("Media file metadata not found"));
+        if ("URL".equalsIgnoreCase(metadata.getStorageProvider())) {
+            throw new IllegalArgumentException("URL-backed media cannot be downloaded through S3 storage");
+        }
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(metadata.getBucketName())
+                .key(metadata.getObjectKey())
+                .build();
+        ResponseBytes<GetObjectResponse> response = s3Client.getObject(request, ResponseTransformer.toBytes());
+        return response.asByteArray();
+    }
+
+    @Override
+    public String generatePresignedGetUrl(UUID documentMetadataId) {
+        DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId)
+                .orElseThrow(() -> new IllegalArgumentException("Media file metadata not found"));
+        if ("URL".equalsIgnoreCase(metadata.getStorageProvider()) && metadata.getObjectKey().startsWith("http")) {
+            return metadata.getObjectKey();
+        }
+        GetObjectPresignRequest request = GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofMinutes(15))
+                .getObjectRequest(builder -> builder.bucket(metadata.getBucketName()).key(metadata.getObjectKey()))
+                .build();
+        return s3Presigner.presignGetObject(request).url().toString();
+    }
+
+    private String sanitizeFilename(String originalFilename) {
+        String fallback = "upload.bin";
+        String filename = StringUtils.hasText(originalFilename) ? originalFilename : fallback;
+        return filename.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 algorithm is unavailable", exception);
+        }
+    }
+}

@@ -80,7 +80,9 @@ public class DestinationServiceImpl implements DestinationService {
         } else {
             destinations = destinationRepository.findAllByOrderByNameAsc();
         }
-        return destinations.stream().map(this::toResponse).toList();
+        return destinations.stream()
+                .map(this::toResponse)
+                .toList();
     }
 
     @Override

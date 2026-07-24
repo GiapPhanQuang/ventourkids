@@ -1,0 +1,184 @@
+package com.ventourkids.features.media.controller;
+
+import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.media.dto.MediaItemResponse;
+import com.ventourkids.features.media.dto.MediaTimelineFilter;
+import com.ventourkids.features.media.dto.MediaUploadResponse;
+import com.ventourkids.features.media.dto.ModerateMediaRequest;
+import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
+import com.ventourkids.features.media.service.TourMediaService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.RequestBody;
+
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.UUID;
+
+@Tag(name = "Tour Media", description = "Upload, timeline, moderation, and InsightFace-based student photo classification")
+@RestController
+@RequestMapping("/api/v1/media")
+public class TourMediaController {
+    private final TourMediaService tourMediaService;
+
+    public TourMediaController(TourMediaService tourMediaService) {
+        this.tourMediaService = tourMediaService;
+    }
+
+    @Operation(summary = "Accompanying parent uploads tour media")
+    @PostMapping(value = "/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<MediaUploadResponse> uploadAsAccompanyingParent(
+            @RequestParam UUID tourId,
+            @RequestParam(required = false) UUID activityId,
+            @RequestParam(required = false) UUID checkpointId,
+            @RequestParam(required = false) UUID groupId,
+            @RequestParam(required = false) String caption,
+            @RequestPart("file") MultipartFile file,
+            Authentication authentication) {
+        MediaUploadResponse response = tourMediaService.uploadAsAccompanyingParent(
+                actorId(authentication),
+                actorRole(authentication),
+                authorities(authentication),
+                tourId,
+                activityId,
+                checkpointId,
+                groupId,
+                caption,
+                file);
+        return ApiResponse.success("Media uploaded for moderation", response);
+    }
+
+    @Operation(summary = "List approved media timeline for a tour")
+    @GetMapping("/tours/{tourId}")
+    public ApiResponse<Page<MediaItemResponse>> getTourTimeline(
+            @PathVariable UUID tourId,
+            @RequestParam(defaultValue = "ALL") MediaTimelineFilter filter,
+            @RequestParam(required = false) UUID studentId,
+            @RequestParam(required = false) String studentName,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication authentication) {
+        Page<MediaItemResponse> response = tourMediaService.getTourTimeline(
+                actorId(authentication),
+                authorities(authentication),
+                tourId,
+                filter,
+                studentId,
+                studentName,
+                pageable);
+        return ApiResponse.success("Media timeline retrieved", response);
+    }
+
+    @Operation(summary = "Get one approved media item")
+    @GetMapping("/{mediaId}")
+    public ApiResponse<MediaItemResponse> getMedia(
+            @PathVariable UUID mediaId,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.getMedia(actorId(authentication), authorities(authentication), mediaId);
+        return ApiResponse.success("Media retrieved", response);
+    }
+
+    @Operation(summary = "List media waiting for moderation")
+    @GetMapping("/review-queue")
+    public ApiResponse<Page<MediaItemResponse>> getReviewQueue(
+            @RequestParam(required = false) UUID tourId,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication authentication) {
+        Page<MediaItemResponse> response = tourMediaService.getReviewQueue(
+                actorId(authentication),
+                authorities(authentication),
+                tourId,
+                pageable);
+        return ApiResponse.success("Review queue retrieved", response);
+    }
+
+    @Operation(summary = "Approve or reject media")
+    @PostMapping("/{mediaId}/moderation")
+    public ApiResponse<MediaItemResponse> moderate(
+            @PathVariable UUID mediaId,
+            @Valid @RequestBody ModerateMediaRequest request,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.moderate(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
+        return ApiResponse.success("Media moderation saved", response);
+    }
+
+    @Operation(summary = "Retry InsightFace processing for an image media item")
+    @PostMapping("/{mediaId}/face-processing/retry")
+    public ApiResponse<MediaItemResponse> retryFaceProcessing(
+            @PathVariable UUID mediaId,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.retryFaceProcessing(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId);
+        return ApiResponse.success("Face processing retried", response);
+    }
+
+    @Operation(summary = "Hide media because of policy or privacy issue")
+    @PostMapping("/{mediaId}/hide")
+    public ApiResponse<MediaItemResponse> hideByPolicy(
+            @PathVariable UUID mediaId,
+            @Valid @RequestBody PolicyMediaActionRequest request,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.hideByPolicy(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
+        return ApiResponse.success("Media hidden by policy", response);
+    }
+
+    @Operation(summary = "Delete media because of retention or privacy policy")
+    @PostMapping("/{mediaId}/delete-by-policy")
+    public ApiResponse<MediaItemResponse> deleteByPolicy(
+            @PathVariable UUID mediaId,
+            @Valid @RequestBody PolicyMediaActionRequest request,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.deleteByPolicy(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
+        return ApiResponse.success("Media deleted by policy", response);
+    }
+
+    private UUID actorId(Authentication authentication) {
+        return UUID.fromString(authentication.getName());
+    }
+
+    private String actorRole(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(Object::toString)
+                .filter(authority -> authority.startsWith("ROLE_"))
+                .findFirst()
+                .map(authority -> authority.replace("ROLE_", "").replace("[", "").replace("]", ""))
+                .orElse("PARENT");
+    }
+
+    private Set<String> authorities(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(Object::toString)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+}

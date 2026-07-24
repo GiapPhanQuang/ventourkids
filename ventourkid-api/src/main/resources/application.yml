@@ -1,17 +1,20 @@
 spring:
+  servlet:
+    multipart:
+      # Blog inline video allows up to 50 MB; keep headroom for multipart overhead.
+      max-file-size: 55MB
+      max-request-size: 55MB
   config:
     import:
       - optional:file:.env[.properties]
       - optional:file:../../.env[.properties]
   application:
     name: ventourkid-api
+  elasticsearch:
+    uris: ${SPRING_ELASTICSEARCH_URIS:http://localhost:9200}
   messages:
     basename: messages
     encoding: UTF-8
-  servlet:
-    multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
   datasource:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
@@ -24,16 +27,50 @@ spring:
       password: ${REDIS_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     open-in-view: false
     properties:
       hibernate:
         jdbc:
           time_zone: UTC
+          batch_size: ${HIBERNATE_JDBC_BATCH_SIZE:50}
+        order_inserts: true
+        order_updates: true
 
-supabase:
-  url: ${SUPABASE_URL}
-  secret-key: ${SUPABASE_SECRET_KEY}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      retries: 3
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 3000
+    consumer:
+      group-id: ventourkid-api
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.ventourkids.*"
+        spring.json.value.default.type: com.ventourkids.integration.kafka.DomainEvent
+  mqtt:
+    tracking:
+      enabled: ${TRACKING_MQTT_ENABLED:false}
+      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
+      topic: ${TRACKING_MQTT_TOPIC:$share/ventourkids-ingestors/ventourkids/v1/devices/+/telemetry}
+      client-id: ${TRACKING_MQTT_CLIENT_ID:ventourkids-api-tracking-ingestion}
+      username: ${TRACKING_MQTT_USERNAME:}
+      password: ${TRACKING_MQTT_PASSWORD:}
+      qos: ${TRACKING_MQTT_QOS:1}
+      completion-timeout-millis: ${TRACKING_MQTT_COMPLETION_TIMEOUT_MILLIS:5000}
+      require-tls: ${TRACKING_MQTT_REQUIRE_TLS:true}
+      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
+      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
+      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
+      keep-alive-seconds: ${TRACKING_MQTT_KEEP_ALIVE_SECONDS:30}
+      max-inflight: ${TRACKING_MQTT_MAX_INFLIGHT:100}
 
 security:
   jwt:
@@ -41,6 +78,13 @@ security:
     refresh-secret: ${JWT_REFRESH_SECRET:default-refresh-secret-key-that-is-at-least-32-bytes-long}
     access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:3600}
     refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:604800}
+
+roster:
+  encryption:
+    key: ${VENTOURKIDS_ROSTER_ENCRYPTION_KEY:${APP_ENCRYPTION_KEY:}}
+  retention:
+    days: ${ROSTER_RETENTION_DAYS:30}
+    cleanup-mode: ${ROSTER_RETENTION_CLEANUP_MODE:ANONYMIZE}
 
 auth:
   otp:
@@ -55,10 +99,24 @@ auth:
     refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
 app:
+  encryption-key: ${APP_ENCRYPTION_KEY:}
   auth:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}
+  parent-invitation:
+    ttl-hours: ${PARENT_INVITE_TTL_HOURS:72}
+    challenge-ttl-seconds: ${PARENT_INVITE_CHALLENGE_TTL_SECONDS:900}
+    token-bytes: ${PARENT_INVITE_TOKEN_BYTES:32}
+    max-roster-ids-per-request: ${PARENT_INVITE_MAX_ROSTER_IDS:100}
+    resend-cooldown-seconds: ${PARENT_INVITE_RESEND_COOLDOWN_SECONDS:60}
+    public-base-url: ${PARENT_INVITE_PUBLIC_BASE_URL:https://app.ventourkids.local}
+    # Space host dots in SMS so SIM gateways are less likely to block links (user deletes spaces).
+    sms-obfuscate-url: ${PARENT_INVITE_SMS_OBFUSCATE_URL:true}
+    # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
+    sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
+    field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
 
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
@@ -67,6 +125,14 @@ sms:
     token: ${SMS_GATEWAY_TOKEN:}
     timeout-seconds: ${SMS_GATEWAY_TIMEOUT_SECONDS:30}
 
+map4d:
+  api-key: ${MAP4D_API_KEY:${WEB_MAP4D_API_KEY:${VITE_MAP4D_API_KEY:}}}
+  base-url: ${MAP4D_BASE_URL:https://api.map4d.vn/sdk}
+  autosuggest-path: ${MAP4D_AUTOSUGGEST_PATH:autosuggest}
+  detail-path: ${MAP4D_DETAIL_PATH:place/detail/{id}}
+  default-size: ${MAP4D_DEFAULT_SIZE:5}
+  timeout-seconds: ${MAP4D_TIMEOUT_SECONDS:10}
+
 email:
   otp:
     from: ${EMAIL_OTP_FROM:no-reply@ventourkids.com}
@@ -74,12 +140,12 @@ email:
     subject: ${EMAIL_OTP_SUBJECT:Mã xác thực VentourKids}
     text-template: ${EMAIL_OTP_TEXT_TEMPLATE:Mã xác thực VentourKids của bạn là %s.}
     logo-url: ${EMAIL_OTP_LOGO_URL:}
-    hero-image-url: '${EMAIL_OTP_HERO_IMAGE_URL:https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80}'
-    parent-image-url: '${EMAIL_OTP_PARENT_IMAGE_URL:https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=480&q=80}'
-    school-image-url: '${EMAIL_OTP_SCHOOL_IMAGE_URL:https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=480&q=80}'
-    operations-image-url: '${EMAIL_OTP_OPERATIONS_IMAGE_URL:https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=480&q=80}'
-    safety-image-url: '${EMAIL_OTP_SAFETY_IMAGE_URL:https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=760&q=80}'
-    tracking-image-url: '${EMAIL_OTP_TRACKING_IMAGE_URL:https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&w=760&q=80}'
+    hero-image-url: "${EMAIL_OTP_HERO_IMAGE_URL:https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80}"
+    parent-image-url: "${EMAIL_OTP_PARENT_IMAGE_URL:https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=480&q=80}"
+    school-image-url: "${EMAIL_OTP_SCHOOL_IMAGE_URL:https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=480&q=80}"
+    operations-image-url: "${EMAIL_OTP_OPERATIONS_IMAGE_URL:https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=480&q=80}"
+    safety-image-url: "${EMAIL_OTP_SAFETY_IMAGE_URL:https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=760&q=80}"
+    tracking-image-url: "${EMAIL_OTP_TRACKING_IMAGE_URL:https://images.unsplash.com/photo-1516321497487-e288fb19713f?auto=format&fit=crop&w=760&q=80}"
   sendgrid:
     api-key: ${EMAIL_SENDGRID_API_KEY:}
     data-residency: ${EMAIL_SENDGRID_DATA_RESIDENCY:}
@@ -88,13 +154,36 @@ aws:
   secret-key: ${AWS_SECRET_KEY}
   region: ${AWS_REGION}
   bucket-name: ${AWS_BUCKET_NAME}
+  s3:
+    accessKey: ${AWS_ACCESS_KEY}
+    secretKey: ${AWS_SECRET_KEY}
+    region: ${AWS_REGION}
+    bucket: ${AWS_BUCKET_NAME}
+
+media:
+  insightface:
+    enabled: ${INSIGHTFACE_ENABLED:false}
+    base-url: ${INSIGHTFACE_BASE_URL:}
+    api-key: ${INSIGHTFACE_API_KEY:}
+    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.63}
+    embedding-model-name: ${INSIGHTFACE_EMBEDDING_MODEL_NAME:InsightFace}
+    embedding-model-version: ${INSIGHTFACE_MODEL_NAME:buffalo_l}
+    embedding-dimension: ${INSIGHTFACE_EMBEDDING_DIMENSION:512}
+
+elasticsearch:
+  enabled: ${ELASTICSEARCH_ENABLED:false}
+  host: ${ELASTICSEARCH_HOST:localhost}
+  port: ${ELASTICSEARCH_PORT:9200}
+  scheme: ${ELASTICSEARCH_SCHEME:http}
+  indexes:
+    students: ${ELASTICSEARCH_STUDENTS_INDEX:ventourkids-students}
+    face-samples: ${ELASTICSEARCH_FACE_SAMPLES_INDEX:ventourkids-face-samples}
+    media: ${ELASTICSEARCH_MEDIA_INDEX:ventourkids-media}
 
 livekit:
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
   server-url: ${LIVEKIT_SERVER_URL}
-
-
 
 springdoc:
   swagger-ui:
@@ -104,17 +193,102 @@ springdoc:
     enabled: ${SWAGGER_ENABLED:true}
     path: /v3/api-docs
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers
+  endpoint:
+    health:
+      show-details: when-authorized
+    prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: ventourkid-api
+      env: ${APP_ENV:local}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        ventourkids.face.processing: true
+      percentiles:
+        http.server.requests: 0.5,0.90,0.95,0.99
+        ventourkids.face.processing: 0.5,0.90,0.95,0.99
+
+monitoring:
+  business:
+    refresh-interval-ms: ${BUSINESS_METRICS_REFRESH_INTERVAL_MS:60000}
+    initial-delay-ms: ${BUSINESS_METRICS_INITIAL_DELAY_MS:30000}
+
+ventourkids:
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topics:
+      media-events: media.events
+      attendance-events: attendance.events
+      notification-events: notification.events
+      audit-events: audit.events
+      incident-events: incident.events
+      operation-events: operation.events
+      elasticsearch-sync-events: elasticsearch.sync.events
+      parent-events: parent.events
+      consent-events: consent.events
+      tracking-events: tracking.telemetry.v1
+
+  tracking:
+    broker-provisioning:
+      enabled: ${TRACKING_BROKER_PROVISIONING_ENABLED:false}
+      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
+      admin-username: ${TRACKING_MQTT_USERNAME:}
+      admin-password: ${TRACKING_MQTT_PASSWORD:}
+      client-id: ${TRACKING_BROKER_CLIENT_ID:ventourkids-api-provisioner}
+      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
+      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
+      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
+      timeout: ${TRACKING_BROKER_TIMEOUT:10s}
+      retry-delay: ${TRACKING_BROKER_RETRY_DELAY:5s}
+    ingestion:
+      max-timestamp-drift: ${TRACKING_MAX_TIMESTAMP_DRIFT:15m}
+      max-offline-age: ${TRACKING_MAX_OFFLINE_AGE:24h}
+      max-payload-size-bytes: ${TRACKING_MAX_PAYLOAD_BYTES:16384}
+      max-batch-payload-size-bytes: ${TRACKING_MAX_BATCH_PAYLOAD_BYTES:1048576}
+      max-batch-events: ${TRACKING_MAX_BATCH_EVENTS:200}
+      live-requests-per-minute: ${TRACKING_LIVE_RATE_PER_MINUTE:30}
+      live-burst: ${TRACKING_LIVE_BURST:60}
+      batch-requests-per-minute: ${TRACKING_BATCH_RATE_PER_MINUTE:6}
+      ip-requests-per-minute: ${TRACKING_IP_RATE_PER_MINUTE:600}
+    state:
+      stale-threshold: ${TRACKING_STALE_THRESHOLD:5m}
+      offline-threshold: ${TRACKING_OFFLINE_THRESHOLD:15m}
+    outbox:
+      fixed-delay-ms: ${TRACKING_OUTBOX_DELAY_MS:2000}
+    retention:
+      telemetry-retention-days: ${TRACKING_TELEMETRY_RETENTION_DAYS:30}
+      ingestion-log-retention-days: ${TRACKING_INGESTION_LOG_RETENTION_DAYS:14}
+      batch-size: ${TRACKING_RETENTION_BATCH_SIZE:1000}
+
 ai:
   knowledge-base:
     classpath-location: classpath:ai/VentourKids_AI_Knowledge_Base.md
     exclude-placeholders: true
+    upload-directory: ${AI_KNOWLEDGE_UPLOAD_DIR:./data/ai-knowledge}
   retrieval:
-    top-k: ${AI_RETRIEVAL_TOP_K:3}
-    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.55}
+    top-k: ${AI_RETRIEVAL_TOP_K:5}
+    similarity-threshold: ${AI_RETRIEVAL_SIMILARITY_THRESHOLD:0.38}
+    llm-floor-threshold: ${AI_RETRIEVAL_LLM_FLOOR_THRESHOLD:0.18}
+    absolute-min-score: ${AI_RETRIEVAL_ABSOLUTE_MIN_SCORE:0.12}
+    faq-similarity-threshold: ${AI_FAQ_SIMILARITY_THRESHOLD:0.70}
     max-question-length: 500
   cache:
     enabled: ${AI_CACHE_ENABLED:true}
     file-path: ${AI_CACHE_FILE_PATH:./data/ai-knowledge-vectors.json}
+  rate-limit:
+    limit: ${AI_RATE_LIMIT:30}
+    window-seconds: ${AI_RATE_LIMIT_WINDOW_SECONDS:60}
+  vector-store:
+    mode: ${AI_VECTOR_STORE_MODE:auto}
+    auto-threshold: ${AI_VECTOR_STORE_AUTO_THRESHOLD:500}
+    snapshot-fallback: ${AI_VECTOR_STORE_SNAPSHOT_FALLBACK:true}
 
 openai:
   api-key: ${OPENAI_API_KEY:}
@@ -122,3 +296,11 @@ openai:
   embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
   timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}
+
+# ─── Incident Management (Epic 17) ────────────────────────────────────────────
+# BR-102: Unacknowledged OPEN incidents are auto-escalated after this many minutes.
+# BR-102 defers the exact value to deployment configuration — override in production.
+incident:
+  auto-escalate-minutes: ${INCIDENT_AUTO_ESCALATE_MINUTES:30}
+  # How often (ms) the auto-escalation scheduled task runs. Default: every 5 minutes.
+  auto-escalate-check-ms: ${INCIDENT_AUTO_ESCALATE_CHECK_MS:300000}

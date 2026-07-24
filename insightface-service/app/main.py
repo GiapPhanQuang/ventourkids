@@ -31,6 +31,7 @@ class Settings(BaseModel):
         int(os.getenv("INSIGHTFACE_DET_HEIGHT", "640")),
     )
     match_threshold: float = float(os.getenv("INSIGHTFACE_MATCH_THRESHOLD", "0.72"))
+    candidate_threshold: float = float(os.getenv("INSIGHTFACE_CANDIDATE_THRESHOLD", "0.50"))
     top_k: int = int(os.getenv("INSIGHTFACE_TOP_K", "1"))
     db_enabled: bool = os.getenv("INSIGHTFACE_DB_SEARCH_ENABLED", "true").lower() == "true"
     postgres_url: str = os.getenv("POSTGRES_URL", "")
@@ -54,6 +55,14 @@ class FaceMatch(BaseModel):
 
 class FaceResponse(BaseModel):
     faces: list[FaceMatch]
+
+
+class SchemaCapabilities(BaseModel):
+    face_embedding_roster_student_id: bool
+    roster_operation_plan_id: bool
+    roster_booking_id: bool
+    roster_class_id: bool
+    operation_plan_students: bool
 
 
 app = FastAPI(title="VentourKids InsightFace Service", version="1.0.0")
@@ -105,6 +114,7 @@ async def embed(image: UploadFile = File(...)) -> dict[str, list[FaceEmbedding]]
 async def recognize(
     tourId: UUID = Form(...),
     image: UploadFile = File(...),
+    groupId: UUID | None = Form(default=None),
     schoolId: UUID | None = Form(default=None),
     cfg: Settings = Depends(settings),
 ) -> FaceResponse:
@@ -114,7 +124,13 @@ async def recognize(
     faces: list[FaceMatch] = []
 
     for detected in embeddings:
-        match = find_best_match(detected.embedding, resolved_school_id, cfg)
+        match = find_best_match(
+            detected.embedding,
+            tourId,
+            groupId,
+            resolved_school_id,
+            cfg,
+        )
         faces.append(
             FaceMatch(
                 studentId=match.get("student_id") if match else None,
@@ -125,7 +141,16 @@ async def recognize(
             )
         )
 
-    logger.info("Recognized %s faces for tourId=%s schoolId=%s", len(faces), tourId, resolved_school_id)
+    logger.info(
+        "Recognized %s faces with %s nearest candidates for tourId=%s groupId=%s schoolId=%s threshold=%s candidateThreshold=%s",
+        len(faces),
+        sum(1 for face in faces if face.studentId is not None),
+        tourId,
+        groupId,
+        resolved_school_id,
+        cfg.match_threshold,
+        cfg.candidate_threshold,
+    )
     return FaceResponse(faces=faces)
 
 
@@ -174,6 +199,8 @@ def provider_id(index: int, bbox: list[float], embedding: np.ndarray) -> str:
 
 def find_best_match(
     embedding: list[float],
+    tour_id: UUID,
+    group_id: UUID | None,
     school_id: UUID | None,
     cfg: Settings,
 ) -> dict[str, Any] | None:
@@ -183,25 +210,67 @@ def find_best_match(
     dsn = postgres_dsn(cfg)
     if not dsn:
         return None
+    try:
+        capabilities = schema_capabilities(dsn)
+    except Exception as exc:
+        logger.warning("Face vector schema lookup skipped: %s", exc)
+        return None
+    if not capabilities.face_embedding_roster_student_id:
+        logger.warning("Face vector search skipped: face_embedding.roster_student_id is missing")
+        return None
 
     vector = "[" + ",".join(f"{value:.10f}" for value in embedding) + "]"
-    school_filter = "AND fp.school_id = %s" if school_id else ""
+    filters = [
+        "brs.roster_status = 'ACTIVE'",
+        "fe.status = 'ACTIVE'",
+    ]
     params: list[Any] = [vector, vector]
+
+    if capabilities.roster_operation_plan_id:
+        filters.append("brs.operation_plan_id = %s")
+        params.append(str(tour_id))
+    elif capabilities.roster_booking_id:
+        filters.append("brs.booking_id = %s")
+        params.append(str(tour_id))
+
     if school_id:
+        filters.append("brs.school_id = %s")
         params.append(str(school_id))
+
+    group_filters: list[str] = []
+    group_params: list[Any] = []
+    if group_id:
+        if capabilities.roster_class_id:
+            group_filters.append("brs.class_id = %s")
+            group_params.append(str(group_id))
+        if capabilities.operation_plan_students:
+            group_filters.append(
+                """
+                EXISTS (
+                    SELECT 1
+                    FROM public.operation_plan_students ops
+                    WHERE ops.roster_student_id = brs.id
+                      AND ops.group_id = %s
+                )
+                """
+            )
+            group_params.append(str(group_id))
+        if group_filters:
+            filters.append("(" + " OR ".join(group_filters) + ")")
+            params.extend(group_params)
+
     params.extend([vector, max(1, cfg.top_k)])
+    where_clause = "\n          AND ".join(filters)
 
     sql = f"""
         SELECT
-            fp.student_id,
-            NULL::text AS student_display_name,
+            brs.id AS student_id,
+            COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS student_display_name,
             (1 - (fe.embedding <=> %s::vector))::float AS confidence,
             (fe.embedding <=> %s::vector)::float AS distance
-        FROM face_vector.face_embedding fe
-        JOIN face_vector.face_profile fp ON fp.id = fe.face_profile_id
-        WHERE fp.status = 'ACTIVE'
-          AND fe.status = 'ACTIVE'
-          {school_filter}
+        FROM public.face_embedding fe
+        JOIN public.booking_roster_students brs ON brs.id = fe.roster_student_id
+        WHERE {where_clause}
         ORDER BY fe.embedding <=> %s::vector
         LIMIT %s
     """
@@ -213,8 +282,8 @@ def find_best_match(
                 row = cur.fetchone()
                 if not row:
                     return None
-                confidence = float(row[2])
-                if confidence < cfg.match_threshold:
+                confidence = clamp_confidence(float(row[2]))
+                if confidence < cfg.candidate_threshold:
                     return None
                 return {
                     "student_id": row[0],
@@ -225,6 +294,42 @@ def find_best_match(
     except Exception as exc:
         logger.warning("Face vector search skipped: %s", exc)
         return None
+
+
+@lru_cache(maxsize=8)
+def schema_capabilities(dsn: str) -> SchemaCapabilities:
+    with psycopg.connect(dsn, connect_timeout=3) as conn:
+        with conn.cursor() as cur:
+            return SchemaCapabilities(
+                face_embedding_roster_student_id=column_exists(cur, "face_embedding", "roster_student_id"),
+                roster_operation_plan_id=column_exists(cur, "booking_roster_students", "operation_plan_id"),
+                roster_booking_id=column_exists(cur, "booking_roster_students", "booking_id"),
+                roster_class_id=column_exists(cur, "booking_roster_students", "class_id"),
+                operation_plan_students=table_exists(cur, "operation_plan_students"),
+            )
+
+
+def column_exists(cur: psycopg.Cursor[Any], table_name: str, column_name: str) -> bool:
+    cur.execute(
+        """
+        SELECT EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = %s
+              AND column_name = %s
+        )
+        """,
+        (table_name, column_name),
+    )
+    row = cur.fetchone()
+    return bool(row and row[0])
+
+
+def table_exists(cur: psycopg.Cursor[Any], table_name: str) -> bool:
+    cur.execute("SELECT to_regclass(%s)", (f"public.{table_name}",))
+    row = cur.fetchone()
+    return bool(row and row[0])
 
 
 def postgres_dsn(cfg: Settings) -> str:
@@ -250,3 +355,7 @@ def postgres_dsn(cfg: Settings) -> str:
         auth += f":{quote(cfg.postgres_password)}"
     netloc = f"{auth}@{parsed.netloc}"
     return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+
+
+def clamp_confidence(confidence: float) -> float:
+    return max(0.0, min(1.0, confidence))

@@ -1,6 +1,32 @@
-enum ParentQuickActionKind { trackingMap, livestream, aiAssistant }
+enum ParentQuickActionKind {
+  linkChild,
+  childProfile,
+  documents,
+  authorizations,
+  tripInfo,
+  incidents,
+  mediaUpload,
+  livestream,
+  postTourHistory,
+  media,
+  trackingMap,
+  aiAssistant,
+}
 
 enum ParentAlertKind { confirmed, warning, location }
+
+enum ParentDocumentStatusKind { ready, pending, missing }
+
+enum ParentAuthorizationKind { face, media, livestream, tracker }
+
+enum ParentAuthorizationStatus {
+  authorized,
+  notAuthorized,
+  pending,
+  notApplicable,
+}
+
+enum ParentScheduleStatus { completed, current, upcoming }
 
 class ParentDashboardData {
   const ParentDashboardData({
@@ -10,6 +36,14 @@ class ParentDashboardData {
     required this.quickActions,
     required this.recentAlerts,
     this.child,
+    this.documents = const [],
+    this.authorizations = const [],
+    this.trip,
+    this.incidents = const [],
+    this.mediaSubmissions = const [],
+    this.postTourHistory = const [],
+    this.isAccompanyingParent = false,
+    this.schoolAllowsWelfareNote = false,
   });
 
   final String updatedLabel;
@@ -18,6 +52,50 @@ class ParentDashboardData {
   final List<ParentQuickAction> quickActions;
   final List<ParentAlert> recentAlerts;
   final ParentChildSummary? child;
+  final List<ParentDocumentStatus> documents;
+  final List<ParentAuthorizationSummary> authorizations;
+  final ParentTripInfo? trip;
+  final List<ParentIncidentReport> incidents;
+  final List<ParentMediaSubmission> mediaSubmissions;
+  final List<ParentPostTourHistory> postTourHistory;
+  final bool isAccompanyingParent;
+  final bool schoolAllowsWelfareNote;
+
+  ParentDashboardData copyWith({
+    String? updatedLabel,
+    int? notificationCount,
+    ParentJourneySummary? currentJourney,
+    List<ParentQuickAction>? quickActions,
+    List<ParentAlert>? recentAlerts,
+    ParentChildSummary? child,
+    List<ParentDocumentStatus>? documents,
+    List<ParentAuthorizationSummary>? authorizations,
+    ParentTripInfo? trip,
+    bool clearTrip = false,
+    List<ParentIncidentReport>? incidents,
+    List<ParentMediaSubmission>? mediaSubmissions,
+    List<ParentPostTourHistory>? postTourHistory,
+    bool? isAccompanyingParent,
+    bool? schoolAllowsWelfareNote,
+  }) {
+    return ParentDashboardData(
+      updatedLabel: updatedLabel ?? this.updatedLabel,
+      notificationCount: notificationCount ?? this.notificationCount,
+      currentJourney: currentJourney ?? this.currentJourney,
+      quickActions: quickActions ?? this.quickActions,
+      recentAlerts: recentAlerts ?? this.recentAlerts,
+      child: child ?? this.child,
+      documents: documents ?? this.documents,
+      authorizations: authorizations ?? this.authorizations,
+      trip: clearTrip ? null : (trip ?? this.trip),
+      incidents: incidents ?? this.incidents,
+      mediaSubmissions: mediaSubmissions ?? this.mediaSubmissions,
+      postTourHistory: postTourHistory ?? this.postTourHistory,
+      isAccompanyingParent: isAccompanyingParent ?? this.isAccompanyingParent,
+      schoolAllowsWelfareNote:
+          schoolAllowsWelfareNote ?? this.schoolAllowsWelfareNote,
+    );
+  }
 }
 
 class ParentJourneySummary {
@@ -56,8 +134,157 @@ class ParentAlert {
 }
 
 class ParentChildSummary {
-  const ParentChildSummary({required this.name, required this.statusLabel});
+  const ParentChildSummary({
+    this.rosterStudentId,
+    required this.name,
+    required this.statusLabel,
+    required this.schoolName,
+    required this.className,
+    required this.studentCode,
+    required this.dateOfBirth,
+    required this.medicalNote,
+    required this.linkedAtLabel,
+  });
 
+  final String? rosterStudentId;
   final String name;
   final String statusLabel;
+  final String schoolName;
+  final String className;
+  final String studentCode;
+  final String dateOfBirth;
+  final String medicalNote;
+  final String linkedAtLabel;
+}
+
+class ParentDocumentStatus {
+  const ParentDocumentStatus({
+    required this.title,
+    required this.status,
+    required this.statusLabel,
+    required this.note,
+    required this.reviewerLabel,
+  });
+
+  final String title;
+  final ParentDocumentStatusKind status;
+  final String statusLabel;
+  final String note;
+  final String reviewerLabel;
+}
+
+class ParentAuthorizationSummary {
+  const ParentAuthorizationSummary({
+    required this.kind,
+    required this.title,
+    required this.status,
+    required this.statusLabel,
+    required this.detail,
+    required this.updatedByLabel,
+  });
+
+  final ParentAuthorizationKind kind;
+  final String title;
+  final ParentAuthorizationStatus status;
+  final String statusLabel;
+  final String detail;
+  final String updatedByLabel;
+}
+
+class ParentTripInfo {
+  const ParentTripInfo({
+    this.tourId,
+    this.rosterStudentId,
+    required this.tourName,
+    required this.tourDate,
+    required this.vehicleLabel,
+    required this.locationSummary,
+    required this.currentCheckpoint,
+    required this.nextCheckpoint,
+    required this.attendanceLabel,
+    required this.attendanceTime,
+    required this.approvedMediaCount,
+    required this.livestreamActive,
+    required this.contacts,
+    required this.schedule,
+  });
+
+  final String? tourId;
+  final String? rosterStudentId;
+  final String tourName;
+  final String tourDate;
+  final String vehicleLabel;
+  final String locationSummary;
+  final String currentCheckpoint;
+  final String nextCheckpoint;
+  final String attendanceLabel;
+  final String attendanceTime;
+  final int approvedMediaCount;
+  final bool livestreamActive;
+  final List<String> contacts;
+  final List<ParentScheduleItem> schedule;
+}
+
+class ParentScheduleItem {
+  const ParentScheduleItem({
+    required this.time,
+    required this.title,
+    required this.status,
+  });
+
+  final String time;
+  final String title;
+  final ParentScheduleStatus status;
+}
+
+class ParentIncidentReport {
+  const ParentIncidentReport({
+    required this.type,
+    required this.severityLabel,
+    required this.timeLabel,
+    required this.locationLabel,
+    required this.statusLabel,
+    required this.summary,
+    required this.staffNote,
+  });
+
+  final String type;
+  final String severityLabel;
+  final String timeLabel;
+  final String locationLabel;
+  final String statusLabel;
+  final String summary;
+  final String staffNote;
+}
+
+class ParentMediaSubmission {
+  const ParentMediaSubmission({
+    required this.activityLabel,
+    required this.statusLabel,
+    required this.uploadedAtLabel,
+    required this.moderationNote,
+  });
+
+  final String activityLabel;
+  final String statusLabel;
+  final String uploadedAtLabel;
+  final String moderationNote;
+}
+
+class ParentPostTourHistory {
+  const ParentPostTourHistory({
+    required this.tourName,
+    required this.dateLabel,
+    required this.retentionLabel,
+    required this.attendanceSummary,
+    required this.incidentSummary,
+    required this.mediaSummary,
+  });
+
+  final String tourName;
+  final String dateLabel;
+  final String retentionLabel;
+  final String attendanceSummary;
+  final String incidentSummary;
+  final String mediaSummary;
 }

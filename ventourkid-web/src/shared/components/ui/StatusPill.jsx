@@ -22,10 +22,19 @@ const STATUS_TONE = {
   CONTRACT_UPLOADED: 'info',
   CONTRACT_APPROVED: 'success',
   CONFIRMED: 'success',
-  SUBMITTED: 'info', // Contract.status
-  APPROVED: 'success', // Contract.status
+  SUBMITTED: 'info', // Contract.status (legacy)
+  APPROVED: 'success', // Contract.status (legacy)
+  PENDING_REVIEW: 'warning', // Contract.status — chờ duyệt nội dung trước ký (ADR-ALT-02)
+  APPROVED_FOR_SIGNING: 'info', // Contract.status — được phép in/ký
+  SIGNED: 'success', // Contract.status — đã đính bản ký
   CANCELLED: 'danger',
   COMPLETED: 'neutral',
+  // OperationPlan.status (KTBMS-OPPLAN) — APPROVED/CANCELLED dùng chung map ở trên.
+  PENDING_PLANNING: 'warning',
+  PLANNING: 'info',
+  IN_REVIEW: 'warning',
+  READY: 'success',
+  IN_PROGRESS: 'info',
 }
 
 export default function StatusPill({ status, label }) {

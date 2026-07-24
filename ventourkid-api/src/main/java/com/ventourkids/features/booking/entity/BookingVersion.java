@@ -1,6 +1,7 @@
 package com.ventourkids.features.booking.entity;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Enumerated;
@@ -13,11 +14,14 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -56,10 +60,18 @@ public class BookingVersion {
     @Column(name = "number_of_trackers")
     private int numberOfTrackers;
 
+    /**
+     * @deprecated Từ ADR-BOOKING-multiple-vehicle-types-in-proposal: một chuyến có thể có nhiều loại xe —
+     *     dùng {@link #vehicles}. Cột này giữ lại để đọc dữ liệu cũ và cho template còn dùng
+     *     {{so_xe}}; khi tạo đề xuất mới nó = tổng số lượng các dòng xe (back-compat hiển thị).
+     */
+    @Deprecated
     @Column(name = "number_of_vehicles", nullable = false)
     @org.hibernate.annotations.ColumnDefault("0")
     private int numberOfVehicles;
 
+    /** @deprecated xem {@link #vehicles}; = tóm tắt các loại xe cho template còn dùng {{loai_xe}}. */
+    @Deprecated
     @Column(name = "vehicle_type", length = 100)
     private String vehicleType;
 
@@ -81,17 +93,34 @@ public class BookingVersion {
     @Column(nullable = false, length = 40)
     private BookingVersionStatus status = BookingVersionStatus.SENT;
 
+    /** Audit nguồn quyết định khi version rời SENT (ADR-ALT-02) — null khi còn SENT. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "decision_source", length = 30)
+    private ProposalDecisionSource decisionSource;
+
+    @Column(name = "decision_note", length = 1000)
+    private String decisionNote;
+
+    @Column(name = "decided_at")
+    private Instant decidedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "itinerary", nullable = false, columnDefinition = "jsonb")
     private List<BookingItineraryItem> itineraryItems = new ArrayList<>();
 
-    @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "additional_items", nullable = false, columnDefinition = "jsonb")
     private List<BookingAdditionalItem> additionalItems = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "vehicles", nullable = false, columnDefinition = "jsonb")
+    private List<BookingVersionVehicle> vehicles = new ArrayList<>();
 
     @OneToMany(mappedBy = "bookingVersion", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Contract> contracts = new ArrayList<>();
@@ -104,6 +133,30 @@ public class BookingVersion {
         }
         createdAt = now;
         updatedAt = now;
+    }
+
+    public ProposalDecisionSource getDecisionSource() {
+        return decisionSource;
+    }
+
+    public void setDecisionSource(ProposalDecisionSource decisionSource) {
+        this.decisionSource = decisionSource;
+    }
+
+    public String getDecisionNote() {
+        return decisionNote;
+    }
+
+    public void setDecisionNote(String decisionNote) {
+        this.decisionNote = decisionNote;
+    }
+
+    public Instant getDecidedAt() {
+        return decidedAt;
+    }
+
+    public void setDecidedAt(Instant decidedAt) {
+        this.decidedAt = decidedAt;
     }
 
     @PreUpdate
@@ -251,8 +304,24 @@ public class BookingVersion {
         return itineraryItems;
     }
 
+    public void setItineraryItems(List<BookingItineraryItem> itineraryItems) {
+        this.itineraryItems = itineraryItems != null ? itineraryItems : new ArrayList<>();
+    }
+
     public List<BookingAdditionalItem> getAdditionalItems() {
         return additionalItems;
+    }
+
+    public void setAdditionalItems(List<BookingAdditionalItem> additionalItems) {
+        this.additionalItems = additionalItems != null ? additionalItems : new ArrayList<>();
+    }
+
+    public List<BookingVersionVehicle> getVehicles() {
+        return vehicles;
+    }
+
+    public void setVehicles(List<BookingVersionVehicle> vehicles) {
+        this.vehicles = vehicles != null ? vehicles : new ArrayList<>();
     }
 
     public List<Contract> getContracts() {

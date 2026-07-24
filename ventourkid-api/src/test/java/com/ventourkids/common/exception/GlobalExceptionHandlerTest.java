@@ -3,7 +3,9 @@ package com.ventourkids.common.exception;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 
 import java.util.Locale;
 
@@ -14,12 +16,12 @@ class GlobalExceptionHandlerTest {
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(new StaticMessageSource());
 
     @Test
-    void appExceptionReturnsOkForUnauthorizedWithOriginalStatusInBody() {
+    void appExceptionReturnsUnauthorizedWithOriginalStatusInBody() {
         ResponseEntity<ErrorResponse> response = handler.handleAppException(
                 new AppException("AUTH_REFRESH_INVALID", "Refresh token is invalid", HttpStatus.UNAUTHORIZED),
                 Locale.ENGLISH);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(false, response.getBody().success());
         assertEquals("AUTH_REFRESH_INVALID", response.getBody().code());
@@ -27,24 +29,24 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void appExceptionReturnsOkForForbiddenWithOriginalStatusInBody() {
+    void appExceptionReturnsForbiddenWithOriginalStatusInBody() {
         ResponseEntity<ErrorResponse> response = handler.handleAppException(
                 new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN),
                 Locale.ENGLISH);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(403, response.getBody().status());
     }
 
     @Test
-    void appExceptionReturnsOkForInternalServerErrorWithOriginalStatusInBody() {
+    void appExceptionReturnsInternalServerErrorWithOriginalStatusInBody() {
         ResponseEntity<ErrorResponse> response = handler.handleAppException(
                 new AppException("AUTH_EMAIL_PROVIDER_NOT_CONFIGURED", "Email provider is not configured",
                         HttpStatus.INTERNAL_SERVER_ERROR),
                 Locale.ENGLISH);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(500, response.getBody().status());
     }
@@ -58,5 +60,29 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertNotNull(response.getBody());
         assertEquals(400, response.getBody().status());
+    }
+
+    @Test
+    void missingQueryParameterReturnsBadRequest() {
+        ResponseEntity<ErrorResponse> response = handler.handleMissingRequestParameter(
+                new MissingServletRequestParameterException("name", "String"),
+                Locale.ENGLISH);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("VALIDATION_FAILED", response.getBody().code());
+        assertEquals(400, response.getBody().status());
+    }
+
+    @Test
+    void authorizationDeniedReturnsForbidden() {
+        ResponseEntity<ErrorResponse> response = handler.handleAccessDenied(
+                new AuthorizationDeniedException("Access Denied"),
+                Locale.ENGLISH);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals("ACCESS_DENIED", response.getBody().code());
+        assertEquals(403, response.getBody().status());
     }
 }

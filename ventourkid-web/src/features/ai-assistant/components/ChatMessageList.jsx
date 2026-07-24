@@ -2,10 +2,17 @@ import { useEffect, useRef } from 'react'
 import { Box, Chip, CircularProgress, Stack, Typography } from '@mui/material'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 
-import { AI_SUGGESTED_QUESTIONS } from '../types/aiAssistant.types'
 import ChatMessageBubble from './ChatMessageBubble'
 
-function ChatMessageList({ compact = false, messages, isLoading, onSuggestedQuestion }) {
+function ChatMessageList({
+  audienceLabel,
+  compact = false,
+  messages,
+  isLoading,
+  onSuggestedQuestion,
+  welcomeMessage,
+  suggestedQuestions = [],
+}) {
   const bottomRef = useRef(null)
 
   useEffect(() => {
@@ -29,9 +36,10 @@ function ChatMessageList({ compact = false, messages, isLoading, onSuggestedQues
         <Box
           sx={{
             alignItems: 'center',
-            bgcolor: 'primary.light',
+            bgcolor: compact ? '#fff' : 'primary.light',
+            border: compact ? '1px solid rgba(0,0,0,0.08)' : 0,
             borderRadius: '50%',
-            color: 'primary.main',
+            color: compact ? '#0a0a0a' : 'primary.main',
             display: 'flex',
             height: 56,
             justifyContent: 'center',
@@ -42,15 +50,29 @@ function ChatMessageList({ compact = false, messages, isLoading, onSuggestedQues
           <LightbulbOutlinedIcon />
         </Box>
         <Typography fontWeight={700} variant={compact ? 'subtitle1' : 'h6'}>
-          Hỏi trợ lý VentourKids
+          {welcomeMessage || 'Hỏi trợ lý VentourKids'}
         </Typography>
-        <Typography color="text.secondary" sx={{ maxWidth: compact ? 300 : 520, mt: 1 }} variant="body2">
-          {compact
-            ? 'Đặt câu hỏi về quy trình và chính sách VentourKids.'
-            : 'Trợ lý chỉ trả lời dựa trên nội dung knowledge base đã được phê duyệt. Hãy đặt câu hỏi về quy trình, chính sách hoặc hướng dẫn sử dụng nền tảng.'}
-        </Typography>
-        <Stack direction="row" flexWrap="wrap" gap={1} justifyContent="center" sx={{ mt: compact ? 2 : 3 }}>
-          {AI_SUGGESTED_QUESTIONS.map((question) => (
+        {audienceLabel ? (
+          <Chip
+            color={compact ? 'default' : 'primary'}
+            label={audienceLabel}
+            size="small"
+            sx={compact ? { mt: 1, bgcolor: '#fff', borderColor: 'rgba(0,0,0,0.12)' } : { mt: 1 }}
+            variant="outlined"
+          />
+        ) : null}
+        <Stack
+          alignItems="stretch"
+          direction="column"
+          spacing={1}
+          sx={{
+            mt: compact ? 2 : 3,
+            width: '100%',
+            maxWidth: compact ? '100%' : 520,
+            px: compact ? 0.25 : 0,
+          }}
+        >
+          {suggestedQuestions.map((question) => (
             <Chip
               key={question}
               clickable
@@ -58,6 +80,21 @@ function ChatMessageList({ compact = false, messages, isLoading, onSuggestedQues
               label={question}
               onClick={() => onSuggestedQuestion(question)}
               size={compact ? 'small' : 'medium'}
+              sx={{
+                bgcolor: compact ? '#fff' : undefined,
+                borderColor: compact ? 'rgba(0,0,0,0.1)' : undefined,
+                borderRadius: compact ? '14px' : undefined,
+                height: 'auto',
+                justifyContent: 'flex-start',
+                width: '100%',
+                '&:hover': compact ? { bgcolor: '#f5f5f5' } : undefined,
+                '& .MuiChip-label': {
+                  display: 'block',
+                  py: compact ? 0.75 : 1,
+                  textAlign: 'left',
+                  whiteSpace: 'normal',
+                },
+              }}
               variant="outlined"
             />
           ))}

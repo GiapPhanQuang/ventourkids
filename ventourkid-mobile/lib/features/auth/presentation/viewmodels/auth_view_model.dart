@@ -36,7 +36,7 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
 
   Future<bool> googleLogin({required String googleToken}) {
     return _execute(
-      AuthOperation.login,
+      AuthOperation.googleLogin,
       () => _repository.googleLogin(googleToken: googleToken),
       fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.',
     );

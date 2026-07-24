@@ -1,0 +1,127 @@
+package com.ventourkids.management.operationplan.service;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.service.BookingStateMachine;
+import com.ventourkids.features.booking.service.BookingTransitionEvent;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.parent.service.TripFieldGrantService;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Implements the transition table from EDS-002 §3 (businessflow §3.4). See
+ * {@link OperationPlanStateMachine} for why actor authorization lives in the service layer, not here.
+ */
+@Service
+public class OperationPlanStateMachineImpl implements OperationPlanStateMachine {
+
+    private record TransitionRule(OperationPlanStatus from, OperationPlanTransitionEvent event,
+            OperationPlanStatus to) {
+    }
+
+    private static final List<TransitionRule> RULES = List.of(
+            new TransitionRule(OperationPlanStatus.PENDING_PLANNING, OperationPlanTransitionEvent.CLAIM,
+                    OperationPlanStatus.PLANNING),
+            new TransitionRule(OperationPlanStatus.PLANNING, OperationPlanTransitionEvent.SUBMIT,
+                    OperationPlanStatus.IN_REVIEW),
+            new TransitionRule(OperationPlanStatus.IN_REVIEW, OperationPlanTransitionEvent.RETURN,
+                    OperationPlanStatus.PLANNING),
+            new TransitionRule(OperationPlanStatus.IN_REVIEW, OperationPlanTransitionEvent.APPROVE,
+                    OperationPlanStatus.APPROVED),
+            new TransitionRule(OperationPlanStatus.APPROVED, OperationPlanTransitionEvent.LOCK,
+                    OperationPlanStatus.READY),
+            new TransitionRule(OperationPlanStatus.READY, OperationPlanTransitionEvent.START,
+                    OperationPlanStatus.IN_PROGRESS),
+            new TransitionRule(OperationPlanStatus.IN_PROGRESS, OperationPlanTransitionEvent.COMPLETE,
+                    OperationPlanStatus.COMPLETED),
+            new TransitionRule(OperationPlanStatus.PENDING_PLANNING, OperationPlanTransitionEvent.CANCEL,
+                    OperationPlanStatus.CANCELLED),
+            new TransitionRule(OperationPlanStatus.PLANNING, OperationPlanTransitionEvent.CANCEL,
+                    OperationPlanStatus.CANCELLED),
+            new TransitionRule(OperationPlanStatus.IN_REVIEW, OperationPlanTransitionEvent.CANCEL,
+                    OperationPlanStatus.CANCELLED),
+            new TransitionRule(OperationPlanStatus.APPROVED, OperationPlanTransitionEvent.CANCEL,
+                    OperationPlanStatus.CANCELLED),
+            // TM-only theo nghiệp vụ (kèm xử lý hợp đồng/refund) — chỉ role, không phải state
+            // machine, chặn; xem OperationPlanServiceImpl.cancel() authorization.
+            new TransitionRule(OperationPlanStatus.READY, OperationPlanTransitionEvent.CANCEL,
+                    OperationPlanStatus.CANCELLED));
+
+    private static final Set<OperationPlanTransitionEvent> SYNCS_BOOKING_ONGOING =
+            Set.of(OperationPlanTransitionEvent.START);
+    private static final Set<OperationPlanTransitionEvent> SYNCS_BOOKING_COMPLETED =
+            Set.of(OperationPlanTransitionEvent.COMPLETE);
+    private static final Set<OperationPlanStatus> EXPIRES_FIELD_GRANTS = EnumSet.of(
+            OperationPlanStatus.COMPLETED, OperationPlanStatus.CANCELLED);
+
+    private final AuditLogRepository auditLogRepository;
+    private final BookingRepository bookingRepository;
+    private final BookingStateMachine bookingStateMachine;
+    private final TripFieldGrantService tripFieldGrantService;
+
+    public OperationPlanStateMachineImpl(AuditLogRepository auditLogRepository,
+            BookingRepository bookingRepository, BookingStateMachine bookingStateMachine,
+            TripFieldGrantService tripFieldGrantService) {
+        this.auditLogRepository = auditLogRepository;
+        this.bookingRepository = bookingRepository;
+        this.bookingStateMachine = bookingStateMachine;
+        this.tripFieldGrantService = tripFieldGrantService;
+    }
+
+    @Override
+    public void transition(OperationPlan plan, OperationPlanTransitionEvent event, UUID actorAccountId,
+            String reason) {
+        TransitionRule rule = RULES.stream()
+                .filter(r -> r.from() == plan.getStatus() && r.event() == event)
+                .findFirst()
+                .orElseThrow(() -> new AppException("OPPLAN_INVALID_STATUS_TRANSITION",
+                        "Invalid operation plan status transition", HttpStatus.CONFLICT));
+
+        OperationPlanStatus fromStatus = plan.getStatus();
+        plan.setStatus(rule.to());
+
+        AuditLog log = AuditLog.of("OPERATION_PLAN", "STATUS_CHANGE", actorAccountId, plan.getId(), "OPERATION_PLAN");
+        log.setFromStatus(fromStatus.name());
+        log.setToStatus(rule.to().name());
+        log.setReason(reason);
+        auditLogRepository.save(log);
+
+        // ADR-OPPLAN-state-machine-and-seed §D1 — IN_PROGRESS/COMPLETED đồng bộ ngược Booking.
+        if (SYNCS_BOOKING_ONGOING.contains(event)) {
+            syncBooking(plan, BookingTransitionEvent.TOUR_STARTED, actorAccountId);
+        } else if (SYNCS_BOOKING_COMPLETED.contains(event)) {
+            syncBooking(plan, BookingTransitionEvent.TOUR_COMPLETED, actorAccountId);
+        }
+
+        if (EXPIRES_FIELD_GRANTS.contains(rule.to())) {
+            tripFieldGrantService.expireAllForPlan(plan.getId());
+        }
+    }
+
+    @Override
+    public void recordLeadReassignment(OperationPlan plan, UUID actorAccountId, String reason) {
+        AuditLog log = AuditLog.of("OPERATION_PLAN", "STATUS_CHANGE", actorAccountId, plan.getId(), "OPERATION_PLAN");
+        log.setFromStatus(plan.getStatus().name());
+        log.setToStatus(plan.getStatus().name());
+        log.setReason(reason);
+        auditLogRepository.save(log);
+    }
+
+    private void syncBooking(OperationPlan plan, BookingTransitionEvent event, UUID actorAccountId) {
+        Booking booking = bookingRepository.findById(plan.getBookingId())
+                .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND",
+                        "Booking not found for operation plan", HttpStatus.NOT_FOUND));
+        bookingStateMachine.transition(booking, event, Set.of("SYSTEM"), actorAccountId, null);
+        bookingRepository.save(booking);
+    }
+}

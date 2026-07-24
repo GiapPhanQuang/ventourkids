@@ -1,6 +1,7 @@
 package com.ventourkids.features.aiassistant.service;
 
 import com.ventourkids.features.aiassistant.config.AiProperties;
+import com.ventourkids.features.aiassistant.config.AiPropertiesTestSupport;
 import com.ventourkids.features.aiassistant.model.KnowledgeChunk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,17 +19,13 @@ class KnowledgeChunkingServiceTest {
 
     @BeforeEach
     void setUp() {
-        AiProperties properties = new AiProperties(
-                new AiProperties.KnowledgeBase("classpath:ai/test-knowledge-base.md", true),
-                new AiProperties.Retrieval(3, 0.55, 500),
-                new AiProperties.Cache(false, "./data/ai-knowledge-vectors.json")
-        );
+        AiProperties properties = AiPropertiesTestSupport.defaults();
         chunkingService = new KnowledgeChunkingService(properties, new DefaultResourceLoader());
     }
 
     @Test
     void loadApprovedChunks_parsesRealFaqAndExcludesPlaceholders() {
-        List<KnowledgeChunk> chunks = chunkingService.loadApprovedChunks();
+        List<KnowledgeChunk> chunks = chunkingService.loadClasspathMarkdownChunks();
 
         assertEquals(1, chunks.size());
         KnowledgeChunk chunk = chunks.get(0);

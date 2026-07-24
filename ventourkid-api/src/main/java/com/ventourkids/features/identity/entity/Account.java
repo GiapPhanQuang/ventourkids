@@ -53,6 +53,12 @@ public class Account {
     @Column(name = "terms_version", length = 40)
     private String termsVersion;
 
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
+
+    @Column(name = "invitation_activated_at")
+    private Instant invitationActivatedAt;
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();
@@ -146,5 +152,21 @@ public class Account {
 
     public void setTermsVersion(String termsVersion) {
         this.termsVersion = termsVersion;
+    }
+
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
+    }
+
+    public Instant getInvitationActivatedAt() {
+        return invitationActivatedAt;
+    }
+
+    public void setInvitationActivatedAt(Instant invitationActivatedAt) {
+        this.invitationActivatedAt = invitationActivatedAt;
     }
 }

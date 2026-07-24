@@ -24,4 +24,5 @@ public interface DestinationRepository extends JpaRepository<Destination, UUID> 
     List<Destination> findByStatusAndNameContainingIgnoreCaseOrderByNameAsc(DestinationStatus status, String keyword);
 
     List<Destination> findAllByOrderByNameAsc();
+
 }

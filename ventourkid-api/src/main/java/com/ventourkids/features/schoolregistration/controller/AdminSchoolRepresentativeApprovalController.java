@@ -22,7 +22,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/school-registrations")
 @Tag(name = "Admin School Registration", description = "Endpoints for admins to review school representative registrations")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('APPROVAL_VIEW')")
 @RequiredArgsConstructor
 public class AdminSchoolRepresentativeApprovalController {
 

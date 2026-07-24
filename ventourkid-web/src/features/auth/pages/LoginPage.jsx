@@ -10,16 +10,19 @@ import { z } from 'zod'
 import { login, googleLogin, logout as revokeSession } from '../api/authApi'
 import { useGoogleLogin } from '@react-oauth/google'
 import { ROLE_LABELS, WEB_PORTAL_ROLES } from '../accessControl'
+import { env } from '../../../core/config/env'
 import { useAuthStore } from '../store/authStore'
 
 const heroVideo = '/videos/home-banner.mp4'
+const vietnamPhonePattern = /^(0[35789]\d{8}|\+84[35789]\d{8}|84[35789]\d{8}|0084[35789]\d{8})$/
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, 'Vui lòng nhập email hoặc số điện thoại.').superRefine((value, context) => {
     const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-    const validPhone = /^\+[1-9]\d{7,14}$/.test(value)
+    const normalized = value.replace(/[\s().-]/g, '')
+    const validPhone = vietnamPhonePattern.test(normalized)
     if (!validEmail && !validPhone) {
-      context.addIssue({ code: 'custom', message: 'Nhập email hợp lệ hoặc số điện thoại theo định dạng +84…' })
+      context.addIssue({ code: 'custom', message: 'Nhập email hợp lệ hoặc số điện thoại như 0912345678 hoặc +84912345678.' })
     }
   }),
   password: z.string().min(1, 'Vui lòng nhập mật khẩu.'),
@@ -197,7 +200,7 @@ function LoginPage() {
                     ? 'border-red-400/60 focus:border-red-400'
                     : 'border-white/20 focus:border-white/50'
                 }`}
-                placeholder="name@school.edu.vn hoặc +849…"
+                placeholder="name@school.edu.vn hoặc 0912345678"
                 {...register('identifier')}
               />
             </div>
@@ -249,13 +252,12 @@ function LoginPage() {
               />
               Ghi nhớ đăng nhập
             </label>
-            <button
+            <RouterLink
               className="text-sm text-white/60 underline-offset-2 transition hover:text-white hover:underline"
-              onClick={() => toast.info('Vui lòng liên hệ quản trị viên để đặt lại mật khẩu.')}
-              type="button"
+              to="/reset-password"
             >
               Quên mật khẩu?
-            </button>
+            </RouterLink>
           </div>
 
           {/* Submit button */}
@@ -287,11 +289,16 @@ function LoginPage() {
 
           {/* Google login */}
           <motion.button
-            className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-white/20 bg-white/8 text-sm font-medium text-white backdrop-blur-sm transition hover:bg-white/15"
-            onClick={() => googleAuth()}
+            className={`flex h-12 w-full items-center justify-center gap-3 rounded-full border text-sm font-medium backdrop-blur-sm transition ${
+              env.googleClientId
+                ? 'border-white/20 bg-white/8 text-white hover:bg-white/15'
+                : 'cursor-not-allowed border-white/10 bg-white/5 text-white/45'
+            }`}
+            disabled={!env.googleClientId}
+            onClick={() => env.googleClientId && googleAuth()}
             type="button"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
+            whileHover={env.googleClientId ? { scale: 1.02 } : {}}
+            whileTap={env.googleClientId ? { scale: 0.98 } : {}}
           >
             <img
               alt="Google"

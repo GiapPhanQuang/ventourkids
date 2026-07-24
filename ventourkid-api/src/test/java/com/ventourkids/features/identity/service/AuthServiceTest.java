@@ -1,5 +1,6 @@
 package com.ventourkids.features.identity.service;
 
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.validation.PasswordValidator;
 import com.ventourkids.common.validation.PhoneNumberValidator;
 import com.ventourkids.features.identity.config.AuthProperties;
@@ -7,16 +8,21 @@ import com.ventourkids.features.identity.dto.AuthRequestContext;
 import com.ventourkids.features.identity.dto.AuthTokensResponse;
 import com.ventourkids.features.identity.dto.AuthSessionResponse;
 import com.ventourkids.features.identity.dto.LoginRequest;
+import com.ventourkids.features.identity.dto.PasswordResetOtpSendRequest;
 import com.ventourkids.features.identity.dto.RegisterOtpSendRequest;
 import com.ventourkids.features.identity.dto.RegisterRequest;
+import com.ventourkids.features.identity.dto.ResetPasswordRequest;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
+import com.ventourkids.features.identity.entity.AuthProvider;
 import com.ventourkids.features.identity.entity.Role;
+import com.ventourkids.features.identity.entity.UserProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
+import com.ventourkids.features.identity.repository.UserProfileRepository;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
@@ -28,21 +34,28 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import com.ventourkids.common.exception.AppException;
 
 class AuthServiceTest {
     private AccountRepository accountRepository;
     private AccountPermissionRepository accountPermissionRepository;
     private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+    private UserProfileRepository userProfileRepository;
     private RoleRepository roleRepository;
     private PasswordEncoder passwordEncoder;
     private OtpService otpService;
@@ -51,6 +64,7 @@ class AuthServiceTest {
     private RateLimitService rateLimitService;
     private JwtTokenProvider jwtTokenProvider;
     private RefreshTokenService refreshTokenService;
+    private GoogleTokenProvider googleTokenProvider;
     private AuthService authService;
 
     @BeforeEach
@@ -58,6 +72,7 @@ class AuthServiceTest {
         accountRepository = mock(AccountRepository.class);
         accountPermissionRepository = mock(AccountPermissionRepository.class);
         accountRoleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
+        userProfileRepository = mock(UserProfileRepository.class);
         roleRepository = mock(RoleRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         otpService = mock(OtpService.class);
@@ -66,6 +81,7 @@ class AuthServiceTest {
         rateLimitService = mock(RateLimitService.class);
         jwtTokenProvider = mock(JwtTokenProvider.class);
         refreshTokenService = mock(RefreshTokenService.class);
+        googleTokenProvider = mock(GoogleTokenProvider.class);
 
         AuthProperties properties = new AuthProperties(
                 new AuthProperties.Otp(300, 60, 5, 6),
@@ -75,6 +91,7 @@ class AuthServiceTest {
                 accountRepository,
                 accountPermissionRepository,
                 accountRoleAssignmentRepository,
+                userProfileRepository,
                 roleRepository,
                 new PhoneNumberValidator(),
                 new PasswordValidator(),
@@ -87,7 +104,7 @@ class AuthServiceTest {
                 jwtTokenProvider,
                 refreshTokenService,
                 mock(JwtBlacklistService.class),
-                mock(GoogleTokenProvider.class)
+                googleTokenProvider
         );
     }
 
@@ -118,6 +135,50 @@ class AuthServiceTest {
     }
 
     @Test
+    void sendsPasswordResetOtpForLocalEmailAccount() {
+        Account account = activeParent();
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.of(account));
+        when(otpService.createPasswordResetOtp("parent@example.com")).thenReturn("654321");
+
+        authService.sendPasswordResetOtp(
+                new PasswordResetOtpSendRequest(" Parent@Example.com "),
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        verify(otpService).createPasswordResetOtp("parent@example.com");
+        verify(emailClient).sendPasswordResetOtp("parent@example.com", "654321");
+    }
+
+    @Test
+    void passwordResetOtpRequestDoesNotRevealUnknownEmail() {
+        when(accountRepository.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
+
+        authService.sendPasswordResetOtp(
+                new PasswordResetOtpSendRequest("missing@example.com"),
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        verifyNoInteractions(emailClient);
+    }
+
+    @Test
+    void sendsPasswordResetOtpForGoogleEmailAccount() {
+        Account account = activeParent();
+        account.setAuthProvider(AuthProvider.GOOGLE);
+        account.setPasswordHash(null);
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.of(account));
+        when(otpService.createPasswordResetOtp("parent@example.com")).thenReturn("654321");
+
+        authService.sendPasswordResetOtp(
+                new PasswordResetOtpSendRequest(" Parent@Example.com "),
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        verify(otpService).createPasswordResetOtp("parent@example.com");
+        verify(emailClient).sendPasswordResetOtp("parent@example.com", "654321");
+    }
+
+    @Test
     void registersEmailOnlyAccountAfterEmailOtpVerification() {
         Role parentRole = new Role();
         parentRole.setId(UUID.randomUUID());
@@ -125,8 +186,14 @@ class AuthServiceTest {
         parentRole.setName("Parent");
         when(otpService.hasPendingRegistration("parent@example.com")).thenReturn(true);
         when(passwordEncoder.encode("P@ssw0rd123")).thenReturn("hash");
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> {
+            Account account = invocation.getArgument(0);
+            account.setId(UUID.randomUUID());
+            return account;
+        });
         when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+        when(userProfileRepository.findByAccount_IdAndRoleType(any(UUID.class), eq(UserProfile.ROLE_PARENT)))
+                .thenReturn(Optional.empty());
 
         authService.register(new RegisterRequest(
                 " Parent@Example.com ",
@@ -144,6 +211,15 @@ class AuthServiceTest {
         assertNotNull(saved.getTermsAcceptedAt());
         verify(otpService).verifyRegisterOtp("parent@example.com", "123456");
         verify(accountRoleAssignmentRepository).save(any());
+
+        var profileCaptor = org.mockito.ArgumentCaptor.forClass(UserProfile.class);
+        verify(userProfileRepository).save(profileCaptor.capture());
+        UserProfile profile = profileCaptor.getValue();
+        assertEquals(UserProfile.ROLE_PARENT, profile.getRoleType());
+        assertEquals("Parent User", profile.getFullName());
+        assertEquals("parent@example.com", profile.getContactEmail());
+        assertNull(profile.getContactPhone());
+        assertEquals(saved.getId(), profile.getAccount().getId());
     }
 
     @Test
@@ -154,8 +230,14 @@ class AuthServiceTest {
         parentRole.setName("Parent");
         when(otpService.hasPendingRegistration("+84901234567")).thenReturn(true);
         when(passwordEncoder.encode("P@ssw0rd123")).thenReturn("hash");
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> {
+            Account account = invocation.getArgument(0);
+            account.setId(UUID.randomUUID());
+            return account;
+        });
         when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+        when(userProfileRepository.findByAccount_IdAndRoleType(any(UUID.class), eq(UserProfile.ROLE_PARENT)))
+                .thenReturn(Optional.empty());
 
         authService.register(new RegisterRequest(
                 "0901234567",
@@ -171,6 +253,14 @@ class AuthServiceTest {
         assertEquals("+84901234567", saved.getPhoneNumber());
         assertNull(saved.getEmail());
         verify(otpService).verifyRegisterOtp("+84901234567", "123456");
+
+        var profileCaptor = org.mockito.ArgumentCaptor.forClass(UserProfile.class);
+        verify(userProfileRepository).save(profileCaptor.capture());
+        UserProfile profile = profileCaptor.getValue();
+        assertEquals(UserProfile.ROLE_PARENT, profile.getRoleType());
+        assertEquals("Parent User", profile.getFullName());
+        assertEquals("+84901234567", profile.getContactPhone());
+        assertNull(profile.getContactEmail());
     }
 
     @Test
@@ -203,6 +293,78 @@ class AuthServiceTest {
     }
 
     @Test
+    void resetsPasswordAfterEmailOtpVerification() {
+        Account account = activeParent();
+        when(otpService.hasPendingPasswordReset("parent@example.com")).thenReturn(true);
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.of(account));
+        when(passwordEncoder.encode("NewP@ss123")).thenReturn("new-hash");
+
+        authService.resetPassword(new ResetPasswordRequest(
+                " Parent@Example.com ",
+                "654321",
+                "NewP@ss123",
+                "NewP@ss123"
+        ));
+
+        assertEquals("new-hash", account.getPasswordHash());
+        verify(otpService).verifyPasswordResetOtp("parent@example.com", "654321");
+        verify(accountRepository).save(account);
+        verify(otpService).clearPasswordResetOtp("parent@example.com");
+        verify(refreshTokenService).revokeAll(account);
+    }
+
+    @Test
+    void resetPasswordAddsLocalPasswordForGoogleEmailAccount() {
+        Account account = activeParent();
+        account.setAuthProvider(AuthProvider.GOOGLE);
+        account.setPasswordHash(null);
+        when(otpService.hasPendingPasswordReset("parent@example.com")).thenReturn(true);
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.of(account));
+        when(passwordEncoder.encode("NewP@ss123")).thenReturn("new-hash");
+
+        authService.resetPassword(new ResetPasswordRequest(
+                " Parent@Example.com ",
+                "654321",
+                "NewP@ss123",
+                "NewP@ss123"
+        ));
+
+        assertEquals("new-hash", account.getPasswordHash());
+        assertEquals(AuthProvider.GOOGLE, account.getAuthProvider());
+        verify(accountRepository).save(account);
+        verify(refreshTokenService).revokeAll(account);
+    }
+
+    @Test
+    void logsInWithPasswordHashForGoogleAccountAfterPasswordReset() {
+        Account account = activeParent();
+        account.setAuthProvider(AuthProvider.GOOGLE);
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.of(account));
+        stubSuccessfulLogin(account);
+
+        AuthTokensResponse response = authService.login(
+                new LoginRequest(" Parent@Example.com ", "P@ssw0rd123", "mobile"),
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        assertEquals("access-token", response.accessToken());
+        verify(accountRepository).findByEmailIgnoreCase("parent@example.com");
+    }
+
+    @Test
+    void resetPasswordRejectsMismatchedConfirmation() {
+        AppException exception = assertThrows(AppException.class, () -> authService.resetPassword(
+                new ResetPasswordRequest(
+                        "parent@example.com",
+                        "654321",
+                        "NewP@ss123",
+                        "Different@123"
+                )));
+
+        assertEquals("AUTH_PASSWORD_CONFIRM_MISMATCH", exception.getCode());
+    }
+
+    @Test
     void returnsServerSidePermissionsForCurrentSession() {
         Account account = activeParent();
         when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
@@ -216,6 +378,139 @@ class AuthServiceTest {
         assertEquals(account.getId(), response.accountId());
         assertEquals(List.of(AccountRole.PARENT), response.roles());
         assertEquals(List.of("TOUR_VIEW"), response.permissions());
+    }
+
+    @Test
+    void googleLoginCreatesParentProfileForNewParentAccount() {
+        Role parentRole = new Role();
+        parentRole.setId(UUID.randomUUID());
+        parentRole.setCode("PARENT");
+        parentRole.setName("Parent");
+        when(googleTokenProvider.verifyAndGetPayload("google-token")).thenReturn(Map.of(
+                "email", " Parent@Example.com ",
+                "email_verified", true,
+                "name", "Parent User"
+        ));
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.empty());
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> {
+            Account account = invocation.getArgument(0);
+            account.setId(UUID.randomUUID());
+            return account;
+        });
+        when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+        when(userProfileRepository.findByAccount_IdAndRoleType(any(UUID.class), eq(UserProfile.ROLE_PARENT)))
+                .thenReturn(Optional.empty());
+        when(accountPermissionRepository.findPermissionCodesByAccountId(any(UUID.class))).thenReturn(List.of("TOUR_VIEW"));
+        when(accountRoleAssignmentRepository.findRoleCodesByAccountId(any(UUID.class))).thenReturn(List.of("PARENT"));
+        when(jwtTokenProvider.generateAccessToken(any(Account.class), eq(List.of("PARENT")), eq(List.of("TOUR_VIEW"))))
+                .thenReturn("access-token");
+        when(jwtTokenProvider.getAccessTtlSeconds()).thenReturn(900L);
+        when(refreshTokenService.create(any(Account.class), eq("mobile"), eq("127.0.0.1"), eq("test")))
+                .thenReturn("refresh-token");
+
+        AuthTokensResponse response = authService.googleLogin(
+                "google-token",
+                "mobile",
+                new AuthRequestContext("127.0.0.1", "test")
+        );
+
+        assertEquals("access-token", response.accessToken());
+        var profileCaptor = org.mockito.ArgumentCaptor.forClass(UserProfile.class);
+        verify(userProfileRepository).save(profileCaptor.capture());
+        UserProfile profile = profileCaptor.getValue();
+        assertEquals(UserProfile.ROLE_PARENT, profile.getRoleType());
+        assertEquals("Parent User", profile.getFullName());
+        assertEquals("parent@example.com", profile.getContactEmail());
+        assertEquals(AuthProvider.GOOGLE, profile.getAccount().getAuthProvider());
+    }
+
+    @Test
+    void rejectsRoleEscalationBeforeOtpOrPersistence() {
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.register(new RegisterRequest(
+                        "parent@example.com",
+                        "Parent User",
+                        "P@ssw0rd123",
+                        "123456",
+                        true,
+                        "ADMIN")));
+
+        assertEquals("AUTH_ROLE_NOT_ALLOWED", exception.getCode());
+        verifyNoInteractions(otpService);
+        verify(accountRepository, never()).save(any(Account.class));
+        verify(accountRoleAssignmentRepository, never()).save(any());
+    }
+
+    @Test
+    void usesSameBadCredentialsErrorWhenAccountDoesNotExist() {
+        when(accountRepository.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.login(
+                        new LoginRequest("missing@example.com", "Wrong@123", "web"),
+                        new AuthRequestContext("192.0.2.10", "JUnit")));
+
+        assertEquals("AUTH_BAD_CREDENTIALS", exception.getCode());
+        verify(refreshTokenService, never()).create(any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsInactiveAccountWithoutIssuingTokens() {
+        Account account = activeParent();
+        account.setStatus(AccountStatus.SUSPENDED);
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.of(account));
+        when(passwordEncoder.matches("P@ssw0rd123", account.getPasswordHash())).thenReturn(true);
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.login(
+                        new LoginRequest("parent@example.com", "P@ssw0rd123", "web"),
+                        new AuthRequestContext("192.0.2.10", "JUnit")));
+
+        assertEquals("AUTH_ACCOUNT_INACTIVE", exception.getCode());
+        verify(jwtTokenProvider, never()).generateAccessToken(any(), any(), any());
+        verify(refreshTokenService, never()).create(any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsGoogleLoginWhenEmailBelongsToLocalProvider() {
+        Account localAccount = activeParent();
+        localAccount.setAuthProvider(AuthProvider.LOCAL);
+        when(googleTokenProvider.verifyAndGetPayload("google-token")).thenReturn(Map.of(
+                "email", "parent@example.com",
+                "email_verified", true));
+        when(accountRepository.findByEmailIgnoreCase("parent@example.com")).thenReturn(Optional.of(localAccount));
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.googleLogin(
+                        "google-token",
+                        "web",
+                        new AuthRequestContext("192.0.2.10", "JUnit")));
+
+        assertEquals("AUTH_PROVIDER_MISMATCH", exception.getCode());
+        verify(accountRepository, never()).save(any(Account.class));
+        verify(refreshTokenService, never()).create(any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsGoogleLoginWithUnverifiedProviderEmail() {
+        when(googleTokenProvider.verifyAndGetPayload("google-token")).thenReturn(Map.of(
+                "email", "parent@example.com",
+                "email_verified", false));
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.googleLogin(
+                        "google-token",
+                        "web",
+                        new AuthRequestContext("192.0.2.10", "JUnit")));
+
+        assertEquals("AUTH_PROVIDER_EMAIL_UNVERIFIED", exception.getCode());
+        verifyNoInteractions(accountRepository);
+        verify(refreshTokenService, never()).create(any(), any(), any(), any());
     }
 
     private void stubSuccessfulLogin(Account account) {

@@ -1,5 +1,18 @@
 import { axiosClient } from '../../../core/network/axiosClient'
 
+export async function searchActiveSchools(keyword) {
+  const response = await axiosClient.get('/v1/auth/schools/search', {
+    params: {
+      keyword: keyword || undefined,
+      page: 0,
+      size: 10,
+    },
+    skipAuthRefresh: true,
+  })
+
+  return response.data?.content ?? []
+}
+
 export async function submitSchoolRegistration(payload, proofDocument) {
   const formData = new FormData()
   formData.append(

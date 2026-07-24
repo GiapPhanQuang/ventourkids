@@ -20,12 +20,12 @@ export const createBookingRequestSchema = z.object({
 
 // UC-SAL-04 — CreateProposalPage. Redesign 2026-07-06: đặt cọc theo %, thêm xe, bỏ hạn
 // thanh toán/hiệu lực (không có trong erd_v1), đổi "điều khoản thanh toán" → "thông tin khác".
+// 2026-07-13: nhiều loại xe/chuyến — danh sách `vehicles` quản lý bằng state riêng (không qua RHF),
+// nên schema không còn numberOfVehicles/vehicleType.
 export const createProposalSchema = z.object({
   numberOfStudents: z.coerce.number().int().min(1, 'Số học sinh phải lớn hơn 0'),
   numberOfTourGuides: z.coerce.number().int().min(0).optional().default(0),
   numberOfTrackers: z.coerce.number().int().min(0).optional().default(0),
-  numberOfVehicles: z.coerce.number().int().min(0).optional().default(0),
-  vehicleType: z.string().max(100).optional().or(z.literal('')),
   pricePerStudent: z.coerce.number().positive('Giá/học sinh phải lớn hơn 0'),
   depositPercent: z.coerce
     .number({ invalid_type_error: 'Vui lòng nhập % đặt cọc' })
@@ -34,7 +34,7 @@ export const createProposalSchema = z.object({
   otherInfo: z.string().max(2000, 'Tối đa 2000 ký tự').optional().or(z.literal('')),
 })
 
-// UC-SCH-04 — ProposalDecisionPage (reject branch)
+// UC-SCH-04 — ProposalReviewPage (reject branch, inline)
 export const rejectProposalSchema = z.object({
   reason: z.string().min(1, 'Lý do từ chối là bắt buộc'), // khắc phục gap so với ui_prototype
 })

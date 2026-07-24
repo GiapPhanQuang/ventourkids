@@ -23,7 +23,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Parses the approved VentourKids knowledge base markdown into semantic Q&A chunks.
+ * Parses markdown knowledge files into semantic Q&A chunks.
+ * Runtime indexing reads published chunks from {@link AiKnowledgeChunkService}.
  */
 @Service
 public class KnowledgeChunkingService {
@@ -49,9 +50,14 @@ public class KnowledgeChunkingService {
     }
 
     /**
-     * Loads and parses approved chunks from the configured knowledge base resource.
+     * @deprecated Use {@link AiKnowledgeChunkService#loadApprovedKnowledgeChunks()} for indexing.
      */
+    @Deprecated
     public List<KnowledgeChunk> loadApprovedChunks() {
+        return loadClasspathMarkdownChunks();
+    }
+
+    public List<KnowledgeChunk> loadClasspathMarkdownChunks() {
         String location = aiProperties.knowledgeBase().classpathLocation();
         Resource resource = resourceLoader.getResource(location);
         if (!resource.exists()) {
@@ -68,10 +74,14 @@ public class KnowledgeChunkingService {
     }
 
     List<KnowledgeChunk> parseMarkdown(List<String> lines) {
+        return parseMarkdown(lines, null);
+    }
+
+    List<KnowledgeChunk> parseMarkdown(List<String> lines, String sectionOverride) {
         List<KnowledgeChunk> chunks = new ArrayList<>();
         Map<String, Integer> sectionCounters = new LinkedHashMap<>();
 
-        String currentSection = "General";
+        String currentSection = sectionOverride != null ? sectionOverride : "General";
         String pendingQuestion = null;
         StringBuilder answerBuilder = new StringBuilder();
 
@@ -81,7 +91,7 @@ public class KnowledgeChunkingService {
                 continue;
             }
 
-            if (line.startsWith("# ") && !line.startsWith("## ")) {
+            if (line.startsWith("# ") && !line.startsWith("## ") && sectionOverride == null) {
                 flushChunk(chunks, sectionCounters, currentSection, pendingQuestion, answerBuilder);
                 pendingQuestion = null;
                 answerBuilder.setLength(0);

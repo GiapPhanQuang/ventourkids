@@ -10,22 +10,30 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Represents the school representative-specific profile for an account.
+ * School representative profile in unified {@code user_profiles} (role_type=SCHOOL_REP).
  */
 @Entity
-@Table(name = "school_representative_profiles")
+@Table(name = "user_profiles")
+@SQLRestriction("role_type = 'SCHOOL_REP'")
 public class SchoolRepresentativeProfile {
     @Id
     private UUID id;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, unique = true)
+    @OneToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "account_id", nullable = true)
     private Account account;
+
+    @Column(name = "role_type", nullable = false, length = 40)
+    private String roleType = UserProfile.ROLE_SCHOOL_REP;
+
+    @Column(name = "created_by_account_id")
+    private UUID createdByAccountId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "school_id", nullable = false)
@@ -61,6 +69,7 @@ public class SchoolRepresentativeProfile {
         if (id == null) {
             id = UUID.randomUUID();
         }
+        roleType = UserProfile.ROLE_SCHOOL_REP;
         createdAt = now;
         updatedAt = now;
     }
@@ -68,6 +77,7 @@ public class SchoolRepresentativeProfile {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        roleType = UserProfile.ROLE_SCHOOL_REP;
     }
 
     public UUID getId() {
@@ -84,6 +94,14 @@ public class SchoolRepresentativeProfile {
 
     public void setAccount(Account account) {
         this.account = account;
+    }
+
+    public UUID getCreatedByAccountId() {
+        return createdByAccountId;
+    }
+
+    public void setCreatedByAccountId(UUID createdByAccountId) {
+        this.createdByAccountId = createdByAccountId;
     }
 
     public School getSchool() {

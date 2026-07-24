@@ -12,6 +12,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -28,6 +29,8 @@ import java.util.List;
  */
 @Configuration
 @EnableWebSecurity
+@org.springframework.context.annotation.Import(com.ventourkids.common.exception.CustomErrorResponseWriter.class)
+@EnableMethodSecurity
 public class SecurityConfig {
         /**
          * Creates a security filter chain with the specified HTTP security and JWT
@@ -64,6 +67,8 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/auth/register/otp/send",
                                                                 "/api/v1/auth/register",
+                                                                "/api/v1/auth/password-reset/otp/send",
+                                                                "/api/v1/auth/password-reset",
                                                                 "/api/v1/auth/login",
                                                                 "/api/v1/auth/google-login",
                                                                 "/api/v1/auth/refresh",
@@ -72,17 +77,29 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/school-representative-requests/phone-verification",
                                                                 "/api/v1/auth/school-representative-requests/revision/otp/request",
                                                                 "/api/v1/auth/school-representative-requests/revision/otp/verify",
-                                                                "/api/v1/ai/query")
+                                                                // Invitation activation — public; auth is via challenge JWT claim, not Bearer
+                                                                "/api/v1/auth/invitations/accept",
+                                                                "/api/v1/auth/invitations/set-password",
+                                                                "/api/v1/ai/query",
+                                                                "/api/v1/ai/conversations",
+                                                                "/api/v1/ai/messages/stream")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/ai/config", "/api/v1/ai/conversations/**")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET,
-                                                                "/api/v1/auth/school-representative-requests/*/status")
+                                                                "/api/v1/auth/school-representative-requests/*/status",
+                                                                "/api/v1/auth/schools/search")
                                                 .permitAll()
                                                 // BR-69: public-facing tour package browsing must not
                                                 // require authentication (ADR-09, UC-PUB-02/03/04).
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/public/**")
                                                 .permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/livekit")
+                                                .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
+                                                .requestMatchers("/api/v1/admin/school-registrations/**")
+                                                .hasAuthority("APPROVAL_VIEW")
                                                 .requestMatchers("/api/v1/admin/dashboard")
                                                 .hasAuthority("DASHBOARD_ADMIN_VIEW")
                                                 .requestMatchers("/api/v1/admin/roles/**", "/api/v1/admin/permissions/**")
@@ -91,6 +108,8 @@ public class SecurityConfig {
                                                 .hasAuthority("AUDIT_LOG_VIEW")
                                                 .requestMatchers("/api/v1/admin/system-policies/**")
                                                 .hasAuthority("SYSTEM_POLICY_MANAGE")
+                                                .requestMatchers("/api/v1/admin/ai-chatbot/**")
+                                                .hasAuthority("AI_CHATBOT_MANAGE")
                                                 .requestMatchers("/api/v1/admin/retention-policies/**")
                                                 .hasAuthority("DATA_RETENTION_MANAGE")
                                                 .requestMatchers("/api/v1/admin/sessions/**")
@@ -107,6 +126,52 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
+                                                // Device auth is HMAC signature, not JWT.
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/device-telemetry",
+                                                                "/api/v1/tracking/telemetry",
+                                                                "/api/v1/tracking/telemetry/batch")
+                                                .permitAll()
+                                                // EventSource cannot set Authorization; ticket is the authz.
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
+                                                .hasRole("TOUR_MANAGER")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/devices",
+                                                                "/api/v1/tracking/devices/register")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/assignments/*/replace-device",
+                                                                "/api/v1/tracking/assignments/*/replacement-preview",
+                                                                "/api/v1/tracking/assignments/replace")
+                                                .hasAnyRole("TOUR_GUIDE", "TOUR_OPERATOR_STAFF", "ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
+                                                .hasAnyRole("TOUR_OPERATOR_STAFF", "ADMIN")
+                                                .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/devices/*/broker-sync/retry",
+                                                                "/api/v1/tracking/devices/*/revoke")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.GET,
+                                                                "/api/v1/tracking/devices",
+                                                                "/api/v1/tracking/devices/**")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/realtime-tickets")
+                                                .authenticated()
+                                                .requestMatchers("/api/v1/tracking/**").authenticated()
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/livestreams/start",
+                                                                "/api/v1/livestreams/*/stop")
+                                                .hasAuthority("LIVESTREAM_MANAGE")
+                                                .requestMatchers("/api/v1/livestreams/**")
+                                                .hasAuthority("LIVESTREAM_VIEW")
+                                                .requestMatchers("/api/v1/parent/livestreams/**")
+                                                .hasAuthority("LIVESTREAM_VIEW")
+                                                // Actuator endpoints — accessible by Prometheus (no auth)
+                                                .requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/info")
+                                                .permitAll()
                                                 .anyRequest().authenticated())
                                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                                 .addFilterAfter(accountStatusFilter, JwtAuthenticationFilter.class)
@@ -121,15 +186,34 @@ public class SecurityConfig {
          */
         @Bean
         public CorsConfigurationSource corsConfigurationSource(
-                        @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins) {
+                        @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
+                        @Value("${app.cors.allowed-origin-patterns:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}") String allowedOriginPatterns) {
                 CorsConfiguration configuration = new CorsConfiguration();
                 configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
                                 .map(String::trim)
                                 .filter(origin -> !origin.isEmpty())
                                 .toList());
+                configuration.setAllowedOriginPatterns(Arrays.stream(allowedOriginPatterns.split(","))
+                                .map(String::trim)
+                                .filter(origin -> !origin.isEmpty())
+                                .toList());
                 configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-                configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept-Language"));
-                configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
+                configuration.setAllowedHeaders(List.of(
+                                "Authorization",
+                                "Content-Type",
+                                "Accept",
+                                "Accept-Language",
+                                "Origin",
+                                "X-Requested-With",
+                                "Last-Event-ID",
+                                "X-Audit-Reason",
+                                "X-Tracking-Audit-Reason",
+                                "X-Request-ID",
+                                "Idempotency-Key"));
+                configuration.setExposedHeaders(List.of(
+                                "Authorization",
+                                "Set-Cookie",
+                                "X-Request-ID"));
                 configuration.setAllowCredentials(true);
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

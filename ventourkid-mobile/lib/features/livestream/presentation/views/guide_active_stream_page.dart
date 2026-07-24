@@ -196,6 +196,7 @@ class _GuideActiveStreamPageState extends ConsumerState<GuideActiveStreamPage> {
           'durationSeconds': _secondsElapsed,
           'title': widget.title,
           'maxViewers': _maxViewers,
+          'tourId': widget.tourId,
         });
       }
     }
@@ -304,28 +305,61 @@ class _GuideActiveStreamPageState extends ConsumerState<GuideActiveStreamPage> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.redAccent,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.circle, color: Colors.white, size: 10),
-                            const SizedBox(width: 6),
-                            const Text(
-                              'LIVE',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      // Bên trái: badge LIVE + thời gian + số người xem
+                      Row(
+                        children: [
+                          // Badge LIVE + duration
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.redAccent,
+                              borderRadius: BorderRadius.circular(20),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _formatDuration(_secondsElapsed),
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.circle, color: Colors.white, size: 10),
+                                const SizedBox(width: 6),
+                                const Text(
+                                  'LIVE',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _formatDuration(_secondsElapsed),
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 8),
+                          // Badge số người xem
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.white24, width: 1),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.remove_red_eye_outlined, color: Colors.white70, size: 14),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '${_room?.remoteParticipants.length ?? 0}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
+                      // Bên phải: nút đổi camera
                       IconButton(
                         icon: const Icon(Icons.flip_camera_ios, color: Colors.white),
                         onPressed: _switchCamera,

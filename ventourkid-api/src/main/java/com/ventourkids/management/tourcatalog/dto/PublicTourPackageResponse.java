@@ -21,6 +21,7 @@ public record PublicTourPackageResponse(
         Integer minCapacity,
         Integer maxCapacity,
         BigDecimal basePrice,
+        List<TourPackageImageResponse> images,
         List<String> destinationNames,
         List<String> tagNames,
         List<PublicItineraryItemResponse> itineraryItems) {

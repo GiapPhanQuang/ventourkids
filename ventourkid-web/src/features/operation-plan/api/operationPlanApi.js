@@ -1,0 +1,63 @@
+import { axiosClient, unwrap } from './operationPlanHttp'
+
+// Operation Plan core — KTBMS-OPPLAN-EDS-002/003.
+export async function findOperationPlanQueue({ status, unassigned, mine } = {}) {
+  const response = await axiosClient.get('/v1/operation-plans', { params: { status, unassigned, mine } })
+  return unwrap(response, [])
+}
+
+export async function getOperationPlan(id) {
+  const response = await axiosClient.get(`/v1/operation-plans/${id}`)
+  return unwrap(response)
+}
+
+export async function getOperationPlanByBooking(bookingId) {
+  const response = await axiosClient.get(`/v1/operation-plans/by-booking/${bookingId}`)
+  return unwrap(response)
+}
+
+export async function claimOperationPlan(id) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/claim`)
+  return unwrap(response)
+}
+
+export async function assignOperationPlanLead(id, payload) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/assign`, payload)
+  return unwrap(response)
+}
+
+export async function submitOperationPlanForReview(id) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/submit`)
+  return unwrap(response)
+}
+
+export async function reviewOperationPlan(id, payload) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/review`, payload)
+  return unwrap(response)
+}
+
+export async function lockOperationPlan(id) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/lock`)
+  return unwrap(response)
+}
+
+export async function getOperationPlanReadyCheck(id) {
+  const response = await axiosClient.get(`/v1/operation-plans/${id}/ready-check`)
+  return unwrap(response)
+}
+
+export async function assignStudentToVehicle(planId, rosterStudentId, payload) {
+  const response = await axiosClient.post(
+    `/v1/operation-plans/${planId}/students/${rosterStudentId}/vehicle`,
+    payload,
+  )
+  return unwrap(response)
+}
+
+export async function updateOperationCheckpoint(planId, checkpointId, payload) {
+  const response = await axiosClient.patch(
+    `/v1/operation-plans/${planId}/checkpoints/${checkpointId}`,
+    payload,
+  )
+  return unwrap(response)
+}

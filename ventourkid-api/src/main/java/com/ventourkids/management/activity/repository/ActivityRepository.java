@@ -30,4 +30,5 @@ public interface ActivityRepository extends JpaRepository<Activity, UUID> {
             UUID destinationId, ActivityStatus status, String keyword);
 
     List<Activity> findAllByOrderByNameAsc();
+
 }

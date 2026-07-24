@@ -68,6 +68,16 @@ public class LivestreamController {
      */
     @Operation(summary = "Tour Guide khởi tạo Livestream",
                description = "Tạo phòng LiveKit + bắt đầu ghi hình S3. Trả về token publish.")
+    @GetMapping("/guides/setup-options")
+    public ApiResponse<GuideLivestreamSetupOptionsResponse> getGuideSetupOptions(
+            @RequestParam UUID tourId,
+            Principal principal) {
+        UUID guideId = UUID.fromString(principal.getName());
+        GuideLivestreamSetupOptionsResponse options =
+                livestreamService.getGuideSetupOptions(tourId, guideId);
+        return ApiResponse.success("Guide livestream setup options", options);
+    }
+
     @PostMapping("/start")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<LivestreamTokenResponse> startLivestream(
@@ -130,10 +140,12 @@ public class LivestreamController {
     @GetMapping("/{tourId}/watch")
     public ApiResponse<LivestreamTokenResponse> watchLivestream(
             @Parameter(description = "UUID của tour") @PathVariable UUID tourId,
+            @Parameter(description = "UUID phiên livestream (bắt buộc khi có nhiều luồng)")
+            @RequestParam(required = false) UUID sessionId,
             Principal principal) {
 
         UUID userId = UUID.fromString(principal.getName());
-        LivestreamTokenResponse response = livestreamService.getViewerToken(tourId, userId);
+        LivestreamTokenResponse response = livestreamService.getViewerToken(tourId, userId, sessionId);
         return ApiResponse.success("Viewer token generated", response);
     }
 
@@ -147,8 +159,9 @@ public class LivestreamController {
     @Operation(summary = "Lấy danh sách Livestream đang phát",
                description = "Trả về danh sách các session có trạng thái LIVE.")
     @GetMapping("/active")
-    public ApiResponse<List<LivestreamSessionResponse>> getActiveLivestreamSessions() {
-        List<LivestreamSessionResponse> activeSessions = livestreamService.getActiveSessions();
+    public ApiResponse<List<LivestreamSessionResponse>> getActiveLivestreamSessions(
+            @RequestParam(required = false) UUID tourId) {
+        List<LivestreamSessionResponse> activeSessions = livestreamService.getActiveSessions(tourId);
         return ApiResponse.success("Active sessions retrieved", activeSessions);
     }
 
@@ -218,4 +231,63 @@ public class LivestreamController {
         Page<LivestreamInteractionResponse> page = livestreamService.getInteractions(sessionId, pageable);
         return ApiResponse.success("Interactions retrieved", page);
     }
+
+    /**
+     * Lấy N phiên ENDED có recording mới nhất — toàn platform.
+     * Dùng cho panel "Video đã lưu" trong Live Operations dashboard.
+     *
+     * @param limit Số lượng tối đa (mặc định 10, tối đa 50).
+     * @return Danh sách phiên có recording, mới nhất trước.
+     */
+    @Operation(summary = "Danh sách video đã lưu gần đây (toàn platform)",
+               description = "Trả về N session ENDED có s3Url mới nhất. Dùng cho dashboard panel.")
+    @GetMapping("/replays/recent")
+    public ApiResponse<List<ReplaySessionResponse>> getRecentReplays(
+            @RequestParam(defaultValue = "10") int limit) {
+        int safeLimit = Math.min(limit, 50);
+        List<ReplaySessionResponse> sessions = livestreamService.getRecentReplays(safeLimit);
+        return ApiResponse.success("Recent replays retrieved", sessions);
+    }
+
+    /**
+     * Lấy danh sách các phiên livestream đã kết thúc của một tour (VOD Replay).
+     *
+     * <p>Dùng cho trang lịch sử replay — hiển thị card từng phiên đã ghi hình.</p>
+     *
+     * @param tourId UUID của tour cần tra cứu.
+     * @return Danh sách phiên ENDED sắp xếp mới nhất trước.
+     */
+    @Operation(summary = "Danh sách replay (VOD) của một tour",
+               description = "Trả về các session ENDED có recording. Dùng cho trang lịch sử replay.")
+    @GetMapping("/{tourId}/replays")
+    public ApiResponse<List<ReplaySessionResponse>> getReplaySessions(
+            @Parameter(description = "UUID của tour") @PathVariable UUID tourId,
+            Principal principal) {
+
+        UUID accountId = UUID.fromString(principal.getName());
+        List<ReplaySessionResponse> sessions = livestreamService.getReplaySessions(tourId, accountId);
+        return ApiResponse.success("Replay sessions retrieved", sessions);
+    }
+
+    /**
+     * Sinh presigned S3 URL để phát video replay của một phiên livestream.
+     *
+     * <p>URL có hiệu lực trong 2 giờ. Frontend nên tự-refresh trước khi hết hạn.</p>
+     *
+     * @param sessionId UUID của phiên cần lấy URL.
+     * @param principal Principal từ Spring Security JWT.
+     * @return {@link ReplayUrlResponse} chứa presigned URL và metadata.
+     */
+    @Operation(summary = "Lấy presigned URL để phát video replay",
+               description = "Sinh HTTPS presigned URL từ S3. Hết hạn sau 2 giờ.")
+    @GetMapping("/sessions/{sessionId}/replay-url")
+    public ApiResponse<ReplayUrlResponse> getReplayPresignedUrl(
+            @Parameter(description = "UUID của phiên livestream") @PathVariable UUID sessionId,
+            Principal principal) {
+
+        UUID accountId = UUID.fromString(principal.getName());
+        ReplayUrlResponse response = livestreamService.getReplayPresignedUrl(sessionId, accountId);
+        return ApiResponse.success("Replay URL generated", response);
+    }
 }
+

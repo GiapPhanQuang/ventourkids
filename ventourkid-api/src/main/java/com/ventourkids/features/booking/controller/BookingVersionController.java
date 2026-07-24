@@ -3,6 +3,7 @@ package com.ventourkids.features.booking.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
+import com.ventourkids.features.booking.dto.ProposalTemplateResponse;
 import com.ventourkids.features.booking.service.BookingVersionService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -40,6 +41,15 @@ public class BookingVersionController {
         List<BookingVersionResponse> response = bookingVersionService.findAllVersions(bookingId, actor.profileId(),
                 actor.roles());
         return ResponseEntity.ok(ApiResponse.success("Proposal versions retrieved successfully", response));
+    }
+
+    @GetMapping("/api/v1/bookings/{bookingId}/proposal-template")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<ProposalTemplateResponse>> getProposalTemplate(@PathVariable UUID bookingId,
+            Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ProposalTemplateResponse response = bookingVersionService.getProposalTemplate(bookingId, actor.profileId());
+        return ResponseEntity.ok(ApiResponse.success("Proposal template retrieved successfully", response));
     }
 
     @PostMapping("/api/v1/bookings/{bookingId}/versions")

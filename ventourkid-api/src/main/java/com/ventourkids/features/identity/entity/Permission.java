@@ -1,91 +1,39 @@
 package com.ventourkids.features.identity.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
-import jakarta.persistence.Table;
-
-import java.time.Instant;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * Represents a permission that can be granted to roles.
+ * Catalog-only permission descriptor. No longer a DB entity — permissions are stored as
+ * code lists on {@code roles.permissions} (jsonb). Stable UUIDs are derived from code via UUID v3.
  */
-@Entity
-@Table(name = "permissions")
 public class Permission {
-    @Id
+
     private UUID id;
-
-    @Column(nullable = false, unique = true, length = 120)
     private String code;
-
-    @Column(nullable = false, length = 150)
     private String name;
-
-    @Column(length = 500)
     private String description;
 
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
+    public Permission() {}
 
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    @PrePersist
-    void prePersist() {
-        Instant now = Instant.now();
-        if (id == null) {
-            id = UUID.randomUUID();
-        }
-        createdAt = now;
-        updatedAt = now;
-    }
-
-    @PreUpdate
-    void preUpdate() {
-        updatedAt = Instant.now();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
-    public String getCode() {
-        return code;
-    }
-
-    public void setCode(String code) {
+    public Permission(String code, String name, String description) {
         this.code = code;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
         this.name = name;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
         this.description = description;
+        this.id = stableId(code);
     }
 
-    public Instant getCreatedAt() {
-        return createdAt;
+    /** Deterministic UUID from permission code — stable across restarts. */
+    public static UUID stableId(String code) {
+        return UUID.nameUUIDFromBytes(("perm:" + code).getBytes(StandardCharsets.UTF_8));
     }
 
-    public Instant getUpdatedAt() {
-        return updatedAt;
-    }
+    public UUID getId() { return id; }
+    public void setId(UUID id) { this.id = id; }
+    public String getCode() { return code; }
+    public void setCode(String code) { this.code = code; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
 }

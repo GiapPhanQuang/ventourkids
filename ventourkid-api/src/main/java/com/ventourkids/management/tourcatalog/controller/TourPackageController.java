@@ -1,15 +1,23 @@
 package com.ventourkids.management.tourcatalog.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.tourcatalog.dto.AddItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.CreateTourPackageRequest;
+import com.ventourkids.management.tourcatalog.dto.ReorderTourPackageImagesRequest;
 import com.ventourkids.management.tourcatalog.dto.TagResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemResponse;
+import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
 import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.service.TourPackageService;
+import com.ventourkids.common.exception.AppException;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -21,7 +29,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -38,10 +48,13 @@ public class TourPackageController {
 
     private final TourPackageService tourPackageService;
     private final TourCatalogActorResolver actorResolver;
+    private final ObjectMapper objectMapper;
 
-    public TourPackageController(TourPackageService tourPackageService, TourCatalogActorResolver actorResolver) {
+    public TourPackageController(TourPackageService tourPackageService, TourCatalogActorResolver actorResolver,
+            ObjectMapper objectMapper) {
         this.tourPackageService = tourPackageService;
         this.actorResolver = actorResolver;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping("/tour-packages")
@@ -50,6 +63,20 @@ public class TourPackageController {
             Authentication authentication) {
         TourCatalogActorResolver.TourCatalogActor actor = actorResolver.resolve(authentication);
         TourPackageResponse response = tourPackageService.create(req, actor.staffProfileId(), actor.accountId());
+        return ResponseEntity.status(201).body(ApiResponse.success("Tour package created successfully", response));
+    }
+
+    @PostMapping(value = "/tour-packages/with-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
+    public ResponseEntity<ApiResponse<TourPackageResponse>> createWithImages(
+            @Valid @RequestPart("package") CreateTourPackageRequest req,
+            @RequestPart(value = "images", required = false) MultipartFile[] images,
+            @RequestParam(value = "coverIndex", required = false) Integer coverIndex,
+            @RequestParam(value = "captions", required = false) String captions,
+            Authentication authentication) {
+        TourCatalogActorResolver.TourCatalogActor actor = actorResolver.resolve(authentication);
+        TourPackageResponse response = tourPackageService.createWithImages(
+                req, images, coverIndex, parseCaptions(captions), actor.staffProfileId(), actor.accountId());
         return ResponseEntity.status(201).body(ApiResponse.success("Tour package created successfully", response));
     }
 
@@ -135,19 +162,73 @@ public class TourPackageController {
         return ResponseEntity.ok(ApiResponse.success("Itinerary items retrieved successfully", response));
     }
 
-    @PostMapping("/tour-packages/{id}/tags/{tagId}")
+    @GetMapping("/tour-packages/{id}/images")
+    @PreAuthorize("hasAuthority('TOURPACKAGE_VIEW')")
+    public ResponseEntity<ApiResponse<List<TourPackageImageResponse>>> findImages(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Tour package images retrieved successfully",
+                tourPackageService.findImages(id)));
+    }
+
+    @PostMapping(value = "/tour-packages/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
-    public ResponseEntity<ApiResponse<Void>> attachTag(@PathVariable UUID id, @PathVariable UUID tagId,
+    public ResponseEntity<ApiResponse<List<TourPackageImageResponse>>> addImages(
+            @PathVariable UUID id,
+            @RequestPart("images") MultipartFile[] images,
+            @RequestParam(value = "coverIndex", required = false) Integer coverIndex,
+            @RequestParam(value = "captions", required = false) String captions,
             Authentication authentication) {
-        tourPackageService.attachTag(id, tagId, actorAccountId(authentication));
+        return ResponseEntity.status(201).body(ApiResponse.success(
+                "Tour package images uploaded successfully",
+                tourPackageService.addImages(id, images, coverIndex, parseCaptions(captions),
+                        actorAccountId(authentication))));
+    }
+
+    @PatchMapping("/tour-packages/{id}/images/reorder")
+    @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
+    public ResponseEntity<ApiResponse<List<TourPackageImageResponse>>> reorderImages(
+            @PathVariable UUID id,
+            @Valid @RequestBody ReorderTourPackageImagesRequest req,
+            Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Tour package images reordered successfully",
+                tourPackageService.reorderImages(id, req, actorAccountId(authentication))));
+    }
+
+    @PatchMapping("/tour-packages/{id}/images/{imageId}/cover")
+    @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
+    public ResponseEntity<ApiResponse<TourPackageImageResponse>> setCoverImage(
+            @PathVariable UUID id,
+            @PathVariable UUID imageId,
+            Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Tour package cover image updated successfully",
+                tourPackageService.setCoverImage(id, imageId, actorAccountId(authentication))));
+    }
+
+    @DeleteMapping("/tour-packages/{id}/images/{imageId}")
+    @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
+    public ResponseEntity<ApiResponse<Void>> deleteImage(
+            @PathVariable UUID id,
+            @PathVariable UUID imageId,
+            Authentication authentication) {
+        tourPackageService.deleteImage(id, imageId, actorAccountId(authentication));
+        return ResponseEntity.ok(ApiResponse.success("Tour package image deleted successfully"));
+    }
+
+    @PostMapping("/tour-packages/{id}/tags/{tag}")
+    @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
+    public ResponseEntity<ApiResponse<Void>> attachTag(@PathVariable UUID id, @PathVariable String tag,
+            Authentication authentication) {
+        tourPackageService.attachTag(id, tag, actorAccountId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Tag attached successfully"));
     }
 
-    @DeleteMapping("/tour-packages/{id}/tags/{tagId}")
+    @DeleteMapping("/tour-packages/{id}/tags/{tag}")
     @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
-    public ResponseEntity<ApiResponse<Void>> detachTag(@PathVariable UUID id, @PathVariable UUID tagId,
+    public ResponseEntity<ApiResponse<Void>> detachTag(@PathVariable UUID id, @PathVariable String tag,
             Authentication authentication) {
-        tourPackageService.detachTag(id, tagId, actorAccountId(authentication));
+        tourPackageService.detachTag(id, tag, actorAccountId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Tag detached successfully"));
     }
 
@@ -160,5 +241,18 @@ public class TourPackageController {
 
     private UUID actorAccountId(Authentication authentication) {
         return UUID.fromString(authentication.getName());
+    }
+
+    private List<String> parseCaptions(String captions) {
+        if (captions == null || captions.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(captions, new TypeReference<List<String>>() {
+            });
+        } catch (JsonProcessingException exception) {
+            throw new AppException("PKG_IMAGE_CAPTIONS_INVALID", "captions must be a JSON string array",
+                    HttpStatus.BAD_REQUEST);
+        }
     }
 }

@@ -1,39 +1,52 @@
-import { Link } from 'react-router-dom'
+import { Compass } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
 
 import { useAuthStore } from '../../auth/store/authStore'
 
-// Lightweight public chrome for the tour package pages (BR-69: NO auth
-// required). Deliberately NOT DashboardLayout — guests browse here before ever
-// logging in (KTBMS-TOURPACKAGE-EDS-003 §1). Mirrors the sticky-header/dark-
-// footer idiom of PublicLegalLayout with the tailwind styling of shared/ui.
+const navLinkClass = ({ isActive }) =>
+  `rounded-full px-3 py-2 text-sm font-medium transition ${
+    isActive
+      ? 'bg-neutral-950 !text-white'
+      : 'text-neutral-700 hover:bg-neutral-100 hover:!text-neutral-950'
+  }`
+
+/**
+ * Public chrome for guest discovery pages (BR-69).
+ * Shares landing brand language (logo, pills, soft canvas) but stays a
+ * compact app shell — not a marketing landing layout.
+ */
 function PublicShell({ children }) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
 
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900">
-      <header className="sticky top-0 z-20 border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/home" className="text-lg font-extrabold tracking-tight text-neutral-950">
-            VentourKids
+    <div className="min-h-screen bg-[#efefef] font-sans text-neutral-950">
+      <header className="sticky top-0 z-20 border-b border-black/5 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-4 px-5 sm:h-[4.25rem]">
+          <Link to="/home" className="flex items-center gap-2 !text-neutral-950" aria-label="VentourKids home">
+            <span className="grid size-9 place-items-center rounded-full border-2 border-neutral-950">
+              <Compass size={20} strokeWidth={2.5} />
+            </span>
+            <span className="text-lg font-semibold tracking-tight sm:text-[22px]">VentourKids</span>
           </Link>
-          <nav className="flex items-center gap-2 sm:gap-4">
-            <Link
-              to="/tour-packages"
-              className="text-sm font-semibold text-neutral-900 underline-offset-4 hover:underline"
-            >
+
+          <nav className="flex items-center gap-1 sm:gap-2">
+            <NavLink to="/tour-packages" className={navLinkClass}>
               Gói tour
-            </Link>
+            </NavLink>
+            <NavLink to="/blog" className={navLinkClass}>
+              Tin tức
+            </NavLink>
             {isAuthenticated ? (
               <Link
                 to="/dashboard"
-                className="rounded-full bg-neutral-950 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+                className="ml-1 rounded-full bg-neutral-950 px-4 py-2 text-sm font-medium !text-white hover:bg-neutral-800"
               >
-                Vào trang quản lý
+                Trang quản lý
               </Link>
             ) : (
               <Link
                 to="/login"
-                className="rounded-full bg-neutral-950 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+                className="ml-1 rounded-full bg-neutral-950 px-4 py-2 text-sm font-medium !text-white hover:bg-neutral-800"
               >
                 Đăng nhập
               </Link>
@@ -42,14 +55,15 @@ function PublicShell({ children }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-[1120px] px-5 py-8 sm:py-10">{children}</main>
 
-      <footer className="mt-8 border-t border-neutral-200 bg-white py-6">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 text-xs text-neutral-400 sm:flex-row sm:px-6">
-          <span>© 2026 VentourKids. All rights reserved.</span>
+      <footer className="mt-6 border-t border-black/5 bg-white">
+        <div className="mx-auto flex max-w-[1120px] flex-col items-center justify-between gap-3 px-5 py-6 text-xs text-neutral-500 sm:flex-row">
+          <span>© 2026 VentourKids</span>
           <div className="flex items-center gap-4">
-            <Link to="/privacy-policy" className="hover:text-neutral-700">Chính sách bảo mật</Link>
-            <Link to="/terms-of-service" className="hover:text-neutral-700">Điều khoản sử dụng</Link>
+            <Link to="/home" className="hover:!text-neutral-800">Trang chủ</Link>
+            <Link to="/privacy-policy" className="hover:!text-neutral-800">Bảo mật</Link>
+            <Link to="/terms-of-service" className="hover:!text-neutral-800">Điều khoản</Link>
           </div>
         </div>
       </footer>

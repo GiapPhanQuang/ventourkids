@@ -11,6 +11,15 @@ const imageSpring = {
   stiffness: 100,
 }
 
+const highlights = [
+  'Di sản',
+  'STEM',
+  'Ngoài trời',
+  'Làng nghề',
+  'An toàn',
+  'Nhà trường',
+]
+
 function BookingSection() {
   const sectionRef = useRef<HTMLElement>(null)
   const reduceMotion = useReducedMotion()
@@ -30,9 +39,11 @@ function BookingSection() {
       ref={sectionRef}
     >
       <div className="mx-auto w-full max-w-[1060px] px-5">
-        <h2 className="text-center text-4xl font-medium leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">How to Book Your Tour</h2>
+        <h2 className="text-center text-4xl font-medium leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">
+          Cách đặt tour với nhà trường
+        </h2>
         <div className="mx-auto mt-8 flex max-w-[940px] flex-wrap justify-center gap-x-5 gap-y-3 text-sm text-neutral-500 sm:mt-10 sm:text-base md:justify-between">
-          {['Exploration', 'Sunrise Explorer', 'Tour Guide', 'Adventure', 'Sunrise Viewing', 'Private Bromo'].map((item) => (
+          {highlights.map((item) => (
             <span className="inline-flex items-center gap-2" key={item}>
               <Sparkles size={16} /> {item}
             </span>
@@ -41,21 +52,23 @@ function BookingSection() {
         <div className="mt-10 grid items-center gap-8 md:mt-14 md:grid-cols-[1fr_1fr]">
           <div className="relative overflow-hidden rounded-[18px] sm:rounded-[24px]">
             <motion.img
-              alt="Guide overlooking Bromo"
+              alt="Học sinh tham gia tour trải nghiệm"
               className="h-[360px] w-full object-cover sm:h-[500px]"
               src={mountainImage}
               style={reduceMotion ? undefined : { scale: imageScale, y: imageY }}
             />
             <div className="absolute bottom-0 left-3 right-3 flex flex-col items-start gap-4 rounded-t-[16px] bg-white/20 p-4 text-white backdrop-blur-md sm:left-5 sm:right-5 sm:flex-row sm:items-center sm:justify-between sm:rounded-t-[18px] sm:p-5">
               <p className="max-w-[280px] text-sm leading-6 sm:text-base sm:leading-7">
-                Plan your Mount Bromo adventure in minutes with our simple and secure
+                Chọn gói đã công bố và gửi yêu cầu đặt tour chỉ trong vài phút.
               </p>
-              <MarketingPillButton>Book now</MarketingPillButton>
+              <MarketingPillButton href="/tour-packages">Xem gói tour</MarketingPillButton>
             </div>
           </div>
           <div>
-            <p className="text-lg text-neutral-500">How it works</p>
-            <h3 className="mt-4 text-3xl font-semibold leading-tight sm:text-[36px]">Book Tour in 4 Easy Steps</h3>
+            <p className="text-lg text-neutral-500">Quy trình</p>
+            <h3 className="mt-4 text-3xl font-semibold leading-tight sm:text-[36px]">
+              4 bước đặt tour
+            </h3>
             <div className="mt-8 space-y-5">
               {bookingSteps.map(([title, description], index) => (
                 <motion.div

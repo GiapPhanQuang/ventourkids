@@ -1,11 +1,16 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ventourkid_mobile/app/app.dart';
 import 'package:ventourkid_mobile/app/providers.dart';
 import 'package:ventourkid_mobile/core/storage/token_storage.dart';
+import 'package:ventourkid_mobile/features/auth/data/models/accept_invitation_model.dart';
 import 'package:ventourkid_mobile/features/auth/domain/entities/register_draft.dart';
 import 'package:ventourkid_mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:ventourkid_mobile/features/parent/data/datasources/parent_dashboard_local_data_source.dart';
+import 'package:ventourkid_mobile/features/parent/domain/entities/parent_dashboard.dart';
+import 'package:ventourkid_mobile/features/parent/domain/repositories/parent_dashboard_repository.dart';
 
 class FakeTokenStorage implements TokenStorage {
   FakeTokenStorage({this.accessToken, this.refreshToken});
@@ -67,36 +72,73 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<String?> getUserRole() async => 'PARENT';
+
+  @override
+  Future<AcceptInvitationModel> acceptInvitation({required String token}) async {
+    return const AcceptInvitationModel(
+      challengeToken: 'challenge-token',
+      expiresInSeconds: 900,
+      phoneNumberMasked: '+84***000',
+    );
+  }
+
+  @override
+  Future<void> setInvitationPassword({
+    required String challengeToken,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {}
+}
+
+class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
+  @override
+  Future<ParentDashboardData> getDashboard() {
+    return const ParentDashboardLocalDataSourceImpl().getDashboard();
+  }
 }
 
 void main() {
   testWidgets('shows login page when no token exists', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [tokenStorageProvider.overrideWithValue(FakeTokenStorage())],
         child: const VentourKidApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('VENTOURKIDS'), findsOneWidget);
+    expect(find.text('VentourKids'), findsWidgets);
     expect(
       find.text('Email hoặc số điện thoại', findRichText: true),
       findsOneWidget,
     );
-    expect(find.text('Chưa có tài khoản? Đăng ký phụ huynh'), findsOneWidget);
+    expect(find.text('Chưa có tài khoản? Đăng ký'), findsOneWidget);
   });
 
   testWidgets('shows parent dashboard when repository session exists', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(
             FakeAuthRepository(authenticated: true),
+          ),
+          parentDashboardRepositoryProvider.overrideWithValue(
+            _LocalOnlyParentDashboardRepository(),
           ),
         ],
         child: const VentourKidApp(),

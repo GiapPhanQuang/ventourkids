@@ -1,6 +1,8 @@
 package com.ventourkids.features.livestream.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -31,6 +33,16 @@ public class LivestreamSession {
      */
     @Column(name = "tour_id", nullable = false)
     private UUID tourId;
+
+    @Column(name = "operation_vehicle_id")
+    private UUID operationVehicleId;
+
+    @Column(name = "checkpoint_id")
+    private UUID checkpointId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "audience_scope", nullable = false, length = 32)
+    private LivestreamAudienceScope audienceScope = LivestreamAudienceScope.VEHICLE;
 
     /**
      * ID của Tour Guide đã khởi tạo phiên.
@@ -99,11 +111,11 @@ public class LivestreamSession {
     private Instant updatedAt;
 
     /**
-     * Danh sách tương tác (chat, reaction) trong phiên này.
-     * Lazy-loaded — chỉ tải khi cần.
+     * Danh sách tương tác (chat, reaction) trong phiên này — stored as JSONB.
      */
-    @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<LivestreamInteraction> interactions = new ArrayList<>();
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "interactions", nullable = false, columnDefinition = "jsonb")
+    private List<java.util.Map<String, Object>> interactions = new ArrayList<>();
 
     @PrePersist
     void prePersist() {
@@ -128,6 +140,30 @@ public class LivestreamSession {
 
     /** @param tourId UUID của tour cần gán. */
     public void setTourId(UUID tourId) { this.tourId = tourId; }
+
+    public UUID getOperationVehicleId() {
+        return operationVehicleId;
+    }
+
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
+    }
+
+    public UUID getCheckpointId() {
+        return checkpointId;
+    }
+
+    public void setCheckpointId(UUID checkpointId) {
+        this.checkpointId = checkpointId;
+    }
+
+    public LivestreamAudienceScope getAudienceScope() {
+        return audienceScope;
+    }
+
+    public void setAudienceScope(LivestreamAudienceScope audienceScope) {
+        this.audienceScope = audienceScope != null ? audienceScope : LivestreamAudienceScope.VEHICLE;
+    }
 
     /** @return UUID của Guide đã tạo phiên. */
     public UUID getGuideId() { return guideId; }
@@ -206,5 +242,9 @@ public class LivestreamSession {
     public Instant getUpdatedAt() { return updatedAt; }
 
     /** @return Danh sách tương tác trong phiên. */
-    public List<LivestreamInteraction> getInteractions() { return interactions; }
+    public List<java.util.Map<String, Object>> getInteractions() { return interactions; }
+
+    public void setInteractions(List<java.util.Map<String, Object>> interactions) {
+        this.interactions = interactions != null ? interactions : new ArrayList<>();
+    }
 }

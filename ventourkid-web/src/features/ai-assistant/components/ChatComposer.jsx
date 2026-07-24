@@ -54,11 +54,24 @@ function ChatComposer({ compact = false, disabled, onSubmit }) {
         />
         <IconButton
           aria-label="Gửi câu hỏi"
-          color="primary"
+          color={compact ? 'inherit' : 'primary'}
           disabled={disabled || !question.trim()}
           type="submit"
+          sx={
+            compact
+              ? {
+                  bgcolor: '#0a0a0a',
+                  borderRadius: '999px',
+                  color: '#fff',
+                  height: 40,
+                  width: 40,
+                  '&:hover': { bgcolor: '#171717' },
+                  '&.Mui-disabled': { bgcolor: '#d4d4d4', color: '#fafafa' },
+                }
+              : undefined
+          }
         >
-          <SendOutlinedIcon />
+          <SendOutlinedIcon fontSize="small" />
         </IconButton>
       </Stack>
       {compact ? (

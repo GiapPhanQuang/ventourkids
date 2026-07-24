@@ -9,6 +9,9 @@ public record ProfileUpdateRequest(
 
         @Email(message = "{validation.email.invalid}")
         @Size(max = 254, message = "{validation.email.max}")
-        String email
+        String email,
+
+        @Size(max = 20, message = "{validation.phone.max}")
+        String phoneNumber
 ) {
 }

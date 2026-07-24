@@ -3,6 +3,7 @@ package com.ventourkids.features.booking.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.CreateContractRequest;
+import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.service.ContractService;
 import jakarta.validation.Valid;
@@ -38,25 +39,26 @@ public class ContractController {
     }
 
     @PatchMapping(value = "/api/v1/contracts/{id}/signed-file", consumes = "multipart/form-data")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasRole('SALES_STAFF') or hasRole('SCHOOL_REPRESENTATIVE')")
     public ResponseEntity<ApiResponse<ContractResponse>> attachSignedFile(@PathVariable UUID id,
             @RequestParam("file") MultipartFile file, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.attachSignedFile(id, file, actor.profileId(),
+        ContractResponse response = contractService.attachSignedFile(id, file, actor.profileId(), actor.roles(),
                 actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Signed contract file attached successfully", response));
     }
 
-    @PatchMapping("/api/v1/contracts/{id}/submit")
+    /** Gửi duyệt nội dung TRƯỚC khi ký — routing có điều kiện (ADR-ALT-02): có thể auto-approve. */
+    @PatchMapping("/api/v1/contracts/{id}/submit-review")
     @PreAuthorize("hasRole('SALES_STAFF')")
-    public ResponseEntity<ApiResponse<ContractResponse>> submit(@PathVariable UUID id, Authentication authentication) {
+    public ResponseEntity<ApiResponse<ContractResponse>> submitReview(@PathVariable UUID id,
+            Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.submit(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Contract submitted for approval", response));
+        ContractResponse response = contractService.submitReview(id, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Contract submitted for review", response));
     }
 
-    /** TEMPORARY (2026-07-06): skip Tour Manager approval — finalize signed contract, confirm booking,
-     * create OperationPlan stub. */
+    /** Hoàn tất hợp đồng SIGNED — kênh OFFLINE: contract-as-acceptance (ADR-ALT-02). */
     @PatchMapping("/api/v1/contracts/{id}/finalize")
     @PreAuthorize("hasRole('SALES_STAFF')")
     public ResponseEntity<ApiResponse<ContractResponse>> finalizeSignedContract(@PathVariable UUID id,
@@ -64,6 +66,16 @@ public class ContractController {
         BookingActor actor = actorResolver.resolve(authentication);
         ContractResponse response = contractService.finalizeSignedContract(id, actor.profileId(), actor.accountId());
         return ResponseEntity.ok(ApiResponse.success("Contract finalized and tour confirmed", response));
+    }
+
+    /** Sale sửa câu chữ điều khoản khi còn DRAFT (clause editable=true) — không cần tải/upload file. */
+    @PatchMapping("/api/v1/contracts/{id}/clauses")
+    @PreAuthorize("hasRole('SALES_STAFF')")
+    public ResponseEntity<ApiResponse<ContractResponse>> updateClauses(@PathVariable UUID id,
+            @Valid @RequestBody UpdateContractClausesRequest req, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.updateClauses(id, req, actor.profileId(), actor.accountId());
+        return ResponseEntity.ok(ApiResponse.success("Contract clauses updated", response));
     }
 
     @PatchMapping("/api/v1/contracts/{id}/approve")
@@ -86,9 +98,19 @@ public class ContractController {
     @GetMapping("/api/v1/contracts")
     @PreAuthorize("hasRole('TOUR_MANAGER')")
     public ResponseEntity<ApiResponse<List<ContractResponse>>> findByStatus(
-            @RequestParam(defaultValue = "SUBMITTED") ContractStatus status) {
+            @RequestParam(defaultValue = "PENDING_REVIEW") ContractStatus status) {
         List<ContractResponse> response = contractService.findByStatus(status);
         return ResponseEntity.ok(ApiResponse.success("Contracts retrieved successfully", response));
+    }
+
+    /** File Word .doc render server-side — trả file thô, KHÔNG bọc ApiResponse envelope. */
+    @GetMapping("/api/v1/contracts/{id}/export")
+    public ResponseEntity<byte[]> export(@PathVariable UUID id) {
+        byte[] doc = contractService.exportDoc(id);
+        return ResponseEntity.ok()
+                .header("Content-Type", "application/msword; charset=utf-8")
+                .header("Content-Disposition", "attachment; filename=\"hop-dong-" + id.toString().substring(0, 8) + ".doc\"")
+                .body(doc);
     }
 
     @GetMapping("/api/v1/contracts/{id}")
@@ -101,8 +123,10 @@ public class ContractController {
     /** Active contract for a booking version (or null) — Sales/School-Rep "Contract" tab. */
     @GetMapping("/api/v1/booking-versions/{bookingVersionId}/contract")
     public ResponseEntity<ApiResponse<ContractResponse>> findActiveByBookingVersion(
-            @PathVariable UUID bookingVersionId) {
-        ContractResponse response = contractService.findActiveByBookingVersion(bookingVersionId);
+            @PathVariable UUID bookingVersionId, Authentication authentication) {
+        BookingActor actor = actorResolver.resolve(authentication);
+        ContractResponse response = contractService.findActiveByBookingVersion(bookingVersionId, actor.profileId(),
+                actor.roles());
         return ResponseEntity.ok(ApiResponse.success("Contract retrieved successfully", response));
     }
 
