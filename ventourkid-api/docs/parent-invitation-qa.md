@@ -31,7 +31,9 @@ WHERE table_name = 'attendance_sessions'
 | `app.parent-invitation.public-base-url` | `PARENT_INVITE_PUBLIC_BASE_URL` | `https://app.ventourkids.local` |
 | `app.parent-invitation.ttl-hours` | `PARENT_INVITE_TTL_HOURS` | `72` |
 | `app.parent-invitation.challenge-ttl-seconds` | `PARENT_INVITE_CHALLENGE_TTL_SECONDS` | `900` |
-| `app.parent-invitation.sms-template` | `PARENT_INVITE_SMS_TEMPLATE` | contains `{url}` |
+| `app.parent-invitation.sms-template` | `PARENT_INVITE_SMS_TEMPLATE` | guardian Track A; contains `{url}` |
+| `app.parent-invitation.field-sms-template` | `PARENT_INVITE_FIELD_SMS_TEMPLATE` | field Track B; contains `{url}` |
+| `app.parent-invitation.sms-obfuscate-url` | `PARENT_INVITE_SMS_OBFUSCATE_URL` | `true` — SMS uses `host . tld/path` (no `https://`) |
 | `app.parent-invitation.expiry-cron` | — | `0 15 * * * *` (hourly) |
 | `sms.gateway.url` / `sms.gateway.token` | `SMS_GATEWAY_*` | **required** for invite SMS |
 
@@ -132,5 +134,5 @@ curl -s -X POST "$API/api/v1/auth/invitations/set-password" \
 ## Known follow-ups (not blockers for WP9)
 
 - Full unit matrix §16 still thin (invite service + activation tests).
-- Field SMS may still use a hardcoded template in Track B — prefer shared `smsTemplate` config.
+- Field SMS uses `field-sms-template` / `PARENT_INVITE_FIELD_SMS_TEMPLATE`.
 - iOS Universal Links pending ios target in mobile repo.

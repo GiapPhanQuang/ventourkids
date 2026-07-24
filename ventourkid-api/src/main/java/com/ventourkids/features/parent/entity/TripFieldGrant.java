@@ -6,6 +6,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -62,6 +64,7 @@ public class TripFieldGrant {
      * JSON array of capability codes, e.g. ["LIVESTREAM_VIEW","LIVESTREAM_PUBLISH","ATTENDANCE_OPERATE","MEDIA_UPLOAD"].
      * Stored as PostgreSQL jsonb; accessed as plain String for simplicity.
      */
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "capabilities", nullable = false, columnDefinition = "jsonb")
     private String capabilities;
 

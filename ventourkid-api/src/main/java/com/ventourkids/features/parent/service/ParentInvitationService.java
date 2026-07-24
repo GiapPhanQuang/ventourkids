@@ -392,7 +392,7 @@ public class ParentInvitationService {
         account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.ACTIVE);
         account.setMustChangePassword(true);
-        accountRepository.save(account);
+        accountRepository.saveAndFlush(account);
 
         assignRole(account, AccountRole.PARENT);
         UserProfile profile = ensureParentProfile(account);
@@ -514,7 +514,7 @@ public class ParentInvitationService {
         assignment.setAccount(account);
         assignment.setRole(roleEntity);
         assignment.setId(new AccountRoleId(account.getId(), roleEntity.getId()));
-        roleAssignmentRepository.save(assignment);
+        roleAssignmentRepository.saveAndFlush(assignment);
     }
 
     private UserProfile ensureParentProfile(Account account) {
@@ -525,7 +525,7 @@ public class ParentInvitationService {
                     profile.setRoleType(UserProfile.ROLE_PARENT);
                     profile.setFullName(account.getFullName());
                     profile.setContactPhone(account.getPhoneNumber());
-                    return userProfileRepository.save(profile);
+                    return userProfileRepository.saveAndFlush(profile);
                 });
     }
 

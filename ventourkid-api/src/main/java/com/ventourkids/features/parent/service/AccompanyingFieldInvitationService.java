@@ -380,8 +380,7 @@ public class AccompanyingFieldInvitationService {
         invitationRepository.save(invitation);
 
         String url = properties.buildInvitationUrl(rawToken);
-        // Field adult SMS uses a slightly different template prompt
-        String smsMessage = "VentourKids: Kich hoat tai khoan di doan (het han 72h): " + url;
+        String smsMessage = properties.buildFieldSmsMessage(url);
         eventPublisher.publishEvent(new SmsAfterCommitEvent(phone, smsMessage));
 
         return invitation;
@@ -463,7 +462,7 @@ public class AccompanyingFieldInvitationService {
         account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.ACTIVE);
         account.setMustChangePassword(true);
-        return accountRepository.save(account);
+        return accountRepository.saveAndFlush(account);
     }
 
     private void assignRole(Account account, AccountRole role) {
@@ -478,7 +477,7 @@ public class AccompanyingFieldInvitationService {
         assignment.setAccount(account);
         assignment.setRole(roleEntity);
         assignment.setId(new AccountRoleId(account.getId(), roleEntity.getId()));
-        roleAssignmentRepository.save(assignment);
+        roleAssignmentRepository.saveAndFlush(assignment);
     }
 
     private UserProfile ensureProfile(Account account, AccountRole role) {
@@ -490,7 +489,8 @@ public class AccompanyingFieldInvitationService {
                     profile.setRoleType(roleType);
                     profile.setFullName(account.getFullName());
                     profile.setContactPhone(account.getPhoneNumber());
-                    return userProfileRepository.save(profile);
+                    // Must flush before raw JDBC updates booking_roster_accompanying.user_profile_id
+                    return userProfileRepository.saveAndFlush(profile);
                 });
     }
 
