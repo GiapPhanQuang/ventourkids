@@ -1,8 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ventourkid_mobile/app/providers.dart';
+import 'package:ventourkid_mobile/features/parent/data/datasources/parent_dashboard_local_data_source.dart';
+import 'package:ventourkid_mobile/features/parent/domain/entities/parent_dashboard.dart';
+import 'package:ventourkid_mobile/features/parent/domain/repositories/parent_dashboard_repository.dart';
 import 'package:ventourkid_mobile/features/parent/presentation/views/parent_dashboard_page.dart';
 import 'package:ventourkid_mobile/shared/theme/app_theme.dart';
+
+class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
+  @override
+  Future<ParentDashboardData> getDashboard() {
+    return const ParentDashboardLocalDataSourceImpl().getDashboard();
+  }
+}
 
 void main() {
   testWidgets('shows parent UC-PAR dashboard actions and details', (
@@ -15,13 +26,19 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          parentDashboardRepositoryProvider.overrideWithValue(
+            _LocalOnlyParentDashboardRepository(),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.light,
           home: const ParentDashboardPage(),
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Bảng điều khiển phụ huynh'), findsOneWidget);
     expect(find.text('HÀNH TRÌNH ĐANG DIỄN RA'), findsOneWidget);
@@ -31,9 +48,10 @@ void main() {
     expect(find.text('Livestream'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Ủy quyền'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(find.text('Ủy quyền'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Trạng thái uy quyen'), findsOneWidget);
     expect(find.text('Điểm danh khuôn mặt'), findsOneWidget);
