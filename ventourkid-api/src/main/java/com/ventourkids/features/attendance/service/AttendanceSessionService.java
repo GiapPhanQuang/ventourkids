@@ -14,6 +14,12 @@ import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanStateMachine;
+import com.ventourkids.management.operationplan.service.OperationPlanTransitionEvent;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+@Slf4j
 @Service
 public class AttendanceSessionService {
     private static final List<String> VALID_FINAL_STATUSES = List.of("PENDING", "PRESENT", "ABSENT", "LATE");
@@ -39,14 +46,20 @@ public class AttendanceSessionService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final KafkaEventPublisher kafkaEventPublisher;
+    private final OperationPlanRepository operationPlanRepository;
+    private final OperationPlanStateMachine operationPlanStateMachine;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            KafkaEventPublisher kafkaEventPublisher) {
+            KafkaEventPublisher kafkaEventPublisher,
+            OperationPlanRepository operationPlanRepository,
+            OperationPlanStateMachine operationPlanStateMachine) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
+        this.operationPlanRepository = operationPlanRepository;
+        this.operationPlanStateMachine = operationPlanStateMachine;
     }
 
     @Transactional(readOnly = true)
@@ -141,7 +154,7 @@ public class AttendanceSessionService {
 
         jdbcTemplate.update("""
                 INSERT INTO attendance_sessions
-                    (id, tour_id, school_id, checkpoint_id, session_type, status, started_by, started_at, created_at, updated_at)
+                    (id, tour_id, school_id, operation_checkpoint_id, session_type, status, started_by, started_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, 'OPEN', ?, now(), now(), now())
                 """,
                 sessionId,
@@ -185,7 +198,51 @@ public class AttendanceSessionService {
         kafkaEventPublisher.publishAttendanceEvent("ATTENDANCE_SESSION_STARTED", payload);
         writeAudit(sessionId, request.checkpointId(), null, actorId, "SESSION_STARTED", null, payload);
 
+        tryAutoStartPlan(request.tourId(), request.checkpointId(), actorId);
+
         return new StartAttendanceSessionResponse(sessionId, request.checkpointId(), "OPEN", students.size());
+    }
+
+    /**
+     * businessflow.md §8.2 (Q21): Guide đằng nào cũng phải mở điểm danh lúc đón — dùng chính hành
+     * động đó làm trigger {@code READY→IN_PROGRESS} thay vì một nút "bắt đầu chuyến" riêng dễ quên
+     * (đây chính là lý do event START chưa từng được gọi ở đâu trước khi có method này). Xe đầu
+     * boarding là đủ cho cả plan — nhiều xe không cần chờ đủ N xe (khớp convoy doctrine, §8.2).
+     * Guard: đúng planned_date. Không phải PICKUP, không phải phiên PICKUP đầu tiên, plan không còn
+     * READY, hoặc sai ngày → bỏ qua lặng lẽ; lỗi ở đây không được làm hỏng luồng mở điểm danh chính.
+     */
+    private void tryAutoStartPlan(UUID operationPlanId, UUID checkpointId, UUID actorId) {
+        try {
+            String kind = jdbcTemplate.queryForObject(
+                    "SELECT kind FROM operation_checkpoints WHERE id = ?", String.class, checkpointId);
+            if (!"PICKUP".equals(kind)) {
+                return;
+            }
+            Integer pickupSessionCount = jdbcTemplate.queryForObject("""
+                    SELECT count(*) FROM attendance_sessions s
+                    JOIN operation_checkpoints c ON c.id = s.operation_checkpoint_id
+                    WHERE s.tour_id = ? AND c.kind = 'PICKUP'
+                    """, Integer.class, operationPlanId);
+            if (pickupSessionCount == null || pickupSessionCount > 1) {
+                return;
+            }
+            OperationPlan plan = operationPlanRepository.findById(operationPlanId).orElse(null);
+            if (plan == null || plan.getStatus() != OperationPlanStatus.READY) {
+                return;
+            }
+            if (plan.getPlannedDate() == null || !plan.getPlannedDate().equals(LocalDate.now())) {
+                return;
+            }
+            operationPlanStateMachine.transition(plan, OperationPlanTransitionEvent.START, actorId,
+                    "Auto-start: mo diem danh dau tien tai checkpoint PICKUP (businessflow.md §8.2)");
+            operationPlanRepository.save(plan);
+        } catch (Exception exception) {
+            // plan.status có thể đã đổi trong bộ nhớ (dirty-checked bởi Hibernate ở cuối transaction)
+            // dù nhánh này throw giữa chừng (vd đồng bộ booking lỗi) — không rollback cả transaction,
+            // chỉ bỏ qua phần auto-start bị lỗi, không được làm hỏng luồng mở điểm danh chính.
+            log.warn("Auto-start operation plan {} hit an error mid-transition (may be partially applied): {}",
+                    operationPlanId, exception.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -194,7 +251,7 @@ public class AttendanceSessionService {
         String studentColumn = attendanceRecordStudentColumn();
         String checkpointSelect = hasAttendanceRecordCheckpointColumn()
                 ? "r.checkpoint_id"
-                : "s.checkpoint_id";
+                : "s.operation_checkpoint_id";
         List<AttendanceSessionResultsResponse.RecordItem> records = jdbcTemplate.query("""
                 SELECT
                     r.%1$s AS roster_student_id,
@@ -620,7 +677,7 @@ public class AttendanceSessionService {
         }
         try {
             UUID checkpointId = jdbcTemplate.queryForObject(
-                    "SELECT checkpoint_id FROM attendance_sessions WHERE id = ?",
+                    "SELECT operation_checkpoint_id FROM attendance_sessions WHERE id = ?",
                     UUID.class,
                     sessionId);
             if (checkpointId != null) {

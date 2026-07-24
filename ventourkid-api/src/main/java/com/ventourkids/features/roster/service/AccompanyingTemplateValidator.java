@@ -87,8 +87,8 @@ public class AccompanyingTemplateValidator {
         }
         String normalized = normalizeHeader(raw);
         return switch (normalized) {
-            case "teacher", "giaovien", "gv", "gvtruong" -> AccompanyingParticipantRole.TEACHER;
-            case "accompanyingparent", "parent", "phuhuynh", "phuhuynhdicung", "phdicung" ->
+            case "teacher", "giaovien", "gv", "gvtruong", "gvcn" -> AccompanyingParticipantRole.TEACHER;
+            case "accompanyingparent", "parent", "phuhuynh", "phuhuynhdicung", "phdicung", "ph" ->
                     AccompanyingParticipantRole.ACCOMPANYING_PARENT;
             case "tourguide", "guide", "hdv", "huongdanvien" -> AccompanyingParticipantRole.TOUR_GUIDE;
             case "medicalstaff", "medical", "yte", "bacsi", "yta" -> AccompanyingParticipantRole.MEDICAL_STAFF;

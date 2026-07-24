@@ -1,9 +1,58 @@
+import { useState } from 'react'
 import { toast } from 'sonner'
-import { Users } from 'lucide-react'
+import { Lock, Upload, Users } from 'lucide-react'
 
+import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
-import { assignStudentToVehicle } from '../api/operationPlanApi'
+import { assignStudentToVehicle, lockOperationPlanRoster } from '../api/operationPlanApi'
+import RosterImportModal from '../../roster/components/RosterImportModal'
+
+function bookingLabel(booking) {
+  if (!booking) return ''
+  return booking.displayName || booking.name || `Booking ${booking.id?.slice(0, 8) || ''}`
+}
+
+function LockRosterButton({ plan, canEdit, studentCount, reload }) {
+  const [loading, setLoading] = useState(false)
+
+  if (plan.rosterLockedAt) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+        <Lock size={14} />
+        Đã chốt danh sách ({new Date(plan.rosterLockedAt).toLocaleString('vi-VN')})
+      </span>
+    )
+  }
+
+  if (!canEdit) return null
+
+  const handleLock = async () => {
+    setLoading(true)
+    try {
+      await lockOperationPlanRoster(plan.id)
+      toast.success('Đã chốt danh sách học sinh.')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Chốt danh sách không thành công.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      icon={<Lock size={14} />}
+      onClick={handleLock}
+      disabled={loading || studentCount === 0}
+      title={studentCount === 0 ? 'Chưa có học sinh nào để chốt' : undefined}
+    >
+      {loading ? 'Đang chốt...' : 'Chốt danh sách'}
+    </Button>
+  )
+}
 
 /**
  * Không có thư viện kéo-thả trong dự án — thay "kéo em vào xe" (EDS-003 §3.2 Tab E) bằng dropdown
@@ -42,14 +91,69 @@ function StudentRow({ student, plan, canEdit, reload }) {
   )
 }
 
-function StudentsTab({ plan, students, canEdit, reload }) {
+function StudentsTab({ plan, booking, students, canEdit, reload }) {
+  const [importOpen, setImportOpen] = useState(false)
+  const [importAccompanyingOpen, setImportAccompanyingOpen] = useState(false)
+
+  // Không đóng modal ở đây — để RosterImportModal tự hiện màn kết quả (thành công/lỗi từng dòng),
+  // người dùng bấm "Hoàn tất" mới đóng (đóng sớm sẽ làm mất luôn thông tin lỗi cần xem).
+  const handleImported = () => {
+    reload()
+  }
+
+  const importButton = canEdit && !plan.rosterLockedAt ? (
+    <Button variant="dark" size="sm" icon={<Upload size={14} />} onClick={() => setImportOpen(true)}>
+      Import roster (thay trường)
+    </Button>
+  ) : null
+
+  // GV/PH/HDV-do-trường-khai-báo xem/xếp xe ở tab "Người đi kèm" riêng — import vẫn đặt cạnh
+  // import học sinh vì cùng 1 file trường gửi, cùng luồng thao tác (2026-07-24).
+  const importAccompanyingButton = canEdit && !plan.rosterLockedAt ? (
+    <Button variant="outline" size="sm" icon={<Upload size={14} />} onClick={() => setImportAccompanyingOpen(true)}>
+      Import GV/PH đi kèm
+    </Button>
+  ) : null
+
+  const importModal = (
+    <RosterImportModal
+      open={importOpen}
+      onClose={() => setImportOpen(false)}
+      bookingId={plan.bookingId}
+      bookingLabel={bookingLabel(booking)}
+      importScope="STUDENTS"
+      onImported={handleImported}
+    />
+  )
+
+  const importAccompanyingModal = (
+    <RosterImportModal
+      open={importAccompanyingOpen}
+      onClose={() => setImportAccompanyingOpen(false)}
+      bookingId={plan.bookingId}
+      bookingLabel={bookingLabel(booking)}
+      importScope="ACCOMPANYING"
+      onImported={handleImported}
+    />
+  )
+
   if (students.length === 0) {
     return (
-      <EmptyState
-        icon={Users}
-        title="Chưa có học sinh trong roster"
-        description="Danh sách học sinh được nhập ở tính năng Roster của booking."
-      />
+      <>
+        <EmptyState
+          icon={Users}
+          title="Chưa có học sinh trong roster"
+          description="Trường có thể tự import ở màn Roster của booking, hoặc Operator import thay trường ngay tại đây."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {importButton}
+              {importAccompanyingButton}
+            </div>
+          }
+        />
+        {importModal}
+        {importAccompanyingModal}
+      </>
     )
   }
 
@@ -57,6 +161,17 @@ function StudentsTab({ plan, students, canEdit, reload }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-neutral-500">
+          Danh sách học sinh có thể được trường tự import, hoặc Operator import thay khi trường không dùng hệ thống.
+          Giáo viên/phụ huynh đi kèm xem ở tab "Người đi kèm".
+        </p>
+        <div className="flex items-center gap-2">
+          <LockRosterButton plan={plan} canEdit={canEdit} studentCount={students.length} reload={reload} />
+          {importAccompanyingButton}
+          {importButton}
+        </div>
+      </div>
       {unassigned.length > 0 && (
         <p className="rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
           {unassigned.length} em chưa xếp xe.
@@ -93,6 +208,8 @@ function StudentsTab({ plan, students, canEdit, reload }) {
           )
         })}
       </div>
+      {importModal}
+      {importAccompanyingModal}
     </div>
   )
 }

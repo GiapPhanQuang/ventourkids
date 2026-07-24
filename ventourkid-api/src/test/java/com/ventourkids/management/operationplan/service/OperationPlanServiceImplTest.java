@@ -9,6 +9,9 @@ import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
@@ -42,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -66,6 +70,8 @@ class OperationPlanServiceImplTest {
     @Mock
     private OperationVehicleRosterRepository operationVehicleRosterRepository;
     @Mock
+    private BookingRosterStudentRepository bookingRosterStudentRepository;
+    @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private BookingVersionRepository bookingVersionRepository;
@@ -88,7 +94,7 @@ class OperationPlanServiceImplTest {
     void setUp() {
         operationPlanService = new OperationPlanServiceImpl(operationPlanRepository,
                 operationCheckpointRepository, operationVehicleRepository, operationVehicleRosterRepository,
-                tourGuideProfileRepository, bookingVersionRepository,
+                bookingRosterStudentRepository, tourGuideProfileRepository, bookingVersionRepository,
                 bookingRepository, schoolRepository, activityRepository, stateMachine, readyValidator,
                 eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
@@ -415,6 +421,53 @@ class OperationPlanServiceImplTest {
 
         verify(stateMachine).transition(plan, OperationPlanTransitionEvent.LOCK, actorAccountId, null);
         verify(eventPublisher).publishEvent(any(com.ventourkids.management.operationplan.event.OperationPlanEvents.Ready.class));
+    }
+
+    // ===== lockRoster (chốt danh sách) =====
+
+    @Test
+    void lockRoster_whenAlreadyLocked_throwsConflict() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        plan.setRosterLockedAt(Instant.now());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.lockRoster(plan.getId(), UUID.randomUUID(), lead, false));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_ROSTER_ALREADY_LOCKED");
+        verify(stateMachine, never()).recordRosterLock(any(), any(), any());
+    }
+
+    @Test
+    void lockRoster_whenRosterEmpty_throwsConflict() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.lockRoster(plan.getId(), UUID.randomUUID(), lead, false));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_ROSTER_EMPTY");
+        verify(stateMachine, never()).recordRosterLock(any(), any(), any());
+    }
+
+    @Test
+    void lockRoster_whenValid_setsTimestampAndRecordsAudit() {
+        UUID lead = UUID.randomUUID();
+        UUID actorAccountId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of(mock(BookingRosterStudent.class)));
+
+        operationPlanService.lockRoster(plan.getId(), actorAccountId, lead, false);
+
+        assertThat(plan.getRosterLockedAt()).isNotNull();
+        verify(stateMachine).recordRosterLock(plan, actorAccountId, null);
     }
 
     @Test

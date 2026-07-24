@@ -9,6 +9,8 @@ import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.repository.SchoolRepository;
+import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
@@ -57,6 +59,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final OperationCheckpointRepository operationCheckpointRepository;
     private final OperationVehicleRepository operationVehicleRepository;
     private final OperationVehicleRosterRepository operationVehicleRosterRepository;
+    private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final BookingVersionRepository bookingVersionRepository;
     private final BookingRepository bookingRepository;
@@ -70,6 +73,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationCheckpointRepository operationCheckpointRepository,
             OperationVehicleRepository operationVehicleRepository,
             OperationVehicleRosterRepository operationVehicleRosterRepository,
+            BookingRosterStudentRepository bookingRosterStudentRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             BookingVersionRepository bookingVersionRepository,
             BookingRepository bookingRepository,
@@ -82,6 +86,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.operationVehicleRepository = operationVehicleRepository;
         this.operationVehicleRosterRepository = operationVehicleRosterRepository;
+        this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.bookingRepository = bookingRepository;
@@ -332,6 +337,40 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         stateMachine.transition(plan, OperationPlanTransitionEvent.LOCK, actorAccountId, null);
         OperationPlan saved = operationPlanRepository.save(plan);
         eventPublisher.publishEvent(new OperationPlanEvents.Ready(saved.getId(), actorAccountId, Instant.now()));
+        return toDetail(saved);
+    }
+
+    @Override
+    @Transactional
+    public OperationPlanDetailResponse lockRoster(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
+            boolean actorIsManagerOrAdmin) {
+        OperationPlan plan = getOrThrow(planId);
+        requireLeadOrManager(plan, actorOperatorProfileId, actorIsManagerOrAdmin);
+        if (plan.getRosterLockedAt() != null) {
+            throw new AppException("OPPLAN_ROSTER_ALREADY_LOCKED",
+                    "Roster is already locked for this operation plan", HttpStatus.CONFLICT);
+        }
+        boolean hasActiveStudents = !bookingRosterStudentRepository
+                .findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE)
+                .isEmpty();
+        if (!hasActiveStudents) {
+            throw new AppException("OPPLAN_ROSTER_EMPTY",
+                    "Cannot lock an empty roster — import students first", HttpStatus.CONFLICT);
+        }
+        plan.setRosterLockedAt(Instant.now());
+        OperationPlan saved = operationPlanRepository.save(plan);
+        stateMachine.recordRosterLock(saved, actorAccountId, null);
+        return toDetail(saved);
+    }
+
+    @Override
+    @Transactional
+    public OperationPlanDetailResponse startManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
+            boolean actorIsManagerOrAdmin, String reason) {
+        OperationPlan plan = getOrThrow(planId);
+        requireLeadOrManager(plan, actorOperatorProfileId, actorIsManagerOrAdmin);
+        stateMachine.transition(plan, OperationPlanTransitionEvent.START, actorAccountId, reason);
+        OperationPlan saved = operationPlanRepository.save(plan);
         return toDetail(saved);
     }
 

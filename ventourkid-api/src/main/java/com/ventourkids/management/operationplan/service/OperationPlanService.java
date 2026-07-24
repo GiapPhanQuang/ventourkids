@@ -49,6 +49,22 @@ public interface OperationPlanService {
     OperationPlanDetailResponse lockToReady(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
             boolean actorIsManagerOrAdmin);
 
+    /**
+     * Chốt danh sách học sinh — set {@code roster_locked_at} (gate G11-roster). Không đổi status,
+     * không phải qua state machine transition. Sau khi chốt, trường/operator hết quyền re-import
+     * (chặn ở {@code RosterImportService}). Fail nếu đã chốt rồi hoặc roster đang rỗng.
+     */
+    OperationPlanDetailResponse lockRoster(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
+            boolean actorIsManagerOrAdmin);
+
+    /**
+     * READY → IN_PROGRESS thủ công (businessflow.md §8.2, Q21) — dự phòng cho trường hợp bất thường
+     * khi trigger tự động (mở AttendanceSession đầu tiên tại checkpoint PICKUP) không áp dụng được.
+     * Không có guard theo ngày — actor (lead operator/TM/Admin) tự chịu trách nhiệm khi dùng lối này.
+     */
+    OperationPlanDetailResponse startManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
+            boolean actorIsManagerOrAdmin, String reason);
+
     /** Danh sách gate thiếu — không đổi status (dùng để hiển thị checklist trước khi lock). */
     ReadyCheckResponse checkReady(UUID planId);
 

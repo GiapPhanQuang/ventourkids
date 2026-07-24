@@ -1,6 +1,7 @@
 package com.ventourkids.management.operationplan.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
@@ -8,6 +9,7 @@ import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReviewDecisionRequest;
+import com.ventourkids.management.operationplan.dto.StartPlanRequest;
 import com.ventourkids.management.operationplan.dto.UpdateCheckpointRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
@@ -126,6 +128,27 @@ public class OperationPlanController {
                         actor.isManagerOrAdmin())));
     }
 
+    @PatchMapping("/{id}/lock-roster")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> lockRoster(@PathVariable UUID id,
+            Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Roster locked",
+                operationPlanService.lockRoster(id, actor.accountId(), actor.operatorProfileId(),
+                        actor.isManagerOrAdmin())));
+    }
+
+    @PatchMapping("/{id}/start")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> start(@PathVariable UUID id,
+            @RequestBody(required = false) StartPlanRequest req, Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        String reason = req == null ? null : req.getReason();
+        return ResponseEntity.ok(ApiResponse.success("Operation plan started manually",
+                operationPlanService.startManually(id, actor.accountId(), actor.operatorProfileId(),
+                        actor.isManagerOrAdmin(), reason)));
+    }
+
     @GetMapping("/{id}/ready-check")
     @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
     public ResponseEntity<ApiResponse<ReadyCheckResponse>> readyCheck(@PathVariable UUID id) {
@@ -140,6 +163,17 @@ public class OperationPlanController {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         operationVehicleService.assignStudent(id, rosterStudentId, req, actor.accountId(), actor.isManagerOrAdmin());
         return ResponseEntity.ok(ApiResponse.success("Student assigned to vehicle", null));
+    }
+
+    @PostMapping("/{id}/accompanying/{accompanyingId}/vehicle")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<Void>> assignAccompanyingVehicle(@PathVariable UUID id,
+            @PathVariable UUID accompanyingId, @RequestBody AssignAccompanyingVehicleRequest req,
+            Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        operationVehicleService.assignAccompanying(id, accompanyingId, req, actor.accountId(),
+                actor.isManagerOrAdmin());
+        return ResponseEntity.ok(ApiResponse.success("Accompanying adult assigned to vehicle", null));
     }
 
     @PatchMapping("/{id}/checkpoints/{checkpointId}")

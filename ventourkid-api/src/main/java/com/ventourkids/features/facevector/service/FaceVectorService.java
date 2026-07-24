@@ -657,7 +657,7 @@ public class FaceVectorService {
         }
         try {
             UUID checkpointId = jdbcTemplate.queryForObject(
-                    "SELECT checkpoint_id FROM attendance_sessions WHERE id = ?",
+                    "SELECT operation_checkpoint_id FROM attendance_sessions WHERE id = ?",
                     UUID.class,
                     attendanceSessionId);
             if (checkpointId != null) {

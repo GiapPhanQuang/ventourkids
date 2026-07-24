@@ -68,7 +68,6 @@ function StudentRosterPage() {
   })
 
   const [importModalOpen, setImportModalOpen] = useState(false)
-  const [importScope, setImportScope] = useState('STUDENTS')
   const [latestResult, setLatestResult] = useState(null)
 
   const selectedBooking = useMemo(
@@ -189,22 +188,19 @@ function StudentRosterPage() {
     await fetchAdults(selectedBookingId, adultFilters.status)
   }
 
-  const handleImported = (result, scope = 'STUDENTS') => {
+  // 1 luồng import duy nhất (2026-07-24) — 1 file có thể cho ra cả học sinh lẫn GV/PH đi kèm cùng
+  // lúc, nên không còn suy ra tab theo "scope" nữa; chỉ nạp lại cả 2 danh sách.
+  const handleImported = (result) => {
     setLatestResult({
       bookingId: selectedBookingId,
       bookingName: bookingLabel(selectedBooking),
       importedAt: new Date().toISOString(),
-      importScope: scope,
       ...result,
     })
-    setActiveTab(scope === 'ACCOMPANYING' ? 'accompanying' : 'students')
     refreshRosterLists(selectedBookingId)
   }
 
-  const openImportModal = (scope) => {
-    setImportScope(scope)
-    setImportModalOpen(true)
-  }
+  const openImportModal = () => setImportModalOpen(true)
 
   const classOptions = useMemo(
     () => [...new Set(students.map((student) => student.className).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')),
@@ -276,7 +272,7 @@ function StudentRosterPage() {
             <Button
               variant="contained"
               startIcon={<UploadFileIcon />}
-              onClick={() => openImportModal('STUDENTS')}
+              onClick={openImportModal}
               disabled={!canImport || loading}
               sx={{
                 borderRadius: 2,
@@ -285,17 +281,7 @@ function StudentRosterPage() {
                 boxShadow: '0 4px 14px rgba(37, 99, 235, 0.25)',
               }}
             >
-              Import học sinh
-            </Button>
-            <Button
-              variant="outlined"
-              color="secondary"
-              startIcon={<UploadFileIcon />}
-              onClick={() => openImportModal('ACCOMPANYING')}
-              disabled={!canImport || loading}
-              sx={{ borderRadius: 2, fontWeight: 700, px: 2.5 }}
-            >
-              Import GV / PH đi kèm
+              Import danh sách
             </Button>
           </Stack>
         }
@@ -487,7 +473,6 @@ function StudentRosterPage() {
         onClose={() => setImportModalOpen(false)}
         bookingId={selectedBookingId}
         bookingLabel={bookingLabel(selectedBooking)}
-        importScope={importScope}
         onImported={handleImported}
       />
     </Stack>

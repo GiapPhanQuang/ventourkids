@@ -51,6 +51,16 @@ function isTerminalStatus(importStatus) {
   return ['SUCCESS', 'PARTIAL_SUCCESS', 'FAILED', 'REJECTED'].includes(importStatus)
 }
 
+function notifyResult(finalStatus, scopeLabel) {
+  if (finalStatus === STATUS.FAILED) {
+    toast.error(`Import ${scopeLabel} thất bại — xem chi tiết lỗi từng dòng bên dưới.`)
+  } else if (finalStatus === STATUS.PARTIAL_SUCCESS) {
+    toast.warning(`Import ${scopeLabel} chỉ thành công một phần — xem chi tiết lỗi từng dòng bên dưới.`)
+  } else {
+    toast.success(`Import ${scopeLabel} hoàn tất.`)
+  }
+}
+
 function delay(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -65,31 +75,27 @@ function formatFileSize(bytes) {
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
 
-function reimportModes(importScope) {
-  const isAccompanying = importScope === 'ACCOMPANYING'
-  const entity = isAccompanying ? 'giáo viên / phụ huynh đi kèm' : 'học sinh'
-  return [
-    {
-      value: 'SKIP_EXISTING',
-      title: 'Bỏ qua bản ghi đã có (Khuyến nghị)',
-      desc: `Chỉ thêm mới ${entity} chưa tồn tại trong roster của Booking.`,
-    },
-    {
-      value: 'UPDATE_EXISTING',
-      title: 'Cập nhật thông tin đã có',
-      desc: `Thêm mới và cập nhật ${entity} nếu đã tồn tại (theo mã định danh).`,
-    },
-    {
-      value: 'REPLACE',
-      title: isAccompanying ? 'Ghi đè danh sách GV / PH đi kèm' : 'Ghi đè danh sách học sinh',
-      desc: isAccompanying
-        ? 'Xóa toàn bộ giáo viên và phụ huynh đi kèm hiện tại rồi thay bằng file mới. Danh sách học sinh không bị ảnh hưởng.'
-        : 'Xóa toàn bộ học sinh hiện tại rồi thay bằng file mới. Danh sách GV / PH đi kèm không bị ảnh hưởng.',
-    },
-  ]
-}
+// 1 luồng import duy nhất (2026-07-24) — 1 file cho ra cả học sinh lẫn GV/PH đi kèm cùng lúc, nên
+// không còn khái niệm "chế độ xử lý trùng lặp riêng cho từng loại" nữa.
+const REIMPORT_MODES = [
+  {
+    value: 'SKIP_EXISTING',
+    title: 'Bỏ qua bản ghi đã có (Khuyến nghị)',
+    desc: 'Chỉ thêm mới học sinh/GV/PH chưa tồn tại trong roster của Booking.',
+  },
+  {
+    value: 'UPDATE_EXISTING',
+    title: 'Cập nhật thông tin đã có',
+    desc: 'Thêm mới và cập nhật học sinh/GV/PH nếu đã tồn tại (theo mã định danh).',
+  },
+  {
+    value: 'REPLACE',
+    title: 'Ghi đè toàn bộ danh sách',
+    desc: 'Xóa toàn bộ học sinh VÀ GV/PH đi kèm hiện tại rồi thay bằng đúng những gì có trong file mới.',
+  },
+]
 
-function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope = 'STUDENTS', onImported }) {
+function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported }) {
   const [status, setStatus] = useState(STATUS.IDLE)
   const [file, setFile] = useState(null)
   const [reImportMode, setReImportMode] = useState('SKIP_EXISTING')
@@ -98,10 +104,9 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
   const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef(null)
 
-  const isAccompanying = importScope === 'ACCOMPANYING'
-  const scopeLabel = isAccompanying ? 'giáo viên / phụ huynh đi kèm' : 'học sinh'
-  const title = isAccompanying ? 'Import giáo viên, phụ huynh đi kèm' : 'Import học sinh'
-  const modes = reimportModes(importScope)
+  const scopeLabel = 'danh sách'
+  const title = 'Import danh sách học sinh & GV / PH đi kèm'
+  const modes = REIMPORT_MODES
 
   const resetState = () => {
     setStatus(STATUS.IDLE)
@@ -149,16 +154,17 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
     setErrorMsg('')
 
     try {
-      const response = await rosterApi.uploadRoster(bookingId, file, reImportMode, importScope)
+      const response = await rosterApi.uploadRoster(bookingId, file, reImportMode)
       setResult(response)
       if (response.status === 'STARTED') {
         toast.success(`Đã bắt đầu xử lý import ${scopeLabel}.`)
         await pollImportStatus(response.importBatchId)
         return
       }
-      setStatus(resultStatus(response.status))
-      onImported?.(response, importScope)
-      toast.success(`Import ${scopeLabel} hoàn tất.`)
+      const finalStatus = resultStatus(response.status)
+      setStatus(finalStatus)
+      onImported?.(response)
+      notifyResult(finalStatus, scopeLabel)
     } catch (error) {
       const details = error?.details
       const responseDetails = details?.data ?? details
@@ -178,9 +184,10 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
       const response = await rosterApi.getImportStatus(bookingId, batchId)
       setResult(response)
       if (isTerminalStatus(response?.status)) {
-        setStatus(resultStatus(response.status))
-        onImported?.(response, importScope)
-        toast.success(`Import ${scopeLabel} hoàn tất.`)
+        const finalStatus = resultStatus(response.status)
+        setStatus(finalStatus)
+        onImported?.(response)
+        notifyResult(finalStatus, scopeLabel)
         return
       }
     }
@@ -201,33 +208,21 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
         }}
       >
         <Typography variant="subtitle2" fontWeight={700} color="info.dark">
-          {isAccompanying ? 'Cấu trúc file giáo viên / phụ huynh đi kèm' : 'Cấu trúc file học sinh'}
+          Cấu trúc file — nhận cả học sinh lẫn GV / PH đi kèm trong 1 file
         </Typography>
-        {isAccompanying ? (
-          <>
-            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-              Cột bắt buộc: Họ tên (fullName), Vai trò (participantRole), SĐT (phone).
-            </Typography>
-            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-              Vai trò chính: TEACHER (GV) hoặc ACCOMPANYING_PARENT (PH đi cùng). Có thể thêm TOUR_GUIDE / MEDICAL_STAFF
-              nếu cần. Cột tùy chọn: Lớp phụ trách (assignedClassName).
-            </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-              Hỗ trợ Excel (.xlsx) hoặc CSV. File này không import học sinh.
-            </Typography>
-          </>
-        ) : (
-          <>
-            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-              Cột bắt buộc: Họ tên (fullName), Ngày sinh (dateOfBirth), Lớp (className), SĐT phụ huynh (parentPhone),
-              Mã định danh (identityNumber), Mã HS (studentCode), Giới tính (gender).
-            </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-              Hỗ trợ Excel (.xlsx) / CSV. identityNumber có thể để trống theo dòng. Cột tùy chọn: parentName, notes.
-              File này không import giáo viên / phụ huynh đi kèm.
-            </Typography>
-          </>
-        )}
+        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+          File học sinh: Họ tên, Ngày sinh, Lớp, SĐT phụ huynh, Mã định danh, Mã HS, Giới tính. Nếu trong file có
+          dòng là GV/PH đi kèm (không phải học sinh), chỉ cần ghi vai trò (VD "GV", "PH", "GVCN") vào đúng cột
+          Ngày sinh của dòng đó thay vì ngày sinh — hệ thống tự nhận diện và tách sang GV/PH, không cần tách file
+          riêng.
+        </Typography>
+        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+          Hoặc gửi file GV/PH riêng với cột: Họ tên (fullName), Vai trò (participantRole), SĐT (phone), Lớp phụ
+          trách (assignedClassName, tùy chọn) — vẫn dùng được ở cùng nút này.
+        </Typography>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+          Hỗ trợ Excel (.xlsx) và CSV.
+        </Typography>
       </Alert>
 
       <Box>
@@ -441,20 +436,15 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
                 Tổng số <b>{result?.totalRows ?? 0}</b> dòng • Thành công: <b>{result?.successCount ?? 0}</b> • Lỗi:{' '}
                 <b>{result?.failedCount ?? 0}</b>
               </Typography>
-              {!isAccompanying && (
-                <Typography variant="caption" color="text.secondary">
-                  Thêm mới: {result?.insertedCount ?? 0} • Cập nhật: {result?.updatedCount ?? 0} • Bỏ qua:{' '}
-                  {result?.skippedCount ?? 0}
-                </Typography>
-              )}
-              {isAccompanying && (
-                <Typography variant="caption" color="text.secondary" display="block">
-                  GV / PH: {result?.accompanyingSuccessCount ?? result?.successCount ?? 0}/
-                  {result?.accompanyingTotalRows ?? result?.totalRows ?? 0} thành công (thêm{' '}
-                  {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} • bỏ qua{' '}
-                  {result?.accompanyingSkippedCount ?? 0})
-                </Typography>
-              )}
+              <Typography variant="caption" color="text.secondary" display="block">
+                Học sinh: thêm mới {result?.insertedCount ?? 0} • cập nhật {result?.updatedCount ?? 0} • bỏ qua{' '}
+                {result?.skippedCount ?? 0}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" display="block">
+                GV / PH: {result?.accompanyingSuccessCount ?? 0}/{result?.accompanyingTotalRows ?? 0} thành công
+                (thêm {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} •
+                bỏ qua {result?.accompanyingSkippedCount ?? 0})
+              </Typography>
             </Box>
           </Stack>
         </Paper>

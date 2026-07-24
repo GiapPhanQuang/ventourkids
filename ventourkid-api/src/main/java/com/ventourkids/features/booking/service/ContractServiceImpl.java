@@ -336,7 +336,11 @@ public class ContractServiceImpl implements ContractService {
     }
 
     private void assertCanAccessContract(Contract contract, UUID actorProfileId, Set<String> actorRoles) {
-        if (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")) {
+        // Operator cần xem lại điều khoản/giá trị hợp đồng khi vận hành chuyến — không scoped theo
+        // "sở hữu" như Sales/School-rep vì operator không tạo/nắm booking, chỉ tự nhận Operation
+        // Plan (xem 1 hợp đồng cụ thể, read-only) (2026-07-24).
+        if (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")
+                || actorRoles.contains("TOUR_OPERATOR_STAFF")) {
             return;
         }
 

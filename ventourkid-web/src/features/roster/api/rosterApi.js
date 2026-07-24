@@ -44,6 +44,25 @@ export const rosterApi = {
     return unwrap(response, [])
   },
 
+  // Thêm/xoá tay 1 người lớn đi kèm (không qua Excel) — vd HDV không thuộc biên chế công ty
+  // (2026-07-24).
+  createAccompanying: async (bookingId, payload) => {
+    const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/accompanying`, payload)
+    return unwrap(response)
+  },
+
+  deleteAccompanying: async (bookingId, accompanyingId) => {
+    const response = await axiosClient.delete(`/v1/bookings/${bookingId}/rosters/accompanying/${accompanyingId}`)
+    return unwrap(response)
+  },
+
+  // Thêm 1 HDV vào plan — { registryGuideId } chọn từ danh mục có sẵn, hoặc { fullName, phone } cho
+  // HDV mới (backend tự liên kết theo SĐT hoặc tạo Account mới) (2026-07-24).
+  addPlanGuide: async (bookingId, payload) => {
+    const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/accompanying/guide`, payload)
+    return unwrap(response)
+  },
+
   uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING', importScope = 'STUDENTS') => {
     if (!bookingId) {
       throw new Error('Please select a booking before importing.')

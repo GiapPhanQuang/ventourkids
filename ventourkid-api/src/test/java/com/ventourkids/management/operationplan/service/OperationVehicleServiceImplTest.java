@@ -4,11 +4,15 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
 import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
+import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
@@ -30,6 +34,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -61,6 +67,8 @@ class OperationVehicleServiceImplTest {
     @Mock
     private BookingRosterStudentRepository rosterStudentRepository;
     @Mock
+    private BookingRosterAccompanyingRepository accompanyingRepository;
+    @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private TrackerRepository trackerRepository;
@@ -70,7 +78,8 @@ class OperationVehicleServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
-                registryVehicleRepository, rosterStudentRepository, tourGuideProfileRepository, trackerRepository);
+                registryVehicleRepository, rosterStudentRepository, accompanyingRepository,
+                tourGuideProfileRepository, trackerRepository);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -158,6 +167,58 @@ class OperationVehicleServiceImplTest {
         assertThat(existing.isActive()).isFalse();
         verify(vehicleRosterRepository).save(existing);
         verify(vehicleRepository, never()).findById(any());
+    }
+
+    // ===== assignAccompanying (nối dây booking_roster_accompanying.operation_vehicle_id, 2026-07-24) =====
+
+    @Test
+    void assignAccompanying_setsOperationVehicleId() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        BookingRosterAccompanying adult = mockAccompanying(plan.getId());
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(accompanyingRepository.findById(adult.getId())).thenReturn(Optional.of(adult));
+        when(accompanyingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignAccompanyingVehicleRequest req = new AssignAccompanyingVehicleRequest();
+        req.setOperationVehicleId(vehicle.getId());
+        service.assignAccompanying(plan.getId(), adult.getId(), req, UUID.randomUUID(), false);
+
+        verify(adult).setOperationVehicleId(vehicle.getId());
+        verify(accompanyingRepository).save(adult);
+    }
+
+    @Test
+    void assignAccompanying_nullVehicleId_clearsAssignment() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        BookingRosterAccompanying adult = mockAccompanying(plan.getId());
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(accompanyingRepository.findById(adult.getId())).thenReturn(Optional.of(adult));
+        when(accompanyingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignAccompanyingVehicleRequest req = new AssignAccompanyingVehicleRequest();
+        req.setOperationVehicleId(null);
+        service.assignAccompanying(plan.getId(), adult.getId(), req, UUID.randomUUID(), false);
+
+        verify(adult).setOperationVehicleId(null);
+        verify(vehicleRepository, never()).findById(any());
+    }
+
+    @Test
+    void assignAccompanying_whenNotBelongingToPlan_throwsNotFound() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        BookingRosterAccompanying adult = mockAccompanying(UUID.randomUUID());
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(accompanyingRepository.findById(adult.getId())).thenReturn(Optional.of(adult));
+
+        AssignAccompanyingVehicleRequest req = new AssignAccompanyingVehicleRequest();
+        req.setOperationVehicleId(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.assignAccompanying(plan.getId(), adult.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "ACCOMPANYING_NOT_FOUND");
+        verify(accompanyingRepository, never()).save(any());
     }
 
     // OPPLAN-TC-132 — gán HDV INACTIVE → chặn TGD_GUIDE_NOT_ACTIVE.
@@ -249,5 +310,112 @@ class OperationVehicleServiceImplTest {
         lenient().when(student.getId()).thenReturn(id);
         lenient().when(student.getOperationPlanId()).thenReturn(planId);
         return student;
+    }
+
+    private BookingRosterAccompanying mockAccompanying(UUID planId) {
+        BookingRosterAccompanying adult = org.mockito.Mockito.mock(BookingRosterAccompanying.class);
+        UUID id = UUID.randomUUID();
+        lenient().when(adult.getId()).thenReturn(id);
+        lenient().when(adult.getOperationPlanId()).thenReturn(planId);
+        return adult;
+    }
+
+    private BookingRosterStudent mockStudent(String className, Instant createdAt) {
+        BookingRosterStudent student = org.mockito.Mockito.mock(BookingRosterStudent.class);
+        lenient().when(student.getId()).thenReturn(UUID.randomUUID());
+        lenient().when(student.getClassName()).thenReturn(className);
+        lenient().when(student.getCreatedAt()).thenReturn(createdAt);
+        return student;
+    }
+
+    // ===== autoAssignByClass (2026-07-24) =====
+
+    @Test
+    void autoAssignByClass_fillsVehiclesInClassOrder_leavesOverflowUnassigned() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        Instant base = Instant.now();
+        List<BookingRosterStudent> students = List.of(
+                mockStudent("5A1", base),
+                mockStudent("5A1", base.plusSeconds(1)),
+                mockStudent("5A1", base.plusSeconds(2)),
+                mockStudent("5A1", base.plusSeconds(3)),
+                mockStudent("5B1", base.plusSeconds(4)),
+                mockStudent("5B1", base.plusSeconds(5)));
+        OperationVehicle v1 = makeVehicle(plan.getId());
+        v1.setSeatCapacity(2);
+        OperationVehicle v2 = makeVehicle(plan.getId());
+        v2.setSeatCapacity(2);
+
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(rosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(students);
+        when(vehicleRosterRepository.findAssignedStudentIds(org.mockito.ArgumentMatchers.eq(plan.getId()), any()))
+                .thenReturn(List.of());
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(v1, v2));
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v1.getId())).thenReturn(0L);
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v2.getId())).thenReturn(0L);
+        when(vehicleRosterRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var result = service.autoAssignByClass(plan.getId(), UUID.randomUUID(), false);
+
+        assertThat(result.assignedCount()).isEqualTo(4);
+        assertThat(result.unassignedCount()).isEqualTo(2);
+        ArgumentCaptor<List<OperationVehicleRoster>> captor = ArgumentCaptor.forClass(List.class);
+        verify(vehicleRosterRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).hasSize(4)
+                .allSatisfy(row -> assertThat(row.getOperationVehicleId()).isIn(v1.getId(), v2.getId()));
+        assertThat(captor.getValue()).filteredOn(row -> row.getOperationVehicleId().equals(v1.getId())).hasSize(2);
+        assertThat(captor.getValue()).filteredOn(row -> row.getOperationVehicleId().equals(v2.getId())).hasSize(2);
+    }
+
+    @Test
+    void autoAssignByClass_skipsVehiclesWithoutSeatCapacity() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        List<BookingRosterStudent> students = List.of(mockStudent("5A1", Instant.now()));
+        OperationVehicle noCapacity = makeVehicle(plan.getId());
+        noCapacity.setSeatCapacity(null);
+
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(rosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(students);
+        when(vehicleRosterRepository.findAssignedStudentIds(org.mockito.ArgumentMatchers.eq(plan.getId()), any()))
+                .thenReturn(List.of());
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
+                .thenReturn(List.of(noCapacity));
+        when(vehicleRosterRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var result = service.autoAssignByClass(plan.getId(), UUID.randomUUID(), false);
+
+        assertThat(result.assignedCount()).isZero();
+        assertThat(result.unassignedCount()).isEqualTo(1);
+        verify(vehicleRosterRepository, never()).countByOperationVehicleIdAndActiveTrue(noCapacity.getId());
+    }
+
+    @Test
+    void autoAssignByClass_doesNotTouchAlreadyAssignedStudents() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        BookingRosterStudent assigned = mockStudent("5A1", Instant.now());
+        BookingRosterStudent unassigned = mockStudent("5A1", Instant.now().plusSeconds(1));
+        OperationVehicle v1 = makeVehicle(plan.getId());
+        v1.setSeatCapacity(5);
+
+        UUID assignedId = assigned.getId();
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(rosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of(assigned, unassigned));
+        when(vehicleRosterRepository.findAssignedStudentIds(org.mockito.ArgumentMatchers.eq(plan.getId()), any()))
+                .thenReturn(List.of(assignedId));
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(v1));
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v1.getId())).thenReturn(0L);
+        when(vehicleRosterRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var result = service.autoAssignByClass(plan.getId(), UUID.randomUUID(), false);
+
+        assertThat(result.assignedCount()).isEqualTo(1);
+        assertThat(result.unassignedCount()).isZero();
+        ArgumentCaptor<List<OperationVehicleRoster>> captor = ArgumentCaptor.forClass(List.class);
+        verify(vehicleRosterRepository).saveAll(captor.capture());
+        assertThat(captor.getValue()).singleElement()
+                .satisfies(row -> assertThat(row.getRosterStudentId()).isEqualTo(unassigned.getId()));
     }
 }

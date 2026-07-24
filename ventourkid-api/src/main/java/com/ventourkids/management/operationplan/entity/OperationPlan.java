@@ -63,6 +63,11 @@ public class OperationPlan {
     @Column(name = "staff", columnDefinition = "jsonb")
     private List<Map<String, Object>> staff = new ArrayList<>();
 
+    /** Bảo hiểm du lịch (G16) — chỉ là các file scan/PDF đã upload, không có bảng riêng (2026-07-24). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "insurance_documents", columnDefinition = "jsonb")
+    private List<InsuranceDocument> insuranceDocuments = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -162,6 +167,14 @@ public class OperationPlan {
 
     public void setStaff(List<Map<String, Object>> staff) {
         this.staff = staff != null ? staff : new ArrayList<>();
+    }
+
+    public List<InsuranceDocument> getInsuranceDocuments() {
+        return insuranceDocuments;
+    }
+
+    public void setInsuranceDocuments(List<InsuranceDocument> insuranceDocuments) {
+        this.insuranceDocuments = insuranceDocuments != null ? insuranceDocuments : new ArrayList<>();
     }
 
     public Instant getCreatedAt() {

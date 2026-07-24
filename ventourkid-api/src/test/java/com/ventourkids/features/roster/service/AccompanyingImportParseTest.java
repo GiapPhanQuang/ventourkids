@@ -59,15 +59,17 @@ class AccompanyingImportParseTest {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 bytes);
 
-        var studentsOnly = parser.parseWorkbookContent(file, RosterImportScope.STUDENTS);
-        assertThat(studentsOnly.students()).hasSize(1);
-        assertThat(studentsOnly.accompanying()).isEmpty();
+        // 1 luồng import duy nhất (2026-07-24) — importScope không còn lọc kết quả nữa, cả 2 sheet
+        // luôn được trích ra cùng lúc bất kể giá trị scope truyền vào.
+        var parsed = parser.parseWorkbookContent(file, RosterImportScope.STUDENTS);
+        assertThat(parsed.students()).hasSize(1);
+        assertThat(parsed.accompanying()).hasSize(1);
+        assertThat(parsed.accompanying().get(0).participantRole()).isEqualTo(AccompanyingParticipantRole.TEACHER);
+        assertThat(parsed.accompanying().get(0).phone()).isEqualTo("0912345678");
 
-        var accompanyingOnly = parser.parseWorkbookContent(file, RosterImportScope.ACCOMPANYING);
-        assertThat(accompanyingOnly.students()).isEmpty();
-        assertThat(accompanyingOnly.accompanying()).hasSize(1);
-        assertThat(accompanyingOnly.accompanying().get(0).participantRole()).isEqualTo(AccompanyingParticipantRole.TEACHER);
-        assertThat(accompanyingOnly.accompanying().get(0).phone()).isEqualTo("0912345678");
+        var parsedAgain = parser.parseWorkbookContent(file, RosterImportScope.ACCOMPANYING);
+        assertThat(parsedAgain.students()).hasSize(1);
+        assertThat(parsedAgain.accompanying()).hasSize(1);
     }
 
     @Test

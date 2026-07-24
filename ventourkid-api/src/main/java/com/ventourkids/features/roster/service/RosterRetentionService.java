@@ -58,7 +58,10 @@ public class RosterRetentionService {
         expiredStudents.stream()
                 .collect(Collectors.groupingBy(row -> row.getImportBatch().getId(), Collectors.counting()))
                 .forEach((batchId, count) -> rowsByBatchId.merge(batchId, count, Long::sum));
+        // importBatch có thể null (HDV nhập tay, không qua Excel — V55, 2026-07-24); bỏ qua nhóm
+        // này khỏi việc dọn batch, vì không có batch thật nào để đối chiếu retention theo.
         expiredAdults.stream()
+                .filter(row -> row.getImportBatch() != null)
                 .collect(Collectors.groupingBy(row -> row.getImportBatch().getId(), Collectors.counting()))
                 .forEach((batchId, count) -> rowsByBatchId.merge(batchId, count, Long::sum));
 

@@ -1,23 +1,22 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Bus, Plus, Trash2, Users } from 'lucide-react'
+import { AlertTriangle, Bus, Plus, Trash2, Users, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import {
-  assignOperationVehicleGuide,
   assignOperationVehicleTracker,
+  autoAssignOperationVehicles,
   createOperationVehicle,
   deleteOperationVehicle,
   linkOperationVehicleToRegistry,
   updateOperationVehicle,
 } from '../api/operationVehicleApi'
 import { listVehicles } from '../../resource/api/vehicleApi'
-import { listTourGuides } from '../../resource/api/tourGuideApi'
 import { listTrackers } from '../../resource/api/trackerApi'
 
-function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles, guides, trackers }) {
+function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles, trackers }) {
   const [draft, setDraft] = useState({
     seatCapacity: vehicle.seatCapacity ?? '',
     plateNumber: vehicle.plateNumber || '',
@@ -71,15 +70,6 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles, guides
       reload()
     } catch (error) {
       toast.error(error?.message || 'Xoá không thành công.')
-    }
-  }
-
-  const handleGuide = async (e) => {
-    try {
-      await assignOperationVehicleGuide(planId, vehicle.id, { tourGuideProfileId: e.target.value || null })
-      reload()
-    } catch (error) {
-      toast.error(error?.message || 'Gán hướng dẫn viên không thành công.')
     }
   }
 
@@ -163,23 +153,7 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles, guides
         </label>
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-xs text-neutral-500">
-          Hướng dẫn viên
-          <select
-            value={vehicle.tourGuideProfileId || ''}
-            disabled={!canEdit}
-            onChange={handleGuide}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-          >
-            <option value="">— Chưa gán —</option>
-            {guides.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.fullName} ({g.guideCode})
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="mt-3">
         <label className="text-xs text-neutral-500">
           Tracker
           <select
@@ -211,17 +185,18 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles, guides
 
 function VehiclesTab({ plan, students, canEdit, reload }) {
   const [registryVehicles, setRegistryVehicles] = useState([])
-  const [guides, setGuides] = useState([])
   const [trackers, setTrackers] = useState([])
   const [newType, setNewType] = useState('')
-  const [newCapacity, setNewCapacity] = useState('')
+  // 45 ghế/xe khách tiêu chuẩn — mặc định phổ biến trong ngành (nghiên cứu businessflow.md §8,
+  // 2026-07-24), chỉ để đỡ gõ tay, operator sửa tự do theo xe thật.
+  const [newCapacity, setNewCapacity] = useState('45')
   const [creating, setCreating] = useState(false)
+  const [autoAssigning, setAutoAssigning] = useState(false)
 
   useEffect(() => {
     listVehicles({ status: 'ACTIVE' })
       .then(setRegistryVehicles)
       .catch(() => setRegistryVehicles([]))
-    listTourGuides({ status: 'ACTIVE' }).then(setGuides).catch(() => setGuides([]))
     listTrackers({ status: 'AVAILABLE' }).then(setTrackers).catch(() => setTrackers([]))
   }, [])
 
@@ -248,12 +223,48 @@ function VehiclesTab({ plan, students, canEdit, reload }) {
     }
   }
 
+  const handleAutoAssign = async () => {
+    setAutoAssigning(true)
+    try {
+      const result = await autoAssignOperationVehicles(plan.id)
+      if (result.unassignedCount > 0) {
+        toast.warning(
+          `Đã xếp ${result.assignedCount} em, còn ${result.unassignedCount} em chưa đủ chỗ — thêm xe hoặc sửa sức chứa rồi chạy lại.`,
+        )
+      } else {
+        toast.success(`Đã tự động xếp ${result.assignedCount} em vào xe theo lớp.`)
+      }
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Tự động xếp xe không thành công.')
+    } finally {
+      setAutoAssigning(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       {seatsShort && (
         <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
           <AlertTriangle size={15} />
           Tổng sức chứa ({totalSeats} ghế) chưa đủ cho {totalStudents} học sinh (chưa tính người lớn đi kèm).
+        </div>
+      )}
+
+      {canEdit && plan.vehicles.length > 0 && students.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-neutral-50 px-4 py-2.5">
+          <p className="text-xs text-neutral-500">
+            Xếp học sinh chưa có xe vào xe còn trống, gom theo lớp, theo đúng sức chứa đã khai từng xe.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<Wand2 size={14} />}
+            onClick={handleAutoAssign}
+            disabled={autoAssigning}
+          >
+            {autoAssigning ? 'Đang xếp...' : 'Tự động xếp xe theo lớp'}
+          </Button>
         </div>
       )}
 
@@ -292,7 +303,6 @@ function VehiclesTab({ plan, students, canEdit, reload }) {
               canEdit={canEdit}
               reload={reload}
               registryVehicles={registryVehicles}
-              guides={guides}
               trackers={trackers}
             />
           ))}

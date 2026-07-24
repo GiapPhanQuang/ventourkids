@@ -173,6 +173,22 @@ class RosterImportServiceTest {
         verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
+    @Test
+    void rejectsImportWhenRosterIsLocked() {
+        operationPlan.setRosterLockedAt(Instant.now());
+
+        assertThatThrownBy(() -> service.importRoster(request()))
+                .isInstanceOfSatisfying(RosterImportException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(exception.getResponse().errors()).singleElement()
+                            .satisfies(error -> assertThat(error.code())
+                                    .isEqualTo(RosterErrorCode.ROSTER_LOCKED));
+                });
+
+        verify(batchService, never()).createStartedBatch(any(), any(), any(), any(), any(), any());
+        verify(bookingRosterService, never()).createRows(any());
+    }
+
     private RosterImportRequest request() {
         return new RosterImportRequest(booking.getId(), UUID.randomUUID(), Set.of("ROLE_ADMIN"),
                 new MockMultipartFile("file", "file.csv", "text/csv",

@@ -57,13 +57,15 @@ public class RosterFileParser {
      * Parses a roster upload for the requested import scope only.
      */
     public ParsedRosterWorkbook parseWorkbookContent(MultipartFile file, RosterImportScope importScope) {
-        RosterImportScope scope = importScope == null ? RosterImportScope.STUDENTS : importScope;
+        // importScope không còn giới hạn nội dung trích ra nữa (2026-07-24, theo yêu cầu gộp 1 nút
+        // import duy nhất) — luôn trích cả học sinh lẫn GV/PH tìm thấy trong 1 file. Tham số giữ
+        // lại cho tương thích chữ ký gọi từ RosterImportService/log, không dùng để lọc bên trong.
         String filename = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
         try {
             if (filename.endsWith(".csv")) {
-                return parseCsv(file, scope);
+                return parseCsv(file);
             }
-            return parseExcel(file, scope);
+            return parseExcel(file);
         } catch (AppException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -80,7 +82,7 @@ public class RosterFileParser {
         return parseWorkbookContent(file, RosterImportScope.STUDENTS).students();
     }
 
-    private ParsedRosterWorkbook parseExcel(MultipartFile file, RosterImportScope scope) throws Exception {
+    private ParsedRosterWorkbook parseExcel(MultipartFile file) throws Exception {
         try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
             if (workbook.getNumberOfSheets() < 1) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
@@ -89,8 +91,7 @@ public class RosterFileParser {
 
             List<RosterRow> students = new ArrayList<>();
             List<AccompanyingRow> accompanying = new ArrayList<>();
-            boolean foundStudentSheet = false;
-            boolean foundAccompanyingSheet = false;
+            boolean foundSheet = false;
 
             for (int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
                 Sheet sheet = workbook.getSheetAt(sheetIndex);
@@ -105,32 +106,24 @@ public class RosterFileParser {
 
                 String sheetName = sheet.getSheetName() == null ? "Sheet" + (sheetIndex + 1) : sheet.getSheetName();
                 SheetKind kind = classifySheet(sheetName, headers);
-                if (kind == SheetKind.ACCOMPANYING && scope == RosterImportScope.ACCOMPANYING) {
+                if (kind == SheetKind.ACCOMPANYING) {
                     accompanying.addAll(parseAccompanyingSheet(sheet, sheetName));
-                    foundAccompanyingSheet = true;
-                } else if (kind == SheetKind.STUDENTS && scope == RosterImportScope.STUDENTS) {
-                    students.addAll(parseStudentSheet(sheet));
-                    foundStudentSheet = true;
+                    foundSheet = true;
+                } else if (kind == SheetKind.STUDENTS) {
+                    parseStudentSheetMixed(sheet, students, accompanying);
+                    foundSheet = true;
                 }
             }
 
-            if (scope == RosterImportScope.STUDENTS && !foundStudentSheet && students.isEmpty()) {
-                Sheet first = workbook.getSheetAt(0);
-                students = parseStudentSheet(first);
-            }
-            if (scope == RosterImportScope.ACCOMPANYING && !foundAccompanyingSheet && accompanying.isEmpty()) {
-                Sheet first = workbook.getSheetAt(0);
-                String sheetName = first.getSheetName() == null ? "Accompanying" : first.getSheetName();
-                accompanying = parseAccompanyingSheet(first, sheetName);
+            if (!foundSheet) {
+                // Sheet đơn không đặt tên/không rõ kiểu — thử coi như sheet học sinh; sẽ tự báo
+                // ROSTER_TEMPLATE_MISMATCH bên trong nếu header không khớp gì cả.
+                parseStudentSheetMixed(workbook.getSheetAt(0), students, accompanying);
             }
 
-            if (scope == RosterImportScope.STUDENTS && students.isEmpty()) {
+            if (students.isEmpty() && accompanying.isEmpty()) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Student roster template has no data rows", HttpStatus.BAD_REQUEST);
-            }
-            if (scope == RosterImportScope.ACCOMPANYING && accompanying.isEmpty()) {
-                throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                        "Accompanying roster template has no data rows", HttpStatus.BAD_REQUEST);
+                        "Roster template has no data rows", HttpStatus.BAD_REQUEST);
             }
             if (students.size() + accompanying.size() > MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
@@ -183,14 +176,21 @@ public class RosterFileParser {
                 .toLowerCase(Locale.ROOT);
     }
 
-    private List<RosterRow> parseStudentSheet(Sheet sheet) {
+    /**
+     * Parses a sheet whose header matches the student template — nhưng KHÔNG giả định mọi dòng
+     * đều là học sinh: dòng nào cột "Ngày sinh" đọc ra được vai trò (PH/GVCN/HDV/Y tế...) thay vì
+     * ngày hợp lệ thì tách sang accompanying, đúng quy ước tài liệu trường gửi thật — 1 bảng gộp
+     * chung học sinh + người lớn đi kèm, dùng luôn cột Ngày sinh để đánh dấu vai trò (2026-07-24,
+     * xem roster_by_vehicle_mock.md — trước đó bảng gộp kiểu này không import được vào luồng nào).
+     */
+    private void parseStudentSheetMixed(Sheet sheet, List<RosterRow> students, List<AccompanyingRow> accompanying) {
         if (sheet == null || sheet.getLastRowNum() < 1) {
             throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
                     "Roster template has no data rows", HttpStatus.BAD_REQUEST);
         }
         Row header = sheet.getRow(0);
         Map<Integer, String> columns = templateValidator.validateAndMap(readHeader(header));
-        List<RosterRow> rows = new ArrayList<>();
+        String sheetName = sheet.getSheetName() == null ? "Sheet" : sheet.getSheetName();
         for (int rowIndex = 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
             Row row = sheet.getRow(rowIndex);
             if (row == null) {
@@ -200,17 +200,33 @@ public class RosterFileParser {
             if (values.values().stream().allMatch(String::isBlank)) {
                 continue;
             }
-            if (rows.size() >= MAX_ROWS) {
+            if (students.size() + accompanying.size() >= MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
                         "Roster row limit exceeded", HttpStatus.BAD_REQUEST);
             }
-            rows.add(toRosterRow(rowIndex + 1, values));
+            classifyStudentRow(values, rowIndex + 1, sheetName, students, accompanying);
         }
-        if (rows.isEmpty()) {
-            throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                    "Roster template has no data rows", HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * Cột "Ngày sinh" (dateOfBirth) đọc ra được vai trò (PH/GVCN/HDV/Y tế...) → dòng người lớn đi
+     * kèm, lấy tên/SĐT/lớp từ đúng cột tài liệu trường dùng cho người lớn (Họ và tên HS/SĐT phụ
+     * huynh/Lớp thay vì Tên phụ huynh/Quan hệ với HS). Không parse được vai trò → dòng học sinh.
+     */
+    private void classifyStudentRow(Map<String, String> values, int rowNumber, String source,
+            List<RosterRow> students, List<AccompanyingRow> accompanying) {
+        AccompanyingParticipantRole role = accompanyingTemplateValidator.parseRole(values.get("dateOfBirth"));
+        if (role != null) {
+            accompanying.add(new AccompanyingRow(
+                    rowNumber,
+                    source,
+                    values.getOrDefault("fullName", ""),
+                    role,
+                    values.getOrDefault("parentPhone", ""),
+                    values.getOrDefault("className", "")));
+            return;
         }
-        return rows;
+        students.add(toRosterRow(rowNumber, values));
     }
 
     private List<AccompanyingRow> parseAccompanyingSheet(Sheet sheet, String sheetName) {
@@ -245,7 +261,7 @@ public class RosterFileParser {
         return rows;
     }
 
-    private ParsedRosterWorkbook parseCsv(MultipartFile file, RosterImportScope scope) throws Exception {
+    private ParsedRosterWorkbook parseCsv(MultipartFile file) throws Exception {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
             String headerLine = reader.readLine();
             if (headerLine == null) {
@@ -253,16 +269,24 @@ public class RosterFileParser {
                         "Roster template header is empty", HttpStatus.BAD_REQUEST);
             }
             List<String> header = splitCsvLine(headerLine);
-            if (scope == RosterImportScope.ACCOMPANYING) {
+            if (accompanyingTemplateValidator.looksLikeAccompanyingHeaders(header)) {
                 return new ParsedRosterWorkbook(List.of(), parseAccompanyingCsv(reader, header));
             }
-            return new ParsedRosterWorkbook(parseStudentCsv(reader, header), List.of());
+            List<RosterRow> students = new ArrayList<>();
+            List<AccompanyingRow> accompanying = new ArrayList<>();
+            parseStudentCsvMixed(reader, header, students, accompanying);
+            if (students.isEmpty() && accompanying.isEmpty()) {
+                throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
+                        "Roster template has no data rows", HttpStatus.BAD_REQUEST);
+            }
+            return new ParsedRosterWorkbook(students, accompanying);
         }
     }
 
-    private List<RosterRow> parseStudentCsv(BufferedReader reader, List<String> header) throws Exception {
+    /** CSV — cùng logic tách dòng theo cột Ngày sinh với {@link #parseStudentSheetMixed}. */
+    private void parseStudentCsvMixed(BufferedReader reader, List<String> header, List<RosterRow> students,
+            List<AccompanyingRow> accompanying) throws Exception {
         Map<Integer, String> columns = templateValidator.validateAndMap(header);
-        List<RosterRow> rows = new ArrayList<>();
         String line;
         int rowNumber = 1;
         while ((line = reader.readLine()) != null) {
@@ -275,17 +299,12 @@ public class RosterFileParser {
             if (values.values().stream().allMatch(String::isBlank)) {
                 continue;
             }
-            if (rows.size() >= MAX_ROWS) {
+            if (students.size() + accompanying.size() >= MAX_ROWS) {
                 throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
                         "Roster row limit exceeded", HttpStatus.BAD_REQUEST);
             }
-            rows.add(toRosterRow(rowNumber, values));
+            classifyStudentRow(values, rowNumber, "CSV", students, accompanying);
         }
-        if (rows.isEmpty()) {
-            throw new AppException(RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name(),
-                    "Student roster template has no data rows", HttpStatus.BAD_REQUEST);
-        }
-        return rows;
     }
 
     private List<AccompanyingRow> parseAccompanyingCsv(BufferedReader reader, List<String> header) throws Exception {

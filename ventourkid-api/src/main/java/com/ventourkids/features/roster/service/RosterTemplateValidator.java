@@ -47,7 +47,8 @@ public class RosterTemplateValidator {
             Map.entry("lop", "className"),
             Map.entry("notes", "notes"),
             Map.entry("note", "notes"),
-            Map.entry("ghichu", "notes")
+            Map.entry("ghichu", "notes"),
+            Map.entry("luuydacbiet", "notes")
     );
     private static final List<String> REQUIRED_HEADERS = List.of(
             "fullName",
@@ -94,7 +95,13 @@ public class RosterTemplateValidator {
         if (header == null) {
             return "";
         }
-        String normalized = Normalizer.normalize(header.trim(), Normalizer.Form.NFD)
+        // "đ"/"Đ" không phải ký tự tổ hợp (base + dấu) nên Normalizer.Form.NFD không tách được —
+        // phải tự thay trước, nếu không "SĐT"/"định danh" sẽ mất chữ D khi strip \p{M} (xem
+        // AccompanyingTemplateValidator.normalizeHeader, đã có fix này từ trước).
+        String withAsciiD = header.trim()
+                .replace('đ', 'd')
+                .replace('Đ', 'D');
+        String normalized = Normalizer.normalize(withAsciiD, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .replaceAll("[^A-Za-z0-9]", "");
         return normalized.toLowerCase(Locale.ROOT);

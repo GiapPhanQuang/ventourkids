@@ -110,12 +110,15 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_APPROVE"));
         // VEHICLE_MANAGE/TRACKER_MANAGE riêng cho operator (V46 — tự đăng ký xe/tracker mới không
         // chờ admin); OPERATIONPLAN_MANAGE (không APPROVE — TM giữ duyệt).
+        // TOURGUIDE_MANAGE (2026-07-24): operator cần tự thêm HDV không thuộc biên chế công ty
+        // (đăng ký nhanh tên+SĐT) ngay trong Operation Plan — không chờ Admin, cùng tinh thần
+        // VEHICLE_MANAGE/TRACKER_MANAGE tự phục vụ đã có sẵn ở dòng dưới.
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
                 "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "TRACKING_ASSIGN",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
-                "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
+                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
                 "TRACKER_VIEW", "TRACKER_MANAGE", "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE"));
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",

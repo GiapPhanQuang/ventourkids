@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { FileText } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import PageHeader from '../../../shared/components/ui/PageHeader'
@@ -14,11 +15,26 @@ import { STATUS_LABELS } from '../constants'
 import OverviewTab from '../components/OverviewTab'
 import CheckpointsTab from '../components/CheckpointsTab'
 import VehiclesTab from '../components/VehiclesTab'
+import GuideAssignmentTab from '../components/GuideAssignmentTab'
 import StudentsTab from '../components/StudentsTab'
+import AccompanyingTab from '../components/AccompanyingTab'
+import NotesTab from '../components/NotesTab'
 import PrepTasksTab from '../components/PrepTasksTab'
+import InsuranceTab from '../components/InsuranceTab'
 import ReadyCheckTab from '../components/ReadyCheckTab'
+import ContractDrawer from '../components/ContractDrawer'
 
-const TABS = ['Tổng quan', 'Lịch trình', 'Xe', 'Học sinh', 'Chuẩn bị', 'Sẵn sàng']
+const BASE_TABS = [
+  'Tổng quan',
+  'Lịch trình',
+  'Xe',
+  'Hướng dẫn viên',
+  'Học sinh',
+  'Lưu ý đặc biệt',
+  'Người đi kèm',
+  'Chuẩn bị',
+  'Sẵn sàng',
+]
 
 function OperationPlanWorkspacePage() {
   const { id } = useParams()
@@ -27,8 +43,10 @@ function OperationPlanWorkspacePage() {
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
   const [students, setStudents] = useState([])
+  const [accompanying, setAccompanying] = useState([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [contractDrawerOpen, setContractDrawerOpen] = useState(false)
 
   const reload = useCallback(async () => {
     try {
@@ -40,6 +58,10 @@ function OperationPlanWorkspacePage() {
           .listStudents(detail.bookingId, { status: 'ACTIVE' })
           .then(setStudents)
           .catch(() => setStudents([]))
+        rosterApi
+          .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
+          .then(setAccompanying)
+          .catch(() => setAccompanying([]))
       }
       return detail
     } catch (error) {
@@ -78,7 +100,11 @@ function OperationPlanWorkspacePage() {
 
   const canEdit = plan.status === 'PLANNING'
 
-  const tabProps = { plan, booking, students, reload, canEdit }
+  // Bảo hiểm (G16) chỉ nhập được sau khi roster đã chốt — lúc đó mới biết chắc sĩ số cuối để mua
+  // đúng số người (2026-07-24).
+  const TABS = plan.rosterLockedAt ? [...BASE_TABS, 'Bảo hiểm'] : BASE_TABS
+
+  const tabProps = { plan, booking, students, accompanying, reload, canEdit }
 
   return (
     <>
@@ -88,6 +114,14 @@ function OperationPlanWorkspacePage() {
         actions={
           <>
             <StatusPill status={plan.status} label={STATUS_LABELS[plan.status]} />
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<FileText size={14} />}
+              onClick={() => setContractDrawerOpen(true)}
+            >
+              Xem hợp đồng
+            </Button>
             {canEdit ? (
               <Button size="sm" onClick={handleSubmit} disabled={submitting}>
                 Gửi duyệt
@@ -112,10 +146,19 @@ function OperationPlanWorkspacePage() {
         {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
         {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
         {tab === 'Xe' && <VehiclesTab {...tabProps} />}
+        {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
         {tab === 'Học sinh' && <StudentsTab {...tabProps} />}
+        {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
+        {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
         {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
+        {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
         {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
       </div>
+      <ContractDrawer
+        open={contractDrawerOpen}
+        onClose={() => setContractDrawerOpen(false)}
+        bookingVersionId={plan.bookingVersionId}
+      />
     </>
   )
 }

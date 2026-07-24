@@ -3,14 +3,19 @@ package com.ventourkids.management.operationplan.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
 import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
+import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
+import com.ventourkids.management.operationplan.dto.AutoAssignVehicleResponse;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -32,9 +37,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -50,6 +60,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final OperationPlanRepository planRepository;
     private final VehicleRepository registryVehicleRepository;
     private final BookingRosterStudentRepository rosterStudentRepository;
+    private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TrackerRepository trackerRepository;
 
@@ -58,6 +69,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             OperationPlanRepository planRepository,
             VehicleRepository registryVehicleRepository,
             BookingRosterStudentRepository rosterStudentRepository,
+            BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             TrackerRepository trackerRepository) {
         this.vehicleRepository = vehicleRepository;
@@ -65,6 +77,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.planRepository = planRepository;
         this.registryVehicleRepository = registryVehicleRepository;
         this.rosterStudentRepository = rosterStudentRepository;
+        this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.trackerRepository = trackerRepository;
     }
@@ -214,6 +227,79 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             existing.reassign(vehicle.getId(), actorAccountId, now);
             vehicleRosterRepository.save(existing);
         }
+    }
+
+    @Override
+    @Transactional
+    public void assignAccompanying(UUID planId, UUID accompanyingId, AssignAccompanyingVehicleRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
+        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+        BookingRosterAccompanying accompanying = accompanyingRepository.findById(accompanyingId)
+                .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
+                        "Accompanying adult not found", HttpStatus.NOT_FOUND));
+        if (!accompanying.getOperationPlanId().equals(planId)) {
+            throw new AppException("ACCOMPANYING_NOT_FOUND",
+                    "Accompanying adult does not belong to this plan", HttpStatus.NOT_FOUND);
+        }
+        if (req.getOperationVehicleId() == null) {
+            accompanying.setOperationVehicleId(null);
+        } else {
+            OperationVehicle vehicle = getVehicleOrThrow(planId, req.getOperationVehicleId());
+            accompanying.setOperationVehicleId(vehicle.getId());
+        }
+        accompanyingRepository.save(accompanying);
+    }
+
+    @Override
+    @Transactional
+    public AutoAssignVehicleResponse autoAssignByClass(UUID planId, UUID actorAccountId,
+            boolean actorIsManagerOrAdmin) {
+        requireNotLocked(getPlanOrThrow(planId), actorIsManagerOrAdmin);
+
+        List<BookingRosterStudent> activeStudents = rosterStudentRepository
+                .findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
+        List<UUID> activeStudentIds = activeStudents.stream().map(BookingRosterStudent::getId).toList();
+        Set<UUID> alreadyAssigned = new HashSet<>(
+                vehicleRosterRepository.findAssignedStudentIds(planId, activeStudentIds));
+
+        // Gom theo lớp: sort ổn định theo className rồi createdAt giữ nguyên thứ tự import trong
+        // cùng lớp — bin-pack tuần tự theo thứ tự này tự nhiên giữ học sinh cùng lớp gần nhau,
+        // không cần group tường minh (businessflow §8 nghiên cứu auto-assign 2026-07-24).
+        List<BookingRosterStudent> pending = activeStudents.stream()
+                .filter(s -> !alreadyAssigned.contains(s.getId()))
+                .sorted(Comparator.comparing(BookingRosterStudent::getClassName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(BookingRosterStudent::getCreatedAt))
+                .toList();
+
+        // Xe chưa khai seatCapacity bị bỏ qua (không đoán số) — operator tự điền rồi chạy lại sau.
+        Map<UUID, Integer> remainingSeats = new LinkedHashMap<>();
+        for (OperationVehicle vehicle : vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)) {
+            if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() <= 0) {
+                continue;
+            }
+            int occupied = (int) vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
+            int free = vehicle.getSeatCapacity() - occupied;
+            if (free > 0) {
+                remainingSeats.put(vehicle.getId(), free);
+            }
+        }
+
+        List<OperationVehicleRoster> newAssignments = new ArrayList<>();
+        for (BookingRosterStudent student : pending) {
+            UUID targetVehicleId = remainingSeats.entrySet().stream()
+                    .filter(entry -> entry.getValue() > 0)
+                    .map(Map.Entry::getKey)
+                    .findFirst()
+                    .orElse(null);
+            if (targetVehicleId == null) {
+                break;
+            }
+            newAssignments.add(new OperationVehicleRoster(planId, targetVehicleId, student.getId(), actorAccountId));
+            remainingSeats.merge(targetVehicleId, -1, Integer::sum);
+        }
+        vehicleRosterRepository.saveAll(newAssignments);
+
+        return new AutoAssignVehicleResponse(newAssignments.size(), pending.size() - newAssignments.size());
     }
 
     private void requireNotLocked(OperationPlan plan, boolean actorIsManagerOrAdmin) {

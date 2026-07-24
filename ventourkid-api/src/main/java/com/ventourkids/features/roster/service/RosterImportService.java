@@ -183,6 +183,15 @@ public class RosterImportService {
         }
 
         OperationPlan operationPlan = ensureOperationPlan(booking);
+        if (operationPlan.getRosterLockedAt() != null) {
+            auditService.recordDenied(booking, request.uploadedByUserId());
+            RosterImportResponse response = new RosterImportResponse(null, RosterImportStatus.REJECTED,
+                    0, 0, 0, List.of(), List.of(new RosterRowError(
+                    0, "bookingId", RosterErrorCode.ROSTER_LOCKED,
+                    "Roster has been locked (chốt danh sách) and can no longer be re-imported")));
+            throw new RosterImportException("Roster has been locked and can no longer be re-imported",
+                    HttpStatus.CONFLICT, response);
+        }
         UUID schoolId = booking.getSchoolId();
         Instant retentionExpiresAt = retentionDeadline(booking);
         byte[] fileBytes = readFileBytes(request);
@@ -382,14 +391,14 @@ public class RosterImportService {
         long rowsPreparedNanos = System.nanoTime();
 
         if (mode == RosterReImportMode.REPLACE) {
+            // Gộp 1 luồng import duy nhất (2026-07-24) — REPLACE không còn giới hạn theo scope,
+            // ghi đè cả 2 danh sách hễ file mới có ít nhất 1 dòng hợp lệ cho danh sách đó (không
+            // xoá danh sách mà file mới không đóng góp gì, tránh xoá nhầm khi file rỗng/lỗi).
             Instant deletedAt = Instant.now();
-            RosterImportScope scope = request.importScope();
-            boolean replaceStudents = scope == RosterImportScope.STUDENTS
-                    && (!rosterRows.isEmpty()
-                    || (!rows.isEmpty() && failedStudentRowNumbers.size() < rows.size()));
-            boolean replaceAccompanying = scope == RosterImportScope.ACCOMPANYING
-                    && (!accompanyingInserts.isEmpty()
-                    || (!accompanyingRows.isEmpty() && failedAccompanyingRowNumbers.size() < accompanyingRows.size()));
+            boolean replaceStudents = !rosterRows.isEmpty()
+                    || (!rows.isEmpty() && failedStudentRowNumbers.size() < rows.size());
+            boolean replaceAccompanying = !accompanyingInserts.isEmpty()
+                    || (!accompanyingRows.isEmpty() && failedAccompanyingRowNumbers.size() < accompanyingRows.size());
             if (replaceStudents) {
                 bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
             }
