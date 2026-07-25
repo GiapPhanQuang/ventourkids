@@ -27,7 +27,7 @@ class TrackingRemoteDataSource {
 
   Future<List<TrackingOperationViewModel>> getOperations({int page = 0}) async {
     final response = await _dioClient.dio.get(
-      '/api/v1/tracking/operations',
+      '/v1/tracking/operations',
       queryParameters: {'page': page, 'size': 20, 'sort': 'tourDate,desc'},
     );
     final data = _unwrap(response.data);
@@ -41,7 +41,7 @@ class TrackingRemoteDataSource {
 
   Future<TrackingSnapshotViewModel> getSnapshot(String operationPlanId) async {
     final response = await _dioClient.dio.get(
-      '/api/v1/tracking/operations/$operationPlanId/snapshot',
+      '/v1/tracking/operations/$operationPlanId/snapshot',
     );
     final data = _unwrap(response.data);
     if (data is! Map) throw const FormatException('Invalid tracking snapshot');
@@ -50,18 +50,18 @@ class TrackingRemoteDataSource {
 
   Future<Response<dynamic>> getVehicleLocation(String operationPlanId) {
     return _dioClient.dio.get(
-      '/api/v1/tracking/locations',
+      '/v1/tracking/locations',
       queryParameters: {'operationPlanId': operationPlanId},
     );
   }
 
   Future<Response<dynamic>> getTargetLocation(String assignmentId) {
-    return _dioClient.dio.get('/api/v1/tracking/locations/$assignmentId');
+    return _dioClient.dio.get('/v1/tracking/locations/$assignmentId');
   }
 
   Future<Response<dynamic>> getRawLocation() {
     return _dioClient.dio.get(
-      '/api/v1/tracking/raw-telemetry',
+      '/v1/tracking/raw-telemetry',
       options: Options(headers: {'X-Audit-Reason': 'tracking-dashboard-access'}),
     );
   }
@@ -71,7 +71,7 @@ class TrackingRemoteDataSource {
     String? lastEventId,
   }) async* {
     final ticketResponse = await _dioClient.dio.post(
-      '/api/v1/tracking/realtime-tickets',
+      '/v1/tracking/realtime-tickets',
       data: {'operationPlanId': operationPlanId},
     );
     final ticketData = _unwrap(ticketResponse.data);
@@ -79,7 +79,7 @@ class TrackingRemoteDataSource {
     if (ticket == null || ticket.isEmpty) throw const FormatException('Invalid realtime ticket');
 
     final response = await _dioClient.dio.get<ResponseBody>(
-      '/api/v1/tracking/stream',
+      '/v1/tracking/stream',
       queryParameters: {
         'ticket': ticket,
         if (lastEventId != null && lastEventId.isNotEmpty) 'lastEventId': lastEventId,
@@ -129,7 +129,7 @@ class TrackingRemoteDataSource {
     String qrPayload,
   ) async {
     final response = await _dioClient.dio.post(
-      '/api/v1/tracking/assignments/$assignmentId/replacement-preview',
+      '/v1/tracking/assignments/$assignmentId/replacement-preview',
       data: {'newDeviceQrPayload': qrPayload},
     );
     final data = _unwrap(response.data);
@@ -143,27 +143,27 @@ class TrackingRemoteDataSource {
     String reason,
   ) async {
     await _dioClient.dio.post(
-      '/api/v1/tracking/assignments/$assignmentId/replace-device',
+      '/v1/tracking/assignments/$assignmentId/replace-device',
       data: {'newDeviceQrPayload': qrPayload, 'reason': reason},
     );
   }
 
   Future<void> sendSos(String operationPlanId, String assignmentId, String message) async {
     await _dioClient.dio.post(
-      '/api/v1/tracking/operations/$operationPlanId/sos',
+      '/v1/tracking/operations/$operationPlanId/sos',
       data: {'assignmentId': assignmentId, 'message': message, 'confirmed': true},
     );
   }
 
   Future<void> acknowledgeAlert(String operationPlanId, String alertId) async {
     await _dioClient.dio.post(
-      '/api/v1/tracking/operations/$operationPlanId/alerts/$alertId/acknowledge',
+      '/v1/tracking/operations/$operationPlanId/alerts/$alertId/acknowledge',
     );
   }
 
   Future<void> createIncident(String operationPlanId, Map<String, dynamic> payload) async {
     await _dioClient.dio.post(
-      '/api/v1/tracking/operations/$operationPlanId/incidents',
+      '/v1/tracking/operations/$operationPlanId/incidents',
       data: payload,
       options: Options(headers: {'Idempotency-Key': payload['idempotencyKey']}),
     );
@@ -171,13 +171,13 @@ class TrackingRemoteDataSource {
 
   Future<void> confirmDeparture(String operationPlanId, String vehicleId) async {
     await _dioClient.dio.post(
-      '/api/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/departure',
+      '/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/departure',
     );
   }
 
   Future<void> confirmArrival(String operationPlanId, String vehicleId) async {
     await _dioClient.dio.post(
-      '/api/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/arrival',
+      '/v1/tracking/operations/$operationPlanId/vehicles/$vehicleId/journeys/arrival',
     );
   }
 }

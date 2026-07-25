@@ -5,10 +5,9 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:map4d_map/map4d_map.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -31,7 +30,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
   DateTime? _startedAt;
   Duration _elapsed = Duration.zero;
   double _distanceMeters = 0;
-  List<LatLng> _points = const [];
+  List<ActivityCoordinate> _points = const [];
   List<MediaActivityRecord> _records = const [];
   String _period = 'WEEK';
   String? _error;
@@ -75,7 +74,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
           accuracy: LocationAccuracy.best,
         ),
       );
-      final firstPoint = LatLng(first.latitude, first.longitude);
+      final firstPoint = ActivityCoordinate(first.latitude, first.longitude);
       final startedAt = DateTime.now();
 
       setState(() {
@@ -131,7 +130,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
     if (!_tracking) return;
     if (position.accuracy > 80) return;
 
-    final next = LatLng(position.latitude, position.longitude);
+    final next = ActivityCoordinate(position.latitude, position.longitude);
     final currentPoints = [..._points];
     final previous = currentPoints.isEmpty ? null : currentPoints.last;
     var distanceDelta = 0.0;
@@ -171,7 +170,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
       startedAt: startedAt,
       endedAt: DateTime.now(),
       distanceMeters: _distanceMeters,
-      points: List<LatLng>.from(_points),
+      points: List<ActivityCoordinate>.from(_points),
     );
     await ref.read(mediaActivityLocalDataSourceProvider).saveRecord(record);
     if (!mounted) return;
@@ -281,7 +280,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
   Widget build(BuildContext context) {
     final currentDuration = _tracking ? _elapsed : Duration.zero;
     final latestRecordPoints = _records.isEmpty
-        ? const <LatLng>[]
+        ? const <ActivityCoordinate>[]
         : _records.first.points;
     final points = _tracking ? _points : latestRecordPoints;
     return RefreshIndicator(
@@ -459,13 +458,50 @@ class _MetricCard extends StatelessWidget {
   }
 }
 
-class _RouteMap extends StatelessWidget {
+class _RouteMap extends StatefulWidget {
   const _RouteMap({required this.points});
 
-  final List<LatLng> points;
+  final List<ActivityCoordinate> points;
+
+  @override
+  State<_RouteMap> createState() => _RouteMapState();
+}
+
+class _RouteMapState extends State<_RouteMap> {
+  MFMapViewController? _controller;
+
+  List<MFLatLng> get _coordinates => widget.points
+      .map((point) => MFLatLng(point.latitude, point.longitude))
+      .toList();
+
+  Future<void> _fitRoute() async {
+    final controller = _controller;
+    final points = _coordinates;
+    if (controller == null || points.isEmpty) return;
+    if (points.length == 1) {
+      await controller.animateCamera(
+        MFCameraUpdate.newLatLngZoom(points.first, 15),
+      );
+      return;
+    }
+    final minLat = points.map((point) => point.latitude).reduce(math.min);
+    final maxLat = points.map((point) => point.latitude).reduce(math.max);
+    final minLng = points.map((point) => point.longitude).reduce(math.min);
+    final maxLng = points.map((point) => point.longitude).reduce(math.max);
+    await controller.animateCamera(
+      MFCameraUpdate.newLatLngBounds(
+        MFLatLngBounds(
+          southwest: MFLatLng(minLat, minLng),
+          northeast: MFLatLng(maxLat, maxLng),
+        ),
+        48,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final points = _coordinates;
     if (points.isEmpty) {
       return const AspectRatio(
         aspectRatio: 1.45,
@@ -485,52 +521,39 @@ class _RouteMap extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: AspectRatio(
         aspectRatio: 1.45,
-        child: FlutterMap(
-          key: ValueKey('${points.length}-${points.last}'),
-          options: MapOptions(
-            initialCenter: points.last,
-            initialZoom: points.length > 1 ? 16 : 15,
+        child: MFMapView(
+          key: ValueKey('${points.length}-${points.last.latitude}'),
+          initialCameraPosition: MFCameraPosition(
+            target: points.last,
+            zoom: points.length > 1 ? 16 : 15,
           ),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.ventourkids.mobile',
-            ),
-            if (points.length > 1)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
+          polylines: points.length > 1
+              ? {
+                  MFPolyline(
+                    polylineId: const MFPolylineId('activity-route'),
                     points: points,
                     color: AppTheme.navy,
-                    strokeWidth: 5,
+                    width: 5,
                   ),
-                ],
-              ),
-            MarkerLayer(
-              markers: [
-                Marker(
-                  point: points.first,
-                  width: 34,
-                  height: 34,
-                  child: const Icon(
-                    Icons.trip_origin_rounded,
-                    color: Colors.green,
-                    size: 28,
-                  ),
-                ),
-                Marker(
-                  point: points.last,
-                  width: 34,
-                  height: 34,
-                  child: const Icon(
-                    Icons.location_on_rounded,
-                    color: Colors.red,
-                    size: 32,
-                  ),
-                ),
-              ],
+                }
+              : const {},
+          markers: {
+            MFMarker(
+              markerId: const MFMarkerId('activity-start'),
+              position: points.first,
+              infoWindow: const MFInfoWindow(title: 'Điểm bắt đầu'),
             ),
-          ],
+            MFMarker(
+              markerId: const MFMarkerId('activity-end'),
+              position: points.last,
+              infoWindow: const MFInfoWindow(title: 'Điểm kết thúc'),
+            ),
+          },
+          buildingsEnabled: false,
+          onMapCreated: (controller) {
+            _controller = controller;
+            _fitRoute();
+          },
         ),
       ),
     );
@@ -679,7 +702,7 @@ class _InlineWarning extends StatelessWidget {
 class _RoutePreviewPainter extends CustomPainter {
   const _RoutePreviewPainter(this.points);
 
-  final List<LatLng> points;
+  final List<ActivityCoordinate> points;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -736,7 +759,12 @@ bool _isSameDate(DateTime a, DateTime b) {
   return a.year == b.year && a.month == b.month && a.day == b.day;
 }
 
-void _drawRoute(Canvas canvas, Rect rect, List<LatLng> points, double width) {
+void _drawRoute(
+  Canvas canvas,
+  Rect rect,
+  List<ActivityCoordinate> points,
+  double width,
+) {
   if (points.length < 2) {
     canvas.drawCircle(rect.center, width * 2, Paint()..color = AppTheme.navy);
     return;
@@ -749,7 +777,7 @@ void _drawRoute(Canvas canvas, Rect rect, List<LatLng> points, double width) {
   final latRange = math.max(maxLat - minLat, 0.00001);
   final lngRange = math.max(maxLng - minLng, 0.00001);
 
-  Offset project(LatLng point) {
+  Offset project(ActivityCoordinate point) {
     final x = rect.left + ((point.longitude - minLng) / lngRange) * rect.width;
     final y =
         rect.bottom - ((point.latitude - minLat) / latRange) * rect.height;
