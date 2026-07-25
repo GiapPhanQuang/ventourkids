@@ -36,7 +36,6 @@ import AppPageHeader from '../../../shared/components/AppPageHeader'
 import AppTextField from '../../../shared/components/AppTextField'
 import { viewableMediaUrl } from '../../../shared/utils/mediaUrl'
 import ApiResultPanel from '../components/ApiResultPanel'
-import EmbeddingField from '../components/EmbeddingField'
 import FormSection from '../components/FormSection'
 import {
   captureFaceAttendanceImage,
@@ -615,14 +614,21 @@ function FaceOpsConsolePage() {
   useEffect(() => {
     if (tab !== 'search') return undefined
     const query = studentSearch.name.trim()
+    let canceled = false
+
     if (query.length < 2) {
-      setStudentSearchResults([])
-      setStudentSearchError('')
-      setStudentSearchLoading(false)
-      return undefined
+      const clearId = window.setTimeout(() => {
+        if (canceled) return
+        setStudentSearchResults([])
+        setStudentSearchError('')
+        setStudentSearchLoading(false)
+      }, 0)
+      return () => {
+        canceled = true
+        window.clearTimeout(clearId)
+      }
     }
 
-    let canceled = false
     const timeoutId = window.setTimeout(async () => {
       setStudentSearchLoading(true)
       setStudentSearchError('')
@@ -651,7 +657,7 @@ function FaceOpsConsolePage() {
       canceled = true
       window.clearTimeout(timeoutId)
     }
-  }, [tab, studentSearch.name, studentSearch.schoolId, studentSearch.classId, studentSearch.tourId, studentSearch.enrolled, studentSearch.size])
+  }, [tab, studentSearch])
 
   useEffect(() => () => {
     autoScanRunRef.current += 1
@@ -1874,6 +1880,8 @@ function FaceOpsConsolePage() {
     </Stack>
   )
 
+  const showTripMediaReviewSections = false
+
   const mediaPanel = (
     <Stack spacing={2.5}>
       <FormSection
@@ -2000,7 +2008,7 @@ function FaceOpsConsolePage() {
         </Grid>
       </FormSection>
 
-      {false ? (
+      {showTripMediaReviewSections ? (
         <>
       <FormSection
         title="AI Processing / Review Queue"

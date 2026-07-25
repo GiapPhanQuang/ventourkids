@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Archive, BookOpen, Package, Plus, TrendingUp, XCircle } from 'lucide-react'
+import { Archive, BookOpen, Package, Plus, TrendingUp } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 

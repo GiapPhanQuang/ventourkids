@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ventourkid_mobile/core/error/app_failure.dart';
+import 'package:ventourkid_mobile/features/auth/data/models/accept_invitation_model.dart';
 import 'package:ventourkid_mobile/features/auth/domain/entities/register_draft.dart';
 import 'package:ventourkid_mobile/features/auth/domain/repositories/auth_repository.dart';
 import 'package:ventourkid_mobile/features/auth/presentation/viewmodels/auth_view_model.dart';
@@ -112,4 +113,20 @@ class _FakeAuthRepository implements AuthRepository {
   Future<String?> getUserRole() async {
     return 'PARENT';
   }
+
+  @override
+  Future<AcceptInvitationModel> acceptInvitation({required String token}) async {
+    return const AcceptInvitationModel(
+      challengeToken: 'challenge-token',
+      expiresInSeconds: 900,
+      phoneNumberMasked: '+84***000',
+    );
+  }
+
+  @override
+  Future<void> setInvitationPassword({
+    required String challengeToken,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {}
 }

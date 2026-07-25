@@ -34,6 +34,16 @@ public class LivestreamSession {
     @Column(name = "tour_id", nullable = false)
     private UUID tourId;
 
+    @Column(name = "operation_vehicle_id")
+    private UUID operationVehicleId;
+
+    @Column(name = "checkpoint_id")
+    private UUID checkpointId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "audience_scope", nullable = false, length = 32)
+    private LivestreamAudienceScope audienceScope = LivestreamAudienceScope.VEHICLE;
+
     /**
      * ID của Tour Guide đã khởi tạo phiên.
      * Tham chiếu tới {@link com.ventourkids.features.identity.entity.Account#getId()}.
@@ -130,6 +140,30 @@ public class LivestreamSession {
 
     /** @param tourId UUID của tour cần gán. */
     public void setTourId(UUID tourId) { this.tourId = tourId; }
+
+    public UUID getOperationVehicleId() {
+        return operationVehicleId;
+    }
+
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
+    }
+
+    public UUID getCheckpointId() {
+        return checkpointId;
+    }
+
+    public void setCheckpointId(UUID checkpointId) {
+        this.checkpointId = checkpointId;
+    }
+
+    public LivestreamAudienceScope getAudienceScope() {
+        return audienceScope;
+    }
+
+    public void setAudienceScope(LivestreamAudienceScope audienceScope) {
+        this.audienceScope = audienceScope != null ? audienceScope : LivestreamAudienceScope.VEHICLE;
+    }
 
     /** @return UUID của Guide đã tạo phiên. */
     public UUID getGuideId() { return guideId; }

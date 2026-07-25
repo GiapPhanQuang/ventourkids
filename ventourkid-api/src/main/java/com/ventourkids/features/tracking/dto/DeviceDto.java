@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.dto;
 
+import com.ventourkids.features.tracking.entity.GpsDevice;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -32,6 +33,35 @@ public class DeviceDto {
         private String mqttPassword;
         private Integer protocolVersion;
         private String status;
+    }
+
+    /** Bundle "reveal-once" — chỉ trả raw secret khi đăng ký/xoay credential/reveal, không bao giờ lưu lại raw. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class ProvisioningBundleResponse {
+        private String deviceCode;
+        private String credentialRef;
+        private String secret;
+        private String mqttBrokerUrl;
+        private String mqttClientId;
+        private String mqttUsername;
+        private String mqttPassword;
+        private String mqttTopic;
+        private String httpsEndpoint;
+        private String qrPayload;
+        private String qrCodeDataUri;
+    }
+
+    /** Kết quả cho register/rotate/reveal — device luôn có, provisioning null khi broker chưa đồng bộ xong. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class DeviceProvisioningResult {
+        private GpsDevice device;
+        private ProvisioningBundleResponse provisioning;
     }
 
     @Data

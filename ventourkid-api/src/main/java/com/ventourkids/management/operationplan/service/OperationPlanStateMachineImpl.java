@@ -5,13 +5,15 @@ import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.service.BookingStateMachine;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
-import com.ventourkids.management.operationplan.entity.OperationPlanStatusHistory;
-import com.ventourkids.management.operationplan.repository.OperationPlanStatusHistoryRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -59,16 +61,21 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
             Set.of(OperationPlanTransitionEvent.START);
     private static final Set<OperationPlanTransitionEvent> SYNCS_BOOKING_COMPLETED =
             Set.of(OperationPlanTransitionEvent.COMPLETE);
+    private static final Set<OperationPlanStatus> EXPIRES_FIELD_GRANTS = EnumSet.of(
+            OperationPlanStatus.COMPLETED, OperationPlanStatus.CANCELLED);
 
-    private final OperationPlanStatusHistoryRepository historyRepository;
+    private final AuditLogRepository auditLogRepository;
     private final BookingRepository bookingRepository;
     private final BookingStateMachine bookingStateMachine;
+    private final TripFieldGrantService tripFieldGrantService;
 
-    public OperationPlanStateMachineImpl(OperationPlanStatusHistoryRepository historyRepository,
-            BookingRepository bookingRepository, BookingStateMachine bookingStateMachine) {
-        this.historyRepository = historyRepository;
+    public OperationPlanStateMachineImpl(AuditLogRepository auditLogRepository,
+            BookingRepository bookingRepository, BookingStateMachine bookingStateMachine,
+            TripFieldGrantService tripFieldGrantService) {
+        this.auditLogRepository = auditLogRepository;
         this.bookingRepository = bookingRepository;
         this.bookingStateMachine = bookingStateMachine;
+        this.tripFieldGrantService = tripFieldGrantService;
     }
 
     @Override
@@ -83,13 +90,11 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
         OperationPlanStatus fromStatus = plan.getStatus();
         plan.setStatus(rule.to());
 
-        OperationPlanStatusHistory history = new OperationPlanStatusHistory();
-        history.setOperationPlanId(plan.getId());
-        history.setFromStatus(fromStatus.name());
-        history.setToStatus(rule.to().name());
-        history.setActorAccountId(actorAccountId);
-        history.setReason(reason);
-        historyRepository.save(history);
+        AuditLog log = AuditLog.of("OPERATION_PLAN", "STATUS_CHANGE", actorAccountId, plan.getId(), "OPERATION_PLAN");
+        log.setFromStatus(fromStatus.name());
+        log.setToStatus(rule.to().name());
+        log.setReason(reason);
+        auditLogRepository.save(log);
 
         // ADR-OPPLAN-state-machine-and-seed §D1 — IN_PROGRESS/COMPLETED đồng bộ ngược Booking.
         if (SYNCS_BOOKING_ONGOING.contains(event)) {
@@ -97,17 +102,19 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
         } else if (SYNCS_BOOKING_COMPLETED.contains(event)) {
             syncBooking(plan, BookingTransitionEvent.TOUR_COMPLETED, actorAccountId);
         }
+
+        if (EXPIRES_FIELD_GRANTS.contains(rule.to())) {
+            tripFieldGrantService.expireAllForPlan(plan.getId());
+        }
     }
 
     @Override
     public void recordLeadReassignment(OperationPlan plan, UUID actorAccountId, String reason) {
-        OperationPlanStatusHistory history = new OperationPlanStatusHistory();
-        history.setOperationPlanId(plan.getId());
-        history.setFromStatus(plan.getStatus().name());
-        history.setToStatus(plan.getStatus().name());
-        history.setActorAccountId(actorAccountId);
-        history.setReason(reason);
-        historyRepository.save(history);
+        AuditLog log = AuditLog.of("OPERATION_PLAN", "STATUS_CHANGE", actorAccountId, plan.getId(), "OPERATION_PLAN");
+        log.setFromStatus(plan.getStatus().name());
+        log.setToStatus(plan.getStatus().name());
+        log.setReason(reason);
+        auditLogRepository.save(log);
     }
 
     private void syncBooking(OperationPlan plan, BookingTransitionEvent event, UUID actorAccountId) {

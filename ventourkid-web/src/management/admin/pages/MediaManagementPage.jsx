@@ -122,9 +122,19 @@ function MediaManagementPage() {
   useEffect(() => {
     const nextPrefix = searchParams.get('prefix') || ''
     if (nextPrefix === prefix) return
-    setPrefix(nextPrefix)
-    setTokenStack([])
-    load({ reset: true, prefixOverride: nextPrefix })
+
+    let cancelled = false
+    void (async () => {
+      await Promise.resolve()
+      if (cancelled) return
+      setPrefix(nextPrefix)
+      setTokenStack([])
+      load({ reset: true, prefixOverride: nextPrefix })
+    })()
+
+    return () => {
+      cancelled = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
@@ -137,14 +147,26 @@ function MediaManagementPage() {
   }, [tokenStack])
 
   useEffect(() => {
+    let cancelled = false
+
     if (!uploadFile || !uploadFile.type?.startsWith('image/')) {
-      setUploadPreviewUrl('')
-      return undefined
+      const clearId = window.setTimeout(() => {
+        if (!cancelled) setUploadPreviewUrl('')
+      }, 0)
+      return () => {
+        cancelled = true
+        window.clearTimeout(clearId)
+      }
     }
 
     const objectUrl = URL.createObjectURL(uploadFile)
-    setUploadPreviewUrl(objectUrl)
+    const setId = window.setTimeout(() => {
+      if (!cancelled) setUploadPreviewUrl(objectUrl)
+    }, 0)
+
     return () => {
+      cancelled = true
+      window.clearTimeout(setId)
       URL.revokeObjectURL(objectUrl)
     }
   }, [uploadFile])
@@ -156,41 +178,45 @@ function MediaManagementPage() {
     if (!imageRows.length) return undefined
 
     let cancelled = false
-    setPreviewLoadingKeys((current) => {
-      const next = { ...current }
-      imageRows.forEach((item) => {
-        next[item.key] = true
-      })
-      return next
-    })
-
-    Promise.all(imageRows.map(async (item) => {
-      try {
-        const data = await getS3DownloadUrl(item.key)
-        return { key: item.key, url: data.url }
-      } catch {
-        return { key: item.key, url: null }
-      }
-    })).then((results) => {
+    const startId = window.setTimeout(() => {
       if (cancelled) return
-      setPreviewUrls((current) => {
-        const next = { ...current }
-        results.forEach((item) => {
-          next[item.key] = item.url || ''
-        })
-        return next
-      })
       setPreviewLoadingKeys((current) => {
         const next = { ...current }
-        results.forEach((item) => {
-          delete next[item.key]
+        imageRows.forEach((item) => {
+          next[item.key] = true
         })
         return next
       })
-    })
+
+      Promise.all(imageRows.map(async (item) => {
+        try {
+          const data = await getS3DownloadUrl(item.key)
+          return { key: item.key, url: data.url }
+        } catch {
+          return { key: item.key, url: null }
+        }
+      })).then((results) => {
+        if (cancelled) return
+        setPreviewUrls((current) => {
+          const next = { ...current }
+          results.forEach((item) => {
+            next[item.key] = item.url || ''
+          })
+          return next
+        })
+        setPreviewLoadingKeys((current) => {
+          const next = { ...current }
+          results.forEach((item) => {
+            delete next[item.key]
+          })
+          return next
+        })
+      })
+    }, 0)
 
     return () => {
       cancelled = true
+      window.clearTimeout(startId)
     }
   }, [objects, previewUrls])
 

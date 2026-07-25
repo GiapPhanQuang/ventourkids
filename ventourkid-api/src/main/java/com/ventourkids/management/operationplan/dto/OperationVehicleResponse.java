@@ -11,6 +11,10 @@ public record OperationVehicleResponse(
         String plateNumber,
         String driverName,
         String driverPhone,
+        UUID tourGuideProfileId,
+        String tourGuideFullName,
+        String trackerDeviceCode,
+        int studentCount,
         Instant createdAt,
         Instant updatedAt) {
 }

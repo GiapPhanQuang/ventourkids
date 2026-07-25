@@ -1,0 +1,48 @@
+import 'package:go_router/go_router.dart';
+
+import 'presentation/views/create_incident_screen.dart';
+import 'presentation/views/incident_detail_screen.dart';
+import 'presentation/views/incident_list_screen.dart';
+import 'presentation/views/missing_student_alert_screen.dart';
+
+/// Route definitions for the incident feature (Epic 17).
+///
+/// Register these routes in the app's root [GoRouter] configuration.
+///
+/// Routes:
+/// - `/incident/list` — [IncidentListScreen] — tour incident list (Guide/Teacher)
+/// - `/incident/create` — [CreateIncidentScreen] — report new incident (UC-INC-01)
+/// - `/incident/missing` — [MissingStudentAlertScreen] — emergency UC-EMG-01
+/// - `/incident/:id` — [IncidentDetailScreen]
+/// - `/incident/:id/evidence` — TODO: AttachEvidenceScreen
+/// - `/incident/child/:studentId` — TODO: ChildIncidentReportScreen (UC-PAR-09)
+final incidentRoutes = [
+  GoRoute(
+    path: '/incident/list',
+    builder: (context, state) {
+      final tourId = state.uri.queryParameters['tourId'] ?? '';
+      return IncidentListScreen(tourId: tourId);
+    },
+  ),
+  GoRoute(
+    path: '/incident/create',
+    builder: (context, state) {
+      final tourId = state.uri.queryParameters['tourId'] ?? '';
+      return CreateIncidentScreen(tourId: tourId);
+    },
+  ),
+  GoRoute(
+    path: '/incident/missing',
+    builder: (context, state) {
+      final tourId = state.uri.queryParameters['tourId'] ?? '';
+      return MissingStudentAlertScreen(tourId: tourId);
+    },
+  ),
+  GoRoute(
+    path: '/incident/:id',
+    builder: (context, state) {
+      final incidentId = state.pathParameters['id'] ?? '';
+      return IncidentDetailScreen(incidentId: incidentId);
+    },
+  ),
+];

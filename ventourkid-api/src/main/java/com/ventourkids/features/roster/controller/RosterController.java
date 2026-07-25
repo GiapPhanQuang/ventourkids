@@ -4,6 +4,7 @@ import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.roster.dto.AccompanyingAdultResponse;
+import com.ventourkids.features.roster.dto.BookingOperationPlanRefResponse;
 import com.ventourkids.features.roster.dto.RosterImportScope;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterImportRequest;
@@ -16,6 +17,7 @@ import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.RosterImportException;
 import com.ventourkids.features.roster.service.RosterImportService;
 import com.ventourkids.features.roster.service.RosterStudentQueryService;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +48,7 @@ public class RosterController {
     private final AccompanyingQueryService accompanyingQueryService;
     private final RosterAuthorizationService authorizationService;
     private final BookingRepository bookingRepository;
+    private final OperationPlanRepository operationPlanRepository;
 
     /**
      * Creates a roster controller.
@@ -54,12 +57,14 @@ public class RosterController {
                             RosterStudentQueryService rosterStudentQueryService,
                             AccompanyingQueryService accompanyingQueryService,
                             RosterAuthorizationService authorizationService,
-                            BookingRepository bookingRepository) {
+                            BookingRepository bookingRepository,
+                            OperationPlanRepository operationPlanRepository) {
         this.rosterImportService = rosterImportService;
         this.rosterStudentQueryService = rosterStudentQueryService;
         this.accompanyingQueryService = accompanyingQueryService;
         this.authorizationService = authorizationService;
         this.bookingRepository = bookingRepository;
+        this.operationPlanRepository = operationPlanRepository;
     }
 
     /**
@@ -139,6 +144,34 @@ public class RosterController {
         }
         return ResponseEntity.ok(ApiResponse.success("Roster students retrieved",
                 rosterStudentQueryService.list(bookingId, status, className, query)));
+    }
+
+    /**
+     * Returns the operation plan id for a booking (roster-authorized).
+     * Used by invite UI for roles that have ROSTER_VIEW but not OPERATIONPLAN_VIEW
+     * (e.g. SCHOOL_REPRESENTATIVE).
+     */
+    @GetMapping("/operation-plan")
+    public ResponseEntity<ApiResponse<BookingOperationPlanRefResponse>> getOperationPlanRef(
+            @PathVariable UUID bookingId,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        return operationPlanRepository.findByBookingId(bookingId)
+                .map(plan -> ResponseEntity.ok(ApiResponse.success(
+                        "Operation plan reference",
+                        new BookingOperationPlanRefResponse(plan.getId()))))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiResponse<>(
+                        false, "Operation plan not found for booking", null, Instant.now())));
     }
 
     @GetMapping("/accompanying")

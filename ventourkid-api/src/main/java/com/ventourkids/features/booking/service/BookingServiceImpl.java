@@ -288,13 +288,17 @@ public class BookingServiceImpl implements BookingService {
         }
         boolean owns;
         if (actorRoles.contains("SALES_STAFF")) {
-            owns = actorProfileId.equals(booking.getSalesStaffProfileId());
-        } else {
+            owns = actorProfileId != null && actorProfileId.equals(booking.getSalesStaffProfileId());
+        } else if (actorRoles.contains("SCHOOL_REPRESENTATIVE")) {
             // Seat+snapshot: quyền là CỦA TRƯỜNG, không của cá nhân seat — trường bàn giao người đại
             // diện thì seat mới vẫn phải mở được booking cũ của trường mình. So profileId trước
             // (nhanh, khớp đa số), fallback so school_id (booking cũ chưa backfill school_id → false).
-            owns = actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
-                    || isSameSchool(actorProfileId, booking.getSchoolId());
+            owns = actorProfileId != null && (actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
+                    || isSameSchool(actorProfileId, booking.getSchoolId()));
+        } else {
+            // Role không liên quan đến booking (PARENT, TEACHER, TOUR_OPERATOR_STAFF...) — actorProfileId
+            // không được BookingActorResolver resolve nên luôn null; từ chối thẳng thay vì NPE.
+            owns = false;
         }
         if (!owns) {
             throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this booking", HttpStatus.FORBIDDEN);

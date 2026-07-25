@@ -56,11 +56,14 @@ export function useAiChat() {
       rotateGuestSessionAfterLogout()
     }
 
-    setIsBootstrapping(true)
-    setMessages([])
-    setConversationId(null)
-
     async function bootstrapConversation() {
+      await Promise.resolve()
+      if (!active) return
+
+      setIsBootstrapping(true)
+      setMessages([])
+      setConversationId(null)
+
       try {
         const sessionId = accountId
           ? resolveChatSessionId(accountId)
@@ -86,7 +89,7 @@ export function useAiChat() {
       }
     }
 
-    bootstrapConversation()
+    void bootstrapConversation()
     return () => {
       active = false
     }

@@ -18,13 +18,12 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     // keyword đã là pattern "%...%" viết thường sẵn từ service — xem TourGuideProfileRepository.search
     // để biết lý do không dùng CONCAT/`||` với bind param trong JPQL trên Postgres.
     @Query("""
-        SELECT v FROM Vehicle v JOIN FETCH v.vehicleType t JOIN FETCH v.provider p
+        SELECT v FROM Vehicle v JOIN FETCH v.provider p
         WHERE (:status IS NULL OR v.status = :status)
           AND (:providerId IS NULL OR p.id = :providerId)
-          AND (:typeId IS NULL OR t.id = :typeId)
           AND (:keyword IS NULL OR LOWER(v.plateNumber) LIKE :keyword)
         ORDER BY v.plateNumber ASC
         """)
     List<Vehicle> search(@Param("status") VehicleStatus status, @Param("providerId") UUID providerId,
-            @Param("typeId") UUID typeId, @Param("keyword") String keyword);
+            @Param("keyword") String keyword);
 }

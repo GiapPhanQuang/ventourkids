@@ -13,7 +13,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Assigns a roster student to an operation vehicle (replaces legacy operation_group_id on students).
+ * Student → vehicle assignment history (replaces the dropped {@code operation_groups} /
+ * {@code operation_group_id} direct-FK model). Reassigning a student deactivates the previous row
+ * instead of overwriting it, so past assignments stay auditable.
  */
 @Entity
 @Table(name = "operation_vehicle_rosters")
@@ -108,7 +110,27 @@ public class OperationVehicleRoster implements Persistable<UUID> {
         return rosterStudentId;
     }
 
+    public UUID getAssignedByAccountId() {
+        return assignedByAccountId;
+    }
+
     public boolean isActive() {
         return active;
+    }
+
+    public Instant getAssignedAt() {
+        return assignedAt;
+    }
+
+    public Instant getUnassignedAt() {
+        return unassignedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 }

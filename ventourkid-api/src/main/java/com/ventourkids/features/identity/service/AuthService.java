@@ -20,12 +20,12 @@ import com.ventourkids.features.identity.entity.AccountRoleAssignment;
 import com.ventourkids.features.identity.entity.AccountRoleId;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AuthProvider;
-import com.ventourkids.features.identity.entity.ParentProfile;
+import com.ventourkids.features.identity.entity.UserProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
-import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
+import com.ventourkids.features.identity.repository.UserProfileRepository;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
@@ -55,7 +55,7 @@ public class AuthService {
     private final AccountRepository accountRepository;
     private final AccountPermissionRepository accountPermissionRepository;
     private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
-    private final ParentProfileRepository parentProfileRepository;
+    private final UserProfileRepository userProfileRepository;
     private final RoleRepository roleRepository;
     private final PhoneNumberValidator phoneNumberValidator;
     private final PasswordValidator passwordValidator;
@@ -74,7 +74,7 @@ public class AuthService {
             AccountRepository accountRepository,
             AccountPermissionRepository accountPermissionRepository,
             AccountRoleAssignmentRepository accountRoleAssignmentRepository,
-            ParentProfileRepository parentProfileRepository,
+            UserProfileRepository userProfileRepository,
             RoleRepository roleRepository,
             PhoneNumberValidator phoneNumberValidator,
             PasswordValidator passwordValidator,
@@ -91,7 +91,7 @@ public class AuthService {
         this.accountRepository = accountRepository;
         this.accountPermissionRepository = accountPermissionRepository;
         this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
-        this.parentProfileRepository = parentProfileRepository;
+        this.userProfileRepository = userProfileRepository;
         this.roleRepository = roleRepository;
         this.phoneNumberValidator = phoneNumberValidator;
         this.passwordValidator = passwordValidator;
@@ -194,6 +194,7 @@ public class AuthService {
         account.setTermsVersion(CURRENT_TERMS_VERSION);
         Account saved = accountRepository.save(account);
         assignSystemRole(saved, AccountRole.PARENT);
+        ensureParentProfile(saved);
         otpService.clearRegisterOtp(identifier.value());
         return toAccountResponse(saved);
     }
@@ -254,6 +255,12 @@ public class AuthService {
         }
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new AppException("AUTH_ACCOUNT_INACTIVE", "Account is not active", HttpStatus.FORBIDDEN);
+        }
+        // Guard: provisioned invitation accounts must set their password via the invitation link first
+        if (account.isMustChangePassword()) {
+            throw new AppException("AUTH_MUST_ACTIVATE_INVITATION",
+                    "Account must be activated via the invitation link before logging in",
+                    HttpStatus.FORBIDDEN);
         }
 
         String accessToken = generateAccessToken(account);
@@ -431,13 +438,21 @@ public class AuthService {
         }
     }
 
+    /**
+     * Creates a PARENT row in unified {@code user_profiles} when missing.
+     */
     private void ensureParentProfile(Account account) {
-        if (account.getId() == null || parentProfileRepository.findByAccount_Id(account.getId()).isPresent()) {
+        if (account.getId() == null
+                || userProfileRepository.findByAccount_IdAndRoleType(account.getId(), UserProfile.ROLE_PARENT).isPresent()) {
             return;
         }
-        ParentProfile profile = new ParentProfile();
+        UserProfile profile = new UserProfile();
         profile.setAccount(account);
-        parentProfileRepository.save(profile);
+        profile.setRoleType(UserProfile.ROLE_PARENT);
+        profile.setFullName(account.getFullName());
+        profile.setContactEmail(account.getEmail());
+        profile.setContactPhone(account.getPhoneNumber());
+        userProfileRepository.save(profile);
     }
 
     /**

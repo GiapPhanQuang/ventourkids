@@ -18,8 +18,8 @@ function MarketingPillButton({
       whileTap={{ scale: 0.98 }}
       className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full border py-2 pl-4 pr-2 text-sm transition sm:gap-3 sm:pl-5 ${
         dark
-          ? 'border-neutral-950 bg-neutral-950 text-white'
-          : 'border-white/50 bg-white/20 text-white backdrop-blur-md'
+          ? 'border-neutral-950 bg-neutral-950 !text-white'
+          : 'border-white/50 bg-white/20 !text-white backdrop-blur-md'
       }`}
     >
       {children}

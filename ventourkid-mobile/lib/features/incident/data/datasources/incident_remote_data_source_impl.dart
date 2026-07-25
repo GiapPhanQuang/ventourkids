@@ -1,0 +1,74 @@
+import '../../../../core/network/dio_client.dart';
+import '../mappers/incident_report_payload_mapper.dart';
+import '../models/incident_report_model.dart';
+import 'incident_remote_data_source.dart';
+
+/// Concrete implementation calling the backend incident API.
+class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
+  IncidentRemoteDataSourceImpl(this._dio);
+
+  final DioClient _dio;
+
+  static const _base = '/v1/incidents';
+
+  IncidentReportModel _toIncidentReportModel(dynamic raw) {
+    return IncidentReportModel.fromJson(
+      normalizeIncidentReportPayload(Map<String, dynamic>.from(raw as Map)),
+    );
+  }
+
+  @override
+  Future<IncidentReportModel> createIncident(Map<String, dynamic> body) async {
+    final response = await _dio.dio.post(_base, data: body);
+    return _toIncidentReportModel(response.data['data']);
+  }
+
+  @override
+  Future<IncidentEvidenceModel> attachEvidence(
+      String incidentId, Map<String, dynamic> body) async {
+    final response =
+        await _dio.dio.post('$_base/$incidentId/evidence', data: body);
+    return IncidentEvidenceModel.fromJson(response.data['data']);
+  }
+
+  @override
+  Future<IncidentReportModel> handleMissingStudent(
+      Map<String, dynamic> body) async {
+    final response =
+        await _dio.dio.post('$_base/missing-student', data: body);
+    return _toIncidentReportModel(response.data['data']);
+  }
+
+  @override
+  Future<IncidentReportModel> getIncidentById(String incidentId) async {
+    final response = await _dio.dio.get('$_base/$incidentId');
+    return _toIncidentReportModel(response.data['data']);
+  }
+
+  @override
+  Future<List<IncidentReportModel>> getIncidentsByTour(String tourId,
+      {String? status}) async {
+    final response = await _dio.dio.get(_base, queryParameters: {
+      'tourId': tourId,
+      if (status != null) 'status': status,
+    });
+    final List<dynamic> items = response.data['data'];
+    return items.map(_toIncidentReportModel).toList();
+  }
+
+  @override
+  Future<List<IncidentReportModel>> getMyIncidents() async {
+    final response = await _dio.dio.get('$_base/my');
+    final List<dynamic> items = response.data['data'];
+    return items.map(_toIncidentReportModel).toList();
+  }
+
+  @override
+  Future<List<IncidentReportModel>> getIncidentsByStudent(
+      String studentId) async {
+    final response =
+        await _dio.dio.get('$_base/by-student/$studentId');
+    final List<dynamic> items = response.data['data'];
+    return items.map(_toIncidentReportModel).toList();
+  }
+}

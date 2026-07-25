@@ -57,7 +57,7 @@ public class OperationPlan {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "prep_tasks", columnDefinition = "jsonb")
-    private List<Map<String, Object>> prepTasks = new ArrayList<>();
+    private List<OperationPrepTaskItem> prepTasks = new ArrayList<>();
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "staff", columnDefinition = "jsonb")
@@ -148,11 +148,11 @@ public class OperationPlan {
         this.trackingPolicy = trackingPolicy != null ? trackingPolicy : new HashMap<>();
     }
 
-    public List<Map<String, Object>> getPrepTasks() {
+    public List<OperationPrepTaskItem> getPrepTasks() {
         return prepTasks;
     }
 
-    public void setPrepTasks(List<Map<String, Object>> prepTasks) {
+    public void setPrepTasks(List<OperationPrepTaskItem> prepTasks) {
         this.prepTasks = prepTasks != null ? prepTasks : new ArrayList<>();
     }
 

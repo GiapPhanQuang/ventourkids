@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ventourkids.features.tracking.entity.*;
 import com.ventourkids.features.tracking.repository.*;
+import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
+import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

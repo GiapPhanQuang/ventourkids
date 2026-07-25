@@ -77,6 +77,43 @@ public class GatewaySmsClient implements SmsClient {
     }
 
     /**
+     * Sends a free-text SMS message to the specified phone number.
+     * The message is sent verbatim — no template processing applied.
+     *
+     * @param phoneNumber the recipient's phone number
+     * @param message     the literal text to send (e.g. invitation deep-link)
+     * @throws AppException if the SMS gateway is not configured or if the request
+     *                      fails
+     */
+    @Override
+    public void sendText(String phoneNumber, String message) {
+        SmsProperties.Gateway gateway = properties.gateway();
+        if (!StringUtils.hasText(gateway.url()) || !StringUtils.hasText(gateway.token())) {
+            throw smsFailure("SMS gateway is not configured");
+        }
+
+        String url = gateway.url().replaceAll("/+$", "") + "/sms/send";
+
+        try {
+            log.info("Sending invitation SMS via gateway to {}", maskPhone(phoneNumber));
+            GatewaySmsResponse response = restClient.post()
+                    .uri(url)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + gateway.token())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new GatewaySmsRequest(phoneNumber, message))
+                    .retrieve()
+                    .body(GatewaySmsResponse.class);
+
+            if (response == null || !response.success()) {
+                throw smsFailure("SMS gateway rejected invitation SMS request");
+            }
+            log.info("Invitation SMS gateway accepted request for {}", maskPhone(phoneNumber));
+        } catch (RestClientException exception) {
+            throw smsFailure("SMS gateway invitation SMS request failed");
+        }
+    }
+
+    /**
      * Creates a SimpleClientHttpRequestFactory with the specified timeout.
      *
      * @param timeoutSeconds the timeout in seconds for the HTTP request

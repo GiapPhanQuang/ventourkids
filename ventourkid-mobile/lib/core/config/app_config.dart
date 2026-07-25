@@ -1,7 +1,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.1.16:8080',
+    defaultValue: 'https://api.ventourkids.io.vn/api',
   );
 
   static const String appEnv = String.fromEnvironment(
@@ -17,6 +17,6 @@ class AppConfig {
 
   static const String map4dAccessKey = String.fromEnvironment(
     'MAP4D_ACCESS_KEY',
-    defaultValue: '',
+    defaultValue: '28a1b483b5489fa57f38459d36a358db',
   );
 }

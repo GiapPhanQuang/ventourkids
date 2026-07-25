@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../domain/entities/register_draft.dart';
+import '../models/accept_invitation_model.dart';
 import '../models/auth_tokens_model.dart';
 
 abstract interface class AuthRemoteDataSource {
@@ -18,6 +19,15 @@ abstract interface class AuthRemoteDataSource {
 
   Future<AuthTokensModel> googleLogin({
     required String googleToken,
+    String? deviceId,
+  });
+
+  Future<AcceptInvitationModel> acceptInvitation({required String token});
+
+  Future<AuthTokensModel> setInvitationPassword({
+    required String challengeToken,
+    required String newPassword,
+    required String confirmPassword,
     String? deviceId,
   });
 
@@ -90,6 +100,61 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     return _tokensFromResponse(
       response,
       fallbackMessage: 'Invalid google login response',
+    );
+  }
+
+  @override
+  Future<AcceptInvitationModel> acceptInvitation({required String token}) async {
+    final response = await _dioClient.dio.post<Map<String, dynamic>>(
+      '/api/v1/auth/invitations/accept',
+      data: {'token': token},
+      options: Options(extra: const {'skipAuthRefresh': true}),
+    );
+
+    final body = response.data;
+    if (body != null && body['success'] == false) {
+      throw ApiException(
+        statusCode: int.tryParse(body['status']?.toString() ?? ''),
+        details: body,
+        message: body['message']?.toString() ?? 'Không thể chấp nhận lời mời.',
+      );
+    }
+    final data = body == null ? null : body['data'];
+    if (data is! Map<String, dynamic>) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        message: 'Invalid invitation accept response',
+      );
+    }
+    return AcceptInvitationModel.fromJson(data);
+  }
+
+  @override
+  Future<AuthTokensModel> setInvitationPassword({
+    required String challengeToken,
+    required String newPassword,
+    required String confirmPassword,
+    String? deviceId,
+  }) async {
+    final response = await _dioClient.dio.post<Map<String, dynamic>>(
+      '/api/v1/auth/invitations/set-password',
+      data: {
+        'challengeToken': challengeToken,
+        'newPassword': newPassword,
+        'confirmPassword': confirmPassword,
+      },
+      options: Options(
+        extra: const {'skipAuthRefresh': true},
+        headers: {
+          if (deviceId != null && deviceId.isNotEmpty) 'X-Device-Id': deviceId,
+        },
+      ),
+    );
+
+    return _tokensFromResponse(
+      response,
+      fallbackMessage: 'Invalid invitation set-password response',
     );
   }
 

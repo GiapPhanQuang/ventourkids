@@ -530,6 +530,7 @@ function GpsDeviceManagementPage() {
     } finally {
       setBusyAction(null)
     }
+  }
 
   const handleReveal = async () => {
     if (!selectedDeviceCode) return
@@ -576,7 +577,6 @@ function GpsDeviceManagementPage() {
     } finally {
       setBusyAction(null)
     }
-  }
   }
 
   return (

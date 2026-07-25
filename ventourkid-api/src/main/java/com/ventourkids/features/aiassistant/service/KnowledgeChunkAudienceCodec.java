@@ -13,10 +13,12 @@ import java.util.Locale;
 
 @Component
 public class KnowledgeChunkAudienceCodec {
-    static final List<String> ALL_AUDIENCES = List.of("guest", "parent", "school_representative");
 
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
     };
+
+    /** FAQ entries are visible to all chatbot audiences. */
+    public static final List<String> ALL_AUDIENCES = List.of("guest", "parent", "school_representative");
 
     private final ObjectMapper objectMapper;
 

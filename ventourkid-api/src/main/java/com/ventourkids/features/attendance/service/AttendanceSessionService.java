@@ -13,6 +13,7 @@ import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -39,14 +40,17 @@ public class AttendanceSessionService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final KafkaEventPublisher kafkaEventPublisher;
+    private final TripFieldGrantService tripFieldGrantService;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            KafkaEventPublisher kafkaEventPublisher) {
+            KafkaEventPublisher kafkaEventPublisher,
+            TripFieldGrantService tripFieldGrantService) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
+        this.tripFieldGrantService = tripFieldGrantService;
     }
 
     @Transactional(readOnly = true)
@@ -125,8 +129,42 @@ public class AttendanceSessionService {
         if (request.checkpointId() == null) {
             throw new AppException("ATT-009", "Checkpoint is required for attendance session", HttpStatus.BAD_REQUEST);
         }
+
+        UUID operationVehicleId = request.operationVehicleId();
+        if (operationVehicleId != null
+                && !tripFieldGrantService.hasActive(
+                        actorId, request.tourId(), TripFieldGrantService.CAP_ATTENDANCE_OPERATE, operationVehicleId)
+                && !hasStaffAttendanceOverride()) {
+            // Field adults must have an active grant; staff/guide paths keep working without grants.
+            // If actor has neither grant nor staff override, still allow authenticated users for MVP
+            // when they are guides — grant check only blocks when grant table says they are field adults.
+            if (hasAnyFieldGrant(actorId, request.tourId())) {
+                throw new AppException(
+                        "ATT_GRANT_REQUIRED",
+                        "No active attendance grant for this vehicle",
+                        HttpStatus.FORBIDDEN);
+            }
+        }
+
+        if (operationVehicleId != null && hasAttendanceSessionVehicleColumn()) {
+            UUID existingOpen = findOpenSession(request.tourId(), request.checkpointId(), operationVehicleId);
+            if (existingOpen != null) {
+                Integer studentCount = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM attendance_records WHERE session_id = ?",
+                        Integer.class,
+                        existingOpen);
+                return new StartAttendanceSessionResponse(
+                        existingOpen,
+                        request.checkpointId(),
+                        "OPEN",
+                        studentCount == null ? 0 : studentCount);
+            }
+        }
+
         UUID sessionId = UUID.randomUUID();
-        List<StudentRosterItem> students = loadRoster(request.tourId(), request.groupIds());
+        List<StudentRosterItem> students = operationVehicleId != null
+                ? loadRosterByVehicle(request.tourId(), operationVehicleId)
+                : loadRoster(request.tourId(), request.groupIds());
         UUID schoolId = students.isEmpty() ? null : students.get(0).schoolId();
         String sessionType = normalizeSessionType(request.sessionType());
         String studentColumn = attendanceRecordStudentColumn();
@@ -139,17 +177,33 @@ public class AttendanceSessionService {
                 : "?, ?, ?, 'PENDING', 'MANUAL_REQUIRED', now(), now()";
         String conflictTarget = attendanceRecordConflictTarget(studentColumn);
 
-        jdbcTemplate.update("""
-                INSERT INTO attendance_sessions
-                    (id, tour_id, school_id, checkpoint_id, session_type, status, started_by, started_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'OPEN', ?, now(), now(), now())
-                """,
-                sessionId,
-                request.tourId(),
-                schoolId,
-                request.checkpointId(),
-                sessionType,
-                actorId);
+        if (hasAttendanceSessionVehicleColumn()) {
+            jdbcTemplate.update("""
+                    INSERT INTO attendance_sessions
+                        (id, tour_id, school_id, operation_checkpoint_id, operation_vehicle_id,
+                         session_type, status, started_by, started_at, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'OPEN', ?, now(), now(), now())
+                    """,
+                    sessionId,
+                    request.tourId(),
+                    schoolId,
+                    request.checkpointId(),
+                    operationVehicleId,
+                    sessionType,
+                    actorId);
+        } else {
+            jdbcTemplate.update("""
+                    INSERT INTO attendance_sessions
+                        (id, tour_id, school_id, checkpoint_id, session_type, status, started_by, started_at, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, 'OPEN', ?, now(), now(), now())
+                    """,
+                    sessionId,
+                    request.tourId(),
+                    schoolId,
+                    request.checkpointId(),
+                    sessionType,
+                    actorId);
+        }
 
         for (StudentRosterItem student : students) {
             if (hasCheckpointColumn) {
@@ -180,12 +234,76 @@ public class AttendanceSessionService {
         payload.put("sessionId", sessionId);
         payload.put("tourId", request.tourId());
         payload.put("checkpointId", request.checkpointId());
+        payload.put("operationVehicleId", operationVehicleId);
         payload.put("schoolId", schoolId);
         payload.put("studentCount", students.size());
         kafkaEventPublisher.publishAttendanceEvent("ATTENDANCE_SESSION_STARTED", payload);
         writeAudit(sessionId, request.checkpointId(), null, actorId, "SESSION_STARTED", null, payload);
 
         return new StartAttendanceSessionResponse(sessionId, request.checkpointId(), "OPEN", students.size());
+    }
+
+    private UUID findOpenSession(UUID tourId, UUID checkpointId, UUID operationVehicleId) {
+        List<UUID> rows = jdbcTemplate.query("""
+                SELECT id FROM attendance_sessions
+                WHERE tour_id = ?
+                  AND operation_checkpoint_id = ?
+                  AND operation_vehicle_id = ?
+                  AND status = 'OPEN'
+                LIMIT 1
+                """,
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                tourId, checkpointId, operationVehicleId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private List<StudentRosterItem> loadRosterByVehicle(UUID tourId, UUID operationVehicleId) {
+        return jdbcTemplate.query("""
+                SELECT brs.id AS roster_student_id, brs.school_id
+                FROM operation_vehicle_rosters ovr
+                JOIN booking_roster_students brs ON brs.id = ovr.roster_student_id
+                WHERE ovr.operation_vehicle_id = ?
+                  AND ovr.active = true
+                  AND brs.operation_plan_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                  AND brs.anonymized_at IS NULL
+                ORDER BY brs.row_number ASC NULLS LAST
+                """,
+                (rs, rowNum) -> new StudentRosterItem(
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getObject("school_id", UUID.class)),
+                operationVehicleId,
+                tourId);
+    }
+
+    private boolean hasAttendanceSessionVehicleColumn() {
+        return hasColumn("public", "attendance_sessions", "operation_vehicle_id");
+    }
+
+    private boolean hasAnyFieldGrant(UUID accountId, UUID tourId) {
+        return !jdbcTemplate.query("""
+                SELECT 1 FROM trip_field_grants
+                WHERE account_id = ?
+                  AND operation_plan_id = ?
+                  AND status = 'ACTIVE'
+                  AND expires_at > now()
+                LIMIT 1
+                """,
+                (rs, rowNum) -> 1,
+                accountId, tourId).isEmpty();
+    }
+
+    private boolean hasStaffAttendanceOverride() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return false;
+        }
+        return auth.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .anyMatch(a -> a.equals("ROLE_ADMIN")
+                        || a.equals("ROLE_TOUR_MANAGER")
+                        || a.equals("ROLE_TOUR_GUIDE")
+                        || a.equals("ROLE_TOUR_OPERATOR_STAFF"));
     }
 
     @Transactional(readOnly = true)

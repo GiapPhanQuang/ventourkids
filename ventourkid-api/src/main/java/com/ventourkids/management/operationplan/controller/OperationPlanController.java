@@ -2,7 +2,7 @@ package com.ventourkids.management.operationplan.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
-import com.ventourkids.management.operationplan.dto.AssignStudentGroupRequest;
+import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
@@ -10,8 +10,8 @@ import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReviewDecisionRequest;
 import com.ventourkids.management.operationplan.dto.UpdateCheckpointRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
-import com.ventourkids.management.operationplan.service.OperationGroupService;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
+import com.ventourkids.management.operationplan.service.OperationVehicleService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -40,14 +40,14 @@ import java.util.UUID;
 public class OperationPlanController {
 
     private final OperationPlanService operationPlanService;
-    private final OperationGroupService operationGroupService;
+    private final OperationVehicleService operationVehicleService;
     private final OperationPlanActorResolver actorResolver;
 
     public OperationPlanController(OperationPlanService operationPlanService,
-            OperationGroupService operationGroupService,
+            OperationVehicleService operationVehicleService,
             OperationPlanActorResolver actorResolver) {
         this.operationPlanService = operationPlanService;
-        this.operationGroupService = operationGroupService;
+        this.operationVehicleService = operationVehicleService;
         this.actorResolver = actorResolver;
     }
 
@@ -72,7 +72,7 @@ public class OperationPlanController {
     }
 
     @GetMapping("/by-booking/{bookingId}")
-    @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'ROSTER_VIEW', 'BOOKING_VIEW')")
     public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> getByBooking(
             @PathVariable UUID bookingId) {
         return ResponseEntity.ok(ApiResponse.success("Operation plan detail",
@@ -132,14 +132,14 @@ public class OperationPlanController {
         return ResponseEntity.ok(ApiResponse.success("Ready check", operationPlanService.checkReady(id)));
     }
 
-    @PostMapping("/{id}/students/{rosterStudentId}/group")
+    @PostMapping("/{id}/students/{rosterStudentId}/vehicle")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
-    public ResponseEntity<ApiResponse<Void>> assignStudentGroup(@PathVariable UUID id,
-            @PathVariable UUID rosterStudentId, @RequestBody AssignStudentGroupRequest req,
+    public ResponseEntity<ApiResponse<Void>> assignStudentVehicle(@PathVariable UUID id,
+            @PathVariable UUID rosterStudentId, @RequestBody AssignStudentVehicleRequest req,
             Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
-        operationGroupService.assignStudent(id, rosterStudentId, req, actor.accountId(), actor.isManagerOrAdmin());
-        return ResponseEntity.ok(ApiResponse.success("Student assigned to group", null));
+        operationVehicleService.assignStudent(id, rosterStudentId, req, actor.accountId(), actor.isManagerOrAdmin());
+        return ResponseEntity.ok(ApiResponse.success("Student assigned to vehicle", null));
     }
 
     @PatchMapping("/{id}/checkpoints/{checkpointId}")

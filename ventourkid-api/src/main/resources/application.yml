@@ -72,10 +72,6 @@ spring:
       keep-alive-seconds: ${TRACKING_MQTT_KEEP_ALIVE_SECONDS:30}
       max-inflight: ${TRACKING_MQTT_MAX_INFLIGHT:100}
 
-supabase:
-  url: ${SUPABASE_URL}
-  secret-key: ${SUPABASE_SECRET_KEY}
-
 security:
   jwt:
     access-secret: ${JWT_ACCESS_SECRET:default-secret-key-that-is-at-least-32-bytes-long}
@@ -109,6 +105,18 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}
+  parent-invitation:
+    ttl-hours: ${PARENT_INVITE_TTL_HOURS:72}
+    challenge-ttl-seconds: ${PARENT_INVITE_CHALLENGE_TTL_SECONDS:900}
+    token-bytes: ${PARENT_INVITE_TOKEN_BYTES:32}
+    max-roster-ids-per-request: ${PARENT_INVITE_MAX_ROSTER_IDS:100}
+    resend-cooldown-seconds: ${PARENT_INVITE_RESEND_COOLDOWN_SECONDS:60}
+    public-base-url: ${PARENT_INVITE_PUBLIC_BASE_URL:https://app.ventourkids.local}
+    # Space host dots in SMS so SIM gateways are less likely to block links (user deletes spaces).
+    sms-obfuscate-url: ${PARENT_INVITE_SMS_OBFUSCATE_URL:true}
+    # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
+    sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
+    field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
 
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
@@ -288,3 +296,11 @@ openai:
   embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
   timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}
+
+# ─── Incident Management (Epic 17) ────────────────────────────────────────────
+# BR-102: Unacknowledged OPEN incidents are auto-escalated after this many minutes.
+# BR-102 defers the exact value to deployment configuration — override in production.
+incident:
+  auto-escalate-minutes: ${INCIDENT_AUTO_ESCALATE_MINUTES:30}
+  # How often (ms) the auto-escalation scheduled task runs. Default: every 5 minutes.
+  auto-escalate-check-ms: ${INCIDENT_AUTO_ESCALATE_CHECK_MS:300000}

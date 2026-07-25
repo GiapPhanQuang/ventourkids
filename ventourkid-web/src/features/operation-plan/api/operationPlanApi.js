@@ -46,9 +46,9 @@ export async function getOperationPlanReadyCheck(id) {
   return unwrap(response)
 }
 
-export async function assignStudentToGroup(planId, rosterStudentId, payload) {
+export async function assignStudentToVehicle(planId, rosterStudentId, payload) {
   const response = await axiosClient.post(
-    `/v1/operation-plans/${planId}/students/${rosterStudentId}/group`,
+    `/v1/operation-plans/${planId}/students/${rosterStudentId}/vehicle`,
     payload,
   )
   return unwrap(response)
