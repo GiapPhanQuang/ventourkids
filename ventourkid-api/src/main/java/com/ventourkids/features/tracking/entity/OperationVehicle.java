@@ -6,7 +6,7 @@ import lombok.*;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
+@Entity(name = "TrackingOperationVehicle")
 @Table(name = "operation_vehicles")
 @Getter
 @Setter

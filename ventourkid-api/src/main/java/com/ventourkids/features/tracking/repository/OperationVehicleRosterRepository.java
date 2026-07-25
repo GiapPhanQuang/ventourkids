@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-@Repository
+@Repository("trackingOperationVehicleRosterRepository")
 public interface OperationVehicleRosterRepository extends JpaRepository<OperationVehicleRoster, UUID> {
     List<OperationVehicleRoster> findByOperationVehicleId(UUID operationVehicleId);
     Optional<OperationVehicleRoster> findByOperationVehicleIdAndRosterStudentIdAndUnassignedAtIsNull(UUID operationVehicleId, UUID rosterStudentId);
