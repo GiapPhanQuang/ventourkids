@@ -54,7 +54,7 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
       <EmptyState
         icon={Users2}
         title="Chưa có người lớn đi kèm"
-        description='Giáo viên/phụ huynh đi kèm được import cùng danh sách học sinh — bấm "Import GV/PH đi kèm" ở tab Học sinh.'
+        description='Giáo viên/phụ huynh đi kèm được import cùng danh sách học sinh — bấm "Import danh sách" ở tab Học sinh.'
       />
     )
   }

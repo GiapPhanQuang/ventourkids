@@ -422,7 +422,7 @@ export function AccompanyingTable({
           {selectedBookingId ? (
             <AppEmptyView
               title="Chưa có GV / PH đi kèm"
-              description="Import bằng nút Import GV / PH đi kèm (fullName, participantRole=TEACHER hoặc ACCOMPANYING_PARENT, phone) hoặc đổi bộ lọc để xem dữ liệu đã nhập."
+              description='Import bằng nút "Import danh sách" — GV/PH đi kèm nằm chung file với học sinh (ghi vai trò PH/GVCN vào cột Ngày sinh), hoặc đổi bộ lọc để xem dữ liệu đã nhập.'
             />
           ) : (
             <AppEmptyView

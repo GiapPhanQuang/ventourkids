@@ -93,7 +93,6 @@ function StudentRow({ student, plan, canEdit, reload }) {
 
 function StudentsTab({ plan, booking, students, canEdit, reload }) {
   const [importOpen, setImportOpen] = useState(false)
-  const [importAccompanyingOpen, setImportAccompanyingOpen] = useState(false)
 
   // Không đóng modal ở đây — để RosterImportModal tự hiện màn kết quả (thành công/lỗi từng dòng),
   // người dùng bấm "Hoàn tất" mới đóng (đóng sớm sẽ làm mất luôn thông tin lỗi cần xem).
@@ -101,17 +100,10 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
     reload()
   }
 
+  // 1 nút / 1 file — backend tự tách học sinh + GV/PH (2026-07-24).
   const importButton = canEdit && !plan.rosterLockedAt ? (
     <Button variant="dark" size="sm" icon={<Upload size={14} />} onClick={() => setImportOpen(true)}>
-      Import roster (thay trường)
-    </Button>
-  ) : null
-
-  // GV/PH/HDV-do-trường-khai-báo xem/xếp xe ở tab "Người đi kèm" riêng — import vẫn đặt cạnh
-  // import học sinh vì cùng 1 file trường gửi, cùng luồng thao tác (2026-07-24).
-  const importAccompanyingButton = canEdit && !plan.rosterLockedAt ? (
-    <Button variant="outline" size="sm" icon={<Upload size={14} />} onClick={() => setImportAccompanyingOpen(true)}>
-      Import GV/PH đi kèm
+      Import danh sách
     </Button>
   ) : null
 
@@ -121,18 +113,6 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
       onClose={() => setImportOpen(false)}
       bookingId={plan.bookingId}
       bookingLabel={bookingLabel(booking)}
-      importScope="STUDENTS"
-      onImported={handleImported}
-    />
-  )
-
-  const importAccompanyingModal = (
-    <RosterImportModal
-      open={importAccompanyingOpen}
-      onClose={() => setImportAccompanyingOpen(false)}
-      bookingId={plan.bookingId}
-      bookingLabel={bookingLabel(booking)}
-      importScope="ACCOMPANYING"
       onImported={handleImported}
     />
   )
@@ -143,16 +123,10 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
         <EmptyState
           icon={Users}
           title="Chưa có học sinh trong roster"
-          description="Trường có thể tự import ở màn Roster của booking, hoặc Operator import thay trường ngay tại đây."
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              {importButton}
-              {importAccompanyingButton}
-            </div>
-          }
+          description="Import 1 file danh sách — hệ thống tự nhận cả học sinh lẫn GV/PH đi kèm. Trường cũng có thể tự import ở màn Roster của booking."
+          action={importButton}
         />
         {importModal}
-        {importAccompanyingModal}
       </>
     )
   }
@@ -163,12 +137,10 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-neutral-500">
-          Danh sách học sinh có thể được trường tự import, hoặc Operator import thay khi trường không dùng hệ thống.
-          Giáo viên/phụ huynh đi kèm xem ở tab "Người đi kèm".
+          Import 1 file cho cả học sinh và GV/PH đi kèm. Người đi kèm xem/xếp xe ở tab "Người đi kèm".
         </p>
         <div className="flex items-center gap-2">
           <LockRosterButton plan={plan} canEdit={canEdit} studentCount={students.length} reload={reload} />
-          {importAccompanyingButton}
           {importButton}
         </div>
       </div>
@@ -209,7 +181,6 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
         })}
       </div>
       {importModal}
-      {importAccompanyingModal}
     </div>
   )
 }
