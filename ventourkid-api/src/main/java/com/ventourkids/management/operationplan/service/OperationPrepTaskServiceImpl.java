@@ -4,37 +4,43 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.management.operationplan.dto.CreatePrepTaskRequest;
 import com.ventourkids.management.operationplan.dto.OperationPrepTaskResponse;
 import com.ventourkids.management.operationplan.dto.UpdatePrepTaskStatusRequest;
-import com.ventourkids.management.operationplan.entity.OperationPrepTask;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskSource;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
-import com.ventourkids.management.operationplan.repository.OperationPrepTaskRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Sửa trạng thái task KHÔNG bị chặn bởi BR-36 (khác nhóm/xe/HDV/checkpoint) — tick "đã xong" là
+ * Prep task giờ là 1 phần tử trong {@code operation_plans.prep_tasks} (jsonb), không phải bảng
+ * riêng (2026-07-21 — gộp bảng theo hướng refactor chung: 1 operator/plan, khối lượng nhỏ, chỉ
+ * sống trong giai đoạn chuẩn bị, không cần join/filter cấp DB). Mọi thao tác load nguyên
+ * {@link OperationPlan}, sửa list trong bộ nhớ, rồi lưu lại cả plan.
+ *
+ * <p>Sửa trạng thái task KHÔNG bị chặn bởi BR-36 (khác nhóm/xe/HDV/checkpoint) — tick "đã xong" là
  * hoạt động thấp rủi ro, hợp lý ngay cả khi plan đã READY (vd xác nhận bữa ăn sát ngày đi).
  */
 @Service
 public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
 
-    private final OperationPrepTaskRepository prepTaskRepository;
     private final OperationPlanRepository planRepository;
 
-    public OperationPrepTaskServiceImpl(OperationPrepTaskRepository prepTaskRepository,
-            OperationPlanRepository planRepository) {
-        this.prepTaskRepository = prepTaskRepository;
+    public OperationPrepTaskServiceImpl(OperationPlanRepository planRepository) {
         this.planRepository = planRepository;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<OperationPrepTaskResponse> findByPlan(UUID planId) {
-        return prepTaskRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId).stream()
+        return getPlanOrThrow(planId).getPrepTasks().stream()
+                .sorted(Comparator.comparing(OperationPrepTaskItem::getCreatedAt))
                 .map(this::toResponse)
                 .toList();
     }
@@ -42,11 +48,10 @@ public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
     @Override
     @Transactional
     public OperationPrepTaskResponse create(UUID planId, CreatePrepTaskRequest req, UUID actorAccountId) {
-        if (!planRepository.existsById(planId)) {
-            throw new AppException("OPPLAN_NOT_FOUND", "Operation plan not found", HttpStatus.NOT_FOUND);
-        }
-        OperationPrepTask task = new OperationPrepTask();
-        task.setOperationPlanId(planId);
+        OperationPlan plan = getPlanOrThrow(planId);
+
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
+        task.setId(UUID.randomUUID());
         task.setTitle(req.getTitle().trim());
         task.setDescription(req.getDescription());
         task.setCategory(req.getCategory());
@@ -54,25 +59,40 @@ public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
         task.setImportant(req.isImportant());
         task.setDueOffsetDays(req.getDueOffsetDays());
         task.setSource(OperationPrepTaskSource.MANUAL);
-        return toResponse(prepTaskRepository.save(task));
+        task.setStatus(OperationPrepTaskStatus.TODO);
+        Instant now = Instant.now();
+        task.setCreatedAt(now);
+        task.setUpdatedAt(now);
+
+        plan.getPrepTasks().add(task);
+        planRepository.save(plan);
+        return toResponse(task);
     }
 
     @Override
     @Transactional
     public OperationPrepTaskResponse updateStatus(UUID planId, UUID taskId, UpdatePrepTaskStatusRequest req,
             UUID actorAccountId) {
-        OperationPrepTask task = prepTaskRepository.findById(taskId)
+        OperationPlan plan = getPlanOrThrow(planId);
+        OperationPrepTaskItem task = plan.getPrepTasks().stream()
+                .filter(t -> taskId.equals(t.getId()))
+                .findFirst()
                 .orElseThrow(() -> new AppException("OPPLAN_PREP_TASK_NOT_FOUND",
                         "Prep task not found", HttpStatus.NOT_FOUND));
-        if (!task.getOperationPlanId().equals(planId)) {
-            throw new AppException("OPPLAN_PREP_TASK_NOT_FOUND",
-                    "Prep task does not belong to this plan", HttpStatus.NOT_FOUND);
-        }
+
         task.setStatus(req.getStatus());
-        return toResponse(prepTaskRepository.save(task));
+        task.setUpdatedAt(Instant.now());
+        planRepository.save(plan);
+        return toResponse(task);
     }
 
-    private OperationPrepTaskResponse toResponse(OperationPrepTask t) {
+    private OperationPlan getPlanOrThrow(UUID planId) {
+        return planRepository.findById(planId)
+                .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND", "Operation plan not found",
+                        HttpStatus.NOT_FOUND));
+    }
+
+    private OperationPrepTaskResponse toResponse(OperationPrepTaskItem t) {
         return new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(), t.getCategory(),
                 t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(), t.getDueOffsetDays());
     }

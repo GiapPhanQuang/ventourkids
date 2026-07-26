@@ -3,7 +3,7 @@ package com.ventourkids.management.transportsupplier.event;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Domain events cho Vehicle + VehicleType (EDS-000 §5). */
+/** Domain events cho Vehicle (EDS-000 §5). */
 public final class VehicleEvents {
     private VehicleEvents() {
     }
@@ -16,11 +16,5 @@ public final class VehicleEvents {
 
     public record VehicleStatusChanged(UUID vehicleId, String fromStatus, String toStatus,
                                        UUID actorAccountId, Instant occurredAt) {
-    }
-
-    public record VehicleTypeCreated(UUID vehicleTypeId, UUID actorAccountId, Instant occurredAt) {
-    }
-
-    public record VehicleTypeUpdated(UUID vehicleTypeId, UUID actorAccountId, Instant occurredAt) {
     }
 }

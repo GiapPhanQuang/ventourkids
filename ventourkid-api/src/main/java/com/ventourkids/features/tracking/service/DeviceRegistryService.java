@@ -1,0 +1,218 @@
+package com.ventourkids.features.tracking.service;
+
+import com.ventourkids.features.tracking.config.BrokerProvisioningProperties;
+import com.ventourkids.features.tracking.dto.DeviceDto.*;
+import com.ventourkids.features.tracking.entity.GpsDevice;
+import com.ventourkids.features.tracking.entity.GpsDeviceCredential;
+import com.ventourkids.features.tracking.repository.GpsDeviceCredentialRepository;
+import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class DeviceRegistryService {
+
+    private final GpsDeviceRepository gpsDeviceRepository;
+    private final GpsDeviceCredentialRepository gpsDeviceCredentialRepository;
+    private final DeviceCredentialCryptoService cryptoService;
+    private final MosquittoDynamicSecurityClient mosquittoClient;
+    private final BrokerProvisioningTransactionService brokerProvisioningTransactionService;
+    private final BrokerProvisioningProperties brokerProvisioningProperties;
+    private final DeviceQrCodeService deviceQrCodeService;
+
+    @Transactional
+    public DeviceProvisioningResult registerDevice(RegisterDeviceRequest request) {
+        String deviceCode = request.getDeviceCode();
+        if (gpsDeviceRepository.existsByDeviceCode(deviceCode)) {
+            throw new IllegalArgumentException("Device code already exists: " + deviceCode);
+        }
+
+        String credentialRef = "CR-" + UUID.randomUUID().toString().substring(0, 8);
+        boolean brokerEnabled = mosquittoClient.isEnabled();
+        GpsDevice device = GpsDevice.builder()
+                .deviceCode(deviceCode)
+                .credentialRef(credentialRef)
+                .credentialStatus("ACTIVE")
+                .trackerState("UNASSIGNED")
+                .provisioningStatus(brokerEnabled ? "PROVISIONING" : "READY")
+                .build();
+        device = gpsDeviceRepository.save(device);
+
+        GpsDeviceCredential credential = issueCredential(device, credentialRef,
+                request.getProtocolVersion() != null ? request.getProtocolVersion() : 1, brokerEnabled);
+
+        return toProvisioningResult(device, credential, brokerEnabled);
+    }
+
+    @Transactional
+    public DeviceProvisioningResult rotateCredential(String deviceCode) {
+        GpsDevice device = getDeviceByCode(deviceCode);
+        gpsDeviceCredentialRepository.findByDeviceIdAndStatus(device.getId(), "ACTIVE")
+                .forEach(existing -> {
+                    existing.setStatus("ROTATED");
+                    existing.setRotatedAt(Instant.now());
+                    // saveAndFlush: the old row must hit the DB before the new ACTIVE row is inserted below,
+                    // otherwise Hibernate's default insert-before-update flush order trips the
+                    // uq_gps_device_credentials_active_device partial unique index.
+                    gpsDeviceCredentialRepository.saveAndFlush(existing);
+                });
+
+        String credentialRef = "CR-" + UUID.randomUUID().toString().substring(0, 8);
+        boolean brokerEnabled = mosquittoClient.isEnabled();
+        device.setCredentialRef(credentialRef);
+        device.setCredentialStatus("ACTIVE");
+        device.setProvisioningStatus(brokerEnabled ? "PROVISIONING" : "READY");
+        device = gpsDeviceRepository.save(device);
+
+        GpsDeviceCredential credential = issueCredential(device, credentialRef, 1, brokerEnabled);
+
+        return toProvisioningResult(device, credential, brokerEnabled);
+    }
+
+    @Transactional
+    public DeviceProvisioningResult revealProvisioningBundle(String deviceCode) {
+        GpsDevice device = getDeviceByCode(deviceCode);
+        if (!"READY".equals(device.getProvisioningStatus())) {
+            throw new IllegalStateException("Device is not READY yet, cannot reveal provisioning bundle");
+        }
+        GpsDeviceCredential credential = gpsDeviceCredentialRepository
+                .findByDeviceIdAndStatus(device.getId(), "ACTIVE")
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No active credential for device"));
+        credential.setRevealedAt(Instant.now());
+        credential = gpsDeviceCredentialRepository.save(credential);
+
+        return DeviceProvisioningResult.builder()
+                .device(device)
+                .provisioning(toBundle(device, credential))
+                .build();
+    }
+
+    private GpsDeviceCredential issueCredential(GpsDevice device, String credentialRef, Integer protocolVersion,
+            boolean brokerEnabled) {
+        String rawSecret = cryptoService.generateSecret();
+        String encryptedSecret = cryptoService.encryptSecret(rawSecret);
+        String secretHash = cryptoService.hashSecret(rawSecret);
+        String mqttUsername = "device_" + device.getDeviceCode().toLowerCase();
+        String mqttPassword = cryptoService.generateSecret();
+
+        GpsDeviceCredential credential = GpsDeviceCredential.builder()
+                .deviceId(device.getId())
+                .credentialRef(credentialRef)
+                .encryptedSecret(encryptedSecret)
+                .secretHash(secretHash)
+                .status("ACTIVE")
+                .protocolVersion(protocolVersion)
+                .keyVersion("v1")
+                .mqttClientId("client_" + device.getDeviceCode().toLowerCase())
+                .mqttUsername(mqttUsername)
+                .encryptedMqttPassword(cryptoService.encryptSecret(mqttPassword))
+                .mqttPasswordHash(cryptoService.hashSecret(mqttPassword))
+                .brokerSyncStatus(brokerEnabled ? "PENDING" : "NOT_REQUIRED")
+                .brokerSyncAttempts(0)
+                .brokerSyncNextAttemptAt(Instant.now())
+                .build();
+        credential = gpsDeviceCredentialRepository.save(credential);
+
+        if (brokerEnabled) {
+            try {
+                brokerProvisioningTransactionService.synchronize(credential.getId());
+            } catch (RuntimeException exception) {
+                log.warn("Immediate broker provisioning failed for {}: {}", device.getDeviceCode(), exception.getMessage());
+            }
+        }
+        return credential;
+    }
+
+    /** Bundle chỉ trả ngay khi không cần chờ broker đồng bộ — nếu không, phải reveal riêng sau khi READY. */
+    private DeviceProvisioningResult toProvisioningResult(GpsDevice device, GpsDeviceCredential credential,
+            boolean brokerEnabled) {
+        ProvisioningBundleResponse bundle = brokerEnabled ? null : toBundle(device, credential);
+        return DeviceProvisioningResult.builder()
+                .device(device)
+                .provisioning(bundle)
+                .build();
+    }
+
+    private ProvisioningBundleResponse toBundle(GpsDevice device, GpsDeviceCredential credential) {
+        String rawSecret = cryptoService.decryptSecret(credential.getEncryptedSecret());
+        String mqttPassword = cryptoService.decryptSecret(credential.getEncryptedMqttPassword());
+        String topic = "ventourkids/v1/devices/" + credential.getMqttUsername() + "/telemetry";
+        String qrPayload = device.getDeviceCode() + ":" + credential.getCredentialRef();
+        return ProvisioningBundleResponse.builder()
+                .deviceCode(device.getDeviceCode())
+                .credentialRef(credential.getCredentialRef())
+                .secret(rawSecret)
+                .mqttBrokerUrl(brokerProvisioningProperties.getBrokerUrl())
+                .mqttClientId(credential.getMqttClientId())
+                .mqttUsername(credential.getMqttUsername())
+                .mqttPassword(mqttPassword)
+                .mqttTopic(topic)
+                .httpsEndpoint("/api/v1/tracking/device-telemetry")
+                .qrPayload(qrPayload)
+                .qrCodeDataUri(deviceQrCodeService.generateQrDataUri(qrPayload))
+                .build();
+    }
+
+    @Transactional
+    public GpsDevice retryBrokerSync(String deviceCode) {
+        GpsDevice device = getDeviceByCode(deviceCode);
+        GpsDeviceCredential credential = gpsDeviceCredentialRepository.findByDeviceIdAndStatus(device.getId(), "ACTIVE")
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No active credential for device"));
+        credential.setBrokerSyncStatus("PENDING");
+        credential.setBrokerSyncNextAttemptAt(Instant.now());
+        gpsDeviceCredentialRepository.save(credential);
+        device.setProvisioningStatus("PROVISIONING");
+        device = gpsDeviceRepository.save(device);
+        if (mosquittoClient.isEnabled()) {
+            brokerProvisioningTransactionService.synchronize(credential.getId());
+        }
+        return device;
+    }
+
+    @Transactional
+    public GpsDevice revokeDevice(String deviceCode) {
+        GpsDevice device = getDeviceByCode(deviceCode);
+        device.setProvisioningStatus("REVOKED");
+        device.setCredentialStatus("REVOKED");
+        device = gpsDeviceRepository.save(device);
+        List<GpsDeviceCredential> credentials = gpsDeviceCredentialRepository.findByDeviceId(device.getId());
+        for (GpsDeviceCredential credential : credentials) {
+            credential.setStatus("REVOKED");
+            credential.setRevokedAt(Instant.now());
+            if (mosquittoClient.isEnabled() && credential.getMqttUsername() != null) {
+                credential.setBrokerSyncStatus("PENDING");
+                credential.setBrokerSyncNextAttemptAt(Instant.now());
+            } else {
+                credential.setBrokerSyncStatus("NOT_REQUIRED");
+            }
+            gpsDeviceCredentialRepository.save(credential);
+            if (mosquittoClient.isEnabled()) {
+                brokerProvisioningTransactionService.synchronize(credential.getId());
+            }
+        }
+        return device;
+    }
+
+    public Page<GpsDevice> search(String keyword, String credentialStatus, String trackerState, Pageable pageable) {
+        return gpsDeviceRepository.search(keyword, credentialStatus, trackerState, pageable);
+    }
+
+    public GpsDevice getDeviceByCode(String deviceCode) {
+        return gpsDeviceRepository.findByDeviceCode(deviceCode)
+                .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceCode));
+    }
+}

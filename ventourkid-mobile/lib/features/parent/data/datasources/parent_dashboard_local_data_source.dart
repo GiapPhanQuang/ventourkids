@@ -41,6 +41,10 @@ class ParentDashboardLocalDataSourceImpl
       ),
       ParentQuickAction(kind: ParentQuickActionKind.incidents, label: 'Sự cố'),
       ParentQuickAction(
+        kind: ParentQuickActionKind.trackingMap,
+        label: 'Theo dõi',
+      ),
+      ParentQuickAction(
         kind: ParentQuickActionKind.mediaUpload,
         label: 'Gửi media',
       ),
@@ -151,6 +155,7 @@ class ParentDashboardLocalDataSourceImpl
       ),
     ],
     trip: ParentTripInfo(
+      tourId: 'aaaaaaaa-0000-4000-8000-000000000001',
       tourName: 'Tour Hội An - Làng gốm Thanh Hà',
       tourDate: '15/09/2026',
       vehicleLabel: 'Xe 45 chỗ BKS 43B-402.19',

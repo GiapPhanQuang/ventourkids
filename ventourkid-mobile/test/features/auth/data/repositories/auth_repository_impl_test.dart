@@ -4,6 +4,7 @@ import 'package:ventourkid_mobile/core/network/api_exception.dart';
 import 'package:ventourkid_mobile/core/device/device_id_provider.dart';
 import 'package:ventourkid_mobile/core/storage/token_storage.dart';
 import 'package:ventourkid_mobile/features/auth/data/datasources/auth_remote_data_source.dart';
+import 'package:ventourkid_mobile/features/auth/data/models/accept_invitation_model.dart';
 import 'package:ventourkid_mobile/features/auth/data/models/auth_tokens_model.dart';
 import 'package:ventourkid_mobile/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:ventourkid_mobile/features/auth/domain/entities/register_draft.dart';
@@ -126,6 +127,31 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   @override
   Future<void> logout({required String? refreshToken}) async {
     logoutRefreshToken = refreshToken;
+  }
+
+  @override
+  Future<AcceptInvitationModel> acceptInvitation({required String token}) async {
+    return const AcceptInvitationModel(
+      challengeToken: 'challenge-token',
+      expiresInSeconds: 900,
+      phoneNumberMasked: '+84***000',
+      fullName: 'Test User',
+    );
+  }
+
+  @override
+  Future<AuthTokensModel> setInvitationPassword({
+    required String challengeToken,
+    required String newPassword,
+    required String confirmPassword,
+    String? deviceId,
+  }) async {
+    return const AuthTokensModel(
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      tokenType: 'Bearer',
+      expiresIn: 900,
+    );
   }
 }
 

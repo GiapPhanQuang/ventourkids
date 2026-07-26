@@ -10,6 +10,7 @@ import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/domain/repositories/auth_repository.dart';
 import '../features/auth/presentation/viewmodels/auth_view_model.dart';
 import '../features/auth/presentation/viewmodels/auth_view_state.dart';
+import '../features/attendance/data/datasources/offline_attendance_data_source.dart';
 import '../features/face_attendance/data/datasources/face_remote_data_source.dart';
 import '../features/face_attendance/data/services/mobile_face_embedding_service.dart';
 import '../features/livestream/data/datasources/livestream_remote_data_source.dart';
@@ -18,13 +19,22 @@ import '../features/livestream/data/repositories/livestream_repository_impl.dart
 import '../features/livestream/domain/repositories/livestream_repository.dart';
 import '../features/livestream/presentation/viewmodels/livestream_view_model.dart';
 import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
+import '../features/media/data/datasources/media_activity_local_data_source.dart';
 import '../features/media/data/datasources/media_remote_data_source.dart';
 
 import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
+import '../features/parent/data/datasources/parent_dashboard_remote_data_source.dart';
+import '../features/parent/data/datasources/parent_dashboard_remote_data_source_impl.dart';
 import '../features/parent/data/repositories/parent_dashboard_repository_impl.dart';
 import '../features/parent/domain/repositories/parent_dashboard_repository.dart';
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_model.dart';
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_state.dart';
+import '../features/incident/data/datasources/incident_remote_data_source.dart';
+import '../features/incident/data/datasources/incident_remote_data_source_impl.dart';
+import '../features/incident/data/repositories/incident_repository_impl.dart';
+import '../features/incident/domain/repositories/incident_repository.dart';
+import '../features/incident/presentation/viewmodels/incident_view_model.dart';
+import '../features/incident/presentation/viewmodels/incident_view_state.dart';
 import 'route_guards.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) {
@@ -69,11 +79,18 @@ final parentDashboardLocalDataSourceProvider =
       return const ParentDashboardLocalDataSourceImpl();
     });
 
+final parentDashboardRemoteDataSourceProvider =
+    Provider<ParentDashboardRemoteDataSource>((ref) {
+      return ParentDashboardRemoteDataSourceImpl(ref.watch(dioClientProvider));
+    });
+
 final parentDashboardRepositoryProvider = Provider<ParentDashboardRepository>((
   ref,
 ) {
   return ParentDashboardRepositoryImpl(
-    ref.watch(parentDashboardLocalDataSourceProvider),
+    localDataSource: ref.watch(parentDashboardLocalDataSourceProvider),
+    remoteDataSource: ref.watch(parentDashboardRemoteDataSourceProvider),
+    livestreamRemoteDataSource: ref.watch(livestreamRemoteDataSourceProvider),
   );
 });
 
@@ -107,6 +124,31 @@ final mediaRemoteDataSourceProvider = Provider<MediaRemoteDataSource>((ref) {
   return MediaRemoteDataSourceImpl(ref.watch(dioClientProvider));
 });
 
+final mediaActivityLocalDataSourceProvider =
+    Provider<MediaActivityLocalDataSource>((ref) {
+      return const MediaActivityLocalDataSourceImpl();
+    });
+
+final attendanceRemoteDataSourceProvider = Provider<AttendanceRemoteDataSource>(
+  (ref) {
+    return AttendanceRemoteDataSourceImpl(ref.watch(dioClientProvider));
+  },
+);
+
+final attendanceLocalDataSourceProvider = Provider<AttendanceLocalDataSource>((
+  ref,
+) {
+  return const AttendanceLocalDataSourceImpl();
+});
+
+final offlineAttendanceRepositoryProvider =
+    Provider<OfflineAttendanceRepository>((ref) {
+      return OfflineAttendanceRepository(
+        remote: ref.watch(attendanceRemoteDataSourceProvider),
+        local: ref.watch(attendanceLocalDataSourceProvider),
+      );
+    });
+
 final faceRemoteDataSourceProvider = Provider<FaceRemoteDataSource>((ref) {
   return FaceRemoteDataSourceImpl(ref.watch(dioClientProvider));
 });
@@ -117,4 +159,19 @@ final mobileFaceEmbeddingServiceProvider = Provider<MobileFaceEmbeddingService>(
     ref.onDispose(service.dispose);
     return service;
   },
+);
+
+// ─── Incident providers (Epic 17) ───────────────────────────────────────────
+
+final incidentRemoteDataSourceProvider = Provider<IncidentRemoteDataSource>(
+  (ref) => IncidentRemoteDataSourceImpl(ref.watch(dioClientProvider)),
+);
+
+final incidentRepositoryProvider = Provider<IncidentRepository>(
+  (ref) => IncidentRepositoryImpl(ref.watch(incidentRemoteDataSourceProvider)),
+);
+
+final incidentViewModelProvider =
+    StateNotifierProvider<IncidentViewModel, IncidentViewState>(
+  (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
 );

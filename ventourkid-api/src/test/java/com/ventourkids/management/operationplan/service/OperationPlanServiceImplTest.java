@@ -8,6 +8,7 @@ import com.ventourkids.features.booking.entity.BookingVersionVehicle;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
 import com.ventourkids.features.identity.repository.SchoolRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
@@ -20,10 +21,9 @@ import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
-import com.ventourkids.management.operationplan.repository.OperationGroupRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
-import com.ventourkids.management.operationplan.repository.OperationPrepTaskRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,8 +51,8 @@ import static org.mockito.Mockito.when;
  * Unit tests per KTBMS-OPPLAN-TDD-002. Group A (§Nhóm A — seed, TC-101..104) + Group C
  * (§Nhóm C — self-claim, TC-121..124) + TC-113 (OPPLAN_NOT_LEAD, qua submitForReview) sống ở đây;
  * state machine thuần (TC-111/112/114) ở OperationPlanStateMachineImplTest; READY validator
- * (TC-141..146) ở OperationPlanReadyValidatorTest; nhóm/xếp học sinh + BR-36 (TC-131..133, TC-115)
- * ở OperationGroupServiceImplTest.
+ * (TC-141..146) ở OperationPlanReadyValidatorTest; xe/xếp học sinh + BR-36 (TC-131..133, TC-115)
+ * ở OperationVehicleServiceImplTest.
  */
 @ExtendWith(MockitoExtension.class)
 class OperationPlanServiceImplTest {
@@ -64,9 +64,9 @@ class OperationPlanServiceImplTest {
     @Mock
     private OperationVehicleRepository operationVehicleRepository;
     @Mock
-    private OperationGroupRepository operationGroupRepository;
+    private OperationVehicleRosterRepository operationVehicleRosterRepository;
     @Mock
-    private OperationPrepTaskRepository operationPrepTaskRepository;
+    private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private BookingVersionRepository bookingVersionRepository;
     @Mock
@@ -87,16 +87,13 @@ class OperationPlanServiceImplTest {
     @BeforeEach
     void setUp() {
         operationPlanService = new OperationPlanServiceImpl(operationPlanRepository,
-                operationCheckpointRepository, operationVehicleRepository, operationGroupRepository,
-                operationPrepTaskRepository, bookingVersionRepository,
+                operationCheckpointRepository, operationVehicleRepository, operationVehicleRosterRepository,
+                tourGuideProfileRepository, bookingVersionRepository,
                 bookingRepository, schoolRepository, activityRepository, stateMachine, readyValidator,
                 eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
+        // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
-                .thenReturn(List.of());
-        lenient().when(operationGroupRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
-                .thenReturn(List.of());
-        lenient().when(operationPrepTaskRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
                 .thenReturn(List.of());
         lenient().when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(any()))
                 .thenReturn(List.of());

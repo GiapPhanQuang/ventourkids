@@ -1,6 +1,7 @@
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -15,6 +16,7 @@ import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
 import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
 import CalendarTodayOutlinedIcon from '@mui/icons-material/CalendarTodayOutlined'
+import PlayCircleOutlineOutlinedIcon from '@mui/icons-material/PlayCircleOutlineOutlined'
 
 function formatDate(value) {
   if (!value) return '-'
@@ -73,7 +75,7 @@ function SafetyStatusCard({ title, status, isPositive, icon: Icon, helperText })
   )
 }
 
-function ActiveTourCard({ selectedChild, currentTour, loading }) {
+function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestream, onWatchLive, watchingLive }) {
   if (loading) {
     return (
       <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 3 }}>
@@ -261,6 +263,61 @@ function ActiveTourCard({ selectedChild, currentTour, loading }) {
               icon={isFaceEnrolled ? CheckCircleOutlinedIcon : WarningAmberOutlinedIcon}
               helperText={displayedFaceStatusHelper}
             />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <Paper
+              elevation={0}
+              sx={{
+                p: 2,
+                borderRadius: 3,
+                border: '1px solid',
+                borderColor: hasActiveLivestream ? 'error.light' : 'divider',
+                bgcolor: hasActiveLivestream ? 'rgba(239, 68, 68, 0.04)' : 'background.paper',
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+              }}
+            >
+              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+                <Box
+                  sx={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 1.5,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    bgcolor: hasActiveLivestream ? 'rgba(239, 68, 68, 0.15)' : 'grey.100',
+                    color: hasActiveLivestream ? 'error.main' : 'text.secondary',
+                  }}
+                >
+                  <PlayCircleOutlineOutlinedIcon fontSize="small" />
+                </Box>
+                <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                  Livestream
+                </Typography>
+                {hasActiveLivestream && (
+                  <Chip label="LIVE" size="small" color="error" sx={{ height: 20, fontWeight: 800, fontSize: '0.65rem' }} />
+                )}
+              </Stack>
+              <Box>
+                <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>
+                  {hasActiveLivestream ? 'Đang có phiên phát sóng' : 'Chưa có livestream'}
+                </Typography>
+                <Button
+                  variant={hasActiveLivestream ? 'contained' : 'outlined'}
+                  color="error"
+                  size="small"
+                  startIcon={watchingLive ? <CircularProgress size={16} color="inherit" /> : <PlayCircleOutlineOutlinedIcon />}
+                  disabled={!hasActiveLivestream || watchingLive}
+                  onClick={onWatchLive}
+                  sx={{ fontWeight: 700 }}
+                >
+                  Xem live
+                </Button>
+              </Box>
+            </Paper>
           </Grid>
         </Grid>
       </CardContent>

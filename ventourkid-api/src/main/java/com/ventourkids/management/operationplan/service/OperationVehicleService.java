@@ -1,5 +1,8 @@
 package com.ventourkids.management.operationplan.service;
 
+import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
+import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
+import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -8,7 +11,11 @@ import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleReques
 import java.util.List;
 import java.util.UUID;
 
-/** CRUD dòng xe trong plan + gán xe thật từ registry (EDS-002 §2/§7). */
+/**
+ * CRUD dòng xe trong plan + gán xe thật/HDV/tracker từ registry + xếp học sinh (EDS-002 §2/§7).
+ * operation_vehicles gộp cả vai trò "nhóm hiện trường" trước đây của operation_groups (bảng đã bị
+ * bỏ trong schema hiện tại — DB gộp guide/tracker thẳng vào đây).
+ */
 public interface OperationVehicleService {
     List<OperationVehicleResponse> findByPlan(UUID planId);
 
@@ -22,5 +29,17 @@ public interface OperationVehicleService {
 
     /** Check registry R2 ACTIVE — auto điền plateNumber/seatCapacity từ Vehicle thật. */
     OperationVehicleResponse link(UUID planId, UUID vehicleRowId, LinkVehicleRequest req, UUID actorAccountId,
+            boolean actorIsManagerOrAdmin);
+
+    /** Check registry R1 ACTIVE (TDD OPPLAN-TC-132) — lỗi TGD_GUIDE_NOT_ACTIVE nếu không. */
+    OperationVehicleResponse assignGuide(UUID planId, UUID vehicleRowId, AssignVehicleGuideRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    /** Check registry R3 AVAILABLE. */
+    OperationVehicleResponse assignTracker(UUID planId, UUID vehicleRowId, AssignVehicleTrackerRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    /** Xếp/gỡ 1 học sinh vào xe (F2, TDD OPPLAN-TC-131) — ghi lịch sử qua operation_vehicle_rosters. */
+    void assignStudent(UUID planId, UUID rosterStudentId, AssignStudentVehicleRequest req, UUID actorAccountId,
             boolean actorIsManagerOrAdmin);
 }

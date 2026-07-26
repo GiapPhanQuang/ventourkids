@@ -30,6 +30,7 @@ import java.util.List;
  */
 @Configuration
 @EnableWebSecurity
+@org.springframework.context.annotation.Import(com.ventourkids.common.exception.CustomErrorResponseWriter.class)
 @EnableMethodSecurity
 public class SecurityConfig {
         /**
@@ -81,6 +82,9 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/school-representative-requests/phone-verification",
                                                                 "/api/v1/auth/school-representative-requests/revision/otp/request",
                                                                 "/api/v1/auth/school-representative-requests/revision/otp/verify",
+                                                                // Invitation activation — public; auth is via challenge JWT claim, not Bearer
+                                                                "/api/v1/auth/invitations/accept",
+                                                                "/api/v1/auth/invitations/set-password",
                                                                 "/api/v1/ai/query",
                                                                 "/api/v1/ai/conversations",
                                                                 "/api/v1/ai/messages/stream")
@@ -94,6 +98,8 @@ public class SecurityConfig {
                                                 // BR-69: public-facing tour package browsing must not
                                                 // require authentication (ADR-09, UC-PUB-02/03/04).
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/public/**")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/livekit")
                                                 .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
@@ -125,11 +131,48 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/privacy/anonymization-requests")
                                                 .hasAuthority(AccountPermission.DATA_ANONYMIZATION_REQUEST.authority())
+                                                // Device auth is HMAC signature, not JWT.
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/device-telemetry",
+                                                                "/api/v1/tracking/telemetry",
+                                                                "/api/v1/tracking/telemetry/batch")
+                                                .permitAll()
+                                                // EventSource cannot set Authorization; ticket is the authz.
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
+                                                .hasRole("TOUR_MANAGER")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/devices",
+                                                                "/api/v1/tracking/devices/register")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/assignments/*/replace-device",
+                                                                "/api/v1/tracking/assignments/*/replacement-preview",
+                                                                "/api/v1/tracking/assignments/replace")
+                                                .hasAnyRole("TOUR_GUIDE", "TOUR_OPERATOR_STAFF", "ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
+                                                .hasAnyRole("TOUR_OPERATOR_STAFF", "ADMIN")
+                                                .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST,
+                                                                "/api/v1/tracking/devices/*/broker-sync/retry",
+                                                                "/api/v1/tracking/devices/*/revoke")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.GET,
+                                                                "/api/v1/tracking/devices",
+                                                                "/api/v1/tracking/devices/**")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/tracking/realtime-tickets")
+                                                .authenticated()
+                                                .requestMatchers("/api/v1/tracking/**").authenticated()
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/livestreams/start",
                                                                 "/api/v1/livestreams/*/stop")
                                                 .hasAuthority("LIVESTREAM_MANAGE")
                                                 .requestMatchers("/api/v1/livestreams/**")
+                                                .hasAuthority("LIVESTREAM_VIEW")
+                                                .requestMatchers("/api/v1/parent/livestreams/**")
                                                 .hasAuthority("LIVESTREAM_VIEW")
                                                 // Actuator endpoints — accessible by Prometheus (no auth)
                                                 .requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/info")
@@ -166,8 +209,16 @@ public class SecurityConfig {
                                 "Accept",
                                 "Accept-Language",
                                 "Origin",
-                                "X-Requested-With"));
-                configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
+                                "X-Requested-With",
+                                "Last-Event-ID",
+                                "X-Audit-Reason",
+                                "X-Tracking-Audit-Reason",
+                                "X-Request-ID",
+                                "Idempotency-Key"));
+                configuration.setExposedHeaders(List.of(
+                                "Authorization",
+                                "Set-Cookie",
+                                "X-Request-ID"));
                 configuration.setAllowCredentials(true);
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

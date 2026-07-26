@@ -2,7 +2,9 @@ package com.ventourkids.features.livestream.repository;
 
 import com.ventourkids.features.livestream.entity.LivestreamSession;
 import com.ventourkids.features.livestream.entity.LivestreamStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -42,6 +44,13 @@ public interface LivestreamSessionRepository extends JpaRepository<LivestreamSes
      */
     Optional<LivestreamSession> findFirstByTourIdAndGuideIdAndStatusOrderByStartedAtDesc(UUID tourId, UUID guideId, LivestreamStatus status);
 
+    Optional<LivestreamSession> findFirstByTourIdAndOperationVehicleIdAndStatusOrderByStartedAtDesc(
+            UUID tourId, UUID operationVehicleId, LivestreamStatus status);
+
+    List<LivestreamSession> findAllByTourIdAndStatusOrderByStartedAtDesc(UUID tourId, LivestreamStatus status);
+
+    boolean existsByTourIdAndOperationVehicleIdAndStatus(UUID tourId, UUID operationVehicleId, LivestreamStatus status);
+
     /**
      * Tìm phiên livestream theo LiveKit Room ID.
      *
@@ -71,4 +80,28 @@ public interface LivestreamSessionRepository extends JpaRepository<LivestreamSes
      * @return true nếu đã có phiên với status tương ứng.
      */
     boolean existsByTourIdAndGuideIdAndStatus(UUID tourId, UUID guideId, LivestreamStatus status);
+
+    /**
+     * Lấy danh sách các phiên đã kết thúc của một tour, sắp xếp mới nhất trước.
+     *
+     * <p>Dùng cho tính năng xem lại VOD — liệt kê tất cả recording đã có {@code s3Url}.</p>
+     *
+     * @param tourId ID của tour cần tra cứu.
+     * @param status Trạng thái cần lọc (thường là {@link LivestreamStatus#ENDED}).
+     * @return Danh sách phiên sắp xếp theo {@code endedAt} giảm dần.
+     */
+    List<LivestreamSession> findAllByTourIdAndStatusOrderByEndedAtDesc(UUID tourId, LivestreamStatus status);
+
+    /**
+     * Lấy N session ENDED có {@code s3Url} (đã ghi hình) mới nhất — toàn platform.
+     *
+     * <p>Dùng cho panel "Video đã lưu" trong Live Operations dashboard.
+     * Pageable được truyền vào để giới hạn kết quả (thường {@code Pageable.ofSize(10)}).</p>
+     *
+     * @param status   Trạng thái cần lọc (thường {@link LivestreamStatus#ENDED}).
+     * @param pageable Pageable để giới hạn số lượng kết quả.
+     * @return Danh sách session có recording, mới nhất trước.
+     */
+    @Query("SELECT s FROM LivestreamSession s WHERE s.status = :status AND s.s3Url IS NOT NULL ORDER BY s.endedAt DESC")
+    List<LivestreamSession> findRecentEndedWithRecording(LivestreamStatus status, Pageable pageable);
 }

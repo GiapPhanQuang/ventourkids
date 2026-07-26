@@ -488,7 +488,13 @@ class AuthSocialButton extends StatelessWidget {
           else
             leading,
           const SizedBox(width: 8),
-          Text(label),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+          ),
         ],
       ),
     );

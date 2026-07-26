@@ -6,6 +6,7 @@ import ProtectedRoute from '../features/auth/components/ProtectedRoute'
 import AccessRoute from '../features/auth/components/AccessRoute'
 import { PERMISSIONS, USER_ROLES } from '../features/auth/accessControl'
 import ForgotPasswordPage from '../features/auth/pages/ForgotPasswordPage'
+import InviteLandingPage from '../features/auth/pages/InviteLandingPage'
 import LoginPage from '../features/auth/pages/LoginPage'
 import RegisterPage from '../features/auth/pages/RegisterPage'
 import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPage'
@@ -21,10 +22,15 @@ import LandingPage from '../shared/landing/pages/LandingPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
+import ReplayHistoryPage from '../features/livestream/pages/ReplayHistoryPage'
+import ReplayPlayerPage from '../features/livestream/pages/ReplayPlayerPage'
 import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
+import GpsDeviceAssignmentPage from '../management/admin/pages/GpsDeviceAssignmentPage'
+import GpsDeviceManagementPage from '../management/admin/pages/GpsDeviceManagementPage'
+import GpsDeviceReplacementPage from '../management/admin/pages/GpsDeviceReplacementPage'
 import RegisteredSchoolsPage from '../management/admin/pages/RegisteredSchoolsPage'
 import RolePermissionManagementPage from '../management/admin/pages/RolePermissionManagementPage'
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
@@ -56,6 +62,8 @@ import TourPackageDetailPage from '../features/tourpackage/pages/TourPackageDeta
 import PublicTourPackageListPage from '../features/tourpackage/pages/PublicTourPackageListPage'
 import PublicTourPackageDetailPage from '../features/tourpackage/pages/PublicTourPackageDetailPage'
 import FaceOpsConsolePage from '../features/face-ops/pages/FaceOpsConsolePage'
+import IncidentManagementPage from '../features/incident/pages/IncidentManagementPage'
+import IncidentStatisticsPage from '../features/incident/pages/IncidentStatisticsPage'
 import PublicBlogListPage from '../features/blog/pages/PublicBlogListPage'
 import PublicBlogDetailPage from '../features/blog/pages/PublicBlogDetailPage'
 import BlogPostListPage from '../features/blog/pages/BlogPostListPage'
@@ -64,8 +72,6 @@ import TourGuideListPage from '../features/resource/pages/TourGuideListPage'
 import TourGuideDetailPage from '../features/resource/pages/TourGuideDetailPage'
 import TransportProviderListPage from '../features/resource/pages/TransportProviderListPage'
 import TransportProviderDetailPage from '../features/resource/pages/TransportProviderDetailPage'
-import VehicleTypeListPage from '../features/resource/pages/VehicleTypeListPage'
-import VehicleTypeDetailPage from '../features/resource/pages/VehicleTypeDetailPage'
 import VehicleListPage from '../features/resource/pages/VehicleListPage'
 import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
 import TrackerListPage from '../features/resource/pages/TrackerListPage'
@@ -94,6 +100,16 @@ const salesOnly = (element) => <AccessRoute roles={[USER_ROLES.SALES_STAFF]}>{el
 
 const tourManagerOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_MANAGER]}>{element}</AccessRoute>
 
+const incidentManagerAccess = (element) => (
+  <AccessRoute roles={[USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN]}>
+    {element}
+  </AccessRoute>
+)
+
+const tourOperatorOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_OPERATOR_STAFF]}>{element}</AccessRoute>
+
+const tourGuideOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_GUIDE]}>{element}</AccessRoute>
+
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
@@ -109,6 +125,10 @@ export const router = createBrowserRouter([
       {
         path: '/login',
         element: <LoginPage />,
+      },
+      {
+        path: '/invite/:token',
+        element: <InviteLandingPage />,
       },
       {
         path: '/forgot-password',
@@ -186,6 +206,9 @@ export const router = createBrowserRouter([
               // === Booking feature (MF02) — Tour Manager contract review ===
               { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
               { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
+              // === Incident Management (Epic 17) ===
+              { path: '/tour-manager/incidents', element: incidentManagerAccess(<IncidentManagementPage />) },
+              { path: '/tour-manager/incidents/statistics', element: incidentManagerAccess(<IncidentStatisticsPage />) },
               {
                 path: '/tours',
                 element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,
@@ -195,12 +218,33 @@ export const router = createBrowserRouter([
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
               },
               {
+                path: '/operations/gps-assignments',
+                element: tourOperatorOnly(<GpsDeviceAssignmentPage />),
+              },
+              {
+                path: '/operations/gps-replacements',
+                element: tourGuideOnly(<GpsDeviceReplacementPage />),
+              },
+
+              {
                 path: '/face-ops',
                 element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT, USER_ROLES.SCHOOL_REPRESENTATIVE]}><FaceOpsConsolePage /></AccessRoute>,
               },
               {
                 path: '/students',
-                element: schoolOnly(<StudentRosterPage />, PERMISSIONS.ROSTER_VIEW),
+                element: (
+                  <AccessRoute
+                    roles={[
+                      USER_ROLES.ADMIN,
+                      USER_ROLES.SCHOOL_REPRESENTATIVE,
+                      USER_ROLES.SALES_STAFF,
+                      USER_ROLES.TOUR_OPERATOR_STAFF,
+                      USER_ROLES.TOUR_MANAGER,
+                    ]}
+                  >
+                    <StudentRosterPage />
+                  </AccessRoute>
+                ),
               },
               {
                 path: '/documents',
@@ -268,6 +312,10 @@ export const router = createBrowserRouter([
               },
               // === Catalog management (ADR-05: permission-only gating, no roles prop —
               // any role the admin grants the permission to can use these screens) ===
+              {
+                path: '/management/gps-devices',
+                element: adminOnly(<GpsDeviceManagementPage />, PERMISSIONS.GPS_DEVICE_MANAGE),
+              },
               {
                 path: '/management/destinations',
                 element: <AccessRoute permissions={[PERMISSIONS.DESTINATION_VIEW]}><DestinationListPage /></AccessRoute>,
@@ -342,18 +390,6 @@ export const router = createBrowserRouter([
                 element: <AccessRoute permissions={[PERMISSIONS.TRANSPORT_PROVIDER_VIEW]}><TransportProviderDetailPage /></AccessRoute>,
               },
               {
-                path: '/management/vehicle-types',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleTypeListPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicle-types/new',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_MANAGE]}><VehicleTypeDetailPage /></AccessRoute>,
-              },
-              {
-                path: '/management/vehicle-types/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleTypeDetailPage /></AccessRoute>,
-              },
-              {
                 path: '/management/vehicles',
                 element: <AccessRoute permissions={[PERMISSIONS.VEHICLE_VIEW]}><VehicleListPage /></AccessRoute>,
               },
@@ -409,8 +445,17 @@ export const router = createBrowserRouter([
                 path: '/tours/:tourId/livestream',
                 element: <LivestreamViewerPage />,
               },
+              {
+                path: '/tours/:tourId/livestream/history',
+                element: <ReplayHistoryPage />,
+              },
+              {
+                path: '/tours/:tourId/livestream/sessions/:sessionId/replay',
+                element: <ReplayPlayerPage />,
+              },
             ],
           },
+
         ],
       },
       {

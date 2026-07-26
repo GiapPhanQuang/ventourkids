@@ -16,13 +16,13 @@ import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.identity.entity.AccountStatus;
 import com.ventourkids.features.identity.entity.AuthProvider;
-import com.ventourkids.features.identity.entity.ParentProfile;
 import com.ventourkids.features.identity.entity.Role;
+import com.ventourkids.features.identity.entity.UserProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountPermissionRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
-import com.ventourkids.features.identity.repository.ParentProfileRepository;
 import com.ventourkids.features.identity.repository.RoleRepository;
+import com.ventourkids.features.identity.repository.UserProfileRepository;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.security.jwt.JwtBlacklistService;
@@ -55,7 +55,7 @@ class AuthServiceTest {
     private AccountRepository accountRepository;
     private AccountPermissionRepository accountPermissionRepository;
     private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
-    private ParentProfileRepository parentProfileRepository;
+    private UserProfileRepository userProfileRepository;
     private RoleRepository roleRepository;
     private PasswordEncoder passwordEncoder;
     private OtpService otpService;
@@ -72,7 +72,7 @@ class AuthServiceTest {
         accountRepository = mock(AccountRepository.class);
         accountPermissionRepository = mock(AccountPermissionRepository.class);
         accountRoleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
-        parentProfileRepository = mock(ParentProfileRepository.class);
+        userProfileRepository = mock(UserProfileRepository.class);
         roleRepository = mock(RoleRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         otpService = mock(OtpService.class);
@@ -91,7 +91,7 @@ class AuthServiceTest {
                 accountRepository,
                 accountPermissionRepository,
                 accountRoleAssignmentRepository,
-                parentProfileRepository,
+                userProfileRepository,
                 roleRepository,
                 new PhoneNumberValidator(),
                 new PasswordValidator(),
@@ -186,8 +186,14 @@ class AuthServiceTest {
         parentRole.setName("Parent");
         when(otpService.hasPendingRegistration("parent@example.com")).thenReturn(true);
         when(passwordEncoder.encode("P@ssw0rd123")).thenReturn("hash");
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> {
+            Account account = invocation.getArgument(0);
+            account.setId(UUID.randomUUID());
+            return account;
+        });
         when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+        when(userProfileRepository.findByAccount_IdAndRoleType(any(UUID.class), eq(UserProfile.ROLE_PARENT)))
+                .thenReturn(Optional.empty());
 
         authService.register(new RegisterRequest(
                 " Parent@Example.com ",
@@ -205,6 +211,15 @@ class AuthServiceTest {
         assertNotNull(saved.getTermsAcceptedAt());
         verify(otpService).verifyRegisterOtp("parent@example.com", "123456");
         verify(accountRoleAssignmentRepository).save(any());
+
+        var profileCaptor = org.mockito.ArgumentCaptor.forClass(UserProfile.class);
+        verify(userProfileRepository).save(profileCaptor.capture());
+        UserProfile profile = profileCaptor.getValue();
+        assertEquals(UserProfile.ROLE_PARENT, profile.getRoleType());
+        assertEquals("Parent User", profile.getFullName());
+        assertEquals("parent@example.com", profile.getContactEmail());
+        assertNull(profile.getContactPhone());
+        assertEquals(saved.getId(), profile.getAccount().getId());
     }
 
     @Test
@@ -215,8 +230,14 @@ class AuthServiceTest {
         parentRole.setName("Parent");
         when(otpService.hasPendingRegistration("+84901234567")).thenReturn(true);
         when(passwordEncoder.encode("P@ssw0rd123")).thenReturn("hash");
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> {
+            Account account = invocation.getArgument(0);
+            account.setId(UUID.randomUUID());
+            return account;
+        });
         when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
+        when(userProfileRepository.findByAccount_IdAndRoleType(any(UUID.class), eq(UserProfile.ROLE_PARENT)))
+                .thenReturn(Optional.empty());
 
         authService.register(new RegisterRequest(
                 "0901234567",
@@ -232,6 +253,14 @@ class AuthServiceTest {
         assertEquals("+84901234567", saved.getPhoneNumber());
         assertNull(saved.getEmail());
         verify(otpService).verifyRegisterOtp("+84901234567", "123456");
+
+        var profileCaptor = org.mockito.ArgumentCaptor.forClass(UserProfile.class);
+        verify(userProfileRepository).save(profileCaptor.capture());
+        UserProfile profile = profileCaptor.getValue();
+        assertEquals(UserProfile.ROLE_PARENT, profile.getRoleType());
+        assertEquals("Parent User", profile.getFullName());
+        assertEquals("+84901234567", profile.getContactPhone());
+        assertNull(profile.getContactEmail());
     }
 
     @Test
@@ -369,7 +398,8 @@ class AuthServiceTest {
             return account;
         });
         when(roleRepository.findByCode("PARENT")).thenReturn(Optional.of(parentRole));
-        when(parentProfileRepository.findByAccount_Id(any(UUID.class))).thenReturn(Optional.empty());
+        when(userProfileRepository.findByAccount_IdAndRoleType(any(UUID.class), eq(UserProfile.ROLE_PARENT)))
+                .thenReturn(Optional.empty());
         when(accountPermissionRepository.findPermissionCodesByAccountId(any(UUID.class))).thenReturn(List.of("TOUR_VIEW"));
         when(accountRoleAssignmentRepository.findRoleCodesByAccountId(any(UUID.class))).thenReturn(List.of("PARENT"));
         when(jwtTokenProvider.generateAccessToken(any(Account.class), eq(List.of("PARENT")), eq(List.of("TOUR_VIEW"))))
@@ -385,10 +415,13 @@ class AuthServiceTest {
         );
 
         assertEquals("access-token", response.accessToken());
-        var profileCaptor = org.mockito.ArgumentCaptor.forClass(ParentProfile.class);
-        verify(parentProfileRepository).save(profileCaptor.capture());
-        assertEquals("parent@example.com", profileCaptor.getValue().getAccount().getEmail());
-        assertEquals(AuthProvider.GOOGLE, profileCaptor.getValue().getAccount().getAuthProvider());
+        var profileCaptor = org.mockito.ArgumentCaptor.forClass(UserProfile.class);
+        verify(userProfileRepository).save(profileCaptor.capture());
+        UserProfile profile = profileCaptor.getValue();
+        assertEquals(UserProfile.ROLE_PARENT, profile.getRoleType());
+        assertEquals("Parent User", profile.getFullName());
+        assertEquals("parent@example.com", profile.getContactEmail());
+        assertEquals(AuthProvider.GOOGLE, profile.getAccount().getAuthProvider());
     }
 
     @Test

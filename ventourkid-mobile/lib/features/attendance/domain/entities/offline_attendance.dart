@@ -1,0 +1,269 @@
+class AttendanceTour {
+  const AttendanceTour({
+    required this.tourId,
+    required this.tourName,
+    required this.status,
+    required this.rosterCount,
+    this.tourDate,
+    this.schoolId,
+    this.schoolName,
+  });
+
+  final String tourId;
+  final String tourName;
+  final String status;
+  final DateTime? tourDate;
+  final String? schoolId;
+  final String? schoolName;
+  final int rosterCount;
+
+  factory AttendanceTour.fromJson(Map<String, dynamic> json) {
+    return AttendanceTour(
+      tourId: json['tourId']?.toString() ?? '',
+      tourName: json['tourName']?.toString() ?? 'Tour',
+      status: json['status']?.toString() ?? 'UNKNOWN',
+      tourDate: _parseDate(json['tourDate']),
+      schoolId: json['schoolId']?.toString(),
+      schoolName: json['schoolName']?.toString(),
+      rosterCount: int.tryParse(json['rosterCount']?.toString() ?? '') ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'tourId': tourId,
+      'tourName': tourName,
+      'status': status,
+      'tourDate': tourDate?.toIso8601String(),
+      'schoolId': schoolId,
+      'schoolName': schoolName,
+      'rosterCount': rosterCount,
+    };
+  }
+}
+
+class AttendanceStudent {
+  const AttendanceStudent({
+    required this.rosterStudentId,
+    required this.fullName,
+    this.studentCode,
+    this.dateOfBirth,
+    this.gender,
+    this.classId,
+    this.className,
+  });
+
+  final String rosterStudentId;
+  final String fullName;
+  final String? studentCode;
+  final DateTime? dateOfBirth;
+  final String? gender;
+  final String? classId;
+  final String? className;
+
+  factory AttendanceStudent.fromJson(Map<String, dynamic> json) {
+    return AttendanceStudent(
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      fullName: json['fullName']?.toString() ?? 'Học sinh',
+      studentCode: json['studentCode']?.toString(),
+      dateOfBirth: _parseDate(json['dateOfBirth']),
+      gender: json['gender']?.toString(),
+      classId: json['classId']?.toString(),
+      className: json['className']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'rosterStudentId': rosterStudentId,
+      'fullName': fullName,
+      'studentCode': studentCode,
+      'dateOfBirth': dateOfBirth?.toIso8601String(),
+      'gender': gender,
+      'classId': classId,
+      'className': className,
+    };
+  }
+}
+
+class AttendanceSessionDraft {
+  const AttendanceSessionDraft({
+    required this.sessionId,
+    required this.tourId,
+    required this.checkpointId,
+    required this.status,
+    required this.studentCount,
+    required this.startedAt,
+  });
+
+  final String sessionId;
+  final String tourId;
+  final String checkpointId;
+  final String status;
+  final int studentCount;
+  final DateTime startedAt;
+
+  factory AttendanceSessionDraft.fromJson(Map<String, dynamic> json) {
+    return AttendanceSessionDraft(
+      sessionId: json['sessionId']?.toString() ?? '',
+      tourId: json['tourId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'OPEN',
+      studentCount: int.tryParse(json['studentCount']?.toString() ?? '') ?? 0,
+      startedAt: _parseDate(json['startedAt']) ?? DateTime.now().toUtc(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'sessionId': sessionId,
+      'tourId': tourId,
+      'checkpointId': checkpointId,
+      'status': status,
+      'studentCount': studentCount,
+      'startedAt': startedAt.toUtc().toIso8601String(),
+    };
+  }
+}
+
+class OfflineAttendanceMark {
+  const OfflineAttendanceMark({
+    required this.localId,
+    required this.attendanceSessionId,
+    required this.rosterStudentId,
+    required this.finalStatus,
+    required this.recordedAt,
+    required this.reason,
+    required this.studentName,
+    required this.tourId,
+    required this.checkpointId,
+    this.syncResult,
+  });
+
+  final String localId;
+  final String attendanceSessionId;
+  final String rosterStudentId;
+  final String finalStatus;
+  final DateTime recordedAt;
+  final String reason;
+  final String studentName;
+  final String tourId;
+  final String checkpointId;
+  final String? syncResult;
+
+  bool get isPendingSync => syncResult == null;
+
+  String get syncKey => '$attendanceSessionId::$rosterStudentId';
+
+  factory OfflineAttendanceMark.fromJson(Map<String, dynamic> json) {
+    return OfflineAttendanceMark(
+      localId: json['localId']?.toString() ?? '',
+      attendanceSessionId: json['attendanceSessionId']?.toString() ?? '',
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      finalStatus: json['finalStatus']?.toString() ?? 'PRESENT',
+      recordedAt: _parseDate(json['recordedAt']) ?? DateTime.now().toUtc(),
+      reason: json['reason']?.toString() ?? 'Mobile offline attendance',
+      studentName: json['studentName']?.toString() ?? 'Học sinh',
+      tourId: json['tourId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString() ?? '',
+      syncResult: json['syncResult']?.toString(),
+    );
+  }
+
+  OfflineAttendanceMark copyWith({String? syncResult}) {
+    return OfflineAttendanceMark(
+      localId: localId,
+      attendanceSessionId: attendanceSessionId,
+      rosterStudentId: rosterStudentId,
+      finalStatus: finalStatus,
+      recordedAt: recordedAt,
+      reason: reason,
+      studentName: studentName,
+      tourId: tourId,
+      checkpointId: checkpointId,
+      syncResult: syncResult,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'localId': localId,
+      'attendanceSessionId': attendanceSessionId,
+      'rosterStudentId': rosterStudentId,
+      'finalStatus': finalStatus,
+      'recordedAt': recordedAt.toUtc().toIso8601String(),
+      'reason': reason,
+      'studentName': studentName,
+      'tourId': tourId,
+      'checkpointId': checkpointId,
+      'syncResult': syncResult,
+    };
+  }
+
+  Map<String, dynamic> toSyncJson() {
+    return {
+      'attendanceSessionId': attendanceSessionId,
+      'rosterStudentId': rosterStudentId,
+      'finalStatus': finalStatus,
+      'recordedAt': recordedAt.toUtc().toIso8601String(),
+      'reason': reason,
+    };
+  }
+}
+
+class OfflineSyncSummary {
+  const OfflineSyncSummary({
+    required this.synced,
+    required this.conflicts,
+    required this.records,
+  });
+
+  final int synced;
+  final int conflicts;
+  final List<OfflineSyncRecordResult> records;
+
+  factory OfflineSyncSummary.empty() {
+    return const OfflineSyncSummary(synced: 0, conflicts: 0, records: []);
+  }
+
+  factory OfflineSyncSummary.fromJson(Map<String, dynamic> json) {
+    final records = json['records'];
+    return OfflineSyncSummary(
+      synced: int.tryParse(json['synced']?.toString() ?? '') ?? 0,
+      conflicts: int.tryParse(json['conflicts']?.toString() ?? '') ?? 0,
+      records: records is List
+          ? records
+                .whereType<Map<String, dynamic>>()
+                .map(OfflineSyncRecordResult.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class OfflineSyncRecordResult {
+  const OfflineSyncRecordResult({
+    required this.attendanceSessionId,
+    required this.rosterStudentId,
+    required this.result,
+  });
+
+  final String attendanceSessionId;
+  final String rosterStudentId;
+  final String result;
+
+  String get syncKey => '$attendanceSessionId::$rosterStudentId';
+
+  factory OfflineSyncRecordResult.fromJson(Map<String, dynamic> json) {
+    return OfflineSyncRecordResult(
+      attendanceSessionId: json['attendanceSessionId']?.toString() ?? '',
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      result: json['result']?.toString() ?? 'UNKNOWN',
+    );
+  }
+}
+
+DateTime? _parseDate(Object? value) {
+  if (value == null) return null;
+  return DateTime.tryParse(value.toString());
+}

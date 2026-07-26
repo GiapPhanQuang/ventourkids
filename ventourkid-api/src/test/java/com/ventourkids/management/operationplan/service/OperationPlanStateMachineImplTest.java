@@ -6,10 +6,11 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.service.BookingStateMachine;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
+import com.ventourkids.features.identity.entity.AuditLog;
+import com.ventourkids.features.identity.repository.AuditLogRepository;
+import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
-import com.ventourkids.management.operationplan.entity.OperationPlanStatusHistory;
-import com.ventourkids.management.operationplan.repository.OperationPlanStatusHistoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,17 +37,20 @@ import static org.mockito.Mockito.when;
 class OperationPlanStateMachineImplTest {
 
     @Mock
-    private OperationPlanStatusHistoryRepository historyRepository;
+    private AuditLogRepository auditLogRepository;
     @Mock
     private BookingRepository bookingRepository;
     @Mock
     private BookingStateMachine bookingStateMachine;
+    @Mock
+    private TripFieldGrantService tripFieldGrantService;
 
     private OperationPlanStateMachine stateMachine;
 
     @BeforeEach
     void setUp() {
-        stateMachine = new OperationPlanStateMachineImpl(historyRepository, bookingRepository, bookingStateMachine);
+        stateMachine = new OperationPlanStateMachineImpl(
+                auditLogRepository, bookingRepository, bookingStateMachine, tripFieldGrantService);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -73,8 +77,8 @@ class OperationPlanStateMachineImplTest {
         stateMachine.transition(plan, OperationPlanTransitionEvent.valueOf(eventName), actorAccountId, "lý do");
 
         assertThat(plan.getStatus()).isEqualTo(to);
-        ArgumentCaptor<OperationPlanStatusHistory> captor = ArgumentCaptor.forClass(OperationPlanStatusHistory.class);
-        verify(historyRepository).save(captor.capture());
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(captor.capture());
         assertThat(captor.getValue().getFromStatus()).isEqualTo(from.name());
         assertThat(captor.getValue().getToStatus()).isEqualTo(to.name());
         assertThat(captor.getValue().getActorAccountId()).isEqualTo(actorAccountId);
@@ -91,7 +95,7 @@ class OperationPlanStateMachineImplTest {
                 .hasFieldOrPropertyWithValue("code", "OPPLAN_INVALID_STATUS_TRANSITION");
 
         assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.PENDING_PLANNING);
-        verify(historyRepository, never()).save(any());
+        verify(auditLogRepository, never()).save(any());
     }
 
     // OPPLAN-TC-114 — IN_PROGRESS/COMPLETED đồng bộ Booking → ONGOING/COMPLETED.
@@ -145,8 +149,8 @@ class OperationPlanStateMachineImplTest {
 
         stateMachine.recordLeadReassignment(plan, tmAccountId, "đổi lead");
 
-        ArgumentCaptor<OperationPlanStatusHistory> captor = ArgumentCaptor.forClass(OperationPlanStatusHistory.class);
-        verify(historyRepository).save(captor.capture());
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(captor.capture());
         assertThat(captor.getValue().getFromStatus()).isEqualTo("PLANNING");
         assertThat(captor.getValue().getToStatus()).isEqualTo("PLANNING");
         assertThat(captor.getValue().getReason()).isEqualTo("đổi lead");

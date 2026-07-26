@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowDown, ArrowUp, Copy, MapPin, Plus, Trash2, X } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -60,7 +60,7 @@ function CreateProposalPage() {
     register,
     handleSubmit,
     reset,
-    watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(createProposalSchema),
@@ -124,9 +124,9 @@ function CreateProposalPage() {
     listDestinations({ status: 'ACTIVE' }).then(setDestinations).catch(() => setDestinations([]))
   }, [applyPackageTemplate, bookingId, reset])
 
-  const price = Number(watch('pricePerStudent')) || 0
-  const students = Number(watch('numberOfStudents')) || 0
-  const percent = Number(watch('depositPercent')) || 0
+  const price = Number(useWatch({ control, name: 'pricePerStudent' })) || 0
+  const students = Number(useWatch({ control, name: 'numberOfStudents' })) || 0
+  const percent = Number(useWatch({ control, name: 'depositPercent' })) || 0
   const depositAmount = Math.round((price * students * percent) / 100)
 
   const availableActivities = activities.filter((a) => !selected.some((s) => s.activityId === a.id))

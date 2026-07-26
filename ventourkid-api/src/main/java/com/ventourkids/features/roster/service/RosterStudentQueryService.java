@@ -46,14 +46,12 @@ public class RosterStudentQueryService {
         List<BookingRosterStudent> students = status == null
                 ? bookingRosterStudentRepository.findByOperationPlan_Id(operationPlanId)
                 : bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, status);
+        Map<UUID, UUID> vehicleIdByStudentId = vehicleRosterRepository
+                .findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
+                .collect(Collectors.toMap(OperationVehicleRoster::getRosterStudentId,
+                        OperationVehicleRoster::getOperationVehicleId, (a, b) -> a));
         String normalizedClass = normalize(className);
         String normalizedQuery = normalize(query);
-        Map<UUID, UUID> vehicleByStudentId = vehicleRosterRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)
-                .stream()
-                .collect(Collectors.toMap(
-                        OperationVehicleRoster::getRosterStudentId,
-                        OperationVehicleRoster::getOperationVehicleId,
-                        (left, right) -> left));
 
         return students.stream()
                 .filter(student -> !StringUtils.hasText(normalizedClass)
@@ -66,7 +64,7 @@ public class RosterStudentQueryService {
                         || normalize(student.getParentPhoneMasked()).contains(normalizedQuery))
                 .sorted(Comparator.comparing(BookingRosterStudent::getClassName, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(BookingRosterStudent::getRowNumber))
-                .map(student -> toResponse(student, vehicleByStudentId.get(student.getId())))
+                .map(student -> toResponse(student, vehicleIdByStudentId.get(student.getId())))
                 .toList();
     }
 

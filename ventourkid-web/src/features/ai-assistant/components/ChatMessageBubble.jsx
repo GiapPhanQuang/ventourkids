@@ -36,10 +36,11 @@ function ChatMessageBubble({ compact = false, message }) {
       <Paper
         elevation={0}
         sx={{
-          bgcolor: isUser ? 'primary.main' : 'background.paper',
+          bgcolor: isUser ? (compact ? '#0a0a0a' : 'primary.main') : (compact ? '#fff' : 'background.paper'),
           border: isUser ? 0 : '1px solid',
-          borderColor: 'divider',
-          color: isUser ? 'primary.contrastText' : 'text.primary',
+          borderColor: compact ? 'rgba(0,0,0,0.08)' : 'divider',
+          borderRadius: compact ? '14px' : undefined,
+          color: isUser ? '#fff' : 'text.primary',
           maxWidth: compact ? '92%' : { xs: '100%', sm: '78%' },
           px: compact ? 1.25 : 2,
           py: compact ? 1 : 1.5,

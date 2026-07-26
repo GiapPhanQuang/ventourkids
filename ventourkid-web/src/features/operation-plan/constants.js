@@ -38,9 +38,9 @@ export const PREP_TASK_CATEGORY_LABELS = {
 
 export const READY_GATE_LABELS = {
   'G11-roster': 'Danh sách học sinh đã khoá',
-  'G11-group': 'Học sinh đã xếp nhóm',
+  'G11-group': 'Học sinh đã xếp xe',
   'G11-vehicle': 'Xe đủ chỗ',
-  'G11-guide': 'Nhóm có hướng dẫn viên',
+  'G11-guide': 'Xe có hướng dẫn viên',
   'G-COORD': 'Checkpoint có toạ độ',
   'G16-insurance': 'Bảo hiểm',
   'G17-meal': 'Dị ứng thực phẩm',

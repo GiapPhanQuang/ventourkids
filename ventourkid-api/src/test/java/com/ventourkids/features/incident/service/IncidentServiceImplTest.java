@@ -1,0 +1,100 @@
+package com.ventourkids.features.incident.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.features.incident.dto.CreateIncidentRequest;
+import com.ventourkids.features.incident.dto.MissingStudentRequest;
+import com.ventourkids.features.incident.entity.IncidentSeverity;
+import com.ventourkids.features.incident.entity.IncidentStatus;
+import com.ventourkids.features.incident.entity.IncidentType;
+import com.ventourkids.features.incident.entity.ReporterRole;
+import com.ventourkids.features.incident.event.IncidentCreatedEvent;
+import com.ventourkids.features.incident.event.MissingStudentEscalatedEvent;
+import com.ventourkids.features.incident.repository.IncidentEvidenceRepository;
+import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class IncidentServiceImplTest {
+
+    private static final UUID ACTOR_ID = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+    private static final UUID TOUR_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID STUDENT_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
+    @Mock
+    private IncidentReportRepository incidentRepository;
+    @Mock
+    private IncidentEvidenceRepository evidenceRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private IncidentServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        service = new IncidentServiceImpl(
+                incidentRepository,
+                evidenceRepository,
+                eventPublisher,
+                new ObjectMapper());
+    }
+
+    @Test
+    void createIncident_publishesCreatedEventWithOpenStatus() {
+        CreateIncidentRequest request = new CreateIncidentRequest();
+        request.setTourId(TOUR_ID);
+        request.setReporterRole(ReporterRole.TOUR_GUIDE);
+        request.setIncidentType(IncidentType.MEDICAL);
+        request.setSeverity(IncidentSeverity.MEDIUM);
+        request.setTitle("Hoc sinh bi nga");
+        request.setIncidentTime(Instant.parse("2026-07-16T09:30:00Z"));
+
+        when(incidentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.createIncident(request, ACTOR_ID);
+
+        assertThat(response.status()).isEqualTo(IncidentStatus.OPEN);
+        assertThat(response.severity()).isEqualTo(IncidentSeverity.MEDIUM);
+
+        ArgumentCaptor<IncidentCreatedEvent> eventCaptor =
+                ArgumentCaptor.forClass(IncidentCreatedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().reporterId()).isEqualTo(ACTOR_ID);
+    }
+
+    @Test
+    void handleMissingStudent_createsCriticalLostStudentIncident() {
+        MissingStudentRequest request = new MissingStudentRequest();
+        request.setTourId(TOUR_ID);
+        request.setMissingStudentId(STUDENT_ID);
+        request.setLastSeenDescription("Nhin thay lan cuoi tai bai bien");
+        request.setTrackerType("NONE");
+
+        when(incidentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.handleMissingStudent(request, ACTOR_ID);
+
+        assertThat(response.incidentType()).isEqualTo(IncidentType.LOST_STUDENT);
+        assertThat(response.severity()).isEqualTo(IncidentSeverity.CRITICAL);
+        assertThat(response.status()).isEqualTo(IncidentStatus.OPEN);
+
+        ArgumentCaptor<MissingStudentEscalatedEvent> eventCaptor =
+                ArgumentCaptor.forClass(MissingStudentEscalatedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().missingStudentId()).isEqualTo(STUDENT_ID);
+        assertThat(eventCaptor.getValue().trackerType()).isEqualTo("NONE");
+    }
+}

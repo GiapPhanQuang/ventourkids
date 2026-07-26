@@ -12,12 +12,15 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
 /**
  * Xe của nhà xe (ADR-RESOURCE-03) — master data. KHÔNG có tài xế (dữ liệu theo chuyến,
- * thuộc operation_vehicles). plate_number chuẩn hóa trim+upper ở service.
+ * thuộc operation_vehicles). plate_number chuẩn hóa trim+upper ở service. Loại xe không còn là
+ * registry riêng (bảng {@code vehicle_types} đã bị bỏ) — {@code type_name}/{@code seat_capacity}/
+ * {@code last_updated_price} là cột tự do ngay trên {@code vehicles}, tự do nhập theo từng xe.
  */
 @Entity
 @Table(name = "vehicles")
@@ -28,9 +31,14 @@ public class Vehicle {
     @Column(name = "plate_number", nullable = false, unique = true, length = 20)
     private String plateNumber;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "vehicle_type_id", nullable = false)
-    private VehicleType vehicleType;
+    @Column(name = "type_name", length = 100)
+    private String typeName;
+
+    @Column(name = "seat_capacity")
+    private Integer seatCapacity;
+
+    @Column(name = "last_updated_price", precision = 14, scale = 2)
+    private BigDecimal lastUpdatedPrice;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "provider_id", nullable = false)
@@ -77,12 +85,28 @@ public class Vehicle {
         this.plateNumber = plateNumber;
     }
 
-    public VehicleType getVehicleType() {
-        return vehicleType;
+    public String getTypeName() {
+        return typeName;
     }
 
-    public void setVehicleType(VehicleType vehicleType) {
-        this.vehicleType = vehicleType;
+    public void setTypeName(String typeName) {
+        this.typeName = typeName;
+    }
+
+    public Integer getSeatCapacity() {
+        return seatCapacity;
+    }
+
+    public void setSeatCapacity(Integer seatCapacity) {
+        this.seatCapacity = seatCapacity;
+    }
+
+    public BigDecimal getLastUpdatedPrice() {
+        return lastUpdatedPrice;
+    }
+
+    public void setLastUpdatedPrice(BigDecimal lastUpdatedPrice) {
+        this.lastUpdatedPrice = lastUpdatedPrice;
     }
 
     public TransportProvider getProvider() {

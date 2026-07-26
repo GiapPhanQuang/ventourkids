@@ -6,6 +6,7 @@ import com.ventourkids.management.admin.dto.S3AdminListResponse;
 import com.ventourkids.management.admin.dto.S3AdminObjectResponse;
 import com.ventourkids.management.admin.dto.S3AdminPresignedUrlResponse;
 import com.ventourkids.management.admin.dto.S3AdminUploadResponse;
+import com.ventourkids.management.admin.dto.UpdateS3ObjectRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,7 +15,10 @@ import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -118,6 +122,40 @@ public class S3AdminService {
         }
     }
 
+    public S3AdminObjectResponse updateObject(UUID actorId, String key, UpdateS3ObjectRequest request) {
+        String sourceKey = normalizeKey(key);
+        String destinationKey = normalizeKey(request.newKey());
+        if (sourceKey.equals(destinationKey)) {
+            throw new AppException("S3_KEY_UNCHANGED", "New S3 object key must be different", HttpStatus.BAD_REQUEST);
+        }
+
+        boolean overwrite = Boolean.TRUE.equals(request.overwrite());
+        try {
+            ensureObjectExists(sourceKey, "S3_SOURCE_NOT_FOUND", "Source S3 object does not exist");
+            if (!overwrite && objectExists(destinationKey)) {
+                throw new AppException("S3_TARGET_EXISTS", "Target S3 object already exists", HttpStatus.CONFLICT);
+            }
+
+            s3Client.copyObject(CopyObjectRequest.builder()
+                    .sourceBucket(bucketName)
+                    .sourceKey(sourceKey)
+                    .destinationBucket(bucketName)
+                    .destinationKey(destinationKey)
+                    .build());
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(sourceKey)
+                    .build());
+            auditEventService.write(actorId, actorId, "S3_OBJECT_RENAMED",
+                    sourceKey + " -> " + destinationKey + auditReason(request.reason()));
+            return describeObject(destinationKey);
+        } catch (AppException exception) {
+            throw exception;
+        } catch (SdkException exception) {
+            throw s3Failure("S3_UPDATE_FAILED", "Cannot update S3 object", exception);
+        }
+    }
+
     public void deleteObject(UUID actorId, String key) {
         String normalizedKey = normalizeKey(key);
         try {
@@ -139,6 +177,41 @@ public class S3AdminService {
                 object.eTag(),
                 object.storageClassAsString(),
                 object.lastModified());
+    }
+
+    private S3AdminObjectResponse describeObject(String key) {
+        HeadObjectResponse object = s3Client.headObject(HeadObjectRequest.builder()
+                .bucket(bucketName)
+                .key(key)
+                .build());
+        return new S3AdminObjectResponse(
+                key,
+                key.substring(key.lastIndexOf('/') + 1),
+                object.contentLength(),
+                object.eTag(),
+                object.storageClassAsString(),
+                object.lastModified());
+    }
+
+    private void ensureObjectExists(String key, String code, String message) {
+        if (!objectExists(key)) {
+            throw new AppException(code, message, HttpStatus.NOT_FOUND);
+        }
+    }
+
+    private boolean objectExists(String key) {
+        try {
+            s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(bucketName)
+                    .key(key)
+                    .build());
+            return true;
+        } catch (S3Exception exception) {
+            if (exception.statusCode() == HttpStatus.NOT_FOUND.value()) {
+                return false;
+            }
+            throw exception;
+        }
     }
 
     private String normalizePrefix(String prefix, boolean ensureTrailingSlash) {
@@ -166,6 +239,10 @@ public class S3AdminService {
     private String sanitizeFilename(String originalFilename) {
         String filename = StringUtils.hasText(originalFilename) ? originalFilename : "upload.bin";
         return filename.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private String auditReason(String reason) {
+        return StringUtils.hasText(reason) ? " (" + reason.trim() + ")" : "";
     }
 
     private AppException s3Failure(String code, String message, SdkException exception) {

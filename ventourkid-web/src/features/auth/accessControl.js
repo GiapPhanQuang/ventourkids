@@ -43,6 +43,8 @@ export const PERMISSIONS = Object.freeze({
   AUDIT_LOG_VIEW: 'AUDIT_LOG_VIEW',
   TOUR_VIEW: 'TOUR_VIEW',
   TRACKING_VIEW: 'TRACKING_VIEW',
+  GPS_DEVICE_MANAGE: 'GPS_DEVICE_MANAGE',
+  TRACKING_ASSIGN: 'TRACKING_ASSIGN',
   TOUR_REQUEST_VIEW: 'TOUR_REQUEST_VIEW',
   ROSTER_VIEW: 'ROSTER_VIEW',
   DOCUMENT_REVIEW: 'DOCUMENT_REVIEW',
@@ -66,6 +68,10 @@ export const PERMISSIONS = Object.freeze({
   ATTENDANCE_MANAGE: 'ATTENDANCE_MANAGE',
   PARENT_CHILD_MANAGE: 'PARENT_CHILD_MANAGE',
   SEARCH_VIEW: 'SEARCH_VIEW',
+  INCIDENT_REPORT: 'INCIDENT_REPORT',
+  INCIDENT_VIEW: 'INCIDENT_VIEW',
+  INCIDENT_VIEW_CHILD: 'INCIDENT_VIEW_CHILD',
+  INCIDENT_MANAGE: 'INCIDENT_MANAGE',
   BLOG_MANAGE: 'BLOG_MANAGE',
   // Resource management registries (ADR-RESOURCE-00 — seed backend tại V43, admin-first)
   TOURGUIDE_VIEW: 'TOURGUIDE_VIEW',
@@ -95,6 +101,7 @@ export function getUserPermissions(user) {
 
 export function hasAnyPermission(user, requiredPermissions = []) {
   if (!requiredPermissions.length) return true
+  if (getUserRole(user) === USER_ROLES.ADMIN) return true
   const permissions = getUserPermissions(user)
   return permissions.includes('*') || requiredPermissions.some((item) => permissions.includes(item))
 }
@@ -102,4 +109,17 @@ export function hasAnyPermission(user, requiredPermissions = []) {
 export function canAccess(user, { roles = [], permissions = [] } = {}) {
   const roleAllowed = !roles.length || roles.includes(getUserRole(user))
   return roleAllowed && hasAnyPermission(user, permissions)
+}
+
+export const PARENT_INVITE_ROLES = Object.freeze([
+  USER_ROLES.ADMIN,
+  USER_ROLES.SCHOOL_REPRESENTATIVE,
+  USER_ROLES.SALES_STAFF,
+  USER_ROLES.TOUR_OPERATOR_STAFF,
+  USER_ROLES.TOUR_MANAGER,
+  USER_ROLES.TOUR_GUIDE,
+])
+
+export function canInviteParents(user) {
+  return PARENT_INVITE_ROLES.includes(getUserRole(user))
 }

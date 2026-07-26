@@ -65,16 +65,11 @@ function VehicleListPage() {
         title="Xe"
         description="Danh mục phương tiện thuộc các nhà xe đối tác (không gồm tài xế — dữ liệu theo chuyến)."
         actions={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" to="/management/vehicle-types">
-              Quản lý loại xe
+          canManage ? (
+            <Button icon={<Plus size={15} />} onClick={() => navigate('/management/vehicles/new')}>
+              Thêm xe
             </Button>
-            {canManage ? (
-              <Button icon={<Plus size={15} />} onClick={() => navigate('/management/vehicles/new')}>
-                Thêm xe
-              </Button>
-            ) : null}
-          </div>
+          ) : null
         }
       />
       <FilterBar placeholder="Tìm theo biển số..." value={search} onChange={setSearch}>

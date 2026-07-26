@@ -53,6 +53,9 @@ class RosterControllerSecurityTest {
     private BookingRepository bookingRepository;
 
     @MockBean
+    private com.ventourkids.management.operationplan.repository.OperationPlanRepository operationPlanRepository;
+
+    @MockBean
     private AccountRepository accountRepository;
 
     @MockBean

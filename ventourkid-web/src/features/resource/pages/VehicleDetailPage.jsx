@@ -19,7 +19,6 @@ import {
   updateVehicle,
 } from '../api/vehicleApi'
 import { listTransportProviders } from '../api/transportProviderApi'
-import { listVehicleTypes } from '../api/vehicleTypeApi'
 import { toVehiclePayload, vehicleSchema } from '../schemas/vehicleSchema'
 import { Field, inputClasses } from '../components/formPrimitives'
 
@@ -33,7 +32,6 @@ function VehicleDetailPage() {
   const canManage = hasAnyPermission(user, [PERMISSIONS.VEHICLE_MANAGE])
 
   const [vehicle, setVehicle] = useState(null)
-  const [types, setTypes] = useState([])
   const [providers, setProviders] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -46,21 +44,22 @@ function VehicleDetailPage() {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(vehicleSchema),
-    defaultValues: { plateNumber: '', vehicleTypeId: '', providerId: '' },
+    defaultValues: { plateNumber: '', typeName: '', seatCapacity: '', lastUpdatedPrice: '', providerId: '' },
   })
 
   useEffect(() => {
-    const requests = [listVehicleTypes(), listTransportProviders({ status: 'ACTIVE' })]
+    const requests = [listTransportProviders({ status: 'ACTIVE' })]
     if (!isNew) requests.push(getVehicle(id))
     Promise.all(requests)
-      .then(([typeData, providerData, vehicleData]) => {
-        setTypes(typeData)
+      .then(([providerData, vehicleData]) => {
         setProviders(providerData)
         if (vehicleData) {
           setVehicle(vehicleData)
           reset({
             plateNumber: vehicleData.plateNumber ?? '',
-            vehicleTypeId: vehicleData.vehicleTypeId ?? '',
+            typeName: vehicleData.vehicleTypeName ?? '',
+            seatCapacity: vehicleData.capacity ?? '',
+            lastUpdatedPrice: vehicleData.lastUpdatedPrice ?? '',
             providerId: vehicleData.providerId ?? '',
           })
         }
@@ -146,15 +145,18 @@ function VehicleDetailPage() {
           <Field label="Biển số" error={errors.plateNumber}>
             <input className={inputClasses} disabled={readOnly} placeholder="VD: 51B-123.45" {...register('plateNumber')} />
           </Field>
-          <Field label="Loại xe" error={errors.vehicleTypeId}>
-            <select className={inputClasses} disabled={readOnly} {...register('vehicleTypeId')}>
-              <option value="">— Chọn loại xe —</option>
-              {types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.capacity} chỗ)
-                </option>
-              ))}
-            </select>
+          <Field label="Loại xe" error={errors.typeName}>
+            <input className={inputClasses} disabled={readOnly} placeholder="VD: Xe 45 chỗ" {...register('typeName')} />
+          </Field>
+          <Field label="Sức chứa (số chỗ)" error={errors.seatCapacity}>
+            <input className={inputClasses} type="number" min={1} disabled={readOnly} {...register('seatCapacity')} />
+          </Field>
+          <Field
+            label="Giá tham khảo thị trường (đ, tuỳ chọn)"
+            error={errors.lastUpdatedPrice}
+            hint="Ước lượng chung cho việc lên kế hoạch ngân sách — KHÔNG phải giá hợp đồng chính thức."
+          >
+            <input className={inputClasses} type="number" min={0} disabled={readOnly} {...register('lastUpdatedPrice')} />
           </Field>
           <Field
             label="Nhà xe"

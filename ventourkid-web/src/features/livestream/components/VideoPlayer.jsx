@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Box, Stack, Typography, keyframes } from '@mui/material'
+import { Box, Button, Stack, Typography, keyframes } from '@mui/material'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import LiveBadge from './LiveBadge'
 import StreamDuration from './StreamDuration'
@@ -10,7 +10,10 @@ import { LiveKitRoom, RoomAudioRenderer, VideoTrack, useTracks, useDataChannel }
 import { Track } from 'livekit-client'
 
 function LivestreamTracks({ muted = false, isPaused = false }) {
-  const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: false }])
+  const tracks = useTracks([
+    { source: Track.Source.Camera, withPlaceholder: false },
+    { source: Track.Source.ScreenShare, withPlaceholder: false },
+  ])
   
   if (tracks.length === 0) {
     return (
@@ -24,11 +27,20 @@ function LivestreamTracks({ muted = false, isPaused = false }) {
 
   return (
     <>
-      <VideoTrack trackRef={tracks[0]} style={{ width: '100%', height: '100%', objectFit: 'cover', display: isPaused ? 'none' : 'block' }} />
+      {/* BUG FIX: Dùng visibility:hidden thay vì display:none khi pause.
+          display:none làm video element bị unmount khỏi DOM, khiến LiveKit
+          re-negotiate track với server → stream bên streamer (mobile) bị đứng/giật. */}
+      <Box sx={{ width: '100%', height: '100%', visibility: isPaused ? 'hidden' : 'visible', position: 'relative' }}>
+        <VideoTrack trackRef={tracks[0]} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      </Box>
       {isPaused && (
-        <Box sx={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center' }}>
-          <Typography sx={{ color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>
-            Video đã tạm dừng
+        <Box sx={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          zIndex: 3,
+        }}>
+          <Typography sx={{ color: 'rgba(255,255,255,0.7)', fontSize: 13 }}>
+            ⏸ Video đã tạm dừng
           </Typography>
         </Box>
       )}
@@ -87,6 +99,7 @@ export default function VideoPlayer({
   thumbnailUrl,
   onReceiveData,
   sendDataRef,
+  onViewReplay,
 }) {
   const [isLocalEnded, setIsLocalEnded] = useState(false)
   const currentStatus = isLocalEnded ? 'ended' : status
@@ -135,7 +148,16 @@ export default function VideoPlayer({
             serverUrl={wsUrl}
             connect={true}
             onDisconnected={() => setIsLocalEnded(true)}
-            options={{ adaptiveStream: false }}
+            options={{
+              // BUG FIX: Tắt adaptiveStream và dynacast để viewer
+              // LUÔN subscribe full track của streamer, không bị tự động
+              // ngắt/giảm chất lượng khi tab không focus hoặc video bị ẩn.
+              adaptiveStream: false,
+              dynacast: false,
+              // autoSubscribe mặc định là true trong LiveKit nhưng khai báo
+              // tường minh để đảm bảo viewer tự join và subscribe track ngay lập tức.
+              publishDefaults: { dtx: false },
+            }}
             style={{ height: '100%', width: '100%', '--lk-bg': 'transparent' }}
           >
             <LivestreamTracks muted={muted} isPaused={isPaused} />
@@ -203,7 +225,7 @@ export default function VideoPlayer({
             alignItems: 'center',
             display: 'flex',
             flexDirection: 'column',
-            gap: 1,
+            gap: 1.5,
             height: '100%',
             justifyContent: 'center',
             width: '100%',
@@ -215,6 +237,25 @@ export default function VideoPlayer({
           <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: 13 }}>
             Video ghi hình sẽ sớm được lưu vào mục Media của Tour.
           </Typography>
+          {onViewReplay && (
+            <Button
+              aria-label="Xem lại video"
+              onClick={(e) => { e.stopPropagation(); onViewReplay() }}
+              variant="contained"
+              size="small"
+              sx={{
+                mt: 0.5,
+                bgcolor: '#4299E1',
+                '&:hover': { bgcolor: '#2B6CB0' },
+                fontWeight: 700,
+                fontSize: 13,
+                borderRadius: 2,
+                px: 2.5,
+              }}
+            >
+              📼 Xem lại video
+            </Button>
+          )}
         </Box>
       )}
 
