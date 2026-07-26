@@ -89,6 +89,7 @@ public class ElasticsearchIndexInitializer {
                       "grade": {"type": "keyword"},
                       "faceEnrollmentStatus": {"type": "keyword"},
                       "primaryFaceImageUrl": {"type": "keyword", "index": false},
+                      "profileImageDocumentMetadataId": {"type": "keyword"},
                       "updatedAt": {"type": "date"}
                     }
                   }
