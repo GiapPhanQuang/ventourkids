@@ -39,7 +39,7 @@ function SafetyStatusCard({ title, status, isPositive, icon: Icon, helperText })
         justifyContent: 'space-between',
       }}
     >
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
         <Box
           sx={{
             width: 32,
@@ -54,7 +54,7 @@ function SafetyStatusCard({ title, status, isPositive, icon: Icon, helperText })
         >
           <Icon fontSize="small" />
         </Box>
-        <Typography variant="caption" color="text.secondary" fontWeight={700}>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
           {title}
         </Typography>
       </Stack>
@@ -62,8 +62,7 @@ function SafetyStatusCard({ title, status, isPositive, icon: Icon, helperText })
       <Box>
         <Typography
           variant="subtitle2"
-          fontWeight={800}
-          sx={{ color: isPositive ? 'success.dark' : 'warning.dark' }}
+          sx={{ fontWeight: 800, color: isPositive ? 'success.dark' : 'warning.dark' }}
         >
           {status}
         </Typography>
@@ -81,7 +80,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
       <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 3 }}>
         <CardContent sx={{ p: 4, textAlign: 'center' }}>
           <CircularProgress size={32} sx={{ mb: 2 }} />
-          <Typography color="text.secondary" fontWeight={600}>
+          <Typography color="text.secondary" sx={{ fontWeight: 600 }}>
             Đang tải dữ liệu chuyến đi hiện tại...
           </Typography>
         </CardContent>
@@ -114,7 +113,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
         }}
       >
         <CardContent sx={{ p: 3.5 }}>
-          <Stack direction="row" spacing={2} alignItems="flex-start">
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
             <Box
               sx={{
                 width: 48,
@@ -131,7 +130,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
               <DirectionsBusOutlinedIcon />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={800} gutterBottom>
+              <Typography variant="h6" gutterBottom sx={{ fontWeight: 800 }}>
                 Chưa có chuyến đi đang diễn ra
               </Typography>
               <Typography variant="body2" color="text.secondary">
@@ -187,9 +186,9 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
           justifyContent: 'space-between',
         }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <VerifiedUserOutlinedIcon sx={{ fontSize: 18 }} />
-          <Typography variant="subtitle2" fontWeight={700}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
             Chuyến tham quan đang hoạt động
           </Typography>
         </Stack>
@@ -208,12 +207,10 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
       <CardContent sx={{ p: 3 }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
           spacing={2}
-          sx={{ mb: 3 }}
+          sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' }, mb: 3 }}
         >
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             <Box
               sx={{
                 width: 52,
@@ -230,18 +227,18 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
               <DirectionsBusOutlinedIcon fontSize="medium" />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={900}>
+              <Typography variant="h6" sx={{ fontWeight: 900 }}>
                 {currentTour.tour_name}
               </Typography>
-              <Stack direction="row" spacing={1.5} alignItems="center" sx={{ color: 'text.secondary', mt: 0.5 }}>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', color: 'text.secondary', mt: 0.5 }}>
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                   <CalendarTodayOutlinedIcon sx={{ fontSize: 14 }} />
-                  <Typography variant="caption" fontWeight={600}>
+                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
                     Khởi hành: {formatDate(currentTour.planned_date)}
                   </Typography>
                 </Stack>
                 <Typography variant="caption" color="text.disabled">•</Typography>
-                <Typography variant="caption" fontWeight={600}>
+                <Typography variant="caption" sx={{ fontWeight: 600 }}>
                   Học sinh: {selectedChild.fullName}
                 </Typography>
               </Stack>
@@ -250,7 +247,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
         </Stack>
 
         {/* Bento Safety Grid */}
-        <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1.5, color: 'text.secondary', textTransform: 'uppercase', fontSize: '0.72rem', letterSpacing: '0.05em' }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1.5, color: 'text.secondary', textTransform: 'uppercase', fontSize: '0.72rem', letterSpacing: '0.05em' }}>
           Đánh giá mức độ sẵn sàng & an toàn AI
         </Typography>
 
@@ -279,7 +276,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
                 justifyContent: 'space-between',
               }}
             >
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                 <Box
                   sx={{
                     width: 32,
@@ -294,7 +291,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
                 >
                   <PlayCircleOutlineOutlinedIcon fontSize="small" />
                 </Box>
-                <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
                   Livestream
                 </Typography>
                 {hasActiveLivestream && (
@@ -302,7 +299,7 @@ function ActiveTourCard({ selectedChild, currentTour, loading, hasActiveLivestre
                 )}
               </Stack>
               <Box>
-                <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1 }}>
                   {hasActiveLivestream ? 'Đang có phiên phát sóng' : 'Chưa có livestream'}
                 </Typography>
                 <Button

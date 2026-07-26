@@ -125,13 +125,12 @@ public class NotificationRealtimePublisher {
                     .name(EVENT_NAME)
                     .data(payload, MediaType.APPLICATION_JSON));
         } catch (IOException | IllegalStateException exception) {
+            // Client disconnected. Per ResponseBodyEmitter docs, do NOT call completeWithError
+            // after a send IOException — the container fires its own error notification, and a
+            // completeWithError here dispatches the IOException into the MVC exception handlers
+            // (which then fail trying to write JSON into a text/event-stream response).
             log.debug("SSE push failed for account={}, removing emitter", accountId);
             removeEmitter(accountId, emitter);
-            try {
-                emitter.completeWithError(exception);
-            } catch (Exception ignored) {
-                // already closed
-            }
         }
     }
 

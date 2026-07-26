@@ -115,7 +115,7 @@ function AiChatbotManagementPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>Quản lý Trợ lý AI</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Quản lý Trợ lý AI</Typography>
         <Typography color="text.secondary">
           Cấu hình nội dung chatbot và FAQ trả lời tức thì. Knowledge chunks (RAG) quản lý tại trang riêng.
         </Typography>
@@ -135,10 +135,10 @@ function AiChatbotManagementPage() {
           p: 2,
         }}
       >
-        <Stack direction="row" spacing={2} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
           <MenuBookOutlinedIcon color="primary" />
           <Box>
-            <Typography fontWeight={700}>Knowledge chunks (RAG)</Typography>
+            <Typography sx={{ fontWeight: 700 }}>Knowledge chunks (RAG)</Typography>
             <Typography color="text.secondary" variant="body2">
               Danh sách Q&A trong database, bật/tắt, import markdown và re-index vector.
             </Typography>
@@ -242,9 +242,9 @@ function AiChatbotManagementPage() {
 
             {faqs.map((faq) => (
               <Paper key={faq.id} variant="outlined" sx={{ p: 2 }}>
-                <Stack direction="row" justifyContent="space-between" spacing={2}>
+                <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>
                   <Box>
-                    <Typography fontWeight={700}>{faq.question}</Typography>
+                    <Typography sx={{ fontWeight: 700 }}>{faq.question}</Typography>
                     <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap' }} variant="body2">{faq.answer}</Typography>
                   </Box>
                   <Stack direction="row" spacing={1}>

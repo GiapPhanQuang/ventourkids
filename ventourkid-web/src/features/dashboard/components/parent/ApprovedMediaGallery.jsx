@@ -99,7 +99,7 @@ function MediaCard({ item, onOpen }) {
             }}
           >
             <ImageOutlinedIcon sx={{ fontSize: 36, mb: 0.5, opacity: 0.8 }} />
-            <Typography variant="caption" fontWeight={700} align="center">
+            <Typography variant="caption" align="center" sx={{ fontWeight: 700 }}>
               Khoảnh khắc AI được duyệt
             </Typography>
           </Box>
@@ -128,11 +128,11 @@ function MediaCard({ item, onOpen }) {
       </Box>
 
       <Box sx={{ p: 2 }}>
-        <Typography variant="subtitle2" fontWeight={800} noWrap sx={{ mb: 0.5 }}>
+        <Typography variant="subtitle2" noWrap sx={{ fontWeight: 800, mb: 0.5 }}>
           {item.caption || 'Khoảnh khắc chuyến tham quan'}
         </Typography>
 
-        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: 'text.secondary' }}>
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary' }}>
           <AccessTimeOutlinedIcon sx={{ fontSize: 13 }} />
           <Typography variant="caption" noWrap>
             {formatDate(item.taken_at)}
@@ -203,7 +203,7 @@ function LightboxDialog({ item, onClose }) {
               p: 4,
             }}
           >
-            <Stack alignItems="center" spacing={1}>
+            <Stack spacing={1} sx={{ alignItems: 'center' }}>
               <ImageOutlinedIcon sx={{ fontSize: 48 }} />
               <Typography variant="subtitle1">Khoảnh khắc đã lưu trữ</Typography>
             </Stack>
@@ -214,12 +214,11 @@ function LightboxDialog({ item, onClose }) {
       <DialogContent sx={{ p: 3, bgcolor: '#1E293B' }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
           spacing={2}
+          sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
         >
           <Box>
-            <Typography variant="h6" fontWeight={800}>
+            <Typography variant="h6" sx={{ fontWeight: 800 }}>
               {item.caption || 'Khoảnh khắc chuyến tham quan'}
             </Typography>
             <Typography variant="body2" sx={{ color: '#94A3B8', mt: 0.5 }}>
@@ -249,10 +248,10 @@ function ApprovedMediaGallery({ mediaList = [], totalCount = 0 }) {
   return (
     <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 3 }}>
       <CardContent sx={{ p: 3 }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2.5 }}>
-          <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2.5 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <PhotoCameraOutlinedIcon color="primary" />
-            <Typography variant="h6" fontWeight={800}>
+            <Typography variant="h6" sx={{ fontWeight: 800 }}>
               Khoảnh khắc của con ({totalCount || mediaList.length})
             </Typography>
           </Stack>
@@ -271,7 +270,7 @@ function ApprovedMediaGallery({ mediaList = [], totalCount = 0 }) {
             }}
           >
             <PhotoCameraOutlinedIcon sx={{ fontSize: 44, color: 'grey.400', mb: 1 }} />
-            <Typography variant="subtitle2" fontWeight={800} gutterBottom>
+            <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 800 }}>
               Chưa có hình ảnh được duyệt cho chuyến này
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420, mx: 'auto' }}>

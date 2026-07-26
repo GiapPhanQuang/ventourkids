@@ -23,12 +23,10 @@ function ApiResultPanel({ title = 'API response', result, error }) {
       }}
     >
       <Stack
-        alignItems="center"
         direction="row"
-        justifyContent="space-between"
-        sx={{ borderBottom: '1px solid rgba(148,163,184,.18)', px: 2, py: 1.25 }}
+        sx={{ alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(148,163,184,.18)', px: 2, py: 1.25 }}
       >
-        <Typography fontWeight={700} variant="subtitle2">{title}</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{title}</Typography>
         <Button
           color="inherit"
           disabled={!text}

@@ -99,8 +99,8 @@ function TrackerRow({ location, eta, selected, onSelect }) {
     >
       <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: state.color, mt: 0.75, mr: 1.25, flex: '0 0 auto' }} />
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-          <Typography variant="body2" fontWeight={750} noWrap>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography variant="body2" noWrap sx={{ fontWeight: 750 }}>
             {location.targetType === 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : 'Xe tour'}
           </Typography>
           <Typography variant="caption" sx={{ color: state.color, fontWeight: 700 }}>{state.label}</Typography>
@@ -133,9 +133,9 @@ function LocationDetails({ location }) {
   return (
     <Stack divider={<Divider flexItem />}>
       {details.map(([label, value]) => (
-        <Stack key={label} direction="row" justifyContent="space-between" spacing={2} sx={{ py: 0.8 }}>
+        <Stack key={label} direction="row" spacing={2} sx={{ justifyContent: 'space-between', py: 0.8 }}>
           <Typography variant="caption" color="text.secondary">{label}</Typography>
-          <Typography variant="caption" fontWeight={700} textAlign="right">{value}</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 700, textAlign: 'right' }}>{value}</Typography>
         </Stack>
       ))}
     </Stack>
@@ -152,7 +152,7 @@ function CheckpointList({ checkpoints }) {
             {index + 1}
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="body2" fontWeight={700}>{checkpoint.name}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>{checkpoint.name}</Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
               {index === 0 || checkpoint.checkpointType === 'SCHOOL' ? 'Điểm xuất phát từ trường' : checkpoint.address || checkpoint.checkpointType}
             </Typography>
@@ -172,8 +172,8 @@ function AlertList({ alerts, canAcknowledge, canResolve, onAcknowledge, onResolv
     <Stack spacing={1}>
       {alerts.map((alert) => (
         <Box key={alert.id} sx={{ borderLeft: '3px solid', borderColor: alert.severity === 'CRITICAL' ? 'error.main' : alert.severity === 'WARNING' ? 'warning.main' : 'info.main', pl: 1.25, py: 0.5 }}>
-          <Stack direction="row" justifyContent="space-between" spacing={1}>
-            <Typography variant="body2" fontWeight={750}>{alert.title}</Typography>
+          <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between' }}>
+            <Typography variant="body2" sx={{ fontWeight: 750 }}>{alert.title}</Typography>
             <Chip size="small" label={alert.severity} color={alert.severity === 'CRITICAL' ? 'error' : alert.severity === 'WARNING' ? 'warning' : 'info'} />
           </Stack>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>{alert.message}</Typography>
@@ -338,7 +338,7 @@ export default function TrackingPage() {
         title="Theo dõi an toàn chuyến đi"
         description="Vị trí xe, ETA, checkpoint và cảnh báo theo phạm vi được phân công."
         action={operationPlanId && !requiresManagerClaim && (
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Chip icon={connection.icon} label={connection.label} color={connection.color} variant="outlined" size="small" />
             <Tooltip title="Làm mới snapshot">
               <IconButton onClick={tracking.refresh} disabled={tracking.loading} aria-label="Làm mới snapshot">
@@ -350,7 +350,7 @@ export default function TrackingPage() {
       />
 
       <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, mb: 1.5 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} alignItems={{ md: 'center' }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} sx={{ alignItems: { md: 'center' } }}>
           <TextField
             size="small"
             value={operationSearch}
@@ -376,7 +376,7 @@ export default function TrackingPage() {
             </Select>
           </FormControl>
           {operationsLoading && <CircularProgress size={22} />}
-          <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
             <Tooltip title="Trang trước">
               <span><IconButton disabled={operationPageNumber === 0 || operationsLoading} onClick={() => setOperationPageNumber((value) => value - 1)}><ChevronLeftOutlinedIcon /></IconButton></span>
             </Tooltip>
@@ -394,9 +394,9 @@ export default function TrackingPage() {
 
       {requiresManagerClaim ? (
         <Box sx={{ flex: 1, minHeight: 360, display: 'grid', placeItems: 'center', borderTop: '1px solid', borderColor: 'divider' }}>
-          <Stack alignItems="center" spacing={1.5} textAlign="center">
+          <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <AssignmentIndOutlinedIcon color="primary" sx={{ fontSize: 44 }} />
-            <Typography fontWeight={750}>Chuyến đi chưa có tour manager phụ trách</Typography>
+            <Typography sx={{ fontWeight: 750 }}>Chuyến đi chưa có tour manager phụ trách</Typography>
             <Button
               variant="contained"
               startIcon={<AssignmentIndOutlinedIcon />}
@@ -409,9 +409,9 @@ export default function TrackingPage() {
         </Box>
       ) : !operationPlanId ? (
         <Box sx={{ flex: 1, minHeight: 360, display: 'grid', placeItems: 'center', borderTop: '1px solid', borderColor: 'divider' }}>
-          <Stack alignItems="center" spacing={1} textAlign="center">
+          <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <LocationOnOutlinedIcon color="disabled" sx={{ fontSize: 44 }} />
-            <Typography fontWeight={750}>Không có chuyến đi trong phạm vi của bạn</Typography>
+            <Typography sx={{ fontWeight: 750 }}>Không có chuyến đi trong phạm vi của bạn</Typography>
             <Typography variant="body2" color="text.secondary">Danh sách được xác định từ booking, liên kết phụ huynh và phân công nhân sự.</Typography>
           </Stack>
         </Box>
@@ -424,9 +424,9 @@ export default function TrackingPage() {
               [<SignalWifiOffOutlinedIcon />, 'Mất tín hiệu', stats.offline],
               [<WarningAmberOutlinedIcon />, 'Cảnh báo mở', stats.alerts],
             ].map(([icon, label, value], index) => (
-              <Stack key={label} direction="row" spacing={1.25} alignItems="center" sx={{ px: 2, py: 1.25, borderRight: { lg: index < 3 ? '1px solid' : 0 }, borderColor: 'divider' }}>
+              <Stack key={label} direction="row" spacing={1.25} sx={{ alignItems: 'center', px: 2, py: 1.25, borderRight: { lg: index < 3 ? '1px solid' : 0 }, borderColor: 'divider' }}>
                 <Box sx={{ color: index > 1 && value ? 'warning.main' : 'primary.main', display: 'flex' }}>{icon}</Box>
-                <Box><Typography variant="caption" color="text.secondary">{label}</Typography><Typography fontWeight={800}>{value}</Typography></Box>
+                <Box><Typography variant="caption" color="text.secondary">{label}</Typography><Typography sx={{ fontWeight: 800 }}>{value}</Typography></Box>
               </Stack>
             ))}
           </Box>
@@ -454,7 +454,7 @@ export default function TrackingPage() {
               {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có vị trí hợp lệ.</Typography>}
               {tracking.loading && <CircularProgress size={24} sx={{ alignSelf: 'center', my: 3 }} />}
               <Divider sx={{ my: 1 }} />
-              <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.5 }}>Vị trí gần nhất</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>Vị trí gần nhất</Typography>
               <LocationDetails location={selectedLocation} />
             </Paper>
 
@@ -471,15 +471,15 @@ export default function TrackingPage() {
 
             <Stack spacing={1.5} sx={{ minWidth: 0 }}>
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1 }}>
-                <Typography variant="subtitle2" fontWeight={800}>Checkpoint</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Checkpoint</Typography>
                 <Typography variant="caption" color="text.secondary">Điểm đầu tiên luôn là trường xuất phát.</Typography>
                 <Divider sx={{ my: 1 }} />
                 <CheckpointList checkpoints={tracking.checkpoints} />
               </Paper>
               <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1, flex: 1 }}>
-                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                   <BatteryAlertOutlinedIcon color={tracking.activeAlerts.length ? 'warning' : 'disabled'} fontSize="small" />
-                  <Typography variant="subtitle2" fontWeight={800}>Cảnh báo an toàn</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Cảnh báo an toàn</Typography>
                 </Stack>
                 <AlertList
                   alerts={tracking.activeAlerts}

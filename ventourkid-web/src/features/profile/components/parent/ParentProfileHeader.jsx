@@ -89,12 +89,10 @@ function ParentProfileHeader({ profile, user, childrenCount = 0 }) {
 
       <Stack
         direction={{ xs: 'column', md: 'row' }}
-        alignItems={{ xs: 'flex-start', md: 'center' }}
-        justifyContent="space-between"
         spacing={3}
-        sx={{ position: 'relative', zIndex: 1 }}
+        sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between', position: 'relative', zIndex: 1 }}
       >
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems={{ xs: 'flex-start', sm: 'center' }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ alignItems: { xs: 'flex-start', sm: 'center' } }}>
           <Avatar
             sx={{
               width: { xs: 72, md: 86 },
@@ -111,7 +109,7 @@ function ParentProfileHeader({ profile, user, childrenCount = 0 }) {
           </Avatar>
 
           <Box>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75, flexWrap: 'wrap', gap: 1 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75, flexWrap: 'wrap', gap: 1 }}>
               <Chip
                 label="Tài khoản Phụ huynh"
                 size="small"
@@ -137,8 +135,8 @@ function ParentProfileHeader({ profile, user, childrenCount = 0 }) {
 
             <Typography
               variant="h4"
-              fontWeight={900}
               sx={{
+                fontWeight: 900,
                 fontSize: { xs: '1.6rem', sm: '2.1rem' },
                 letterSpacing: '-0.02em',
                 mb: 0.75,
@@ -148,14 +146,14 @@ function ParentProfileHeader({ profile, user, childrenCount = 0 }) {
             </Typography>
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ color: 'rgba(255, 255, 255, 0.8)' }}>
-              <Stack direction="row" spacing={0.75} alignItems="center">
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                 <PhoneOutlinedIcon sx={{ fontSize: 16, color: '#93C5FD' }} />
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {phoneNumber}
                 </Typography>
               </Stack>
               {email !== 'Chưa cập nhật' && (
-                <Stack direction="row" spacing={0.75} alignItems="center">
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                   <EmailOutlinedIcon sx={{ fontSize: 16, color: '#93C5FD' }} />
                   <Typography variant="body2">{email}</Typography>
                 </Stack>

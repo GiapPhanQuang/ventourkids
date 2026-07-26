@@ -329,27 +329,27 @@ function MediaManagementPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>Media S3</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Media S3</Typography>
         <Typography color="text.secondary">Quan ly toan bo object trong bucket S3 cua he thong, gom ca blog-media cua tat ca bai viet.</Typography>
       </Box>
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
         <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, p: 2 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <FolderOutlinedIcon color="primary" />
             <Box>
               <Typography color="text.secondary" variant="caption">Bucket</Typography>
-              <Typography fontWeight={800}>{bucketName || 'Dang tai...'}</Typography>
+              <Typography sx={{ fontWeight: 800 }}>{bucketName || 'Dang tai...'}</Typography>
             </Box>
           </Stack>
         </Paper>
         <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, p: 2 }}>
           <Typography color="text.secondary" variant="caption">Objects hien thi</Typography>
-          <Typography fontWeight={800}>{objects.length}</Typography>
+          <Typography sx={{ fontWeight: 800 }}>{objects.length}</Typography>
         </Paper>
         <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, p: 2 }}>
           <Typography color="text.secondary" variant="caption">Dung luong trang nay</Typography>
-          <Typography fontWeight={800}>{formatBytes(totalBytes)}</Typography>
+          <Typography sx={{ fontWeight: 800 }}>{formatBytes(totalBytes)}</Typography>
         </Paper>
       </Stack>
 
@@ -394,7 +394,7 @@ function MediaManagementPage() {
       </Paper>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { md: 'center' } }}>
           <TextField
             label="Upload prefix"
             value={uploadPrefix}
@@ -511,7 +511,7 @@ function MediaManagementPage() {
                   )}
                 </TableCell>
                 <TableCell sx={{ maxWidth: 620 }}>
-                  <Typography fontWeight={700} sx={{ wordBreak: 'break-all' }}>{row.fileName || row.key}</Typography>
+                  <Typography sx={{ fontWeight: 700, wordBreak: 'break-all' }}>{row.fileName || row.key}</Typography>
                   <Typography color="text.secondary" variant="caption" sx={{ wordBreak: 'break-all' }}>{row.key}</Typography>
                 </TableCell>
                 <TableCell>{formatBytes(row.sizeBytes)}</TableCell>
@@ -538,7 +538,7 @@ function MediaManagementPage() {
             ))}
           </TableBody>
         </Table>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ borderTop: '1px solid', borderColor: 'divider', p: 2 }}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid', borderColor: 'divider', p: 2 }}>
           <Typography color="text.secondary" variant="body2">
             Trang S3 token {tokenStack.length + 1}
           </Typography>

@@ -125,12 +125,10 @@ export default function NotificationBellPopover({
       }}
     >
       <Stack
-        alignItems="center"
         direction="row"
-        justifyContent="space-between"
-        sx={{ px: 2, py: 1.25 }}
+        sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1.25 }}
       >
-        <Typography fontWeight={700} variant="subtitle1">
+        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
           Thông báo
         </Typography>
         {unreadCount > 0 ? (
@@ -171,7 +169,7 @@ export default function NotificationBellPopover({
               >
                 <ListItemText
                   primary={
-                    <Typography fontWeight={item.read ? 500 : 700} variant="body2">
+                    <Typography variant="body2" sx={{ fontWeight: item.read ? 500 : 700 }}>
                       {item.title}
                     </Typography>
                   }

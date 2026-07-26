@@ -158,7 +158,7 @@ function NotificationsPage() {
         title="Thông báo"
         description="Hộp thư in-app realtime (SSE). Dùng nút Demo để kiểm tra skeleton."
         action={
-          <Stack direction="row" gap={1}>
+          <Stack direction="row" sx={{ gap: 1 }}>
             <Button disabled={creatingDemo} onClick={handleCreateDemo} size="small" variant="contained">
               {creatingDemo ? 'Đang tạo...' : 'Tạo demo'}
             </Button>
@@ -171,7 +171,7 @@ function NotificationsPage() {
         }
       />
 
-      <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 2 }}>
         {FILTERS.map((option) => (
           <Chip
             key={option.value}
@@ -222,8 +222,8 @@ function NotificationsPage() {
             >
               <ListItemText
                 primary={
-                  <Stack alignItems="center" direction="row" flexWrap="wrap" gap={1}>
-                    <Typography fontWeight={item.read ? 500 : 700} variant="subtitle2">
+                  <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: item.read ? 500 : 700 }}>
                       {item.title}
                     </Typography>
                     {!item.read ? <Chip color="primary" label="Mới" size="small" /> : null}
@@ -237,10 +237,10 @@ function NotificationsPage() {
                 }
                 secondary={
                   <>
-                    <Typography color="text.secondary" component="span" display="block" sx={{ mt: 0.5 }}>
+                    <Typography color="text.secondary" component="span" sx={{ display: 'block', mt: 0.5 }}>
                       {item.body}
                     </Typography>
-                    <Typography color="text.disabled" component="span" display="block" sx={{ mt: 0.75 }} variant="caption">
+                    <Typography color="text.disabled" component="span" sx={{ display: 'block', mt: 0.75 }} variant="caption">
                       {formatWhen(item.createdAt)}
                     </Typography>
                   </>

@@ -84,7 +84,7 @@ class AiKnowledgeChunkServiceTest {
     }
 
     @Test
-    void create_persistsChunkAndPublishesForceReindex() {
+    void create_persistsChunkAndPublishesChunkScopedReindex() {
         when(chunkRepository.existsByChunkKey("parent-faq-001")).thenReturn(false);
         when(chunkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -105,10 +105,43 @@ class AiKnowledgeChunkServiceTest {
         verify(chunkRepository).flush();
         ArgumentCaptor<AiKnowledgeReindexEvent> eventCaptor = ArgumentCaptor.forClass(AiKnowledgeReindexEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());
-        assertTrue(eventCaptor.getValue().force());
+        assertEquals(AiKnowledgeReindexEvent.Scope.CHUNK_KEY, eventCaptor.getValue().scope());
+        assertEquals("parent-faq-001", eventCaptor.getValue().chunkKey());
         ArgumentCaptor<AiKnowledgeChunk> captor = ArgumentCaptor.forClass(AiKnowledgeChunk.class);
         verify(chunkRepository).save(captor.capture());
         assertEquals("parent-faq-001", captor.getValue().getChunkKey());
+    }
+
+    @Test
+    void normalizeSourceRef_slugsFilename() {
+        assertEquals("parent-faq", AiKnowledgeChunkService.normalizeSourceRef("Parent_FAQ.md"));
+        assertEquals("parent-faq", AiKnowledgeChunkService.normalizeSourceRef("parent-faq"));
+    }
+
+    @Test
+    void importFromMarkdown_replacesSameSourceAndPublishesSourceScopedReindex() {
+        when(chunkingService.parseMarkdown(any(), any())).thenReturn(List.of(
+                new KnowledgeChunk("c1", "Sec", List.of("guest"), "Q?", "A.", "content", false)
+        ));
+        AiKnowledgeChunk old = new AiKnowledgeChunk();
+        old.setChunkKey("import-parent-faq-old");
+        when(chunkRepository.findBySourceRef("parent-faq")).thenReturn(List.of(old));
+        when(chunkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        int imported = knowledgeChunkService.importFromMarkdown(
+                List.of("# Sec", "Q: Q?", "A: A."),
+                "Sec",
+                "Parent_FAQ.md",
+                null
+        );
+
+        assertEquals(1, imported);
+        verify(chunkRepository).deleteBySourceRef("parent-faq");
+        ArgumentCaptor<AiKnowledgeReindexEvent> eventCaptor = ArgumentCaptor.forClass(AiKnowledgeReindexEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        assertEquals(AiKnowledgeReindexEvent.Scope.SOURCE_REF, eventCaptor.getValue().scope());
+        assertEquals("parent-faq", eventCaptor.getValue().sourceRef());
+        assertEquals(List.of("import-parent-faq-old"), eventCaptor.getValue().removedChunkKeys());
     }
 
     @Test

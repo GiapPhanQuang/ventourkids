@@ -54,7 +54,7 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" fontWeight="bold">
+        <Typography variant="h6" sx={{ fontWeight: 'bold' }}>
           Chi tiết hồ sơ đăng ký
         </Typography>
       </DialogTitle>
@@ -63,7 +63,7 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
         <Grid container spacing={4} sx={{ mt: 1 }}>
           {/* Cột 1: Thông tin người đại diện */}
           <Grid item xs={12} md={6}>
-            <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 2 }}>
+            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 'bold', mb: 2 }}>
               Thông tin người đại diện
             </Typography>
             <DetailItem label="Họ và tên" value={registration.fullName} />
@@ -76,7 +76,7 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
 
           {/* Cột 2: Thông tin trường học */}
           <Grid item xs={12} md={6}>
-            <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 2 }}>
+            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 'bold', mb: 2 }}>
               Thông tin trường học
             </Typography>
             <Box sx={{ mb: 2 }}>
@@ -99,7 +99,7 @@ export default function RegistrationDetailsModal({ open, registration, onClose }
           {/* Cột 3: Trạng thái & Tài liệu */}
           <Grid item xs={12}>
             <Divider sx={{ my: 2 }} />
-            <Typography variant="subtitle1" fontWeight="bold" color="primary" sx={{ mb: 2 }}>
+            <Typography variant="subtitle1" color="primary" sx={{ fontWeight: 'bold', mb: 2 }}>
               Trạng thái & Minh chứng
             </Typography>
             <Grid container spacing={2}>

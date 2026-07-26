@@ -49,7 +49,7 @@ function ChatMessageList({
         >
           <LightbulbOutlinedIcon />
         </Box>
-        <Typography fontWeight={700} variant={compact ? 'subtitle1' : 'h6'}>
+        <Typography variant={compact ? 'subtitle1' : 'h6'} sx={{ fontWeight: 700 }}>
           {welcomeMessage || 'Hỏi trợ lý VentourKids'}
         </Typography>
         {audienceLabel ? (
@@ -62,10 +62,10 @@ function ChatMessageList({
           />
         ) : null}
         <Stack
-          alignItems="stretch"
           direction="column"
           spacing={1}
           sx={{
+            alignItems: 'stretch',
             mt: compact ? 2 : 3,
             width: '100%',
             maxWidth: compact ? '100%' : 520,
@@ -110,7 +110,7 @@ function ChatMessageList({
       ))}
 
       {isLoading ? (
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ color: 'text.secondary', mb: 2, ml: 5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: 'text.secondary', mb: 2, ml: 5 }}>
           <CircularProgress size={16} />
           <Typography variant="caption">Đang tìm câu trả lời...</Typography>
         </Stack>

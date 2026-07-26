@@ -130,10 +130,11 @@ public class AiChatbotAdminController {
 
     @PostMapping(value = "/chunks/import-markdown", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "Import markdown file into knowledge chunks")
+    @Operation(summary = "Import markdown into knowledge chunks (stable sourceRef = file name slug; re-import replaces same source)")
     public ApiResponse<Integer> importMarkdownChunks(
             Authentication authentication,
-            @RequestPart("file") MultipartFile file) throws java.io.IOException {
+            @RequestPart("file") MultipartFile file,
+            @RequestPart(value = "sourceRef", required = false) String sourceRef) throws java.io.IOException {
         if (file == null || file.isEmpty()) {
             throw new com.ventourkids.common.exception.AppException(
                     "AI_KB_UPLOAD_INVALID", "Knowledge file is required", org.springframework.http.HttpStatus.BAD_REQUEST);
@@ -144,11 +145,12 @@ public class AiChatbotAdminController {
                     "AI_KB_UPLOAD_INVALID", "Only markdown (.md) files are supported", org.springframework.http.HttpStatus.BAD_REQUEST);
         }
         String sectionName = originalName.substring(0, originalName.length() - 3);
+        String resolvedSourceRef = (sourceRef != null && !sourceRef.isBlank()) ? sourceRef : sectionName;
         List<String> lines = new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().toList();
         int imported = knowledgeChunkService.importFromMarkdown(
                 lines,
                 sectionName,
-                UUID.randomUUID().toString(),
+                resolvedSourceRef,
                 actorId(authentication)
         );
         return ApiResponse.success("Markdown imported into knowledge chunks successfully", imported);
@@ -156,8 +158,16 @@ public class AiChatbotAdminController {
 
     @PostMapping("/reindex")
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "Reindex chatbot knowledge base")
-    public ApiResponse<Void> reindexKnowledge() {
+    @Operation(summary = "Reindex chatbot knowledge base (full, or partial by sourceRef)")
+    public ApiResponse<Void> reindexKnowledge(
+            @org.springframework.web.bind.annotation.RequestParam(value = "sourceRef", required = false) String sourceRef) {
+        if (sourceRef != null && !sourceRef.isBlank()) {
+            knowledgeBaseIndexer.reindexBySourceRef(
+                    AiKnowledgeChunkService.normalizeSourceRef(sourceRef),
+                    List.of()
+            );
+            return ApiResponse.success("Knowledge base partial reindex triggered successfully", null);
+        }
         knowledgeBaseIndexer.reindex();
         return ApiResponse.success("Knowledge base reindex triggered successfully", null);
     }

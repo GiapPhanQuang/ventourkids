@@ -200,7 +200,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
           '& .MuiAlert-message': { width: '100%' },
         }}
       >
-        <Typography variant="subtitle2" fontWeight={700} color="info.dark">
+        <Typography variant="subtitle2" color="info.dark" sx={{ fontWeight: 700 }}>
           {isAccompanying ? 'Cấu trúc file giáo viên / phụ huynh đi kèm' : 'Cấu trúc file học sinh'}
         </Typography>
         {isAccompanying ? (
@@ -212,7 +212,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
               Vai trò chính: TEACHER (GV) hoặc ACCOMPANYING_PARENT (PH đi cùng). Có thể thêm TOUR_GUIDE / MEDICAL_STAFF
               nếu cần. Cột tùy chọn: Lớp phụ trách (assignedClassName).
             </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
               Hỗ trợ Excel (.xlsx) hoặc CSV. File này không import học sinh.
             </Typography>
           </>
@@ -222,7 +222,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
               Cột bắt buộc: Họ tên (fullName), Ngày sinh (dateOfBirth), Lớp (className), SĐT phụ huynh (parentPhone),
               Mã định danh (identityNumber), Mã HS (studentCode), Giới tính (gender).
             </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
               Hỗ trợ Excel (.xlsx) / CSV. identityNumber có thể để trống theo dòng. Cột tùy chọn: parentName, notes.
               File này không import giáo viên / phụ huynh đi kèm.
             </Typography>
@@ -231,7 +231,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
       </Alert>
 
       <Box>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.25 }}>
           1. Chọn chế độ xử lý trùng lặp dữ liệu
         </Typography>
         <Grid container spacing={1.5}>
@@ -256,14 +256,14 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
                     },
                   }}
                 >
-                  <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
                     {isSelected ? (
                       <CheckCircleIcon color="primary" sx={{ mt: 0.25, fontSize: 20 }} />
                     ) : (
                       <RadioButtonUncheckedIcon sx={{ mt: 0.25, fontSize: 20, color: 'text.secondary' }} />
                     )}
                     <Box>
-                      <Typography variant="body2" fontWeight={700} color={isSelected ? 'primary.main' : 'text.primary'}>
+                      <Typography variant="body2" color={isSelected ? 'primary.main' : 'text.primary'} sx={{ fontWeight: 700 }}>
                         {mode.title}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
@@ -279,7 +279,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
       </Box>
 
       <Box>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.25 }}>
           2. Chọn file danh sách {scopeLabel}
         </Typography>
         {!file ? (
@@ -307,10 +307,10 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
             }}
           >
             <UploadFileIcon sx={{ color: 'primary.main', fontSize: 44, mb: 1 }} />
-            <Typography variant="body1" fontWeight={700} color="text.primary">
+            <Typography variant="body1" color="text.primary" sx={{ fontWeight: 700 }}>
               Kéo thả hoặc nhấp để chọn file từ máy tính
             </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
               Hỗ trợ định dạng Excel (.xlsx) và file định dạng bảng (.csv)
             </Typography>
             <input
@@ -332,8 +332,8 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
               bgcolor: 'primary.50',
             }}
           >
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
-              <Stack direction="row" spacing={1.5} alignItems="center">
+            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                 <Box
                   sx={{
                     width: 42,
@@ -349,7 +349,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
                   <InsertDriveFileOutlinedIcon />
                 </Box>
                 <Box>
-                  <Typography variant="body2" fontWeight={700} color="primary.dark">
+                  <Typography variant="body2" color="primary.dark" sx={{ fontWeight: 700 }}>
                     {file.name}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
@@ -384,7 +384,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
 
   const renderUploadingState = () => (
     <Box sx={{ py: 6, px: 2, textAlign: 'center' }}>
-      <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
+      <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
         Đang xử lý và kiểm tra dữ liệu {scopeLabel}...
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
@@ -423,14 +423,14 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
                 : 'rgba(239, 68, 68, 0.05)',
           }}
         >
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             {isSuccess ? (
               <CheckCircleOutlinedIcon color="success" sx={{ fontSize: 44 }} />
             ) : (
               <ErrorOutlinedIcon color={isPartial ? 'warning' : 'error'} sx={{ fontSize: 44 }} />
             )}
             <Box>
-              <Typography variant="h6" fontWeight={800}>
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
                 {isSuccess
                   ? `Import ${scopeLabel} thành công 100%`
                   : isPartial
@@ -448,7 +448,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
                 </Typography>
               )}
               {isAccompanying && (
-                <Typography variant="caption" color="text.secondary" display="block">
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   GV / PH: {result?.accompanyingSuccessCount ?? result?.successCount ?? 0}/
                   {result?.accompanyingTotalRows ?? result?.totalRows ?? 0} thành công (thêm{' '}
                   {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} • bỏ qua{' '}
@@ -463,10 +463,10 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
 
         {result?.missingHeaders?.length > 0 && (
           <Alert severity="error" sx={{ borderRadius: 2 }}>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
               File thiếu các cột bắt buộc sau:
             </Typography>
-            <Stack direction="row" gap={1} flexWrap="wrap">
+            <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
               {result.missingHeaders.map((header) => (
                 <Chip key={header} label={header} color="error" variant="outlined" size="small" sx={{ fontWeight: 700 }} />
               ))}
@@ -476,10 +476,10 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
 
         {result?.classSummary?.length > 0 && (
           <Box>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
               Phân bố số lượng học sinh theo lớp
             </Typography>
-            <Stack direction="row" gap={1} flexWrap="wrap">
+            <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
               {result.classSummary.map((item) => (
                 <Chip
                   key={`${item.normalizedClassName}-${item.className}`}
@@ -495,10 +495,10 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
 
         {result?.roleSummary?.length > 0 && (
           <Box>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
               Phân bố theo vai trò (GV / PH)
             </Typography>
-            <Stack direction="row" gap={1} flexWrap="wrap">
+            <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
               {result.roleSummary.map((item) => (
                 <Chip
                   key={item.participantRole}
@@ -526,7 +526,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
                 overflow: 'auto',
               }}
             >
-              <Typography variant="subtitle2" fontWeight={700} color="warning.dark" sx={{ px: 2, pt: 1.5 }}>
+              <Typography variant="subtitle2" color="warning.dark" sx={{ fontWeight: 700, px: 2, pt: 1.5 }}>
                 Chi tiết {result.errors.length} dòng dữ liệu lỗi cần rà soát:
               </Typography>
               <List dense>
@@ -573,7 +573,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
         }}
       >
         <Box>
-          <Typography variant="h6" fontWeight={800}>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>
             {title}
           </Typography>
           <Typography variant="body2" color="text.secondary">

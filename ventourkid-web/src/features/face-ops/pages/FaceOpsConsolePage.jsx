@@ -1223,7 +1223,7 @@ function FaceOpsConsolePage() {
       <FormSection
         title="Attendance Check"
         action={(
-          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button disabled={loadingActiveTours} loading={loadingActiveTours} onClick={loadActiveTours} startIcon={<SearchOutlinedIcon />} variant="outlined">Refresh</Button>
             <Button disabled={!sessionForm.tourId} loading={isLoading('Start attendance session')} onClick={startSession} startIcon={<FactCheckOutlinedIcon />} variant="contained">Start</Button>
             <Button disabled={!hasSessionId} loading={isLoading('Get attendance results')} onClick={showAttendanceSessionDetails} startIcon={<PlaylistAddCheckOutlinedIcon />} variant="outlined">{'Chi ti\u1ebft session'}</Button>
@@ -1273,7 +1273,7 @@ function FaceOpsConsolePage() {
             </TextField>
           </Grid>
           <Grid size={{ xs: 12, md: 5 }}>
-            <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {mockAttendanceCheckpoints.map((checkpoint) => (
                 <Chip
                   key={checkpoint.id}
@@ -1289,9 +1289,9 @@ function FaceOpsConsolePage() {
           <Grid size={{ xs: 12 }}>
             <Stack
               direction="row"
-              flexWrap="wrap"
               spacing={1}
               sx={{
+                flexWrap: 'wrap',
                 minWidth: 0,
                 width: '100%',
                 '& .MuiChip-root': {
@@ -1371,18 +1371,18 @@ function FaceOpsConsolePage() {
                       }}
                     >
                       <Stack spacing={0.25} sx={{ flex: '1 1 320px', minWidth: 0 }}>
-                        <Typography fontWeight={700} variant="body2">{student.fullName}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{student.fullName}</Typography>
                         <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }} variant="caption">
                           {[student.studentCode, student.className, student.dateOfBirth].filter(Boolean).join(' | ') || '-'}
                         </Typography>
                       </Stack>
-                      <Stack alignItems="flex-start" spacing={0.5} sx={{ flex: '0 0 220px' }}>
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start', flex: '0 0 220px' }}>
                         <Chip color={attendanceStatusColor(status)} label={attendanceStatusLabel(status)} size="small" />
                         {recordDetails ? (
                           <Typography color="text.secondary" variant="caption">{recordDetails}</Typography>
                         ) : null}
                       </Stack>
-                      <Stack direction="row" flexWrap="wrap" spacing={1} sx={{ flex: '0 0 250px' }} useFlexGap>
+                      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', flex: '0 0 250px' }} useFlexGap>
                         <Button
                           disabled={!hasSessionId || manualLoading}
                           loading={isLoading('Mark student present')}
@@ -1418,7 +1418,7 @@ function FaceOpsConsolePage() {
       <FormSection
         title="Capture"
         action={(
-          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button
               disabled={!cameraActive || autoScanActive}
               loading={isLoading('Capture attendance image')}
@@ -1479,9 +1479,9 @@ function FaceOpsConsolePage() {
                 }}
               />
               {!cameraActive ? (
-                <Stack alignItems="center" spacing={1}>
+                <Stack spacing={1} sx={{ alignItems: 'center' }}>
                   <CameraAltOutlinedIcon sx={{ color: 'grey.500', fontSize: 48 }} />
-                  <Typography color="grey.400" fontWeight={700} variant="body2">
+                  <Typography color="grey.400" variant="body2" sx={{ fontWeight: 700 }}>
                     Camera
                   </Typography>
                 </Stack>
@@ -1511,7 +1511,7 @@ function FaceOpsConsolePage() {
                     textAlign: 'center',
                   }}
                 >
-                  <Typography fontWeight={900} variant="h6">
+                  <Typography variant="h6" sx={{ fontWeight: 900 }}>
                     {autoScanStatus || 'Waiting for frontal face...'}
                   </Typography>
                 </Box>
@@ -1521,7 +1521,7 @@ function FaceOpsConsolePage() {
           </Grid>
           <Grid size={{ xs: 12, md: 5 }}>
             <Stack spacing={1.5}>
-              <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                 <Button onClick={startAttendanceCamera} startIcon={<CameraAltOutlinedIcon />} variant="outlined">
                   {cameraActive ? 'Restart Camera' : 'Open Camera'}
                 </Button>
@@ -1563,7 +1563,7 @@ function FaceOpsConsolePage() {
                 {cameraPreviewUrl ? (
                   <Box component="img" src={cameraPreviewUrl} alt="Captured face" sx={{ height: '100%', objectFit: 'cover', width: '100%' }} />
                 ) : (
-                  <Typography color="text.secondary" fontWeight={700} variant="body2">
+                  <Typography color="text.secondary" variant="body2" sx={{ fontWeight: 700 }}>
                     Captured image
                   </Typography>
                 )}
@@ -1576,10 +1576,10 @@ function FaceOpsConsolePage() {
               {latestAttendanceCapture ? (
                 <Alert severity={latestAttendanceCapture.result === 'MATCHED' ? 'success' : 'warning'}>
                   <Stack spacing={0.5}>
-                    <Typography fontWeight={900} variant="body2">
+                    <Typography variant="body2" sx={{ fontWeight: 900 }}>
                       {latestAttendanceCapture.result} {latestAttendanceCapture.confidence == null ? '' : `- ${Math.round(Number(latestAttendanceCapture.confidence) * 100)}%`}
                     </Typography>
-                    <Typography fontWeight={800} variant="body2">
+                    <Typography variant="body2" sx={{ fontWeight: 800 }}>
                       Học sinh phát hiện: {detectedAttendanceStudent?.fullName || 'Chưa xác định tên trong roster'}
                     </Typography>
                     <Typography color="text.secondary" variant="caption">
@@ -1643,7 +1643,7 @@ function FaceOpsConsolePage() {
         <DialogTitle>{'Chi ti\u1ebft session \u0111i\u1ec3m danh'}</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
-            <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <Chip label={`Session: ${attendanceSessionResults?.sessionId || sessionId || '-'}`} size="small" />
               <Chip color={attendanceSessionResults?.status === 'OPEN' ? 'success' : 'default'} label={attendanceSessionResults?.status || 'No results'} size="small" />
               {Object.entries(attendanceSessionResults?.summary || {}).map(([key, value]) => (
@@ -1698,7 +1698,7 @@ function FaceOpsConsolePage() {
                     }}
                   >
                     <Stack spacing={0.25}>
-                      <Typography fontWeight={800} variant="body2">{record.studentName || '-'}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 800 }}>{record.studentName || '-'}</Typography>
                       <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">{record.rosterStudentId}</Typography>
                     </Stack>
                     <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">{record.checkpointId || '-'}</Typography>
@@ -1726,7 +1726,7 @@ function FaceOpsConsolePage() {
       <FormSection
         title="Student media search"
         action={(
-          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button loading={isLoading('Search students and media')} onClick={searchStudentImagesWithMedia} startIcon={<PersonSearchOutlinedIcon />} variant="outlined">Search students</Button>
             <Button disabled={!canSearchSelectedStudentMedia} loading={isLoading('Search media')} onClick={searchDetectedStudentMedia} startIcon={<ImageSearchOutlinedIcon />} variant="contained">Search selected media</Button>
           </Stack>
@@ -1802,8 +1802,8 @@ function FaceOpsConsolePage() {
                             />
                           </Box>
                           <Box sx={{ minWidth: 0 }}>
-                            <Typography fontWeight={800} noWrap>{student.fullName || 'Unknown student'}</Typography>
-                            <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ my: 0.5 }}>
+                            <Typography noWrap sx={{ fontWeight: 800 }}>{student.fullName || 'Unknown student'}</Typography>
+                            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5, my: 0.5 }}>
                               <Chip color={student.faceEnrollmentStatus === 'ACTIVE' ? 'success' : 'default'} label={student.faceEnrollmentStatus || 'NOT_ENROLLED'} size="small" variant="outlined" />
                               {student.grade ? <Chip label={student.grade} size="small" /> : null}
                               {selected ? <Chip color="primary" label="Selected" size="small" /> : null}
@@ -1854,7 +1854,7 @@ function FaceOpsConsolePage() {
                         />
                       </Box>
                       <Stack spacing={0.75} sx={{ p: 1.25 }}>
-                        <Stack direction="row" flexWrap="wrap" spacing={0.5} useFlexGap>
+                        <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
                           {(item.taggedStudentNames || []).map((name) => (
                             <Chip key={name} label={name} size="small" />
                           ))}
@@ -1862,7 +1862,7 @@ function FaceOpsConsolePage() {
                         <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">
                           Media ID: {item.mediaId}
                         </Typography>
-                        <Stack direction="row" justifyContent="space-between" spacing={1}>
+                        <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between' }}>
                           <Chip label={item.moderationStatus || 'UNKNOWN'} size="small" variant="outlined" />
                           {item.score == null ? null : <Chip label={`${Math.round(Number(item.score) * 100)}%`} size="small" color="success" />}
                         </Stack>
@@ -1990,7 +1990,7 @@ function FaceOpsConsolePage() {
           )}
           <Grid size={{ xs: 12 }}><AppTextField label="Caption" value={tripMediaUploadForm.caption} onChange={(e) => setTripMediaUploadForm({ ...tripMediaUploadForm, caption: e.target.value })} /></Grid>
           <Grid size={{ xs: 12 }}>
-            <Stack alignItems="center" direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: 'center' }}>
               <Button component="label" startIcon={<UploadFileOutlinedIcon />} variant="outlined">
                 Choose photo/video
                 <input
@@ -2013,7 +2013,7 @@ function FaceOpsConsolePage() {
       <FormSection
         title="AI Processing / Review Queue"
         action={(
-          <Stack direction="row" flexWrap="wrap" spacing={1} useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button
               loading={isLoading('Load media review queue')}
               onClick={loadTripMediaReviewQueue}
@@ -2105,12 +2105,12 @@ function FaceOpsConsolePage() {
                   </Box>
 
                   <Box sx={{ minWidth: 0 }}>
-                    <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 0.5 }}>
+                    <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 0.5 }}>
                       <Chip label={item.mediaType || 'MEDIA'} size="small" />
                       <Chip color="warning" label={item.status || 'PENDING_REVIEW'} size="small" variant="outlined" />
                       <Chip label={item.uploaderRole || 'UPLOADER'} size="small" variant="outlined" />
                     </Stack>
-                    <Typography fontWeight={800} noWrap>{item.caption || 'Untitled media'}</Typography>
+                    <Typography noWrap sx={{ fontWeight: 800 }}>{item.caption || 'Untitled media'}</Typography>
                     <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">Media ID: {item.id}</Typography>
                     <Typography color="text.secondary" sx={{ display: 'block', wordBreak: 'break-all' }} variant="caption">Tour ID: {item.tourId}</Typography>
                     <Typography color="text.secondary" variant="body2">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '-'}</Typography>
@@ -2127,7 +2127,7 @@ function FaceOpsConsolePage() {
                       <Typography color="error" sx={{ wordBreak: 'break-word' }} variant="caption">{item.faceProcessingError}</Typography>
                     ) : null}
                     {item.faceMatches?.length ? (
-                      <Stack direction="row" flexWrap="wrap" gap={0.5}>
+                      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5 }}>
                         {sortedFaceMatches(item.faceMatches).slice(0, 4).map((match) => (
                           <Chip key={match.id || `${match.studentId}-${match.confidence}`} label={matchLabel(match)} size="small" />
                         ))}
@@ -2138,7 +2138,7 @@ function FaceOpsConsolePage() {
                     )}
                   </Stack>
 
-                  <Stack alignItems={{ xs: 'stretch', md: 'flex-end' }} spacing={1}>
+                  <Stack spacing={1} sx={{ alignItems: { xs: 'stretch', md: 'flex-end' } }}>
                     <Button onClick={() => selectTripMediaReviewItem(item)} size="small" startIcon={<VisibilityOutlinedIcon />} variant="outlined">
                       Select
                     </Button>
@@ -2256,12 +2256,12 @@ function FaceOpsConsolePage() {
                     )}
                   </Box>
                   <Box sx={{ minWidth: 0 }}>
-                    <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mb: 0.5 }}>
+                    <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 0.5 }}>
                       <Chip label={item.mediaType || 'MEDIA'} size="small" />
                       <Chip color="success" label={item.status || 'APPROVED'} size="small" variant="outlined" />
                       <Chip label={item.faceProcessingStatus || 'FACE'} size="small" variant="outlined" />
                     </Stack>
-                    <Typography fontWeight={800} noWrap>{item.caption || 'Untitled post'}</Typography>
+                    <Typography noWrap sx={{ fontWeight: 800 }}>{item.caption || 'Untitled post'}</Typography>
                     <Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="caption">{item.id}</Typography>
                     <Typography color="text.secondary" variant="body2">{item.createdAt ? new Date(item.createdAt).toLocaleString() : '-'}</Typography>
                   </Box>
@@ -2307,8 +2307,8 @@ function FaceOpsConsolePage() {
                 }}
               />
             ) : null}
-            <Typography fontWeight={800}>{selectedTripMedia.caption || 'Untitled post'}</Typography>
-            <Stack direction="row" flexWrap="wrap" gap={1}>
+            <Typography sx={{ fontWeight: 800 }}>{selectedTripMedia.caption || 'Untitled post'}</Typography>
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
               <Chip label={selectedTripMedia.mediaType || 'MEDIA'} size="small" />
               <Chip label={selectedTripMedia.status || 'STATUS'} size="small" variant="outlined" />
               <Chip
@@ -2329,7 +2329,7 @@ function FaceOpsConsolePage() {
               <Grid size={{ xs: 12 }}><Typography color="text.secondary" sx={{ wordBreak: 'break-all' }} variant="body2">File URL: {selectedTripMedia.fileUrl || '-'}</Typography></Grid>
             </Grid>
             {selectedTripMedia.faceMatches?.length ? (
-              <Stack direction="row" flexWrap="wrap" gap={0.75}>
+              <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75 }}>
                 {sortedFaceMatches(selectedTripMedia.faceMatches).map((match) => (
                   <Chip
                     key={match.id || `${match.studentId}-${match.confidence}`}

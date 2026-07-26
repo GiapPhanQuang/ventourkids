@@ -124,9 +124,9 @@ function ProvisioningPanel({ provisioning }) {
         <Alert severity="warning" sx={{ mb: 1.5 }}>
           Secret không thể mở lại sau khi rời màn hình này. QR chỉ chứa mã thiết bị và chữ ký thay thế, không chứa secret.
         </Alert>
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
           <KeyIcon color="primary" fontSize="small" />
-          <Typography fontWeight={800}>Provisioning credential</Typography>
+          <Typography sx={{ fontWeight: 800 }}>Provisioning credential</Typography>
         </Stack>
 
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 180px' }, alignItems: 'start' }}>
@@ -155,9 +155,9 @@ function ProvisioningPanel({ provisioning }) {
           </Stack>
 
           <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, textAlign: 'center' }}>
-            <Stack direction="row" spacing={1} alignItems="center" justifyContent="center" sx={{ mb: 1 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'center', mb: 1 }}>
               <QrCode2OutlinedIcon color="primary" fontSize="small" />
-              <Typography variant="subtitle2" fontWeight={800}>Device QR</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Device QR</Typography>
             </Stack>
             {provisioning.qrCodeDataUri ? (
               <Box
@@ -169,7 +169,7 @@ function ProvisioningPanel({ provisioning }) {
             ) : (
               <Alert severity="warning" sx={{ mb: 1 }}>QR chua san sang.</Alert>
             )}
-            <Stack direction="row" spacing={1} justifyContent="center">
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
               <Tooltip title="Sao chep QR payload">
                 <IconButton disabled={!provisioning.qrPayload} onClick={() => copy(provisioning.qrPayload, 'QR payload')} size="small">
                   <ContentCopyOutlinedIcon fontSize="small" />
@@ -254,7 +254,7 @@ function DeviceListPanel({
               ))}
             </Select>
           </FormControl>
-          <Stack direction="row" spacing={1} justifyContent={{ xs: 'stretch', md: 'flex-end' }}>
+          <Stack direction="row" spacing={1} sx={{ justifyContent: { xs: 'stretch', md: 'flex-end' } }}>
             <Button disabled={loading} startIcon={<SearchOutlinedIcon />} type="submit" variant="contained">
               Loc
             </Button>
@@ -289,7 +289,7 @@ function DeviceListPanel({
                 devices.map((device) => (
                   <TableRow hover key={device.id || device.deviceCode}>
                     <TableCell>
-                      <Typography fontWeight={700}>{device.deviceCode}</Typography>
+                      <Typography sx={{ fontWeight: 700 }}>{device.deviceCode}</Typography>
                     </TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', maxWidth: 260, overflowWrap: 'anywhere' }}>
                       {device.credentialRef}
@@ -365,7 +365,7 @@ function DeviceSummary({ device }) {
         <TableBody>
           <TableRow>
             <TableCell>
-              <Typography fontWeight={700}>{device.deviceCode}</Typography>
+              <Typography sx={{ fontWeight: 700 }}>{device.deviceCode}</Typography>
             </TableCell>
             <TableCell sx={{ fontFamily: 'monospace', maxWidth: 260, overflowWrap: 'anywhere' }}>
               {device.credentialRef}
@@ -585,7 +585,7 @@ function GpsDeviceManagementPage() {
         title="Quan ly thiet bi GPS"
         description="Admin dang ky thiet bi vao database va lay credential/QR de cau hinh thiet bi vat ly."
         action={(
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button disabled={!canReveal || Boolean(busyAction)} onClick={handleReveal} startIcon={<KeyIcon />} variant="contained">
               Lấy bundle một lần
             </Button>
@@ -618,9 +618,9 @@ function GpsDeviceManagementPage() {
         <Stack spacing={2.5}>
           <Card component="form" onSubmit={handleRegister} variant="outlined" sx={{ borderRadius: 2 }}>
             <CardContent>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
                 <AddCircleOutlineIcon color="primary" fontSize="small" />
-                <Typography fontWeight={800}>Tao thiet bi</Typography>
+                <Typography sx={{ fontWeight: 800 }}>Tao thiet bi</Typography>
               </Stack>
               <Stack spacing={2}>
                 <TextField
@@ -648,9 +648,9 @@ function GpsDeviceManagementPage() {
 
           <Card component="form" onSubmit={handleLookup} variant="outlined" sx={{ borderRadius: 2 }}>
             <CardContent>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
                 <SearchOutlinedIcon color="primary" fontSize="small" />
-                <Typography fontWeight={800}>Tra cuu thiet bi</Typography>
+                <Typography sx={{ fontWeight: 800 }}>Tra cuu thiet bi</Typography>
               </Stack>
               <Stack spacing={2}>
                 <TextField

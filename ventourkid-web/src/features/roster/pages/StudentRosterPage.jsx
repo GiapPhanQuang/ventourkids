@@ -387,7 +387,7 @@ function StudentRosterPage() {
         title="Quản lý Roster chuyến đi"
         description="Nhập và theo dõi danh sách học sinh, giáo viên đi kèm và phụ huynh đi kèm theo từng Booking. Dữ liệu PII được mã hóa và áp dụng chính sách lưu trữ."
         action={
-          <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button
               variant="outlined"
               startIcon={<RefreshOutlinedIcon />}
@@ -439,10 +439,9 @@ function StudentRosterPage() {
           <Stack
             direction={{ xs: 'column', md: 'row' }}
             spacing={2}
-            alignItems={{ md: 'center' }}
-            justifyContent="space-between"
+            sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
           >
-            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexGrow: 1, maxWidth: 520 }}>
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexGrow: 1, maxWidth: 520 }}>
               <Box
                 sx={{
                   width: 40,
@@ -503,27 +502,27 @@ function StudentRosterPage() {
                 borderColor: 'divider',
               }}
             >
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} alignItems={{ sm: 'center' }}>
-                <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ alignItems: { sm: 'center' } }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <GroupsOutlinedIcon color="action" fontSize="small" />
                   <Typography variant="body2" color="text.secondary">
                     Học sinh dự kiến:{' '}
-                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                    <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 700 }}>
                       {selectedBooking.expectedStudentCount ?? 'Chưa cập nhật'}
                     </Typography>
                     {' · '}
                     Đã import:{' '}
-                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                    <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 700 }}>
                       {students.filter((s) => s.rosterStatus === 'ACTIVE').length} HS
                     </Typography>
                     {' · '}
                     GV:{' '}
-                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                    <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 700 }}>
                       {adults.filter((a) => a.rosterStatus === 'ACTIVE' && a.participantRole === 'TEACHER').length}
                     </Typography>
                     {' · '}
                     PH đi kèm:{' '}
-                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                    <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 700 }}>
                       {
                         adults.filter(
                           (a) => a.rosterStatus === 'ACTIVE' && a.participantRole === 'ACCOMPANYING_PARENT',
@@ -532,11 +531,11 @@ function StudentRosterPage() {
                     </Typography>
                   </Typography>
                 </Stack>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <EventOutlinedIcon color="action" fontSize="small" />
                   <Typography variant="body2" color="text.secondary">
                     Ngày khởi hành:{' '}
-                    <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
+                    <Typography component="span" variant="body2" color="text.primary" sx={{ fontWeight: 700 }}>
                       {formatDate(selectedBooking.desiredTourDate)}
                     </Typography>
                   </Typography>

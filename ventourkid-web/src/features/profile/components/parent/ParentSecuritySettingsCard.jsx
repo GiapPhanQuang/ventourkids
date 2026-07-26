@@ -51,7 +51,7 @@ function ParentSecuritySettingsCard() {
       {/* Notification Settings Card */}
       <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
         <CardContent sx={{ p: { xs: 3, md: 4 } }}>
-          <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 3 }}>
             <Box
               sx={{
                 width: 44,
@@ -67,7 +67,7 @@ function ParentSecuritySettingsCard() {
               <NotificationsActiveOutlinedIcon />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={800}>
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
                 Tùy chỉnh Thông báo An toàn
               </Typography>
               <Typography variant="body2" color="text.secondary">
@@ -92,7 +92,7 @@ function ParentSecuritySettingsCard() {
             >
               <ListItemText
                 primary={
-                  <Typography variant="subtitle2" fontWeight={800}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                     Cảnh báo điểm danh Face ID AI
                   </Typography>
                 }
@@ -113,7 +113,7 @@ function ParentSecuritySettingsCard() {
             >
               <ListItemText
                 primary={
-                  <Typography variant="subtitle2" fontWeight={800}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                     Khoảnh khắc hình ảnh được duyệt
                   </Typography>
                 }
@@ -134,7 +134,7 @@ function ParentSecuritySettingsCard() {
             >
               <ListItemText
                 primary={
-                  <Typography variant="subtitle2" fontWeight={800}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                     Cập nhật lịch trình & thông báo đoàn
                   </Typography>
                 }
@@ -148,7 +148,7 @@ function ParentSecuritySettingsCard() {
       {/* Account Security & Logout Card */}
       <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
         <CardContent sx={{ p: { xs: 3, md: 4 } }}>
-          <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 3 }}>
             <Box
               sx={{
                 width: 44,
@@ -164,7 +164,7 @@ function ParentSecuritySettingsCard() {
               <SecurityOutlinedIcon />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={800}>
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
                 Bảo mật phiên đăng nhập
               </Typography>
               <Typography variant="body2" color="text.secondary">
@@ -177,12 +177,11 @@ function ParentSecuritySettingsCard() {
 
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
-            alignItems={{ xs: 'flex-start', sm: 'center' }}
-            justifyContent="space-between"
             spacing={2}
+            sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
           >
             <Box>
-              <Typography variant="subtitle2" fontWeight={800}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                 Đăng xuất khỏi thiết bị
               </Typography>
               <Typography variant="body2" color="text.secondary">

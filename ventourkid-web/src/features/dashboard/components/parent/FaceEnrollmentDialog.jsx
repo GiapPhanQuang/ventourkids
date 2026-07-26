@@ -467,9 +467,9 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ pb: 1 }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Box>
-            <Typography variant="h6" fontWeight={900}>
+            <Typography variant="h6" sx={{ fontWeight: 900 }}>
               {actionLabel} học sinh
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -542,11 +542,11 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
                   bgcolor: 'rgba(0,0,0,0.25)',
                 }}
               >
-                <Stack spacing={1} alignItems="center">
-                  <Typography variant="h2" fontWeight={900}>
+                <Stack spacing={1} sx={{ alignItems: 'center' }}>
+                  <Typography variant="h2" sx={{ fontWeight: 900 }}>
                     {countdown || ''}
                   </Typography>
-                  <Typography variant="h6" fontWeight={800}>
+                  <Typography variant="h6" sx={{ fontWeight: 800 }}>
                     {activePoseInfo.label}
                   </Typography>
                   <Typography variant="body2">
@@ -559,7 +559,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
 
           <LinearProgress variant="determinate" value={progress} sx={{ height: 8, borderRadius: 4 }} />
 
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {POSES.map((pose) => {
               const done = Boolean(captures[pose.key])
               return (
@@ -574,7 +574,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
             })}
           </Stack>
 
-          <Typography variant="caption" color="text.secondary" fontWeight={700}>
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
             Đã chọn {capturedCount}/5 ảnh. Có thể lưu từ 1 đến 5 ảnh.
           </Typography>
 
@@ -613,7 +613,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
                     )}
                   </Box>
                   <Stack spacing={0.5} sx={{ mt: 0.75 }}>
-                    <Typography variant="caption" fontWeight={700}>
+                    <Typography variant="caption" sx={{ fontWeight: 700 }}>
                       {pose.label}
                     </Typography>
                     <Button
