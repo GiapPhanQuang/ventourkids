@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   AppBar,
@@ -25,6 +25,7 @@ import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
 import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined'
+import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
@@ -46,11 +47,14 @@ import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined'
 import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
+import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined'
+import { getUnreadNotificationCount } from '../../features/notification/api/notificationApi'
+import { connectNotificationStream } from '../../features/notification/api/notificationStream'
+import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined'
 import AirportShuttleOutlinedIcon from '@mui/icons-material/AirportShuttleOutlined'
-import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 
@@ -79,7 +83,7 @@ const schoolNavSections = [
   {
     label: 'Dữ liệu',
     items: [
-      { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
+      { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, roles: [USER_ROLES.SCHOOL_REPRESENTATIVE, USER_ROLES.ADMIN] },
       { label: 'Hồ sơ & chấp thuận', path: '/documents', icon: FolderSharedOutlinedIcon, permission: PERMISSIONS.DOCUMENT_REVIEW },
       { label: 'Giáo viên & giám sát', path: '/teachers', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.TEACHER_VIEW },
     ],
@@ -123,9 +127,14 @@ const adminNavSections = [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.GPS_DEVICE_MANAGE },
+      { label: 'Gan thiet bi GPS', path: '/operations/gps-assignments', icon: GpsFixedOutlinedIcon, roles: [USER_ROLES.TOUR_OPERATOR_STAFF] },
+      { label: 'Thay thiet bi GPS', path: '/operations/gps-replacements', icon: GpsFixedOutlinedIcon, roles: [USER_ROLES.TOUR_GUIDE] },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN] },
       { label: 'Duyệt media', path: '/management/media-review', icon: RuleOutlinedIcon, permission: PERMISSIONS.MEDIA_MODERATE },
       { label: 'Media S3', path: '/management/media', icon: PermMediaOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
+      { label: 'Media bài viết', path: '/management/media?prefix=blog-media/', icon: ArticleOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
       { label: 'System policies', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
       { label: 'Trợ lý AI', path: '/management/ai-assistant', icon: LightbulbOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
@@ -147,7 +156,7 @@ const adminNavSections = [
     items: [
       { label: 'Hướng dẫn viên', path: '/management/tour-guides', icon: BadgeOutlinedIcon, permission: PERMISSIONS.TOURGUIDE_VIEW },
       { label: 'Nhà xe đối tác', path: '/management/transport-providers', icon: ApartmentOutlinedIcon, permission: PERMISSIONS.TRANSPORT_PROVIDER_VIEW },
-      { label: 'Xe & loại xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
+      { label: 'Xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
       { label: 'Thiết bị giám sát', path: '/management/trackers', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKER_VIEW },
     ],
   },
@@ -162,16 +171,23 @@ const staffNavSections = [
       { label: 'Duyệt hợp đồng', path: '/tour-manager/contracts', icon: RuleOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, roles: [USER_ROLES.TOUR_OPERATOR_STAFF] },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },
+      {
+        label: 'Danh sách học sinh',
+        path: '/students',
+        icon: PersonOutlineOutlinedIcon,
+        roles: [USER_ROLES.SALES_STAFF, USER_ROLES.TOUR_OPERATOR_STAFF, USER_ROLES.TOUR_MANAGER],
+      },
       { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
+      { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Duyệt media', path: '/management/media-review', icon: RuleOutlinedIcon, permission: PERMISSIONS.MEDIA_MODERATE, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Đối tác điểm đến', path: '/management/destinations', icon: MapOutlinedIcon, permission: PERMISSIONS.DESTINATION_VIEW },
       { label: 'Hoạt động trải nghiệm', path: '/management/activities', icon: LocalActivityOutlinedIcon, permission: PERMISSIONS.ACTIVITY_VIEW },
       { label: 'Gói tour', path: '/management/tour-packages', icon: CardTravelOutlinedIcon, permission: PERMISSIONS.TOURPACKAGE_VIEW },
       { label: 'Hướng dẫn viên', path: '/management/tour-guides', icon: BadgeOutlinedIcon, permission: PERMISSIONS.TOURGUIDE_VIEW },
       { label: 'Nhà xe đối tác', path: '/management/transport-providers', icon: ApartmentOutlinedIcon, permission: PERMISSIONS.TRANSPORT_PROVIDER_VIEW },
-      { label: 'Xe & loại xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
+      { label: 'Xe', path: '/management/vehicles', icon: AirportShuttleOutlinedIcon, permission: PERMISSIONS.VEHICLE_VIEW },
       { label: 'Thiết bị giám sát', path: '/management/trackers', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKER_VIEW },
       { label: 'Hồ sơ', path: '/profile', icon: PersonOutlineOutlinedIcon },
     ],
@@ -379,6 +395,8 @@ function SidebarContent({ onNavigate, user }) {
 
 function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [bellAnchorEl, setBellAnchorEl] = useState(null)
   const logout = useAuthStore((state) => state.logout)
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
@@ -388,6 +406,35 @@ function DashboardLayout() {
   const contextTitle = role === USER_ROLES.SCHOOL_REPRESENTATIVE
     ? user?.schoolName || presentation.contextTitle
     : presentation.contextTitle
+  const bellOpen = Boolean(bellAnchorEl)
+
+  useEffect(() => {
+    let cancelled = false
+    getUnreadNotificationCount()
+      .then((data) => {
+        if (!cancelled) setUnreadCount(data?.unreadCount ?? 0)
+      })
+      .catch(() => {
+        if (!cancelled) setUnreadCount(0)
+      })
+
+    const onUnreadEvent = (event) => {
+      setUnreadCount(event?.detail?.unreadCount ?? 0)
+    }
+    window.addEventListener('notifications-unread-updated', onUnreadEvent)
+
+    const stream = connectNotificationStream((message) => {
+      if (typeof message?.unreadCount === 'number') {
+        setUnreadCount(message.unreadCount)
+      }
+    })
+
+    return () => {
+      cancelled = true
+      window.removeEventListener('notifications-unread-updated', onUnreadEvent)
+      stream.disconnect()
+    }
+  }, [])
 
   const handleLogout = async () => {
     try {
@@ -425,10 +472,24 @@ function DashboardLayout() {
             <Typography color="text.secondary" noWrap variant="caption">{presentation.contextSubtitle}</Typography>
           </Box>
           <Tooltip title="Thông báo">
-            <IconButton aria-label="Thông báo, có 5 thông báo chưa đọc" onClick={() => navigate('/notifications')}>
-              <Badge badgeContent={5} color="error"><NotificationsNoneOutlinedIcon /></Badge>
+            <IconButton
+              aria-label={unreadCount > 0 ? `Thông báo, có ${unreadCount} chưa đọc` : 'Thông báo'}
+              aria-expanded={bellOpen ? 'true' : undefined}
+              aria-haspopup="true"
+              onClick={(event) => setBellAnchorEl(event.currentTarget)}
+            >
+              <Badge badgeContent={unreadCount} color="error">
+                <NotificationsNoneOutlinedIcon />
+              </Badge>
             </IconButton>
           </Tooltip>
+          <NotificationBellPopover
+            anchorEl={bellAnchorEl}
+            open={bellOpen}
+            unreadCount={unreadCount}
+            onClose={() => setBellAnchorEl(null)}
+            onUnreadChange={setUnreadCount}
+          />
           <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 1.5 }}>
             <Avatar sx={{ bgcolor: 'primary.main', height: 36, width: 36 }}>{getInitials(displayName)}</Avatar>
             <Box sx={{ display: { xs: 'none', md: 'block' } }}>

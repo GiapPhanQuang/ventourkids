@@ -27,6 +27,7 @@ Recent reference scripts for the DB refactor:
 - `V51__migrate_ai_faq_entry_to_knowledge_chunk.sql` — migrates `ai_faq_entry` → `ai_knowledge_chunk` (`source_type=FAQ`)
 - `V52__blog_media_library_policy.sql` — seeds `system_policies` `MEDIA_LIBRARY` (blog media catalog JSON); migrates `blog_media_assets` when present
 - `V53__ai_message_fk_conversation.sql` — FK `ai_message.conversation_id` → `ai_conversation(id)` CASCADE; FK `ai_conversation.account_id` → `accounts(id)` SET NULL
+- `database/sql-reference/V54__notification_core.sql` — in-app notification basic: `notifications`, `notification_recipients` (ADR-01 §5.7; SSE delivery is runtime-only)
 
 Consolidated storage (no dedicated tables):
 

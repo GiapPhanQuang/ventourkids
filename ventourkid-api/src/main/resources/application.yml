@@ -55,10 +55,22 @@ spring:
       properties:
         spring.json.trusted.packages: "com.ventourkids.*"
         spring.json.value.default.type: com.ventourkids.integration.kafka.DomainEvent
-
-supabase:
-  url: ${SUPABASE_URL}
-  secret-key: ${SUPABASE_SECRET_KEY}
+  mqtt:
+    tracking:
+      enabled: ${TRACKING_MQTT_ENABLED:false}
+      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
+      topic: ${TRACKING_MQTT_TOPIC:$share/ventourkids-ingestors/ventourkids/v1/devices/+/telemetry}
+      client-id: ${TRACKING_MQTT_CLIENT_ID:ventourkids-api-tracking-ingestion}
+      username: ${TRACKING_MQTT_USERNAME:}
+      password: ${TRACKING_MQTT_PASSWORD:}
+      qos: ${TRACKING_MQTT_QOS:1}
+      completion-timeout-millis: ${TRACKING_MQTT_COMPLETION_TIMEOUT_MILLIS:5000}
+      require-tls: ${TRACKING_MQTT_REQUIRE_TLS:true}
+      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
+      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
+      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
+      keep-alive-seconds: ${TRACKING_MQTT_KEEP_ALIVE_SECONDS:30}
+      max-inflight: ${TRACKING_MQTT_MAX_INFLIGHT:100}
 
 security:
   jwt:
@@ -86,12 +98,31 @@ auth:
     login: ${AUTH_RATE_LIMIT_LOGIN:10}
     refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
+notification:
+  sse:
+    enabled: ${NOTIFICATION_SSE_ENABLED:true}
+  demo:
+    enabled: ${NOTIFICATION_DEMO_ENABLED:true}
+
 app:
+  encryption-key: ${APP_ENCRYPTION_KEY:}
   auth:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,http://10.0.2.2:*,http://192.168.*:*}
+  parent-invitation:
+    ttl-hours: ${PARENT_INVITE_TTL_HOURS:72}
+    challenge-ttl-seconds: ${PARENT_INVITE_CHALLENGE_TTL_SECONDS:900}
+    token-bytes: ${PARENT_INVITE_TOKEN_BYTES:32}
+    max-roster-ids-per-request: ${PARENT_INVITE_MAX_ROSTER_IDS:100}
+    resend-cooldown-seconds: ${PARENT_INVITE_RESEND_COOLDOWN_SECONDS:60}
+    public-base-url: ${PARENT_INVITE_PUBLIC_BASE_URL:https://app.ventourkids.local}
+    # Space host dots in SMS so SIM gateways are less likely to block links (user deletes spaces).
+    sms-obfuscate-url: ${PARENT_INVITE_SMS_OBFUSCATE_URL:true}
+    # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
+    sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
+    field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
 
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
@@ -140,7 +171,10 @@ media:
     enabled: ${INSIGHTFACE_ENABLED:false}
     base-url: ${INSIGHTFACE_BASE_URL:}
     api-key: ${INSIGHTFACE_API_KEY:}
-    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.72}
+    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.63}
+    embedding-model-name: ${INSIGHTFACE_EMBEDDING_MODEL_NAME:InsightFace}
+    embedding-model-version: ${INSIGHTFACE_MODEL_NAME:buffalo_l}
+    embedding-dimension: ${INSIGHTFACE_EMBEDDING_DIMENSION:512}
 
 elasticsearch:
   enabled: ${ELASTICSEARCH_ENABLED:false}
@@ -175,6 +209,10 @@ management:
       show-details: when-authorized
     prometheus:
       enabled: true
+  health:
+    # Avoid WARN spam when local ES is down; feature search uses elasticsearch.enabled separately.
+    elasticsearch:
+      enabled: ${ELASTICSEARCH_ENABLED:false}
   metrics:
     tags:
       application: ventourkid-api
@@ -186,6 +224,11 @@ management:
       percentiles:
         http.server.requests: 0.5,0.90,0.95,0.99
         ventourkids.face.processing: 0.5,0.90,0.95,0.99
+
+monitoring:
+  business:
+    refresh-interval-ms: ${BUSINESS_METRICS_REFRESH_INTERVAL_MS:60000}
+    initial-delay-ms: ${BUSINESS_METRICS_INITIAL_DELAY_MS:30000}
 
 ventourkids:
   kafka:
@@ -200,6 +243,39 @@ ventourkids:
       elasticsearch-sync-events: elasticsearch.sync.events
       parent-events: parent.events
       consent-events: consent.events
+      tracking-events: tracking.telemetry.v1
+
+  tracking:
+    broker-provisioning:
+      enabled: ${TRACKING_BROKER_PROVISIONING_ENABLED:false}
+      broker-url: ${TRACKING_MQTT_BROKER_URL:ssl://localhost:8883}
+      admin-username: ${TRACKING_MQTT_USERNAME:}
+      admin-password: ${TRACKING_MQTT_PASSWORD:}
+      client-id: ${TRACKING_BROKER_CLIENT_ID:ventourkids-api-provisioner}
+      trust-store: ${TRACKING_MQTT_TRUST_STORE:}
+      trust-store-password: ${TRACKING_MQTT_TRUST_STORE_PASSWORD:}
+      trust-store-type: ${TRACKING_MQTT_TRUST_STORE_TYPE:PKCS12}
+      timeout: ${TRACKING_BROKER_TIMEOUT:10s}
+      retry-delay: ${TRACKING_BROKER_RETRY_DELAY:5s}
+    ingestion:
+      max-timestamp-drift: ${TRACKING_MAX_TIMESTAMP_DRIFT:15m}
+      max-offline-age: ${TRACKING_MAX_OFFLINE_AGE:24h}
+      max-payload-size-bytes: ${TRACKING_MAX_PAYLOAD_BYTES:16384}
+      max-batch-payload-size-bytes: ${TRACKING_MAX_BATCH_PAYLOAD_BYTES:1048576}
+      max-batch-events: ${TRACKING_MAX_BATCH_EVENTS:200}
+      live-requests-per-minute: ${TRACKING_LIVE_RATE_PER_MINUTE:30}
+      live-burst: ${TRACKING_LIVE_BURST:60}
+      batch-requests-per-minute: ${TRACKING_BATCH_RATE_PER_MINUTE:6}
+      ip-requests-per-minute: ${TRACKING_IP_RATE_PER_MINUTE:600}
+    state:
+      stale-threshold: ${TRACKING_STALE_THRESHOLD:5m}
+      offline-threshold: ${TRACKING_OFFLINE_THRESHOLD:15m}
+    outbox:
+      fixed-delay-ms: ${TRACKING_OUTBOX_DELAY_MS:2000}
+    retention:
+      telemetry-retention-days: ${TRACKING_TELEMETRY_RETENTION_DAYS:30}
+      ingestion-log-retention-days: ${TRACKING_INGESTION_LOG_RETENTION_DAYS:14}
+      batch-size: ${TRACKING_RETENTION_BATCH_SIZE:1000}
 
 ai:
   knowledge-base:
@@ -230,3 +306,11 @@ openai:
   embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
   timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}
+
+# ─── Incident Management (Epic 17) ────────────────────────────────────────────
+# BR-102: Unacknowledged OPEN incidents are auto-escalated after this many minutes.
+# BR-102 defers the exact value to deployment configuration — override in production.
+incident:
+  auto-escalate-minutes: ${INCIDENT_AUTO_ESCALATE_MINUTES:30}
+  # How often (ms) the auto-escalation scheduled task runs. Default: every 5 minutes.
+  auto-escalate-check-ms: ${INCIDENT_AUTO_ESCALATE_CHECK_MS:300000}
