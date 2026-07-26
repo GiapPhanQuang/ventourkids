@@ -32,6 +32,7 @@ import AccompanyingTable from '../components/AccompanyingTable'
 import RosterImportModal from '../components/RosterImportModal'
 import RosterSummaryCards from '../components/RosterSummaryCards'
 import RosterTable from '../components/RosterTable'
+import RosterStudentDetailModal from '../components/RosterStudentDetailModal'
 import InviteParentDialog from '../components/InviteParentDialog'
 import InviteFieldAdultDialog from '../components/InviteFieldAdultDialog'
 
@@ -66,6 +67,14 @@ function StudentRosterPage() {
     className: '',
     status: 'ACTIVE',
   })
+  const [debouncedStudentQuery, setDebouncedStudentQuery] = useState('')
+  const [studentPage, setStudentPage] = useState(0)
+  const [studentPageSize, setStudentPageSize] = useState(50)
+  const [studentTotalElements, setStudentTotalElements] = useState(0)
+  const [studentTotalActive, setStudentTotalActive] = useState(0)
+  const [classOptions, setClassOptions] = useState([])
+  const [detailStudentId, setDetailStudentId] = useState(null)
+  const [selectedStudentsById, setSelectedStudentsById] = useState({})
 
   const [adults, setAdults] = useState([])
   const [adultsLoading, setAdultsLoading] = useState(false)
@@ -108,15 +117,27 @@ function StudentRosterPage() {
     }
   }, [])
 
-  const fetchStudents = useCallback(async (bookingId, statusFilter) => {
+  const fetchStudents = useCallback(async (bookingId, { status, className, query, page, size } = {}) => {
     if (!bookingId) {
       setStudents([])
+      setStudentTotalElements(0)
+      setStudentTotalActive(0)
+      setClassOptions([])
       setStudentsLoading(false)
       return
     }
     try {
-      const data = await rosterApi.listStudents(bookingId, { status: statusFilter })
-      setStudents(data)
+      const data = await rosterApi.listStudents(bookingId, {
+        status: status || 'ACTIVE',
+        className: className || undefined,
+        query: query || undefined,
+        page: page ?? 0,
+        size: size ?? 50,
+      })
+      setStudents(data.content || [])
+      setStudentTotalElements(data.totalElements ?? 0)
+      setStudentTotalActive(data.totalActive ?? 0)
+      setClassOptions(data.classNames || [])
     } catch (error) {
       toast.error(error?.message || 'Không thể tải danh sách học sinh.')
     } finally {
@@ -146,12 +167,39 @@ function StudentRosterPage() {
       setStudentsLoading(true)
       setAdultsLoading(true)
       await Promise.all([
-        fetchStudents(bookingId, studentFilters.status),
+        fetchStudents(bookingId, {
+          status: studentFilters.status,
+          className: studentFilters.className,
+          query: debouncedStudentQuery,
+          page: studentPage,
+          size: studentPageSize,
+        }),
         fetchAdults(bookingId, adultFilters.status),
       ])
     },
-    [adultFilters.status, fetchAdults, fetchStudents, studentFilters.status],
+    [
+      adultFilters.status,
+      debouncedStudentQuery,
+      fetchAdults,
+      fetchStudents,
+      studentFilters.className,
+      studentFilters.status,
+      studentPage,
+      studentPageSize,
+    ],
   )
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedStudentQuery(studentFilters.query.trim())
+      setStudentPage(0)
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [studentFilters.query])
+
+  useEffect(() => {
+    setStudentPage(0)
+  }, [studentFilters.className, studentFilters.status, selectedBookingId])
 
   useEffect(() => {
     listBookings()
@@ -177,24 +225,38 @@ function StudentRosterPage() {
         setOperationPlan(null)
         setStudentInviteStatusMap({})
         setAdultInviteStatusMap({})
+        setStudentTotalElements(0)
+        setStudentTotalActive(0)
+        setClassOptions([])
+        setSelectedStudentsById({})
+        setSelectedStudentIds([])
         return
       }
 
       setStudentsLoading(true)
       try {
-        const [planId, studentsData] = await Promise.all([
+        const [planId, studentsPage] = await Promise.all([
           rosterApi.getOperationPlanId(selectedBookingId).catch(() =>
             getOperationPlanByBooking(selectedBookingId)
               .then((plan) => plan?.id || null)
               .catch(() => null),
           ),
-          rosterApi.listStudents(selectedBookingId, { status: studentFilters.status }),
+          rosterApi.listStudents(selectedBookingId, {
+            status: studentFilters.status,
+            className: studentFilters.className || undefined,
+            query: debouncedStudentQuery || undefined,
+            page: studentPage,
+            size: studentPageSize,
+          }),
         ])
 
         if (!cancelled) {
           const plan = planId ? { id: planId } : null
           setOperationPlan(plan)
-          setStudents(studentsData)
+          setStudents(studentsPage.content || [])
+          setStudentTotalElements(studentsPage.totalElements ?? 0)
+          setStudentTotalActive(studentsPage.totalActive ?? 0)
+          setClassOptions(studentsPage.classNames || [])
 
           if (plan?.id) {
             parentInvitationApi.listInvitations(plan.id)
@@ -223,7 +285,14 @@ function StudentRosterPage() {
     return () => {
       cancelled = true
     }
-  }, [selectedBookingId, studentFilters.status])
+  }, [
+    selectedBookingId,
+    studentFilters.status,
+    studentFilters.className,
+    debouncedStudentQuery,
+    studentPage,
+    studentPageSize,
+  ])
 
   useEffect(() => {
     let cancelled = false
@@ -234,27 +303,35 @@ function StudentRosterPage() {
 
       if (!selectedBookingId) {
         setAdults([])
+        setAdultInviteStatusMap({})
         return
       }
 
       setAdultsLoading(true)
       try {
         const data = await rosterApi.listAccompanying(selectedBookingId, { status: adultFilters.status })
-        if (!cancelled) {
-          setAdults(data)
-          if (operationPlan) {
-            fieldInvitationApi.listFieldInvitations(operationPlan.id)
-              .then(invites => {
-                if (!cancelled) {
-                  const map = {}
-                  invites.forEach(inv => {
-                    map[inv.accompanyingId] = inv.outcome
-                  })
-                  setAdultInviteStatusMap(map)
-                }
-              })
-              .catch(err => console.warn('Failed to fetch field invitations', err))
-          }
+        if (cancelled) return
+
+        setAdults(data)
+
+        // Phải đợi operationPlan (load song song với students) — nếu gọi lúc plan còn null
+        // thì cột "Lời mời" trống sau reload dù DB đã có PROVISIONED/invitation.
+        const planId = operationPlan?.id
+        if (!planId) {
+          setAdultInviteStatusMap({})
+          return
+        }
+
+        try {
+          const invites = await fieldInvitationApi.listFieldInvitations(planId)
+          if (cancelled) return
+          const map = {}
+          invites.forEach((inv) => {
+            map[inv.accompanyingId] = inv.outcome
+          })
+          setAdultInviteStatusMap(map)
+        } catch (err) {
+          console.warn('Failed to fetch field invitations', err)
         }
       } catch (error) {
         if (!cancelled) toast.error(error?.message || 'Không thể tải danh sách GV / PH đi kèm.')
@@ -267,7 +344,7 @@ function StudentRosterPage() {
     return () => {
       cancelled = true
     }
-  }, [selectedBookingId, adultFilters.status])
+  }, [selectedBookingId, adultFilters.status, operationPlan?.id])
 
   const handleRefreshBookings = async () => {
     setLoading(true)
@@ -277,7 +354,13 @@ function StudentRosterPage() {
   const handleRefreshStudents = async () => {
     if (!selectedBookingId) return
     setStudentsLoading(true)
-    await fetchStudents(selectedBookingId, studentFilters.status)
+    await fetchStudents(selectedBookingId, {
+      status: studentFilters.status,
+      className: studentFilters.className,
+      query: debouncedStudentQuery,
+      page: studentPage,
+      size: studentPageSize,
+    })
   }
 
   const handleRefreshAdults = async () => {
@@ -300,10 +383,21 @@ function StudentRosterPage() {
 
   const openImportModal = () => setImportModalOpen(true)
 
-  const classOptions = useMemo(
-    () => [...new Set(students.map((student) => student.className).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')),
-    [students],
-  )
+  const handleStudentSelectionChange = useCallback((nextIds) => {
+    setSelectedStudentIds(nextIds)
+    setSelectedStudentsById((prev) => {
+      const next = {}
+      nextIds.forEach((id) => {
+        if (prev[id]) {
+          next[id] = prev[id]
+          return
+        }
+        const fromPage = students.find((s) => s.id === id)
+        if (fromPage) next[id] = fromPage
+      })
+      return next
+    })
+  }, [students])
 
   const roleOptions = useMemo(
     () => [...new Set(adults.map((adult) => adult.participantRole).filter(Boolean))].sort(),
@@ -336,26 +430,6 @@ function StudentRosterPage() {
     }
   }, [operationPlan])
 
-  const visibleStudents = useMemo(() => {
-    const query = studentFilters.query.trim().toLowerCase()
-    const className = studentFilters.className.trim().toLowerCase()
-    return students.filter((student) => {
-      const matchesQuery =
-        !query ||
-        [
-          student.fullName,
-          student.fullNameMasked,
-          student.parentPhone,
-          student.parentPhoneMasked,
-          student.gender,
-          student.notes,
-          student.studentCode,
-        ].some((value) => String(value || '').toLowerCase().includes(query))
-      const matchesClass = !className || String(student.className || '').toLowerCase() === className
-      return matchesQuery && matchesClass
-    })
-  }, [students, studentFilters.className, studentFilters.query])
-
   const visibleAdults = useMemo(() => {
     const query = adultFilters.query.trim().toLowerCase()
     const role = adultFilters.role.trim().toUpperCase()
@@ -374,6 +448,11 @@ function StudentRosterPage() {
       return matchesQuery && matchesRole
     })
   }, [adults, adultFilters.query, adultFilters.role])
+
+  const selectedStudentsForInvite = useMemo(
+    () => selectedStudentIds.map((id) => selectedStudentsById[id]).filter(Boolean),
+    [selectedStudentIds, selectedStudentsById],
+  )
 
   const canImport = Boolean(selectedBookingId)
 
@@ -456,6 +535,9 @@ function StudentRosterPage() {
                     setActiveTab('students')
                     setStudentFilters({ query: '', className: '', status: 'ACTIVE' })
                     setAdultFilters({ query: '', role: '', status: 'ACTIVE' })
+                    setSelectedStudentIds([])
+                    setSelectedStudentsById({})
+                    setStudentPage(0)
                   }}
                   sx={{ borderRadius: 2, fontWeight: 600 }}
                 >
@@ -500,7 +582,7 @@ function StudentRosterPage() {
                     {' · '}
                     Đã import:{' '}
                     <Typography component="span" variant="body2" fontWeight={700} color="text.primary">
-                      {students.filter((s) => s.rosterStatus === 'ACTIVE').length} HS
+                      {studentTotalActive} HS
                     </Typography>
                     {' · '}
                     GV:{' '}
@@ -544,6 +626,7 @@ function StudentRosterPage() {
           adults={adults}
           classOptions={classOptions}
           latestResult={latestResult}
+          activeStudentsCount={studentTotalActive}
         />
       )}
 
@@ -559,7 +642,7 @@ function StudentRosterPage() {
         >
           <Tab
             value="students"
-            label={`Học sinh (${students.filter((s) => s.rosterStatus === 'ACTIVE').length})`}
+            label={`Học sinh (${studentTotalActive})`}
           />
           <Tab
             value="accompanying"
@@ -585,7 +668,7 @@ function StudentRosterPage() {
         {activeTab === 'students' && (
           <RosterTable
             students={students}
-            visibleStudents={visibleStudents}
+            visibleStudents={students}
             studentsLoading={studentsLoading}
             studentFilters={studentFilters}
             setStudentFilters={setStudentFilters}
@@ -594,10 +677,19 @@ function StudentRosterPage() {
             onRefresh={handleRefreshStudents}
             operationPlanId={canInvite ? operationPlan?.id : null}
             selectedIds={selectedStudentIds}
-            onSelectionChange={setSelectedStudentIds}
+            onSelectionChange={handleStudentSelectionChange}
             inviteStatusMap={studentInviteStatusMap}
             onInvite={canInvite ? () => setParentInviteModal({ open: true, isResend: false }) : undefined}
             onResend={canInvite ? () => setParentInviteModal({ open: true, isResend: true }) : undefined}
+            totalElements={studentTotalElements}
+            page={studentPage}
+            pageSize={studentPageSize}
+            onPageChange={setStudentPage}
+            onPageSizeChange={(size) => {
+              setStudentPageSize(size)
+              setStudentPage(0)
+            }}
+            onViewDetail={setDetailStudentId}
           />
         )}
 
@@ -629,13 +721,20 @@ function StudentRosterPage() {
         onImported={handleImported}
       />
 
+      <RosterStudentDetailModal
+        open={Boolean(detailStudentId)}
+        onClose={() => setDetailStudentId(null)}
+        bookingId={selectedBookingId}
+        studentId={detailStudentId}
+      />
+
       {operationPlan && (
         <InviteParentDialog
           open={parentInviteModal.open}
           onClose={() => setParentInviteModal({ open: false, isResend: false })}
           operationPlanId={operationPlan.id}
           isResend={parentInviteModal.isResend}
-          selectedStudents={students.filter((s) => selectedStudentIds.includes(s.id))}
+          selectedStudents={selectedStudentsForInvite}
           onSuccess={handleParentInviteSuccess}
         />
       )}

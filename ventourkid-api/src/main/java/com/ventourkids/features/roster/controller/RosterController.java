@@ -12,6 +12,8 @@ import com.ventourkids.features.roster.dto.RosterImportScope;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterImportRequest;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
+import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
+import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
 import com.ventourkids.features.roster.dto.RosterStudentResponse;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
@@ -137,11 +139,13 @@ public class RosterController {
     }
 
     @GetMapping("/students")
-    public ResponseEntity<ApiResponse<List<RosterStudentResponse>>> listStudents(
+    public ResponseEntity<ApiResponse<RosterStudentPageResponse>> listStudents(
             @PathVariable UUID bookingId,
             @RequestParam(value = "status", defaultValue = "ACTIVE") RosterStatus status,
             @RequestParam(value = "className", required = false) String className,
             @RequestParam(value = "query", required = false) String query,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "50") int size,
             Authentication authentication) {
         Authentication currentAuthentication = resolveAuthentication(authentication);
         if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
@@ -155,7 +159,30 @@ public class RosterController {
                     false, "Booking roster is not available", null, Instant.now()));
         }
         return ResponseEntity.ok(ApiResponse.success("Roster students retrieved",
-                rosterStudentQueryService.list(bookingId, status, className, query)));
+                rosterStudentQueryService.list(bookingId, status, className, query, page, size)));
+    }
+
+    /**
+     * Decrypts and returns one student for the detail modal. Prefer this over list PII.
+     */
+    @GetMapping("/students/{studentId}")
+    public ResponseEntity<ApiResponse<RosterStudentResponse>> getStudentDetail(
+            @PathVariable UUID bookingId,
+            @PathVariable UUID studentId,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Roster student retrieved",
+                rosterStudentQueryService.getDetail(bookingId, studentId)));
     }
 
     /**

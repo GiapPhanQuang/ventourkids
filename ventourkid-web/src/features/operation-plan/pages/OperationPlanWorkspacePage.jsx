@@ -55,8 +55,8 @@ function OperationPlanWorkspacePage() {
       if (detail.bookingId) {
         getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
         rosterApi
-          .listStudents(detail.bookingId, { status: 'ACTIVE' })
-          .then(setStudents)
+          .listStudents(detail.bookingId, { status: 'ACTIVE', size: 1000 })
+          .then((page) => setStudents(page?.content || []))
           .catch(() => setStudents([]))
         rosterApi
           .listAccompanying(detail.bookingId, { status: 'ACTIVE' })

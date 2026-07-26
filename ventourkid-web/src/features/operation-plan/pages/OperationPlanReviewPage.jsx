@@ -38,7 +38,9 @@ function OperationPlanReviewPage() {
       setPlan(detail)
       if (detail.bookingId) {
         getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
-        rosterApi.listStudents(detail.bookingId, { status: 'ACTIVE' }).then(setStudents).catch(() => setStudents([]))
+        rosterApi.listStudents(detail.bookingId, { status: 'ACTIVE', size: 1000 })
+          .then((page) => setStudents(page?.content || []))
+          .catch(() => setStudents([]))
       }
     } catch (error) {
       toast.error(error?.message || 'Không tải được kế hoạch vận hành.')

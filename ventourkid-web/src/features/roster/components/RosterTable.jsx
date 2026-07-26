@@ -28,6 +28,9 @@ import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import SendIcon from '@mui/icons-material/Send'
 import ReplayIcon from '@mui/icons-material/Replay'
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
+import IconButton from '@mui/material/IconButton'
+import TablePagination from '@mui/material/TablePagination'
 
 import AppEmptyView from '../../../shared/components/AppEmptyView'
 
@@ -80,6 +83,13 @@ export function RosterTable({
   onInvite,
   onResend,
   inviteStatusMap = {}, // map[studentId -> outcome string] from invitation status query
+  // Server-side pagination
+  totalElements = 0,
+  page = 0,
+  pageSize = 50,
+  onPageChange,
+  onPageSizeChange,
+  onViewDetail,
 }) {
   const selectableStudents = visibleStudents.filter((s) => s.rosterStatus === 'ACTIVE')
   const allSelected =
@@ -127,7 +137,7 @@ export function RosterTable({
                 Danh sách Học sinh theo Booking
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Hiển thị <b>{visibleStudents.length}</b> / <b>{students.length}</b> học sinh
+                Hiển thị <b>{visibleStudents.length}</b> / <b>{totalElements || students.length}</b> học sinh
                 {selectedIds.length > 0 && (
                   <> · <b>{selectedIds.length}</b> đã chọn</>
                 )}
@@ -181,7 +191,7 @@ export function RosterTable({
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
             <TextField
               label="Tìm kiếm học sinh"
-              placeholder="Nhập họ tên, SĐT phụ huynh, ghi chú..."
+              placeholder="Nhập họ tên (masked), SĐT, lớp..."
               size="small"
               fullWidth
               value={studentFilters.query}
@@ -238,6 +248,7 @@ export function RosterTable({
           </Typography>
         </Stack>
       ) : visibleStudents.length > 0 ? (
+        <>
         <TableContainer sx={{ maxHeight: 560 }}>
           <Table stickyHeader size="small">
             <TableHead>
@@ -256,15 +267,13 @@ export function RosterTable({
                 )}
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: showInviteFeature ? 0 : 3 }}>Học sinh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lớp</TableCell>
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Ngày sinh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Giới tính</TableCell>
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Phụ huynh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>SĐT Phụ huynh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Trạng thái</TableCell>
                 {showInviteFeature && (
                   <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lời mời</TableCell>
                 )}
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3 }}>Ghi chú</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3, width: 72 }}>Chi tiết</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -351,12 +360,6 @@ export function RosterTable({
                     </TableCell>
 
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {student.dateOfBirth || '—'}
-                      </Typography>
-                    </TableCell>
-
-                    <TableCell>
                       <Stack direction="row" spacing={0.5} alignItems="center">
                         <PersonOutlinedIcon fontSize="small" sx={{ color: 'text.secondary', fontSize: 16 }} />
                         <Typography variant="body2">{student.gender || '—'}</Typography>
@@ -364,17 +367,11 @@ export function RosterTable({
                     </TableCell>
 
                     <TableCell>
-                      <Typography variant="body2" fontWeight={500}>
-                        {student.parentName || '—'}
-                      </Typography>
-                    </TableCell>
-
-                    <TableCell>
-                      {student.parentPhone || student.parentPhoneMasked ? (
+                      {student.parentPhoneMasked || student.parentPhone ? (
                         <Stack direction="row" spacing={0.5} alignItems="center">
                           <PhoneOutlinedIcon sx={{ color: 'text.secondary', fontSize: 15 }} />
                           <Typography variant="body2" fontWeight={600} color="text.primary">
-                            {student.parentPhone || student.parentPhoneMasked}
+                            {student.parentPhoneMasked || student.parentPhone}
                           </Typography>
                         </Stack>
                       ) : (
@@ -416,17 +413,18 @@ export function RosterTable({
                       </TableCell>
                     )}
 
-                    <TableCell sx={{ maxWidth: 220, pr: 3 }}>
-                      {student.notes ? (
-                        <Tooltip title={student.notes}>
-                          <Typography variant="body2" color="text.secondary" noWrap>
-                            {student.notes}
-                          </Typography>
+                    <TableCell sx={{ pr: 2 }}>
+                      {onViewDetail && (
+                        <Tooltip title="Xem chi tiết (giải mã PII)">
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={() => onViewDetail(student.id)}
+                            aria-label="Xem chi tiết học sinh"
+                          >
+                            <VisibilityOutlinedIcon fontSize="small" />
+                          </IconButton>
                         </Tooltip>
-                      ) : (
-                        <Typography variant="caption" color="text.secondary">
-                          —
-                        </Typography>
                       )}
                     </TableCell>
                   </TableRow>
@@ -435,6 +433,20 @@ export function RosterTable({
             </TableBody>
           </Table>
         </TableContainer>
+        {onPageChange && (
+          <TablePagination
+            component="div"
+            count={totalElements}
+            page={page}
+            onPageChange={(_e, nextPage) => onPageChange(nextPage)}
+            rowsPerPage={pageSize}
+            onRowsPerPageChange={(e) => onPageSizeChange?.(Number(e.target.value))}
+            rowsPerPageOptions={[25, 50, 100]}
+            labelRowsPerPage="Số dòng"
+            labelDisplayedRows={({ from, to, count }) => `${from}–${to} / ${count !== -1 ? count : `hơn ${to}`}`}
+          />
+        )}
+        </>
       ) : (
         <Box sx={{ p: 5 }}>
           {selectedBookingId ? (

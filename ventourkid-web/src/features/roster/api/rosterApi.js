@@ -22,15 +22,41 @@ export const rosterApi = {
   },
 
   listStudents: async (bookingId, filters = {}) => {
-    if (!bookingId) return []
+    if (!bookingId) {
+      return {
+        content: [],
+        page: 0,
+        size: filters.size ?? 50,
+        totalElements: 0,
+        totalPages: 0,
+        classNames: [],
+        totalActive: 0,
+      }
+    }
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students`, {
       params: {
         status: filters.status || 'ACTIVE',
         className: filters.className || undefined,
         query: filters.query || undefined,
+        page: filters.page ?? 0,
+        size: filters.size ?? 50,
       },
     })
-    return unwrap(response, [])
+    return unwrap(response, {
+      content: [],
+      page: 0,
+      size: 50,
+      totalElements: 0,
+      totalPages: 0,
+      classNames: [],
+      totalActive: 0,
+    })
+  },
+
+  getStudentDetail: async (bookingId, studentId) => {
+    if (!bookingId || !studentId) return null
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/${studentId}`)
+    return unwrap(response)
   },
 
   listAccompanying: async (bookingId, filters = {}) => {
