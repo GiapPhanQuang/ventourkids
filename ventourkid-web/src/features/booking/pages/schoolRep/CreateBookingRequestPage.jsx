@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -23,7 +23,7 @@ function CreateBookingRequestPage() {
     register,
     handleSubmit,
     setError,
-    watch,
+    control,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(createBookingRequestSchema),
@@ -36,7 +36,7 @@ function CreateBookingRequestPage() {
     },
   })
 
-  const selectedPackageId = watch('tourPackageId') || packageId || ''
+  const selectedPackageId = useWatch({ control, name: 'tourPackageId' }) || packageId || ''
   const selectedPackage = packages.find((tourPackage) => tourPackage.id === selectedPackageId)
 
   useEffect(() => {

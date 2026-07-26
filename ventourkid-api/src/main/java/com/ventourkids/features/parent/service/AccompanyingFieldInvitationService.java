@@ -1,0 +1,553 @@
+package com.ventourkids.features.parent.service;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.util.HashUtils;
+import com.ventourkids.common.validation.PhoneNumberValidator;
+import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.entity.AccountRole;
+import com.ventourkids.features.identity.entity.AccountRoleAssignment;
+import com.ventourkids.features.identity.entity.AccountRoleId;
+import com.ventourkids.features.identity.entity.AccountStatus;
+import com.ventourkids.features.identity.entity.AuthProvider;
+import com.ventourkids.features.identity.entity.UserProfile;
+import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.RoleRepository;
+import com.ventourkids.features.identity.repository.UserProfileRepository;
+import com.ventourkids.features.parent.config.ParentInvitationProperties;
+import com.ventourkids.features.parent.dto.FieldInvitationBatchResponse;
+import com.ventourkids.features.parent.dto.FieldInvitationItemResult;
+import com.ventourkids.features.parent.dto.FieldInvitationRequest;
+import com.ventourkids.features.parent.entity.ParentInvitation;
+import com.ventourkids.features.parent.entity.TripFieldGrant;
+import com.ventourkids.features.parent.repository.ParentInvitationRepository;
+import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
+import com.ventourkids.features.parent.service.ParentInvitationService.SmsAfterCommitEvent;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
+import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Handles Track B (Field Adult) invitations for TEACHER and ACCOMPANYING_PARENT rows
+ * in {@code booking_roster_accompanying}.
+ *
+ * <p>After account provisioning, seeds {@code trip_field_grants} with:
+ * LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD.</p>
+ *
+ * <p>Sets {@code booking_roster_accompanying.account_id}, {@code user_profile_id},
+ * and {@code account_provision_status} upon success.</p>
+ */
+@Service
+public class AccompanyingFieldInvitationService {
+
+    private static final Logger log = LoggerFactory.getLogger(AccompanyingFieldInvitationService.class);
+
+    /** Only these roles are invited in MVP Track B (D12). */
+    private static final Set<AccompanyingParticipantRole> INVITABLE_ROLES = Set.of(
+            AccompanyingParticipantRole.TEACHER,
+            AccompanyingParticipantRole.ACCOMPANYING_PARENT
+    );
+
+    private static final Set<String> STAFF_ROLES_CONFLICT = Set.of(
+            "ADMIN", "SALES_STAFF", "TOUR_MANAGER", "TOUR_OPERATOR_STAFF", "SCHOOL_REPRESENTATIVE", "TOUR_GUIDE"
+    );
+
+    private static final String DEFAULT_FIELD_CAPABILITIES =
+            "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\"]";
+
+    private final InvitationAuthorizationService authorizationService;
+    private final AccountRepository accountRepository;
+    private final AccountRoleAssignmentRepository roleAssignmentRepository;
+    private final RoleRepository roleRepository;
+    private final UserProfileRepository userProfileRepository;
+    private final ParentInvitationRepository invitationRepository;
+    private final TripFieldGrantRepository tripFieldGrantRepository;
+    private final BookingRosterAccompanyingRepository accompanyingRepository;
+    private final ParentInvitationProperties properties;
+    private final PhoneNumberValidator phoneNumberValidator;
+    private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    public AccompanyingFieldInvitationService(
+            InvitationAuthorizationService authorizationService,
+            AccountRepository accountRepository,
+            AccountRoleAssignmentRepository roleAssignmentRepository,
+            RoleRepository roleRepository,
+            UserProfileRepository userProfileRepository,
+            ParentInvitationRepository invitationRepository,
+            TripFieldGrantRepository tripFieldGrantRepository,
+            BookingRosterAccompanyingRepository accompanyingRepository,
+            ParentInvitationProperties properties,
+            PhoneNumberValidator phoneNumberValidator,
+            JdbcTemplate jdbcTemplate,
+            ApplicationEventPublisher eventPublisher) {
+        this.authorizationService = authorizationService;
+        this.accountRepository = accountRepository;
+        this.roleAssignmentRepository = roleAssignmentRepository;
+        this.roleRepository = roleRepository;
+        this.userProfileRepository = userProfileRepository;
+        this.invitationRepository = invitationRepository;
+        this.tripFieldGrantRepository = tripFieldGrantRepository;
+        this.accompanyingRepository = accompanyingRepository;
+        this.properties = properties;
+        this.phoneNumberValidator = phoneNumberValidator;
+        this.jdbcTemplate = jdbcTemplate;
+        this.eventPublisher = eventPublisher;
+    }
+
+    // =========================================================================
+    // Public API
+    // =========================================================================
+
+    @Transactional
+    public FieldInvitationBatchResponse invite(
+            UUID actorAccountId,
+            Set<String> actorAuthorities,
+            UUID operationPlanId,
+            FieldInvitationRequest request) {
+
+        validateRequest(request);
+        authorizationService.assertCanInvite(actorAccountId, actorAuthorities, operationPlanId);
+        assertPlanExists(operationPlanId);
+
+        List<FieldInvitationItemResult> results = new ArrayList<>();
+        for (UUID accompanyingId : request.accompanyingIds()) {
+            results.add(processOne(actorAccountId, operationPlanId, accompanyingId, false));
+        }
+        return buildResponse(operationPlanId, results);
+    }
+
+    @Transactional
+    public FieldInvitationBatchResponse resend(
+            UUID actorAccountId,
+            Set<String> actorAuthorities,
+            UUID operationPlanId,
+            FieldInvitationRequest request) {
+
+        validateRequest(request);
+        authorizationService.assertCanInvite(actorAccountId, actorAuthorities, operationPlanId);
+        assertPlanExists(operationPlanId);
+
+        List<FieldInvitationItemResult> results = new ArrayList<>();
+        for (UUID accompanyingId : request.accompanyingIds()) {
+            results.add(processOne(actorAccountId, operationPlanId, accompanyingId, true));
+        }
+        return buildResponse(operationPlanId, results);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FieldInvitationItemResult> list(
+            UUID actorAccountId,
+            Set<String> actorAuthorities,
+            UUID operationPlanId) {
+
+        authorizationService.assertCanInvite(actorAccountId, actorAuthorities, operationPlanId);
+
+        // Use JDBC to avoid exposing encrypted fields via JPA entity getters
+        return jdbcTemplate.query("""
+                SELECT bra.id AS accompanying_id,
+                       bra.full_name_masked,
+                       bra.phone_masked,
+                       bra.participant_role,
+                       bra.account_id,
+                       bra.account_provision_status,
+                       pi.id AS invitation_id,
+                       tfg.id AS grant_id
+                FROM booking_roster_accompanying bra
+                LEFT JOIN parent_invitations pi
+                       ON pi.account_id = bra.account_id
+                      AND pi.operation_plan_id = bra.operation_plan_id
+                      AND pi.invite_kind = 'FIELD_ADULT'
+                      AND pi.status = 'PENDING'
+                LEFT JOIN trip_field_grants tfg
+                       ON tfg.accompanying_id = bra.id
+                      AND tfg.status = 'ACTIVE'
+                WHERE bra.operation_plan_id = ?
+                  AND bra.roster_status = 'ACTIVE'
+                ORDER BY bra.created_at ASC
+                """,
+                (rs, rowNum) -> new FieldInvitationItemResult(
+                        rs.getObject("accompanying_id", UUID.class),
+                        rs.getString("full_name_masked"),
+                        rs.getString("phone_masked"),
+                        rs.getString("participant_role"),
+                        rs.getObject("account_id", UUID.class),
+                        rs.getObject("invitation_id", UUID.class),
+                        rs.getObject("grant_id", UUID.class),
+                        resolveFieldOutcome(rs.getString("account_provision_status")),
+                        null, null),
+                operationPlanId);
+    }
+
+    private static String resolveFieldOutcome(String provisionStatus) {
+        if (provisionStatus == null) return "NOT_INVITED";
+        return switch (provisionStatus) {
+            case "PROVISIONED"    -> "INVITED";
+            case "LINKED_EXISTING" -> "LINKED_EXISTING";
+            case "PENDING"        -> "NOT_INVITED";
+            case "FAILED"         -> "FAILED";
+            default               -> provisionStatus;
+        };
+    }
+
+    // =========================================================================
+    // Core processing
+    // =========================================================================
+
+    private FieldInvitationItemResult processOne(
+            UUID actorAccountId, UUID operationPlanId, UUID accompanyingId, boolean forceResend) {
+        try {
+            return doProcess(actorAccountId, operationPlanId, accompanyingId, forceResend);
+        } catch (AppException ex) {
+            return failedResult(accompanyingId, null, null, null,
+                    ex.getCode(), ex.getMessage());
+        } catch (Exception ex) {
+            log.error("Error inviting accompanying {} for plan {}", accompanyingId, operationPlanId, ex);
+            return failedResult(accompanyingId, null, null, null,
+                    "FIELD_INVITE_INTERNAL", "Internal error");
+        }
+    }
+
+    private FieldInvitationItemResult doProcess(
+            UUID actorAccountId, UUID operationPlanId, UUID accompanyingId, boolean forceResend) {
+
+        BookingRosterAccompanying row = accompanyingRepository.findById(accompanyingId)
+                .orElseThrow(() -> new AppException("FIELD_INVITE_NOT_FOUND",
+                        "Accompanying row not found", HttpStatus.NOT_FOUND));
+
+        if (row.getOperationPlanId() == null
+                || !operationPlanId.equals(row.getOperationPlanId())) {
+            throw new AppException("FIELD_INVITE_NOT_IN_PLAN",
+                    "Accompanying row does not belong to this operation plan",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+
+        // Role filter: only TEACHER / ACCOMPANYING_PARENT
+        if (!INVITABLE_ROLES.contains(row.getParticipantRole())) {
+            return new FieldInvitationItemResult(
+                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
+                    row.getParticipantRole().name(), null, null, null,
+                    "SKIPPED_ROLE", null,
+                    "Role " + row.getParticipantRole() + " is not invited in this MVP");
+        }
+
+        // phoneEncrypted is @Convert(AesStringConverter) — getter already returns plaintext
+        String phone = row.getPhone();
+        if (!StringUtils.hasText(phone)) {
+            return new FieldInvitationItemResult(
+                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
+                    row.getParticipantRole().name(), null, null, null,
+                    "SKIPPED_NO_PHONE", null, null);
+        }
+
+        try {
+            phone = phoneNumberValidator.requireE164(phone);
+        } catch (AppException ex) {
+            return new FieldInvitationItemResult(
+                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
+                    row.getParticipantRole().name(), null, null, null,
+                    "SKIPPED_NO_PHONE", null, "Phone normalization failed");
+        }
+
+        // Determine required account role based on participant role
+        AccountRole requiredRole = row.getParticipantRole() == AccompanyingParticipantRole.TEACHER
+                ? AccountRole.TEACHER : AccountRole.PARENT;
+
+        // Find or create account
+        final String normalizedPhone = phone;
+        Account account = accountRepository.findByPhoneNumber(normalizedPhone)
+                .orElseGet(() -> createAccount(normalizedPhone, requiredRole, row.getFullNameMasked()));
+
+        List<String> roleCodes = roleAssignmentRepository.findRoleCodesByAccountId(account.getId());
+        boolean isStaff = roleCodes.stream().anyMatch(STAFF_ROLES_CONFLICT::contains);
+        boolean isTeacher = roleCodes.contains(AccountRole.TEACHER.name());
+        boolean isParent = roleCodes.contains(AccountRole.PARENT.name());
+
+        // D6d: staff phone conflict (for ACCOMPANYING_PARENT track only; TEACHER track reuses TEACHER account)
+        if (isStaff && !isTeacher && !isParent) {
+            throw new AppException("FIELD_INVITE_PHONE_CONFLICT",
+                    "Phone belongs to a non-parent/non-teacher staff account",
+                    HttpStatus.CONFLICT);
+        }
+
+        // Ensure correct role exists
+        if (!roleCodes.contains(requiredRole.name())) {
+            assignRole(account, requiredRole);
+        }
+
+        UserProfile profile = ensureProfile(account, requiredRole);
+
+        // Seed / update trip_field_grants
+        TripFieldGrant grant = upsertTripFieldGrant(account.getId(), operationPlanId, accompanyingId,
+                row.getParticipantRole(), row.getOperationVehicleId(), null, row);
+
+        // Update accompanying row
+        jdbcTemplate.update("""
+                UPDATE booking_roster_accompanying
+                SET account_id = ?,
+                    user_profile_id = ?,
+                    account_provision_status = ?,
+                    updated_at = now()
+                WHERE id = ?
+                """,
+                account.getId(),
+                profile.getId(),
+                account.isMustChangePassword() ? "PROVISIONED" : "LINKED_EXISTING",
+                accompanyingId);
+
+        // Send invitation if account is new / pending
+        UUID invitationId = null;
+        String outcome;
+        if (account.isMustChangePassword()) {
+            boolean hadPending = invitationRepository
+                    .findPending(account.getId(), operationPlanId, ParentInvitation.KIND_FIELD_ADULT)
+                    .isPresent();
+            ParentInvitation invitation = doSendFieldInvitation(
+                    actorAccountId, operationPlanId, accompanyingId, account, profile, normalizedPhone, grant, forceResend);
+            invitationId = invitation.getId();
+            // Update grant with invitation reference
+            grant.setInvitationId(invitationId);
+            tripFieldGrantRepository.save(grant);
+            outcome = (forceResend || hadPending) ? "RESENT" : "INVITED";
+        } else if (forceResend) {
+            throw new AppException("PAR_INVITE_NOT_PENDING",
+                    "Account is already activated; cannot resend",
+                    HttpStatus.CONFLICT);
+        } else {
+            outcome = "LINKED_EXISTING";
+        }
+
+        return new FieldInvitationItemResult(
+                accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
+                row.getParticipantRole().name(), account.getId(),
+                invitationId, grant.getId(), outcome, null, null);
+    }
+
+    private ParentInvitation doSendFieldInvitation(
+            UUID actorAccountId, UUID operationPlanId, UUID accompanyingId,
+            Account account, UserProfile profile, String phone,
+            TripFieldGrant grant, boolean forceResend) {
+
+        if (forceResend) {
+            // For resend: check account is still pending
+            if (!account.isMustChangePassword()) {
+                throw new AppException("PAR_INVITE_NOT_PENDING",
+                        "Account is already activated; cannot resend",
+                        HttpStatus.CONFLICT);
+            }
+        }
+
+        Instant now = Instant.now();
+        invitationRepository.revokeAllPending(account.getId(), operationPlanId,
+                ParentInvitation.KIND_FIELD_ADULT, now);
+
+        byte[] tokenBytes = new byte[properties.tokenBytes()];
+        secureRandom.nextBytes(tokenBytes);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+        String tokenHash = HashUtils.sha256(rawToken);
+
+        ParentInvitation invitation = new ParentInvitation();
+        invitation.setAccountId(account.getId());
+        invitation.setParentProfileId(profile.getId());
+        invitation.setOperationPlanId(operationPlanId);
+        invitation.setInviteKind(ParentInvitation.KIND_FIELD_ADULT);
+        invitation.setTokenHash(tokenHash);
+        invitation.setStatus(ParentInvitation.STATUS_PENDING);
+        invitation.setExpiresAt(now.plus(Duration.ofHours(properties.ttlHours())));
+        invitation.setInvitedByAccountId(actorAccountId);
+        invitation.setLastSentAt(now);
+        invitation.setSendCount(1);
+        invitationRepository.save(invitation);
+
+        String url = properties.buildInvitationUrl(rawToken);
+        String smsMessage = properties.buildFieldSmsMessage(url);
+        eventPublisher.publishEvent(new SmsAfterCommitEvent(phone, smsMessage));
+
+        return invitation;
+    }
+
+    // =========================================================================
+    // Trip field grant
+    // =========================================================================
+
+    private TripFieldGrant upsertTripFieldGrant(
+            UUID accountId, UUID operationPlanId, UUID accompanyingId,
+            AccompanyingParticipantRole role, UUID vehicleId,
+            UUID invitationId, BookingRosterAccompanying row) {
+
+        // Get tour end date for expiry
+        LocalDate tourDate = loadTourDate(operationPlanId);
+        Instant expiresAt = fieldGrantExpiresAt(tourDate);
+
+        return tripFieldGrantRepository.findActiveByAccompanyingId(accompanyingId)
+                .map(existing -> {
+                    // Update vehicle scope if vehicle was assigned since last invite
+                    if (vehicleId != null && existing.getOperationVehicleId() == null) {
+                        existing.setOperationVehicleId(vehicleId);
+                        existing.setVehicleScope(TripFieldGrant.SCOPE_ASSIGNED_VEHICLE);
+                        existing.setExpiresAt(expiresAt);
+                        return tripFieldGrantRepository.save(existing);
+                    }
+                    return existing;
+                })
+                .orElseGet(() -> {
+                    TripFieldGrant grant = new TripFieldGrant();
+                    grant.setAccountId(accountId);
+                    grant.setOperationPlanId(operationPlanId);
+                    grant.setAccompanyingId(accompanyingId);
+                    grant.setParticipantRole(role.name());
+                    grant.setOperationVehicleId(vehicleId);
+                    grant.setVehicleScope(vehicleId != null
+                            ? TripFieldGrant.SCOPE_ASSIGNED_VEHICLE
+                            : TripFieldGrant.SCOPE_ALL_PLAN);
+                    grant.setCapabilities(DEFAULT_FIELD_CAPABILITIES);
+                    grant.setStatus(TripFieldGrant.STATUS_ACTIVE);
+                    grant.setExpiresAt(expiresAt);
+                    grant.setInvitationId(invitationId);
+                    return tripFieldGrantRepository.save(grant);
+                });
+    }
+
+    private Instant fieldGrantExpiresAt(LocalDate tourDate) {
+        if (tourDate == null) {
+            return Instant.now().plus(Duration.ofDays(3));
+        }
+        // End of tour local day + 24h grace
+        return tourDate.atStartOfDay(ZoneId.systemDefault()).toInstant()
+                .plus(Duration.ofDays(1))
+                .plus(Duration.ofHours(24));
+    }
+
+    private LocalDate loadTourDate(UUID operationPlanId) {
+        List<LocalDate> rows = jdbcTemplate.query("""
+                SELECT b.desired_tour_date FROM operation_plans op
+                JOIN bookings b ON b.id = op.booking_id
+                WHERE op.id = ? LIMIT 1
+                """,
+                (rs, rowNum) -> rs.getDate("desired_tour_date") == null
+                        ? null : rs.getDate("desired_tour_date").toLocalDate(),
+                operationPlanId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    // =========================================================================
+    // Account helpers
+    // =========================================================================
+
+    private Account createAccount(String phone, AccountRole role, String maskedName) {
+        Account account = new Account();
+        account.setPhoneNumber(phone);
+        account.setFullName(role == AccountRole.TEACHER ? "Giáo viên" : "Phụ huynh đi cùng");
+        account.setPasswordHash(null);
+        account.setAuthProvider(AuthProvider.LOCAL);
+        account.setStatus(AccountStatus.ACTIVE);
+        account.setMustChangePassword(true);
+        return accountRepository.saveAndFlush(account);
+    }
+
+    private void assignRole(Account account, AccountRole role) {
+        if (roleAssignmentRepository.existsByAccount_IdAndRole_Code(account.getId(), role.name())) {
+            return;
+        }
+        var roleEntity = roleRepository.findByCode(role.name())
+                .orElseThrow(() -> new AppException("AUTH_ROLE_CONFIG_MISSING",
+                        "System role not configured: " + role.name(),
+                        HttpStatus.INTERNAL_SERVER_ERROR));
+        AccountRoleAssignment assignment = new AccountRoleAssignment();
+        assignment.setAccount(account);
+        assignment.setRole(roleEntity);
+        assignment.setId(new AccountRoleId(account.getId(), roleEntity.getId()));
+        roleAssignmentRepository.saveAndFlush(assignment);
+    }
+
+    private UserProfile ensureProfile(Account account, AccountRole role) {
+        String roleType = role == AccountRole.TEACHER ? UserProfile.ROLE_TEACHER : UserProfile.ROLE_PARENT;
+        return userProfileRepository.findByAccount_IdAndRoleType(account.getId(), roleType)
+                .orElseGet(() -> {
+                    UserProfile profile = new UserProfile();
+                    profile.setAccount(account);
+                    profile.setRoleType(roleType);
+                    profile.setFullName(account.getFullName());
+                    profile.setContactPhone(account.getPhoneNumber());
+                    // Must flush before raw JDBC updates booking_roster_accompanying.user_profile_id
+                    return userProfileRepository.saveAndFlush(profile);
+                });
+    }
+
+    // =========================================================================
+    // Validation
+    // =========================================================================
+
+    private void validateRequest(FieldInvitationRequest request) {
+        if (request == null || request.accompanyingIds() == null || request.accompanyingIds().isEmpty()) {
+            throw new AppException("FIELD_INVITE_EMPTY",
+                    "accompanyingIds must not be empty", HttpStatus.BAD_REQUEST);
+        }
+        if (request.accompanyingIds().size() > properties.maxRosterIdsPerRequest()) {
+            throw new AppException("FIELD_INVITE_TOO_MANY",
+                    "Batch exceeds maximum of " + properties.maxRosterIdsPerRequest(),
+                    HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private void assertPlanExists(UUID operationPlanId) {
+        List<UUID> rows = jdbcTemplate.query(
+                "SELECT id FROM operation_plans WHERE id = ? LIMIT 1",
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                operationPlanId);
+        if (rows.isEmpty()) {
+            throw new AppException("PAR_INVITE_PLAN_NOT_FOUND",
+                    "Operation plan not found", HttpStatus.NOT_FOUND);
+        }
+    }
+
+    // =========================================================================
+    // Response builders
+    // =========================================================================
+
+    private static FieldInvitationBatchResponse buildResponse(UUID planId, List<FieldInvitationItemResult> results) {
+        int invited = 0, resent = 0, linked = 0, skippedPhone = 0, skippedRole = 0, failed = 0;
+        for (FieldInvitationItemResult r : results) {
+            switch (r.outcome()) {
+                case "INVITED"        -> invited++;
+                case "RESENT"         -> resent++;
+                case "LINKED_EXISTING" -> linked++;
+                case "SKIPPED_NO_PHONE" -> skippedPhone++;
+                case "SKIPPED_ROLE"   -> skippedRole++;
+                case "FAILED"         -> failed++;
+                default -> {}
+            }
+        }
+        return new FieldInvitationBatchResponse(planId, results,
+                new FieldInvitationBatchResponse.Summary(
+                        invited, resent, linked, skippedPhone, skippedRole, failed));
+    }
+
+    private static FieldInvitationItemResult failedResult(UUID accompanyingId, String fullNameMasked,
+                                                           String phoneMasked, String role,
+                                                           String code, String message) {
+        return new FieldInvitationItemResult(
+                accompanyingId, fullNameMasked, phoneMasked, role,
+                null, null, null, "FAILED", code, message);
+    }
+}

@@ -1,6 +1,11 @@
 import 'dart:convert';
 
-import 'package:latlong2/latlong.dart';
+class ActivityCoordinate {
+  const ActivityCoordinate(this.latitude, this.longitude);
+
+  final double latitude;
+  final double longitude;
+}
 
 class MediaActivityRecord {
   const MediaActivityRecord({
@@ -17,7 +22,7 @@ class MediaActivityRecord {
   final DateTime startedAt;
   final DateTime endedAt;
   final double distanceMeters;
-  final List<LatLng> points;
+  final List<ActivityCoordinate> points;
 
   Duration get duration => endedAt.difference(startedAt);
 
@@ -58,7 +63,7 @@ class MediaActivityRecord {
           ? pointsJson
                 .whereType<Map<String, dynamic>>()
                 .map(
-                  (point) => LatLng(
+                  (point) => ActivityCoordinate(
                     double.tryParse(point['lat']?.toString() ?? '') ?? 0,
                     double.tryParse(point['lng']?.toString() ?? '') ?? 0,
                   ),

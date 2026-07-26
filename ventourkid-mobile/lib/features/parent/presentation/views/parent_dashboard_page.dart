@@ -1064,15 +1064,18 @@ class _ChildProfileSummary extends StatelessWidget {
                     ],
                   ),
                 )
-              : ListTile(
-                  onTap: onTap,
-                  leading: const _ChildAvatar(),
-                  title: Text(
-                    child!.name,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+              : Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    onTap: onTap,
+                    leading: const _ChildAvatar(),
+                    title: Text(
+                      child!.name,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text('${child!.className} - ${child!.schoolName}'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
                   ),
-                  subtitle: Text('${child!.className} - ${child!.schoolName}'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
                 ),
         ),
       ],
@@ -1167,16 +1170,19 @@ class _AlertCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _DashboardCard(
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: _color.withValues(alpha: 0.14),
-          child: Icon(_icon, color: _color),
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          leading: CircleAvatar(
+            backgroundColor: _color.withValues(alpha: 0.14),
+            child: Icon(_icon, color: _color),
+          ),
+          title: Text(
+            alert.title,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(alert.timeLabel),
         ),
-        title: Text(
-          alert.title,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(alert.timeLabel),
       ),
     );
   }

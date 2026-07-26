@@ -7,7 +7,6 @@ import { toast } from 'sonner'
 
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import Button from '../../../shared/components/ui/Button'
-import Card from '../../../shared/components/ui/Card'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import Tabs from '../../../shared/components/ui/Tabs'
@@ -197,12 +196,23 @@ function TourPackageDetailPage() {
   }, [isNew, activeTab, id])
 
   useEffect(() => {
-    if (activeTab !== TAB_ITINERARY || newItemKind !== 'NORMAL' || !newItemDestinationId) {
-      if (!isNew) setActivities([])
-      return
-    }
-    listActivities({ status: 'ACTIVE', destinationId: newItemDestinationId })
-      .then((loadedActivities) => {
+    let cancelled = false
+
+    async function loadActivitiesForDestination() {
+      await Promise.resolve()
+      if (cancelled) return
+
+      if (activeTab !== TAB_ITINERARY || newItemKind !== 'NORMAL' || !newItemDestinationId) {
+        if (!isNew) setActivities([])
+        return
+      }
+
+      try {
+        const loadedActivities = await listActivities({
+          status: 'ACTIVE',
+          destinationId: newItemDestinationId,
+        })
+        if (cancelled) return
         setActivities((current) => {
           if (!isNew) return loadedActivities
           const inlineActivities = current.filter((activity) => activity.clientKey)
@@ -211,11 +221,16 @@ function TourPackageDetailPage() {
             ...inlineActivities,
           ]
         })
-      })
-      .catch((error) => {
-        if (!isNew) setActivities([])
-        toast.error(error?.message || 'Không tải được hoạt động của điểm đến.')
-      })
+      } catch (error) {
+        if (!cancelled && !isNew) setActivities([])
+        if (!cancelled) toast.error(error?.message || 'Không tải được hoạt động của điểm đến.')
+      }
+    }
+
+    void loadActivitiesForDestination()
+    return () => {
+      cancelled = true
+    }
   }, [activeTab, newItemKind, newItemDestinationId, isNew])
 
   useEffect(() => {

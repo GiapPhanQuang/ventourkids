@@ -63,7 +63,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 Claims claims = jwtTokenProvider.parse(token);
-                if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
+                if ("INVITE_SET_PASSWORD".equals(claims.get("typ", String.class))) {
+                    // Challenge tokens must not authenticate API requests
+                    SecurityContextHolder.clearContext();
+                } else if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
                     List<SimpleGrantedAuthority> authorities = new ArrayList<>();
                     Set<String> roles = addRoleAuthorities(claims.get("roles"), authorities);
                     List<?> permissions = claims.get("permissions", List.class);

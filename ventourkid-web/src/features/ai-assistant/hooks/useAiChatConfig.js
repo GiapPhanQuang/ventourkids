@@ -22,10 +22,14 @@ export function useAiChatConfig() {
     if (!isAuthInitialized) return
 
     let active = true
-    setLoading(true)
 
-    getAiChatbotConfig()
-      .then((data) => {
+    async function loadConfig() {
+      await Promise.resolve()
+      if (!active) return
+      setLoading(true)
+
+      try {
+        const data = await getAiChatbotConfig()
         if (!active) return
         setConfig({
           enabled: data.enabled ?? true,
@@ -36,14 +40,14 @@ export function useAiChatConfig() {
             : DEFAULT_CONFIG.suggestedQuestions,
           audienceLabel: data.audienceLabel ?? null,
         })
-      })
-      .catch(() => {
+      } catch {
         if (active) setConfig(DEFAULT_CONFIG)
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false)
-      })
+      }
+    }
 
+    void loadConfig()
     return () => {
       active = false
     }

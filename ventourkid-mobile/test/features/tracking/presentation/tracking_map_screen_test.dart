@@ -22,7 +22,7 @@ void main() {
       await dataSource.getVehicleLocation('operation-plan-001');
 
       expect(adapter.lastMethod, 'GET');
-      expect(adapter.lastPath, '/api/v1/tracking/locations');
+      expect(adapter.lastPath, '/v1/tracking/locations');
       expect(adapter.lastQueryParameters, {'operationPlanId': 'operation-plan-001'});
     });
 
@@ -30,14 +30,14 @@ void main() {
       await dataSource.getTargetLocation('assignment-001');
 
       expect(adapter.lastMethod, 'GET');
-      expect(adapter.lastPath, '/api/v1/tracking/locations/assignment-001');
+      expect(adapter.lastPath, '/v1/tracking/locations/assignment-001');
     });
 
     test('raw GPS access goes through audited backend endpoint only', () async {
       await dataSource.getRawLocation();
 
       expect(adapter.lastMethod, 'GET');
-      expect(adapter.lastPath, '/api/v1/tracking/raw-telemetry');
+      expect(adapter.lastPath, '/v1/tracking/raw-telemetry');
       expect(adapter.lastHeaders['X-Audit-Reason'], 'tracking-dashboard-access');
     });
   });

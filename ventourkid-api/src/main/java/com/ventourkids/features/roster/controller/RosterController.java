@@ -6,6 +6,7 @@ import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.roster.dto.AccompanyingAdultResponse;
 import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
+import com.ventourkids.features.roster.dto.BookingOperationPlanRefResponse;
 import com.ventourkids.features.roster.dto.CreateAccompanyingRequest;
 import com.ventourkids.features.roster.dto.RosterImportScope;
 import com.ventourkids.features.roster.dto.RosterReImportMode;
@@ -155,6 +156,34 @@ public class RosterController {
         }
         return ResponseEntity.ok(ApiResponse.success("Roster students retrieved",
                 rosterStudentQueryService.list(bookingId, status, className, query)));
+    }
+
+    /**
+     * Returns the operation plan id for a booking (roster-authorized).
+     * Used by invite UI for roles that have ROSTER_VIEW but not OPERATIONPLAN_VIEW
+     * (e.g. SCHOOL_REPRESENTATIVE).
+     */
+    @GetMapping("/operation-plan")
+    public ResponseEntity<ApiResponse<BookingOperationPlanRefResponse>> getOperationPlanRef(
+            @PathVariable UUID bookingId,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        return operationPlanRepository.findByBookingId(bookingId)
+                .map(plan -> ResponseEntity.ok(ApiResponse.success(
+                        "Operation plan reference",
+                        new BookingOperationPlanRefResponse(plan.getId()))))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiResponse<>(
+                        false, "Operation plan not found for booking", null, Instant.now())));
     }
 
     @GetMapping("/accompanying")

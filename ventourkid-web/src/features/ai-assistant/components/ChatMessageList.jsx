@@ -36,9 +36,10 @@ function ChatMessageList({
         <Box
           sx={{
             alignItems: 'center',
-            bgcolor: 'primary.light',
+            bgcolor: compact ? '#fff' : 'primary.light',
+            border: compact ? '1px solid rgba(0,0,0,0.08)' : 0,
             borderRadius: '50%',
-            color: 'primary.main',
+            color: compact ? '#0a0a0a' : 'primary.main',
             display: 'flex',
             height: 56,
             justifyContent: 'center',
@@ -52,7 +53,13 @@ function ChatMessageList({
           {welcomeMessage || 'Hỏi trợ lý VentourKids'}
         </Typography>
         {audienceLabel ? (
-          <Chip color="primary" label={audienceLabel} size="small" sx={{ mt: 1 }} variant="outlined" />
+          <Chip
+            color={compact ? 'default' : 'primary'}
+            label={audienceLabel}
+            size="small"
+            sx={compact ? { mt: 1, bgcolor: '#fff', borderColor: 'rgba(0,0,0,0.12)' } : { mt: 1 }}
+            variant="outlined"
+          />
         ) : null}
         <Stack
           alignItems="stretch"
@@ -74,9 +81,13 @@ function ChatMessageList({
               onClick={() => onSuggestedQuestion(question)}
               size={compact ? 'small' : 'medium'}
               sx={{
+                bgcolor: compact ? '#fff' : undefined,
+                borderColor: compact ? 'rgba(0,0,0,0.1)' : undefined,
+                borderRadius: compact ? '14px' : undefined,
                 height: 'auto',
                 justifyContent: 'flex-start',
                 width: '100%',
+                '&:hover': compact ? { bgcolor: '#f5f5f5' } : undefined,
                 '& .MuiChip-label': {
                   display: 'block',
                   py: compact ? 0.75 : 1,

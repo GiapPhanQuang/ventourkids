@@ -5,6 +5,7 @@ import '../../../../core/storage/token_storage.dart';
 import '../../domain/entities/register_draft.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_remote_data_source.dart';
+import '../models/accept_invitation_model.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   const AuthRepositoryImpl({
@@ -60,6 +61,33 @@ class AuthRepositoryImpl implements AuthRepository {
       await _tokenStorage.saveAccessToken(tokens.accessToken);
       await _tokenStorage.saveRefreshToken(tokens.refreshToken);
     }, fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.');
+  }
+
+  @override
+  Future<AcceptInvitationModel> acceptInvitation({required String token}) {
+    return _guard(
+      () => _remoteDataSource.acceptInvitation(token: token),
+      fallbackMessage: 'Không thể kích hoạt lời mời. Vui lòng thử lại.',
+    );
+  }
+
+  @override
+  Future<void> setInvitationPassword({
+    required String challengeToken,
+    required String newPassword,
+    required String confirmPassword,
+  }) {
+    return _guard(() async {
+      final deviceId = await _deviceIdProvider.getDeviceId();
+      final tokens = await _remoteDataSource.setInvitationPassword(
+        challengeToken: challengeToken,
+        newPassword: newPassword,
+        confirmPassword: confirmPassword,
+        deviceId: deviceId,
+      );
+      await _tokenStorage.saveAccessToken(tokens.accessToken);
+      await _tokenStorage.saveRefreshToken(tokens.refreshToken);
+    }, fallbackMessage: 'Không thể đặt mật khẩu. Vui lòng thử lại.');
   }
 
   @override

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { CheckCircle2, Lock, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -12,14 +12,15 @@ function ReadyCheckTab({ plan, reload }) {
   const [loading, setLoading] = useState(true)
   const [locking, setLocking] = useState(false)
 
-  const fetchCheck = () =>
+  const fetchCheck = useCallback(() =>
     getOperationPlanReadyCheck(plan.id)
       .then(setCheck)
-      .catch((error) => toast.error(error?.message || 'Không kiểm tra được điều kiện sẵn sàng.'))
+      .catch((error) => toast.error(error?.message || 'Không kiểm tra được điều kiện sẵn sàng.')),
+  [plan.id])
 
   useEffect(() => {
     fetchCheck().finally(() => setLoading(false))
-  }, [plan.id])
+  }, [fetchCheck])
 
   const handleLock = async () => {
     setLocking(true)

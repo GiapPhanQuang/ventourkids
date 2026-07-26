@@ -1,4 +1,3 @@
-import React from 'react'
 import { INCIDENT_SEVERITY_LABELS, INCIDENT_SEVERITY_COLORS } from '../types/incident.types'
 
 /**

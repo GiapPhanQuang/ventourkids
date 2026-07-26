@@ -1,4 +1,3 @@
-import React from 'react'
 import { IncidentStatusBadge } from './IncidentStatusBadge'
 import { IncidentSeverityChip } from './IncidentSeverityChip'
 import {

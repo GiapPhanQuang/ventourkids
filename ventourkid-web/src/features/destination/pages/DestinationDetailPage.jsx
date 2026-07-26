@@ -12,7 +12,7 @@ import {
   User,
   DollarSign,
 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -129,19 +129,24 @@ function DestinationDetailPage() {
     handleSubmit,
     reset,
     setValue,
-    watch,
+    control,
     formState: { errors, isDirty },
   } = useForm({ resolver: zodResolver(destinationSchema), defaultValues: EMPTY_FORM })
 
-  const [watchedLat, watchedLng] = watch(['latitude', 'longitude'])
+  const watchedLat = useWatch({ control, name: 'latitude' })
+  const watchedLng = useWatch({ control, name: 'longitude' })
 
   useEffect(() => {
     const keyword = placeQuery.trim()
     if (keyword.length < 2 || !canManage) {
-      setPlaceSuggestions([])
-      setPlaceLoading(false)
-      setPlaceError('')
-      return undefined
+      const clearId = window.setTimeout(() => {
+        setPlaceSuggestions([])
+        setPlaceLoading(false)
+        setPlaceError('')
+      }, 0)
+      return () => {
+        window.clearTimeout(clearId)
+      }
     }
 
     const controller = new AbortController()

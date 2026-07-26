@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useIncidentStatistics } from '../hooks/useIncidentStatistics'
 import {
   INCIDENT_SEVERITY_COLORS,
@@ -15,7 +15,7 @@ import {
  * Pure CSS bar charts — no chart library dependency.
  */
 export default function IncidentStatisticsPage() {
-  const [tourId, setTourId] = useState(null)
+  const [tourId] = useState(null)
   const { data: stats, isLoading, isError } = useIncidentStatistics(tourId)
 
   if (isLoading) {

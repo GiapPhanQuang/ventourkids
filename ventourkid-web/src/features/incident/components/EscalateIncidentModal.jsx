@@ -1,5 +1,4 @@
-import React, { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { escalateIncidentSchema } from '../schemas/incidentSchemas'
 import {
@@ -27,7 +26,7 @@ export function EscalateIncidentModal({
   onSubmit,
   isLoading = false,
 }) {
-  const { register, handleSubmit, watch, formState: { errors } } = useForm({
+  const { register, handleSubmit, control, formState: { errors } } = useForm({
     resolver: zodResolver(escalateIncidentSchema),
     defaultValues: {
       newSeverity: IncidentSeverity.HIGH,
@@ -35,7 +34,7 @@ export function EscalateIncidentModal({
     },
   })
 
-  const watchedSeverity = watch('newSeverity')
+  const watchedSeverity = useWatch({ control, name: 'newSeverity' })
 
   const availableSeverities = Object.values(IncidentSeverity).filter(
     (s) => s !== currentSeverity

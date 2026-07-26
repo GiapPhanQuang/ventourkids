@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ClipboardList } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -21,16 +21,16 @@ function OperationPlanQueuePage() {
   const [loading, setLoading] = useState(true)
   const [claimingId, setClaimingId] = useState(null)
 
-  const fetchPlans = () => {
+  const fetchPlans = useCallback(() => {
     const params = tab === 'Chưa nhận' ? { unassigned: true } : { mine: true }
     return findOperationPlanQueue(params)
       .then(setPlans)
       .catch((error) => toast.error(error?.message || 'Không tải được danh sách kế hoạch vận hành.'))
-  }
+  }, [tab])
 
   useEffect(() => {
     fetchPlans().finally(() => setLoading(false))
-  }, [tab])
+  }, [fetchPlans])
 
   const handleTabChange = (t) => {
     setTab(t)

@@ -1,18 +1,7 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { IncidentStatusBadge } from './IncidentStatusBadge'
 import { IncidentSeverityChip } from './IncidentSeverityChip'
 import { INCIDENT_TYPE_LABELS, IncidentStatus } from '../types/incident.types'
-
-const COLUMN_WIDTHS = {
-  type: '120px',
-  severity: '110px',
-  status: '130px',
-  title: 'auto',
-  location: '140px',
-  time: '120px',
-  students: '60px',
-  actions: '180px',
-}
 
 /**
  * IncidentTable — Sortable data table for the Tour Manager incident list.

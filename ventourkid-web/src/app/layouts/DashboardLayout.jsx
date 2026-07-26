@@ -80,7 +80,7 @@ const schoolNavSections = [
   {
     label: 'Dữ liệu',
     items: [
-      { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
+      { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, roles: [USER_ROLES.SCHOOL_REPRESENTATIVE, USER_ROLES.ADMIN] },
       { label: 'Hồ sơ & chấp thuận', path: '/documents', icon: FolderSharedOutlinedIcon, permission: PERMISSIONS.DOCUMENT_REVIEW },
       { label: 'Giáo viên & giám sát', path: '/teachers', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.TEACHER_VIEW },
     ],
@@ -168,6 +168,12 @@ const staffNavSections = [
       { label: 'Duyệt hợp đồng', path: '/tour-manager/contracts', icon: RuleOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, roles: [USER_ROLES.TOUR_OPERATOR_STAFF] },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },
+      {
+        label: 'Danh sách học sinh',
+        path: '/students',
+        icon: PersonOutlineOutlinedIcon,
+        roles: [USER_ROLES.SALES_STAFF, USER_ROLES.TOUR_OPERATOR_STAFF, USER_ROLES.TOUR_MANAGER],
+      },
       { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },

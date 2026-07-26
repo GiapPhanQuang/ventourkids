@@ -25,11 +25,13 @@ class AttendanceDtoValidationTest {
                 UUID.randomUUID(),
                 null,
                 "CHECKPOINT",
+                null,
                 null);
         StartAttendanceSessionRequest missingTour = new StartAttendanceSessionRequest(
                 null,
                 UUID.randomUUID(),
                 "CHECKPOINT",
+                null,
                 null);
 
         assertThat(validator.validate(valid)).isEmpty();

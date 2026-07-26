@@ -6,6 +6,7 @@ import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.livestream.entity.LivestreamAudienceScope;
 import com.ventourkids.features.livestream.entity.LivestreamSession;
 import com.ventourkids.features.livestream.repository.LivestreamSessionAudienceRepository;
+import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -45,6 +46,7 @@ public class LivestreamAccessService {
     private final OperationCheckpointRepository operationCheckpointRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final LivestreamSessionAudienceRepository audienceRepository;
+    private final TripFieldGrantService tripFieldGrantService;
 
     public LivestreamAccessService(
             JdbcTemplate jdbcTemplate,
@@ -52,13 +54,15 @@ public class LivestreamAccessService {
             OperationVehicleRepository operationVehicleRepository,
             OperationCheckpointRepository operationCheckpointRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
-            LivestreamSessionAudienceRepository audienceRepository) {
+            LivestreamSessionAudienceRepository audienceRepository,
+            TripFieldGrantService tripFieldGrantService) {
         this.jdbcTemplate = jdbcTemplate;
         this.operationPlanRepository = operationPlanRepository;
         this.operationVehicleRepository = operationVehicleRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.audienceRepository = audienceRepository;
+        this.tripFieldGrantService = tripFieldGrantService;
     }
 
     public void assertCanStartGuide(UUID guideAccountId, UUID tourId, UUID operationVehicleId) {
@@ -69,6 +73,11 @@ public class LivestreamAccessService {
 
         OperationVehicle vehicle = requireVehicleOnTour(tourId, operationVehicleId);
         requireTourInProgress(tourId);
+
+        if (tripFieldGrantService.hasActive(
+                guideAccountId, tourId, TripFieldGrantService.CAP_LIVESTREAM_PUBLISH, operationVehicleId)) {
+            return;
+        }
 
         TourGuideProfile guideProfile = tourGuideProfileRepository.findByAccount_Id(guideAccountId)
                 .orElseThrow(() -> new AppException(
@@ -101,6 +110,15 @@ public class LivestreamAccessService {
         if (session.getOperationVehicleId() == null) {
             return false;
         }
+
+        if (tripFieldGrantService.hasActive(
+                accountId,
+                session.getTourId(),
+                TripFieldGrantService.CAP_LIVESTREAM_VIEW,
+                session.getOperationVehicleId())) {
+            return true;
+        }
+
         if (!hasActiveParentLink(accountId, session.getTourId())) {
             return false;
         }

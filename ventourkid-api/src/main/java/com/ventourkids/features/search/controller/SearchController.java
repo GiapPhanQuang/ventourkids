@@ -2,11 +2,13 @@ package com.ventourkids.features.search.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.search.dto.MediaSearchResponse;
+import com.ventourkids.features.search.dto.StudentSearchReindexResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
 import com.ventourkids.features.search.service.StudentImageSearchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,6 +39,14 @@ public class SearchController {
         return ApiResponse.success(
                 "Student image search completed",
                 studentImageSearchService.searchStudents(name, schoolId, classId, tourId, enrolled, page, size));
+    }
+
+    @Operation(summary = "Reindex active students from PostgreSQL into Elasticsearch")
+    @PostMapping("/students/images/reindex")
+    public ApiResponse<StudentSearchReindexResponse> reindexStudents() {
+        return ApiResponse.success(
+                "Student Elasticsearch index refreshed",
+                studentImageSearchService.reindexStudents());
     }
 
     @Operation(summary = "Search approved tour media by tagged student name")

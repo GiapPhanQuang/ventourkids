@@ -28,11 +28,13 @@ function TestimonialsSection() {
       ref={sectionRef}
     >
       <div>
-        <SectionLabel>Captured Memories</SectionLabel>
+        <SectionLabel>Phản hồi</SectionLabel>
         <div className="mx-auto max-w-[980px] px-5 text-center">
-          <h2 className="text-4xl font-medium leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">Capture Your Mount Bromo Journey Forever</h2>
+          <h2 className="text-4xl font-medium leading-tight tracking-normal sm:text-5xl md:text-6xl lg:text-[86px] lg:leading-none">
+            Nhà trường nói gì về hành trình
+          </h2>
           <p className="mx-auto mt-5 max-w-[720px] text-base leading-7 text-neutral-500 sm:mt-6 sm:text-lg sm:leading-8">
-            Relive every sunrise, trail, and volcanic moment with professional photo and video documentation crafted to preserve your adventure beautifully.
+            Cảm nhận từ giáo viên và đại diện trường sau các tour trải nghiệm cùng VentourKids.
           </p>
         </div>
         <div className="landing-gallery-scroll mt-10 overflow-x-auto px-5 pb-4 sm:mt-16 lg:mt-20">

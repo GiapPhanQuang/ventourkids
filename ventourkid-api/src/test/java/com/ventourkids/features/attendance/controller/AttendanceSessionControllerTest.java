@@ -36,6 +36,7 @@ class AttendanceSessionControllerTest {
                 tourId,
                 checkpointId,
                 "CHECKPOINT",
+                null,
                 null);
         StartAttendanceSessionResponse serviceResponse = new StartAttendanceSessionResponse(
                 sessionId,

@@ -190,14 +190,18 @@ public class LivestreamService {
                 sessionRepository.save(liveSession);
             } else {
                 throw new AppException(
-                        "LIV-009", "This vehicle already has an active livestream", HttpStatus.CONFLICT);
+                        "LIV_ALREADY_LIVE_ON_VEHICLE",
+                        "This vehicle already has an active livestream",
+                        HttpStatus.CONFLICT);
             }
         }
 
         if (sessionRepository.existsByTourIdAndOperationVehicleIdAndStatus(
                 tourId, operationVehicleId, LivestreamStatus.LIVE)) {
             throw new AppException(
-                    "LIV-009", "This vehicle already has an active livestream", HttpStatus.CONFLICT);
+                    "LIV_ALREADY_LIVE_ON_VEHICLE",
+                    "This vehicle already has an active livestream",
+                    HttpStatus.CONFLICT);
         }
 
         String roomName = UUID.randomUUID().toString();

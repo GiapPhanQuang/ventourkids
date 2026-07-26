@@ -4,44 +4,44 @@ import { useRef, type ReactNode } from 'react'
 
 const heroVideo = '/videos/home-banner.mp4'
 
-const activeVolcanoImage =
-  'https://images.unsplash.com/photo-1513597839793-5362a50bdb2c?auto=format&fit=crop&w=900&q=90'
+const heritageImage =
+  'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=900&q=90'
 
 const railImages = [
-  'https://images.unsplash.com/photo-1687226014417-b22aaaa288e7?auto=format&fit=crop&w=700&q=90',
-  'https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&w=700&q=90',
-  'https://images.unsplash.com/photo-1505993597083-3bd19fb75e57?auto=format&fit=crop&w=700&q=90',
+  'https://images.unsplash.com/photo-1578662996442-48f60103fc96?auto=format&fit=crop&w=700&q=90',
+  'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=700&q=90',
+  'https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?auto=format&fit=crop&w=700&q=90',
 ]
 
 const featureCards = [
   {
-    description: "Walk to the edge of Mount Bromo's active crater and feel the volcanic landscape up close.",
-    image: activeVolcanoImage,
-    title: 'Active Volcano Walk',
+    description: 'Khám phá làng cổ, di tích và câu chuyện văn hóa gần gũi với chương trình học.',
+    image: heritageImage,
+    title: 'Di sản & lịch sử',
   },
   {
-    description: 'Cross the sand sea by jeep before the first light reaches the ridge.',
+    description: 'Hoạt động bảo tàng, STEM và trải nghiệm thực hành giúp các em học qua làm.',
     image: railImages[0],
-    title: 'Jeep Ridge Trail',
+    title: 'STEM & bảo tàng',
   },
   {
-    description: 'Move through quiet highland paths, open valleys, and soft morning mist.',
+    description: 'Tour ngoài trời gắn kết lớp, rèn kỹ năng sống và tinh thần đồng đội.',
     image: railImages[1],
-    title: 'Misty Highlands',
+    title: 'Ngoài trời an toàn',
   },
   {
-    description: 'Watch the crater, cliffs, and sky turn gold from a calm sunrise lookout.',
+    description: 'Tham quan làng nghề, tìm hiểu quy trình thủ công và giá trị lao động.',
     image: railImages[2],
-    title: 'Sunrise Lookout',
+    title: 'Làng nghề truyền thống',
   },
 ]
 
 const navItems = [
-  { label: 'Home', href: '#home' },
-  { label: 'Packages', href: '#packages' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Gallery', href: '#gallery' },
-  { label: 'Contact', href: '#contact' },
+  { label: 'Trang chủ', href: '#home' },
+  { label: 'Gói tour', href: '#packages' },
+  { label: 'Tin tức', href: '#blog' },
+  { label: 'Khoảnh khắc', href: '#gallery' },
+  { label: 'Liên hệ', href: '#contact' },
 ]
 
 const heroMotion = {
@@ -93,9 +93,9 @@ const scrollSpring = {
 function HeroLogo() {
   return (
     <motion.a
-      className="flex items-center gap-3 text-white"
+      className="flex items-center gap-3 !text-white"
       href="#home"
-      aria-label="VentourKids home"
+      aria-label="VentourKids trang chủ"
       variants={riseMotion}
       whileHover={{ y: -2 }}
     >
@@ -110,7 +110,7 @@ function HeroLogo() {
 function HeroButton({
   children,
   compact = false,
-  href = '/login',
+  href = '/tour-packages',
 }: {
   children: ReactNode
   compact?: boolean
@@ -118,7 +118,7 @@ function HeroButton({
 }) {
   return (
     <motion.a
-      className={`inline-flex min-h-11 items-center rounded-full border border-white/45 bg-white/18 font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md ${
+      className={`inline-flex min-h-11 items-center rounded-full border border-white/45 bg-white/18 font-medium !text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md ${
         compact ? 'gap-2 py-1.5 pl-4 pr-1.5 text-sm sm:pl-5 sm:text-base' : 'gap-3 py-2.5 pl-5 pr-2 text-sm sm:pl-6 sm:text-base'
       }`}
       href={href}
@@ -156,7 +156,7 @@ function BromoHero() {
       variants={heroMotion}
     >
       <motion.video
-        aria-label="Mount Bromo travel banner"
+        aria-label="Video banner tour trải nghiệm học sinh VentourKids"
         autoPlay
         className="absolute inset-0 size-full object-cover object-center"
         loop
@@ -187,7 +187,7 @@ function BromoHero() {
           {navItems.map((item, index) => (
             <motion.a
               className={`rounded-full px-4 py-2.5 transition lg:px-6 lg:py-3 ${
-                index === 0 ? 'bg-white !text-neutral-950' : 'text-white hover:bg-white/15'
+                index === 0 ? 'bg-white !text-neutral-950' : '!text-white hover:bg-white/15'
               }`}
               href={item.href}
               key={item.label}
@@ -200,7 +200,7 @@ function BromoHero() {
         </motion.nav>
 
         <motion.div className="hidden sm:block" variants={riseMotion}>
-          <HeroButton compact>Book now</HeroButton>
+          <HeroButton compact>Xem gói tour</HeroButton>
         </motion.div>
       </motion.header>
 
@@ -213,18 +213,18 @@ function BromoHero() {
           className="rounded-full bg-white/18 px-5 py-2.5 text-sm font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-md sm:px-7 sm:py-3 sm:text-xl"
           variants={softScaleMotion}
         >
-          East Java's Natural Wonder
+          Tour trải nghiệm cho học sinh
         </motion.span>
         <motion.h1
           className="mt-5 max-w-full text-[42px] font-light leading-[1.04] tracking-normal sm:mt-6 sm:text-[64px] md:text-[76px] lg:text-[84px] xl:text-[88px]"
           variants={riseMotion}
         >
-          Unforgettable
-          <br className="sm:hidden" /> Mount Bromo
+          Hành trình
+          <br className="sm:hidden" /> học qua trải nghiệm
           <br />
           <span className="font-semibold">
-            Sunrise
-            <br className="sm:hidden" /> Experience
+            an toàn
+            <br className="sm:hidden" /> & ý nghĩa
           </span>
         </motion.h1>
       </motion.div>
@@ -246,13 +246,13 @@ function BromoHero() {
             ))}
           </div>
           <span className="rounded-full bg-white/20 px-2.5 py-1 text-[11px] sm:text-xs">50+</span>
-          <span className="basis-full text-xs font-medium sm:basis-auto sm:text-sm xl:text-base">People Joined</span>
+          <span className="basis-full text-xs font-medium sm:basis-auto sm:text-sm xl:text-base">Trường đã đồng hành</span>
         </div>
         <p className="mt-3 text-xs leading-5 text-white/90 sm:mt-4 sm:text-sm sm:leading-6 xl:text-[15px]">
-          Travel through volcanic landscapes, golden skies, and timeless beauty with expertly guided Mount Bromo tours.
+          Gói tour công bố sẵn, lịch trình rõ ràng — nhà trường chọn gói và gửi yêu cầu đặt chỉ trong vài bước.
         </p>
         <div className="mt-4 sm:mt-5">
-          <HeroButton compact>Book now</HeroButton>
+          <HeroButton compact>Xem gói tour</HeroButton>
         </div>
       </motion.article>
 

@@ -56,6 +56,51 @@ public class JwtTokenProvider {
     }
 
     /**
+     * Generates a short-lived challenge JWT for the invitation set-password flow.
+     *
+     * <p>The token carries:
+     * <ul>
+     *   <li>{@code typ = INVITE_SET_PASSWORD}</li>
+     *   <li>{@code sub} = accountId</li>
+     *   <li>{@code invId} = invitationId (UUID string)</li>
+     * </ul>
+     * It is signed with the same access key and expires after {@code ttlSeconds}.</p>
+     *
+     * @param accountId    the account being activated
+     * @param invitationId the PENDING invitation record
+     * @param ttlSeconds   challenge token TTL (typically 900 s / 15 min)
+     * @return compact JWT string
+     */
+    public String generateChallengeToken(UUID accountId, UUID invitationId, long ttlSeconds) {
+        Instant now = Instant.now();
+        Instant expiresAt = now.plusSeconds(ttlSeconds);
+        return Jwts.builder()
+                .subject(accountId.toString())
+                .id(UUID.randomUUID().toString())
+                .claim("typ", "INVITE_SET_PASSWORD")
+                .claim("invId", invitationId.toString())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(expiresAt))
+                .signWith(accessKey)
+                .compact();
+    }
+
+    /**
+     * Parses and validates a challenge JWT, returning its claims.
+     *
+     * @param token the compact challenge JWT
+     * @return the verified claims
+     * @throws io.jsonwebtoken.JwtException if the token is invalid, expired, or has wrong typ
+     */
+    public Claims parseChallengeToken(String token) {
+        Claims claims = parse(token);
+        if (!"INVITE_SET_PASSWORD".equals(claims.get("typ"))) {
+            throw new io.jsonwebtoken.MalformedJwtException("Token is not an invitation challenge");
+        }
+        return claims;
+    }
+
+    /**
      * Parses the specified JWT token and returns its claims.
      *
      * @param token the JWT token to parse
