@@ -24,6 +24,7 @@ import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
@@ -70,6 +71,8 @@ class OperationPlanServiceImplTest {
     @Mock
     private OperationVehicleRosterRepository operationVehicleRosterRepository;
     @Mock
+    private OperationPlanItemRepository operationPlanItemRepository;
+    @Mock
     private BookingRosterStudentRepository bookingRosterStudentRepository;
     @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
@@ -94,15 +97,19 @@ class OperationPlanServiceImplTest {
     void setUp() {
         operationPlanService = new OperationPlanServiceImpl(operationPlanRepository,
                 operationCheckpointRepository, operationVehicleRepository, operationVehicleRosterRepository,
-                bookingRosterStudentRepository, tourGuideProfileRepository, bookingVersionRepository,
-                bookingRepository, schoolRepository, activityRepository, stateMachine, readyValidator,
-                eventPublisher);
+                operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
+                bookingVersionRepository, bookingRepository, schoolRepository, activityRepository, stateMachine,
+                readyValidator, eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
                 .thenReturn(List.of());
         lenient().when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(any()))
                 .thenReturn(List.of());
+        lenient().when(operationPlanItemRepository.findByOperationPlanIdOrderBySortOrderAsc(any()))
+                .thenReturn(List.of());
+        lenient().when(operationPlanItemRepository.existsByOperationPlanIdAndItemKind(any(), any()))
+                .thenReturn(false);
     }
 
     private BookingItineraryItem item(ActivityKind kind, String title, UUID activityId, Instant start) {

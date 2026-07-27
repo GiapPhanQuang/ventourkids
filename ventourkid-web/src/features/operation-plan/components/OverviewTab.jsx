@@ -17,7 +17,14 @@ function OverviewTab({ plan, booking, studentTotalActive = 0 }) {
       icon: MapPin,
       label: 'Lịch trình',
       value: `${plan.checkpoints.length} checkpoint`,
-      hint: plan.checkpoints.some((c) => c.latitude == null) ? 'Có checkpoint chưa có toạ độ' : 'Đã có toạ độ đầy đủ',
+      hint: [
+        plan.checkpoints.some((c) => c.latitude == null) ? 'Có checkpoint chưa có toạ độ' : 'Đã có toạ độ đầy đủ',
+        (plan.planItems || []).filter((i) => i.itemKind === 'ATTENDANCE' && i.required).length
+          ? `· ${(plan.planItems || []).filter((i) => i.itemKind === 'ATTENDANCE' && i.required).length} điểm danh lên xe`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' '),
     },
     {
       icon: Bus,

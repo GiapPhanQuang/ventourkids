@@ -18,8 +18,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Ensures system roles exist and their permissions jsonb lists are seeded.
- * Permission catalog lives in code; DB stores only codes on {@code roles.permissions}.
+ * Ensures system roles exist. New roles are seeded with default {@code ROLE_GRANTS};
+ * existing {@code roles.permissions} are never overwritten (admin UI is source of truth after seed).
+ * Permission catalog metadata lives in {@link com.ventourkids.features.identity.catalog.PermissionCatalog}.
  */
 @Component
 public class RbacBootstrapRunner implements ApplicationRunner {
@@ -35,14 +36,8 @@ public class RbacBootstrapRunner implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         for (AccountRole accountRole : AccountRole.values()) {
-            Role role = roleRepository.findByCode(accountRole.name())
+            roleRepository.findByCode(accountRole.name())
                     .orElseGet(() -> roleRepository.save(newRole(accountRole)));
-            Set<String> desired = ROLE_GRANTS.getOrDefault(accountRole, Set.of());
-            List<String> current = role.getPermissions() != null ? role.getPermissions() : List.of();
-            if (!new LinkedHashSet<>(current).equals(desired)) {
-                role.setPermissions(new ArrayList<>(desired));
-                roleRepository.save(role);
-            }
         }
     }
 
@@ -92,9 +87,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
                 "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW"));
         // TOURPACKAGE_VIEW: sale cần tham chiếu gói tour có sẵn khi tạo booking OFFLINE (ADR-ALT-01).
+        // ACTIVITY_VIEW + DESTINATION_VIEW: sale cần xem catalog hoạt động/điểm đến khi tạo đề xuất.
         grants.put(AccountRole.SALES_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TOUR_REQUEST_VIEW_ASSIGNED",
-                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW", "TOURPACKAGE_VIEW"));
+                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW",
+                "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW"));
         // Đủ VIEW registry (V46) + full catalog quản lý (V39) + duyệt Operation Plan (V44, APPROVE
         // không MANAGE — operator giữ MANAGE) — TM không tự tay quản lý guide/provider/vehicle/tracker.
         grants.put(AccountRole.TOUR_MANAGER, union(base,

@@ -15,22 +15,29 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
+import com.ventourkids.management.operationplan.dto.CreatePlanItemRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
+import com.ventourkids.management.operationplan.dto.OperationPlanItemResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.OperationPrepTaskResponse;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReviewDecisionRequest;
 import com.ventourkids.management.operationplan.dto.UpdateCheckpointRequest;
+import com.ventourkids.management.operationplan.dto.UpdatePlanItemRequest;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
@@ -41,7 +48,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,10 +65,15 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationPlanStatus.READY, OperationPlanStatus.IN_PROGRESS,
             OperationPlanStatus.COMPLETED, OperationPlanStatus.CANCELLED);
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String KIND_ATTENDANCE = "ATTENDANCE";
+    private static final String KIND_LIVESTREAM = "LIVESTREAM";
+
     private final OperationPlanRepository operationPlanRepository;
     private final OperationCheckpointRepository operationCheckpointRepository;
     private final OperationVehicleRepository operationVehicleRepository;
     private final OperationVehicleRosterRepository operationVehicleRosterRepository;
+    private final OperationPlanItemRepository operationPlanItemRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final BookingVersionRepository bookingVersionRepository;
@@ -74,6 +88,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationCheckpointRepository operationCheckpointRepository,
             OperationVehicleRepository operationVehicleRepository,
             OperationVehicleRosterRepository operationVehicleRosterRepository,
+            OperationPlanItemRepository operationPlanItemRepository,
             BookingRosterStudentRepository bookingRosterStudentRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             BookingVersionRepository bookingVersionRepository,
@@ -87,6 +102,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.operationCheckpointRepository = operationCheckpointRepository;
         this.operationVehicleRepository = operationVehicleRepository;
         this.operationVehicleRosterRepository = operationVehicleRosterRepository;
+        this.operationPlanItemRepository = operationPlanItemRepository;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.bookingVersionRepository = bookingVersionRepository;
@@ -105,6 +121,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .orElseGet(() -> createPlan(bookingId, bookingVersionId));
         seedCheckpointsIfEmpty(plan, bookingVersionId);
         seedVehiclesIfEmpty(plan, bookingVersionId);
+        seedBoardingAttendanceIfEmpty(plan);
         return plan;
     }
 
@@ -247,25 +264,24 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private void backfillSeedIfEmpty(OperationPlan plan) {
         boolean checkpointsEmpty = !operationCheckpointRepository.existsByOperationPlanId(plan.getId());
         boolean vehiclesEmpty = !operationVehicleRepository.existsByOperationPlanId(plan.getId());
-        if (!checkpointsEmpty && !vehiclesEmpty) {
-            return;
-        }
-        UUID versionId = plan.getBookingVersionId();
-        if (versionId == null) {
-            versionId = bookingVersionRepository
-                    .findByBooking_IdAndStatus(plan.getBookingId(), BookingVersionStatus.ACCEPTED)
-                    .map(BookingVersion::getId)
-                    .orElse(null);
+        if (checkpointsEmpty || vehiclesEmpty) {
+            UUID versionId = plan.getBookingVersionId();
+            if (versionId == null) {
+                versionId = bookingVersionRepository
+                        .findByBooking_IdAndStatus(plan.getBookingId(), BookingVersionStatus.ACCEPTED)
+                        .map(BookingVersion::getId)
+                        .orElse(null);
+                if (versionId != null) {
+                    plan.setBookingVersionId(versionId);
+                    operationPlanRepository.save(plan);
+                }
+            }
             if (versionId != null) {
-                plan.setBookingVersionId(versionId);
-                operationPlanRepository.save(plan);
+                seedCheckpointsIfEmpty(plan, versionId);
+                seedVehiclesIfEmpty(plan, versionId);
             }
         }
-        if (versionId == null) {
-            return;
-        }
-        seedCheckpointsIfEmpty(plan, versionId);
-        seedVehiclesIfEmpty(plan, versionId);
+        seedBoardingAttendanceIfEmpty(plan);
     }
 
     @Override
@@ -463,17 +479,186 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             }
         }
         OperationCheckpoint saved = operationCheckpointRepository.save(cp);
-        return toCheckpointResponse(saved);
+        return toCheckpointResponse(saved, loadActivityMeta(List.of(saved)));
     }
 
-    private OperationCheckpointResponse toCheckpointResponse(OperationCheckpoint saved) {
-        return new OperationCheckpointResponse(saved.getId(), saved.getSortOrder(), saved.getKind(),
-                saved.getActivityId(), saved.getName(), saved.getDescription(), saved.getPlannedStart(),
-                saved.getPlannedEnd(), saved.getLatitude(), saved.getLongitude(),
-                saved.getMealAllergyConfirmedAt());
+    @Override
+    @Transactional
+    public OperationPlanItemResponse createPlanItem(UUID planId, CreatePlanItemRequest req, UUID actorAccountId,
+            boolean actorIsManagerOrAdmin) {
+        OperationPlan plan = getOrThrow(planId);
+        requirePlanEditable(plan, actorIsManagerOrAdmin);
+        String kind = req.getItemKind() == null ? "" : req.getItemKind().trim().toUpperCase();
+        if (!KIND_ATTENDANCE.equals(kind) && !KIND_LIVESTREAM.equals(kind)) {
+            throw new AppException("OPPLAN_ITEM_KIND_INVALID",
+                    "itemKind must be ATTENDANCE or LIVESTREAM", HttpStatus.BAD_REQUEST);
+        }
+        if (KIND_ATTENDANCE.equals(kind) && Boolean.TRUE.equals(req.getRequired())) {
+            throw new AppException("OPPLAN_ITEM_REQUIRED_FORBIDDEN",
+                    "Required boarding ATTENDANCE is seeded automatically — add optional in-activity attendance without required=true",
+                    HttpStatus.BAD_REQUEST);
+        }
+        OperationPlanItem item = new OperationPlanItem();
+        item.setOperationPlanId(planId);
+        item.setItemKind(kind);
+        item.setAnchorCheckpointId(req.getAnchorCheckpointId());
+        item.setActivityId(req.getActivityId());
+        item.setRequired(Boolean.TRUE.equals(req.getRequired()));
+        item.setTitle(req.getTitle() != null && !req.getTitle().isBlank()
+                ? req.getTitle().trim()
+                : (KIND_LIVESTREAM.equals(kind) ? "Livestream" : "Điểm danh"));
+        item.setPlannedStart(req.getPlannedStart());
+        item.setPlannedEnd(req.getPlannedEnd());
+        item.setSortOrder(nextPlanItemSortOrder(planId));
+        Map<String, Object> config = req.getConfig() != null ? new HashMap<>(req.getConfig()) : new HashMap<>();
+        if (KIND_ATTENDANCE.equals(kind)) {
+            config.putIfAbsent("perVehicle", true);
+            config.putIfAbsent("legType", "OPTIONAL");
+        }
+        item.setConfig(writeConfig(config));
+        return toPlanItemResponse(operationPlanItemRepository.save(item));
     }
 
-    /** OPPLAN_NOT_LEAD nếu actor không phải lead của plan này và cũng không phải TM/Admin. */
+    @Override
+    @Transactional
+    public OperationPlanItemResponse updatePlanItem(UUID planId, UUID itemId, UpdatePlanItemRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
+        OperationPlan plan = getOrThrow(planId);
+        requirePlanEditable(plan, actorIsManagerOrAdmin);
+        OperationPlanItem item = getPlanItemOrThrow(planId, itemId);
+        if (req.getTitle() != null && !item.isRequired()) {
+            item.setTitle(req.getTitle().trim());
+        }
+        item.setPlannedStart(req.getPlannedStart());
+        item.setPlannedEnd(req.getPlannedEnd());
+        if (req.getConfig() != null) {
+            if (item.isRequired() && KIND_ATTENDANCE.equals(item.getItemKind())) {
+                Map<String, Object> merged = new HashMap<>(readConfig(item.getConfig()));
+                merged.putAll(req.getConfig());
+                merged.put("perVehicle", true);
+                merged.put("legType", "BOARDING");
+                item.setConfig(writeConfig(merged));
+            } else {
+                item.setConfig(writeConfig(req.getConfig()));
+            }
+        }
+        return toPlanItemResponse(operationPlanItemRepository.save(item));
+    }
+
+    @Override
+    @Transactional
+    public void deletePlanItem(UUID planId, UUID itemId, UUID actorAccountId, boolean actorIsManagerOrAdmin) {
+        OperationPlan plan = getOrThrow(planId);
+        requirePlanEditable(plan, actorIsManagerOrAdmin);
+        OperationPlanItem item = getPlanItemOrThrow(planId, itemId);
+        if (item.isRequired()) {
+            throw new AppException("OPPLAN_ITEM_REQUIRED",
+                    "Required boarding ATTENDANCE items cannot be deleted", HttpStatus.CONFLICT);
+        }
+        operationPlanItemRepository.delete(item);
+    }
+
+    private void requirePlanEditable(OperationPlan plan, boolean actorIsManagerOrAdmin) {
+        if (LOCKED_STATUSES.contains(plan.getStatus()) && !actorIsManagerOrAdmin) {
+            throw new AppException("OPPLAN_LOCKED_CHANGE_FORBIDDEN",
+                    "Operation plan is locked — only a Tour Manager/Admin may change it now (BR-36)",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private OperationPlanItem getPlanItemOrThrow(UUID planId, UUID itemId) {
+        OperationPlanItem item = operationPlanItemRepository.findById(itemId)
+                .orElseThrow(() -> new AppException("OPPLAN_ITEM_NOT_FOUND",
+                        "Operation plan item not found", HttpStatus.NOT_FOUND));
+        if (!item.getOperationPlanId().equals(planId)) {
+            throw new AppException("OPPLAN_ITEM_NOT_FOUND",
+                    "Operation plan item does not belong to this plan", HttpStatus.NOT_FOUND);
+        }
+        return item;
+    }
+
+    private int nextPlanItemSortOrder(UUID planId) {
+        return operationPlanItemRepository.findByOperationPlanIdOrderBySortOrderAsc(planId).stream()
+                .mapToInt(OperationPlanItem::getSortOrder)
+                .max()
+                .orElse(-1) + 1;
+    }
+
+    /**
+     * Seed ATTENDANCE bắt buộc mỗi chân chuyển điểm (PICKUP→dest, dest→dest, dest→DROPOFF).
+     * Idempotent: bỏ qua nếu plan đã có bất kỳ ATTENDANCE nào.
+     */
+    private void seedBoardingAttendanceIfEmpty(OperationPlan plan) {
+        if (operationPlanItemRepository.existsByOperationPlanIdAndItemKind(plan.getId(), KIND_ATTENDANCE)) {
+            return;
+        }
+        List<OperationCheckpoint> checkpoints = operationCheckpointRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        if (checkpoints.isEmpty()) {
+            return;
+        }
+        Map<UUID, ActivityMeta> meta = loadActivityMeta(checkpoints);
+        List<OperationPlanItem> toSave = new ArrayList<>();
+        int order = 0;
+        int i = 0;
+        while (i < checkpoints.size()) {
+            String placeKey = placeKey(checkpoints.get(i), meta);
+            int j = i;
+            while (j + 1 < checkpoints.size()
+                    && placeKey(checkpoints.get(j + 1), meta).equals(placeKey)) {
+                j++;
+            }
+            boolean isDropoff = "DROPOFF".equalsIgnoreCase(checkpoints.get(i).getKind());
+            boolean hasNextPlace = j + 1 < checkpoints.size();
+            if (!isDropoff && hasNextPlace) {
+                OperationCheckpoint anchor = checkpoints.get(j);
+                OperationPlanItem item = new OperationPlanItem();
+                item.setOperationPlanId(plan.getId());
+                item.setItemKind(KIND_ATTENDANCE);
+                item.setAnchorCheckpointId(anchor.getId());
+                item.setActivityId(anchor.getActivityId());
+                item.setRequired(true);
+                item.setTitle(boardingTitle(anchor, meta));
+                item.setPlannedStart(anchor.getPlannedEnd() != null ? anchor.getPlannedEnd() : anchor.getPlannedStart());
+                item.setSortOrder(order++);
+                item.setConfig(writeConfig(Map.of(
+                        "perVehicle", true,
+                        "legType", "BOARDING")));
+                toSave.add(item);
+            }
+            i = j + 1;
+        }
+        if (!toSave.isEmpty()) {
+            operationPlanItemRepository.saveAll(toSave);
+        }
+    }
+
+    private static String placeKey(OperationCheckpoint cp, Map<UUID, ActivityMeta> meta) {
+        if ("PICKUP".equalsIgnoreCase(cp.getKind())) {
+            return "__PICKUP__";
+        }
+        if ("DROPOFF".equalsIgnoreCase(cp.getKind())) {
+            return "__DROPOFF__";
+        }
+        ActivityMeta m = cp.getActivityId() != null ? meta.get(cp.getActivityId()) : null;
+        if (m != null && m.destinationName() != null && !m.destinationName().isBlank()) {
+            return "DEST:" + m.destinationName();
+        }
+        if (cp.getActivityId() != null) {
+            return "ACT:" + cp.getActivityId();
+        }
+        return "CP:" + cp.getId();
+    }
+
+    private static String boardingTitle(OperationCheckpoint anchor, Map<UUID, ActivityMeta> meta) {
+        if ("PICKUP".equalsIgnoreCase(anchor.getKind())) {
+            return "Điểm danh lên xe — đón tại trường";
+        }
+        ActivityMeta m = anchor.getActivityId() != null ? meta.get(anchor.getActivityId()) : null;
+        String dest = m != null && m.destinationName() != null ? m.destinationName() : anchor.getName();
+        return "Điểm danh lên xe rời " + dest;
+    }
+
     private void requireLeadOrManager(OperationPlan plan, UUID actorOperatorProfileId,
             boolean actorIsManagerOrAdmin) {
         boolean isLead = actorOperatorProfileId != null
@@ -492,10 +677,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     private OperationPlanDetailResponse toDetail(OperationPlan plan) {
-        List<OperationCheckpointResponse> checkpoints = operationCheckpointRepository
-                .findByOperationPlanIdOrderBySortOrderAsc(plan.getId())
-                .stream()
-                .map(this::toCheckpointResponse)
+        List<OperationCheckpoint> checkpointEntities = operationCheckpointRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        Map<UUID, ActivityMeta> activityMeta = loadActivityMeta(checkpointEntities);
+        List<OperationCheckpointResponse> checkpoints = checkpointEntities.stream()
+                .map(cp -> toCheckpointResponse(cp, activityMeta))
                 .toList();
         List<OperationVehicleResponse> vehicles = operationVehicleRepository
                 .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())
@@ -508,11 +694,79 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(),
                         t.getDueOffsetDays()))
                 .toList();
+        List<OperationPlanItemResponse> planItems = operationPlanItemRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(plan.getId())
+                .stream()
+                .map(this::toPlanItemResponse)
+                .toList();
         return new OperationPlanDetailResponse(
                 plan.getId(), plan.getBookingId(), plan.getBookingVersionId(),
                 plan.getStatus().name(), plan.getPlannedDate(),
                 plan.getLeadOperatorStaffProfileId(), plan.getRosterLockedAt(),
-                checkpoints, vehicles, prepTasks);
+                checkpoints, vehicles, prepTasks, planItems);
+    }
+
+    private OperationPlanItemResponse toPlanItemResponse(OperationPlanItem item) {
+        return new OperationPlanItemResponse(
+                item.getId(),
+                item.getItemKind(),
+                item.getAnchorCheckpointId(),
+                item.getActivityId(),
+                item.isRequired(),
+                item.getTitle(),
+                item.getPlannedStart(),
+                item.getPlannedEnd(),
+                item.getSortOrder(),
+                readConfig(item.getConfig()));
+    }
+
+    private Map<String, Object> readConfig(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return JSON.readValue(raw, new TypeReference<Map<String, Object>>() {
+            });
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private String writeConfig(Map<String, Object> config) {
+        try {
+            return JSON.writeValueAsString(config != null ? config : Map.of());
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    private record ActivityMeta(String activityName, String destinationName) {
+    }
+
+    private Map<UUID, ActivityMeta> loadActivityMeta(List<OperationCheckpoint> checkpoints) {
+        Set<UUID> activityIds = checkpoints.stream()
+                .map(OperationCheckpoint::getActivityId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (activityIds.isEmpty()) {
+            return Map.of();
+        }
+        return activityRepository.findAllById(activityIds).stream()
+                .collect(Collectors.toMap(Activity::getId, a -> new ActivityMeta(
+                        a.getName(),
+                        a.getDestination() != null ? a.getDestination().getName() : null)));
+    }
+
+    private OperationCheckpointResponse toCheckpointResponse(OperationCheckpoint saved,
+            Map<UUID, ActivityMeta> activityMeta) {
+        ActivityMeta meta = saved.getActivityId() != null ? activityMeta.get(saved.getActivityId()) : null;
+        return new OperationCheckpointResponse(
+                saved.getId(), saved.getSortOrder(), saved.getKind(),
+                saved.getActivityId(), saved.getName(), saved.getDescription(), saved.getPlannedStart(),
+                saved.getPlannedEnd(), saved.getLatitude(), saved.getLongitude(),
+                saved.getMealAllergyConfirmedAt(),
+                meta != null ? meta.activityName() : null,
+                meta != null ? meta.destinationName() : null);
     }
 
     private OperationVehicleResponse toVehicleResponse(OperationVehicle v) {

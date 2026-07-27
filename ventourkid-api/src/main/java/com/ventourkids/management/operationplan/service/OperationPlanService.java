@@ -1,12 +1,15 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
+import com.ventourkids.management.operationplan.dto.CreatePlanItemRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
+import com.ventourkids.management.operationplan.dto.OperationPlanItemResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReviewDecisionRequest;
 import com.ventourkids.management.operationplan.dto.UpdateCheckpointRequest;
+import com.ventourkids.management.operationplan.dto.UpdatePlanItemRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 
@@ -71,4 +74,12 @@ public interface OperationPlanService {
     /** Tinh chỉnh checkpoint đã seed — thêm toạ độ (G-COORD)/sửa giờ. Chặn bởi BR-36 khi đã khoá. */
     OperationCheckpointResponse updateCheckpoint(UUID planId, UUID checkpointId, UpdateCheckpointRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    OperationPlanItemResponse createPlanItem(UUID planId, CreatePlanItemRequest req, UUID actorAccountId,
+            boolean actorIsManagerOrAdmin);
+
+    OperationPlanItemResponse updatePlanItem(UUID planId, UUID itemId, UpdatePlanItemRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    void deletePlanItem(UUID planId, UUID itemId, UUID actorAccountId, boolean actorIsManagerOrAdmin);
 }

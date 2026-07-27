@@ -19,6 +19,11 @@ export const CHECKPOINT_KIND_LABELS = {
   MEAL: 'Ăn uống',
 }
 
+export const PLAN_ITEM_KIND_LABELS = {
+  ATTENDANCE: 'Điểm danh',
+  LIVESTREAM: 'Livestream',
+}
+
 export const PREP_TASK_STATUS_LABELS = {
   TODO: 'Cần làm',
   IN_PROGRESS: 'Đang làm',

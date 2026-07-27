@@ -71,3 +71,21 @@ export async function updateOperationCheckpoint(planId, checkpointId, payload) {
   )
   return unwrap(response)
 }
+
+export async function createOperationPlanItem(planId, payload) {
+  const response = await axiosClient.post(`/v1/operation-plans/${planId}/plan-items`, payload)
+  return unwrap(response)
+}
+
+export async function updateOperationPlanItem(planId, itemId, payload) {
+  const response = await axiosClient.patch(
+    `/v1/operation-plans/${planId}/plan-items/${itemId}`,
+    payload,
+  )
+  return unwrap(response)
+}
+
+export async function deleteOperationPlanItem(planId, itemId) {
+  const response = await axiosClient.delete(`/v1/operation-plans/${planId}/plan-items/${itemId}`)
+  return unwrap(response)
+}

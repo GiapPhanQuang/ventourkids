@@ -1,12 +1,16 @@
-import { useState } from 'react'
-import { AlertTriangle, MapPin } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
-import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
-import { updateOperationCheckpoint } from '../api/operationPlanApi'
-import { CHECKPOINT_KIND_LABELS } from '../constants'
+import {
+  createOperationPlanItem,
+  deleteOperationPlanItem,
+  updateOperationCheckpoint,
+  updateOperationPlanItem,
+} from '../api/operationPlanApi'
+import { CHECKPOINT_KIND_LABELS, PLAN_ITEM_KIND_LABELS } from '../constants'
 import Map4dCoordinatePicker from './Map4dCoordinatePicker'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -16,7 +20,56 @@ const toLocalInput = (isoString) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function CheckpointRow({ checkpoint, planId, canEdit, canConfirmMealAllergy, reload }) {
+const formatTime = (iso) => {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+}
+
+/** Nhóm checkpoint theo destination → activity; PICKUP/DROPOFF đứng riêng. */
+function buildItineraryTree(checkpoints) {
+  const sorted = checkpoints.slice().sort((a, b) => a.sortOrder - b.sortOrder)
+  const nodes = []
+  let currentDest = null
+
+  const flushDest = () => {
+    if (currentDest) {
+      nodes.push(currentDest)
+      currentDest = null
+    }
+  }
+
+  for (const cp of sorted) {
+    if (cp.kind === 'PICKUP' || cp.kind === 'DROPOFF') {
+      flushDest()
+      nodes.push({ type: 'terminal', checkpoint: cp })
+      continue
+    }
+
+    const destName = cp.destinationName?.trim() || 'Điểm đến chưa gắn'
+    if (!currentDest || currentDest.destinationName !== destName) {
+      flushDest()
+      currentDest = { type: 'destination', destinationName: destName, activities: [] }
+    }
+
+    const activityKey = cp.activityId || `name:${cp.activityName || cp.name}`
+    let activity = currentDest.activities.find((a) => a.key === activityKey)
+    if (!activity) {
+      activity = {
+        key: activityKey,
+        activityId: cp.activityId || null,
+        activityName: cp.activityName || cp.name,
+        checkpoints: [],
+      }
+      currentDest.activities.push(activity)
+    }
+    activity.checkpoints.push(cp)
+  }
+  flushDest()
+  return nodes
+}
+
+function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, reload, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen)
   const [draft, setDraft] = useState({
     name: checkpoint.name,
     description: checkpoint.description || '',
@@ -58,158 +111,377 @@ function CheckpointRow({ checkpoint, planId, canEdit, canConfirmMealAllergy, rel
 
   const missingCoordinates = checkpoint.latitude == null || checkpoint.longitude == null
   const positionLocked = checkpoint.kind === 'PICKUP' || checkpoint.kind === 'DROPOFF'
+  const g17Missing = checkpoint.kind === 'MEAL' && !checkpoint.mealAllergyConfirmedAt
 
   return (
-    <Card>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="flex size-6 items-center justify-center rounded-full bg-neutral-100 text-xs font-medium text-neutral-600">
-            {checkpoint.sortOrder + 1}
-          </span>
-          <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-600">
-            {CHECKPOINT_KIND_LABELS[checkpoint.kind] || checkpoint.kind}
-          </span>
-          {missingCoordinates && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
-              <AlertTriangle size={11} /> Chưa có toạ độ
+    <div className="rounded-lg border border-neutral-200 bg-white">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-start gap-2 px-3 py-2.5 text-left"
+      >
+        <span className="mt-0.5 text-neutral-400">
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">
+              CONTENT
             </span>
-          )}
-          {checkpoint.kind === 'MEAL' && (
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
-                checkpoint.mealAllergyConfirmedAt
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-amber-50 text-amber-700'
-              }`}
-            >
-              {checkpoint.mealAllergyConfirmedAt ? 'G17 đã xác nhận dị ứng' : 'G17 chưa xác nhận dị ứng'}
+            <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">
+              {CHECKPOINT_KIND_LABELS[checkpoint.kind] || checkpoint.kind}
             </span>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-xs text-neutral-500">
-          Tên
-          <input
-            value={draft.name}
-            disabled={!canEdit}
-            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-          />
-        </label>
-        <label className="text-xs text-neutral-500">
-          Ghi chú
-          <input
-            value={draft.description}
-            disabled={!canEdit}
-            onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-          />
-        </label>
-        <label className="text-xs text-neutral-500">
-          Giờ bắt đầu {positionLocked && '(vị trí đầu/cuối cố định, chỉ sửa giờ)'}
-          <input
-            type="datetime-local"
-            value={draft.plannedStart}
-            disabled={!canEdit}
-            onChange={(e) => setDraft((d) => ({ ...d, plannedStart: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-          />
-        </label>
-        <label className="text-xs text-neutral-500">
-          Giờ kết thúc
-          <input
-            type="datetime-local"
-            value={draft.plannedEnd}
-            disabled={!canEdit}
-            onChange={(e) => setDraft((d) => ({ ...d, plannedEnd: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-          />
-        </label>
-        <label className="text-xs text-neutral-500">
-          Vĩ độ (latitude)
-          <input
-            value={draft.latitude}
-            disabled={!canEdit}
-            onChange={(e) => setDraft((d) => ({ ...d, latitude: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-          />
-        </label>
-        <label className="text-xs text-neutral-500">
-          Kinh độ (longitude)
-          <input
-            value={draft.longitude}
-            disabled={!canEdit}
-            onChange={(e) => setDraft((d) => ({ ...d, longitude: e.target.value }))}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-          />
-        </label>
-      </div>
-
-      {canEdit && (
-        <div className="mt-3 space-y-2">
-          {showPicker ? (
-            <Map4dCoordinatePicker
-              onPick={({ latitude, longitude }) => {
-                setDraft((d) => ({ ...d, latitude, longitude }))
-                setShowPicker(false)
-              }}
-            />
-          ) : (
-            <Button variant="ghost" size="sm" icon={<MapPin size={13} />} onClick={() => setShowPicker(true)}>
-              Chọn toạ độ trên bản đồ
-            </Button>
-          )}
-        </div>
-      )}
-
-      {canEdit && (
-        <div className="mt-3 flex justify-end">
-          <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
-            Lưu
-          </Button>
-        </div>
-      )}
-
-      {checkpoint.kind === 'MEAL' && canConfirmMealAllergy && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+            {missingCoordinates && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+                <AlertTriangle size={10} /> Thiếu toạ độ
+              </span>
+            )}
+            {checkpoint.kind === 'MEAL' && (
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                  g17Missing ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {g17Missing ? 'G17 chưa xác nhận' : 'G17 đã xác nhận'}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 truncate text-sm font-medium text-neutral-900">{checkpoint.name}</p>
           <p className="text-xs text-neutral-500">
-            Gate G17: xác nhận đã kiểm tra dị ứng thực phẩm (học sinh CRITICAL / lưu ý) cho bữa ăn này.
+            {formatTime(checkpoint.plannedStart)} – {formatTime(checkpoint.plannedEnd)}
           </p>
-          <Button
-            size="sm"
-            variant={checkpoint.mealAllergyConfirmedAt ? 'outline' : 'dark'}
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true)
-              try {
-                await updateOperationCheckpoint(planId, checkpoint.id, {
-                  mealAllergyConfirmed: !checkpoint.mealAllergyConfirmedAt,
-                })
-                toast.success(
-                  checkpoint.mealAllergyConfirmedAt
-                    ? 'Đã gỡ xác nhận dị ứng.'
-                    : 'Đã xác nhận kiểm tra dị ứng thực phẩm.',
-                )
-                reload()
-              } catch (error) {
-                toast.error(error?.message || 'Không cập nhật được xác nhận G17.')
-              } finally {
-                setSaving(false)
-              }
-            }}
-          >
-            {checkpoint.mealAllergyConfirmedAt ? 'Gỡ xác nhận G17' : 'Xác nhận dị ứng (G17)'}
-          </Button>
+        </div>
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-neutral-100 px-3 py-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs text-neutral-500">
+              Tên
+              <input
+                value={draft.name}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+            <label className="text-xs text-neutral-500">
+              Ghi chú
+              <input
+                value={draft.description}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+            <label className="text-xs text-neutral-500">
+              Giờ bắt đầu {positionLocked && '(vị trí đầu/cuối cố định, chỉ sửa giờ)'}
+              <input
+                type="datetime-local"
+                value={draft.plannedStart}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, plannedStart: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+            <label className="text-xs text-neutral-500">
+              Giờ kết thúc
+              <input
+                type="datetime-local"
+                value={draft.plannedEnd}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, plannedEnd: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+            <label className="text-xs text-neutral-500">
+              Vĩ độ (latitude)
+              <input
+                value={draft.latitude}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, latitude: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+            <label className="text-xs text-neutral-500">
+              Kinh độ (longitude)
+              <input
+                value={draft.longitude}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, longitude: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+          </div>
+
+          {canEdit && (
+            <div className="space-y-2">
+              {showPicker ? (
+                <Map4dCoordinatePicker
+                  onPick={({ latitude, longitude }) => {
+                    setDraft((d) => ({ ...d, latitude, longitude }))
+                    setShowPicker(false)
+                  }}
+                />
+              ) : (
+                <Button variant="ghost" size="sm" icon={<MapPin size={13} />} onClick={() => setShowPicker(true)}>
+                  Chọn toạ độ trên bản đồ
+                </Button>
+              )}
+            </div>
+          )}
+
+          {canEdit && (
+            <div className="flex justify-end">
+              <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
+                Lưu
+              </Button>
+            </div>
+          )}
+
+          {checkpoint.kind === 'MEAL' && canConfirmMealAllergy && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+              <p className="text-xs text-neutral-500">
+                Gate G17: xác nhận đã kiểm tra dị ứng thực phẩm (học sinh CRITICAL / lưu ý) cho bữa ăn này.
+              </p>
+              <Button
+                size="sm"
+                variant={checkpoint.mealAllergyConfirmedAt ? 'outline' : 'dark'}
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true)
+                  try {
+                    await updateOperationCheckpoint(planId, checkpoint.id, {
+                      mealAllergyConfirmed: !checkpoint.mealAllergyConfirmedAt,
+                    })
+                    toast.success(
+                      checkpoint.mealAllergyConfirmedAt
+                        ? 'Đã gỡ xác nhận dị ứng.'
+                        : 'Đã xác nhận kiểm tra dị ứng thực phẩm.',
+                    )
+                    reload()
+                  } catch (error) {
+                    toast.error(error?.message || 'Không cập nhật được xác nhận G17.')
+                  } finally {
+                    setSaving(false)
+                  }
+                }}
+              >
+                {checkpoint.mealAllergyConfirmedAt ? 'Gỡ xác nhận G17' : 'Xác nhận dị ứng (G17)'}
+              </Button>
+            </div>
+          )}
         </div>
       )}
-    </Card>
+    </div>
+  )
+}
+
+function PlanItemRow({ item, plan, canEdit, reload }) {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState({
+    title: item.title || '',
+    plannedStart: toLocalInput(item.plannedStart),
+    plannedEnd: toLocalInput(item.plannedEnd),
+    operationVehicleId: item.config?.operationVehicleId || '',
+  })
+  const [saving, setSaving] = useState(false)
+  const isAttendance = item.itemKind === 'ATTENDANCE'
+  const missingTime = !item.plannedStart
+  const Icon = isAttendance ? UserCheck : Radio
+
+  const handleSave = async () => {
+    setSaving(true)
+    try {
+      const config = { ...(item.config || {}) }
+      if (!isAttendance) {
+        config.operationVehicleId = draft.operationVehicleId || null
+      }
+      await updateOperationPlanItem(plan.id, item.id, {
+        title: draft.title || null,
+        plannedStart: draft.plannedStart ? new Date(draft.plannedStart).toISOString() : null,
+        plannedEnd: draft.plannedEnd ? new Date(draft.plannedEnd).toISOString() : null,
+        config,
+      })
+      toast.success('Đã lưu kế hoạch.')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Lưu không thành công.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (item.required) {
+      toast.error('Không thể xoá item điểm danh bắt buộc.')
+      return
+    }
+    setSaving(true)
+    try {
+      await deleteOperationPlanItem(plan.id, item.id)
+      toast.success('Đã xoá.')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Xoá không thành công.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50/80">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-start gap-2 px-3 py-2 text-left">
+        <span className="mt-0.5 text-neutral-400">
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </span>
+        <Icon size={14} className="mt-0.5 shrink-0 text-neutral-500" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+              {PLAN_ITEM_KIND_LABELS[item.itemKind] || item.itemKind}
+            </span>
+            {item.required && (
+              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700">Bắt buộc</span>
+            )}
+            {isAttendance && item.config?.perVehicle && (
+              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">Theo từng xe</span>
+            )}
+            {missingTime && (
+              <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+                <AlertTriangle size={10} /> Chưa có giờ
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 truncate text-sm text-neutral-800">{item.title}</p>
+          <p className="text-xs text-neutral-500">{formatTime(item.plannedStart)} – {formatTime(item.plannedEnd)}</p>
+        </div>
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-neutral-200 px-3 py-3">
+          <label className="block text-xs text-neutral-500">
+            Tiêu đề
+            <input
+              value={draft.title}
+              disabled={!canEdit || item.required}
+              onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs text-neutral-500">
+              Giờ bắt đầu
+              <input
+                type="datetime-local"
+                value={draft.plannedStart}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, plannedStart: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+            <label className="text-xs text-neutral-500">
+              Giờ kết thúc
+              <input
+                type="datetime-local"
+                value={draft.plannedEnd}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, plannedEnd: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              />
+            </label>
+          </div>
+          {!isAttendance && (
+            <label className="block text-xs text-neutral-500">
+              Xe livestream
+              <select
+                value={draft.operationVehicleId}
+                disabled={!canEdit}
+                onChange={(e) => setDraft((d) => ({ ...d, operationVehicleId: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+              >
+                <option value="">Chọn xe</option>
+                {(plan.vehicles || []).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {canEdit && (
+            <div className="flex justify-end gap-2">
+              {!item.required && (
+                <Button size="sm" variant="ghost" disabled={saving} onClick={handleDelete}>
+                  Xoá
+                </Button>
+              )}
+              <Button size="sm" disabled={saving} onClick={handleSave}>
+                Lưu
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AddLivestreamButton({ plan, activityId, anchorCheckpointId, canEdit, reload }) {
+  const [adding, setAdding] = useState(false)
+  if (!canEdit) return null
+
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon={<Radio size={13} />}
+      disabled={adding}
+      onClick={async () => {
+        setAdding(true)
+        try {
+          await createOperationPlanItem(plan.id, {
+            itemKind: 'LIVESTREAM',
+            activityId,
+            anchorCheckpointId,
+            required: false,
+            title: 'Livestream',
+            config: { operationVehicleId: null },
+          })
+          toast.success('Đã thêm kế hoạch livestream.')
+          reload()
+        } catch (error) {
+          toast.error(error?.message || 'Không thêm được livestream.')
+        } finally {
+          setAdding(false)
+        }
+      }}
+    >
+      Thêm livestream
+    </Button>
   )
 }
 
 function CheckpointsTab({ plan, canEdit, reload }) {
-  if (plan.checkpoints.length === 0) {
+  const tree = useMemo(() => buildItineraryTree(plan.checkpoints || []), [plan.checkpoints])
+  const planItems = plan.planItems || []
+
+  const itemsForAnchor = (checkpointId) =>
+    planItems
+      .filter((i) => i.anchorCheckpointId === checkpointId)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+
+  const livestreamForActivity = (activityId, checkpointIds) =>
+    planItems
+      .filter(
+        (i) =>
+          i.itemKind === 'LIVESTREAM' &&
+          (i.activityId === activityId ||
+            (i.activityId == null && checkpointIds.includes(i.anchorCheckpointId))),
+      )
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+
+  if (!plan.checkpoints?.length) {
     return (
       <EmptyState
         icon={MapPin}
@@ -222,20 +494,102 @@ function CheckpointsTab({ plan, canEdit, reload }) {
   const canConfirmMealAllergy = ['PLANNING', 'APPROVED'].includes(plan.status)
 
   return (
-    <div className="space-y-3">
-      {plan.checkpoints
-        .slice()
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((cp) => (
-          <CheckpointRow
-            key={cp.id}
-            checkpoint={cp}
-            planId={plan.id}
-            canEdit={canEdit}
-            canConfirmMealAllergy={canConfirmMealAllergy}
-            reload={reload}
-          />
-        ))}
+    <div className="space-y-4">
+      <p className="text-xs text-neutral-500">
+        Lịch trình theo cây điểm đến → hoạt động → nội dung. Điểm danh lên xe chuyển điểm là item bắt buộc;
+        livestream tuỳ chọn dưới hoạt động.
+      </p>
+
+      {tree.map((node) => {
+        if (node.type === 'terminal') {
+          const cp = node.checkpoint
+          const afterItems = itemsForAnchor(cp.id)
+          return (
+            <div key={cp.id} className="space-y-2 rounded-xl border border-neutral-200 bg-white p-3">
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white">
+                  {CHECKPOINT_KIND_LABELS[cp.kind] || cp.kind}
+                </span>
+                <span className="text-sm font-medium text-neutral-900">{cp.name}</span>
+              </div>
+              <CheckpointEditor
+                checkpoint={cp}
+                planId={plan.id}
+                canEdit={canEdit}
+                canConfirmMealAllergy={canConfirmMealAllergy}
+                reload={reload}
+              />
+              {afterItems.map((item) => (
+                <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />
+              ))}
+            </div>
+          )
+        }
+
+        return (
+          <div key={node.destinationName} className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3">
+            <div className="flex items-center gap-2 border-b border-neutral-100 pb-2">
+              <MapPin size={14} className="text-neutral-500" />
+              <h3 className="text-sm font-semibold text-neutral-900">{node.destinationName}</h3>
+              <span className="text-xs text-neutral-400">{node.activities.length} hoạt động</span>
+            </div>
+
+            {node.activities.map((activity) => {
+              const cpIds = activity.checkpoints.map((c) => c.id)
+              const lastCp = activity.checkpoints[activity.checkpoints.length - 1]
+              const lives = livestreamForActivity(activity.activityId, cpIds)
+              const boardingAfterActivity = lastCp
+                ? itemsForAnchor(lastCp.id).filter((i) => i.itemKind === 'ATTENDANCE')
+                : []
+
+              return (
+                <div key={activity.key} className="ml-1 space-y-2 border-l-2 border-neutral-100 pl-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
+                    Activity · {activity.activityName}
+                  </p>
+
+                  {activity.checkpoints.map((cp, idx) => {
+                    const isLast = idx === activity.checkpoints.length - 1
+                    const midItems = isLast ? [] : itemsForAnchor(cp.id)
+                    return (
+                      <div key={cp.id} className="space-y-2">
+                        <CheckpointEditor
+                          checkpoint={cp}
+                          planId={plan.id}
+                          canEdit={canEdit}
+                          canConfirmMealAllergy={canConfirmMealAllergy}
+                          reload={reload}
+                        />
+                        {midItems.map((item) => (
+                          <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />
+                        ))}
+                      </div>
+                    )
+                  })}
+
+                  {lives.map((item) => (
+                    <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />
+                  ))}
+
+                  <div className="flex flex-wrap gap-2">
+                    <AddLivestreamButton
+                      plan={plan}
+                      activityId={activity.activityId}
+                      anchorCheckpointId={lastCp?.id}
+                      canEdit={canEdit}
+                      reload={reload}
+                    />
+                  </div>
+
+                  {boardingAfterActivity.map((item) => (
+                    <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+        )
+      })}
     </div>
   )
 }
