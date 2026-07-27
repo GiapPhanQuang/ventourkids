@@ -117,9 +117,24 @@ export const PARENT_INVITE_ROLES = Object.freeze([
   USER_ROLES.SALES_STAFF,
   USER_ROLES.TOUR_OPERATOR_STAFF,
   USER_ROLES.TOUR_MANAGER,
-  USER_ROLES.TOUR_GUIDE,
 ])
 
 export function canInviteParents(user) {
   return PARENT_INVITE_ROLES.includes(getUserRole(user))
+}
+
+/** Ops / TM / Sales record authorizations (incl. OFFLINE phone proxy). */
+export const STAFF_AUTHORIZATION_ROLES = Object.freeze([
+  USER_ROLES.ADMIN,
+  USER_ROLES.SALES_STAFF,
+  USER_ROLES.TOUR_OPERATOR_STAFF,
+  USER_ROLES.TOUR_MANAGER,
+])
+
+export function canRecordAuthorizationsAsStaff(user) {
+  return STAFF_AUTHORIZATION_ROLES.includes(getUserRole(user))
+}
+
+export function canRecordAuthorizationsAsSchool(user) {
+  return getUserRole(user) === USER_ROLES.SCHOOL_REPRESENTATIVE
 }

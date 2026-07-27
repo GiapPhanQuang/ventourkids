@@ -76,6 +76,7 @@ public class RosterImportService {
     private final BookingVersionRepository bookingVersionRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final OperationPlanService operationPlanService;
+    private final RosterStudentMedicalService medicalService;
     private final ExecutorService asyncImportExecutor = Executors.newFixedThreadPool(2);
     private final Map<UUID, RosterImportResponse> asyncResults = new ConcurrentHashMap<>();
 
@@ -97,7 +98,8 @@ public class RosterImportService {
                                org.springframework.transaction.PlatformTransactionManager transactionManager,
                                BookingVersionRepository bookingVersionRepository,
                                OperationPlanRepository operationPlanRepository,
-                               OperationPlanService operationPlanService) {
+                               OperationPlanService operationPlanService,
+                               RosterStudentMedicalService medicalService) {
         this.fileUploadSecurityValidator = fileUploadSecurityValidator;
         this.rosterFileParser = rosterFileParser;
         this.identityService = identityService;
@@ -117,6 +119,7 @@ public class RosterImportService {
         this.bookingVersionRepository = bookingVersionRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.operationPlanService = operationPlanService;
+        this.medicalService = medicalService;
     }
 
     @Transactional(noRollbackFor = RosterImportException.class)
@@ -408,9 +411,29 @@ public class RosterImportService {
         }
 
         bookingRosterService.updateRows(rosterUpdates);
-        bookingRosterService.createRows(rosterRows);
+        List<UUID> createdStudentIds = bookingRosterService.createRows(rosterRows);
         accompanyingService.updateRows(accompanyingUpdates);
         accompanyingService.createRows(accompanyingInserts);
+
+        UUID actorId = request.uploadedByUserId();
+        for (BookingRosterService.BookingRosterUpdate update : rosterUpdates) {
+            RosterRow source = update.row().rosterRow();
+            medicalService.upsertFromImport(
+                    update.existing().getId(),
+                    source.foodAllergies(),
+                    source.medicalSeverity(),
+                    source.dietaryRestrictions(),
+                    actorId);
+        }
+        for (int i = 0; i < rosterRows.size(); i++) {
+            RosterRow source = rosterRows.get(i).rosterRow();
+            medicalService.upsertFromImport(
+                    createdStudentIds.get(i),
+                    source.foodAllergies(),
+                    source.medicalSeverity(),
+                    source.dietaryRestrictions(),
+                    actorId);
+        }
         long rowsPersistedNanos = System.nanoTime();
 
         int insertedRows = rosterRows.size();

@@ -463,13 +463,44 @@ function AddLivestreamButton({ plan, activityId, anchorCheckpointId, canEdit, re
 }
 
 function CheckpointsTab({ plan, canEdit, reload }) {
-  const tree = useMemo(() => buildItineraryTree(plan.checkpoints || []), [plan.checkpoints])
-  const planItems = plan.planItems || []
+  const checkpoints = useMemo(() => {
+    const seen = new Set()
+    return (plan.checkpoints || [])
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .filter((cp) => {
+        if (!cp?.id || seen.has(cp.id)) return false
+        seen.add(cp.id)
+        return true
+      })
+  }, [plan.checkpoints])
 
-  const itemsForAnchor = (checkpointId) =>
-    planItems
+  const tree = useMemo(() => buildItineraryTree(checkpoints), [checkpoints])
+
+  const planItems = useMemo(() => {
+    const seen = new Set()
+    return (plan.planItems || []).filter((item) => {
+      if (!item?.id || seen.has(item.id)) return false
+      seen.add(item.id)
+      return true
+    })
+  }, [plan.planItems])
+
+  const itemsForAnchor = (checkpointId) => {
+    const seen = new Set()
+    return planItems
       .filter((i) => i.anchorCheckpointId === checkpointId)
       .sort((a, b) => a.sortOrder - b.sortOrder)
+      .filter((i) => {
+        // One boarding ATTENDANCE per anchor in UI even if DB still has race duplicates briefly
+        if (i.itemKind === 'ATTENDANCE' && i.required) {
+          const key = `att:${i.anchorCheckpointId}`
+          if (seen.has(key)) return false
+          seen.add(key)
+        }
+        return true
+      })
+  }
 
   const livestreamForActivity = (activityId, checkpointIds) =>
     planItems
@@ -481,7 +512,7 @@ function CheckpointsTab({ plan, canEdit, reload }) {
       )
       .sort((a, b) => a.sortOrder - b.sortOrder)
 
-  if (!plan.checkpoints?.length) {
+  if (!checkpoints.length) {
     return (
       <EmptyState
         icon={MapPin}
@@ -506,12 +537,6 @@ function CheckpointsTab({ plan, canEdit, reload }) {
           const afterItems = itemsForAnchor(cp.id)
           return (
             <div key={cp.id} className="space-y-2 rounded-xl border border-neutral-200 bg-white p-3">
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white">
-                  {CHECKPOINT_KIND_LABELS[cp.kind] || cp.kind}
-                </span>
-                <span className="text-sm font-medium text-neutral-900">{cp.name}</span>
-              </div>
               <CheckpointEditor
                 checkpoint={cp}
                 planId={plan.id}
@@ -526,8 +551,9 @@ function CheckpointsTab({ plan, canEdit, reload }) {
           )
         }
 
+        const destKey = `${node.destinationName}-${node.activities[0]?.checkpoints[0]?.id || node.destinationName}`
         return (
-          <div key={node.destinationName} className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3">
+          <div key={destKey} className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3">
             <div className="flex items-center gap-2 border-b border-neutral-100 pb-2">
               <MapPin size={14} className="text-neutral-500" />
               <h3 className="text-sm font-semibold text-neutral-900">{node.destinationName}</h3>

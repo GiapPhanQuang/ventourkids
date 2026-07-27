@@ -81,7 +81,9 @@ class RosterImportServiceTest {
                 rowValidator, accompanyingRowValidator, duplicateDetector, accompanyingDuplicateDetector,
                 new ClassNameNormalizer(), bookingRosterService, accompanyingService, auditService,
                 authorizationService, retentionProperties, transactionManager,
-                bookingVersionRepository, operationPlanRepository, operationPlanService);
+                bookingVersionRepository, operationPlanRepository, operationPlanService,
+                mock(RosterStudentMedicalService.class));
+        when(bookingRosterService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
         when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
         when(operationPlanRepository.findByBookingId(booking.getId())).thenReturn(Optional.of(operationPlan));
         when(operationPlanRepository.findById(operationPlan.getId())).thenReturn(Optional.of(operationPlan));

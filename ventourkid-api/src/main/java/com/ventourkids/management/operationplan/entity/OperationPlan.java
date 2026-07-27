@@ -47,6 +47,20 @@ public class OperationPlan {
     @Column(name = "roster_locked_at")
     private Instant rosterLockedAt;
 
+    /** BR-55 — khi sĩ số được xác nhận (School Rep online hoặc Ops phone proxy). */
+    @Column(name = "school_roster_confirmed_at")
+    private Instant schoolRosterConfirmedAt;
+
+    @Column(name = "school_roster_confirmed_by")
+    private UUID schoolRosterConfirmedBy;
+
+    /** {@code SCHOOL_ONLINE} | {@code PHONE_PROXY} */
+    @Column(name = "school_roster_confirmation_channel", length = 32)
+    private String schoolRosterConfirmationChannel;
+
+    @Column(name = "school_roster_confirmation_note")
+    private String schoolRosterConfirmationNote;
+
     /** Operator sở hữu plan (self-claim). */
     @Column(name = "lead_operator_staff_profile_id")
     private UUID leadOperatorStaffProfileId;
@@ -135,6 +149,38 @@ public class OperationPlan {
 
     public void setRosterLockedAt(Instant rosterLockedAt) {
         this.rosterLockedAt = rosterLockedAt;
+    }
+
+    public Instant getSchoolRosterConfirmedAt() {
+        return schoolRosterConfirmedAt;
+    }
+
+    public void setSchoolRosterConfirmedAt(Instant schoolRosterConfirmedAt) {
+        this.schoolRosterConfirmedAt = schoolRosterConfirmedAt;
+    }
+
+    public UUID getSchoolRosterConfirmedBy() {
+        return schoolRosterConfirmedBy;
+    }
+
+    public void setSchoolRosterConfirmedBy(UUID schoolRosterConfirmedBy) {
+        this.schoolRosterConfirmedBy = schoolRosterConfirmedBy;
+    }
+
+    public String getSchoolRosterConfirmationChannel() {
+        return schoolRosterConfirmationChannel;
+    }
+
+    public void setSchoolRosterConfirmationChannel(String schoolRosterConfirmationChannel) {
+        this.schoolRosterConfirmationChannel = schoolRosterConfirmationChannel;
+    }
+
+    public String getSchoolRosterConfirmationNote() {
+        return schoolRosterConfirmationNote;
+    }
+
+    public void setSchoolRosterConfirmationNote(String schoolRosterConfirmationNote) {
+        this.schoolRosterConfirmationNote = schoolRosterConfirmationNote;
     }
 
     public UUID getLeadOperatorStaffProfileId() {

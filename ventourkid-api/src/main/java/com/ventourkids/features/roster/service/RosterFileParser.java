@@ -388,7 +388,10 @@ public class RosterFileParser {
                 values.getOrDefault("parentName", ""),
                 values.getOrDefault("parentPhone", ""),
                 values.getOrDefault("className", ""),
-                values.getOrDefault("notes", "")
+                values.getOrDefault("notes", ""),
+                values.getOrDefault("foodAllergies", ""),
+                values.getOrDefault("medicalSeverity", ""),
+                values.getOrDefault("dietaryRestrictions", "")
         );
     }
 

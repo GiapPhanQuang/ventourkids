@@ -4,13 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A single uploaded insurance scan/PDF for an operation plan (G16, EDS-002 §6). Plain value object
- * (NOT a JPA {@code @Entity}) — stored as one element of the {@code operation_plans.insurance_documents}
- * jsonb array (see {@link OperationPlan#getInsuranceDocuments()}), not a dedicated table (2026-07-24:
- * simplified from an earlier standalone-table design — this is just a file reference, nothing to model).
- *
- * <p>{@code documentId} references {@code document_metadata.id} (S3-backed, shared with Contract's
- * signed file). NOT a raw URL — presigned URLs expire, so they are always regenerated on read.
+ * Uploaded insurance scan/PDF for an operation plan (G16). Stored in
+ * {@code operation_plans.insurance_documents} jsonb. Status PENDING until TM verifies.
  */
 public class InsuranceDocument {
     private UUID id;
@@ -18,6 +13,9 @@ public class InsuranceDocument {
     private String originalFilename;
     private Instant uploadedAt;
     private UUID uploadedByAccountId;
+    private InsuranceStatus status = InsuranceStatus.PENDING;
+    private Instant verifiedAt;
+    private UUID verifiedByAccountId;
 
     public UUID getId() {
         return id;
@@ -57,5 +55,29 @@ public class InsuranceDocument {
 
     public void setUploadedByAccountId(UUID uploadedByAccountId) {
         this.uploadedByAccountId = uploadedByAccountId;
+    }
+
+    public InsuranceStatus getStatus() {
+        return status == null ? InsuranceStatus.PENDING : status;
+    }
+
+    public void setStatus(InsuranceStatus status) {
+        this.status = status == null ? InsuranceStatus.PENDING : status;
+    }
+
+    public Instant getVerifiedAt() {
+        return verifiedAt;
+    }
+
+    public void setVerifiedAt(Instant verifiedAt) {
+        this.verifiedAt = verifiedAt;
+    }
+
+    public UUID getVerifiedByAccountId() {
+        return verifiedByAccountId;
+    }
+
+    public void setVerifiedByAccountId(UUID verifiedByAccountId) {
+        this.verifiedByAccountId = verifiedByAccountId;
     }
 }

@@ -20,3 +20,10 @@ export async function deleteOperationPlanInsurance(planId, insuranceDocumentId) 
   const response = await axiosClient.delete(`/v1/operation-plans/${planId}/insurances/${insuranceDocumentId}`)
   return unwrap(response)
 }
+
+export async function verifyOperationPlanInsurance(planId, insuranceDocumentId) {
+  const response = await axiosClient.patch(
+    `/v1/operation-plans/${planId}/insurances/${insuranceDocumentId}/verify`,
+  )
+  return unwrap(response)
+}

@@ -2,6 +2,7 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.CreatePlanItemRequest;
+import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanItemResponse;
@@ -18,9 +19,11 @@ import java.util.UUID;
 
 public interface OperationPlanService {
     /**
-     * Idempotently creates the OperationPlan stub for a just-confirmed booking (BR-30) and
+     * Idempotently creates the OperationPlan stub for a confirmed booking (BR-30) and
      * seeds its checkpoints/vehicles from the accepted booking version
-     * (ADR-OPPLAN-state-machine-and-seed §D2). No-op parts are skipped: existing plan is reused,
+     * (ADR-OPPLAN-state-machine-and-seed §D2). Call only after booking is CONFIRMED
+     * (e.g. contract finalize) or from roster import on a CONFIRMED booking — not on
+     * proposal accept (ACCEPTED). No-op parts are skipped: existing plan is reused,
      * checkpoints/vehicles are only seeded when none exist yet.
      */
     OperationPlan ensureForConfirmedBooking(UUID bookingId, UUID bookingVersionId);
@@ -56,9 +59,16 @@ public interface OperationPlanService {
      * Chốt danh sách học sinh — set {@code roster_locked_at} (gate G11-roster). Không đổi status,
      * không phải qua state machine transition. Sau khi chốt, trường/operator hết quyền re-import
      * (chặn ở {@code RosterImportService}). Fail nếu đã chốt rồi hoặc roster đang rỗng.
+     * OFFLINE / School Rep chưa có account: bắt buộc attestation điện thoại trong {@code req}.
+     * ONLINE: yêu cầu {@code school_roster_confirmed_at} đã có (School Rep confirm trước).
      */
     OperationPlanDetailResponse lockRoster(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
-            boolean actorIsManagerOrAdmin);
+            boolean actorIsManagerOrAdmin, LockRosterRequest req);
+
+    /**
+     * BR-55 — School Rep (ONLINE) xác nhận sĩ số cuối. Không khoá import ({@code roster_locked_at}).
+     */
+    OperationPlanDetailResponse confirmRoster(UUID planId, UUID schoolRepProfileId, UUID actorAccountId);
 
     /**
      * READY → IN_PROGRESS thủ công (businessflow.md §8.2, Q21) — dự phòng cho trường hợp bất thường
@@ -66,6 +76,13 @@ public interface OperationPlanService {
      * Không có guard theo ngày — actor (lead operator/TM/Admin) tự chịu trách nhiệm khi dùng lối này.
      */
     OperationPlanDetailResponse startManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
+            boolean actorIsManagerOrAdmin, String reason);
+
+    /**
+     * IN_PROGRESS → COMPLETED thủ công — đồng bộ booking TOUR_COMPLETED qua state machine.
+     * Chỉ lead operator hoặc TM/Admin.
+     */
+    OperationPlanDetailResponse completeManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
             boolean actorIsManagerOrAdmin, String reason);
 
     /** Danh sách gate thiếu — không đổi status (dùng để hiển thị checklist trước khi lock). */

@@ -41,13 +41,23 @@ export async function lockOperationPlan(id) {
   return unwrap(response)
 }
 
-export async function lockOperationPlanRoster(id) {
-  const response = await axiosClient.patch(`/v1/operation-plans/${id}/lock-roster`)
+export async function lockOperationPlanRoster(id, payload = {}) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/lock-roster`, payload)
+  return unwrap(response)
+}
+
+export async function confirmOperationPlanRoster(id) {
+  const response = await axiosClient.post(`/v1/operation-plans/${id}/confirm-roster`)
   return unwrap(response)
 }
 
 export async function startOperationPlan(id, payload = {}) {
   const response = await axiosClient.patch(`/v1/operation-plans/${id}/start`, payload)
+  return unwrap(response)
+}
+
+export async function completeOperationPlan(id, payload = {}) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/complete`, payload)
   return unwrap(response)
 }
 

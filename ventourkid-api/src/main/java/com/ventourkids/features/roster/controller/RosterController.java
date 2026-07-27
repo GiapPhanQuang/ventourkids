@@ -14,8 +14,11 @@ import com.ventourkids.features.roster.dto.RosterImportRequest;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
 import com.ventourkids.features.roster.dto.RosterStudentNoteResponse;
-import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
+import com.ventourkids.features.roster.dto.RosterStudentMedicalResponse;
 import com.ventourkids.features.roster.dto.RosterStudentResponse;
+import com.ventourkids.features.roster.dto.UpsertRosterMedicalRequest;
+import com.ventourkids.features.roster.service.RosterStudentMedicalService;
+import org.springframework.web.bind.annotation.PutMapping;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.RosterStatus;
@@ -62,6 +65,7 @@ public class RosterController {
     private final RosterAuthorizationService authorizationService;
     private final BookingRepository bookingRepository;
     private final OperationPlanRepository operationPlanRepository;
+    private final RosterStudentMedicalService medicalService;
 
     /**
      * Creates a roster controller.
@@ -72,7 +76,8 @@ public class RosterController {
                             BookingRosterAccompanyingService accompanyingService,
                             RosterAuthorizationService authorizationService,
                             BookingRepository bookingRepository,
-                            OperationPlanRepository operationPlanRepository) {
+                            OperationPlanRepository operationPlanRepository,
+                            RosterStudentMedicalService medicalService) {
         this.rosterImportService = rosterImportService;
         this.rosterStudentQueryService = rosterStudentQueryService;
         this.accompanyingQueryService = accompanyingQueryService;
@@ -80,6 +85,7 @@ public class RosterController {
         this.authorizationService = authorizationService;
         this.bookingRepository = bookingRepository;
         this.operationPlanRepository = operationPlanRepository;
+        this.medicalService = medicalService;
     }
 
     /**
@@ -184,6 +190,50 @@ public class RosterController {
         }
         return ResponseEntity.ok(ApiResponse.success("Roster student notes retrieved",
                 rosterStudentQueryService.listSpecialNotes(bookingId)));
+    }
+
+    /**
+     * Structured medical / food-allergy flags + free-text notes for opplan health tab.
+     * Must be declared before {@code /students/{studentId}}.
+     */
+    @GetMapping("/students/medical")
+    public ResponseEntity<ApiResponse<List<RosterStudentMedicalResponse>>> listStudentMedical(
+            @PathVariable UUID bookingId,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Roster student medical flags",
+                medicalService.listHealthFlags(bookingId)));
+    }
+
+    @PutMapping("/students/{studentId}/medical")
+    public ResponseEntity<ApiResponse<RosterStudentMedicalResponse>> upsertStudentMedical(
+            @PathVariable UUID bookingId,
+            @PathVariable UUID studentId,
+            @Valid @RequestBody UpsertRosterMedicalRequest request,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Roster student medical updated",
+                medicalService.upsert(studentId, request, actorId(currentAuthentication))));
     }
 
     /**

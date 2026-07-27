@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, Lock, Play, Radio, XCircle } from 'lucide-react'
+import { CheckCircle2, Flag, Lock, Play, Radio, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
-import { getOperationPlanReadyCheck, lockOperationPlan, startOperationPlan } from '../api/operationPlanApi'
+import {
+  completeOperationPlan,
+  getOperationPlanReadyCheck,
+  lockOperationPlan,
+  startOperationPlan,
+} from '../api/operationPlanApi'
 import { READY_GATE_LABELS } from '../constants'
 
 function ReadyCheckTab({ plan, reload }) {
@@ -13,6 +18,7 @@ function ReadyCheckTab({ plan, reload }) {
   const [loading, setLoading] = useState(true)
   const [locking, setLocking] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [completing, setCompleting] = useState(false)
 
   const fetchCheck = useCallback(() =>
     getOperationPlanReadyCheck(plan.id)
@@ -48,6 +54,20 @@ function ReadyCheckTab({ plan, reload }) {
       toast.error(error?.message || 'Không bắt đầu được chuyến.')
     } finally {
       setStarting(false)
+    }
+  }
+
+  const handleComplete = async () => {
+    if (!window.confirm('Xác nhận hoàn tất chuyến? Trạng thái sẽ chuyển sang COMPLETED.')) return
+    setCompleting(true)
+    try {
+      await completeOperationPlan(plan.id, { reason: 'Hoàn tất từ tab Sẵn sàng' })
+      toast.success('Đã hoàn tất chuyến (COMPLETED).')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không hoàn tất được chuyến.')
+    } finally {
+      setCompleting(false)
     }
   }
 
@@ -101,12 +121,17 @@ function ReadyCheckTab({ plan, reload }) {
         </div>
       )}
       {plan.status === 'IN_PROGRESS' && (
-        <Link
-          to={`/tracking?operationPlanId=${plan.id}`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
-        >
-          <Radio size={14} /> Mở Tracking GPS
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Button icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
+            {completing ? 'Đang hoàn tất...' : 'Hoàn tất chuyến'}
+          </Button>
+          <Link
+            to={`/tracking?operationPlanId=${plan.id}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+          >
+            <Radio size={14} /> Mở Tracking GPS
+          </Link>
+        </div>
       )}
       {plan.status !== 'APPROVED' && plan.status !== 'READY' && plan.status !== 'IN_PROGRESS' && (
         <p className="text-xs text-neutral-400">

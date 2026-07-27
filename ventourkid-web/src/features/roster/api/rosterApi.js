@@ -65,6 +65,20 @@ export const rosterApi = {
     return unwrap(response, [])
   },
 
+  listStudentMedical: async (bookingId) => {
+    if (!bookingId) return []
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/medical`)
+    return unwrap(response, [])
+  },
+
+  upsertStudentMedical: async (bookingId, studentId, payload) => {
+    const response = await axiosClient.put(
+      `/v1/bookings/${bookingId}/rosters/students/${studentId}/medical`,
+      payload,
+    )
+    return unwrap(response)
+  },
+
   listAccompanying: async (bookingId, filters = {}) => {
     if (!bookingId) return []
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/accompanying`, {

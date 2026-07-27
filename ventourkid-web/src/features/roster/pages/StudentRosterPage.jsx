@@ -25,7 +25,11 @@ import AppPageHeader from '../../../shared/components/AppPageHeader'
 import { listBookings } from '../../booking/api/bookingApi'
 import { getOperationPlanByBooking } from '../../operation-plan/api/operationPlanApi'
 import { useAuthStore } from '../../auth/store/authStore'
-import { canInviteParents } from '../../auth/accessControl'
+import {
+  canInviteParents,
+  canRecordAuthorizationsAsSchool,
+  canRecordAuthorizationsAsStaff,
+} from '../../auth/accessControl'
 import { parentInvitationApi, fieldInvitationApi } from '../api/parentInvitationApi'
 import { rosterApi } from '../api/rosterApi'
 import AccompanyingTable from '../components/AccompanyingTable'
@@ -35,6 +39,7 @@ import RosterTable from '../components/RosterTable'
 import RosterStudentDetailModal from '../components/RosterStudentDetailModal'
 import InviteParentDialog from '../components/InviteParentDialog'
 import InviteFieldAdultDialog from '../components/InviteFieldAdultDialog'
+import RecordAuthorizationDialog from '../../operation-plan/components/RecordAuthorizationDialog'
 
 function bookingLabel(booking) {
   if (!booking) return ''
@@ -55,6 +60,9 @@ function formatDate(value) {
 function StudentRosterPage() {
   const user = useAuthStore((state) => state.user)
   const canInvite = canInviteParents(user)
+  const canRecordAuthSchool = canRecordAuthorizationsAsSchool(user)
+  const canRecordAuthStaff = canRecordAuthorizationsAsStaff(user)
+  const canRecordAuth = canRecordAuthSchool || canRecordAuthStaff
   const [bookings, setBookings] = useState([])
   const [selectedBookingId, setSelectedBookingId] = useState('')
   const [loading, setLoading] = useState(true)
@@ -93,6 +101,7 @@ function StudentRosterPage() {
   const [selectedStudentIds, setSelectedStudentIds] = useState([])
   const [studentInviteStatusMap, setStudentInviteStatusMap] = useState({})
   const [parentInviteModal, setParentInviteModal] = useState({ open: false, isResend: false })
+  const [authDialogOpen, setAuthDialogOpen] = useState(false)
   
   // Invitation State (Adults)
   const [selectedAdultIds, setSelectedAdultIds] = useState([])
@@ -675,12 +684,13 @@ function StudentRosterPage() {
             classOptions={classOptions}
             selectedBookingId={selectedBookingId}
             onRefresh={handleRefreshStudents}
-            operationPlanId={canInvite ? operationPlan?.id : null}
+            operationPlanId={canInvite || canRecordAuth ? operationPlan?.id : null}
             selectedIds={selectedStudentIds}
             onSelectionChange={handleStudentSelectionChange}
             inviteStatusMap={studentInviteStatusMap}
             onInvite={canInvite ? () => setParentInviteModal({ open: true, isResend: false }) : undefined}
             onResend={canInvite ? () => setParentInviteModal({ open: true, isResend: true }) : undefined}
+            onRecordAuthorization={canRecordAuth ? () => setAuthDialogOpen(true) : undefined}
             totalElements={studentTotalElements}
             page={studentPage}
             pageSize={studentPageSize}
@@ -747,6 +757,21 @@ function StudentRosterPage() {
           isResend={adultInviteModal.isResend}
           selectedAdults={adults.filter((a) => selectedAdultIds.includes(a.id))}
           onSuccess={handleAdultInviteSuccess}
+        />
+      )}
+
+      {operationPlan && canRecordAuth && (
+        <RecordAuthorizationDialog
+          open={authDialogOpen}
+          onClose={() => setAuthDialogOpen(false)}
+          operationPlanId={operationPlan.id}
+          students={selectedStudentsForInvite}
+          bookingChannel={selectedBooking?.channel}
+          mode={canRecordAuthSchool ? 'school' : 'staff'}
+          onSuccess={() => {
+            setSelectedStudentIds([])
+            setAuthDialogOpen(false)
+          }}
         />
       )}
     </Stack>

@@ -1,9 +1,12 @@
 package com.ventourkids.management.operationplan.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.booking.controller.BookingActor;
+import com.ventourkids.features.booking.controller.BookingActorResolver;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
+import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
@@ -44,13 +47,16 @@ public class OperationPlanController {
     private final OperationPlanService operationPlanService;
     private final OperationVehicleService operationVehicleService;
     private final OperationPlanActorResolver actorResolver;
+    private final BookingActorResolver bookingActorResolver;
 
     public OperationPlanController(OperationPlanService operationPlanService,
             OperationVehicleService operationVehicleService,
-            OperationPlanActorResolver actorResolver) {
+            OperationPlanActorResolver actorResolver,
+            BookingActorResolver bookingActorResolver) {
         this.operationPlanService = operationPlanService;
         this.operationVehicleService = operationVehicleService;
         this.actorResolver = actorResolver;
+        this.bookingActorResolver = bookingActorResolver;
     }
 
     @GetMapping
@@ -131,11 +137,20 @@ public class OperationPlanController {
     @PatchMapping("/{id}/lock-roster")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
     public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> lockRoster(@PathVariable UUID id,
-            Authentication authentication) {
+            @RequestBody(required = false) LockRosterRequest req, Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Roster locked",
                 operationPlanService.lockRoster(id, actor.accountId(), actor.operatorProfileId(),
-                        actor.isManagerOrAdmin())));
+                        actor.isManagerOrAdmin(), req)));
+    }
+
+    @PostMapping("/{id}/confirm-roster")
+    @PreAuthorize("hasRole('SCHOOL_REPRESENTATIVE')")
+    public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> confirmRoster(@PathVariable UUID id,
+            Authentication authentication) {
+        BookingActor actor = bookingActorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("School roster confirmed",
+                operationPlanService.confirmRoster(id, actor.profileId(), actor.accountId())));
     }
 
     @PatchMapping("/{id}/start")
@@ -146,6 +161,17 @@ public class OperationPlanController {
         String reason = req == null ? null : req.getReason();
         return ResponseEntity.ok(ApiResponse.success("Operation plan started manually",
                 operationPlanService.startManually(id, actor.accountId(), actor.operatorProfileId(),
+                        actor.isManagerOrAdmin(), reason)));
+    }
+
+    @PatchMapping("/{id}/complete")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationPlanDetailResponse>> complete(@PathVariable UUID id,
+            @RequestBody(required = false) StartPlanRequest req, Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        String reason = req == null ? null : req.getReason();
+        return ResponseEntity.ok(ApiResponse.success("Operation plan completed",
+                operationPlanService.completeManually(id, actor.accountId(), actor.operatorProfileId(),
                         actor.isManagerOrAdmin(), reason)));
     }
 

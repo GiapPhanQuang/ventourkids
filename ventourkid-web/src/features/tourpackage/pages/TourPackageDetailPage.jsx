@@ -1218,11 +1218,11 @@ function TourPackageDetailPage() {
       ) : null}
 
       {activeTab === TAB_ITINERARY ? (
-        <div className={!readOnly ? 'grid gap-5 lg:grid-cols-[1fr_380px] lg:items-start' : 'grid gap-5'}>
+        <div className="grid gap-5">
 
-          {/* ── Add stop form — right column (sticky) ── */}
+          {/* ── Add stop form ── */}
           {!readOnly ? (
-            <div className="order-1 lg:order-2 lg:sticky lg:top-24 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
               <SectionTitle icon={Plus}>Thêm điểm dừng</SectionTitle>
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-[minmax(190px,230px)_1fr]">
@@ -1445,8 +1445,8 @@ function TourPackageDetailPage() {
             </div>
           ) : null}
 
-          {/* ── Timeline tree — occupies left column on lg ── */}
-          <div className={`order-2 lg:order-1 ${!readOnly ? '' : 'lg:col-span-2'} rounded-2xl border border-neutral-200 bg-white shadow-sm overflow-hidden`}>
+          {/* ── Timeline ── */}
+          <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
             <div className="border-b border-neutral-100 px-5 py-4">
               <SectionTitle icon={Calendar}>Lịch trình</SectionTitle>
               {!readOnly && !isNew ? (

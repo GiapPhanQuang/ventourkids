@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FileText, Play, Radio } from 'lucide-react'
+import { FileText, Flag, Play, Radio } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import Tabs from '../../../shared/components/ui/Tabs'
-import { getOperationPlan, startOperationPlan, submitOperationPlanForReview } from '../api/operationPlanApi'
+import { useAuthStore } from '../../auth/store/authStore'
+import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
+import {
+  completeOperationPlan,
+  getOperationPlan,
+  startOperationPlan,
+  submitOperationPlanForReview,
+} from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
 import { getBooking } from '../../booking/api/bookingApi'
 import BookingSummaryHeader from '../../booking/components/BookingSummaryHeader'
@@ -39,6 +46,8 @@ const BASE_TABS = [
 function OperationPlanWorkspacePage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
   const [tab, setTab] = useState('Tổng quan')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
@@ -47,6 +56,7 @@ function OperationPlanWorkspacePage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [completing, setCompleting] = useState(false)
   const [contractDrawerOpen, setContractDrawerOpen] = useState(false)
 
   const reload = useCallback(async () => {
@@ -110,10 +120,25 @@ function OperationPlanWorkspacePage() {
     }
   }
 
+  const handleComplete = async () => {
+    if (!window.confirm('Xác nhận hoàn tất chuyến? Trạng thái sẽ chuyển sang COMPLETED.')) return
+    setCompleting(true)
+    try {
+      await completeOperationPlan(id, { reason: 'Hoàn tất thủ công từ workspace' })
+      toast.success('Đã hoàn tất chuyến (COMPLETED).')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không hoàn tất được chuyến.')
+    } finally {
+      setCompleting(false)
+    }
+  }
+
   if (loading || !plan) return null
 
   const canEdit = plan.status === 'PLANNING'
   const canStart = plan.status === 'READY'
+  const canComplete = plan.status === 'IN_PROGRESS'
   const showOpsLinks = ['READY', 'IN_PROGRESS', 'COMPLETED'].includes(plan.status)
 
   const TABS = plan.rosterLockedAt ? [...BASE_TABS, 'Bảo hiểm'] : BASE_TABS
@@ -124,6 +149,7 @@ function OperationPlanWorkspacePage() {
     accompanying,
     reload,
     canEdit,
+    canVerify: canVerifyInsurance,
     studentTotalActive,
     onStatsChange: ({ totalActive }) => setStudentTotalActive(totalActive ?? 0),
   }
@@ -152,6 +178,11 @@ function OperationPlanWorkspacePage() {
             {canStart ? (
               <Button size="sm" icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
                 {starting ? 'Đang bắt đầu...' : 'Bắt đầu chuyến'}
+              </Button>
+            ) : null}
+            {canComplete ? (
+              <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
+                {completing ? 'Đang hoàn tất...' : 'Hoàn tất chuyến'}
               </Button>
             ) : null}
           </>
@@ -184,6 +215,14 @@ function OperationPlanWorkspacePage() {
               <span className="text-sky-400">·</span>
               <button type="button" className="font-medium underline" onClick={handleStart} disabled={starting}>
                 Bắt đầu chuyến (READY → IN_PROGRESS)
+              </button>
+            </>
+          ) : null}
+          {canComplete ? (
+            <>
+              <span className="text-sky-400">·</span>
+              <button type="button" className="font-medium underline" onClick={handleComplete} disabled={completing}>
+                Hoàn tất chuyến (IN_PROGRESS → COMPLETED)
               </button>
             </>
           ) : null}

@@ -64,8 +64,28 @@ class OperationPlanInsuranceServiceImplTest {
         assertThat(response.originalFilename()).isEqualTo("bao-hiem.pdf");
         assertThat(response.url()).isEqualTo("https://s3/presigned");
         assertThat(response.uploadedByAccountId()).isEqualTo(actorId);
+        assertThat(response.status()).isEqualTo(com.ventourkids.management.operationplan.entity.InsuranceStatus.PENDING);
         assertThat(plan.getInsuranceDocuments()).hasSize(1);
         assertThat(plan.getInsuranceDocuments().get(0).getDocumentId()).isEqualTo(metadata.getId());
+    }
+
+    @Test
+    void verify_marksDocumentVerified() {
+        UUID planId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        OperationPlan plan = planWithId(planId);
+        InsuranceDocument doc = new InsuranceDocument();
+        doc.setId(UUID.randomUUID());
+        doc.setStatus(com.ventourkids.management.operationplan.entity.InsuranceStatus.PENDING);
+        plan.getInsuranceDocuments().add(doc);
+        when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(planRepository.save(any(OperationPlan.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InsuranceDocumentResponse response = service.verify(planId, doc.getId(), actorId);
+
+        assertThat(response.status()).isEqualTo(com.ventourkids.management.operationplan.entity.InsuranceStatus.VERIFIED);
+        assertThat(response.verifiedByAccountId()).isEqualTo(actorId);
+        assertThat(doc.getStatus()).isEqualTo(com.ventourkids.management.operationplan.entity.InsuranceStatus.VERIFIED);
     }
 
     @Test

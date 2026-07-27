@@ -48,7 +48,18 @@ public class RosterTemplateValidator {
             Map.entry("notes", "notes"),
             Map.entry("note", "notes"),
             Map.entry("ghichu", "notes"),
-            Map.entry("luuydacbiet", "notes")
+            Map.entry("luuydacbiet", "notes"),
+            Map.entry("foodallergy", "foodAllergies"),
+            Map.entry("foodallergies", "foodAllergies"),
+            Map.entry("diungthucpham", "foodAllergies"),
+            Map.entry("allergy", "foodAllergies"),
+            Map.entry("allergies", "foodAllergies"),
+            Map.entry("medicalseverity", "medicalSeverity"),
+            Map.entry("severity", "medicalSeverity"),
+            Map.entry("mucdonguyhiem", "medicalSeverity"),
+            Map.entry("dietaryrestrictions", "dietaryRestrictions"),
+            Map.entry("diet", "dietaryRestrictions"),
+            Map.entry("chedodinhduong", "dietaryRestrictions")
     );
     private static final List<String> REQUIRED_HEADERS = List.of(
             "fullName",

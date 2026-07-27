@@ -73,6 +73,7 @@ public class TourMediaService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final boolean kafkaEnabled;
+    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     public TourMediaService(
             TourMediaRepository tourMediaRepository,
@@ -87,7 +88,8 @@ public class TourMediaService {
             MediaMetrics mediaMetrics,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled) {
+            @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
         this.tourMediaRepository = tourMediaRepository;
         this.auditLogRepository = auditLogRepository;
         this.documentMetadataRepository = documentMetadataRepository;
@@ -101,6 +103,7 @@ public class TourMediaService {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEnabled = kafkaEnabled;
+        this.consentGateService = consentGateService;
     }
 
     @Transactional
@@ -229,6 +232,15 @@ public class TourMediaService {
             case MY_CHILD -> {
                 accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
                 if (studentId != null) {
+                    if (!consentGateService.isAuthorized(
+                            tourId,
+                            studentId,
+                            com.ventourkids.features.authorization.entity.AuthorizationScope.MEDIA_VISIBILITY)) {
+                        throw new AppException(
+                                "MED-AUTHZ-001",
+                                "Student is not authorized for MEDIA_VISIBILITY on this tour",
+                                HttpStatus.FORBIDDEN);
+                    }
                     yield tourMediaRepository.findVisibleMediaForStudent(
                             tourId,
                             studentId,

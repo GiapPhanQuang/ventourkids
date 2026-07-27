@@ -22,6 +22,7 @@ import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final TourPackageRepository tourPackageRepository;
     private final TourPackageItineraryItemRepository tourPackageItineraryItemRepository;
+    private final OperationPlanService operationPlanService;
 
     private static final ZoneId ZONE_VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
@@ -56,7 +58,8 @@ public class BookingVersionServiceImpl implements BookingVersionService {
             BookingStateMachine bookingStateMachine,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             TourPackageRepository tourPackageRepository,
-            TourPackageItineraryItemRepository tourPackageItineraryItemRepository) {
+            TourPackageItineraryItemRepository tourPackageItineraryItemRepository,
+            OperationPlanService operationPlanService) {
         this.bookingRepository = bookingRepository;
         this.bookingVersionRepository = bookingVersionRepository;
         this.activityRepository = activityRepository;
@@ -64,6 +67,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.tourPackageRepository = tourPackageRepository;
         this.tourPackageItineraryItemRepository = tourPackageItineraryItemRepository;
+        this.operationPlanService = operationPlanService;
     }
 
     @Override
@@ -317,6 +321,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         bookingStateMachine.transition(version.getBooking(), BookingTransitionEvent.PROPOSAL_ACCEPTED,
                 Set.of("SCHOOL_REPRESENTATIVE"), actorAccountId, null);
         bookingRepository.save(version.getBooking());
+
         return toResponse(saved);
     }
 

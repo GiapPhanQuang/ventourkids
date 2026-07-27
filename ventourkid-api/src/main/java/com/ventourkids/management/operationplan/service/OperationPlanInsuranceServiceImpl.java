@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.management.operationplan.dto.InsuranceDocumentResponse;
 import com.ventourkids.management.operationplan.entity.InsuranceDocument;
+import com.ventourkids.management.operationplan.entity.InsuranceStatus;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import org.springframework.http.HttpStatus;
@@ -32,7 +33,8 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
     @Transactional(readOnly = true)
     public List<InsuranceDocumentResponse> findByPlan(UUID planId) {
         return getPlanOrThrow(planId).getInsuranceDocuments().stream()
-                .sorted(Comparator.comparing(InsuranceDocument::getUploadedAt))
+                .sorted(Comparator.comparing(InsuranceDocument::getUploadedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(this::toResponse)
                 .toList();
     }
@@ -49,8 +51,28 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
         document.setOriginalFilename(metadata.getOriginalFilename());
         document.setUploadedAt(Instant.now());
         document.setUploadedByAccountId(actorAccountId);
+        document.setStatus(InsuranceStatus.PENDING);
 
         plan.getInsuranceDocuments().add(document);
+        planRepository.save(plan);
+        return toResponse(document);
+    }
+
+    @Override
+    @Transactional
+    public InsuranceDocumentResponse verify(UUID planId, UUID insuranceDocumentId, UUID actorAccountId) {
+        OperationPlan plan = getPlanOrThrow(planId);
+        InsuranceDocument document = plan.getInsuranceDocuments().stream()
+                .filter(d -> insuranceDocumentId.equals(d.getId()))
+                .findFirst()
+                .orElseThrow(() -> new AppException("OPPLAN_INSURANCE_NOT_FOUND",
+                        "Insurance document not found", HttpStatus.NOT_FOUND));
+        if (document.getStatus() == InsuranceStatus.VERIFIED) {
+            return toResponse(document);
+        }
+        document.setStatus(InsuranceStatus.VERIFIED);
+        document.setVerifiedAt(Instant.now());
+        document.setVerifiedByAccountId(actorAccountId);
         planRepository.save(plan);
         return toResponse(document);
     }
@@ -77,7 +99,14 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
         String url = document.getDocumentId() == null
                 ? null
                 : storageService.generatePresignedGetUrl(document.getDocumentId());
-        return new InsuranceDocumentResponse(document.getId(), document.getOriginalFilename(), url,
-                document.getUploadedAt(), document.getUploadedByAccountId());
+        return new InsuranceDocumentResponse(
+                document.getId(),
+                document.getOriginalFilename(),
+                url,
+                document.getUploadedAt(),
+                document.getUploadedByAccountId(),
+                document.getStatus(),
+                document.getVerifiedAt(),
+                document.getVerifiedByAccountId());
     }
 }

@@ -82,6 +82,7 @@ export function RosterTable({
   onSelectionChange,
   onInvite,
   onResend,
+  onRecordAuthorization,
   inviteStatusMap = {}, // map[studentId -> outcome string] from invitation status query
   // Server-side pagination
   totalElements = 0,
@@ -115,6 +116,8 @@ export function RosterTable({
   }
 
   const showInviteFeature = !!operationPlanId && !!onInvite
+  const showAuthFeature = !!operationPlanId && !!onRecordAuthorization
+  const showSelection = showInviteFeature || showAuthFeature
 
   return (
     <Paper
@@ -174,6 +177,19 @@ export function RosterTable({
                     </Button>
                   )}
                 </>
+              )}
+              {showAuthFeature && (
+                <Button
+                  id="roster-record-auth-btn"
+                  size="small"
+                  variant="outlined"
+                  color="secondary"
+                  disabled={selectedIds.length === 0 || studentsLoading}
+                  onClick={() => onRecordAuthorization(selectedIds)}
+                  sx={{ fontWeight: 700, textTransform: 'none' }}
+                >
+                  Ghi ủy quyền ({selectedIds.length})
+                </Button>
               )}
               {onRefresh && (
                 <Chip
@@ -253,7 +269,7 @@ export function RosterTable({
           <Table stickyHeader size="small">
             <TableHead>
               <TableRow>
-                {showInviteFeature && (
+                {showSelection && (
                   <TableCell padding="checkbox" sx={{ bgcolor: 'grey.50' }}>
                     <Checkbox
                       id="roster-table-select-all-checkbox"
@@ -265,7 +281,7 @@ export function RosterTable({
                     />
                   </TableCell>
                 )}
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: showInviteFeature ? 0 : 3 }}>Học sinh</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pl: showSelection ? 0 : 3 }}>Học sinh</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lớp</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Giới tính</TableCell>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>SĐT Phụ huynh</TableCell>
@@ -294,7 +310,7 @@ export function RosterTable({
                       ...(isChecked && { bgcolor: 'primary.50' }),
                     }}
                   >
-                    {showInviteFeature && (
+                    {showSelection && (
                       <TableCell padding="checkbox">
                         <Checkbox
                           id={`roster-row-checkbox-${student.id}`}
@@ -305,7 +321,7 @@ export function RosterTable({
                         />
                       </TableCell>
                     )}
-                    <TableCell sx={{ pl: showInviteFeature ? 0 : 3, py: 1.5 }}>
+                    <TableCell sx={{ pl: showSelection ? 0 : 3, py: 1.5 }}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
                         <Avatar
                           sx={{

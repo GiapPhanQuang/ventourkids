@@ -73,6 +73,8 @@ class OperationPlanReadyValidatorTest {
     /** Stub mọi nguồn gate về trạng thái "đã đủ điều kiện" — test override từng gate cần fail. */
     private void stubAllPassing(OperationPlan plan) {
         plan.setRosterLockedAt(Instant.now());
+        plan.setSchoolRosterConfirmedAt(Instant.now());
+        plan.setSchoolRosterConfirmationChannel("SCHOOL_ONLINE");
         lenient().when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(0L);
         lenient().when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of());
         lenient().when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(org.mockito.ArgumentMatchers.any(),
@@ -105,6 +107,21 @@ class OperationPlanReadyValidatorTest {
 
         assertThat(result.ready()).isFalse();
         assertThat(gate(result, "G11-roster").passed()).isFalse();
+        assertThat(gate(result, "G11-roster").message()).contains("roster_locked_at");
+    }
+
+    @Test
+    void check_missingSchoolRosterConfirm_failsG11Roster() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        plan.setSchoolRosterConfirmedAt(null);
+        plan.setSchoolRosterConfirmationChannel(null);
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(gate(result, "G11-roster").passed()).isFalse();
+        assertThat(gate(result, "G11-roster").message()).containsIgnoringCase("sĩ số");
     }
 
     // OPPLAN-TC-142 — còn em chưa xếp xe (không có dòng operation_vehicle_rosters active) → G11-group fail.
@@ -192,10 +209,9 @@ class OperationPlanReadyValidatorTest {
         assertThat(result.warnings()).isNotEmpty();
     }
 
-    // OPPLAN-TC-144 — checkpoint thiếu lat/long → G-COORD fail (CHỈ khi coordinateEnabled=true).
+    // OPPLAN-TC-144 — checkpoint thiếu lat/long → G-COORD fail when enabled (default on).
     @Test
-    void check_coordinateGateEnabled_missingLatLng_fails() {
-        gateProperties.setCoordinateEnabled(true);
+    void check_coordinateGateEnabledByDefault_missingLatLng_fails() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationCheckpoint cp = new OperationCheckpoint();
@@ -210,7 +226,8 @@ class OperationPlanReadyValidatorTest {
     }
 
     @Test
-    void check_coordinateGateDisabledByDefault_alwaysPasses() {
+    void check_coordinateGateDisabled_alwaysPasses() {
+        gateProperties.setCoordinateEnabled(false);
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationCheckpoint cp = new OperationCheckpoint();
@@ -236,6 +253,8 @@ class OperationPlanReadyValidatorTest {
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G16-insurance").passed()).isFalse();
+        assertThat(gate(result, "G16-insurance").message())
+                .isEqualTo("Chưa có file bảo hiểm được TM xác nhận (VERIFIED).");
     }
 
     @Test

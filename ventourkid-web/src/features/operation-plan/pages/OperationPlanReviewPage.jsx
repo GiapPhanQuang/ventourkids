@@ -6,6 +6,8 @@ import Button from '../../../shared/components/ui/Button'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import Tabs from '../../../shared/components/ui/Tabs'
+import { useAuthStore } from '../../auth/store/authStore'
+import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import { getOperationPlan, reviewOperationPlan } from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
 import { getBooking } from '../../booking/api/bookingApi'
@@ -37,6 +39,8 @@ const BASE_TABS = [
 function OperationPlanReviewPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
   const [tab, setTab] = useState('Tổng quan')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
@@ -108,6 +112,7 @@ function OperationPlanReviewPage() {
     accompanying,
     reload,
     canEdit: false,
+    canVerify: canVerifyInsurance,
     studentTotalActive,
     onStatsChange: ({ totalActive }) => setStudentTotalActive(totalActive ?? 0),
   }

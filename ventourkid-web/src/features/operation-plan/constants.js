@@ -42,12 +42,12 @@ export const PREP_TASK_CATEGORY_LABELS = {
 }
 
 export const READY_GATE_LABELS = {
-  'G11-roster': 'Danh sách học sinh đã khoá',
+  'G11-roster': 'Sĩ số đã xác nhận & danh sách đã chốt',
   'G11-group': 'Học sinh đã xếp xe',
   'G11-vehicle': 'Xe đủ chỗ',
   'G11-guide': 'Xe có hướng dẫn viên',
   'G-COORD': 'Checkpoint có toạ độ',
-  'G16-insurance': 'Bảo hiểm',
-  'G17-meal': 'Dị ứng thực phẩm',
+  'G16-insurance': 'Bảo hiểm (đã VERIFIED)',
+  'G17-meal': 'Dị ứng thực phẩm (MEAL)',
   'G-PREP': 'Việc chuẩn bị quan trọng',
 }

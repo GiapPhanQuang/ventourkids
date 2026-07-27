@@ -21,6 +21,7 @@ import com.ventourkids.management.destination.entity.Destination;
 import com.ventourkids.management.destination.entity.DestinationStatus;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +66,8 @@ class BookingVersionServiceImplTest {
     private TourPackageRepository tourPackageRepository;
     @Mock
     private TourPackageItineraryItemRepository tourPackageItineraryItemRepository;
+    @Mock
+    private OperationPlanService operationPlanService;
 
     private BookingVersionService bookingVersionService;
 
@@ -72,7 +75,8 @@ class BookingVersionServiceImplTest {
     void setUp() {
         bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
                 activityRepository, bookingStateMachine,
-                schoolRepresentativeProfileRepository, tourPackageRepository, tourPackageItineraryItemRepository);
+                schoolRepresentativeProfileRepository, tourPackageRepository, tourPackageItineraryItemRepository,
+                operationPlanService);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {
@@ -363,6 +367,7 @@ class BookingVersionServiceImplTest {
         assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.ACCEPTED);
         verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
                 java.util.Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID, null);
+        verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
     // === reject() — BR-110 ===

@@ -180,7 +180,8 @@ public class ContractServiceImpl implements ContractService {
     /**
      * Hoàn tất hợp đồng đã ký. Kênh OFFLINE + booking còn PROPOSAL_SENT: bản ký chính là sự chấp
      * nhận của trường (contract-as-acceptance, ADR-ALT-02) → version ACCEPTED (CONTRACT_SIGNED)
-     * + 2 transition PROPOSAL_ACCEPTED rồi TOUR_CONFIRMED. Kênh ONLINE: 1 transition như cũ.
+     * + 2 transition PROPOSAL_ACCEPTED rồi TOUR_CONFIRMED. Kênh ONLINE: ACCEPTED → CONFIRMED.
+     * Duyệt nội dung hợp đồng dùng {@code contracts.status}, không còn trạng thái booking CONTRACT_*.
      */
     @Override
     @Transactional
