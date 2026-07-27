@@ -13,6 +13,8 @@ public record FaceEnrollmentRequest(
         @NotNull UUID schoolId,
         UUID consentRecordId,
         @NotBlank String imageUrl,
+        UUID imageId,
+        UUID faceSampleId,
         String storageProvider,
         String pose,
         BigDecimal qualityScore,

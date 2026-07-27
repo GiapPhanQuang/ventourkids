@@ -10,6 +10,8 @@ import '../../../../shared/theme/app_theme.dart';
 class GuideDashboardPage extends ConsumerWidget {
   const GuideDashboardPage({super.key});
 
+  static const _devTourId = 'aaaaaaaa-0000-4000-8000-000000000001';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
@@ -66,9 +68,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  onTap: () {
-                    context.push('/attendance/offline');
-                  },
+                  onTap: () => _showAttendanceOptions(context),
                 ),
                 _buildActionCard(
                   title: 'Phát sóng Livestream',
@@ -79,10 +79,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     end: Alignment.bottomRight,
                   ),
                   onTap: () {
-                    const devTourId = 'aaaaaaaa-0000-4000-8000-000000000001';
-                    context.push(
-                      '/livestream/setup?tourId=$devTourId',
-                    );
+                    context.push('/livestream/setup?tourId=$_devTourId');
                   },
                 ),
                 _buildActionCard(
@@ -94,7 +91,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     end: Alignment.bottomRight,
                   ),
                   onTap: () {
-                    context.push('/media/timeline');
+                    context.push('/media/timeline?tourId=$_devTourId');
                   },
                 ),
                 _buildActionCard(
@@ -122,13 +119,58 @@ class GuideDashboardPage extends ConsumerWidget {
                     // TODO: Replace with actual active tour ID from state/provider
                     // when tour session management is implemented.
                     // For now, use a dev placeholder that makes the tourId visible.
-                    const devTourId = 'aaaaaaaa-0000-4000-8000-000000000001';
-                    context.push('/incident/list?tourId=$devTourId');
+                    context.push('/incident/list?tourId=$_devTourId');
                   },
                 ),
               ],
             ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAttendanceOptions(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppTheme.surfaceLowest,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Chọn luồng điểm danh',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.face_retouching_natural_outlined),
+                title: const Text('Điểm danh khuôn mặt'),
+                subtitle: const Text(
+                  'Chụp hoặc chọn ảnh để nhận diện học sinh',
+                ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  context.push('/face-attendance');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('Điểm danh offline'),
+                subtitle: const Text('Tải roster, đánh dấu và đồng bộ sau'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  context.push('/attendance/offline');
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
