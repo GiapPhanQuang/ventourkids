@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.operation-plan.ready-gates")
 public class OperationReadyGateProperties {
     private boolean insuranceEnabled = false;
-    private boolean mealAllergyEnabled = false;
+    private boolean mealAllergyEnabled = true;
     private boolean coordinateEnabled = false;
 
     public boolean isInsuranceEnabled() {

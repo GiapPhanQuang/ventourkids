@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Lock, Upload, Users } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Lock, Upload, Users } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import { assignStudentToVehicle, lockOperationPlanRoster } from '../api/operationPlanApi'
+import { rosterApi } from '../../roster/api/rosterApi'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 
 function bookingLabel(booking) {
@@ -54,15 +55,11 @@ function LockRosterButton({ plan, canEdit, studentCount, reload }) {
   )
 }
 
-/**
- * Không có thư viện kéo-thả trong dự án — thay "kéo em vào xe" (EDS-003 §3.2 Tab E) bằng dropdown
- * chọn xe trên từng dòng học sinh, cùng hiệu quả cuối cùng (gọi đúng POST .../students/{id}/vehicle).
- */
-function StudentRow({ student, plan, canEdit, reload }) {
+function StudentRow({ student, plan, canEdit, onAssigned }) {
   const handleChange = async (e) => {
     try {
       await assignStudentToVehicle(plan.id, student.id, { operationVehicleId: e.target.value || null })
-      reload()
+      onAssigned?.()
     } catch (error) {
       toast.error(error?.message || 'Xếp xe không thành công.')
     }
@@ -91,16 +88,69 @@ function StudentRow({ student, plan, canEdit, reload }) {
   )
 }
 
-function StudentsTab({ plan, booking, students, canEdit, reload }) {
-  const [importOpen, setImportOpen] = useState(false)
+const PAGE_SIZE = 50
 
-  // Không đóng modal ở đây — để RosterImportModal tự hiện màn kết quả (thành công/lỗi từng dòng),
-  // người dùng bấm "Hoàn tất" mới đóng (đóng sớm sẽ làm mất luôn thông tin lỗi cần xem).
+/**
+ * Self-paginated student list for opplan (masked names; detail decrypt is on school roster).
+ */
+function StudentsTab({ plan, booking, canEdit, reload, onStatsChange }) {
+  const [importOpen, setImportOpen] = useState(false)
+  const [students, setStudents] = useState([])
+  const [page, setPage] = useState(0)
+  const [totalElements, setTotalElements] = useState(0)
+  const [totalActive, setTotalActive] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [loading, setLoading] = useState(true)
+
+  const loadPage = useCallback(async (nextPage = page) => {
+    if (!plan.bookingId) {
+      setStudents([])
+      setTotalElements(0)
+      setTotalActive(0)
+      setTotalPages(0)
+      setLoading(false)
+      onStatsChange?.({ totalActive: 0, totalElements: 0 })
+      return
+    }
+    setLoading(true)
+    try {
+      const data = await rosterApi.listStudents(plan.bookingId, {
+        status: 'ACTIVE',
+        page: nextPage,
+        size: PAGE_SIZE,
+      })
+      setStudents(data.content || [])
+      setTotalElements(data.totalElements ?? 0)
+      setTotalActive(data.totalActive ?? 0)
+      setTotalPages(data.totalPages ?? 0)
+      setPage(data.page ?? nextPage)
+      onStatsChange?.({
+        totalActive: data.totalActive ?? 0,
+        totalElements: data.totalElements ?? 0,
+      })
+    } catch (error) {
+      toast.error(error?.message || 'Không tải được danh sách học sinh.')
+      setStudents([])
+    } finally {
+      setLoading(false)
+    }
+  }, [onStatsChange, page, plan.bookingId])
+
+  useEffect(() => {
+    void loadPage(0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when plan/booking changes
+  }, [plan.bookingId, plan.rosterLockedAt, plan.vehicles?.length])
+
   const handleImported = () => {
     reload()
+    void loadPage(0)
   }
 
-  // 1 nút / 1 file — backend tự tách học sinh + GV/PH (2026-07-24).
+  const refresh = () => {
+    reload()
+    void loadPage(page)
+  }
+
   const importButton = canEdit && !plan.rosterLockedAt ? (
     <Button variant="dark" size="sm" icon={<Upload size={14} />} onClick={() => setImportOpen(true)}>
       Import danh sách
@@ -117,7 +167,16 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
     />
   )
 
-  if (students.length === 0) {
+  if (loading && students.length === 0) {
+    return (
+      <>
+        <p className="py-8 text-center text-sm text-neutral-500">Đang tải học sinh...</p>
+        {importModal}
+      </>
+    )
+  }
+
+  if (totalActive === 0 && students.length === 0) {
     return (
       <>
         <EmptyState
@@ -137,28 +196,31 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-neutral-500">
-          Import 1 file cho cả học sinh và GV/PH đi kèm. Người đi kèm xem/xếp xe ở tab "Người đi kèm".
+          {totalActive} học sinh ACTIVE · trang {page + 1}/{Math.max(totalPages, 1)} ({PAGE_SIZE}/trang).
+          Tên hiển thị dạng masked — xem chi tiết đầy đủ ở màn Roster trường.
         </p>
         <div className="flex items-center gap-2">
-          <LockRosterButton plan={plan} canEdit={canEdit} studentCount={students.length} reload={reload} />
+          <LockRosterButton plan={plan} canEdit={canEdit} studentCount={totalActive} reload={refresh} />
           {importButton}
         </div>
       </div>
       {unassigned.length > 0 && (
         <p className="rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
-          {unassigned.length} em chưa xếp xe.
+          {unassigned.length} em trên trang này chưa xếp xe (có thể còn em ở trang khác).
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-            Chưa xếp xe ({unassigned.length})
+            Chưa xếp xe (trang này · {unassigned.length})
           </p>
           <div className="mt-2">
             {unassigned.length > 0 ? (
-              unassigned.map((s) => <StudentRow key={s.id} student={s} plan={plan} canEdit={canEdit} reload={reload} />)
+              unassigned.map((s) => (
+                <StudentRow key={s.id} student={s} plan={plan} canEdit={canEdit} onAssigned={refresh} />
+              ))
             ) : (
-              <p className="py-4 text-center text-xs text-neutral-400">Tất cả đã được xếp xe.</p>
+              <p className="py-4 text-center text-xs text-neutral-400">Tất cả trên trang đã xếp xe.</p>
             )}
           </div>
         </Card>
@@ -167,19 +229,48 @@ function StudentsTab({ plan, booking, students, canEdit, reload }) {
           return (
             <Card key={vehicle.id}>
               <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-                {vehicle.vehicleType} {vehicle.plateNumber ? `(${vehicle.plateNumber})` : ''} ({members.length})
+                {vehicle.vehicleType} {vehicle.plateNumber ? `(${vehicle.plateNumber})` : ''} · trang này ({members.length})
+                {typeof vehicle.studentCount === 'number' ? ` · tổng xe ${vehicle.studentCount}` : ''}
               </p>
               <div className="mt-2">
                 {members.length > 0 ? (
-                  members.map((s) => <StudentRow key={s.id} student={s} plan={plan} canEdit={canEdit} reload={reload} />)
+                  members.map((s) => (
+                    <StudentRow key={s.id} student={s} plan={plan} canEdit={canEdit} onAssigned={refresh} />
+                  ))
                 ) : (
-                  <p className="py-4 text-center text-xs text-neutral-400">Chưa có học sinh nào trên xe.</p>
+                  <p className="py-4 text-center text-xs text-neutral-400">Không có học sinh trang này trên xe.</p>
                 )}
               </div>
             </Card>
           )
         })}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<ChevronLeft size={14} />}
+            disabled={page <= 0 || loading}
+            onClick={() => void loadPage(page - 1)}
+          >
+            Trước
+          </Button>
+          <span className="text-xs text-neutral-500">
+            {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalElements)} / {totalElements}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<ChevronRight size={14} />}
+            disabled={page + 1 >= totalPages || loading}
+            onClick={() => void loadPage(page + 1)}
+          >
+            Sau
+          </Button>
+        </div>
+      )}
       {importModal}
     </div>
   )

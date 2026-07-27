@@ -183,7 +183,7 @@ function VehicleRow({ vehicle, planId, canEdit, reload, registryVehicles, tracke
   )
 }
 
-function VehiclesTab({ plan, students, canEdit, reload }) {
+function VehiclesTab({ plan, students, studentTotalActive = 0, canEdit, reload }) {
   const [registryVehicles, setRegistryVehicles] = useState([])
   const [trackers, setTrackers] = useState([])
   const [newType, setNewType] = useState('')
@@ -201,8 +201,9 @@ function VehiclesTab({ plan, students, canEdit, reload }) {
   }, [])
 
   const totalSeats = plan.vehicles.reduce((sum, v) => sum + (v.seatCapacity || 0), 0)
-  const totalStudents = students.length
-  const seatsShort = plan.vehicles.length > 0 && totalSeats < totalStudents
+  // Parent pages pass studentTotalActive (paginated roster); legacy callers may pass students[].
+  const totalStudents = Array.isArray(students) ? students.length : studentTotalActive
+  const seatsShort = plan.vehicles.length > 0 && totalStudents > 0 && totalSeats < totalStudents
 
   const handleCreate = async () => {
     if (!newType.trim()) return
@@ -251,7 +252,7 @@ function VehiclesTab({ plan, students, canEdit, reload }) {
         </div>
       )}
 
-      {canEdit && plan.vehicles.length > 0 && students.length > 0 && (
+      {canEdit && plan.vehicles.length > 0 && totalStudents > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-neutral-50 px-4 py-2.5">
           <p className="text-xs text-neutral-500">
             Xếp học sinh chưa có xe vào xe còn trống, gom theo lớp, theo đúng sức chứa đã khai từng xe.

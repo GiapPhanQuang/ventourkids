@@ -1,6 +1,7 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -42,6 +43,8 @@ class OperationPlanReadyValidatorTest {
     @Mock
     private OperationVehicleRosterRepository vehicleRosterRepository;
     @Mock
+    private BookingRosterAccompanyingRepository accompanyingRepository;
+    @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private InsuranceReadyGate insuranceReadyGate;
@@ -55,7 +58,7 @@ class OperationPlanReadyValidatorTest {
     void setUp() {
         gateProperties = new OperationReadyGateProperties();
         validator = new OperationPlanReadyValidator(checkpointRepository, vehicleRepository, vehicleRosterRepository,
-                tourGuideProfileRepository, gateProperties,
+                accompanyingRepository, tourGuideProfileRepository, gateProperties,
                 insuranceReadyGate, mealAllergyReadyGate);
     }
 
@@ -72,8 +75,11 @@ class OperationPlanReadyValidatorTest {
         plan.setRosterLockedAt(Instant.now());
         lenient().when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(0L);
         lenient().when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of());
+        lenient().when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(0L);
         lenient().when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
                 .thenReturn(List.of());
+        lenient().when(mealAllergyReadyGate.isSatisfied(plan.getId())).thenReturn(true);
     }
 
     // OPPLAN-TC-146 — đủ mọi gate → ready=true.

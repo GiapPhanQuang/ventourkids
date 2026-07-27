@@ -22,7 +22,6 @@ import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettin
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
 import ChatBubbleOutlineOutlinedIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined'
-import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined'
 import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
@@ -73,7 +72,6 @@ const schoolNavSections = [
     label: 'Quản lý tour',
     items: [
       { label: 'Yêu cầu tham quan', path: '/tour-requests', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
-      { label: 'Tour & đặt chỗ', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
     ],
   },
@@ -120,7 +118,6 @@ const adminNavSections = [
   {
     label: 'Vận hành',
     items: [
-      { label: 'Tất cả tour', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
@@ -174,7 +171,6 @@ const staffNavSections = [
         icon: PersonOutlineOutlinedIcon,
         roles: [USER_ROLES.SALES_STAFF, USER_ROLES.TOUR_OPERATOR_STAFF, USER_ROLES.TOUR_MANAGER],
       },
-      { label: 'Tours', path: '/tours', icon: DirectionsBusOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
       { label: 'Quản lý sự cố', path: '/tour-manager/incidents', icon: ReportProblemOutlinedIcon, roles: [USER_ROLES.TOUR_MANAGER] },

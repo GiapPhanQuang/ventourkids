@@ -1,6 +1,7 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.roster.dto.RosterStudentNoteResponse;
 import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
 import com.ventourkids.features.roster.dto.RosterStudentResponse;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
@@ -128,6 +129,35 @@ public class RosterStudentQueryService {
                 .orElse(null);
 
         return toDetailResponse(student, vehicleId);
+    }
+
+    /**
+     * Decrypted notes for students that have special notes (opplan Notes tab).
+     */
+    @Transactional(readOnly = true)
+    public List<RosterStudentNoteResponse> listSpecialNotes(UUID bookingId) {
+        UUID operationPlanId = operationPlanRepository.findByBookingId(bookingId)
+                .map(plan -> plan.getId())
+                .orElse(null);
+        if (operationPlanId == null) {
+            return List.of();
+        }
+        Map<UUID, UUID> vehicleIdByStudentId = vehicleRosterRepository
+                .findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
+                .collect(Collectors.toMap(OperationVehicleRoster::getRosterStudentId,
+                        OperationVehicleRoster::getOperationVehicleId, (a, b) -> a));
+
+        return bookingRosterStudentRepository
+                .findWithNotesByOperationPlanIdAndStatus(operationPlanId, RosterStatus.ACTIVE)
+                .stream()
+                .filter(student -> StringUtils.hasText(student.getNotes()))
+                .map(student -> new RosterStudentNoteResponse(
+                        student.getId(),
+                        student.getFullNameMasked(),
+                        student.getClassName(),
+                        student.getNotes(),
+                        vehicleIdByStudentId.get(student.getId())))
+                .toList();
     }
 
     private RosterStudentResponse toMaskedResponse(UUID bookingId,

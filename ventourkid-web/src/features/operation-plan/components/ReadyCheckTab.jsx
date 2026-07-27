@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Lock, XCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, Lock, Play, Radio, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
-import { getOperationPlanReadyCheck, lockOperationPlan } from '../api/operationPlanApi'
+import { getOperationPlanReadyCheck, lockOperationPlan, startOperationPlan } from '../api/operationPlanApi'
 import { READY_GATE_LABELS } from '../constants'
 
 function ReadyCheckTab({ plan, reload }) {
   const [check, setCheck] = useState(null)
   const [loading, setLoading] = useState(true)
   const [locking, setLocking] = useState(false)
+  const [starting, setStarting] = useState(false)
 
   const fetchCheck = useCallback(() =>
     getOperationPlanReadyCheck(plan.id)
@@ -33,6 +35,19 @@ function ReadyCheckTab({ plan, reload }) {
       fetchCheck()
     } finally {
       setLocking(false)
+    }
+  }
+
+  const handleStart = async () => {
+    setStarting(true)
+    try {
+      await startOperationPlan(plan.id, { reason: 'Bắt đầu từ tab Sẵn sàng' })
+      toast.success('Đã bắt đầu chuyến (IN_PROGRESS).')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không bắt đầu được chuyến.')
+    } finally {
+      setStarting(false)
     }
   }
 
@@ -72,8 +87,31 @@ function ReadyCheckTab({ plan, reload }) {
           Khoá & sẵn sàng
         </Button>
       )}
-      {plan.status !== 'APPROVED' && (
-        <p className="text-xs text-neutral-400">Chỉ khoá được sau khi Quản lý tour duyệt kế hoạch (trạng thái "Đã duyệt").</p>
+      {plan.status === 'READY' && (
+        <div className="flex flex-wrap gap-2">
+          <Button icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
+            {starting ? 'Đang bắt đầu...' : 'Bắt đầu chuyến'}
+          </Button>
+          <Link
+            to={`/tracking?operationPlanId=${plan.id}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+          >
+            <Radio size={14} /> Tracking GPS
+          </Link>
+        </div>
+      )}
+      {plan.status === 'IN_PROGRESS' && (
+        <Link
+          to={`/tracking?operationPlanId=${plan.id}`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
+        >
+          <Radio size={14} /> Mở Tracking GPS
+        </Link>
+      )}
+      {plan.status !== 'APPROVED' && plan.status !== 'READY' && plan.status !== 'IN_PROGRESS' && (
+        <p className="text-xs text-neutral-400">
+          Chỉ khoá được sau khi Quản lý tour duyệt (trạng thái "Đã duyệt"). Sau READY có thể bắt đầu chuyến và mở Tracking.
+        </p>
       )}
     </div>
   )

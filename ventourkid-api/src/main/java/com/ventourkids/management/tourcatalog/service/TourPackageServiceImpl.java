@@ -18,6 +18,7 @@ import com.ventourkids.management.tourcatalog.dto.TagResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
+import com.ventourkids.management.tourcatalog.dto.UpdateItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageImage;
@@ -39,6 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -143,7 +145,7 @@ public class TourPackageServiceImpl implements TourPackageService {
                 }
                 activityId = activity.getId();
             }
-            buildAndSaveItineraryLine(tourPackage, kind, line.getStartTime(), activityId,
+            buildAndSaveItineraryLine(tourPackage, kind, line.getDayNo(), line.getTimeOfDay(), activityId,
                     line.getTitle(), line.getDescription(), line.getSortOrder());
         }
     }
@@ -273,8 +275,39 @@ public class TourPackageServiceImpl implements TourPackageService {
                     "This package already has a " + kind + " slot", HttpStatus.CONFLICT);
         }
 
-        TourPackageItineraryItem saved = buildAndSaveItineraryLine(tourPackage, kind, req.getStartTime(),
+        TourPackageItineraryItem saved = buildAndSaveItineraryLine(tourPackage, kind, req.getDayNo(), req.getTimeOfDay(),
                 req.getActivityId(), req.getTitle(), req.getDescription(), req.getSortOrder());
+        eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
+        return toItineraryResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public TourPackageItineraryItemResponse updateItineraryItem(UUID packageId, UUID itemId,
+            UpdateItineraryItemRequest req, UUID actorAccountId) {
+        TourPackageItineraryItem item = itineraryItemRepository.findById(itemId)
+                .filter(existing -> existing.getTourPackage().getId().equals(packageId))
+                .orElseThrow(() -> new AppException("PKG_ITINERARY_ITEM_NOT_FOUND",
+                        "Itinerary item not found", HttpStatus.NOT_FOUND));
+        if (req.getDayNo() != null) {
+            if (req.getDayNo() < 1) {
+                throw new AppException("PKG_VALIDATION_FAILED", "dayNo must be >= 1", HttpStatus.BAD_REQUEST);
+            }
+            item.setDayNo(req.getDayNo());
+        }
+        if (req.getTimeOfDay() != null) {
+            item.setTimeOfDay(req.getTimeOfDay());
+        }
+        if (req.getTitle() != null) {
+            item.setTitle(StringUtils.hasText(req.getTitle()) ? req.getTitle().trim() : null);
+        }
+        if (req.getDescription() != null) {
+            item.setDescription(StringUtils.hasText(req.getDescription()) ? req.getDescription().trim() : null);
+        }
+        if (req.getSortOrder() != null) {
+            item.setSortOrder(req.getSortOrder());
+        }
+        TourPackageItineraryItem saved = itineraryItemRepository.save(item);
         eventPublisher.publishEvent(new TourPackageUpdatedEvent(packageId, actorAccountId, Instant.now()));
         return toItineraryResponse(saved);
     }
@@ -282,21 +315,24 @@ public class TourPackageServiceImpl implements TourPackageService {
     /**
      * Builds and saves one itinerary stop (shared by inline create and the
      * incremental add endpoint). NORMAL requires a usable activity (two-level
-     * ACTIVE check — the gap ADR-08 left to this module); PICKUP/DROPOFF are
-     * generic anchor slots that carry only a time (activity resolved per-school
-     * at booking time, ADR-BOOKING-student-pickup-dropoff-and-school-anchor
-     * option B). The caller owns the single-anchor-per-kind guard.
+     * ACTIVE check); PICKUP/DROPOFF are generic anchor slots that carry only a
+     * relative day+time (activity resolved per-school at booking time).
      */
     private TourPackageItineraryItem buildAndSaveItineraryLine(TourPackage tourPackage, ActivityKind kind,
-            Instant startTime, UUID activityId, String title, String description, Integer sortOrder) {
-        if (startTime == null) {
-            throw new AppException("PKG_VALIDATION_FAILED", "startTime is required for an itinerary stop",
+            Integer dayNo, LocalTime timeOfDay, UUID activityId, String title, String description, Integer sortOrder) {
+        if (timeOfDay == null) {
+            throw new AppException("PKG_VALIDATION_FAILED", "timeOfDay is required for an itinerary stop",
                     HttpStatus.BAD_REQUEST);
+        }
+        int resolvedDayNo = dayNo != null ? dayNo : 1;
+        if (resolvedDayNo < 1) {
+            throw new AppException("PKG_VALIDATION_FAILED", "dayNo must be >= 1", HttpStatus.BAD_REQUEST);
         }
         TourPackageItineraryItem item = new TourPackageItineraryItem();
         item.setTourPackage(tourPackage);
         item.setKind(kind);
-        item.setStartTime(startTime);
+        item.setDayNo(resolvedDayNo);
+        item.setTimeOfDay(timeOfDay);
         item.setTitle(StringUtils.hasText(title) ? title.trim() : null);
         item.setDescription(StringUtils.hasText(description) ? description.trim() : null);
         item.setSortOrder(sortOrder != null ? sortOrder : 0);
@@ -339,11 +375,12 @@ public class TourPackageServiceImpl implements TourPackageService {
     @Transactional(readOnly = true)
     public List<TourPackageItineraryItemResponse> findItineraryItems(UUID packageId) {
         getOrThrow(packageId);
-        return itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(packageId).stream()
-                // PICKUP always first, DROPOFF always last, NORMAL in the middle by time.
+        return itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId).stream()
+                // PICKUP always first, DROPOFF always last, NORMAL in the middle by day+time.
                 .sorted(Comparator.comparingInt(TourPackageServiceImpl::kindRank)
                         .thenComparing(TourPackageItineraryItem::getSortOrder)
-                        .thenComparing(TourPackageItineraryItem::getStartTime))
+                        .thenComparingInt(TourPackageItineraryItem::getDayNo)
+                        .thenComparing(TourPackageItineraryItem::getTimeOfDay))
                 .map(this::toItineraryResponse)
                 .toList();
     }
@@ -621,7 +658,7 @@ public class TourPackageServiceImpl implements TourPackageService {
     private TourPackageResponse toResponse(TourPackage tourPackage) {
         List<String> tagNames = Arrays.stream(tourPackage.getTags()).sorted().toList();
         int itineraryItemCount = itineraryItemRepository
-                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId()).size();
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(tourPackage.getId()).size();
         return new TourPackageResponse(
                 tourPackage.getId(),
                 tourPackage.getName(),
@@ -663,13 +700,14 @@ public class TourPackageServiceImpl implements TourPackageService {
                     ? "Đón học sinh tại trường"
                     : "Trả học sinh tại trường";
             return new TourPackageItineraryItemResponse(
-                    item.getId(), item.getStartTime(), item.getKind(),
+                    item.getId(), item.getDayNo(), item.getTimeOfDay(), item.getKind(),
                     item.getTitle(), item.getDescription(), item.getSortOrder(),
                     null, label, null, null);
         }
         return new TourPackageItineraryItemResponse(
                 item.getId(),
-                item.getStartTime(),
+                item.getDayNo(),
+                item.getTimeOfDay(),
                 item.getKind(),
                 item.getTitle(),
                 item.getDescription(),

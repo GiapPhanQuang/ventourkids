@@ -46,6 +46,11 @@ export async function lockOperationPlanRoster(id) {
   return unwrap(response)
 }
 
+export async function startOperationPlan(id, payload = {}) {
+  const response = await axiosClient.patch(`/v1/operation-plans/${id}/start`, payload)
+  return unwrap(response)
+}
+
 export async function getOperationPlanReadyCheck(id) {
   const response = await axiosClient.get(`/v1/operation-plans/${id}/ready-check`)
   return unwrap(response)

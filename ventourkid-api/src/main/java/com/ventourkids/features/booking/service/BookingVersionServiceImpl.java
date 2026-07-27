@@ -80,26 +80,37 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         TourPackage tourPackage = tourPackageRepository.findById(booking.getTourPackageId())
                 .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND", "Tour package not found", HttpStatus.NOT_FOUND));
         List<ProposalTemplateResponse.ItineraryItem> itineraryItems = tourPackageItineraryItemRepository
-                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId())
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(tourPackage.getId())
                 .stream()
-                .map(this::toProposalTemplateItem)
+                .map(item -> toProposalTemplateItem(item, booking.getDesiredTourDate()))
                 .toList();
         return new ProposalTemplateResponse(
                 tourPackage.getId(), tourPackage.getName(), tourPackage.getBasePrice(), itineraryItems);
     }
 
-    private ProposalTemplateResponse.ItineraryItem toProposalTemplateItem(TourPackageItineraryItem item) {
+    private ProposalTemplateResponse.ItineraryItem toProposalTemplateItem(TourPackageItineraryItem item,
+            java.time.LocalDate desiredTourDate) {
         ActivityKind kind = item.getKind() == null ? ActivityKind.NORMAL : item.getKind();
         boolean hasActivity = kind == ActivityKind.NORMAL && item.getActivity() != null;
+        Instant startDatetime = materializePackageSchedule(desiredTourDate, item.getDayNo(), item.getTimeOfDay());
         return new ProposalTemplateResponse.ItineraryItem(
                 kind,
                 hasActivity ? item.getActivity().getId() : null,
                 hasActivity ? item.getActivity().getName() : null,
                 hasActivity ? item.getActivity().getDestination().getName() : null,
-                item.getStartTime(),
+                startDatetime,
                 item.getTitle(),
                 item.getDescription(),
                 hasActivity ? item.getActivity().getDetail() : null);
+    }
+
+    /** Package dayNo (1-based) + timeOfDay → absolute Instant on the booking's desired tour date (VN). */
+    private Instant materializePackageSchedule(java.time.LocalDate desiredTourDate, int dayNo, LocalTime timeOfDay) {
+        if (desiredTourDate == null || timeOfDay == null) {
+            return null;
+        }
+        int offset = Math.max(dayNo, 1) - 1;
+        return desiredTourDate.plusDays(offset).atTime(timeOfDay).atZone(ZONE_VN).toInstant();
     }
 
     @Override
@@ -368,16 +379,16 @@ public class BookingVersionServiceImpl implements BookingVersionService {
      */
     private void assertCanView(Booking booking, UUID actorProfileId, Set<String> actorRoles) {
         boolean owns = actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")
-                || actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
-                || actorProfileId.equals(booking.getSalesStaffProfileId())
-                || isSameSchool(actorProfileId, booking.getSchoolId());
+                || (actorProfileId != null && (actorProfileId.equals(booking.getSchoolRepresentativeProfileId())
+                        || actorProfileId.equals(booking.getSalesStaffProfileId())
+                        || isSameSchool(actorProfileId, booking.getSchoolId())));
         if (!owns) {
             throw new AppException("BKG_ACCESS_DENIED", "You do not have access to this booking", HttpStatus.FORBIDDEN);
         }
     }
 
     private boolean isSameSchool(UUID actorProfileId, UUID bookingSchoolId) {
-        if (bookingSchoolId == null) {
+        if (actorProfileId == null || bookingSchoolId == null) {
             return false;
         }
         return schoolRepresentativeProfileRepository.findById(actorProfileId)

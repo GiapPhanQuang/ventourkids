@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FileText } from 'lucide-react'
+import { FileText, Play, Radio } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import Tabs from '../../../shared/components/ui/Tabs'
-import { getOperationPlan, submitOperationPlanForReview } from '../api/operationPlanApi'
+import { getOperationPlan, startOperationPlan, submitOperationPlanForReview } from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
 import { getBooking } from '../../booking/api/bookingApi'
 import BookingSummaryHeader from '../../booking/components/BookingSummaryHeader'
@@ -42,10 +42,11 @@ function OperationPlanWorkspacePage() {
   const [tab, setTab] = useState('Tổng quan')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
-  const [students, setStudents] = useState([])
   const [accompanying, setAccompanying] = useState([])
+  const [studentTotalActive, setStudentTotalActive] = useState(0)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [contractDrawerOpen, setContractDrawerOpen] = useState(false)
 
   const reload = useCallback(async () => {
@@ -55,9 +56,9 @@ function OperationPlanWorkspacePage() {
       if (detail.bookingId) {
         getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
         rosterApi
-          .listStudents(detail.bookingId, { status: 'ACTIVE', size: 1000 })
-          .then((page) => setStudents(page?.content || []))
-          .catch(() => setStudents([]))
+          .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
+          .then((page) => setStudentTotalActive(page?.totalActive ?? 0))
+          .catch(() => setStudentTotalActive(0))
         rosterApi
           .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
           .then(setAccompanying)
@@ -96,15 +97,36 @@ function OperationPlanWorkspacePage() {
     }
   }
 
+  const handleStart = async () => {
+    setStarting(true)
+    try {
+      await startOperationPlan(id, { reason: 'Bắt đầu thủ công từ workspace' })
+      toast.success('Đã bắt đầu chuyến đi (IN_PROGRESS).')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không bắt đầu được chuyến.')
+    } finally {
+      setStarting(false)
+    }
+  }
+
   if (loading || !plan) return null
 
   const canEdit = plan.status === 'PLANNING'
+  const canStart = plan.status === 'READY'
+  const showOpsLinks = ['READY', 'IN_PROGRESS', 'COMPLETED'].includes(plan.status)
 
-  // Bảo hiểm (G16) chỉ nhập được sau khi roster đã chốt — lúc đó mới biết chắc sĩ số cuối để mua
-  // đúng số người (2026-07-24).
   const TABS = plan.rosterLockedAt ? [...BASE_TABS, 'Bảo hiểm'] : BASE_TABS
 
-  const tabProps = { plan, booking, students, accompanying, reload, canEdit }
+  const tabProps = {
+    plan,
+    booking,
+    accompanying,
+    reload,
+    canEdit,
+    studentTotalActive,
+    onStatsChange: ({ totalActive }) => setStudentTotalActive(totalActive ?? 0),
+  }
 
   return (
     <>
@@ -127,6 +149,11 @@ function OperationPlanWorkspacePage() {
                 Gửi duyệt
               </Button>
             ) : null}
+            {canStart ? (
+              <Button size="sm" icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
+                {starting ? 'Đang bắt đầu...' : 'Bắt đầu chuyến'}
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -137,9 +164,30 @@ function OperationPlanWorkspacePage() {
         </p>
       ) : null}
       {!canEdit ? (
-        <p className="-mt-2 mb-4 text-sm text-amber-600">
-          Chỉ xem — kế hoạch chỉ sửa được khi ở trạng thái "Đang lên kế hoạch".
+        <p className="-mt-2 mb-2 text-sm text-amber-600">
+          Chỉ xem nội dung kế hoạch — sửa khi trạng thái "Đang lên kế hoạch". Prep-task vẫn tick được; sau READY dùng thao tác vận hành bên dưới.
         </p>
+      ) : null}
+      {showOpsLinks ? (
+        <div className="-mt-1 mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          <Radio size={14} />
+          <span>Vận hành:</span>
+          <Link className="font-medium underline" to={`/tracking?operationPlanId=${plan.id}`}>
+            Mở Tracking GPS
+          </Link>
+          <span className="text-sky-400">·</span>
+          <Link className="font-medium underline" to={`/tours/${plan.id}/livestream`}>
+            Livestream
+          </Link>
+          {canStart ? (
+            <>
+              <span className="text-sky-400">·</span>
+              <button type="button" className="font-medium underline" onClick={handleStart} disabled={starting}>
+                Bắt đầu chuyến (READY → IN_PROGRESS)
+              </button>
+            </>
+          ) : null}
+        </div>
       ) : null}
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
       <div className="mt-6">

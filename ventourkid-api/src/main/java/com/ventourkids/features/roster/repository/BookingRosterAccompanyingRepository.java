@@ -33,6 +33,8 @@ public interface BookingRosterAccompanyingRepository extends JpaRepository<Booki
 
     List<BookingRosterAccompanying> findByOperationPlan_Id(UUID operationPlanId);
 
+    long countByOperationVehicleIdAndRosterStatus(UUID operationVehicleId, AccompanyingRosterStatus rosterStatus);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update BookingRosterAccompanying adult

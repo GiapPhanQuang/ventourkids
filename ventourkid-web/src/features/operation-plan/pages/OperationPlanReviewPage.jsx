@@ -14,11 +14,25 @@ import { STATUS_LABELS } from '../constants'
 import OverviewTab from '../components/OverviewTab'
 import CheckpointsTab from '../components/CheckpointsTab'
 import VehiclesTab from '../components/VehiclesTab'
+import GuideAssignmentTab from '../components/GuideAssignmentTab'
 import StudentsTab from '../components/StudentsTab'
+import AccompanyingTab from '../components/AccompanyingTab'
+import NotesTab from '../components/NotesTab'
 import PrepTasksTab from '../components/PrepTasksTab'
+import InsuranceTab from '../components/InsuranceTab'
 import ReadyCheckTab from '../components/ReadyCheckTab'
 
-const TABS = ['Tổng quan', 'Lịch trình', 'Xe', 'Học sinh', 'Chuẩn bị', 'Sẵn sàng']
+const BASE_TABS = [
+  'Tổng quan',
+  'Lịch trình',
+  'Xe',
+  'Hướng dẫn viên',
+  'Học sinh',
+  'Lưu ý đặc biệt',
+  'Người đi kèm',
+  'Chuẩn bị',
+  'Sẵn sàng',
+]
 
 function OperationPlanReviewPage() {
   const { id } = useParams()
@@ -26,7 +40,8 @@ function OperationPlanReviewPage() {
   const [tab, setTab] = useState('Tổng quan')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
-  const [students, setStudents] = useState([])
+  const [accompanying, setAccompanying] = useState([])
+  const [studentTotalActive, setStudentTotalActive] = useState(0)
   const [loading, setLoading] = useState(true)
   const [returnNote, setReturnNote] = useState('')
   const [showReturnForm, setShowReturnForm] = useState(false)
@@ -38,9 +53,14 @@ function OperationPlanReviewPage() {
       setPlan(detail)
       if (detail.bookingId) {
         getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
-        rosterApi.listStudents(detail.bookingId, { status: 'ACTIVE', size: 1000 })
-          .then((page) => setStudents(page?.content || []))
-          .catch(() => setStudents([]))
+        rosterApi
+          .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
+          .then((page) => setStudentTotalActive(page?.totalActive ?? 0))
+          .catch(() => setStudentTotalActive(0))
+        rosterApi
+          .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
+          .then(setAccompanying)
+          .catch(() => setAccompanying([]))
       }
     } catch (error) {
       toast.error(error?.message || 'Không tải được kế hoạch vận hành.')
@@ -81,7 +101,16 @@ function OperationPlanReviewPage() {
 
   if (loading || !plan) return null
 
-  const tabProps = { plan, booking, students, reload, canEdit: false }
+  const TABS = plan.rosterLockedAt ? [...BASE_TABS, 'Bảo hiểm'] : BASE_TABS
+  const tabProps = {
+    plan,
+    booking,
+    accompanying,
+    reload,
+    canEdit: false,
+    studentTotalActive,
+    onStatsChange: ({ totalActive }) => setStudentTotalActive(totalActive ?? 0),
+  }
   const isInReview = plan.status === 'IN_REVIEW'
 
   return (
@@ -120,8 +149,12 @@ function OperationPlanReviewPage() {
         {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
         {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
         {tab === 'Xe' && <VehiclesTab {...tabProps} />}
+        {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
         {tab === 'Học sinh' && <StudentsTab {...tabProps} />}
+        {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
+        {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
         {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
+        {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
         {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
       </div>
     </>

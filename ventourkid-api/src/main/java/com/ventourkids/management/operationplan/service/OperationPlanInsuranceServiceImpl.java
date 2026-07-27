@@ -74,7 +74,9 @@ public class OperationPlanInsuranceServiceImpl implements OperationPlanInsurance
     }
 
     private InsuranceDocumentResponse toResponse(InsuranceDocument document) {
-        String url = storageService.generatePresignedGetUrl(document.getDocumentId());
+        String url = document.getDocumentId() == null
+                ? null
+                : storageService.generatePresignedGetUrl(document.getDocumentId());
         return new InsuranceDocumentResponse(document.getId(), document.getOriginalFilename(), url,
                 document.getUploadedAt(), document.getUploadedByAccountId());
     }

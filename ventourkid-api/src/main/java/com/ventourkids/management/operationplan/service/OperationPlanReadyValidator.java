@@ -2,6 +2,8 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReadyGateResult;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -29,6 +31,7 @@ public class OperationPlanReadyValidator {
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
+    private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationReadyGateProperties gateProperties;
     private final InsuranceReadyGate insuranceReadyGate;
@@ -37,6 +40,7 @@ public class OperationPlanReadyValidator {
     public OperationPlanReadyValidator(OperationCheckpointRepository checkpointRepository,
             OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
+            BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationReadyGateProperties gateProperties,
             InsuranceReadyGate insuranceReadyGate,
@@ -44,6 +48,7 @@ public class OperationPlanReadyValidator {
         this.checkpointRepository = checkpointRepository;
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
+        this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.gateProperties = gateProperties;
         this.insuranceReadyGate = insuranceReadyGate;
@@ -82,19 +87,22 @@ public class OperationPlanReadyValidator {
                 passed ? null : unassigned + " học sinh chưa được xếp vào xe nào.");
     }
 
-    // G11-vehicle — BR-32: seat_capacity >= sĩ số xe. accompanying_adults_count CHƯA có ở booking
-    // (gap ghi nhận — xem memory project_resource_mgmt_docs), tạm tính thuần số học sinh trên xe.
+    // G11-vehicle — BR-32: seat_capacity >= sĩ số trên xe (học sinh + người lớn đi kèm đã xếp).
     private ReadyGateResult checkVehicleCapacity(OperationPlan plan) {
         List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
         List<String> problems = new ArrayList<>();
         for (OperationVehicle vehicle : vehicles) {
             long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
-            if (studentCount == 0) {
+            long adultCount = accompanyingRepository.countByOperationVehicleIdAndRosterStatus(
+                    vehicle.getId(), AccompanyingRosterStatus.ACTIVE);
+            long occupied = studentCount + adultCount;
+            if (occupied == 0) {
                 continue;
             }
-            if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() < studentCount) {
+            if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() < occupied) {
                 problems.add("Xe \"" + vehicle.getVehicleType() + "\" (" + studentCount
-                        + " học sinh) vượt sức chứa xe (" + vehicle.getSeatCapacity() + ").");
+                        + " học sinh + " + adultCount + " người đi kèm = " + occupied
+                        + ") vượt sức chứa xe (" + vehicle.getSeatCapacity() + ").");
             }
         }
         boolean passed = problems.isEmpty();

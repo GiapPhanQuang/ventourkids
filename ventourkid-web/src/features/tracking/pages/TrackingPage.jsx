@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -192,14 +193,16 @@ function AlertList({ alerts, canAcknowledge, canResolve, onAcknowledge, onResolv
 export default function TrackingPage() {
   const user = useAuthStore((state) => state.user)
   const role = getUserRole(user)
+  const [searchParams] = useSearchParams()
+  const initialPlanId = searchParams.get('operationPlanId') || ''
   const [operationPage, setOperationPage] = useState({ content: [], number: 0, totalPages: 0 })
   const [operationPageNumber, setOperationPageNumber] = useState(0)
   const [operationSearch, setOperationSearch] = useState('')
   const [operationKeyword, setOperationKeyword] = useState('')
   const [operationsLoading, setOperationsLoading] = useState(false)
   const [operationsError, setOperationsError] = useState('')
-  const [operationPlanId, setOperationPlanId] = useState('')
-  const operationPlanIdRef = useRef('')
+  const [operationPlanId, setOperationPlanId] = useState(initialPlanId)
+  const operationPlanIdRef = useRef(initialPlanId)
   const [selectedAssignmentId, setSelectedAssignmentId] = useState('')
   const [deviceFilter, setDeviceFilter] = useState('')
   const [resolveAlert, setResolveAlert] = useState(null)
@@ -233,13 +236,18 @@ export default function TrackingPage() {
       setOperationPage(page || { content: [], number: 0, totalPages: 0 })
       setOperationsError('')
       const items = page?.content ?? []
-      if (items.length && !items.some((item) => item.operationPlanId === operationPlanIdRef.current)) {
+      const preferred = operationPlanIdRef.current
+      if (preferred && items.some((item) => item.operationPlanId === preferred)) {
+        // keep deep-linked plan
+      } else if (items.length && !items.some((item) => item.operationPlanId === preferred)) {
         operationPlanIdRef.current = items[0].operationPlanId
         setOperationPlanId(operationPlanIdRef.current)
         setSelectedAssignmentId('')
       } else if (!items.length) {
-        operationPlanIdRef.current = ''
-        setOperationPlanId('')
+        if (!preferred) {
+          operationPlanIdRef.current = ''
+          setOperationPlanId('')
+        }
       }
     } catch (reason) {
       setOperationsError(reason?.message || 'Không thể tải danh sách chuyến đi.')

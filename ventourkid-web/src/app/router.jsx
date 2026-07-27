@@ -15,7 +15,6 @@ import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
-import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
@@ -209,10 +208,6 @@ export const router = createBrowserRouter([
               // === Incident Management (Epic 17) ===
               { path: '/tour-manager/incidents', element: incidentManagerAccess(<IncidentManagementPage />) },
               { path: '/tour-manager/incidents/statistics', element: incidentManagerAccess(<IncidentStatisticsPage />) },
-              {
-                path: '/tours',
-                element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,
-              },
               {
                 path: '/tracking',
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,

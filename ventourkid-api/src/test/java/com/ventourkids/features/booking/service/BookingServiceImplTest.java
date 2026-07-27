@@ -324,6 +324,15 @@ class BookingServiceImplTest {
         assertThat(response.id()).isEqualTo(BOOKING_ID);
     }
 
+    @Test
+    void findById_withTourOperatorStaff_shouldReturnBookingForWorkspaceSummary() {
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, null, Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(response.id()).isEqualTo(BOOKING_ID);
+    }
+
     // === findAll() — Sales Staff queue shows only bookings assigned to them (round-robin) ===
     @Test
     void findAll_withSalesStaff_shouldQueryOnlyBookingsAssignedToThem() {
@@ -334,6 +343,18 @@ class BookingServiceImplTest {
 
         assertThat(result).hasSize(1);
         org.mockito.Mockito.verify(bookingRepository).findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+    }
+
+    @Test
+    void findAll_withTourOperatorStaff_andNullProfileId_shouldListAllWithoutFindByIdNull() {
+        when(bookingRepository.findAll()).thenReturn(List.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+
+        List<BookingResponse> result = bookingService.findAll(null, Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(result).hasSize(1);
+        org.mockito.Mockito.verify(bookingRepository).findAll();
+        org.mockito.Mockito.verify(schoolRepresentativeProfileRepository, org.mockito.Mockito.never())
+                .findById(null);
     }
 
     // === Seat+snapshot (2026-07-12): booking mang school_id (party), quyền theo TRƯỜNG ===

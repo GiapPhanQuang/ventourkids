@@ -13,6 +13,7 @@ import com.ventourkids.features.roster.dto.RosterReImportMode;
 import com.ventourkids.features.roster.dto.RosterImportRequest;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
+import com.ventourkids.features.roster.dto.RosterStudentNoteResponse;
 import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
 import com.ventourkids.features.roster.dto.RosterStudentResponse;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
@@ -160,6 +161,29 @@ public class RosterController {
         }
         return ResponseEntity.ok(ApiResponse.success("Roster students retrieved",
                 rosterStudentQueryService.list(bookingId, status, className, query, page, size)));
+    }
+
+    /**
+     * Students with special notes (decrypted notes only for flagged rows).
+     * Must be declared before {@code /students/{studentId}} to avoid path capture.
+     */
+    @GetMapping("/students/notes")
+    public ResponseEntity<ApiResponse<List<RosterStudentNoteResponse>>> listStudentNotes(
+            @PathVariable UUID bookingId,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Roster student notes retrieved",
+                rosterStudentQueryService.listSpecialNotes(bookingId)));
     }
 
     /**

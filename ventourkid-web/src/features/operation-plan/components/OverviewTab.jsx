@@ -2,14 +2,15 @@ import { Bus, ListChecks, MapPin, Users } from 'lucide-react'
 
 import Card from '../../../shared/components/ui/Card'
 
-/** Tổng quan — số HS ở đây là ROSTER THỰC TẾ (đã nhập), khác số cam kết ban đầu ở BookingSummaryHeader phía trên (ước tính lúc chốt đề xuất). */
-function OverviewTab({ plan, booking, students }) {
-  const unassignedStudents = students.filter((s) => !s.operationVehicleId).length
+/** Tổng quan — số HS dùng totalActive từ API (không đếm theo trang hiện tại). */
+function OverviewTab({ plan, booking, studentTotalActive = 0 }) {
+  const assignedOnVehicles = plan.vehicles.reduce((sum, v) => sum + (v.studentCount || 0), 0)
+  const unassignedStudents = Math.max(0, studentTotalActive - assignedOnVehicles)
   const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
   const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE').length
   const donePrepTasks = plan.prepTasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length
   const committedCount = booking?.expectedStudentCount
-  const countDiffers = committedCount != null && committedCount !== students.length
+  const countDiffers = committedCount != null && committedCount !== studentTotalActive
 
   const cards = [
     {
@@ -27,12 +28,14 @@ function OverviewTab({ plan, booking, students }) {
     {
       icon: Users,
       label: 'Học sinh (roster thực tế)',
-      value: `${students.length} em`,
+      value: `${studentTotalActive} em`,
       hint: countDiffers
         ? `Khác số cam kết ban đầu (${committedCount} em) — kiểm tra lại nếu chưa chủ đích`
         : unassignedStudents > 0
           ? `${unassignedStudents} em chưa xếp xe`
-          : 'Đã xếp xe đầy đủ',
+          : studentTotalActive > 0
+            ? 'Đã xếp xe đầy đủ'
+            : 'Chưa có học sinh',
     },
     {
       icon: ListChecks,

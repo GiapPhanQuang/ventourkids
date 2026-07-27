@@ -59,6 +59,12 @@ export const rosterApi = {
     return unwrap(response)
   },
 
+  listStudentNotes: async (bookingId) => {
+    if (!bookingId) return []
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/notes`)
+    return unwrap(response, [])
+  },
+
   listAccompanying: async (bookingId, filters = {}) => {
     if (!bookingId) return []
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/accompanying`, {

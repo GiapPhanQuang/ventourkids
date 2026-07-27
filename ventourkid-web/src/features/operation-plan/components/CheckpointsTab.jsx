@@ -16,7 +16,7 @@ const toLocalInput = (isoString) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function CheckpointRow({ checkpoint, planId, canEdit, reload }) {
+function CheckpointRow({ checkpoint, planId, canEdit, canConfirmMealAllergy, reload }) {
   const [draft, setDraft] = useState({
     name: checkpoint.name,
     description: checkpoint.description || '',
@@ -72,6 +72,17 @@ function CheckpointRow({ checkpoint, planId, canEdit, reload }) {
           {missingCoordinates && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
               <AlertTriangle size={11} /> Chưa có toạ độ
+            </span>
+          )}
+          {checkpoint.kind === 'MEAL' && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium ${
+                checkpoint.mealAllergyConfirmedAt
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-amber-50 text-amber-700'
+              }`}
+            >
+              {checkpoint.mealAllergyConfirmedAt ? 'G17 đã xác nhận dị ứng' : 'G17 chưa xác nhận dị ứng'}
             </span>
           )}
         </div>
@@ -160,6 +171,39 @@ function CheckpointRow({ checkpoint, planId, canEdit, reload }) {
           </Button>
         </div>
       )}
+
+      {checkpoint.kind === 'MEAL' && canConfirmMealAllergy && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+          <p className="text-xs text-neutral-500">
+            Gate G17: xác nhận đã kiểm tra dị ứng thực phẩm (học sinh CRITICAL / lưu ý) cho bữa ăn này.
+          </p>
+          <Button
+            size="sm"
+            variant={checkpoint.mealAllergyConfirmedAt ? 'outline' : 'dark'}
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true)
+              try {
+                await updateOperationCheckpoint(planId, checkpoint.id, {
+                  mealAllergyConfirmed: !checkpoint.mealAllergyConfirmedAt,
+                })
+                toast.success(
+                  checkpoint.mealAllergyConfirmedAt
+                    ? 'Đã gỡ xác nhận dị ứng.'
+                    : 'Đã xác nhận kiểm tra dị ứng thực phẩm.',
+                )
+                reload()
+              } catch (error) {
+                toast.error(error?.message || 'Không cập nhật được xác nhận G17.')
+              } finally {
+                setSaving(false)
+              }
+            }}
+          >
+            {checkpoint.mealAllergyConfirmedAt ? 'Gỡ xác nhận G17' : 'Xác nhận dị ứng (G17)'}
+          </Button>
+        </div>
+      )}
     </Card>
   )
 }
@@ -175,13 +219,22 @@ function CheckpointsTab({ plan, canEdit, reload }) {
     )
   }
 
+  const canConfirmMealAllergy = ['PLANNING', 'APPROVED'].includes(plan.status)
+
   return (
     <div className="space-y-3">
       {plan.checkpoints
         .slice()
         .sort((a, b) => a.sortOrder - b.sortOrder)
         .map((cp) => (
-          <CheckpointRow key={cp.id} checkpoint={cp} planId={plan.id} canEdit={canEdit} reload={reload} />
+          <CheckpointRow
+            key={cp.id}
+            checkpoint={cp}
+            planId={plan.id}
+            canEdit={canEdit}
+            canConfirmMealAllergy={canConfirmMealAllergy}
+            reload={reload}
+          />
         ))}
     </div>
   )

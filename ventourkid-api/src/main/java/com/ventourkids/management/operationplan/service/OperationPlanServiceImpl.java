@@ -3,6 +3,7 @@ package com.ventourkids.management.operationplan.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.BookingVersionVehicle;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
@@ -220,18 +221,51 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public OperationPlanDetailResponse getDetail(UUID planId) {
-        return toDetail(getOrThrow(planId));
+        OperationPlan plan = getOrThrow(planId);
+        backfillSeedIfEmpty(plan);
+        return toDetail(plan);
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public OperationPlanDetailResponse getDetailByBooking(UUID bookingId) {
         OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
                         "Operation plan not found for booking", HttpStatus.NOT_FOUND));
+        backfillSeedIfEmpty(plan);
         return toDetail(plan);
+    }
+
+    /**
+     * Tự chữa lành lịch trình/xe khi mở workspace: một số plan cũ được tạo lúc booking version chưa
+     * có itinerary (hoặc plan chưa gắn bookingVersionId) nên checkpoints rỗng và không bao giờ được
+     * seed lại — {@link #ensureForConfirmedBooking} chỉ chạy khi ký hợp đồng/import roster. Ở đây ta
+     * resolve version chấp nhận của booking rồi seed idempotent (chỉ ghi khi đang trống).
+     */
+    private void backfillSeedIfEmpty(OperationPlan plan) {
+        boolean checkpointsEmpty = !operationCheckpointRepository.existsByOperationPlanId(plan.getId());
+        boolean vehiclesEmpty = !operationVehicleRepository.existsByOperationPlanId(plan.getId());
+        if (!checkpointsEmpty && !vehiclesEmpty) {
+            return;
+        }
+        UUID versionId = plan.getBookingVersionId();
+        if (versionId == null) {
+            versionId = bookingVersionRepository
+                    .findByBooking_IdAndStatus(plan.getBookingId(), BookingVersionStatus.ACCEPTED)
+                    .map(BookingVersion::getId)
+                    .orElse(null);
+            if (versionId != null) {
+                plan.setBookingVersionId(versionId);
+                operationPlanRepository.save(plan);
+            }
+        }
+        if (versionId == null) {
+            return;
+        }
+        seedCheckpointsIfEmpty(plan, versionId);
+        seedVehiclesIfEmpty(plan, versionId);
     }
 
     @Override
@@ -415,10 +449,28 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         if (req.getLongitude() != null) {
             cp.setLongitude(req.getLongitude());
         }
+        if (req.getMealAllergyConfirmed() != null) {
+            if (!"MEAL".equalsIgnoreCase(cp.getKind())) {
+                throw new AppException("OPPLAN_MEAL_ALLERGY_INVALID",
+                        "Chỉ xác nhận dị ứng thực phẩm trên checkpoint loại MEAL", HttpStatus.BAD_REQUEST);
+            }
+            if (Boolean.TRUE.equals(req.getMealAllergyConfirmed())) {
+                cp.setMealAllergyConfirmedAt(Instant.now());
+                cp.setMealAllergyConfirmedBy(actorAccountId);
+            } else {
+                cp.setMealAllergyConfirmedAt(null);
+                cp.setMealAllergyConfirmedBy(null);
+            }
+        }
         OperationCheckpoint saved = operationCheckpointRepository.save(cp);
+        return toCheckpointResponse(saved);
+    }
+
+    private OperationCheckpointResponse toCheckpointResponse(OperationCheckpoint saved) {
         return new OperationCheckpointResponse(saved.getId(), saved.getSortOrder(), saved.getKind(),
                 saved.getActivityId(), saved.getName(), saved.getDescription(), saved.getPlannedStart(),
-                saved.getPlannedEnd(), saved.getLatitude(), saved.getLongitude());
+                saved.getPlannedEnd(), saved.getLatitude(), saved.getLongitude(),
+                saved.getMealAllergyConfirmedAt());
     }
 
     /** OPPLAN_NOT_LEAD nếu actor không phải lead của plan này và cũng không phải TM/Admin. */
@@ -443,10 +495,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         List<OperationCheckpointResponse> checkpoints = operationCheckpointRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(plan.getId())
                 .stream()
-                .map(cp -> new OperationCheckpointResponse(
-                        cp.getId(), cp.getSortOrder(), cp.getKind(), cp.getActivityId(),
-                        cp.getName(), cp.getDescription(), cp.getPlannedStart(), cp.getPlannedEnd(),
-                        cp.getLatitude(), cp.getLongitude()))
+                .map(this::toCheckpointResponse)
                 .toList();
         List<OperationVehicleResponse> vehicles = operationVehicleRepository
                 .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())

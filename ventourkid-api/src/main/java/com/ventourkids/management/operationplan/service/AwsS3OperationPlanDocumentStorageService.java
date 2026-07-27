@@ -66,6 +66,9 @@ public class AwsS3OperationPlanDocumentStorageService implements OperationPlanDo
 
     @Override
     public String generatePresignedGetUrl(UUID documentId) {
+        if (documentId == null) {
+            throw new IllegalArgumentException("Document id must not be null");
+        }
         DocumentMetadata metadata = documentMetadataRepository.findById(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Document not found"));
 
