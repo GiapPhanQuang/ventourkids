@@ -147,7 +147,8 @@ public class MosquittoDynamicSecurityClient {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Mosquitto provisioning was interrupted", exception);
         } catch (Exception exception) {
-            throw new IllegalStateException("Mosquitto dynamic-security command failed", exception);
+            String detail = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+            throw new IllegalStateException("Mosquitto dynamic-security command failed: " + detail, exception);
         } finally {
             disconnect(client);
         }
