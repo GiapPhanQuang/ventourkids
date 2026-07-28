@@ -576,9 +576,12 @@ public class FaceVectorService {
             MultipartFile file) {
         validateFaceImageFile(file);
         byte[] originalBytes = readUpload(file);
-        byte[] bytes = normalizeImageForInsightFace(originalBytes);
         String safeName = asJpegFilename(sanitizeFilename(file.getOriginalFilename()));
-        FaceEmbeddingProbe probe = extractFirstEmbedding(bytes, safeName, "attendance image", true);
+        FaceEmbeddingProbe probe = extractFirstEmbedding(originalBytes, safeName, "attendance image", false);
+        if (probe.firstFace() == null) {
+            byte[] bytes = normalizeImageForInsightFace(originalBytes);
+            probe = extractFirstEmbedding(bytes, safeName, "attendance image", true);
+        }
         InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
         if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
             throw new AppException(

@@ -265,12 +265,19 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             topK: 1,
           );
       if (!mounted) return;
+      final accepted = _isAttendanceAccepted(result);
       setState(() {
-        _attendanceResult = result;
-        _message = result.detectedStudentId == null
-            ? 'Chưa tìm thấy học sinh phù hợp.'
-            : 'Điểm danh thành công.';
+        _attendanceResult = accepted ? result : null;
+        _message = accepted ? 'Điểm danh thành công.' : null;
+        _error = accepted ? null : _attendanceResultMessage(result);
+        if (!accepted) {
+          _capturedFile = null;
+          _scanRound += 1;
+        }
       });
+      if (!accepted) {
+        await _deleteQuietly(file.path);
+      }
     } on Object catch (error) {
       if (!mounted) return;
       _setError(_friendlyError(error, fallback: 'Chưa điểm danh được.'));
@@ -338,6 +345,23 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       if (ids.contains(student.rosterStudentId)) return student;
     }
     return null;
+  }
+
+  bool _isAttendanceAccepted(FaceAttendanceCaptureResult result) {
+    final value = result.result.toUpperCase();
+    return value == 'MATCHED' ||
+        (value == 'LOW_CONFIDENCE' && result.confidence >= 0.60);
+  }
+
+  String _attendanceResultMessage(FaceAttendanceCaptureResult result) {
+    final value = result.result.toUpperCase();
+    if (value == 'LOW_CONFIDENCE') {
+      return 'Khuôn mặt gần giống học sinh trong roster nhưng chưa đủ chắc chắn để điểm danh. Vui lòng quét lại với mặt rõ hơn.';
+    }
+    if (value == 'NOT_MATCHED') {
+      return 'Chưa tìm thấy học sinh phù hợp trong roster của tour này.';
+    }
+    return 'Chưa điểm danh được. Vui lòng quét lại.';
   }
 
   void _setError(String message) {

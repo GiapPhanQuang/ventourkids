@@ -38,10 +38,12 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   CameraController? _controller;
   Timer? _timer;
   bool _initializing = true;
+  bool _analyzingFrame = false;
   bool _capturing = false;
   bool _completed = false;
   int _cameraStartToken = 0;
   int _stableFrames = 0;
+  DateTime _lastFrameScanAt = DateTime.fromMillisecondsSinceEpoch(0);
   String _status = 'Đang mở camera...';
 
   @override
@@ -60,14 +62,14 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       if (widget.enabled) {
         _startScanLoop();
       } else {
-        _timer?.cancel();
+        unawaited(_stopScanLoop());
       }
     }
   }
 
   Future<void> _startCamera() async {
     final startToken = ++_cameraStartToken;
-    _timer?.cancel();
+    await _stopScanLoop();
     setState(() {
       _initializing = true;
       _status = 'Đang mở camera...';
@@ -95,7 +97,14 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         ResolutionPreset.medium,
         ResolutionPreset.low,
       ]) {
-        controller = CameraController(frontCamera, preset, enableAudio: false);
+        controller = CameraController(
+          frontCamera,
+          preset,
+          enableAudio: false,
+          imageFormatGroup: Platform.isAndroid
+              ? ImageFormatGroup.nv21
+              : ImageFormatGroup.bgra8888,
+        );
         try {
           await controller.initialize();
           lastError = null;
@@ -139,13 +148,85 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
 
   void _startScanLoop() {
     _timer?.cancel();
-    if (!widget.enabled || _completed) return;
-    _timer = Timer.periodic(widget.scanInterval, (_) {
-      _scanOnce();
-    });
+    final controller = _controller;
+    if (!widget.enabled ||
+        _completed ||
+        controller == null ||
+        !controller.value.isInitialized ||
+        controller.value.isStreamingImages) {
+      return;
+    }
+    _lastFrameScanAt = DateTime.fromMillisecondsSinceEpoch(0);
+    unawaited(
+      controller.startImageStream(_onCameraImage).catchError((Object error) {
+        if (!mounted || _completed) return;
+        _startFallbackCaptureLoop();
+      }),
+    );
   }
 
-  Future<void> _scanOnce() async {
+  void _startFallbackCaptureLoop() {
+    _timer?.cancel();
+    if (!widget.enabled || _completed) return;
+    _timer = Timer.periodic(
+      const Duration(milliseconds: 1600),
+      (_) => _scanFileOnce(),
+    );
+  }
+
+  void _onCameraImage(CameraImage image) {
+    final controller = _controller;
+    if (!mounted ||
+        !widget.enabled ||
+        _completed ||
+        _capturing ||
+        _analyzingFrame ||
+        controller == null ||
+        !controller.value.isInitialized) {
+      return;
+    }
+
+    final now = DateTime.now();
+    if (now.difference(_lastFrameScanAt) < widget.scanInterval) {
+      return;
+    }
+    _lastFrameScanAt = now;
+    _analyzingFrame = true;
+    unawaited(
+      _assessCameraFrame(image).whenComplete(() => _analyzingFrame = false),
+    );
+  }
+
+  Future<void> _assessCameraFrame(CameraImage image) async {
+    final controller = _controller;
+    if (controller == null) return;
+    try {
+      final detection = await widget.faceService.assessCameraImage(
+        image,
+        camera: controller.description,
+        deviceOrientation: controller.value.deviceOrientation,
+        pose: widget.pose,
+      );
+      if (!mounted || detection == null) return;
+
+      _setStatus(detection.message);
+      if (!detection.ready) {
+        _stableFrames = 0;
+        return;
+      }
+
+      _stableFrames += 1;
+      if (_stableFrames >= widget.requiredStableFrames) {
+        await _captureConfirmedFace(detection);
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      _stableFrames = 0;
+      _setStatus('Đang thử lại: ${_cameraErrorMessage(error)}');
+    }
+  }
+
+  Future<void> _scanFileOnce() async {
     final controller = _controller;
     if (!mounted ||
         !widget.enabled ||
@@ -171,18 +252,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       if (detection.ready) {
         _stableFrames += 1;
         if (_stableFrames >= widget.requiredStableFrames) {
-          _completed = true;
-          _timer?.cancel();
-          setState(() => _status = 'Đã phát hiện khuôn mặt ổn định.');
-          final normalizedPath = await widget.faceService
-              .normalizeJpegForUpload(file.path);
-          final capturedFile = normalizedPath == file.path
-              ? file
-              : XFile(normalizedPath);
-          if (normalizedPath != file.path) {
-            await _deleteQuietly(file.path);
-          }
-          await widget.onCaptured(capturedFile, detection);
+          await _finishWithCapturedFile(file, detection);
           return;
         }
       } else {
@@ -200,6 +270,77 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
     }
   }
 
+  Future<void> _captureConfirmedFace(
+    MobileFaceDetectionResult detection,
+  ) async {
+    final controller = _controller;
+    if (_capturing ||
+        _completed ||
+        controller == null ||
+        !controller.value.isInitialized) {
+      return;
+    }
+
+    _capturing = true;
+    _completed = true;
+    XFile? file;
+    try {
+      await _stopScanLoop();
+      if (!mounted) return;
+      _setStatus('Đã phát hiện khuôn mặt ổn định.');
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      file = await controller.takePicture();
+      await _finishWithCapturedFile(file, detection);
+    } on Object catch (error) {
+      _completed = false;
+      _stableFrames = 0;
+      if (!mounted) return;
+      _setStatus('Đang thử lại: ${_cameraErrorMessage(error)}');
+      if (file != null) {
+        await _deleteQuietly(file.path);
+      }
+      _startScanLoop();
+    } finally {
+      _capturing = false;
+    }
+  }
+
+  Future<void> _finishWithCapturedFile(
+    XFile file,
+    MobileFaceDetectionResult detection,
+  ) async {
+    _completed = true;
+    await _stopScanLoop();
+    if (mounted) {
+      _setStatus('Đã phát hiện khuôn mặt ổn định.');
+    }
+    final normalizedPath = await widget.faceService.normalizeJpegForUpload(
+      file.path,
+    );
+    final capturedFile = normalizedPath == file.path
+        ? file
+        : XFile(normalizedPath);
+    if (normalizedPath != file.path) {
+      await _deleteQuietly(file.path);
+    }
+    await widget.onCaptured(capturedFile, detection);
+  }
+
+  Future<void> _stopScanLoop() async {
+    _timer?.cancel();
+    _timer = null;
+    final controller = _controller;
+    if (controller == null || !controller.value.isStreamingImages) return;
+    try {
+      await controller.stopImageStream();
+    } catch (_) {}
+  }
+
+  void _setStatus(String message) {
+    if (!mounted || _status == message) return;
+    setState(() => _status = message);
+  }
+
   Future<void> _deleteQuietly(String path) async {
     try {
       final file = File(path);
@@ -215,6 +356,10 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   void dispose() {
     _cameraStartToken += 1;
     _timer?.cancel();
+    final controller = _controller;
+    if (controller?.value.isStreamingImages == true) {
+      unawaited(controller!.stopImageStream().catchError((_) {}));
+    }
     _controller?.dispose();
     super.dispose();
   }
