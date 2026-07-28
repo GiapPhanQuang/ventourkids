@@ -1,30 +1,58 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Bus, Trash2, Upload, Users } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, ArrowLeft, Bus, Navigation, ShieldCheck, Trash2, Upload, UserCog, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
+import { useAuthStore } from '../../auth/store/authStore'
+import { canRecordAuthorizationsAsStaff } from '../../auth/accessControl'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import { rosterApi } from '../../roster/api/rosterApi'
 import {
+  AUTHORIZATION_SCOPE_LABELS,
+  listAuthorizationRecords,
+} from '../api/authorizationRecordApi'
+import {
+  assignAccompanyingVehicle,
+  assignOperationVehicleGuide,
   assignOperationVehicleTracker,
   createOperationVehicle,
   deleteOperationVehicle,
   linkOperationVehicleToRegistry,
   updateOperationVehicle,
 } from '../api/operationVehicleApi'
+import { listPlanTrackerAssignments, unassignTracker } from '../api/opPlanTrackingApi'
 import { listVehicles } from '../../resource/api/vehicleApi'
 import { listTrackers } from '../../resource/api/trackerApi'
 import LockRosterButton from './LockRosterButton'
+import RecordAuthorizationDialog from './RecordAuthorizationDialog'
+import SelectedStudentGpsModal from './SelectedStudentGpsModal'
+
+const AUTH_SCOPE_SHORT = {
+  FACE_ATTENDANCE: 'Face',
+  MEDIA_VISIBILITY: 'Media',
+  LIVESTREAM_ACCESS: 'Live',
+  INDIVIDUAL_TRACKER: 'GPS',
+}
 
 function bookingLabel(booking) {
   if (!booking) return ''
   return booking.code || booking.bookingCode || booking.id || ''
 }
 
-function VehicleCard({ vehicle, onOpen }) {
+function guideSummaryForVehicle(vehicleId, accompanying) {
+  const guides = (accompanying || []).filter(
+    (a) => a.participantRole === 'TOUR_GUIDE' && a.operationVehicleId === vehicleId,
+  )
+  if (guides.length === 0) return null
+  if (guides.length === 1) return guides[0].fullName || guides[0].fullNameMasked
+  return `${guides.length} HDV`
+}
+
+function VehicleCard({ vehicle, accompanying, onOpen }) {
   const overCapacity = vehicle.seatCapacity != null && vehicle.studentCount > vehicle.seatCapacity
+  const guideSummary = guideSummaryForVehicle(vehicle.id, accompanying)
   return (
     <button
       type="button"
@@ -58,6 +86,11 @@ function VehicleCard({ vehicle, onOpen }) {
       ) : (
         <p className="mt-1 text-[11px] text-neutral-400">Chưa gán tracker</p>
       )}
+      {guideSummary ? (
+        <p className="mt-1 text-[11px] text-violet-700">HDV: {guideSummary}</p>
+      ) : (
+        <p className="mt-1 text-[11px] text-neutral-400">Chưa xếp HDV</p>
+      )}
     </button>
   )
 }
@@ -66,6 +99,7 @@ function VehicleDetail({
   vehicle,
   plan,
   booking,
+  accompanying = [],
   canEdit,
   reload,
   registryVehicles,
@@ -81,6 +115,106 @@ function VehicleDetail({
   const [saving, setSaving] = useState(false)
   const [students, setStudents] = useState([])
   const [loadingStudents, setLoadingStudents] = useState(true)
+  const [gpsAssignments, setGpsAssignments] = useState([])
+  const [gpsTarget, setGpsTarget] = useState(null)
+  const [authRecords, setAuthRecords] = useState([])
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [authDialogOpen, setAuthDialogOpen] = useState(false)
+
+  const user = useAuthStore((state) => state.user)
+  const canRecordAuth = canRecordAuthorizationsAsStaff(user)
+
+  const planGuides = useMemo(
+    () => accompanying.filter((a) => a.participantRole === 'TOUR_GUIDE'),
+    [accompanying],
+  )
+  const guidesOnVehicle = useMemo(
+    () => planGuides.filter((g) => g.operationVehicleId === vehicle.id),
+    [planGuides, vehicle.id],
+  )
+  const unassignedGuides = useMemo(
+    () => planGuides.filter((g) => !g.operationVehicleId),
+    [planGuides],
+  )
+  const guidesWithProfile = useMemo(
+    () => guidesOnVehicle.filter((g) => g.userProfileId),
+    [guidesOnVehicle],
+  )
+
+  const loadAuthRecords = useCallback(async () => {
+    if (!plan.id) {
+      setAuthRecords([])
+      return
+    }
+    try {
+      const rows = await listAuthorizationRecords(plan.id)
+      setAuthRecords(rows || [])
+    } catch {
+      setAuthRecords([])
+    }
+  }, [plan.id])
+
+  const authByStudentId = useMemo(() => {
+    const map = {}
+    for (const row of authRecords) {
+      if (!row?.rosterStudentId || !row.scope) continue
+      if (!map[row.rosterStudentId]) map[row.rosterStudentId] = []
+      map[row.rosterStudentId].push({
+        scope: row.scope,
+        authorized: Boolean(row.authorized),
+        short: AUTH_SCOPE_SHORT[row.scope] || row.scope,
+      })
+    }
+    return map
+  }, [authRecords])
+
+  const selectedStudentsForAuth = useMemo(
+    () => students.filter((s) => selectedIds.has(s.id)),
+    [students, selectedIds],
+  )
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === students.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(students.map((s) => s.id)))
+    }
+  }
+
+  useEffect(() => {
+    void loadAuthRecords()
+    setSelectedIds(new Set())
+  }, [loadAuthRecords, vehicle.id])
+
+  const loadGps = useCallback(async () => {
+    try {
+      const list = await listPlanTrackerAssignments(plan.id)
+      setGpsAssignments((list || []).filter((a) => a.active && a.targetType === 'SELECTED_STUDENT'))
+    } catch {
+      setGpsAssignments([])
+    }
+  }, [plan.id])
+
+  const gpsByStudent = useMemo(() => {
+    const map = {}
+    for (const a of gpsAssignments) {
+      if (a.rosterStudentId) map[a.rosterStudentId] = a
+    }
+    return map
+  }, [gpsAssignments])
+
+  useEffect(() => {
+    void loadGps()
+  }, [loadGps])
 
   useEffect(() => {
     setDraft({
@@ -176,6 +310,57 @@ function VehicleDetail({
       reload()
     } catch (error) {
       toast.error(error?.message || 'Gán tracker không thành công.')
+    }
+  }
+
+  const handleUnassignGps = async (assignment) => {
+    try {
+      await unassignTracker(assignment.assignmentId || assignment.id)
+      toast.success('Đã gỡ GPS.')
+      void loadGps()
+    } catch (error) {
+      toast.error(error?.message || 'Gỡ GPS không thành công.')
+    }
+  }
+
+  const handleAssignGuide = async (guideId) => {
+    if (!guideId) return
+    const guide = planGuides.find((g) => g.id === guideId)
+    if (!guide) return
+    try {
+      await assignAccompanyingVehicle(plan.id, guide.id, { operationVehicleId: vehicle.id })
+      if (guide.userProfileId && !vehicle.tourGuideProfileId) {
+        await assignOperationVehicleGuide(plan.id, vehicle.id, { tourGuideProfileId: guide.userProfileId })
+      }
+      toast.success('Đã xếp HDV lên xe.')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Xếp HDV không thành công.')
+    }
+  }
+
+  const handleUnassignGuide = async (guide) => {
+    try {
+      await assignAccompanyingVehicle(plan.id, guide.id, { operationVehicleId: null })
+      if (guide.userProfileId && vehicle.tourGuideProfileId === guide.userProfileId) {
+        await assignOperationVehicleGuide(plan.id, vehicle.id, { tourGuideProfileId: null })
+      }
+      toast.success('Đã gỡ HDV khỏi xe.')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Gỡ HDV không thành công.')
+    }
+  }
+
+  const handlePrimaryGuide = async (profileId) => {
+    try {
+      await assignOperationVehicleGuide(plan.id, vehicle.id, {
+        tourGuideProfileId: profileId || null,
+      })
+      toast.success('Đã cập nhật HDV chính.')
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Cập nhật HDV chính không thành công.')
     }
   }
 
@@ -289,7 +474,105 @@ function VehicleDetail({
       </Card>
 
       <Card>
-        <h4 className="text-sm font-semibold text-neutral-900">Học sinh trên xe</h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
+            <UserCog size={15} className="text-violet-600" />
+            Hướng dẫn viên trên xe
+          </h4>
+          {canEdit && unassignedGuides.length > 0 ? (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                void handleAssignGuide(e.target.value)
+                e.target.value = ''
+              }}
+              className="rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs"
+            >
+              <option value="">+ Xếp HDV lên xe...</option>
+              {unassignedGuides.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.fullName || g.fullNameMasked}
+                  {g.phone || g.phoneMasked ? ` · ${g.phone || g.phoneMasked}` : ''}
+                </option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+
+        {planGuides.length === 0 ? (
+          <p className="mt-3 text-sm text-neutral-500">
+            Chưa có HDV trong chuyến — thêm ở tab &quot;Hướng dẫn viên&quot; trước.
+          </p>
+        ) : guidesOnVehicle.length === 0 ? (
+          <p className="mt-3 text-sm text-neutral-500">Chưa xếp HDV nào lên xe này.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {guidesOnVehicle.map((g) => (
+              <li
+                key={g.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-100 px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-neutral-900">
+                    {g.fullName || g.fullNameMasked}
+                  </p>
+                  <p className="text-xs text-neutral-500">
+                    {g.phone || g.phoneMasked || '—'}
+                    {g.userProfileId && vehicle.tourGuideProfileId === g.userProfileId ? (
+                      <span className="ml-1.5 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
+                        HDV chính
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+                {canEdit ? (
+                  <Button size="sm" variant="ghost" onClick={() => handleUnassignGuide(g)}>
+                    Gỡ
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {canEdit && guidesWithProfile.length > 0 ? (
+          <label className="mt-3 block text-xs text-neutral-500">
+            HDV chính (livestream)
+            <select
+              value={vehicle.tourGuideProfileId || ''}
+              onChange={(e) => handlePrimaryGuide(e.target.value || null)}
+              className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+            >
+              <option value="">— Chưa chọn —</option>
+              {guidesWithProfile.map((g) => (
+                <option key={g.userProfileId} value={g.userProfileId}>
+                  {g.fullName || g.fullNameMasked}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        <p className="mt-2 text-[11px] text-neutral-400">
+          Không bắt buộc mỗi xe phải có HDV. HDV chính dùng cho livestream trên xe đó.
+        </p>
+      </Card>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold text-neutral-900">Học sinh trên xe</h4>
+          {canRecordAuth ? (
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<ShieldCheck size={14} />}
+              disabled={selectedIds.size === 0}
+              onClick={() => setAuthDialogOpen(true)}
+            >
+              Ghi ủy quyền ({selectedIds.size})
+            </Button>
+          ) : null}
+        </div>
         {loadingStudents ? (
           <p className="mt-3 text-sm text-neutral-500">Đang tải danh sách...</p>
         ) : students.length === 0 ? (
@@ -299,35 +582,130 @@ function VehicleDetail({
             <table className="min-w-full text-left text-sm">
               <thead className="border-b border-neutral-200 text-xs text-neutral-500">
                 <tr>
+                  {canRecordAuth ? (
+                    <th className="py-2 pr-2 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={students.length > 0 && selectedIds.size === students.length}
+                        onChange={toggleSelectAll}
+                        aria-label="Chọn tất cả"
+                      />
+                    </th>
+                  ) : null}
                   <th className="py-2 pr-3 font-medium">Họ tên</th>
                   <th className="py-2 pr-3 font-medium">Lớp</th>
                   <th className="py-2 pr-3 font-medium">SĐT PH</th>
-                  <th className="py-2 font-medium">Ghi chú</th>
+                  <th className="py-2 pr-3 font-medium">Ghi chú</th>
+                  <th className="py-2 pr-3 font-medium">Ủy quyền</th>
+                  <th className="py-2 font-medium">GPS cá nhân</th>
                 </tr>
               </thead>
               <tbody>
-                {students.map((s) => (
-                  <tr key={s.id} className="border-b border-neutral-100">
-                    <td className="py-2 pr-3 text-neutral-900">{s.fullName || s.fullNameMasked || '—'}</td>
-                    <td className="py-2 pr-3 text-neutral-600">{s.className || '—'}</td>
-                    <td className="py-2 pr-3 text-neutral-600">{s.parentPhoneMasked || s.parentPhone || '—'}</td>
-                    <td className="py-2 text-neutral-500">{s.notes || '—'}</td>
-                  </tr>
-                ))}
+                {students.map((s) => {
+                  const gpsAssignment = gpsByStudent[s.id]
+                  const authBadges = authByStudentId[s.id] || []
+                  return (
+                    <tr key={s.id} className="border-b border-neutral-100">
+                      {canRecordAuth ? (
+                        <td className="py-2 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(s.id)}
+                            onChange={() => toggleSelect(s.id)}
+                            aria-label={`Chọn ${s.fullName || s.fullNameMasked}`}
+                          />
+                        </td>
+                      ) : null}
+                      <td className="py-2 pr-3 text-neutral-900">{s.fullName || s.fullNameMasked || '—'}</td>
+                      <td className="py-2 pr-3 text-neutral-600">{s.className || '—'}</td>
+                      <td className="py-2 pr-3 text-neutral-600">{s.parentPhoneMasked || s.parentPhone || '—'}</td>
+                      <td className="py-2 pr-3 text-neutral-500">{s.notes || '—'}</td>
+                      <td className="py-2 pr-3">
+                        {authBadges.length === 0 ? (
+                          <span className="text-xs text-neutral-400">Chưa ghi</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            {authBadges.map((b) => (
+                              <span
+                                key={b.scope}
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                  b.authorized ? 'bg-emerald-50 text-emerald-800' : 'bg-neutral-100 text-neutral-500'
+                                }`}
+                                title={AUTHORIZATION_SCOPE_LABELS[b.scope] || b.scope}
+                              >
+                                {b.short}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2">
+                        {gpsAssignment?.deviceCode ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium text-emerald-700">{gpsAssignment.deviceCode}</span>
+                            {canEdit ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => handleUnassignGps(gpsAssignment)}
+                              >
+                                Gỡ
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : canEdit ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={<Navigation size={12} />}
+                            onClick={() => setGpsTarget(s)}
+                          >
+                            Gán GPS
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-neutral-400">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
         )}
         <p className="mt-2 text-[11px] text-neutral-400">
-          Lưu ý y tế chi tiết xem tab &quot;Lưu ý đặc biệt&quot;. Mời PH / ủy quyền xem tab Người đi kèm khi cần.
-          Booking: {bookingLabel(booking) || plan.bookingId}
+          Chọn HS → Ghi ủy quyền (Face, Media, Live, GPS). GPS cá nhân cần scope GPS + lý do khi gán.
+          Tracker xe gán ở phần trên. Booking: {bookingLabel(booking) || plan.bookingId}
         </p>
       </Card>
+
+      {canRecordAuth ? (
+        <RecordAuthorizationDialog
+          open={authDialogOpen}
+          onClose={() => setAuthDialogOpen(false)}
+          operationPlanId={plan.id}
+          students={selectedStudentsForAuth}
+          bookingChannel={booking?.channel}
+          mode="staff"
+          onSuccess={() => {
+            void loadAuthRecords()
+            setSelectedIds(new Set())
+          }}
+        />
+      ) : null}
+
+      <SelectedStudentGpsModal
+        open={Boolean(gpsTarget)}
+        student={gpsTarget}
+        plan={plan}
+        onClose={() => setGpsTarget(null)}
+        onDone={() => void loadGps()}
+      />
     </div>
   )
 }
 
-function VehiclesTab({ plan, booking, studentTotalActive = 0, canEdit, reload }) {
+function VehiclesTab({ plan, booking, accompanying = [], studentTotalActive = 0, canEdit, reload }) {
   const [registryVehicles, setRegistryVehicles] = useState([])
   const [trackers, setTrackers] = useState([])
   const [newType, setNewType] = useState('')
@@ -378,6 +756,7 @@ function VehiclesTab({ plan, booking, studentTotalActive = 0, canEdit, reload })
         vehicle={selectedVehicle}
         plan={plan}
         booking={booking}
+        accompanying={accompanying}
         canEdit={canEdit}
         reload={reload}
         registryVehicles={registryVehicles}
@@ -457,7 +836,7 @@ function VehiclesTab({ plan, booking, studentTotalActive = 0, canEdit, reload })
       {(plan.vehicles || []).length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(plan.vehicles || []).map((v) => (
-            <VehicleCard key={v.id} vehicle={v} onOpen={(vehicle) => setSelectedVehicleId(vehicle.id)} />
+            <VehicleCard key={v.id} vehicle={v} accompanying={accompanying} onOpen={(vehicle) => setSelectedVehicleId(vehicle.id)} />
           ))}
         </div>
       ) : (
