@@ -12,7 +12,9 @@ import '../../domain/entities/mobile_face_embedding.dart';
 import '../widgets/live_face_capture_panel.dart';
 
 class FaceAttendancePage extends ConsumerStatefulWidget {
-  const FaceAttendancePage({super.key});
+  const FaceAttendancePage({super.key, this.initialTourId});
+
+  final String? initialTourId;
 
   @override
   ConsumerState<FaceAttendancePage> createState() => _FaceAttendancePageState();
@@ -50,7 +52,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     try {
       final tours = await repository.refreshTours();
       if (!mounted) return;
-      final selectedTourId = _tourOrFirst(_selectedTourId, tours);
+      final selectedTourId = _tourOrFirst(
+        _selectedTourId ?? widget.initialTourId,
+        tours,
+      );
       setState(() {
         _tours = tours;
         _selectedTourId = selectedTourId;
@@ -62,7 +67,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     } on Object catch (error) {
       final cachedTours = await repository.getCachedTours();
       if (!mounted) return;
-      final selectedTourId = _tourOrFirst(_selectedTourId, cachedTours);
+      final selectedTourId = _tourOrFirst(
+        _selectedTourId ?? widget.initialTourId,
+        cachedTours,
+      );
       setState(() {
         _tours = cachedTours;
         _selectedTourId = selectedTourId;
@@ -434,6 +442,7 @@ class _TourCheckpointPanel extends StatelessWidget {
         child: Column(
           children: [
             DropdownButtonFormField<String>(
+              isExpanded: true,
               key: ValueKey(
                 'face-tour-${selectedTourId ?? 'none'}-${tours.length}',
               ),
@@ -472,6 +481,7 @@ class _TourCheckpointPanel extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               key: ValueKey(
                 'face-checkpoint-${selectedCheckpointId ?? 'none'}-${checkpoints.length}',
               ),

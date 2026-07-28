@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -211,9 +212,38 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
               const SizedBox(height: 12),
               ListTile(
                 leading: const Icon(Icons.face_retouching_natural_outlined),
-                title: const Text('Khuôn mặt offline'),
+                title: const Text('Khuôn mặt'),
                 subtitle: const Text(
-                  'Chạy ONNX trên máy, lưu cục bộ rồi đồng bộ khi có mạng',
+                  'Có mạng quét qua server, mất mạng tự dùng ONNX offline',
+                ),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  if (tourId == null || tourId.isEmpty) {
+                    _showNoActiveTour(context);
+                    return;
+                  }
+                  final connection = await Connectivity().checkConnectivity();
+                  final isOnline = connection.any(
+                    (result) => result != ConnectivityResult.none,
+                  );
+                  if (!context.mounted) return;
+                  final route = isOnline
+                      ? Uri(
+                          path: '/face-attendance',
+                          queryParameters: {'tourId': tourId},
+                        ).toString()
+                      : Uri(
+                          path: '/attendance/offline',
+                          queryParameters: {'mode': 'face', 'tourId': tourId},
+                        ).toString();
+                  context.push(route);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('Thủ công'),
+                subtitle: const Text(
+                  'Xem danh sách học sinh và cập nhật trạng thái',
                 ),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -221,21 +251,11 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                     _showNoActiveTour(context);
                     return;
                   }
-                  context.push('/attendance/offline?mode=face&tourId=$tourId');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.fact_check_outlined),
-                title: const Text('Thủ công offline'),
-                subtitle: const Text('Chọn học sinh bằng tay và đồng bộ sau'),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  if (tourId == null || tourId.isEmpty) {
-                    _showNoActiveTour(context);
-                    return;
-                  }
                   context.push(
-                    '/attendance/offline?mode=manual&tourId=$tourId',
+                    Uri(
+                      path: '/attendance/offline',
+                      queryParameters: {'mode': 'manual', 'tourId': tourId},
+                    ).toString(),
                   );
                 },
               ),

@@ -281,6 +281,69 @@ class OfflineSyncSummary {
   }
 }
 
+class AttendanceSessionResults {
+  const AttendanceSessionResults({
+    required this.sessionId,
+    required this.status,
+    required this.summary,
+    required this.records,
+  });
+
+  final String sessionId;
+  final String status;
+  final Map<String, int> summary;
+  final List<AttendanceRecordItem> records;
+
+  factory AttendanceSessionResults.fromJson(Map<String, dynamic> json) {
+    final summary = json['summary'];
+    final records = json['records'];
+    return AttendanceSessionResults(
+      sessionId: json['sessionId']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'UNKNOWN',
+      summary: summary is Map
+          ? summary.map(
+              (key, value) => MapEntry(
+                key.toString(),
+                int.tryParse(value?.toString() ?? '') ?? 0,
+              ),
+            )
+          : const {},
+      records: records is List
+          ? records
+                .whereType<Map<String, dynamic>>()
+                .map(AttendanceRecordItem.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class AttendanceRecordItem {
+  const AttendanceRecordItem({
+    required this.rosterStudentId,
+    required this.status,
+    this.checkpointId,
+    this.studentName,
+    this.method,
+  });
+
+  final String rosterStudentId;
+  final String status;
+  final String? checkpointId;
+  final String? studentName;
+  final String? method;
+
+  factory AttendanceRecordItem.fromJson(Map<String, dynamic> json) {
+    return AttendanceRecordItem(
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString(),
+      studentName: json['studentName']?.toString(),
+      status: json['status']?.toString() ?? 'PENDING',
+      method: json['method']?.toString(),
+    );
+  }
+}
+
 class OfflineSyncRecordResult {
   const OfflineSyncRecordResult({
     required this.attendanceSessionId,

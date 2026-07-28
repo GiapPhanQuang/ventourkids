@@ -22,6 +22,16 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<List<OfflineFaceTemplate>> listFaceTemplates(String tourId);
 
+  Future<AttendanceSessionResults> getSessionResults(String sessionId);
+
+  Future<AttendanceRecordItem> overrideRecord({
+    required String sessionId,
+    required String rosterStudentId,
+    required String finalStatus,
+    String? checkpointId,
+    required String reason,
+  });
+
   Future<OfflineSyncSummary> syncOffline(List<OfflineAttendanceMark> records);
 }
 
@@ -87,6 +97,45 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       '/v1/face/offline/active-tours/$tourId/embeddings',
     );
     return _dataList(response.data).map(OfflineFaceTemplate.fromJson).toList();
+  }
+
+  @override
+  Future<AttendanceSessionResults> getSessionResults(String sessionId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/sessions/$sessionId/results',
+    );
+    final data = response.data?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid attendance session results');
+    }
+    return AttendanceSessionResults.fromJson(data);
+  }
+
+  @override
+  Future<AttendanceRecordItem> overrideRecord({
+    required String sessionId,
+    required String rosterStudentId,
+    required String finalStatus,
+    String? checkpointId,
+    required String reason,
+  }) async {
+    final response = await _dio.dio.put<Map<String, dynamic>>(
+      '/v1/attendance/sessions/$sessionId/records/$rosterStudentId/override',
+      data: {
+        'finalStatus': finalStatus,
+        'reason': reason,
+        if (checkpointId != null && checkpointId.isNotEmpty)
+          'checkpointId': checkpointId,
+      },
+    );
+    final data = response.data?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid attendance override response');
+    }
+    return AttendanceRecordItem.fromJson({
+      ...data,
+      'status': data['finalStatus'],
+    });
   }
 
   @override
@@ -383,11 +432,26 @@ class OfflineAttendanceRepository {
     required String checkpointId,
     String sessionType = 'MANUAL',
   }) async {
-    final session = await _remote.startSession(
-      tourId: tourId,
-      checkpointId: checkpointId,
-      sessionType: sessionType,
-    );
+    AttendanceSessionDraft session;
+    try {
+      session = await _remote.startSession(
+        tourId: tourId,
+        checkpointId: checkpointId,
+        sessionType: sessionType,
+      );
+    } on Object catch (error) {
+      if (!_looksOffline(error)) rethrow;
+      final students = await _local.getCachedStudents(tourId);
+      final now = DateTime.now().toUtc();
+      session = AttendanceSessionDraft(
+        sessionId: 'local-${now.microsecondsSinceEpoch}',
+        tourId: tourId,
+        checkpointId: checkpointId,
+        status: 'OPEN',
+        studentCount: students.length,
+        startedAt: now,
+      );
+    }
     await _local.saveActiveSession(session);
     return session;
   }
@@ -400,6 +464,26 @@ class OfflineAttendanceRepository {
     final templates = await _remote.listFaceTemplates(tourId);
     await _local.saveFaceTemplates(tourId, templates);
     return templates;
+  }
+
+  Future<AttendanceSessionResults> getSessionResults(String sessionId) {
+    return _remote.getSessionResults(sessionId);
+  }
+
+  Future<AttendanceRecordItem> overrideRecord({
+    required String sessionId,
+    required String rosterStudentId,
+    required String finalStatus,
+    String? checkpointId,
+    required String reason,
+  }) {
+    return _remote.overrideRecord(
+      sessionId: sessionId,
+      rosterStudentId: rosterStudentId,
+      finalStatus: finalStatus,
+      checkpointId: checkpointId,
+      reason: reason,
+    );
   }
 
   Future<List<OfflineAttendanceMark>> getQueue() => _local.getQueue();
@@ -435,4 +519,15 @@ class OfflineAttendanceRepository {
     await _local.applySyncSummary(summary);
     return summary;
   }
+}
+
+bool _looksOffline(Object error) {
+  final text = error.toString().toLowerCase();
+  return text.contains('socketexception') ||
+      text.contains('connection') ||
+      text.contains('timed out') ||
+      text.contains('network') ||
+      text.contains('failed host lookup') ||
+      text.contains('connection refused') ||
+      text.contains('connection reset');
 }
