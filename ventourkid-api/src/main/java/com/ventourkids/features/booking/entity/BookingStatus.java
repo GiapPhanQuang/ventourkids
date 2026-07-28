@@ -2,7 +2,9 @@ package com.ventourkids.features.booking.entity;
 
 /**
  * Booking Request lifecycle status. Sequential progression enforced by
- * BookingStateMachine per BR-117 (see ADR-03).
+ * {@link com.ventourkids.features.booking.service.BookingStateMachine}.
+ * Contract review/signing is tracked on {@code contracts.status}; booking jumps
+ * {@code ACCEPTED → CONFIRMED} when the signed contract is finalized.
  */
 public enum BookingStatus {
     DRAFT,
@@ -10,8 +12,6 @@ public enum BookingStatus {
     IN_CONSULTATION,
     PROPOSAL_SENT,
     ACCEPTED,
-    CONTRACT_UPLOADED,
-    CONTRACT_APPROVED,
     CONFIRMED,
     /** Set externally by the Tour Operations module while the tour is in progress. */
     ONGOING,

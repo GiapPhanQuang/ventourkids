@@ -1,6 +1,7 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { resolveIncidentSchema } from '../schemas/incidentSchemas'
+import { incidentTheme as t } from '../incidentTheme'
 
 /**
  * ResolveIncidentModal — Form dialog for Tour Manager to resolve an incident.
@@ -81,53 +82,54 @@ export function ResolveIncidentModal({
 const styles = {
   overlay: {
     position: 'fixed', inset: 0,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(17,24,39,0.45)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     zIndex: 1000,
   },
   modal: {
-    backgroundColor: '#1A1D27', border: '1px solid #2D3047',
+    backgroundColor: t.surface.card,
+    border: `1px solid ${t.border.default}`,
     borderRadius: '16px', padding: '28px',
     width: '100%', maxWidth: '500px',
-    boxShadow: '0 24px 60px rgba(0,0,0,0.5)',
+    boxShadow: '0 24px 60px rgba(0,0,0,0.12)',
   },
   header: {
     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
     marginBottom: '8px',
   },
-  title: { color: '#F9FAFB', fontSize: '18px', fontWeight: 700, margin: 0 },
-  subtitle: { color: '#9CA3AF', fontSize: '13px', marginBottom: '20px' },
+  title: { color: t.text.primary, fontSize: '18px', fontWeight: 700, margin: 0 },
+  subtitle: { color: t.text.secondary, fontSize: '13px', marginBottom: '20px' },
   closeBtn: {
     background: 'none', border: 'none',
-    color: '#6B7280', fontSize: '18px', cursor: 'pointer',
+    color: t.text.muted, fontSize: '18px', cursor: 'pointer',
   },
   field: { marginBottom: '16px' },
   label: {
-    color: '#9CA3AF', fontSize: '12px', fontWeight: 600,
+    color: t.text.secondary, fontSize: '12px', fontWeight: 600,
     marginBottom: '8px', display: 'block',
   },
   textarea: {
     width: '100%', padding: '12px 14px',
-    backgroundColor: '#13151F', border: '1px solid #2D3047',
-    borderRadius: '8px', color: '#F9FAFB', fontSize: '13px',
+    backgroundColor: '#FFFFFF', border: `1px solid ${t.border.default}`,
+    borderRadius: '8px', color: t.text.primary, fontSize: '13px',
     resize: 'vertical', outline: 'none', fontFamily: 'inherit',
     boxSizing: 'border-box',
   },
-  error: { color: '#F87171', fontSize: '12px', marginTop: '4px' },
+  error: { color: '#DC2626', fontSize: '12px', marginTop: '4px' },
   notice: {
-    backgroundColor: '#1E3A5F', border: '1px solid #2563EB44',
+    backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE',
     borderRadius: '8px', padding: '12px 14px',
-    color: '#93C5FD', fontSize: '12px', marginBottom: '20px',
+    color: '#1D4ED8', fontSize: '12px', marginBottom: '20px',
   },
   actions: { display: 'flex', gap: '10px', justifyContent: 'flex-end' },
   cancelBtn: {
     padding: '10px 20px', borderRadius: '8px',
-    border: '1px solid #2D3047', backgroundColor: 'transparent',
-    color: '#9CA3AF', fontWeight: 600, cursor: 'pointer', fontSize: '14px',
+    border: `1px solid ${t.border.default}`, backgroundColor: '#FFFFFF',
+    color: t.text.secondary, fontWeight: 600, cursor: 'pointer', fontSize: '14px',
   },
   submitBtn: {
     padding: '10px 24px', borderRadius: '8px',
-    border: 'none', backgroundColor: '#10B981',
+    border: 'none', backgroundColor: '#059669',
     color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '14px',
   },
 }

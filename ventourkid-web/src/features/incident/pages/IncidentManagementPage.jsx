@@ -1,4 +1,18 @@
 import { useState } from 'react'
+import {
+  Box,
+  Chip,
+  Grid,
+  Paper,
+  Stack,
+  Typography,
+} from '@mui/material'
+import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
+import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
+import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined'
+import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
+
+import PageHeader from '../../../shared/components/ui/PageHeader'
 import { useIncidents } from '../hooks/useIncidents'
 import { useIncidentDetail } from '../hooks/useIncidentDetail'
 import { useIncidentActions } from '../hooks/useIncidentActions'
@@ -7,36 +21,64 @@ import { IncidentDetailPanel } from '../components/IncidentDetailPanel'
 import { EscalateIncidentModal } from '../components/EscalateIncidentModal'
 import { ResolveIncidentModal } from '../components/ResolveIncidentModal'
 import { IncidentStatus, IncidentSeverity, INCIDENT_STATUS_LABELS } from '../types/incident.types'
+import { incidentTheme as t } from '../incidentTheme'
 
-/**
- * W-INC-01 Incident Management Page — Tour Manager Web Dashboard.
- *
- * Layout: filter bar + table + right-side detail panel.
- * Covers UC-INC-03, UC-INC-04, UC-INC-05.
- */
 export default function IncidentManagementPage() {
   const [filters, setFilters] = useState({ tourId: null, status: null })
   const [selectedIncident, setSelectedIncident] = useState(null)
   const [showEscalate, setShowEscalate] = useState(false)
   const [showResolve, setShowResolve] = useState(false)
 
-  const { data: incidents = [], isLoading, isError } = useIncidents(filters)
+  const { data: incidents = [], isLoading, isError, refetch, isFetching } = useIncidents(filters)
   const { data: incidentDetail, isLoading: isLoadingDetail } = useIncidentDetail(
     selectedIncident?.id ?? null
   )
   const { acknowledge, escalate, resolve } = useIncidentActions()
 
-  // ── Summary counters ────────────────────────────────────────────────────
   const openCount = incidents.filter((i) => i.status === IncidentStatus.OPEN).length
   const criticalCount = incidents.filter((i) => i.severity === IncidentSeverity.CRITICAL).length
   const escalatedCount = incidents.filter((i) => i.status === IncidentStatus.ESCALATED).length
 
+  const metrics = [
+    {
+      label: 'Tổng sự cố',
+      value: incidents.length,
+      helper: 'Tất cả báo cáo trong hệ thống',
+      color: '#7C3AED',
+      tint: '#F5F3FF',
+      icon: AssignmentOutlinedIcon,
+    },
+    {
+      label: 'Chưa tiếp nhận',
+      value: openCount,
+      helper: openCount > 0 ? 'Cần xử lý ngay' : 'Không có sự cố mới',
+      color: '#2563EB',
+      tint: '#EFF6FF',
+      icon: NotificationsNoneOutlinedIcon,
+      highlight: openCount > 0,
+    },
+    {
+      label: 'Đã leo thang',
+      value: escalatedCount,
+      helper: escalatedCount > 0 ? 'Đang theo dõi sát' : 'Chưa có leo thang',
+      color: '#DC2626',
+      tint: '#FEF2F2',
+      icon: TrendingUpOutlinedIcon,
+      highlight: escalatedCount > 0,
+    },
+    {
+      label: 'Khẩn cấp',
+      value: criticalCount,
+      helper: criticalCount > 0 ? 'Ưu tiên cao nhất' : 'Không có sự cố khẩn',
+      color: '#9333EA',
+      tint: '#FAF5FF',
+      icon: WarningAmberOutlinedIcon,
+      highlight: criticalCount > 0,
+    },
+  ]
+
   const handleAcknowledge = (incidentId) => {
-    acknowledge.mutate(incidentId, {
-      onSuccess: () => {
-        // Detail auto-refreshes via cache invalidation
-      },
-    })
+    acknowledge.mutate(incidentId)
   }
 
   const handleEscalate = async (incidentId, payload) => {
@@ -50,81 +92,74 @@ export default function IncidentManagementPage() {
   }
 
   return (
-    <div style={styles.root}>
-      {/* ── Page header ─────────────────────────────────────────────── */}
-      <div style={styles.header}>
-        <div>
-          <h1 style={styles.pageTitle}>Quản lý sự cố</h1>
-          <p style={styles.subtitle}>
-            Theo dõi, tiếp nhận và giải quyết sự cố trong các chuyến tham quan
-          </p>
-        </div>
-        <div style={styles.liveTag}>
-          <span style={styles.liveDot} />
-          Cập nhật mỗi 30s
-        </div>
-      </div>
-
-      {/* ── Summary cards ────────────────────────────────────────────── */}
-      <div style={styles.statsRow}>
-        <StatCard
-          label="Tổng sự cố"
-          value={incidents.length}
-          color="#7C3AED"
-          icon="📋"
-        />
-        <StatCard
-          label="Chưa tiếp nhận"
-          value={openCount}
-          color="#2196F3"
-          icon="🔔"
-          alert={openCount > 0}
-        />
-        <StatCard
-          label="Đã leo thang"
-          value={escalatedCount}
-          color="#F44336"
-          icon="⬆"
-          alert={escalatedCount > 0}
-        />
-        <StatCard
-          label="Khẩn cấp"
-          value={criticalCount}
-          color="#9C27B0"
-          icon="⚠"
-          alert={criticalCount > 0}
-        />
-      </div>
-
-      {/* ── Filter bar ───────────────────────────────────────────────── */}
-      <div style={styles.filterBar}>
-        <span style={styles.filterLabel}>Lọc theo trạng thái:</span>
-        <div style={styles.filterChips}>
-          <FilterChip
-            label="Tất cả"
-            active={!filters.status}
-            onClick={() => setFilters((f) => ({ ...f, status: null }))}
+    <Box>
+      <PageHeader
+        eyebrow="Quản lý tour"
+        title="Quản lý sự cố"
+        description="Theo dõi, tiếp nhận và giải quyết sự cố trong các chuyến tham quan"
+        onRefresh={() => refetch()}
+        refreshing={isFetching}
+        actions={(
+          <Chip
+            size="small"
+            label="Cập nhật mỗi 30s"
+            sx={{
+              bgcolor: '#ECFDF5',
+              color: '#059669',
+              border: '1px solid #A7F3D0',
+              fontWeight: 600,
+            }}
           />
-          {Object.values(IncidentStatus).map((s) => (
-            <FilterChip
-              key={s}
-              label={INCIDENT_STATUS_LABELS[s]}
-              active={filters.status === s}
-              onClick={() => setFilters((f) => ({ ...f, status: s }))}
-            />
-          ))}
-        </div>
-      </div>
+        )}
+      />
 
-      {/* ── Main content: table + detail panel ───────────────────────── */}
-      <div style={styles.content}>
-        <div style={styles.tableArea}>
+      <Grid container spacing={2} sx={{ mb: 3 }}>
+        {metrics.map((metric) => (
+          <Grid key={metric.label} size={{ xs: 12, sm: 6, lg: 3 }}>
+            <MetricCard metric={metric} />
+          </Grid>
+        ))}
+      </Grid>
+
+      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mr: 0.5 }}>
+          Lọc theo trạng thái:
+        </Typography>
+        <FilterChip
+          label="Tất cả"
+          active={!filters.status}
+          onClick={() => setFilters((f) => ({ ...f, status: null }))}
+        />
+        {Object.values(IncidentStatus).map((s) => (
+          <FilterChip
+            key={s}
+            label={INCIDENT_STATUS_LABELS[s]}
+            active={filters.status === s}
+            onClick={() => setFilters((f) => ({ ...f, status: s }))}
+          />
+        ))}
+      </Stack>
+
+      <Paper
+        elevation={0}
+        sx={{
+          display: 'flex',
+          border: '1px solid',
+          borderColor: 'divider',
+          borderRadius: 3,
+          overflow: 'hidden',
+          minHeight: 420,
+        }}
+      >
+        <Box sx={{ flex: 1, overflow: 'auto' }}>
           {isError ? (
-            <div style={styles.errorBox}>
-              ❌ Không thể tải danh sách sự cố. Vui lòng thử lại.
-            </div>
+            <Box sx={{ p: 3, textAlign: 'center', color: 'error.main' }}>
+              Không thể tải danh sách sự cố. Vui lòng thử lại.
+            </Box>
           ) : isLoading ? (
-            <div style={styles.loadingBox}>Đang tải dữ liệu...</div>
+            <Box sx={{ p: 3, textAlign: 'center', color: 'text.secondary' }}>
+              Đang tải dữ liệu...
+            </Box>
           ) : (
             <IncidentTable
               incidents={incidents}
@@ -133,7 +168,7 @@ export default function IncidentManagementPage() {
               isAcknowledging={acknowledge.isPending}
             />
           )}
-        </div>
+        </Box>
 
         {selectedIncident && (
           <IncidentDetailPanel
@@ -145,9 +180,8 @@ export default function IncidentManagementPage() {
             onResolve={() => setShowResolve(true)}
           />
         )}
-      </div>
+      </Paper>
 
-      {/* ── Modals ──────────────────────────────────────────────────── */}
       {showEscalate && selectedIncident && (
         <EscalateIncidentModal
           incidentId={selectedIncident.id}
@@ -167,103 +201,58 @@ export default function IncidentManagementPage() {
           isLoading={resolve.isPending}
         />
       )}
-    </div>
+    </Box>
   )
 }
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
+function MetricCard({ metric }) {
+  const Icon = metric.icon
 
-function StatCard({ label, value, color, icon, alert = false }) {
   return (
-    <div style={{
-      ...styles.statCard,
-      borderColor: alert ? `${color}55` : '#2D3047',
-      boxShadow: alert ? `0 0 16px ${color}22` : 'none',
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 24 }}>{icon}</span>
-        {alert && <span style={{ ...styles.alertPulse, backgroundColor: color }} />}
-      </div>
-      <div style={{ ...styles.statValue, color }}>{value}</div>
-      <div style={styles.statLabel}>{label}</div>
-    </div>
+    <Paper
+      elevation={0}
+      sx={{
+        width: '100%',
+        border: '1px solid',
+        borderColor: metric.highlight ? `${metric.color}44` : 'divider',
+        bgcolor: 'background.paper',
+        p: 2.25,
+        boxShadow: metric.highlight ? `0 0 0 1px ${metric.color}22` : 'none',
+      }}
+    >
+      <Stack direction="row" spacing={2} justifyContent="space-between">
+        <Box>
+          <Typography color="text.secondary" variant="body2" sx={{ fontWeight: 600 }}>
+            {metric.label}
+          </Typography>
+          <Typography variant="h4" sx={{ mt: 0.75, color: metric.color, fontWeight: 700 }}>
+            {metric.value}
+          </Typography>
+        </Box>
+        <Box sx={{ bgcolor: metric.tint, color: metric.color, borderRadius: 2, p: 1.25, height: 48 }}>
+          <Icon />
+        </Box>
+      </Stack>
+      <Typography color="text.secondary" variant="caption" sx={{ mt: 1, display: 'block' }}>
+        {metric.helper}
+      </Typography>
+    </Paper>
   )
 }
 
 function FilterChip({ label, active, onClick }) {
   return (
-    <button
+    <Chip
+      label={label}
       onClick={onClick}
-      style={{
-        ...styles.chip,
-        backgroundColor: active ? '#7C3AED' : 'transparent',
-        color: active ? '#fff' : '#9CA3AF',
-        border: active ? '1px solid #7C3AED' : '1px solid #2D3047',
+      size="small"
+      sx={{
+        fontWeight: 600,
+        bgcolor: active ? t.brand : '#FFFFFF',
+        color: active ? '#FFFFFF' : t.text.secondary,
+        border: active ? `1px solid ${t.brand}` : `1px solid ${t.border.default}`,
+        '&:hover': { bgcolor: active ? t.brand : t.surface.subtle },
       }}
-    >
-      {label}
-    </button>
+    />
   )
-}
-
-const styles = {
-  root: {
-    display: 'flex', flexDirection: 'column',
-    height: '100%', backgroundColor: '#0F1117',
-    padding: '24px', gap: '20px', overflowY: 'auto',
-  },
-  header: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-  },
-  pageTitle: {
-    color: '#F9FAFB', fontSize: '24px', fontWeight: 800, margin: '0 0 4px 0',
-  },
-  subtitle: { color: '#6B7280', fontSize: '14px', margin: 0 },
-  liveTag: {
-    display: 'flex', alignItems: 'center', gap: '8px',
-    color: '#34D399', fontSize: '12px', fontWeight: 600,
-    backgroundColor: '#34D39922', border: '1px solid #34D39944',
-    padding: '6px 12px', borderRadius: '20px',
-  },
-  liveDot: {
-    width: 8, height: 8, borderRadius: '50%',
-    backgroundColor: '#34D399',
-    animation: 'pulse 2s infinite',
-    display: 'inline-block',
-  },
-  statsRow: {
-    display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px',
-  },
-  statCard: {
-    backgroundColor: '#1A1D27', border: '1px solid #2D3047',
-    borderRadius: '12px', padding: '16px', transition: 'all 0.2s',
-  },
-  statValue: { fontSize: '36px', fontWeight: 800, margin: '8px 0 4px' },
-  statLabel: { color: '#6B7280', fontSize: '12px', fontWeight: 600 },
-  alertPulse: {
-    width: 8, height: 8, borderRadius: '50%', display: 'inline-block',
-  },
-  filterBar: {
-    display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
-  },
-  filterLabel: { color: '#6B7280', fontSize: '13px', fontWeight: 600 },
-  filterChips: { display: 'flex', gap: '8px', flexWrap: 'wrap' },
-  chip: {
-    padding: '6px 14px', borderRadius: '20px',
-    fontSize: '12px', fontWeight: 600, cursor: 'pointer',
-    transition: 'all 0.15s',
-  },
-  content: {
-    display: 'flex', gap: '0', flex: 1,
-    borderRadius: '12px', overflow: 'hidden',
-    border: '1px solid #2D3047',
-    minHeight: 0,
-  },
-  tableArea: { flex: 1, overflowY: 'auto' },
-  errorBox: {
-    padding: '24px', color: '#F87171', backgroundColor: '#1A1D27', textAlign: 'center',
-  },
-  loadingBox: {
-    padding: '24px', color: '#6B7280', backgroundColor: '#1A1D27', textAlign: 'center',
-  },
 }

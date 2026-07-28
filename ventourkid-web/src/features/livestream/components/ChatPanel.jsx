@@ -206,7 +206,6 @@ export default forwardRef(function ChatPanel({
   return (
     <Box
       sx={{
-        borderLeft: '1px solid',
         borderColor: 'divider',
         display: 'flex',
         flexDirection: 'column',

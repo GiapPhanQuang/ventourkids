@@ -117,6 +117,15 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
         auditLogRepository.save(log);
     }
 
+    @Override
+    public void recordRosterLock(OperationPlan plan, UUID actorAccountId, String reason) {
+        AuditLog log = AuditLog.of("OPERATION_PLAN", "ROSTER_LOCKED", actorAccountId, plan.getId(), "OPERATION_PLAN");
+        log.setFromStatus(plan.getStatus().name());
+        log.setToStatus(plan.getStatus().name());
+        log.setReason(reason);
+        auditLogRepository.save(log);
+    }
+
     private void syncBooking(OperationPlan plan, BookingTransitionEvent event, UUID actorAccountId) {
         Booking booking = bookingRepository.findById(plan.getBookingId())
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND",

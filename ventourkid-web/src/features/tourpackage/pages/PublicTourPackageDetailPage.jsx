@@ -138,17 +138,12 @@ function PublicTourPackageDetailPage() {
             {(tour.itineraryItems ?? []).length > 0 ? (
               <div className="mt-4 space-y-4">
                 {tour.itineraryItems.map((item, index) => (
-                  <div key={`${item.startTime}-${index}`} className="flex gap-3 text-sm">
+                  <div key={item.id ?? `${item.dayNo}-${item.timeOfDay}-${index}`} className="flex gap-3 text-sm">
                     <span className="flex h-7 w-28 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-xs font-semibold text-neutral-600">
-                      {new Date(item.startTime).toLocaleString('vi-VN', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      Ngày {item.dayNo ?? 1} · {item.timeOfDay ?? '—'}
                     </span>
                     <p className="pt-1 text-neutral-600">
-                      <span className="font-medium text-neutral-800">{item.activityName}</span>
+                      <span className="font-medium text-neutral-800">{item.title || item.activityName}</span>
                       {item.destinationName ? ` · ${item.destinationName}` : ''}
                     </p>
                   </div>

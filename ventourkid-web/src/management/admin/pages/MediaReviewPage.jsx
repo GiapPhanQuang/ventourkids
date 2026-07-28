@@ -208,7 +208,7 @@ function MediaReviewPage() {
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     load({ nextPage: 0 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

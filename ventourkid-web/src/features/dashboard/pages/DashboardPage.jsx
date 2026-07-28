@@ -6,6 +6,7 @@ import ModulePlaceholderPage from '../../../shared/components/ModulePlaceholderP
 import AdminDashboardPage from './AdminDashboardPage'
 import SchoolDashboardPage from './SchoolDashboardPage'
 import ParentDashboardPage from './ParentDashboardPage'
+import TourOperatorDashboardPage from './TourOperatorDashboardPage'
 
 function DashboardPage() {
   const user = useAuthStore((state) => state.user)
@@ -22,6 +23,12 @@ function DashboardPage() {
   }
   if (role === USER_ROLES.PARENT) {
     return <ParentDashboardPage />
+  }
+  if (
+    role === USER_ROLES.TOUR_OPERATOR_STAFF
+    && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_STAFF_VIEW])
+  ) {
+    return <TourOperatorDashboardPage />
   }
   if (WEB_PORTAL_ROLES.includes(role) && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_STAFF_VIEW])) {
     return (

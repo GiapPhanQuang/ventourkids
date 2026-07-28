@@ -22,17 +22,14 @@ import java.util.UUID;
  * One stop in a tour package itinerary. Maps ERD table
  * {@code tour_package_itinerary_item}.
  *
- * <p>Two kinds of stop (ADR-BOOKING-student-pickup-dropoff-and-school-anchor,
- * "Lưu ý cho Tour Package", option B):</p>
+ * <p>Schedule is relative (day-in-package + clock time), never an absolute calendar
+ * datetime — packages are reusable templates. Absolute Instant is materialized only
+ * when a booking proposal is built from {@code desired_tour_date}.</p>
+ *
+ * <p>Two kinds of stop:</p>
  * <ul>
- *   <li>{@code kind = NORMAL} — a real catalog Activity via a REAL JPA FK
- *       (same bounded context, ADR-09); {@code activity} is non-null.</li>
- *   <li>{@code kind = PICKUP/DROPOFF} — a GENERIC anchor slot that only carries
- *       the departure/return time. It holds NO activity ({@code activity} is
- *       null) because pickup/dropoff activities are per-school; the concrete
- *       school anchor is resolved by {@link ActivityKind} when a booking is
- *       later created from this package. A reusable template must not embed one
- *       specific school's pickup/dropoff activity.</li>
+ *   <li>{@code kind = NORMAL} — catalog Activity; {@code activity} is non-null.</li>
+ *   <li>{@code kind = PICKUP/DROPOFF} — generic school anchor; {@code activity} null.</li>
  * </ul>
  */
 @Entity
@@ -45,11 +42,10 @@ public class TourPackageItineraryItem {
     @JoinColumn(name = "tour_package_id", nullable = false)
     private TourPackage tourPackage;
 
-    /** Day index within the package template (1-based). */
+    /** 1-based day index within the package duration. */
     @Column(name = "day_no", nullable = false)
     private int dayNo = 1;
 
-    /** Clock time on {@link #dayNo}; absolute datetime is materialized at booking time. */
     @Column(name = "time_of_day", nullable = false)
     private LocalTime timeOfDay;
 
@@ -62,12 +58,10 @@ public class TourPackageItineraryItem {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
-    /** Slot type — NORMAL carries an activity; PICKUP/DROPOFF are generic anchor slots. */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 20)
     private ActivityKind kind = ActivityKind.NORMAL;
 
-    /** Non-null only when {@link #kind} == NORMAL; null for generic anchor slots. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "activity_id")
     private Activity activity;
@@ -83,6 +77,9 @@ public class TourPackageItineraryItem {
         Instant now = Instant.now();
         if (id == null) {
             id = UUID.randomUUID();
+        }
+        if (dayNo < 1) {
+            dayNo = 1;
         }
         createdAt = now;
         updatedAt = now;

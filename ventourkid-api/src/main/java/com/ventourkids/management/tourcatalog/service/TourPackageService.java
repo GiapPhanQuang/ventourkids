@@ -7,6 +7,7 @@ import com.ventourkids.management.tourcatalog.dto.TagResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
+import com.ventourkids.management.tourcatalog.dto.UpdateItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import org.springframework.web.multipart.MultipartFile;
@@ -50,6 +51,9 @@ public interface TourPackageService {
      * the two-level check ADR-08 delegated to this module (ADR-09).
      */
     TourPackageItineraryItemResponse addItineraryItem(UUID packageId, AddItineraryItemRequest req, UUID actorAccountId);
+
+    TourPackageItineraryItemResponse updateItineraryItem(UUID packageId, UUID itemId, UpdateItineraryItemRequest req,
+            UUID actorAccountId);
 
     void removeItineraryItem(UUID packageId, UUID itemId, UUID actorAccountId);
 

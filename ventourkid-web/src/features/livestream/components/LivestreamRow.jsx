@@ -73,7 +73,7 @@ export default function LivestreamRow({ session }) {
               }}
               onClick={() => navigate(`/tours/${tourId}/livestream`)}
             >
-              {tourName || 'Tour không xác định'}
+              {tourName || session.title || 'Tour không xác định'}
             </Typography>
             <Typography color="text.secondary" noWrap sx={{ fontSize: 12, mt: 0.25 }}>
               Hướng dẫn viên: <strong>{guideName || '—'}</strong>

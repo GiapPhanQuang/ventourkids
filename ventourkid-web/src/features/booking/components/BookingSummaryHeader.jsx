@@ -1,9 +1,10 @@
 import { Building2, CalendarDays, User, Users } from 'lucide-react'
 
+import { contactPersonLabel, isOfflineBooking } from '../utils/bookingChannel'
+
 /**
  * Thanh tóm tắt thông tin booking dùng CHUNG cho mọi màn làm việc với một booking
- * (chi tiết booking, tạo đề xuất, tạo/hoàn tất hợp đồng) — để sale luôn thấy ngữ cảnh
- * quan trọng nhất: trường, số HS + khối, ngày đi, người đại diện. `booking` là BookingResponse.
+ * (chi tiết booking, tạo đề xuất, tạo/hoàn tất hợp đồng, operation plan workspace).
  */
 export default function BookingSummaryHeader({ booking }) {
   if (!booking) return null
@@ -16,11 +17,18 @@ export default function BookingSummaryHeader({ booking }) {
     .filter(Boolean)
     .join(' · ')
 
+  const contactLabel = contactPersonLabel(booking)
   const items = [
     { icon: Building2, label: 'Nhà trường', value: booking.schoolName || '—' },
     { icon: Users, label: 'Số lượng', value: studentsLine || '—' },
     { icon: CalendarDays, label: 'Ngày đi', value: booking.desiredTourDate || '—' },
-    { icon: User, label: 'Người đại diện', value: repLine || '—' },
+    {
+      icon: User,
+      label: contactLabel,
+      value: isOfflineBooking(booking) && booking.representativeHasAccount
+        ? `${repLine || '—'} · Sales quản lý`
+        : repLine || '—',
+    },
   ]
 
   return (

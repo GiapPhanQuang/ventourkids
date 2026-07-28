@@ -606,7 +606,7 @@ function FaceOpsConsolePage() {
 
   useEffect(() => {
     if (tab === 'attendance' || tab === 'media') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       loadActiveTours()
     }
   }, [tab])

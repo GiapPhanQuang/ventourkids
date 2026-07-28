@@ -26,9 +26,10 @@ public record PublicTourPackageResponse(
         List<String> tagNames,
         List<PublicItineraryItemResponse> itineraryItems) {
 
-    /** Itinerary preview entry — no internal ids beyond what the page needs. */
+    /** Itinerary preview entry — relative schedule only (day in package + clock). */
     public record PublicItineraryItemResponse(
-            java.time.Instant startTime,
+            int dayNo,
+            @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") java.time.LocalTime timeOfDay,
             String activityName,
             String destinationName) {
     }

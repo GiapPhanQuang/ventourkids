@@ -7,7 +7,12 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import { createBooking } from '../../api/bookingApi'
-import { createManagedSchool, searchManagedSchools } from '../../api/managedSchoolApi'
+import {
+  checkManagedSchoolDuplicates,
+  createManagedSchool,
+  extractSchoolDuplicate,
+  searchManagedSchools,
+} from '../../api/managedSchoolApi'
 import { listTourPackages } from '../../../tourpackage/api/tourPackageApi'
 
 const inputClass = 'w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none'
@@ -26,6 +31,8 @@ function CreateOfflineBookingPage() {
   const [searched, setSearched] = useState(false)
   const [selected, setSelected] = useState(null) // {schoolId, schoolName, profileId, contactFullName, contactPhone}
   const [creatingSchool, setCreatingSchool] = useState(false)
+  const [duplicateHints, setDuplicateHints] = useState([])
+  const [conflictSchool, setConflictSchool] = useState(null)
   const [newSchool, setNewSchool] = useState({
     name: '', addressLine: '', phone: '', email: '',
     contactFullName: '', contactPositionTitle: '', contactPhone: '', contactEmail: '',
@@ -57,13 +64,64 @@ function CreateOfflineBookingPage() {
   }
 
   const handleCreateSchool = async () => {
+    setConflictSchool(null)
     try {
+      const hints = await checkManagedSchoolDuplicates({
+        name: newSchool.name,
+        addressLine: newSchool.addressLine,
+        phone: newSchool.phone,
+      })
+      setDuplicateHints(hints || [])
+      const hard = (hints || []).find((h) => h.matchStrength === 'HARD')
+      if (hard) {
+        setConflictSchool(hard)
+        toast.error(`Trường có thể đã tồn tại: ${hard.name}. Hãy chọn trường có sẵn.`)
+        return
+      }
+
       const created = await createManagedSchool(newSchool)
       setSelected(created)
       setCreatingSchool(false)
+      setDuplicateHints([])
       toast.success(`Đã tạo trường "${created.schoolName}" cùng người liên hệ.`)
     } catch (error) {
+      const dup = extractSchoolDuplicate(error)
+      if (dup) {
+        setConflictSchool(dup)
+        setDuplicateHints(error?.details?.details?.matches || [dup])
+        // Reload search so sale can pick existing profile
+        setQuery(dup.name || newSchool.name)
+        try {
+          const found = await searchManagedSchools(dup.name || newSchool.name)
+          setResults(found)
+          setSearched(true)
+        } catch {
+          /* ignore */
+        }
+      }
       toast.error(error?.message || 'Không thể tạo trường.')
+    }
+  }
+
+  const selectDuplicateSchool = async (dup) => {
+    if (!dup?.schoolId) return
+    try {
+      const found = await searchManagedSchools(dup.name || '')
+      const withProfile = found.find((r) => r.schoolId === dup.schoolId && r.profileId)
+      if (withProfile) {
+        setSelected(withProfile)
+        setCreatingSchool(false)
+        setConflictSchool(null)
+        setDuplicateHints([])
+        toast.success(`Đã chọn trường có sẵn: ${withProfile.schoolName}`)
+        return
+      }
+      setResults(found)
+      setSearched(true)
+      setCreatingSchool(false)
+      toast.message('Trường đã có trong hệ thống — chọn người liên hệ bên dưới.')
+    } catch (error) {
+      toast.error(error?.message || 'Không tải được trường trùng.')
     }
   }
 
@@ -194,6 +252,30 @@ function CreateOfflineBookingPage() {
                     <input placeholder="SĐT người liên hệ *" value={newSchool.contactPhone} onChange={setNS('contactPhone')} className={inputClass} />
                     <input placeholder="Email người liên hệ" value={newSchool.contactEmail} onChange={setNS('contactEmail')} className={inputClass} />
                   </div>
+
+                  {(conflictSchool || duplicateHints.length > 0) && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                      <p className="font-medium">Phát hiện trường có thể trùng</p>
+                      <ul className="mt-2 space-y-2">
+                        {(duplicateHints.length ? duplicateHints : [conflictSchool]).filter(Boolean).map((dup) => (
+                          <li key={dup.schoolId} className="flex items-start justify-between gap-2">
+                            <span>
+                              <span className="font-medium">{dup.name}</span>
+                              <span className="mt-0.5 block text-xs text-amber-800/80">
+                                {dup.addressLine || '—'}
+                                {dup.reason ? ` · ${dup.reason}` : ''}
+                                {dup.matchStrength ? ` · ${dup.matchStrength}` : ''}
+                              </span>
+                            </span>
+                            <Button type="button" size="sm" variant="outline" onClick={() => selectDuplicateSchool(dup)}>
+                              Chọn
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
                   <Button type="button" size="sm" onClick={handleCreateSchool}>
                     Tạo & chọn trường này
                   </Button>

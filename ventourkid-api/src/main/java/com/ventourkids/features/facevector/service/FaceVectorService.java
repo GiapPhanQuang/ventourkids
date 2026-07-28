@@ -78,6 +78,7 @@ public class FaceVectorService {
     private final String expectedFaceModelName;
     private final String expectedFaceModelVersion;
     private final int expectedEmbeddingDimension;
+    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     public FaceVectorService(
             DocumentMetadataRepository documentMetadataRepository,
@@ -89,7 +90,8 @@ public class FaceVectorService {
             KafkaEventPublisher kafkaEventPublisher,
             @Value("${media.insightface.embedding-model-name:InsightFace}") String expectedFaceModelName,
             @Value("${media.insightface.embedding-model-version:buffalo_l}") String expectedFaceModelVersion,
-            @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension) {
+            @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension,
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
@@ -103,7 +105,10 @@ public class FaceVectorService {
         this.expectedFaceModelVersion = StringUtils.hasText(expectedFaceModelVersion)
                 ? expectedFaceModelVersion.trim()
                 : DEFAULT_FACE_MODEL_VERSION;
-        this.expectedEmbeddingDimension = Math.max(1, expectedEmbeddingDimension);
+        this.expectedEmbeddingDimension = expectedEmbeddingDimension > 0
+                ? expectedEmbeddingDimension
+                : 512;
+        this.consentGateService = consentGateService;
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +120,7 @@ public class FaceVectorService {
     public FaceEnrollmentResponse enroll(UUID actorId, FaceEnrollmentRequest request) {
         boolean accepted = request.accepted() == null || request.accepted();
         RosterFaceRow roster = resolveRosterStudent(request.studentId(), request.schoolId());
+        assertFaceAttendanceAuthorized(roster);
         if (accepted) {
             updateRosterProfileImage(roster.rosterStudentId(), request.imageUrl(), request.capturedAt());
         }
@@ -277,6 +283,7 @@ public class FaceVectorService {
             MultipartFile down,
             boolean updateExisting) {
         RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
+        assertFaceAttendanceAuthorized(roster);
         if (updateExisting && countEmbeddings(roster.rosterStudentId()) == 0) {
             throw new AppException(
                     "FACE-018",
@@ -576,9 +583,12 @@ public class FaceVectorService {
             MultipartFile file) {
         validateFaceImageFile(file);
         byte[] originalBytes = readUpload(file);
-        byte[] bytes = normalizeImageForInsightFace(originalBytes);
         String safeName = asJpegFilename(sanitizeFilename(file.getOriginalFilename()));
-        FaceEmbeddingProbe probe = extractFirstEmbedding(bytes, safeName, "attendance image", true);
+        FaceEmbeddingProbe probe = extractFirstEmbedding(originalBytes, safeName, "attendance image", false);
+        if (probe.firstFace() == null) {
+            byte[] bytes = normalizeImageForInsightFace(originalBytes);
+            probe = extractFirstEmbedding(bytes, safeName, "attendance image", true);
+        }
         InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
         if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
             throw new AppException(
@@ -822,7 +832,7 @@ public class FaceVectorService {
         }
         try {
             UUID checkpointId = jdbcTemplate.queryForObject(
-                    "SELECT checkpoint_id FROM attendance_sessions WHERE id = ?",
+                    "SELECT operation_checkpoint_id FROM attendance_sessions WHERE id = ?",
                     UUID.class,
                     attendanceSessionId);
             if (checkpointId != null) {
@@ -1062,7 +1072,7 @@ public class FaceVectorService {
             params.add(schoolId);
         }
         List<RosterFaceRow> rows = jdbcTemplate.query("""
-                SELECT id, school_id, %s, %s
+                SELECT id, school_id, operation_plan_id, %s, %s
                 FROM booking_roster_students
                 WHERE %s
                   AND roster_status = 'ACTIVE'
@@ -1073,6 +1083,7 @@ public class FaceVectorService {
                 (rs, rowNum) -> new RosterFaceRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject("school_id", UUID.class),
+                        rs.getObject("operation_plan_id", UUID.class),
                         rs.getString("profile_image_url"),
                         rs.getTimestamp("profile_image_uploaded_at") == null
                                 ? null
@@ -1082,6 +1093,21 @@ public class FaceVectorService {
             throw new AppException("FACE-001", "Roster student not found", HttpStatus.NOT_FOUND);
         }
         return rows.get(0);
+    }
+
+    private void assertFaceAttendanceAuthorized(RosterFaceRow roster) {
+        if (roster.operationPlanId() == null) {
+            return;
+        }
+        if (!consentGateService.isAuthorized(
+                roster.operationPlanId(),
+                roster.rosterStudentId(),
+                com.ventourkids.features.authorization.entity.AuthorizationScope.FACE_ATTENDANCE)) {
+            throw new AppException(
+                    "FACE-AUTHZ-001",
+                    "Student is not authorized for FACE_ATTENDANCE on this tour",
+                    HttpStatus.FORBIDDEN);
+        }
     }
 
     private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK) {
@@ -1155,6 +1181,7 @@ public class FaceVectorService {
     private record RosterFaceRow(
             UUID rosterStudentId,
             UUID schoolId,
+            UUID operationPlanId,
             String profileImageUrl,
             Instant profileImageUploadedAt
     ) {

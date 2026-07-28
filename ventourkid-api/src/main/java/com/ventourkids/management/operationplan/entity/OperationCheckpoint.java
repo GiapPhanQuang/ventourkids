@@ -54,6 +54,13 @@ public class OperationCheckpoint {
     @Column(name = "longitude")
     private Double longitude;
 
+    /** G17 — xác nhận đã kiểm tra dị ứng thực phẩm tại checkpoint MEAL. */
+    @Column(name = "meal_allergy_confirmed_at")
+    private Instant mealAllergyConfirmedAt;
+
+    @Column(name = "meal_allergy_confirmed_by")
+    private UUID mealAllergyConfirmedBy;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -161,6 +168,22 @@ public class OperationCheckpoint {
 
     public void setLongitude(Double longitude) {
         this.longitude = longitude;
+    }
+
+    public Instant getMealAllergyConfirmedAt() {
+        return mealAllergyConfirmedAt;
+    }
+
+    public void setMealAllergyConfirmedAt(Instant mealAllergyConfirmedAt) {
+        this.mealAllergyConfirmedAt = mealAllergyConfirmedAt;
+    }
+
+    public UUID getMealAllergyConfirmedBy() {
+        return mealAllergyConfirmedBy;
+    }
+
+    public void setMealAllergyConfirmedBy(UUID mealAllergyConfirmedBy) {
+        this.mealAllergyConfirmedBy = mealAllergyConfirmedBy;
     }
 
     public Instant getCreatedAt() {

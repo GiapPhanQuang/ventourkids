@@ -2,6 +2,7 @@ package com.ventourkids.features.incident.service;
 
 import com.ventourkids.features.incident.dto.AttachEvidenceRequest;
 import com.ventourkids.features.incident.dto.CreateIncidentRequest;
+import com.ventourkids.features.incident.dto.IncidentEvidenceFileResponse;
 import com.ventourkids.features.incident.dto.IncidentEvidenceResponse;
 import com.ventourkids.features.incident.dto.IncidentReportResponse;
 import com.ventourkids.features.incident.dto.IncidentSummaryResponse;
@@ -38,6 +39,11 @@ public interface IncidentService {
      * @return the persisted evidence item
      */
     IncidentEvidenceResponse attachEvidence(UUID incidentId, AttachEvidenceRequest req, UUID actorId);
+
+    /**
+     * Upload an image file to storage before attaching it as incident evidence (UC-INC-02).
+     */
+    IncidentEvidenceFileResponse uploadEvidenceFile(UUID tourId, org.springframework.web.multipart.MultipartFile file, UUID actorId);
 
     /**
      * Handle missing student emergency escalation (UC-EMG-01, BR-103).

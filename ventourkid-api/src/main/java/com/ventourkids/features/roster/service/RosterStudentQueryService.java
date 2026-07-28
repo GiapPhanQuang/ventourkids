@@ -1,5 +1,8 @@
 package com.ventourkids.features.roster.service;
 
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.roster.dto.RosterStudentNoteResponse;
+import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
 import com.ventourkids.features.roster.dto.RosterStudentResponse;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
@@ -7,68 +10,181 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Reads booking roster students for UI list/filter views.
+ * Reads booking roster students for UI list/filter views and detail decrypt.
  */
 @Service
 public class RosterStudentQueryService {
+    private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE_SIZE = 1000;
+
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final OperationPlanRepository operationPlanRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
+    private final StudentIdentityService studentIdentityService;
 
     public RosterStudentQueryService(BookingRosterStudentRepository bookingRosterStudentRepository,
             OperationPlanRepository operationPlanRepository,
-            OperationVehicleRosterRepository vehicleRosterRepository) {
+            OperationVehicleRosterRepository vehicleRosterRepository,
+            StudentIdentityService studentIdentityService) {
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
+        this.studentIdentityService = studentIdentityService;
     }
 
+    /**
+     * Paginated masked list — does not load encrypted columns, so AES decrypt is skipped.
+     */
     @Transactional(readOnly = true)
-    public List<RosterStudentResponse> list(UUID bookingId, RosterStatus status, String className, String query) {
+    public RosterStudentPageResponse list(UUID bookingId,
+                                          RosterStatus status,
+                                          String className,
+                                          String query,
+                                          int page,
+                                          int size) {
+        UUID operationPlanId = operationPlanRepository.findByBookingId(bookingId)
+                .map(plan -> plan.getId())
+                .orElse(null);
+        if (operationPlanId == null) {
+            return emptyPage(page, size);
+        }
+
+        int pageNumber = Math.max(0, page);
+        int pageSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        String normalizedClass = blankToNull(className);
+        String normalizedQuery = blankToNull(query);
+        String phoneHash = null;
+        if (normalizedQuery != null && looksLikePhone(normalizedQuery)) {
+            phoneHash = studentIdentityService.phoneLookupHash(normalizedQuery);
+        }
+
+        Page<BookingRosterStudentRepository.StudentListRow> result =
+                bookingRosterStudentRepository.searchMaskedPage(
+                        operationPlanId,
+                        status,
+                        normalizedClass,
+                        normalizedQuery,
+                        phoneHash,
+                        PageRequest.of(pageNumber, pageSize));
+
+        Map<UUID, UUID> vehicleIdByStudentId = vehicleRosterRepository
+                .findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
+                .collect(Collectors.toMap(OperationVehicleRoster::getRosterStudentId,
+                        OperationVehicleRoster::getOperationVehicleId, (a, b) -> a));
+
+        List<RosterStudentResponse> content = result.getContent().stream()
+                .map(row -> toMaskedResponse(bookingId, row, vehicleIdByStudentId.get(row.getId())))
+                .toList();
+
+        List<String> classNames = bookingRosterStudentRepository.findDistinctClassNames(operationPlanId, status);
+        long totalActive = bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(
+                operationPlanId, RosterStatus.ACTIVE);
+
+        return new RosterStudentPageResponse(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                classNames,
+                totalActive);
+    }
+
+    /**
+     * Full student row with decrypted PII for detail modal.
+     */
+    @Transactional(readOnly = true)
+    public RosterStudentResponse getDetail(UUID bookingId, UUID studentId) {
+        UUID operationPlanId = operationPlanRepository.findByBookingId(bookingId)
+                .map(plan -> plan.getId())
+                .orElseThrow(() -> new AppException(
+                        "ROSTER_STUDENT_NOT_FOUND",
+                        "Roster student not found for booking",
+                        HttpStatus.NOT_FOUND));
+
+        BookingRosterStudent student = bookingRosterStudentRepository
+                .findByIdAndOperationPlan_Id(studentId, operationPlanId)
+                .orElseThrow(() -> new AppException(
+                        "ROSTER_STUDENT_NOT_FOUND",
+                        "Roster student not found",
+                        HttpStatus.NOT_FOUND));
+
+        UUID vehicleId = vehicleRosterRepository.findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
+                .filter(assignment -> studentId.equals(assignment.getRosterStudentId()))
+                .map(OperationVehicleRoster::getOperationVehicleId)
+                .findFirst()
+                .orElse(null);
+
+        return toDetailResponse(student, vehicleId);
+    }
+
+    /**
+     * Decrypted notes for students that have special notes (opplan Notes tab).
+     */
+    @Transactional(readOnly = true)
+    public List<RosterStudentNoteResponse> listSpecialNotes(UUID bookingId) {
         UUID operationPlanId = operationPlanRepository.findByBookingId(bookingId)
                 .map(plan -> plan.getId())
                 .orElse(null);
         if (operationPlanId == null) {
             return List.of();
         }
-        List<BookingRosterStudent> students = status == null
-                ? bookingRosterStudentRepository.findByOperationPlan_Id(operationPlanId)
-                : bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(operationPlanId, status);
         Map<UUID, UUID> vehicleIdByStudentId = vehicleRosterRepository
                 .findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
                 .collect(Collectors.toMap(OperationVehicleRoster::getRosterStudentId,
                         OperationVehicleRoster::getOperationVehicleId, (a, b) -> a));
-        String normalizedClass = normalize(className);
-        String normalizedQuery = normalize(query);
 
-        return students.stream()
-                .filter(student -> !StringUtils.hasText(normalizedClass)
-                        || normalize(student.getClassName()).contains(normalizedClass)
-                        || normalize(student.getNormalizedClassName()).contains(normalizedClass))
-                .filter(student -> !StringUtils.hasText(normalizedQuery)
-                        || normalize(student.getFullName()).contains(normalizedQuery)
-                        || normalize(student.getFullNameMasked()).contains(normalizedQuery)
-                        || normalize(student.getParentPhone()).contains(normalizedQuery)
-                        || normalize(student.getParentPhoneMasked()).contains(normalizedQuery))
-                .sorted(Comparator.comparing(BookingRosterStudent::getClassName, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(BookingRosterStudent::getRowNumber))
-                .map(student -> toResponse(student, vehicleIdByStudentId.get(student.getId())))
+        return bookingRosterStudentRepository
+                .findWithNotesByOperationPlanIdAndStatus(operationPlanId, RosterStatus.ACTIVE)
+                .stream()
+                .filter(student -> StringUtils.hasText(student.getNotes()))
+                .map(student -> new RosterStudentNoteResponse(
+                        student.getId(),
+                        student.getFullNameMasked(),
+                        student.getClassName(),
+                        student.getNotes(),
+                        vehicleIdByStudentId.get(student.getId())))
                 .toList();
     }
 
-    private RosterStudentResponse toResponse(BookingRosterStudent student, UUID operationVehicleId) {
+    private RosterStudentResponse toMaskedResponse(UUID bookingId,
+                                                   BookingRosterStudentRepository.StudentListRow row,
+                                                   UUID operationVehicleId) {
+        return new RosterStudentResponse(
+                row.getId(),
+                bookingId,
+                row.getImportBatchId(),
+                row.getRowNumber(),
+                null,
+                row.getFullNameMasked(),
+                null,
+                row.getGender(),
+                row.getClassName(),
+                row.getNormalizedClassName(),
+                null,
+                null,
+                row.getParentPhoneMasked(),
+                null,
+                row.getRosterStatus(),
+                row.getCreatedAt(),
+                row.getUpdatedAt(),
+                operationVehicleId);
+    }
+
+    private RosterStudentResponse toDetailResponse(BookingRosterStudent student, UUID operationVehicleId) {
         return new RosterStudentResponse(
                 student.getId(),
                 student.getBookingId(),
@@ -90,10 +206,21 @@ public class RosterStudentQueryService {
                 operationVehicleId);
     }
 
-    private String normalize(String value) {
+    private RosterStudentPageResponse emptyPage(int page, int size) {
+        int pageNumber = Math.max(0, page);
+        int pageSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        return new RosterStudentPageResponse(List.of(), pageNumber, pageSize, 0, 0, List.of(), 0);
+    }
+
+    private String blankToNull(String value) {
         if (!StringUtils.hasText(value)) {
-            return "";
+            return null;
         }
-        return value.trim().toLowerCase(Locale.ROOT);
+        return value.trim();
+    }
+
+    private boolean looksLikePhone(String value) {
+        String digits = value.replaceAll("\\D", "");
+        return digits.length() >= 8;
     }
 }

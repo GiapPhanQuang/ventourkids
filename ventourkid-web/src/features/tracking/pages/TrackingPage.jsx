@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -39,7 +40,7 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import { toast } from 'sonner'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
-import { USER_ROLES, getUserRole } from '../../auth/accessControl'
+import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
 import { trackingApi } from '../api/trackingApi'
 import Map4dMapPanel from '../components/Map4dMapPanel'
@@ -191,15 +192,16 @@ function AlertList({ alerts, canAcknowledge, canResolve, onAcknowledge, onResolv
 
 export default function TrackingPage() {
   const user = useAuthStore((state) => state.user)
-  const role = getUserRole(user)
+  const [searchParams] = useSearchParams()
+  const initialPlanId = searchParams.get('operationPlanId') || ''
   const [operationPage, setOperationPage] = useState({ content: [], number: 0, totalPages: 0 })
   const [operationPageNumber, setOperationPageNumber] = useState(0)
   const [operationSearch, setOperationSearch] = useState('')
   const [operationKeyword, setOperationKeyword] = useState('')
   const [operationsLoading, setOperationsLoading] = useState(false)
   const [operationsError, setOperationsError] = useState('')
-  const [operationPlanId, setOperationPlanId] = useState('')
-  const operationPlanIdRef = useRef('')
+  const [operationPlanId, setOperationPlanId] = useState(initialPlanId)
+  const operationPlanIdRef = useRef(initialPlanId)
   const [selectedAssignmentId, setSelectedAssignmentId] = useState('')
   const [deviceFilter, setDeviceFilter] = useState('')
   const [resolveAlert, setResolveAlert] = useState(null)
@@ -209,7 +211,7 @@ export default function TrackingPage() {
 
   const selectedOperation = (operationPage.content ?? [])
     .find((operation) => operation.operationPlanId === operationPlanId)
-  const requiresManagerClaim = role === USER_ROLES.TOUR_MANAGER
+  const requiresManagerClaim = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE, PERMISSIONS.TRACKING_STAFF_MANAGE])
     && Boolean(selectedOperation?.managerClaimable)
   const tracking = useTracking(requiresManagerClaim ? '' : operationPlanId)
 
@@ -233,13 +235,18 @@ export default function TrackingPage() {
       setOperationPage(page || { content: [], number: 0, totalPages: 0 })
       setOperationsError('')
       const items = page?.content ?? []
-      if (items.length && !items.some((item) => item.operationPlanId === operationPlanIdRef.current)) {
+      const preferred = operationPlanIdRef.current
+      if (preferred && items.some((item) => item.operationPlanId === preferred)) {
+        // keep deep-linked plan
+      } else if (items.length && !items.some((item) => item.operationPlanId === preferred)) {
         operationPlanIdRef.current = items[0].operationPlanId
         setOperationPlanId(operationPlanIdRef.current)
         setSelectedAssignmentId('')
       } else if (!items.length) {
-        operationPlanIdRef.current = ''
-        setOperationPlanId('')
+        if (!preferred) {
+          operationPlanIdRef.current = ''
+          setOperationPlanId('')
+        }
       }
     } catch (reason) {
       setOperationsError(reason?.message || 'Không thể tải danh sách chuyến đi.')
@@ -280,8 +287,8 @@ export default function TrackingPage() {
     offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.trackerState)).length,
     alerts: tracking.activeAlerts.length,
   }
-  const canAcknowledge = [USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER].includes(role)
-  const canResolve = role === USER_ROLES.TOUR_MANAGER
+  const canAcknowledge = hasAnyPermission(user, [PERMISSIONS.TRACKING_ALERT_MANAGE])
+  const canResolve = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE, PERMISSIONS.TRACKING_POLICY_MANAGE])
 
   const handleAcknowledge = async (alert) => {
     setAlertBusy(true)

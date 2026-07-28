@@ -16,8 +16,20 @@ export async function searchManagedSchools(query) {
   return unwrap(response, [])
 }
 
-// Tạo trường mới + người liên hệ. Trùng tên → lỗi 409 kèm thông tin trường có sẵn.
+/** Preview soft/hard duplicates before create. */
+export async function checkManagedSchoolDuplicates(candidate) {
+  const response = await axiosClient.post('/v1/managed-schools/duplicates', candidate)
+  return unwrap(response, [])
+}
+
+// Tạo trường mới + người liên hệ. Trùng → 409 IAM_SCHOOL_DUPLICATE + details.existingSchool.
 export async function createManagedSchool(payload) {
   const response = await axiosClient.post('/v1/managed-schools', payload)
   return unwrap(response)
+}
+
+export function extractSchoolDuplicate(error) {
+  const body = error?.details
+  if (!body || body.code !== 'IAM_SCHOOL_DUPLICATE') return null
+  return body.details?.existingSchool || body.details?.existing_school || null
 }

@@ -1,5 +1,7 @@
 package com.ventourkids.features.incident.dto;
 
+import java.util.UUID;
+
 import com.ventourkids.features.incident.entity.EvidenceType;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -26,6 +28,9 @@ public class AttachEvidenceRequest {
     @Size(max = 500)
     private String description;
 
+    /** Optional storage reference — used to refresh presigned URLs when serving detail. */
+    private UUID documentMetadataId;
+
     // ─── Getters & Setters ────────────────────────────────────────────────────
 
     public EvidenceType getEvidenceType() { return evidenceType; }
@@ -39,4 +44,9 @@ public class AttachEvidenceRequest {
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+
+    public UUID getDocumentMetadataId() { return documentMetadataId; }
+    public void setDocumentMetadataId(UUID documentMetadataId) {
+        this.documentMetadataId = documentMetadataId;
+    }
 }

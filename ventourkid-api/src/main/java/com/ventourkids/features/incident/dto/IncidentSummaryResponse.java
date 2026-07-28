@@ -3,6 +3,7 @@ package com.ventourkids.features.incident.dto;
 import com.ventourkids.features.incident.entity.IncidentSeverity;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.entity.IncidentType;
+import com.ventourkids.features.incident.entity.ReporterRole;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import java.util.UUID;
 public record IncidentSummaryResponse(
         UUID id,
         UUID tourId,
+        UUID tourInstanceId,
         IncidentType incidentType,
         IncidentSeverity severity,
         IncidentStatus status,
@@ -20,6 +22,10 @@ public record IncidentSummaryResponse(
         Instant incidentTime,
         String locationText,
         int affectedStudentCount,
+        String tourName,
+        String schoolName,
+        String reporterName,
+        ReporterRole reporterRole,
         Instant createdAt,
         Instant updatedAt) {
 }

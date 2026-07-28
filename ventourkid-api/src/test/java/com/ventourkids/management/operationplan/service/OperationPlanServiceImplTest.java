@@ -2,17 +2,26 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.BookingVersionStatus;
 import com.ventourkids.features.booking.entity.BookingVersionVehicle;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.BookingVersionRepository;
+import com.ventourkids.features.identity.entity.School;
+import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepository;
+import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
+import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanSummaryResponse;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
@@ -21,6 +30,7 @@ import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
@@ -42,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -66,6 +77,10 @@ class OperationPlanServiceImplTest {
     @Mock
     private OperationVehicleRosterRepository operationVehicleRosterRepository;
     @Mock
+    private OperationPlanItemRepository operationPlanItemRepository;
+    @Mock
+    private BookingRosterStudentRepository bookingRosterStudentRepository;
+    @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private BookingVersionRepository bookingVersionRepository;
@@ -73,6 +88,8 @@ class OperationPlanServiceImplTest {
     private BookingRepository bookingRepository;
     @Mock
     private SchoolRepository schoolRepository;
+    @Mock
+    private SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     @Mock
     private ActivityRepository activityRepository;
     @Mock
@@ -88,15 +105,25 @@ class OperationPlanServiceImplTest {
     void setUp() {
         operationPlanService = new OperationPlanServiceImpl(operationPlanRepository,
                 operationCheckpointRepository, operationVehicleRepository, operationVehicleRosterRepository,
-                tourGuideProfileRepository, bookingVersionRepository,
-                bookingRepository, schoolRepository, activityRepository, stateMachine, readyValidator,
-                eventPublisher);
+                operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
+                bookingVersionRepository, bookingRepository, schoolRepository,
+                schoolRepresentativeProfileRepository, activityRepository, stateMachine,
+                readyValidator, eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
                 .thenReturn(List.of());
         lenient().when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(any()))
                 .thenReturn(List.of());
+        lenient().when(operationPlanItemRepository.findByOperationPlanIdOrderBySortOrderAsc(any()))
+                .thenReturn(List.of());
+        lenient().when(operationPlanItemRepository.findByOperationPlanIdAndItemKindOrderBySortOrderAsc(any(), any()))
+                .thenReturn(List.of());
+        lenient().when(operationPlanItemRepository.existsByOperationPlanIdAndItemKind(any(), any()))
+                .thenReturn(false);
+        lenient().when(operationPlanItemRepository.deleteDuplicateBoardingAttendance(any())).thenReturn(0);
+        lenient().when(operationPlanItemRepository.repointItemsFromDuplicateCheckpoints(any())).thenReturn(0);
+        lenient().when(operationCheckpointRepository.deleteDuplicateCheckpointsBySortOrder(any())).thenReturn(0);
     }
 
     private BookingItineraryItem item(ActivityKind kind, String title, UUID activityId, Instant start) {
@@ -143,6 +170,17 @@ class OperationPlanServiceImplTest {
         version.setItineraryItems(List.of(pickup, museum, dropoff));
         when(bookingVersionRepository.findById(bookingVersionId)).thenReturn(Optional.of(version));
 
+        UUID schoolId = UUID.randomUUID();
+        Booking booking = new Booking();
+        booking.setId(bookingId);
+        booking.setSchoolId(schoolId);
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        School school = new School();
+        school.setId(schoolId);
+        school.setLatitude(21.0285);
+        school.setLongitude(105.8542);
+        when(schoolRepository.findById(schoolId)).thenReturn(Optional.of(school));
+
         Activity activity = new Activity();
         activity.setId(activityId);
         activity.setName("Bảo tàng Dân tộc học Việt Nam");
@@ -158,8 +196,12 @@ class OperationPlanServiceImplTest {
         assertThat(saved.get(0).getKind()).isEqualTo("PICKUP");
         assertThat(saved.get(0).getActivityId()).isNull();
         assertThat(saved.get(0).getName()).isEqualTo("Đón học sinh tại trường");
+        assertThat(saved.get(0).getLatitude()).isEqualTo(21.0285);
+        assertThat(saved.get(0).getLongitude()).isEqualTo(105.8542);
         assertThat(saved.get(2).getKind()).isEqualTo("DROPOFF");
         assertThat(saved.get(2).getActivityId()).isNull();
+        assertThat(saved.get(2).getLatitude()).isEqualTo(21.0285);
+        assertThat(saved.get(2).getLongitude()).isEqualTo(105.8542);
     }
 
     // OPPLAN-TC-102
@@ -264,6 +306,59 @@ class OperationPlanServiceImplTest {
         assertThat(res.status()).isEqualTo("PENDING_PLANNING");
         assertThat(res.checkpoints()).hasSize(1);
         assertThat(res.checkpoints().get(0).name()).isEqualTo("Đón học sinh tại trường");
+    }
+
+    @Test
+    void getDetail_backfillsCheckpointsFromAcceptedVersionWhenPlanPointsAtStaleVersion() {
+        UUID staleVersionId = UUID.randomUUID();
+        UUID acceptedVersionId = UUID.randomUUID();
+        UUID activityId = UUID.randomUUID();
+        OperationPlan plan = new OperationPlan();
+        plan.setId(UUID.randomUUID());
+        plan.setBookingId(UUID.randomUUID());
+        plan.setBookingVersionId(staleVersionId);
+        plan.setStatus(OperationPlanStatus.PENDING_PLANNING);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationCheckpointRepository.existsByOperationPlanId(plan.getId())).thenReturn(false);
+        when(operationVehicleRepository.existsByOperationPlanId(plan.getId())).thenReturn(true);
+
+        BookingVersion accepted = new BookingVersion();
+        accepted.setId(acceptedVersionId);
+        accepted.setItineraryItems(List.of(
+                item(ActivityKind.PICKUP, null, null, Instant.parse("2026-09-01T00:00:00Z")),
+                item(ActivityKind.NORMAL, "Tham quan", activityId, Instant.parse("2026-09-01T02:00:00Z"))));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(plan.getBookingId(), BookingVersionStatus.ACCEPTED))
+                .thenReturn(Optional.of(accepted));
+        when(bookingVersionRepository.findById(acceptedVersionId)).thenReturn(Optional.of(accepted));
+
+        Activity activity = new Activity();
+        activity.setId(activityId);
+        activity.setName("Bảo tàng");
+        when(activityRepository.findAllById(any())).thenReturn(List.of(activity));
+        when(operationCheckpointRepository.save(any())).thenAnswer(inv -> {
+            OperationCheckpoint cp = inv.getArgument(0);
+            cp.setId(UUID.randomUUID());
+            return cp;
+        });
+        when(operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenAnswer(inv -> List.of(
+                        checkpoint("PICKUP", "Đón học sinh tại trường", 0),
+                        checkpoint("NORMAL", "Tham quan", 1)));
+
+        OperationPlanDetailResponse res = operationPlanService.getDetail(plan.getId());
+
+        assertThat(plan.getBookingVersionId()).isEqualTo(acceptedVersionId);
+        assertThat(res.checkpoints()).hasSize(2);
+        verify(operationCheckpointRepository, times(2)).save(any());
+    }
+
+    private OperationCheckpoint checkpoint(String kind, String name, int sortOrder) {
+        OperationCheckpoint cp = new OperationCheckpoint();
+        cp.setId(UUID.randomUUID());
+        cp.setKind(kind);
+        cp.setName(name);
+        cp.setSortOrder(sortOrder);
+        return cp;
     }
 
     // ===== Nhóm C — Self-claim (EDS-002 §5, ADR-OPPLAN-operator-self-claim) =====
@@ -417,6 +512,160 @@ class OperationPlanServiceImplTest {
         verify(eventPublisher).publishEvent(any(com.ventourkids.management.operationplan.event.OperationPlanEvents.Ready.class));
     }
 
+    // ===== lockRoster (chốt danh sách) =====
+
+    @Test
+    void lockRoster_whenAlreadyLocked_throwsConflict() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        plan.setRosterLockedAt(Instant.now());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.lockRoster(plan.getId(), UUID.randomUUID(), lead, false, null));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_ROSTER_ALREADY_LOCKED");
+        verify(stateMachine, never()).recordRosterLock(any(), any(), any());
+    }
+
+    @Test
+    void lockRoster_whenRosterEmpty_throwsConflict() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.lockRoster(plan.getId(), UUID.randomUUID(), lead, false, null));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_ROSTER_EMPTY");
+        verify(stateMachine, never()).recordRosterLock(any(), any(), any());
+    }
+
+    @Test
+    void lockRoster_onlineWithoutSchoolConfirm_throwsConflict() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setChannel(BookingChannel.ONLINE);
+        booking.setSchoolRepresentativeProfileId(UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of(mock(BookingRosterStudent.class)));
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setAccount(mock(com.ventourkids.features.identity.entity.Account.class));
+        when(schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId()))
+                .thenReturn(Optional.of(profile));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.lockRoster(plan.getId(), UUID.randomUUID(), lead, false, null));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_ROSTER_NOT_CONFIRMED_BY_SCHOOL");
+    }
+
+    @Test
+    void lockRoster_offlineWithoutAttestation_throwsConflict() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setChannel(BookingChannel.OFFLINE);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of(mock(BookingRosterStudent.class)));
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.lockRoster(plan.getId(), UUID.randomUUID(), lead, false, null));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_ROSTER_PHONE_ATTESTATION_REQUIRED");
+    }
+
+    @Test
+    void lockRoster_offlineWithAttestation_setsConfirmAndLock() {
+        UUID lead = UUID.randomUUID();
+        UUID actorAccountId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setChannel(BookingChannel.OFFLINE);
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of(mock(BookingRosterStudent.class)));
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+
+        LockRosterRequest req = new LockRosterRequest();
+        req.setSchoolConfirmedViaPhone(true);
+        req.setConfirmationNote("Đã gọi cô Mai xác nhận 45 HS");
+
+        operationPlanService.lockRoster(plan.getId(), actorAccountId, lead, false, req);
+
+        assertThat(plan.getRosterLockedAt()).isNotNull();
+        assertThat(plan.getSchoolRosterConfirmedAt()).isNotNull();
+        assertThat(plan.getSchoolRosterConfirmationChannel())
+                .isEqualTo(OperationPlanServiceImpl.ROSTER_CONFIRM_PHONE_PROXY);
+        assertThat(plan.getSchoolRosterConfirmationNote()).contains("cô Mai");
+        verify(stateMachine).recordRosterLock(plan, actorAccountId, null);
+    }
+
+    @Test
+    void lockRoster_onlineAlreadyConfirmed_setsLockOnly() {
+        UUID lead = UUID.randomUUID();
+        UUID actorAccountId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, lead);
+        plan.setSchoolRosterConfirmedAt(Instant.now());
+        plan.setSchoolRosterConfirmationChannel(OperationPlanServiceImpl.ROSTER_CONFIRM_SCHOOL_ONLINE);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setChannel(BookingChannel.ONLINE);
+        booking.setSchoolRepresentativeProfileId(UUID.randomUUID());
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(bookingRosterStudentRepository.findByOperationPlan_IdAndRosterStatus(plan.getId(), RosterStatus.ACTIVE))
+                .thenReturn(List.of(mock(BookingRosterStudent.class)));
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setAccount(mock(com.ventourkids.features.identity.entity.Account.class));
+        when(schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId()))
+                .thenReturn(Optional.of(profile));
+
+        operationPlanService.lockRoster(plan.getId(), actorAccountId, lead, false, null);
+
+        assertThat(plan.getRosterLockedAt()).isNotNull();
+        verify(stateMachine).recordRosterLock(plan, actorAccountId, null);
+    }
+
+    @Test
+    void confirmRoster_schoolRepSameSchool_setsConfirmOnly() {
+        UUID schoolId = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING, null);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setSchoolId(schoolId);
+        booking.setChannel(BookingChannel.ONLINE);
+        School school = new School();
+        school.setId(schoolId);
+        SchoolRepresentativeProfile profile = new SchoolRepresentativeProfile();
+        profile.setId(UUID.randomUUID());
+        profile.setSchool(school);
+        UUID actor = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        when(schoolRepresentativeProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+
+        operationPlanService.confirmRoster(plan.getId(), profile.getId(), actor);
+
+        assertThat(plan.getSchoolRosterConfirmedAt()).isNotNull();
+        assertThat(plan.getSchoolRosterConfirmationChannel())
+                .isEqualTo(OperationPlanServiceImpl.ROSTER_CONFIRM_SCHOOL_ONLINE);
+        assertThat(plan.getRosterLockedAt()).isNull();
+    }
+
     @Test
     void checkReady_doesNotMutateStatus() {
         OperationPlan plan = makePlan(OperationPlanStatus.APPROVED, null);
@@ -427,5 +676,40 @@ class OperationPlanServiceImplTest {
 
         verify(operationPlanRepository, never()).save(any());
         verify(stateMachine, never()).transition(any(), any(), any(), any());
+    }
+
+    // ===== completeManually =====
+
+    @Test
+    void completeManually_whenInProgress_transitionsComplete() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_PROGRESS, lead);
+        UUID actorAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, "Hoàn tất chuyến");
+
+        verify(stateMachine).transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, "Hoàn tất chuyến");
+        verify(operationPlanRepository).save(plan);
+    }
+
+    @Test
+    void completeManually_whenNotInProgress_propagatesInvalidTransition() {
+        UUID lead = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.READY, lead);
+        UUID actorAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        org.mockito.Mockito.doThrow(new AppException("OPPLAN_INVALID_STATUS_TRANSITION",
+                        "Invalid operation plan status transition",
+                        org.springframework.http.HttpStatus.CONFLICT))
+                .when(stateMachine)
+                .transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, null);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, null));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_INVALID_STATUS_TRANSITION");
+        verify(operationPlanRepository, never()).save(any());
     }
 }

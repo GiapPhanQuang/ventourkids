@@ -61,6 +61,9 @@ class TourMediaServiceTest {
 
     @BeforeEach
     void setUp() {
+        com.ventourkids.features.authorization.service.ConsentGateService consentGateService =
+                mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
+        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
         service = new TourMediaService(
                 tourMediaRepository,
                 auditLogRepository,
@@ -74,7 +77,8 @@ class TourMediaServiceTest {
                 new MediaMetrics(meterRegistry),
                 jdbcTemplate,
                 objectMapper,
-                false);
+                false,
+                consentGateService);
 
         when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {
             TourMedia media = invocation.getArgument(0);

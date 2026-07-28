@@ -180,8 +180,8 @@ export default function ReplayPlayerPage() {
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>
             Dashboard
           </Link>
-          <Link component={RouterLink} to="/tours" underline="hover" sx={{ fontSize: 13 }}>
-            Tours
+          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>
+            Livestream
           </Link>
           <Link
             component={RouterLink}
@@ -189,7 +189,7 @@ export default function ReplayPlayerPage() {
             underline="hover"
             sx={{ fontSize: 13 }}
           >
-            Livestream
+            Phiên phát
           </Link>
           <Link
             component={RouterLink}

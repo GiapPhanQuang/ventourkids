@@ -14,6 +14,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -61,14 +62,18 @@ public class BookingRosterService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public void createRows(List<BookingRosterRow> rows) {
+    public List<UUID> createRows(List<BookingRosterRow> rows) {
         if (rows == null || rows.isEmpty()) {
-            return;
+            return List.of();
+        }
+        List<UUID> createdIds = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            createdIds.add(UUID.randomUUID());
         }
         jdbcTemplate.batchUpdate(INSERT_ROSTER_ROW_SQL, new BatchPreparedStatementSetter() {
             @Override
             public void setValues(PreparedStatement ps, int index) throws SQLException {
-                setInsertValues(ps, rows.get(index), Instant.now());
+                setInsertValues(ps, rows.get(index), createdIds.get(index), Instant.now());
             }
 
             @Override
@@ -76,6 +81,7 @@ public class BookingRosterService {
                 return rows.size();
             }
         });
+        return createdIds;
     }
 
     public void updateRows(List<BookingRosterUpdate> updates) {
@@ -95,9 +101,9 @@ public class BookingRosterService {
         return bookingRosterStudentRepository.getReferenceById(rosterStudentId);
     }
 
-    private void setInsertValues(PreparedStatement ps, BookingRosterRow row, Instant now) throws SQLException {
+    private void setInsertValues(PreparedStatement ps, BookingRosterRow row, UUID id, Instant now) throws SQLException {
         RosterRow rosterRow = row.rosterRow();
-        ps.setObject(1, UUID.randomUUID());
+        ps.setObject(1, id);
         ps.setObject(2, row.operationPlan().getId());
         ps.setObject(3, row.schoolId());
         ps.setObject(4, row.importBatch().getId());

@@ -3,7 +3,6 @@ package com.ventourkids.management.tourcatalog.service;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.management.activity.entity.ActivityKind;
-import com.ventourkids.management.tourcatalog.PackageItineraryScheduleTime;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
@@ -109,11 +108,13 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         List<PublicTourPackageResponse.PublicItineraryItemResponse> itinerary = items.stream()
                 .map(item -> item.getActivity() != null
                         ? new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                PackageItineraryScheduleTime.toInstant(item),
+                                item.getDayNo(),
+                                item.getTimeOfDay(),
                                 item.getActivity().getName(),
                                 item.getActivity().getDestination().getName())
                         : new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                PackageItineraryScheduleTime.toInstant(item),
+                                item.getDayNo(),
+                                item.getTimeOfDay(),
                                 item.getKind() == ActivityKind.PICKUP
                                         ? "Đón học sinh tại trường"
                                         : "Trả học sinh tại trường",

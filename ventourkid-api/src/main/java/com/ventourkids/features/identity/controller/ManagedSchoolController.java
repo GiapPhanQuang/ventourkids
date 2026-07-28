@@ -4,6 +4,8 @@ import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.identity.service.ManagedSchoolService;
 import com.ventourkids.features.identity.service.ManagedSchoolService.CreateManagedSchoolRequest;
 import com.ventourkids.features.identity.service.ManagedSchoolService.ManagedSchoolResponse;
+import com.ventourkids.features.identity.service.SchoolDedupeService.SchoolCandidate;
+import com.ventourkids.features.identity.service.SchoolDedupeService.SchoolDuplicateMatch;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -31,7 +33,7 @@ public class ManagedSchoolController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('SALES_STAFF','TOUR_MANAGER','ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKING_MANAGE', 'SCHOOL_MANAGE')")
     public ResponseEntity<ApiResponse<ManagedSchoolResponse>> create(@RequestBody CreateManagedSchoolRequest req,
             Authentication authentication) {
         UUID actorAccountId = UUID.fromString(authentication.getName());
@@ -39,8 +41,17 @@ public class ManagedSchoolController {
         return ResponseEntity.status(201).body(ApiResponse.success("Managed school created successfully", response));
     }
 
+    @PostMapping("/duplicates")
+    @PreAuthorize("hasAnyAuthority('BOOKING_MANAGE', 'SCHOOL_MANAGE')")
+    public ResponseEntity<ApiResponse<List<SchoolDuplicateMatch>>> checkDuplicates(
+            @RequestBody SchoolCandidate candidate) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "School duplicate check completed",
+                managedSchoolService.checkDuplicates(candidate)));
+    }
+
     @GetMapping
-    @PreAuthorize("hasAnyRole('SALES_STAFF','TOUR_MANAGER','ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKING_MANAGE', 'BOOKING_VIEW', 'SCHOOL_MANAGE')")
     public ResponseEntity<ApiResponse<List<ManagedSchoolResponse>>> search(@RequestParam String query) {
         return ResponseEntity.ok(ApiResponse.success("Schools retrieved successfully",
                 managedSchoolService.search(query)));

@@ -36,6 +36,12 @@ public class School {
     @Column(name = "website_url", length = 500)
     private String websiteUrl;
 
+    @Column
+    private Double latitude;
+
+    @Column
+    private Double longitude;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private SchoolStatus status = SchoolStatus.PENDING_VERIFICATION;
@@ -110,6 +116,22 @@ public class School {
 
     public void setWebsiteUrl(String websiteUrl) {
         this.websiteUrl = websiteUrl;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
     }
 
     public SchoolStatus getStatus() {

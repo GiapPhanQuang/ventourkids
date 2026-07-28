@@ -18,14 +18,10 @@ export const createBookingRequestSchema = z.object({
   specialRequirements: z.string().max(2000, 'Tối đa 2000 ký tự').optional().or(z.literal('')),
 })
 
-// UC-SAL-04 — CreateProposalPage. Redesign 2026-07-06: đặt cọc theo %, thêm xe, bỏ hạn
-// thanh toán/hiệu lực (không có trong erd_v1), đổi "điều khoản thanh toán" → "thông tin khác".
-// 2026-07-13: nhiều loại xe/chuyến — danh sách `vehicles` quản lý bằng state riêng (không qua RHF),
-// nên schema không còn numberOfVehicles/vehicleType.
+// UC-SAL-04 — CreateProposalPage. Chỉ giữ các trường cốt lõi cho báo giá: số HS, giá, đặt cọc,
+// thông tin khác. Xe/HDV/tracker được xử lý về sau ở operation plan / roster import.
 export const createProposalSchema = z.object({
   numberOfStudents: z.coerce.number().int().min(1, 'Số học sinh phải lớn hơn 0'),
-  numberOfTourGuides: z.coerce.number().int().min(0).optional().default(0),
-  numberOfTrackers: z.coerce.number().int().min(0).optional().default(0),
   pricePerStudent: z.coerce.number().positive('Giá/học sinh phải lớn hơn 0'),
   depositPercent: z.coerce
     .number({ invalid_type_error: 'Vui lòng nhập % đặt cọc' })

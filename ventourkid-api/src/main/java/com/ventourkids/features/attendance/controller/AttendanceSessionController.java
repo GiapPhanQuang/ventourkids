@@ -32,7 +32,7 @@ import java.util.List;
 @Tag(name = "Attendance", description = "Face-assisted attendance session workflow")
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasRole('TOUR_GUIDE')")
+@PreAuthorize("hasAuthority('ATTENDANCE_OPERATE')")
 public class AttendanceSessionController {
     private final AttendanceSessionService attendanceSessionService;
 

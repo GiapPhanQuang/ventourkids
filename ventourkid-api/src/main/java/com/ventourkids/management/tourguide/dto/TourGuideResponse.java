@@ -3,6 +3,7 @@ package com.ventourkids.management.tourguide.dto;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 public record TourGuideResponse(
@@ -10,6 +11,7 @@ public record TourGuideResponse(
         String guideCode,
         TourGuideStatus status,
         String licenseUrl,
+        Map<String, Object> attrs,
         UUID accountId,
         String fullName,
         String email,

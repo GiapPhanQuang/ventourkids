@@ -2,6 +2,8 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReadyGateResult;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -29,6 +31,7 @@ public class OperationPlanReadyValidator {
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
+    private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationReadyGateProperties gateProperties;
     private final InsuranceReadyGate insuranceReadyGate;
@@ -37,6 +40,7 @@ public class OperationPlanReadyValidator {
     public OperationPlanReadyValidator(OperationCheckpointRepository checkpointRepository,
             OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
+            BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationReadyGateProperties gateProperties,
             InsuranceReadyGate insuranceReadyGate,
@@ -44,6 +48,7 @@ public class OperationPlanReadyValidator {
         this.checkpointRepository = checkpointRepository;
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
+        this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.gateProperties = gateProperties;
         this.insuranceReadyGate = insuranceReadyGate;
@@ -67,11 +72,23 @@ public class OperationPlanReadyValidator {
         return new ReadyCheckResponse(ready, gates, warnings);
     }
 
-    // G11-roster — BR-55: danh sách phải chốt trước khi ready.
+    // G11-roster — BR-55: sĩ số đã xác nhận + danh sách đã chốt (khoá import).
     private ReadyGateResult checkRoster(OperationPlan plan) {
-        boolean passed = plan.getRosterLockedAt() != null;
-        return new ReadyGateResult("G11-roster", passed,
-                passed ? null : "Danh sách học sinh chưa được chốt (roster_locked_at trống).");
+        boolean confirmed = plan.getSchoolRosterConfirmedAt() != null;
+        boolean locked = plan.getRosterLockedAt() != null;
+        if (confirmed && locked) {
+            return new ReadyGateResult("G11-roster", true, null);
+        }
+        if (!confirmed && !locked) {
+            return new ReadyGateResult("G11-roster", false,
+                    "Chưa xác nhận sĩ số (BR-55) và chưa chốt danh sách (roster_locked_at).");
+        }
+        if (!confirmed) {
+            return new ReadyGateResult("G11-roster", false,
+                    "Sĩ số chưa được trường xác nhận (hoặc Ops xác nhận hộ qua ĐT).");
+        }
+        return new ReadyGateResult("G11-roster", false,
+                "Danh sách học sinh chưa được chốt (roster_locked_at trống).");
     }
 
     // G11-group — F2: mọi em ACTIVE phải có 1 dòng operation_vehicle_rosters active (xếp vào 1 xe).
@@ -82,19 +99,22 @@ public class OperationPlanReadyValidator {
                 passed ? null : unassigned + " học sinh chưa được xếp vào xe nào.");
     }
 
-    // G11-vehicle — BR-32: seat_capacity >= sĩ số xe. accompanying_adults_count CHƯA có ở booking
-    // (gap ghi nhận — xem memory project_resource_mgmt_docs), tạm tính thuần số học sinh trên xe.
+    // G11-vehicle — BR-32: seat_capacity >= sĩ số trên xe (học sinh + người lớn đi kèm đã xếp).
     private ReadyGateResult checkVehicleCapacity(OperationPlan plan) {
         List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
         List<String> problems = new ArrayList<>();
         for (OperationVehicle vehicle : vehicles) {
             long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
-            if (studentCount == 0) {
+            long adultCount = accompanyingRepository.countByOperationVehicleIdAndRosterStatus(
+                    vehicle.getId(), AccompanyingRosterStatus.ACTIVE);
+            long occupied = studentCount + adultCount;
+            if (occupied == 0) {
                 continue;
             }
-            if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() < studentCount) {
+            if (vehicle.getSeatCapacity() == null || vehicle.getSeatCapacity() < occupied) {
                 problems.add("Xe \"" + vehicle.getVehicleType() + "\" (" + studentCount
-                        + " học sinh) vượt sức chứa xe (" + vehicle.getSeatCapacity() + ").");
+                        + " học sinh + " + adultCount + " người đi kèm = " + occupied
+                        + ") vượt sức chứa xe (" + vehicle.getSeatCapacity() + ").");
             }
         }
         boolean passed = problems.isEmpty();
@@ -145,7 +165,7 @@ public class OperationPlanReadyValidator {
         return new ReadyGateResult("G11-guide", passed, passed ? null : String.join(" ", problems));
     }
 
-    // G-COORD — feature-flag off mặc định (EDS-000 §9.3: chờ Map4D wiring đầy đủ).
+    // G-COORD — every checkpoint must have lat/lng when coordinateEnabled (default on).
     private ReadyGateResult checkCoordinates(OperationPlan plan) {
         if (!gateProperties.isCoordinateEnabled()) {
             return new ReadyGateResult("G-COORD", true, null);
@@ -158,23 +178,24 @@ public class OperationPlanReadyValidator {
                 passed ? null : missing + " điểm dừng chưa có toạ độ.");
     }
 
-    // G16 — feature-flag off mặc định (chưa có feature bảo hiểm).
+    // G16 — insurance file upload MVP (flagged; yml enables in runtime).
     private ReadyGateResult checkInsurance(OperationPlan plan) {
         if (!gateProperties.isInsuranceEnabled()) {
             return new ReadyGateResult("G16-insurance", true, null);
         }
         boolean passed = insuranceReadyGate.isSatisfied(plan.getId(), plan.getPlannedDate());
         return new ReadyGateResult("G16-insurance", passed,
-                passed ? null : "Chưa có bảo hiểm VERIFIED phủ đủ ngày đi và sĩ số.");
+                passed ? null : "Chưa có file bảo hiểm được TM xác nhận (VERIFIED).");
     }
 
-    // G17 — feature-flag off mặc định (chưa có feature checklist bữa ăn/y tế).
+    // G17 — meal allergy confirmation on MEAL checkpoints (flagged).
     private ReadyGateResult checkMealAllergy(OperationPlan plan) {
         if (!gateProperties.isMealAllergyEnabled()) {
             return new ReadyGateResult("G17-meal", true, null);
         }
         boolean passed = mealAllergyReadyGate.isSatisfied(plan.getId());
         return new ReadyGateResult("G17-meal", passed,
-                passed ? null : "Chưa xác nhận dị ứng thực phẩm cho học sinh CRITICAL ở checkpoint bữa ăn.");
+                passed ? null
+                        : "Chưa xác nhận dị ứng thực phẩm tại checkpoint MEAL (hoặc còn HS CRITICAL dị ứng đồ ăn mà chưa có bữa để xác nhận).");
     }
 }

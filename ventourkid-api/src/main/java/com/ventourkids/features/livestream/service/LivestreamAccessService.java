@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 public class LivestreamAccessService {
 
     private static final Set<String> STAFF_OVERRIDE_AUTHORITIES = Set.of(
-            "ROLE_ADMIN", "ROLE_TOUR_MANAGER", "LIVESTREAM_MANAGE");
+            "LIVESTREAM_MANAGE");
 
     private final JdbcTemplate jdbcTemplate;
     private final OperationPlanRepository operationPlanRepository;
@@ -47,6 +47,7 @@ public class LivestreamAccessService {
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final LivestreamSessionAudienceRepository audienceRepository;
     private final TripFieldGrantService tripFieldGrantService;
+    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     public LivestreamAccessService(
             JdbcTemplate jdbcTemplate,
@@ -55,7 +56,8 @@ public class LivestreamAccessService {
             OperationCheckpointRepository operationCheckpointRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             LivestreamSessionAudienceRepository audienceRepository,
-            TripFieldGrantService tripFieldGrantService) {
+            TripFieldGrantService tripFieldGrantService,
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
         this.jdbcTemplate = jdbcTemplate;
         this.operationPlanRepository = operationPlanRepository;
         this.operationVehicleRepository = operationVehicleRepository;
@@ -63,6 +65,7 @@ public class LivestreamAccessService {
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.audienceRepository = audienceRepository;
         this.tripFieldGrantService = tripFieldGrantService;
+        this.consentGateService = consentGateService;
     }
 
     public void assertCanStartGuide(UUID guideAccountId, UUID tourId, UUID operationVehicleId) {
@@ -120,6 +123,14 @@ public class LivestreamAccessService {
         }
 
         if (!hasActiveParentLink(accountId, session.getTourId())) {
+            return false;
+        }
+
+        List<UUID> childIds = resolveParentRosterStudentIds(accountId, session.getTourId());
+        if (!consentGateService.anyAuthorized(
+                session.getTourId(),
+                childIds,
+                com.ventourkids.features.authorization.entity.AuthorizationScope.LIVESTREAM_ACCESS)) {
             return false;
         }
 
@@ -258,6 +269,27 @@ public class LivestreamAccessService {
                 accountId,
                 accountId);
         return count != null && count > 0;
+    }
+
+    private List<UUID> resolveParentRosterStudentIds(UUID accountId, UUID tourId) {
+        return jdbcTemplate.query("""
+                SELECT DISTINCT pl.roster_student_id
+                FROM parent_links pl
+                WHERE pl.operation_plan_id = ?
+                  AND pl.status = 'ACTIVE'
+                  AND pl.roster_student_id IS NOT NULL
+                  AND (pl.link_type IS NULL OR pl.link_type = 'CHILD')
+                  AND (
+                        pl.parent_user_id = ?
+                     OR pl.parent_profile_id IN (
+                            SELECT pp.id FROM parent_profiles pp WHERE pp.account_id = ?
+                        )
+                  )
+                """,
+                (rs, rowNum) -> rs.getObject("roster_student_id", UUID.class),
+                tourId,
+                accountId,
+                accountId);
     }
 
     public Set<UUID> resolveParentVehicleIds(UUID accountId, UUID tourId) {

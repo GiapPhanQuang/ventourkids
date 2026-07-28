@@ -15,7 +15,6 @@ import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
-import ToursPage from '../features/tour/pages/ToursPage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
@@ -24,7 +23,6 @@ import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
 import ReplayHistoryPage from '../features/livestream/pages/ReplayHistoryPage'
 import ReplayPlayerPage from '../features/livestream/pages/ReplayPlayerPage'
-import AdminSchoolRegistrationPage from '../management/approvals/pages/AdminSchoolRegistrationPage'
 import UserManagementPage from '../management/accounts/pages/UserManagementPage'
 import AuditLogListPage from '../management/admin/pages/AuditLogListPage'
 import DataRetentionPoliciesPage from '../management/admin/pages/DataRetentionPoliciesPage'
@@ -91,24 +89,14 @@ const schoolOnly = (element, permission) => (
 )
 
 const adminOnly = (element, permission) => (
-  <AccessRoute roles={[USER_ROLES.ADMIN]} permissions={permission ? [permission] : []}>
+  <AccessRoute permissions={permission ? [permission] : []}>
     {element}
   </AccessRoute>
 )
 
-const salesOnly = (element) => <AccessRoute roles={[USER_ROLES.SALES_STAFF]}>{element}</AccessRoute>
-
-const tourManagerOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_MANAGER]}>{element}</AccessRoute>
-
-const incidentManagerAccess = (element) => (
-  <AccessRoute roles={[USER_ROLES.TOUR_MANAGER, USER_ROLES.ADMIN]}>
-    {element}
-  </AccessRoute>
+const requirePerm = (element, ...permissions) => (
+  <AccessRoute permissions={permissions}>{element}</AccessRoute>
 )
-
-const tourOperatorOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_OPERATOR_STAFF]}>{element}</AccessRoute>
-
-const tourGuideOnly = (element) => <AccessRoute roles={[USER_ROLES.TOUR_GUIDE]}>{element}</AccessRoute>
 
 export const router = createBrowserRouter([
   {
@@ -196,52 +184,40 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings/:id', element: schoolOnly(<SchoolRepBookingDetailPage />) },
               { path: '/school-rep/bookings/:id/proposal', element: schoolOnly(<ProposalReviewPage />) },
               // === Booking feature (MF02) — Sales Staff ===
-              { path: '/sales/bookings', element: salesOnly(<BookingQueuePage />) },
+              { path: '/sales/bookings', element: requirePerm(<BookingQueuePage />, PERMISSIONS.BOOKING_VIEW) },
               // Kênh OFFLINE (ADR-ALT-01): sale tạo booking hộ trường không dùng hệ thống.
-              { path: '/sales/bookings/new', element: salesOnly(<CreateOfflineBookingPage />) },
-              { path: '/sales/bookings/:id', element: salesOnly(<SalesBookingDetailPage />) },
-              { path: '/sales/bookings/:id/proposal/new', element: salesOnly(<CreateProposalPage />) },
-              { path: '/sales/bookings/:id/contract/upload', element: salesOnly(<UploadContractPage />) },
-              { path: '/sales/contracts/:contractId/submit', element: salesOnly(<SubmitApprovalPage />) },
+              { path: '/sales/bookings/new', element: requirePerm(<CreateOfflineBookingPage />, PERMISSIONS.BOOKING_MANAGE) },
+              { path: '/sales/bookings/:id', element: requirePerm(<SalesBookingDetailPage />, PERMISSIONS.BOOKING_VIEW) },
+              { path: '/sales/bookings/:id/proposal/new', element: requirePerm(<CreateProposalPage />, PERMISSIONS.BOOKING_MANAGE) },
+              { path: '/sales/bookings/:id/contract/upload', element: requirePerm(<UploadContractPage />, PERMISSIONS.CONTRACT_MANAGE) },
+              { path: '/sales/contracts/:contractId/submit', element: requirePerm(<SubmitApprovalPage />, PERMISSIONS.CONTRACT_MANAGE) },
               // === Booking feature (MF02) — Tour Manager contract review ===
-              { path: '/tour-manager/contracts', element: tourManagerOnly(<PendingContractsPage />) },
-              { path: '/tour-manager/contracts/:id/review', element: tourManagerOnly(<ContractReviewPage />) },
+              { path: '/tour-manager/contracts', element: requirePerm(<PendingContractsPage />, PERMISSIONS.CONTRACT_APPROVE) },
+              { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },
               // === Incident Management (Epic 17) ===
-              { path: '/tour-manager/incidents', element: incidentManagerAccess(<IncidentManagementPage />) },
-              { path: '/tour-manager/incidents/statistics', element: incidentManagerAccess(<IncidentStatisticsPage />) },
-              {
-                path: '/tours',
-                element: <AccessRoute permissions={[PERMISSIONS.TOUR_VIEW]}><ToursPage /></AccessRoute>,
-              },
+              { path: '/tour-manager/incidents', element: requirePerm(<IncidentManagementPage />, PERMISSIONS.INCIDENT_MANAGE) },
+              { path: '/tour-manager/incidents/statistics', element: requirePerm(<IncidentStatisticsPage />, PERMISSIONS.INCIDENT_MANAGE) },
               {
                 path: '/tracking',
                 element: <AccessRoute permissions={[PERMISSIONS.TRACKING_VIEW]}><TrackingPage /></AccessRoute>,
               },
               {
                 path: '/operations/gps-assignments',
-                element: tourOperatorOnly(<GpsDeviceAssignmentPage />),
+                element: requirePerm(<GpsDeviceAssignmentPage />, PERMISSIONS.TRACKING_ASSIGN),
               },
               {
                 path: '/operations/gps-replacements',
-                element: tourGuideOnly(<GpsDeviceReplacementPage />),
+                element: requirePerm(<GpsDeviceReplacementPage />, PERMISSIONS.TRACKING_REPLACE),
               },
 
               {
                 path: '/face-ops',
-                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT, USER_ROLES.SCHOOL_REPRESENTATIVE]}><FaceOpsConsolePage /></AccessRoute>,
+                element: requirePerm(<FaceOpsConsolePage />, PERMISSIONS.ATTENDANCE_OPERATE),
               },
               {
                 path: '/students',
                 element: (
-                  <AccessRoute
-                    roles={[
-                      USER_ROLES.ADMIN,
-                      USER_ROLES.SCHOOL_REPRESENTATIVE,
-                      USER_ROLES.SALES_STAFF,
-                      USER_ROLES.TOUR_OPERATOR_STAFF,
-                      USER_ROLES.TOUR_MANAGER,
-                    ]}
-                  >
+                  <AccessRoute permissions={[PERMISSIONS.ROSTER_VIEW]}>
                     <StudentRosterPage />
                   </AccessRoute>
                 ),
@@ -271,10 +247,6 @@ export const router = createBrowserRouter([
                 element: adminOnly(<RolePermissionManagementPage />, PERMISSIONS.ROLE_MANAGE),
               },
               {
-                path: '/management/approvals',
-                element: adminOnly(<AdminSchoolRegistrationPage />, PERMISSIONS.APPROVAL_VIEW),
-              },
-              {
                 path: '/management/audit-logs',
                 element: adminOnly(<AuditLogListPage />, PERMISSIONS.AUDIT_LOG_VIEW),
               },
@@ -297,7 +269,7 @@ export const router = createBrowserRouter([
               {
                 path: '/management/media-review',
                 element: (
-                  <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER]} permissions={[PERMISSIONS.MEDIA_MODERATE]}>
+                  <AccessRoute permissions={[PERMISSIONS.MEDIA_MODERATE]}>
                     <MediaReviewPage />
                   </AccessRoute>
                 ),

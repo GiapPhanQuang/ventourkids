@@ -73,7 +73,8 @@ public final class PermissionCatalog {
         put(map, "BOOKING_MANAGE", "Manage bookings", "Manage tour bookings");
         put(map, "BOOKING_CONFIRM", "Confirm bookings", "Confirm tour bookings");
         put(map, "CONTRACT_VIEW", "View contracts", "View booking contracts");
-        put(map, "CONTRACT_MANAGE", "Manage contracts", "Manage booking contracts");
+        put(map, "CONTRACT_MANAGE", "Manage contracts", "Draft, edit, and submit booking contracts");
+        put(map, "CONTRACT_APPROVE", "Approve contracts", "Approve or reject contracts pending review");
         put(map, "ROSTER_VIEW", "View rosters", "View tour participant rosters");
         put(map, "DOCUMENT_REVIEW", "Review documents", "Review tour documents and consent records");
         put(map, "TEACHER_VIEW", "View teachers", "View teacher records");
@@ -94,11 +95,22 @@ public final class PermissionCatalog {
         put(map, "OPERATIONPLAN_VIEW", "View operation plans", "View operation plans and checkpoints");
         put(map, "OPERATIONPLAN_MANAGE", "Manage operation plans", "Claim and update operation plans");
         put(map, "OPERATIONPLAN_APPROVE", "Approve operation plans", "Review and approve operation plans");
+        put(map, "DESTINATION_VIEW", "View destinations", "View destination partner catalog");
+        put(map, "DESTINATION_MANAGE", "Manage destinations", "Create and update destination partners");
+        put(map, "ACTIVITY_VIEW", "View activities", "View activity catalog at destinations");
+        put(map, "ACTIVITY_MANAGE", "Manage activities", "Create and update activity catalog entries");
         put(map, "TOURPACKAGE_VIEW", "View tour packages", "View tour package catalog");
+        put(map, "TOURPACKAGE_MANAGE", "Manage tour packages", "Create and update tour packages");
         put(map, "MEDIA_UPLOAD", "Upload tour media", "Upload tour photos and videos for moderation");
         put(map, "MEDIA_VIEW", "View tour media", "View approved tour media timeline");
         put(map, "MEDIA_MANAGE", "Manage media storage", "Manage stored media objects");
         put(map, "MEDIA_MODERATE", "Moderate tour media", "Review, approve, or reject uploaded tour media");
+        put(map, "ATTENDANCE_OPERATE", "Operate attendance", "Run face-assisted attendance sessions in the field");
+        put(map, "INCIDENT_REPORT", "Report incidents", "Create incident reports and attach evidence from the field");
+        put(map, "INCIDENT_VIEW", "View incidents", "View incident details and tour incident lists");
+        put(map, "INCIDENT_VIEW_CHILD", "View child incidents", "View incident reports related to a linked child");
+        put(map, "INCIDENT_MANAGE", "Manage incidents", "Acknowledge, escalate, and resolve incidents");
+        put(map, "AI_CHATBOT_MANAGE", "Manage AI chatbot", "Configure AI chatbot knowledge and settings");
         put(map, "BLOG_MANAGE", "Manage blog posts", "Create, update, publish, and archive blog posts");
         return Map.copyOf(map);
     }

@@ -16,6 +16,8 @@ abstract interface class MediaRemoteDataSource {
     required String path,
     String? filename,
     String? caption,
+    String? activityId,
+    String? checkpointId,
   });
 }
 
@@ -55,12 +57,17 @@ class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
     required String path,
     String? filename,
     String? caption,
+    String? activityId,
+    String? checkpointId,
   }) async {
     final uploadName = filename?.trim().isNotEmpty == true
         ? filename!.trim()
         : null;
     final form = FormData.fromMap({
       'tourId': tourId,
+      if (activityId != null && activityId.isNotEmpty) 'activityId': activityId,
+      if (checkpointId != null && checkpointId.isNotEmpty)
+        'checkpointId': checkpointId,
       if (caption != null && caption.isNotEmpty) 'caption': caption,
       'file': await MultipartFile.fromFile(
         path,

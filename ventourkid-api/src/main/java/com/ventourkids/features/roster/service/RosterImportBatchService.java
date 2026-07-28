@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -40,11 +41,21 @@ public class RosterImportBatchService {
      */
     public RosterImportBatch createStartedBatch(Booking booking, UUID schoolId, UUID uploadedByAccountId,
                                                 String fileName, String fileHash, Instant retentionExpiresAt) {
-        batchRepository.findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash)
-                .ifPresent(existing -> {
-                    throw new AppException(RosterErrorCode.ROSTER_IMPORT_ALREADY_EXISTS.name(),
-                            "Roster import file was already processed", HttpStatus.CONFLICT);
-                });
+        Optional<RosterImportBatch> existingBatch = batchRepository
+                .findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash);
+        if (existingBatch.isPresent()) {
+            RosterImportBatch existing = existingBatch.get();
+            if (existing.getStatus() != RosterImportStatus.FAILED) {
+                throw new AppException(RosterErrorCode.ROSTER_IMPORT_ALREADY_EXISTS.name(),
+                        "Roster import file was already processed", HttpStatus.CONFLICT);
+            }
+            // Batch FAILED cũ chưa lưu dòng dữ liệu nào (processStartedImport dừng ngay khi
+            // parseWorkbook lỗi). uk_roster_import_file (booking_id, school_id, file_hash) là unique
+            // constraint ở DB không phân biệt status, nên phải reuse/reset dòng cũ để retry — insert
+            // dòng mới cùng hash sẽ vi phạm constraint đó.
+            existing.resetForRetry(uploadedByAccountId, fileName, retentionExpiresAt);
+            return batchRepository.save(existing);
+        }
         return batchRepository.save(new RosterImportBatch(
                 booking, schoolId, uploadedByAccountId, fileName, fileHash, retentionExpiresAt));
     }

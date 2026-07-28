@@ -76,6 +76,30 @@ class RosterImportBatchServiceTest {
                 .hasFieldOrPropertyWithValue("code", RosterErrorCode.ROSTER_IMPORT_ALREADY_EXISTS.name());
     }
 
+    // Batch FAILED trước đó chưa lưu dòng dữ liệu nào (parseWorkbook lỗi dừng sớm) — retry cùng file
+    // sau khi sửa lỗi (vd sửa template) phải cho phép. Phải reuse batch cũ (không insert dòng mới)
+    // vì uk_roster_import_file (booking_id, school_id, file_hash) là unique constraint ở DB không
+    // phân biệt status — insert mới cùng hash sẽ vi phạm constraint (DataIntegrityViolationException).
+    @Test
+    void createStartedBatch_DuplicateHashButPreviousFailed_ReusesExistingBatch() {
+        RosterImportBatch existingBatch = new RosterImportBatch(booking, schoolId, accountId, "file.xlsx", fileHash,
+                Instant.now());
+        existingBatch.complete(RosterImportStatus.FAILED, 0, 0, 0, RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name());
+        UUID existingId = existingBatch.getId();
+        when(batchRepository.findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash))
+                .thenReturn(Optional.of(existingBatch));
+        when(batchRepository.save(any(RosterImportBatch.class))).thenAnswer(i -> i.getArgument(0));
+
+        RosterImportBatch result = rosterImportBatchService.createStartedBatch(booking, schoolId, accountId,
+                "file.xlsx", fileHash, Instant.now());
+
+        assertThat(result.getId()).isEqualTo(existingId);
+        assertThat(result.getStatus()).isEqualTo(RosterImportStatus.STARTED);
+        assertThat(result.getFailedRows()).isZero();
+        assertThat(result.getFailureCode()).isNull();
+        verify(batchRepository).save(existingBatch);
+    }
+
     @Test
     void complete_SuccessStatus() {
         RosterImportBatch batch = new RosterImportBatch(booking, schoolId, accountId, "file.xlsx", fileHash,

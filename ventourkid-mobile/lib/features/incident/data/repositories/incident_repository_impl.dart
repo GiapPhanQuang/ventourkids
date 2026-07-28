@@ -32,6 +32,7 @@ class IncidentRepositoryImpl implements IncidentRepository {
     double? longitude,
     List<String>? affectedStudentIds,
     bool offlineCreated = false,
+    List<Map<String, dynamic>>? evidences,
   }) async {
     try {
       final model = await _remoteDataSource.createIncident({
@@ -49,6 +50,7 @@ class IncidentRepositoryImpl implements IncidentRepository {
         if (affectedStudentIds != null)
           'affectedStudentIds': affectedStudentIds,
         'offlineCreated': offlineCreated,
+        if (evidences != null && evidences.isNotEmpty) 'evidences': evidences,
       });
       return _toDomain(model);
     } on DioException catch (e) {
@@ -74,6 +76,28 @@ class IncidentRepositoryImpl implements IncidentRepository {
       return _toEvidenceDomain(model);
     } on DioException catch (e) {
       throw AppFailure(e.response?.data?['message'] ?? 'Không thể đính kèm bằng chứng');
+    }
+  }
+
+  @override
+  Future<({String documentMetadataId, String fileUrl})> uploadEvidenceFile({
+    required String tourId,
+    required String path,
+    required String filename,
+  }) async {
+    try {
+      final data = await _remoteDataSource.uploadEvidenceFile(
+        tourId: tourId,
+        path: path,
+        filename: filename,
+      );
+      return (
+        documentMetadataId: data['documentMetadataId']?.toString() ?? '',
+        fileUrl: data['fileUrl']?.toString() ?? '',
+      );
+    } on DioException catch (e) {
+      throw AppFailure(
+          e.response?.data?['message'] ?? 'Không thể tải ảnh bằng chứng lên');
     }
   }
 
