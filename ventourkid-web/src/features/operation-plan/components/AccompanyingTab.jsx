@@ -106,7 +106,9 @@ function AccompanyingRow({
         <option value="">Chưa xếp xe</option>
         {plan.vehicles.map((v) => (
           <option key={v.id} value={v.id}>
-            {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+            {v.externalLabel || v.vehicleType}
+            {v.plateNumber ? ` (${v.plateNumber})` : ''}
+            {v.externalLabel && v.vehicleType ? ` · ${v.vehicleType}` : ''}
           </option>
         ))}
       </select>
@@ -166,7 +168,9 @@ function ClassGroupedAdults({
                 <option value="">Xếp cả lớp vào xe…</option>
                 {plan.vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+                    {v.externalLabel || v.vehicleType}
+                    {v.plateNumber ? ` (${v.plateNumber})` : ''}
+                    {v.externalLabel && v.vehicleType ? ` · ${v.vehicleType}` : ''}
                   </option>
                 ))}
               </select>
@@ -288,7 +292,7 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
       <EmptyState
         icon={Users2}
         title="Chưa có người lớn đi kèm"
-        description='Giáo viên/phụ huynh đi kèm được import cùng danh sách học sinh — bấm "Import danh sách" ở tab Học sinh.'
+        description='Người lớn đi kèm — import cùng file danh sách phân xe (nếu có dòng PH/GV) hoặc quản lý riêng tại đây. Phân xe xem tab Danh sách phân xe.'
       />
     )
   }
@@ -299,7 +303,7 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-neutral-500">
-          Giáo viên/phụ huynh đi kèm — gom theo lớp phụ trách để xếp cùng xe với học sinh. Import file ở tab Học sinh.
+          Giáo viên/phụ huynh đi kèm — phân xe cùng học sinh qua tab Danh sách phân xe.
         </p>
         {canInvite && (
           <div className="flex flex-wrap items-center gap-2">
@@ -344,7 +348,8 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
           return (
             <Card key={vehicle.id}>
               <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-                {vehicle.vehicleType} {vehicle.plateNumber ? `(${vehicle.plateNumber})` : ''} ({members.length})
+                {vehicle.externalLabel || vehicle.vehicleType}
+                {vehicle.plateNumber ? ` (${vehicle.plateNumber})` : ''} ({members.length})
               </p>
               <ClassGroupedAdults
                 people={members}

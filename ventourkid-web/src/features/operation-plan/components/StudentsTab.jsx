@@ -37,6 +37,13 @@ const INVITE_OUTCOME_LABEL = {
 
 const FIELD_LINKED_OUTCOMES = new Set(['INVITED', 'RESENT', 'LINKED_EXISTING', 'LINKED_EXISTING_ACTIVE'])
 
+function formatVehicleOption(v) {
+  const label = v.externalLabel || v.vehicleType || 'Xe'
+  const plate = v.plateNumber ? ` (${v.plateNumber})` : ''
+  const typeHint = v.externalLabel && v.vehicleType ? ` · ${v.vehicleType}` : ''
+  return `${label}${plate}${typeHint}`
+}
+
 const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
   MEDIA_VISIBILITY: 'Media',
@@ -314,7 +321,7 @@ function StudentRow({
           <option value="">Chưa xếp xe</option>
           {plan.vehicles.map((v) => (
             <option key={v.id} value={v.id}>
-              {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+              {formatVehicleOption(v)}
             </option>
           ))}
         </select>
@@ -381,7 +388,7 @@ function ClassGroupedList({
                 <option value="">Xếp cả lớp vào xe…</option>
                 {plan.vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+                    {formatVehicleOption(v)}
                   </option>
                 ))}
               </select>
@@ -818,7 +825,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
         <EmptyState
           icon={Users}
           title="Chưa có học sinh trong roster"
-          description="Import 1 file danh sách — hệ thống tự nhận cả học sinh lẫn GV/PH đi kèm. Trường cũng có thể tự import ở màn Roster của booking."
+          description="Import file danh sách học sinh (+ PH/GV) — không gồm cột Xe. Phân xe import riêng ở tab Xe."
           action={importButton}
         />
         {importModal}
@@ -945,7 +952,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
           return (
             <Card key={vehicle.id}>
               <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">
-                {vehicle.vehicleType} {vehicle.plateNumber ? `(${vehicle.plateNumber})` : ''} · trang này ({members.length})
+                {formatVehicleOption(vehicle)} · trang này ({members.length})
                 {typeof vehicle.studentCount === 'number' ? ` · tổng xe ${vehicle.studentCount}` : ''}
               </p>
               <ClassGroupedList

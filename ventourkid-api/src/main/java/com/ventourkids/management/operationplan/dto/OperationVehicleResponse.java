@@ -14,6 +14,7 @@ public record OperationVehicleResponse(
         UUID tourGuideProfileId,
         String tourGuideFullName,
         String trackerDeviceCode,
+        String externalLabel,
         int studentCount,
         Instant createdAt,
         Instant updatedAt) {

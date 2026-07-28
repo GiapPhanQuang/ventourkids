@@ -126,12 +126,29 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
     List<BookingRosterStudent> findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
             Instant cutoff, RosterStatus rosterStatus);
 
+    @Query("""
+            select student.id as id,
+                   student.className as className
+              from BookingRosterStudent student
+             where student.operationPlan.id = :operationPlanId
+               and student.rosterStatus = :rosterStatus
+            """)
+    List<ActiveClassKey> findActiveClassKeysByOperationPlanId(
+            UUID operationPlanId, RosterStatus rosterStatus);
+
     interface ExistingRosterKey {
         UUID getId();
 
         String getRosterIdentityHash();
 
         String getStudentCodeHash();
+    }
+
+    /** Lightweight projection for class→vehicle mapping (no AES decrypt). */
+    interface ActiveClassKey {
+        UUID getId();
+
+        String getClassName();
     }
 
     /**

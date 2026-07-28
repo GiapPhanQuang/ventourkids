@@ -188,14 +188,18 @@ public class BookingRosterAccompanyingService {
         return desiredTourDate.plusDays(retentionProperties.getDays()).atStartOfDay().toInstant(ZoneOffset.UTC);
     }
 
-    public void createRows(List<AccompanyingPersistRow> rows) {
+    public List<UUID> createRows(List<AccompanyingPersistRow> rows) {
         if (rows == null || rows.isEmpty()) {
-            return;
+            return List.of();
+        }
+        List<UUID> createdIds = new java.util.ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            createdIds.add(UUID.randomUUID());
         }
         jdbcTemplate.batchUpdate(INSERT_SQL, new BatchPreparedStatementSetter() {
             @Override
             public void setValues(PreparedStatement ps, int index) throws SQLException {
-                setInsertValues(ps, rows.get(index), Instant.now());
+                setInsertValues(ps, rows.get(index), createdIds.get(index), Instant.now());
             }
 
             @Override
@@ -203,6 +207,7 @@ public class BookingRosterAccompanyingService {
                 return rows.size();
             }
         });
+        return createdIds;
     }
 
     public void updateRows(List<AccompanyingUpdate> updates) {
@@ -225,9 +230,10 @@ public class BookingRosterAccompanyingService {
         return accompanyingRepository.getReferenceById(id);
     }
 
-    private void setInsertValues(PreparedStatement ps, AccompanyingPersistRow row, Instant now) throws SQLException {
+    private void setInsertValues(PreparedStatement ps, AccompanyingPersistRow row, UUID id, Instant now)
+            throws SQLException {
         AccompanyingRow source = row.row();
-        ps.setObject(1, UUID.randomUUID());
+        ps.setObject(1, id);
         ps.setObject(2, row.schoolId());
         ps.setObject(3, row.importBatch().getId());
         ps.setObject(4, row.operationPlan().getId());

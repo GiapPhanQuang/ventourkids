@@ -57,6 +57,10 @@ public class OperationVehicle {
     @Column(name = "tracker_device_code", length = 50)
     private String trackerDeviceCode;
 
+    /** School bus label from roster import (e.g. "Xe số 01"); not plate / registry. */
+    @Column(name = "external_label", length = 80)
+    private String externalLabel;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -156,6 +160,14 @@ public class OperationVehicle {
 
     public void setTrackerDeviceCode(String trackerDeviceCode) {
         this.trackerDeviceCode = trackerDeviceCode;
+    }
+
+    public String getExternalLabel() {
+        return externalLabel;
+    }
+
+    public void setExternalLabel(String externalLabel) {
+        this.externalLabel = externalLabel;
     }
 
     public Instant getCreatedAt() {

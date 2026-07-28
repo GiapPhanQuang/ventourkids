@@ -145,34 +145,75 @@ public class RosterStudentMedicalService {
     @Transactional
     public void upsertFromImport(UUID rosterStudentId, String foodAllergies, String severityRaw,
             String dietaryRestrictions, UUID actorAccountId) {
-        boolean hasFood = StringUtils.hasText(foodAllergies);
-        boolean hasDiet = StringUtils.hasText(dietaryRestrictions);
-        MedicalSeverity severity = parseSeverity(severityRaw);
-        if (!hasFood && !hasDiet && severity == MedicalSeverity.NONE) {
+        upsertBatchFromImport(List.of(new ImportMedicalRow(
+                rosterStudentId, foodAllergies, severityRaw, dietaryRestrictions)), actorAccountId);
+    }
+
+    /**
+     * Bulk medical upsert for import: one preload query + one {@code saveAll} instead of N find+save.
+     */
+    @Transactional
+    public void upsertBatchFromImport(List<ImportMedicalRow> rows, UUID actorAccountId) {
+        if (rows == null || rows.isEmpty()) {
             return;
         }
-        RosterStudentMedical row = medicalRepository.findById(rosterStudentId).orElseGet(() -> {
-            RosterStudentMedical created = new RosterStudentMedical();
-            created.setRosterStudentId(rosterStudentId);
-            return created;
-        });
-        if (hasFood) {
-            row.setFoodAllergies(foodAllergies);
+        List<ImportMedicalRow> actionable = new ArrayList<>();
+        for (ImportMedicalRow row : rows) {
+            if (row == null || row.rosterStudentId() == null) {
+                continue;
+            }
+            boolean hasFood = StringUtils.hasText(row.foodAllergies());
+            boolean hasDiet = StringUtils.hasText(row.dietaryRestrictions());
+            MedicalSeverity severity = parseSeverity(row.severityRaw());
+            if (!hasFood && !hasDiet && severity == MedicalSeverity.NONE) {
+                continue;
+            }
+            actionable.add(row);
         }
-        if (hasDiet) {
-            row.setDietaryRestrictions(dietaryRestrictions);
+        if (actionable.isEmpty()) {
+            return;
         }
-        if (severity != MedicalSeverity.NONE || StringUtils.hasText(severityRaw)) {
-            row.setSeverity(severity);
-        } else if (hasFood && row.getSeverity() == MedicalSeverity.NONE) {
-            row.setSeverity(MedicalSeverity.MEDIUM);
+
+        Set<UUID> ids = actionable.stream().map(ImportMedicalRow::rosterStudentId).collect(Collectors.toSet());
+        Map<UUID, RosterStudentMedical> existing = medicalRepository.findByRosterStudentIdIn(ids).stream()
+                .collect(Collectors.toMap(RosterStudentMedical::getRosterStudentId, m -> m, (a, b) -> a));
+
+        List<RosterStudentMedical> writes = new ArrayList<>(actionable.size());
+        for (ImportMedicalRow importRow : actionable) {
+            boolean hasFood = StringUtils.hasText(importRow.foodAllergies());
+            boolean hasDiet = StringUtils.hasText(importRow.dietaryRestrictions());
+            MedicalSeverity severity = parseSeverity(importRow.severityRaw());
+            RosterStudentMedical row = existing.get(importRow.rosterStudentId());
+            if (row == null) {
+                row = new RosterStudentMedical();
+                row.setRosterStudentId(importRow.rosterStudentId());
+            }
+            if (hasFood) {
+                row.setFoodAllergies(importRow.foodAllergies());
+            }
+            if (hasDiet) {
+                row.setDietaryRestrictions(importRow.dietaryRestrictions());
+            }
+            if (severity != MedicalSeverity.NONE || StringUtils.hasText(importRow.severityRaw())) {
+                row.setSeverity(severity);
+            } else if (hasFood && row.getSeverity() == MedicalSeverity.NONE) {
+                row.setSeverity(MedicalSeverity.MEDIUM);
+            }
+            row.setHasMedicalCondition(row.isHasMedicalCondition()
+                    || hasFood
+                    || hasDiet
+                    || row.getSeverity() != MedicalSeverity.NONE);
+            row.setUpdatedBy(actorAccountId);
+            writes.add(row);
         }
-        row.setHasMedicalCondition(row.isHasMedicalCondition()
-                || hasFood
-                || hasDiet
-                || row.getSeverity() != MedicalSeverity.NONE);
-        row.setUpdatedBy(actorAccountId);
-        medicalRepository.save(row);
+        medicalRepository.saveAll(writes);
+    }
+
+    public record ImportMedicalRow(
+            UUID rosterStudentId,
+            String foodAllergies,
+            String severityRaw,
+            String dietaryRestrictions) {
     }
 
     public long countCriticalWithFoodAllergy(UUID operationPlanId) {

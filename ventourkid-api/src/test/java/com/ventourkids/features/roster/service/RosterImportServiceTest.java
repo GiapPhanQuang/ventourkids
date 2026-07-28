@@ -57,6 +57,8 @@ class RosterImportServiceTest {
     private final OperationPlanRepository operationPlanRepository = mock(OperationPlanRepository.class);
     private final OperationPlanService operationPlanService = mock(OperationPlanService.class);
     private final RosterRetentionProperties retentionProperties = new RosterRetentionProperties();
+    private final RosterStudentMedicalService medicalService = mock(RosterStudentMedicalService.class);
+    private final RosterVehicleAssignmentService vehicleAssignmentService = mock(RosterVehicleAssignmentService.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
     private RosterImportService service;
@@ -82,8 +84,11 @@ class RosterImportServiceTest {
                 new ClassNameNormalizer(), bookingRosterService, accompanyingService, auditService,
                 authorizationService, retentionProperties, transactionManager,
                 bookingVersionRepository, operationPlanRepository, operationPlanService,
-                mock(RosterStudentMedicalService.class));
+                medicalService, vehicleAssignmentService);
         when(bookingRosterService.createRows(any())).thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
+        when(accompanyingService.createRows(any())).thenReturn(List.of());
+        when(vehicleAssignmentService.applyFromImport(any(), any(), any(), any(), any()))
+                .thenReturn(new RosterVehicleAssignmentService.AssignmentResult(0, 0, List.of()));
         when(bookingRepository.findById(booking.getId())).thenReturn(Optional.of(booking));
         when(operationPlanRepository.findByBookingId(booking.getId())).thenReturn(Optional.of(operationPlan));
         when(operationPlanRepository.findById(operationPlan.getId())).thenReturn(Optional.of(operationPlan));

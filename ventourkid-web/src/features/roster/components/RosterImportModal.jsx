@@ -75,27 +75,33 @@ function formatFileSize(bytes) {
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
 
-// 1 luồng import duy nhất (2026-07-24) — 1 file cho ra cả học sinh lẫn GV/PH đi kèm cùng lúc, nên
-// không còn khái niệm "chế độ xử lý trùng lặp riêng cho từng loại" nữa.
+// Một luồng import duy nhất: danh sách HS (+ Số xe / Loại Xe) → tạo xe & gán.
 const REIMPORT_MODES = [
   {
     value: 'SKIP_EXISTING',
     title: 'Bỏ qua bản ghi đã có (Khuyến nghị)',
-    desc: 'Chỉ thêm mới học sinh/GV/PH chưa tồn tại trong roster của Booking.',
+    desc: 'Chỉ thêm mới học sinh chưa tồn tại trong roster của Booking.',
   },
   {
     value: 'UPDATE_EXISTING',
     title: 'Cập nhật thông tin đã có',
-    desc: 'Thêm mới và cập nhật học sinh/GV/PH nếu đã tồn tại (theo mã định danh).',
+    desc: 'Thêm mới và cập nhật học sinh nếu đã tồn tại (theo mã định danh).',
   },
   {
     value: 'REPLACE',
     title: 'Ghi đè toàn bộ danh sách',
-    desc: 'Xóa toàn bộ học sinh VÀ GV/PH đi kèm hiện tại rồi thay bằng đúng những gì có trong file mới.',
+    desc: 'Xóa toàn bộ học sinh hiện tại rồi thay bằng đúng những gì có trong file mới.',
   },
 ]
 
-function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported }) {
+function RosterImportModal({
+  open,
+  onClose,
+  bookingId,
+  bookingLabel,
+  onImported,
+  importScope = 'STUDENTS',
+}) {
   const [status, setStatus] = useState(STATUS.IDLE)
   const [file, setFile] = useState(null)
   const [reImportMode, setReImportMode] = useState('SKIP_EXISTING')
@@ -104,8 +110,8 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
   const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef(null)
 
-  const scopeLabel = 'danh sách'
-  const title = 'Import danh sách học sinh & GV / PH đi kèm'
+  const scopeLabel = 'danh sách phân xe'
+  const title = 'Import danh sách học sinh & phân xe'
   const modes = REIMPORT_MODES
 
   const resetState = () => {
@@ -154,7 +160,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
     setErrorMsg('')
 
     try {
-      const response = await rosterApi.uploadRoster(bookingId, file, reImportMode)
+      const response = await rosterApi.uploadRoster(bookingId, file, reImportMode, importScope)
       setResult(response)
       if (response.status === 'STARTED') {
         toast.success(`Đã bắt đầu xử lý import ${scopeLabel}.`)
@@ -170,7 +176,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
       const responseDetails = details?.data ?? details
       setStatus(STATUS.FAILED)
       setResult(responseDetails || null)
-      setErrorMsg(error?.message || 'Không thể upload file danh sách. Vui lòng kiểm tra lại file.')
+      setErrorMsg(error?.message || 'Không thể upload file. Vui lòng kiểm tra lại file.')
       toast.error(error?.message || `Import ${scopeLabel} thất bại.`)
     }
   }
@@ -208,17 +214,15 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
         }}
       >
         <Typography variant="subtitle2" fontWeight={700} color="info.dark">
-          Cấu trúc file — nhận cả học sinh lẫn GV / PH đi kèm trong 1 file
+          Cấu trúc file — một lần import tạo học sinh và phân xe
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          File học sinh: Họ tên, Ngày sinh, Lớp, SĐT phụ huynh, Mã định danh, Mã HS, Giới tính. Nếu trong file có
-          dòng là GV/PH đi kèm (không phải học sinh), chỉ cần ghi vai trò (VD "GV", "PH", "GVCN") vào đúng cột
-          Ngày sinh của dòng đó thay vì ngày sinh — hệ thống tự nhận diện và tách sang GV/PH, không cần tách file
-          riêng.
+          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh, Lưu ý đặc biệt,{' '}
+          <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe và gán từng học sinh.
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          Hoặc gửi file GV/PH riêng với cột: Họ tên (fullName), Vai trò (participantRole), SĐT (phone), Lớp phụ
-          trách (assignedClassName, tùy chọn) — vẫn dùng được ở cùng nút này.
+          &quot;Lưu ý đặc biệt&quot; lưu vào ghi chú học sinh. Chi tiết y tế cấu trúc (dị ứng / mức độ) quản lý ở tab
+          Lưu ý đặc biệt — không bắt buộc thêm cột y tế trên file trường.
         </Typography>
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
           Hỗ trợ Excel (.xlsx) và CSV.
@@ -275,7 +279,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
 
       <Box>
         <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
-          2. Chọn file danh sách {scopeLabel}
+          2. Chọn file {scopeLabel}
         </Typography>
         {!file ? (
           <Box
@@ -445,11 +449,46 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, onImported 
                 (thêm {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} •
                 bỏ qua {result?.accompanyingSkippedCount ?? 0})
               </Typography>
+              {(result?.vehiclesCreated > 0 || result?.vehicleAssignmentsApplied > 0) && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  Xe từ file trường: tạo mới {result?.vehiclesCreated ?? 0} • gán {result?.vehicleAssignmentsApplied ?? 0}{' '}
+                  chỗ (HS / GV-PH)
+                </Typography>
+              )}
             </Box>
           </Stack>
         </Paper>
 
         {errorMsg && <Alert severity="error">{errorMsg}</Alert>}
+
+        {result?.vehicleLabelWarnings?.length > 0 && (
+          <Alert severity="warning" sx={{ borderRadius: 2 }}>
+            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              Cảnh báo nhãn xe
+            </Typography>
+            {result.vehicleLabelWarnings.slice(0, 8).map((w) => (
+              <Typography key={w} variant="body2">
+                {w}
+              </Typography>
+            ))}
+          </Alert>
+        )}
+
+        {result?.softFieldWarnings?.length > 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              Thiếu cột tùy chọn (vẫn import được)
+            </Typography>
+            {result.softFieldWarnings.slice(0, 8).map((w) => (
+              <Typography key={w} variant="body2">
+                {w}
+              </Typography>
+            ))}
+            {result.softFieldWarnings.length > 8 ? (
+              <Typography variant="caption">… và {result.softFieldWarnings.length - 8} dòng khác</Typography>
+            ) : null}
+          </Alert>
+        )}
 
         {result?.missingHeaders?.length > 0 && (
           <Alert severity="error" sx={{ borderRadius: 2 }}>

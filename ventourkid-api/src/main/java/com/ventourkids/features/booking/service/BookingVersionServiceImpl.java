@@ -32,8 +32,11 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -168,38 +171,19 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                     });
         }
         version.setNumberOfStudents(req.getNumberOfStudents());
-        version.setNumberOfTourGuides(req.getNumberOfTourGuides());
-        version.setNumberOfTrackers(req.getNumberOfTrackers());
-        applyVehicles(version, req);
+        version.setNumberOfTourGuides(0);
+        version.setNumberOfTrackers(0);
+        version.setNumberOfVehicles(0);
+        version.setVehicleType(null);
         version.setPricePerStudent(req.getPricePerStudent());
         version.setDepositPercent(req.getDepositPercent());
         version.setDepositAmount(computeDepositAmount(req));
         version.setOtherInfo(req.getOtherInfo());
         version.setStatus(BookingVersionStatus.SENT);
 
-        // Itinerary activities selected for this proposal (booking_itinerary_items).
-        if (req.getItineraryItems() != null) {
-            for (CreateProposalRequest.ItineraryItem item : req.getItineraryItems()) {
-                BookingItineraryItem entity = new BookingItineraryItem();
-                ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
-                if (kind == ActivityKind.NORMAL && item.getActivityId() == null) {
-                    throw new AppException("BKG_PROPOSAL_MISSING_FIELDS",
-                            "Normal itinerary item requires activityId", HttpStatus.BAD_REQUEST);
-                }
-                entity.setKind(kind);
-                entity.setActivityId(kind == ActivityKind.NORMAL ? validateActivity(item.getActivityId()).getId() : null);
-                // @NotNull trên CreateProposalRequest.ItineraryItem.startDatetime (cascade @Valid ở
-                // controller) đã đảm bảo non-null tới đây — không còn fallback Instant.now() (lịch
-                // trình không được phép có giờ "giả", kể cả ở giai đoạn đề xuất).
-                entity.setStartDatetime(item.getStartDatetime());
-                entity.setTitle(item.getTitle());
-                entity.setDescription(item.getDescription());
-                version.getItineraryItems().add(entity);
-            }
-        }
-
-        // Đón/trả HS luôn có mặt nhưng là slot của trường, không phải destination/activity trong danh mục.
+        version.setItineraryItems(new java.util.ArrayList<>(resolveItineraryItems(booking, req)));
         injectSchoolSlots(version, booking);
+        finalizeItineraryItems(version.getItineraryItems());
 
         BookingVersion saved = bookingVersionRepository.save(version);
         bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_CREATED,
@@ -222,49 +206,174 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     }
 
     /**
-     * Nhiều loại xe (ADR-BOOKING-multiple-vehicle-types-in-proposal): dựng các dòng {@link BookingVersionVehicle},
-     * đồng thời tổng hợp lại 2 cột legacy (numberOfVehicles = tổng số lượng, vehicleType = tóm tắt)
-     * để template còn dùng {{so_xe}}/{{loai_xe}} và hiển thị cũ vẫn đúng. Nếu client cũ chỉ gửi
-     * numberOfVehicles+vehicleType thì quy về một dòng xe duy nhất.
+     * Client gửi đủ NORMAL (có activityId) → dùng request. Nếu chỉ có đón/trả hoặc rỗng mà booking
+     * gắn tour package → copy lịch trình package (materialize giờ theo desiredTourDate), overlay giờ
+     * đón/trả Sales đã chỉnh trên form.
      */
-    private void applyVehicles(BookingVersion version, CreateProposalRequest req) {
-        List<CreateProposalRequest.VehicleLine> lines = req.getVehicles();
-        if ((lines == null || lines.isEmpty())
-                && req.getVehicleType() != null && !req.getVehicleType().isBlank() && req.getNumberOfVehicles() > 0) {
-            CreateProposalRequest.VehicleLine legacy = new CreateProposalRequest.VehicleLine();
-            legacy.setVehicleType(req.getVehicleType().trim());
-            legacy.setQuantity(req.getNumberOfVehicles());
-            lines = List.of(legacy);
+    private List<BookingItineraryItem> resolveItineraryItems(Booking booking, CreateProposalRequest req) {
+        List<CreateProposalRequest.ItineraryItem> requestItems = req.getItineraryItems();
+        if (requestHasNormalActivities(requestItems)) {
+            return buildItineraryFromRequest(requestItems);
         }
-
-        int totalQuantity = 0;
-        int sortOrder = 0;
-        StringBuilder summary = new StringBuilder();
-        if (lines != null) {
-            for (CreateProposalRequest.VehicleLine line : lines) {
-                if (line.getVehicleType() == null || line.getVehicleType().isBlank() || line.getQuantity() <= 0) {
-                    continue;
-                }
-                BookingVersionVehicle vehicle = new BookingVersionVehicle();
-                vehicle.setId(java.util.UUID.randomUUID());
-                vehicle.setVehicleType(line.getVehicleType().trim());
-                vehicle.setQuantity(line.getQuantity());
-                vehicle.setNote(line.getNote() != null && !line.getNote().isBlank() ? line.getNote().trim() : null);
-                vehicle.setSortOrder(sortOrder++);
-                version.getVehicles().add(vehicle);
-
-                totalQuantity += line.getQuantity();
-                if (summary.length() > 0) {
-                    summary.append(", ");
-                }
-                summary.append(line.getQuantity()).append(" ").append(line.getVehicleType().trim());
+        if (booking.getTourPackageId() != null) {
+            List<BookingItineraryItem> fromPackage = buildItineraryFromTourPackage(booking, requestItems);
+            if (!fromPackage.isEmpty()) {
+                return fromPackage;
             }
         }
+        if (requestItems != null && !requestItems.isEmpty()) {
+            return buildItineraryFromRequest(requestItems);
+        }
+        return new ArrayList<>();
+    }
 
-        version.setNumberOfVehicles(totalQuantity);
-        String summaryText = summary.toString();
-        version.setVehicleType(summaryText.isBlank() ? null
-                : summaryText.length() > 100 ? summaryText.substring(0, 100) : summaryText);
+    private boolean requestHasNormalActivities(List<CreateProposalRequest.ItineraryItem> items) {
+        if (items == null || items.isEmpty()) {
+            return false;
+        }
+        return items.stream().anyMatch(item -> {
+            ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
+            return kind == ActivityKind.NORMAL && item.getActivityId() != null;
+        });
+    }
+
+    private List<BookingItineraryItem> buildItineraryFromRequest(List<CreateProposalRequest.ItineraryItem> requestItems) {
+        List<BookingItineraryItem> out = new ArrayList<>();
+        for (CreateProposalRequest.ItineraryItem item : requestItems) {
+            ActivityKind kind = item.getKind() != null ? item.getKind() : ActivityKind.NORMAL;
+            if (kind == ActivityKind.NORMAL && item.getActivityId() == null) {
+                throw new AppException("BKG_PROPOSAL_MISSING_FIELDS",
+                        "Normal itinerary item requires activityId", HttpStatus.BAD_REQUEST);
+            }
+            BookingItineraryItem entity = new BookingItineraryItem();
+            entity.setKind(kind);
+            Activity activity = null;
+            if (kind == ActivityKind.NORMAL) {
+                activity = validateActivity(item.getActivityId());
+                entity.setActivityId(activity.getId());
+            }
+            entity.setStartDatetime(item.getStartDatetime());
+            entity.setTitle(resolveItemTitle(item.getTitle(), kind, activity));
+            entity.setDescription(item.getDescription());
+            out.add(entity);
+        }
+        return out;
+    }
+
+    private List<BookingItineraryItem> buildItineraryFromTourPackage(Booking booking,
+            List<CreateProposalRequest.ItineraryItem> requestOverlay) {
+        UUID packageId = booking.getTourPackageId();
+        if (packageId == null) {
+            return List.of();
+        }
+        tourPackageRepository.findById(packageId)
+                .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND",
+                        "Tour package not found for booking", HttpStatus.NOT_FOUND));
+
+        Instant pickupOverride = overlaySchoolSlotTime(requestOverlay, ActivityKind.PICKUP);
+        Instant dropoffOverride = overlaySchoolSlotTime(requestOverlay, ActivityKind.DROPOFF);
+
+        return tourPackageItineraryItemRepository
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId)
+                .stream()
+                .map(pkgItem -> mapPackageItineraryItem(booking, pkgItem, pickupOverride, dropoffOverride))
+                .toList();
+    }
+
+    private BookingItineraryItem mapPackageItineraryItem(Booking booking, TourPackageItineraryItem pkgItem,
+            Instant pickupOverride, Instant dropoffOverride) {
+        ActivityKind kind = pkgItem.getKind() != null ? pkgItem.getKind() : ActivityKind.NORMAL;
+        BookingItineraryItem entity = new BookingItineraryItem();
+        entity.setKind(kind);
+        Activity activity = null;
+        if (kind == ActivityKind.NORMAL) {
+            if (pkgItem.getActivity() == null) {
+                throw new AppException("PKG_ITINERARY_INCOMPLETE",
+                        "Package NORMAL stop missing activity", HttpStatus.CONFLICT);
+            }
+            activity = validateActivity(pkgItem.getActivity().getId());
+            entity.setActivityId(activity.getId());
+        }
+        entity.setTitle(resolveItemTitle(pkgItem.getTitle(), kind, activity));
+        entity.setDescription(pkgItem.getDescription());
+        Instant start = materializePackageSchedule(booking.getDesiredTourDate(), pkgItem.getDayNo(),
+                pkgItem.getTimeOfDay());
+        if (kind == ActivityKind.PICKUP && pickupOverride != null) {
+            start = pickupOverride;
+        } else if (kind == ActivityKind.DROPOFF && dropoffOverride != null) {
+            start = dropoffOverride;
+        }
+        entity.setStartDatetime(start);
+        return entity;
+    }
+
+    private Instant overlaySchoolSlotTime(List<CreateProposalRequest.ItineraryItem> overlay, ActivityKind kind) {
+        if (overlay == null) {
+            return null;
+        }
+        return overlay.stream()
+                .filter(item -> kind.equals(item.getKind()))
+                .map(CreateProposalRequest.ItineraryItem::getStartDatetime)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String resolveItemTitle(String explicitTitle, ActivityKind kind, Activity activity) {
+        if (explicitTitle != null && !explicitTitle.isBlank()) {
+            return explicitTitle.trim();
+        }
+        if (kind == ActivityKind.PICKUP) {
+            return "Đón học sinh tại trường";
+        }
+        if (kind == ActivityKind.DROPOFF) {
+            return "Trả học sinh tại trường";
+        }
+        if (activity != null && activity.getName() != null && !activity.getName().isBlank()) {
+            return activity.getName();
+        }
+        return null;
+    }
+
+    /** Gán id, sortOrder, title fallback — op-plan seed đọc các field này. */
+    private void finalizeItineraryItems(List<BookingItineraryItem> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        List<UUID> activityIds = items.stream()
+                .map(BookingItineraryItem::getActivityId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<UUID, Activity> activitiesById = activityIds.isEmpty()
+                ? Map.of()
+                : activityRepository.findAllById(activityIds).stream()
+                        .collect(Collectors.toMap(Activity::getId, activity -> activity));
+
+        for (BookingItineraryItem item : items) {
+            if (item.getId() == null) {
+                item.setId(UUID.randomUUID());
+            }
+            Activity activity = item.getActivityId() != null ? activitiesById.get(item.getActivityId()) : null;
+            item.setTitle(resolveItemTitle(item.getTitle(), item.getKind(), activity));
+        }
+
+        items.sort(Comparator
+                .comparingInt((BookingItineraryItem item) -> kindRank(item.getKind()))
+                .thenComparing(item -> item.getStartDatetime() != null ? item.getStartDatetime() : Instant.MIN));
+        for (int i = 0; i < items.size(); i++) {
+            items.get(i).setSortOrder(i);
+        }
+    }
+
+    private static int kindRank(ActivityKind kind) {
+        if (kind == ActivityKind.PICKUP) {
+            return 0;
+        }
+        if (kind == ActivityKind.DROPOFF) {
+            return 2;
+        }
+        return 1;
     }
 
     /**

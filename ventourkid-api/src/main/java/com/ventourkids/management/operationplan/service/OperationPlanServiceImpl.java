@@ -904,6 +904,6 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .orElse(null);
         return new OperationVehicleResponse(v.getId(), v.getVehicleType(), v.getVehicleId(), v.getSeatCapacity(),
                 v.getPlateNumber(), v.getDriverName(), v.getDriverPhone(), v.getTourGuideProfileId(), guideName,
-                v.getTrackerDeviceCode(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
+                v.getTrackerDeviceCode(), v.getExternalLabel(), studentCount, v.getCreatedAt(), v.getUpdatedAt());
     }
 }

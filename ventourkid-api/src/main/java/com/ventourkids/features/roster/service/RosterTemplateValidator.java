@@ -22,6 +22,7 @@ public class RosterTemplateValidator {
             Map.entry("fullname", "fullName"),
             Map.entry("studentname", "fullName"),
             Map.entry("hoten", "fullName"),
+            Map.entry("hovatenhs", "fullName"),
             Map.entry("name", "fullName"),
             Map.entry("studentcode", "studentCode"),
             Map.entry("studentinternalcode", "studentCode"),
@@ -31,6 +32,9 @@ public class RosterTemplateValidator {
             Map.entry("identitynumber", "identityNumber"),
             Map.entry("identity", "identityNumber"),
             Map.entry("madinhdanh", "identityNumber"),
+            Map.entry("cccd", "identityNumber"),
+            Map.entry("cmnd", "identityNumber"),
+            Map.entry("cancuoc", "identityNumber"),
             Map.entry("dob", "dateOfBirth"),
             Map.entry("dateofbirth", "dateOfBirth"),
             Map.entry("ngaysinh", "dateOfBirth"),
@@ -59,16 +63,27 @@ public class RosterTemplateValidator {
             Map.entry("mucdonguyhiem", "medicalSeverity"),
             Map.entry("dietaryrestrictions", "dietaryRestrictions"),
             Map.entry("diet", "dietaryRestrictions"),
-            Map.entry("chedodinhduong", "dietaryRestrictions")
+            Map.entry("chedodinhduong", "dietaryRestrictions"),
+            Map.entry("xe", "vehicleLabel"),
+            Map.entry("suxe", "vehicleLabel"),
+            Map.entry("soxe", "vehicleLabel"),
+            Map.entry("soxecuaxe", "vehicleLabel"),
+            Map.entry("vehicle", "vehicleLabel"),
+            Map.entry("bus", "vehicleLabel"),
+            Map.entry("vehiclelabel", "vehicleLabel"),
+            Map.entry("xesohieu", "vehicleLabel"),
+            Map.entry("loaixe", "vehicleType"),
+            Map.entry("loaix", "vehicleType"),
+            Map.entry("loaiphuongtien", "vehicleType"),
+            Map.entry("vehicletype", "vehicleType"),
+            Map.entry("phuongtien", "vehicleType")
     );
     private static final List<String> REQUIRED_HEADERS = List.of(
             "fullName",
             "dateOfBirth",
             "className",
             "parentPhone",
-            "identityNumber",
-            "studentCode",
-            "gender");
+            "identityNumber");
     private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
 
     /**
@@ -98,6 +113,21 @@ public class RosterTemplateValidator {
             }
             throw mismatch("Roster template is missing required columns: " + String.join(", ", missingHeaders),
                     missingHeaders);
+        }
+        return mapped;
+    }
+
+    /** Maps known aliases without enforcing required student columns (class→bus sheets). */
+    public Map<Integer, String> mapKnownHeaders(List<String> headers) {
+        Map<Integer, String> mapped = new java.util.HashMap<>();
+        if (headers == null) {
+            return mapped;
+        }
+        for (int i = 0; i < headers.size(); i++) {
+            String canonical = HEADER_ALIASES.get(normalizeHeader(headers.get(i)));
+            if (canonical != null) {
+                mapped.put(i, canonical);
+            }
         }
         return mapped;
     }

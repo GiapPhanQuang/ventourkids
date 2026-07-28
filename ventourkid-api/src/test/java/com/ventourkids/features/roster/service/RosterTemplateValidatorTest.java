@@ -69,4 +69,36 @@ class RosterTemplateValidatorTest {
                 .hasMessageContaining("missing required columns")
                 .hasFieldOrPropertyWithValue("code", RosterErrorCode.ROSTER_TEMPLATE_MISMATCH.name());
     }
+
+    @Test
+    void validateAndMap_RequiresIdentityNumber_RejectsVehicleOnlyExtras() {
+        List<String> headers = Arrays.asList("Họ và tên HS", "Ngày sinh", "Lớp", "SĐT phụ huynh", "Xe");
+
+        assertThatThrownBy(() -> validator.validateAndMap(headers))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("identityNumber");
+    }
+
+    @Test
+    void validateAndMap_AcceptsIdentityWithSoXeLoaiXe() {
+        List<String> headers = Arrays.asList(
+                "Họ và tên HS", "Ngày sinh", "Lớp", "SĐT phụ huynh", "Mã định danh", "Số xe", "Loại Xe");
+        Map<Integer, String> mapped = validator.validateAndMap(headers);
+
+        assertThat(mapped)
+                .containsEntry(0, "fullName")
+                .containsEntry(1, "dateOfBirth")
+                .containsEntry(2, "className")
+                .containsEntry(3, "parentPhone")
+                .containsEntry(4, "identityNumber")
+                .containsEntry(5, "vehicleLabel")
+                .containsEntry(6, "vehicleType");
+    }
+
+    @Test
+    void mapKnownHeaders_ClassVehicleSheet() {
+        List<String> headers = Arrays.asList("Lớp", "Số xe", "Loại phương tiện");
+        Map<Integer, String> mapped = validator.mapKnownHeaders(headers);
+        assertThat(mapped.values()).contains("className", "vehicleLabel", "vehicleType");
+    }
 }

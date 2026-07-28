@@ -1,9 +1,7 @@
 package com.ventourkids.features.roster.service;
 
-import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.roster.dto.AccompanyingRow;
 import com.ventourkids.features.roster.dto.ParsedRosterWorkbook;
-import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.dto.RosterImportScope;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import org.junit.jupiter.api.Test;
@@ -14,57 +12,44 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Regression cho `06-Testing/mock-data/roster_by_vehicle_mock.csv` + `roster_accompanying_mock.csv`
- * (2026-07-24) — file mock mô phỏng đúng khung 1 tài liệu trường gửi thật. Xác nhận bằng code thật
- * (không suy đoán) 3 điểm ma sát đã ghi trong file mock: tên cột thật không khớp alias, định dạng
- * ngày DD/M/YYYY của ảnh gốc không khớp parser hiện tại (dù có lưới an toàn ở RosterRowValidator,
- * không mất dữ liệu), và dòng PH/GVCN gộp chung bảng học sinh không import được — phải tách file
- * riêng (test thứ 3, thay cho suy đoán trước đó).
+ * Regression cho mock danh sách trường: header có mã định danh (không cột Xe), ngày {@code d/M/yyyy},
+ * và file gộp HS + PH/GVCN.
  */
 class MockCsvRealWorldCheckTest {
     private final RosterFileParser parser = new RosterFileParser(
             new RosterTemplateValidator(), new AccompanyingTemplateValidator());
 
     @Test
-    void realWorldHeader_missingRequiredColumns() {
-        // Đúng 4 dòng đầu của file mock thật (header + 3 dòng học sinh của Xe Số 01).
+    void realWorldHeader_parsesWithIdentityAndVehicleColumns() {
         MockMultipartFile file = csv("""
-                TT,Xe,Họ và tên HS,Ngày sinh,Lớp,Tên phụ huynh,Quan hệ với HS,SĐT phụ huynh,Lưu ý đặc biệt
-                1,Xe Số 01: Lớp 1B+1C,Đinh Gia Bảo,14/03/2019,1B,Đinh Văn Long,Bố,0900000101,
-                2,Xe Số 01: Lớp 1B+1C,Nguyễn Bảo Ngọc,22/06/2019,1B,Nguyễn Thị Hoa,Mẹ,0900000102,Dị ứng đậu phộng
-                3,Xe Số 01: Lớp 1B+1C,Trần Gia Hân,08/09/2019,1B,Trần Văn Nam,Bố,0900000103,
+                TT,Họ và tên HS,Ngày sinh,Lớp,Mã định danh,Tên phụ huynh,SĐT phụ huynh,Lưu ý đặc biệt,Số xe,Loại Xe
+                1,Đinh Gia Bảo,14/03/2019,1B,201900000001,Đinh Văn Long,0900000101,,Xe Số 01,Xe 45 chỗ
+                2,Nguyễn Bảo Ngọc,22/06/2019,1B,201900000002,Nguyễn Thị Hoa,0900000102,Dị ứng đậu phộng,Xe Số 01,Xe 45 chỗ
+                3,Trần Gia Hân,08/09/2019,1B,201900000003,Trần Văn Nam,0900000103,,Xe Số 01,Xe 45 chỗ
                 """);
 
-        AppException ex = assertThrows(AppException.class, () -> parser.parse(file));
-
-        // "Họ và tên HS" không khớp alias fullName; identityNumber/studentCode/gender còn thiếu
-        // hẳn — tài liệu trường gửi thật không có 3 cột này, không phải chỉ lệch tên cột.
-        assertThat(ex.getCode()).isEqualTo("ROSTER_TEMPLATE_MISMATCH");
-        assertThat(ex.getMessage()).contains("fullName", "identityNumber", "studentCode", "gender");
+        ParsedRosterWorkbook workbook = parser.parseWorkbookContent(file, RosterImportScope.STUDENTS);
+        assertThat(workbook.students()).hasSize(3);
+        assertThat(workbook.students().get(0).fullName()).isEqualTo("Đinh Gia Bảo");
+        assertThat(workbook.students().get(0).dateOfBirth()).isEqualTo(LocalDate.of(2019, 3, 14));
+        assertThat(workbook.students().get(0).identityNumber()).isEqualTo("201900000001");
+        assertThat(workbook.students().get(0).vehicleLabel()).isEqualTo("Xe Số 01");
+        assertThat(workbook.students().get(0).vehicleType()).isEqualTo("Xe 45 chỗ");
+        assertThat(workbook.students().get(1).notes()).contains("Dị ứng");
     }
 
     @Test
-    void realWorldDateFormat_rejectedByRowValidatorNotSilentlyCorrupted() {
-        // Đủ 7 cột bắt buộc (identityNumber/studentCode/gender để trống — đúng thực tế tài liệu
-        // gốc không có 3 cột này) để cô lập riêng vấn đề định dạng ngày DD/M/YYYY như ảnh gốc.
+    void realWorldDateFormat_dMyyyy_parsesCorrectly() {
         MockMultipartFile file = csv("""
                 Họ tên,Ngày sinh,Lớp,SĐT phụ huynh,Mã định danh,Mã HS,Giới tính,Tên phụ huynh
                 Vương Gia Hưng,22/8/2019,1E,0900000215,,,,Vương Văn Đức
                 """);
 
         var rows = parser.parse(file);
-        // parseDate() trả LocalDate.MAX khi parse lỗi thay vì throw ngay — nhưng RosterRowValidator
-        // coi mọi ngày sau hôm nay là không hợp lệ nên vẫn bắt được, không lưu sai ngày sinh âm
-        // thầm. Chỉ là thông báo lỗi ("ngày sinh không hợp lệ") không nói rõ nguyên nhân thật là
-        // sai định dạng DD/M/YYYY thay vì yyyy-MM-dd — vấn đề UX, không phải mất dữ liệu.
-        assertThat(rows.get(0).dateOfBirth()).isEqualTo(LocalDate.MAX);
-
-        var rowErrors = new RosterRowValidator().validate(rows.get(0));
-        assertThat(rowErrors).anySatisfy(e -> assertThat(e.code())
-                .isEqualTo(RosterErrorCode.ROSTER_INVALID_DATE_OF_BIRTH));
+        assertThat(rows.get(0).dateOfBirth()).isEqualTo(LocalDate.of(2019, 8, 22));
+        assertThat(new RosterRowValidator().validate(rows.get(0))).isEmpty();
     }
 
     @Test

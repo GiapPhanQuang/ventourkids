@@ -23,7 +23,6 @@ import OverviewTab from '../components/OverviewTab'
 import CheckpointsTab from '../components/CheckpointsTab'
 import VehiclesTab from '../components/VehiclesTab'
 import GuideAssignmentTab from '../components/GuideAssignmentTab'
-import StudentsTab from '../components/StudentsTab'
 import AccompanyingTab from '../components/AccompanyingTab'
 import NotesTab from '../components/NotesTab'
 import PrepTasksTab from '../components/PrepTasksTab'
@@ -34,9 +33,8 @@ import ContractDrawer from '../components/ContractDrawer'
 const BASE_TABS = [
   'Tổng quan',
   'Lịch trình',
-  'Xe',
+  'Danh sách phân xe',
   'Hướng dẫn viên',
-  'Học sinh',
   'Lưu ý đặc biệt',
   'Người đi kèm',
   'Chuẩn bị',
@@ -232,9 +230,8 @@ function OperationPlanWorkspacePage() {
       <div className="mt-6">
         {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
         {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-        {tab === 'Xe' && <VehiclesTab {...tabProps} />}
+        {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
         {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
-        {tab === 'Học sinh' && <StudentsTab {...tabProps} />}
         {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
         {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
         {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}

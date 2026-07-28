@@ -37,7 +37,12 @@ public class AccompanyingTemplateValidator {
             Map.entry("classname", "assignedClassName"),
             Map.entry("class", "assignedClassName"),
             Map.entry("lop", "assignedClassName"),
-            Map.entry("lopphutrach", "assignedClassName")
+            Map.entry("lopphutrach", "assignedClassName"),
+            Map.entry("xe", "vehicleLabel"),
+            Map.entry("suxe", "vehicleLabel"),
+            Map.entry("vehicle", "vehicleLabel"),
+            Map.entry("bus", "vehicleLabel"),
+            Map.entry("vehiclelabel", "vehicleLabel")
     );
     private static final List<String> REQUIRED_HEADERS = List.of("fullName", "participantRole", "phone");
     private static final Set<String> REQUIRED = new LinkedHashSet<>(REQUIRED_HEADERS);
