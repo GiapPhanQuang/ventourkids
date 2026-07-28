@@ -261,6 +261,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/face-attendance',
         builder: (context, state) => FaceAttendancePage(
           initialTourId: state.uri.queryParameters['tourId'],
+          initialCheckpointId: state.uri.queryParameters['checkpointId'],
         ),
       ),
       GoRoute(

@@ -34,6 +34,10 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -566,8 +570,9 @@ public class FaceVectorService {
             Integer topK,
             MultipartFile file) {
         validateFaceImageFile(file);
-        byte[] bytes = readUpload(file);
-        String safeName = sanitizeFilename(file.getOriginalFilename());
+        byte[] originalBytes = readUpload(file);
+        byte[] bytes = normalizeImageForInsightFace(originalBytes);
+        String safeName = asJpegFilename(sanitizeFilename(file.getOriginalFilename()));
         FaceEmbeddingProbe probe = extractFirstEmbedding(bytes, safeName, "attendance image", true);
         InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
         if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
@@ -1407,6 +1412,43 @@ public class FaceVectorService {
         }
     }
 
+    private byte[] normalizeImageForInsightFace(byte[] bytes) {
+        try {
+            BufferedImage decoded = ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+            if (decoded == null) {
+                throw new AppException(
+                        "FACE-022",
+                        "Không đọc được ảnh camera. Vui lòng chụp lại ảnh rõ hơn.",
+                        HttpStatus.BAD_REQUEST);
+            }
+
+            BufferedImage rgb = new BufferedImage(
+                    decoded.getWidth(),
+                    decoded.getHeight(),
+                    BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = rgb.createGraphics();
+            try {
+                graphics.drawImage(decoded, 0, 0, null);
+            } finally {
+                graphics.dispose();
+            }
+
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            if (!ImageIO.write(rgb, "jpg", output)) {
+                throw new AppException(
+                        "FACE-023",
+                        "Không chuẩn hóa được ảnh camera để gửi InsightFace.",
+                        HttpStatus.BAD_REQUEST);
+            }
+            return output.toByteArray();
+        } catch (IOException exception) {
+            throw new AppException(
+                    "FACE-022",
+                    "Không đọc được ảnh camera. Vui lòng chụp lại ảnh rõ hơn.",
+                    HttpStatus.BAD_REQUEST);
+        }
+    }
+
     private FaceEmbeddingProbe extractFirstEmbedding(byte[] bytes, String filename, String context, boolean required) {
         try {
             List<InsightFaceEmbeddingResponse.DetectedFace> faces = insightFaceClient.embed(bytes, filename).safeFaces();
@@ -1479,6 +1521,13 @@ public class FaceVectorService {
     private String sanitizeFilename(String originalFilename) {
         String filename = StringUtils.hasText(originalFilename) ? originalFilename : "face.jpg";
         return filename.replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    private String asJpegFilename(String filename) {
+        if (!StringUtils.hasText(filename)) {
+            return "attendance-scan.jpg";
+        }
+        return filename.replaceFirst("(?i)\\.(jpeg|jpg|png|webp)$", "") + ".jpg";
     }
 
     private String sha256(byte[] bytes) {

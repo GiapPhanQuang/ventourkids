@@ -36,6 +36,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   bool _initializing = true;
   bool _capturing = false;
   bool _completed = false;
+  int _cameraStartToken = 0;
   int _stableFrames = 0;
   String _status = 'Đang mở camera...';
 
@@ -61,10 +62,20 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   }
 
   Future<void> _startCamera() async {
+    final startToken = ++_cameraStartToken;
+    _timer?.cancel();
     setState(() {
       _initializing = true;
       _status = 'Đang mở camera...';
     });
+
+    final oldController = _controller;
+    _controller = null;
+    if (oldController != null) {
+      await oldController.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
@@ -74,14 +85,36 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         (camera) => camera.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,
       );
-      final controller = CameraController(
-        frontCamera,
+      CameraController? controller;
+      Object? lastError;
+      for (final preset in const [
         ResolutionPreset.medium,
-        enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.jpeg,
-      );
-      await controller.initialize();
+        ResolutionPreset.low,
+      ]) {
+        controller = CameraController(frontCamera, preset, enableAudio: false);
+        try {
+          await controller.initialize();
+          lastError = null;
+          break;
+        } on Object catch (error) {
+          lastError = error;
+          await controller.dispose();
+          controller = null;
+          if (!_looksLikeSurfaceCombinationError(error)) {
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+      }
+      if (controller == null) {
+        throw lastError ??
+            CameraException('CAMERA_INIT_FAILED', 'Không mở được camera.');
+      }
       if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      if (startToken != _cameraStartToken) {
         await controller.dispose();
         return;
       }
@@ -95,7 +128,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       if (!mounted) return;
       setState(() {
         _initializing = false;
-        _status = 'Không mở được camera: $error';
+        _status = _cameraErrorMessage(error);
       });
     }
   }
@@ -154,7 +187,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       await _deleteQuietly(file.path);
     } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _status = 'Đang thử lại: $error');
+      setState(() => _status = 'Đang thử lại: ${_cameraErrorMessage(error)}');
       if (file != null) {
         await _deleteQuietly(file.path);
       }
@@ -176,6 +209,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
 
   @override
   void dispose() {
+    _cameraStartToken += 1;
     _timer?.cancel();
     _controller?.dispose();
     super.dispose();
@@ -271,4 +305,27 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       ),
     );
   }
+}
+
+bool _looksLikeSurfaceCombinationError(Object error) {
+  final text = error.toString().toLowerCase();
+  return text.contains('surface combination') ||
+      text.contains('usecase') ||
+      text.contains('camera2') ||
+      text.contains('camerax');
+}
+
+String _cameraErrorMessage(Object error) {
+  final text = error.toString().toLowerCase();
+  if (text.contains('no supported surface combination') ||
+      text.contains('surface combination')) {
+    return 'Camera của thiết bị không hỗ trợ cấu hình xem trước hiện tại. Ứng dụng đã thử hạ chất lượng camera, vui lòng đóng màn hình rồi mở lại.';
+  }
+  if (text.contains('cameraaccessdenied') || text.contains('permission')) {
+    return 'Ứng dụng chưa có quyền camera. Vui lòng cấp quyền camera rồi thử lại.';
+  }
+  if (text.contains('no_camera')) {
+    return 'Không tìm thấy camera trên thiết bị.';
+  }
+  return 'Không mở được camera. Vui lòng đóng màn hình rồi thử lại.';
 }

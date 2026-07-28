@@ -13,9 +13,14 @@ import '../../domain/entities/mobile_face_embedding.dart';
 import '../widgets/live_face_capture_panel.dart';
 
 class FaceAttendancePage extends ConsumerStatefulWidget {
-  const FaceAttendancePage({super.key, this.initialTourId});
+  const FaceAttendancePage({
+    super.key,
+    this.initialTourId,
+    this.initialCheckpointId,
+  });
 
   final String? initialTourId;
+  final String? initialCheckpointId;
 
   @override
   ConsumerState<FaceAttendancePage> createState() => _FaceAttendancePageState();
@@ -104,10 +109,13 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
 
   Future<void> _loadCheckpoints(String tourId, {required bool refresh}) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
+    final previousTourId = _selectedTourId;
     setState(() {
       _loadingCheckpoints = true;
       _selectedTourId = tourId;
-      _selectedCheckpointId = null;
+      _selectedCheckpointId = previousTourId == tourId
+          ? _selectedCheckpointId
+          : widget.initialCheckpointId;
       _checkpoints = const [];
       _error = null;
       _attendanceResult = null;
@@ -119,7 +127,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     if (mounted && cachedCheckpoints.isNotEmpty) {
       setState(() {
         _checkpoints = cachedCheckpoints;
-        _selectedCheckpointId = _checkpointOrFirst(null, cachedCheckpoints);
+        _selectedCheckpointId = _checkpointOrFirst(
+          _selectedCheckpointId ?? widget.initialCheckpointId,
+          cachedCheckpoints,
+        );
       });
     }
 
@@ -135,7 +146,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       if (!mounted) return;
       setState(() {
         _checkpoints = checkpoints;
-        _selectedCheckpointId = _checkpointOrFirst(null, checkpoints);
+        _selectedCheckpointId = _checkpointOrFirst(
+          _selectedCheckpointId ?? widget.initialCheckpointId,
+          checkpoints,
+        );
       });
     } on Object catch (error) {
       if (!mounted) return;

@@ -6,6 +6,7 @@ import 'package:camera/camera.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
@@ -578,6 +579,25 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     });
   }
 
+  void _openOnlineFaceScanner() {
+    final tourId = _selectedTourId;
+    if (tourId == null || tourId.isEmpty) {
+      _setError('Chọn tour trước khi quét khuôn mặt.');
+      return;
+    }
+    context.push(
+      Uri(
+        path: '/face-attendance',
+        queryParameters: {
+          'tourId': tourId,
+          if (_selectedCheckpointId != null &&
+              _selectedCheckpointId!.isNotEmpty)
+            'checkpointId': _selectedCheckpointId!,
+        },
+      ).toString(),
+    );
+  }
+
   Future<void> _deleteQuietly(String path) async {
     try {
       final file = File(path);
@@ -905,10 +925,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                     setState(() {
                                       _mode = mode;
                                       _contentView =
-                                          mode == OfflineAttendanceMode.face &&
-                                              !_hasConnection
-                                          ? _AttendanceContentView.scanner
-                                          : _AttendanceContentView.students;
+                                          _AttendanceContentView.students;
                                       _lastFaceStudent = null;
                                       _lastFaceFile = null;
                                       _faceScanRound += 1;
@@ -994,19 +1011,23 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                           ),
                         ],
                         selected: {_contentView},
-                        onSelectionChanged: _hasConnection
-                            ? null
-                            : (values) {
-                                setState(() {
-                                  _contentView = values.first;
-                                  if (_contentView ==
-                                      _AttendanceContentView.scanner) {
-                                    _lastFaceStudent = null;
-                                    _lastFaceFile = null;
-                                    _faceScanRound += 1;
-                                  }
-                                });
-                              },
+                        onSelectionChanged: (values) {
+                          final nextView = values.first;
+                          if (nextView == _AttendanceContentView.scanner &&
+                              _hasConnection) {
+                            _openOnlineFaceScanner();
+                            return;
+                          }
+                          setState(() {
+                            _contentView = nextView;
+                            if (_contentView ==
+                                _AttendanceContentView.scanner) {
+                              _lastFaceStudent = null;
+                              _lastFaceFile = null;
+                              _faceScanRound += 1;
+                            }
+                          });
+                        },
                       ),
                     ),
                     const SizedBox(height: 12),

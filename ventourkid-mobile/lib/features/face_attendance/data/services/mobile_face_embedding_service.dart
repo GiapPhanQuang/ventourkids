@@ -132,7 +132,7 @@ class MobileFaceEmbeddingService {
         decoded.height;
     final quality = _qualityScore(decoded, face);
 
-    if (widthRatio < 0.16 || heightRatio < 0.20) {
+    if (widthRatio < 0.24 || heightRatio < 0.28) {
       return MobileFaceDetectionResult(
         ready: false,
         message: 'Tiến mặt gần camera hơn.',
