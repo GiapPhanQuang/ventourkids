@@ -137,7 +137,15 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
           _completed = true;
           _timer?.cancel();
           setState(() => _status = 'Đã phát hiện khuôn mặt ổn định.');
-          await widget.onCaptured(file, detection);
+          final normalizedPath = await widget.faceService
+              .normalizeJpegForUpload(file.path);
+          final capturedFile = normalizedPath == file.path
+              ? file
+              : XFile(normalizedPath);
+          if (normalizedPath != file.path) {
+            await _deleteQuietly(file.path);
+          }
+          await widget.onCaptured(capturedFile, detection);
           return;
         }
       } else {

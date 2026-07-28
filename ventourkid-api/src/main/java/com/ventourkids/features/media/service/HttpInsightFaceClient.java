@@ -56,7 +56,7 @@ public class HttpInsightFaceClient implements InsightFaceClient {
                     .body(InsightFaceEmbeddingResponse.class);
             return response == null ? new InsightFaceEmbeddingResponse(List.of()) : response;
         } catch (RestClientException exception) {
-            throw new InsightFaceUnavailableException("InsightFace không xử lý được ảnh enrollment", exception);
+            throw new InsightFaceUnavailableException("InsightFace không xử lý được ảnh khuôn mặt", exception);
         }
     }
 

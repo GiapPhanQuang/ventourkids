@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../data/services/mobile_face_embedding_service.dart';
@@ -683,14 +684,30 @@ String? _checkpointOrFirst(
 }
 
 String _friendlyError(Object error, {required String fallback}) {
-  final text = error.toString();
+  final apiException = ApiException.maybeFrom(error);
+  final text = (apiException?.message ?? error.toString()).trim();
   if (text.trim().isEmpty) return fallback;
-  if (text.contains('SocketException') ||
-      text.contains('connection') ||
-      text.contains('timed out')) {
+
+  final normalized = text.toLowerCase();
+  if (normalized.contains('no face detected') ||
+      normalized.contains('face not detected') ||
+      normalized.contains('không phát hiện khuôn mặt')) {
+    return 'Không phát hiện khuôn mặt trong ảnh điểm danh. Vui lòng đưa mặt học sinh vào khung rồi quét lại.';
+  }
+
+  if (normalized.contains('socketexception') ||
+      normalized.contains('connection') ||
+      normalized.contains('timed out') ||
+      normalized.contains('failed host lookup')) {
     return '$fallback Kiểm tra mạng rồi thử lại.';
   }
-  return text.replaceFirst('Exception: ', '');
+
+  return text
+      .replaceFirst('Exception: ', '')
+      .replaceFirst(RegExp(r'^DioException \[[^\]]+\]:\s*'), '')
+      .split('\n')
+      .first
+      .trim();
 }
 
 bool _hasText(String? value) => value != null && value.trim().isNotEmpty;

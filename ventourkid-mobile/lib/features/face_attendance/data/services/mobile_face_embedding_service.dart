@@ -201,6 +201,27 @@ class MobileFaceEmbeddingService {
     );
   }
 
+  Future<String> normalizeJpegForUpload(String imagePath) async {
+    final file = File(imagePath);
+    if (!await file.exists()) {
+      throw const MobileFaceEmbeddingException('Không tìm thấy ảnh camera.');
+    }
+
+    final bytes = await file.readAsBytes();
+    final decodedRaw = img.decodeImage(bytes);
+    if (decodedRaw == null) {
+      throw const MobileFaceEmbeddingException('Không đọc được ảnh camera.');
+    }
+
+    final decoded = img.bakeOrientation(decodedRaw);
+    final normalizedPath =
+        '${file.parent.path}${Platform.pathSeparator}face-upload-${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await File(
+      normalizedPath,
+    ).writeAsBytes(img.encodeJpg(decoded, quality: 92), flush: true);
+    return normalizedPath;
+  }
+
   Future<MobileFaceEmbedding> createEmbedding(String imagePath) async {
     final file = File(imagePath);
     if (!await file.exists()) {

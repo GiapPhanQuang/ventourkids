@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../core/network/api_exception.dart';
 import '../../../face_attendance/data/services/mobile_face_embedding_service.dart';
 import '../../../face_attendance/domain/entities/mobile_face_embedding.dart';
 import '../../../face_attendance/presentation/widgets/live_face_capture_panel.dart';
@@ -1687,12 +1688,24 @@ String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {
 }
 
 String _friendlyError(Object error, {required String fallback}) {
-  final text = error.toString();
+  final apiException = ApiException.maybeFrom(error);
+  final text = (apiException?.message ?? error.toString()).trim();
   if (text.trim().isEmpty) return fallback;
+  final normalized = text.toLowerCase();
+  if (normalized.contains('no face detected') ||
+      normalized.contains('face not detected') ||
+      normalized.contains('không phát hiện khuôn mặt')) {
+    return 'Không phát hiện khuôn mặt trong ảnh điểm danh. Vui lòng đưa mặt học sinh vào khung rồi quét lại.';
+  }
   if (_looksOffline(error)) {
     return '$fallback Kiểm tra mạng rồi thử sync lại.';
   }
-  return text.replaceFirst('Exception: ', '');
+  return text
+      .replaceFirst('Exception: ', '')
+      .replaceFirst(RegExp(r'^DioException \[[^\]]+\]:\s*'), '')
+      .split('\n')
+      .first
+      .trim();
 }
 
 bool _looksOffline(Object error) {

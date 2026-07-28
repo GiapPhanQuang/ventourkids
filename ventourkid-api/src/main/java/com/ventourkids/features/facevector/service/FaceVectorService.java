@@ -172,7 +172,10 @@ public class FaceVectorService {
     public FaceImageUploadResponse uploadEnrollmentImage(UUID studentId, MultipartFile file) {
         PreparedFaceUpload prepared = prepareFaceUpload(studentId, file, "FRONTAL");
         StoredFaceImage stored = storeFaceImage(studentId, prepared);
-        FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(prepared.bytes(), prepared.safeName());
+        FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(
+                prepared.bytes(),
+                prepared.safeName(),
+                "face enrollment upload");
         InsightFaceEmbeddingResponse.DetectedFace firstFace = embeddingProbe.firstFace();
         return new FaceImageUploadResponse(
                 stored.documentMetadataId(),
@@ -287,7 +290,10 @@ public class FaceVectorService {
 
         List<MultiAngleEmbedding> poseEmbeddings = new ArrayList<>();
         for (PreparedFaceUpload prepared : preparedUploads) {
-            FaceEmbeddingProbe probe = extractFirstEmbedding(prepared.bytes(), prepared.safeName());
+            FaceEmbeddingProbe probe = extractFirstEmbedding(
+                    prepared.bytes(),
+                    prepared.safeName(),
+                    "multi-angle face enrollment upload");
             InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
             List<Double> embedding = null;
             if (firstFace != null && firstFace.embedding() != null && !firstFace.embedding().isEmpty()) {
@@ -560,10 +566,13 @@ public class FaceVectorService {
         validateFaceImageFile(file);
         byte[] bytes = readUpload(file);
         String safeName = sanitizeFilename(file.getOriginalFilename());
-        FaceEmbeddingProbe probe = extractFirstEmbedding(bytes, safeName);
+        FaceEmbeddingProbe probe = extractFirstEmbedding(bytes, safeName, "attendance image");
         InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
         if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
-            throw new AppException("FACE-020", "No face detected in attendance image", HttpStatus.BAD_REQUEST);
+            throw new AppException(
+                    "FACE-020",
+                    "Không phát hiện khuôn mặt trong ảnh điểm danh",
+                    HttpStatus.BAD_REQUEST);
         }
 
         return captureAttendance(actorId, new FaceAttendanceCaptureRequest(
@@ -1396,7 +1405,7 @@ public class FaceVectorService {
         }
     }
 
-    private FaceEmbeddingProbe extractFirstEmbedding(byte[] bytes, String filename) {
+    private FaceEmbeddingProbe extractFirstEmbedding(byte[] bytes, String filename, String context) {
         try {
             List<InsightFaceEmbeddingResponse.DetectedFace> faces = insightFaceClient.embed(bytes, filename).safeFaces();
             InsightFaceEmbeddingResponse.DetectedFace firstFace = faces.stream()
@@ -1405,7 +1414,7 @@ public class FaceVectorService {
                     .orElse(null);
             return new FaceEmbeddingProbe(faces.size(), firstFace);
         } catch (InsightFaceUnavailableException exception) {
-            log.warn("InsightFace embedding skipped for face enrollment upload: {}", exception.getMessage());
+            log.warn("InsightFace embedding skipped for {}: {}", context, exception.getMessage());
             return new FaceEmbeddingProbe(0, null);
         }
     }
