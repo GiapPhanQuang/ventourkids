@@ -478,7 +478,11 @@ public class FaceVectorService {
 
     @Transactional
     public FaceAttendanceCaptureResponse captureAttendance(UUID actorId, FaceAttendanceCaptureRequest request) {
-        assertAttendanceSessionOpen(request.attendanceSessionId());
+        UUID effectiveAttendanceSessionId = resolveAttendanceSessionForCapture(
+                request.attendanceSessionId(),
+                request.tourId(),
+                request.checkpointId());
+        assertAttendanceSessionOpen(effectiveAttendanceSessionId);
         UUID schoolId = resolveSchoolIdForTour(request.tourId(), request.schoolId());
         Instant startedAt = Instant.now();
         List<FaceSearchResult> candidates = List.of();
@@ -519,6 +523,7 @@ public class FaceVectorService {
         int elapsedMs = (int) Math.min(Integer.MAX_VALUE, Duration.between(startedAt, Instant.now()).toMillis());
         UUID logId = insertAttendanceMatchLog(
                 request,
+                effectiveAttendanceSessionId,
                 schoolId,
                 detectedRosterStudentId,
                 matchedRosterStudentId,
@@ -527,7 +532,7 @@ public class FaceVectorService {
                 actorId,
                 elapsedMs);
         updateAttendanceRecordFromCapture(
-                request.attendanceSessionId(),
+                effectiveAttendanceSessionId,
                 request.checkpointId(),
                 detectedRosterStudentId,
                 logId,
@@ -540,7 +545,7 @@ public class FaceVectorService {
         attendancePayload.put("schoolId", schoolId);
         attendancePayload.put("groupId", request.groupId());
         attendancePayload.put("checkpointId", request.checkpointId());
-        attendancePayload.put("attendanceSessionId", request.attendanceSessionId());
+        attendancePayload.put("attendanceSessionId", effectiveAttendanceSessionId);
         attendancePayload.put("result", result);
         attendancePayload.put("detectedRosterStudentId", detectedRosterStudentId);
         attendancePayload.put("matchedRosterStudentId", matchedRosterStudentId);
@@ -613,6 +618,46 @@ public class FaceVectorService {
         }
     }
 
+    private UUID resolveAttendanceSessionForCapture(UUID requestedSessionId, UUID tourId, UUID checkpointId) {
+        if (requestedSessionId != null || tourId == null) {
+            return requestedSessionId;
+        }
+
+        List<Object> params = new ArrayList<>();
+        params.add(tourId);
+        String checkpointFilter = "";
+        if (checkpointId != null) {
+            List<String> checkpointClauses = new ArrayList<>();
+            if (hasColumn("public", "attendance_sessions", "checkpoint_id")) {
+                checkpointClauses.add("checkpoint_id = ?");
+                params.add(checkpointId);
+            }
+            if (hasColumn("public", "attendance_sessions", "operation_checkpoint_id")) {
+                checkpointClauses.add("operation_checkpoint_id = ?");
+                params.add(checkpointId);
+            }
+            if (!checkpointClauses.isEmpty()) {
+                checkpointFilter = " AND (" + String.join(" OR ", checkpointClauses) + ")";
+            }
+        }
+
+        try {
+            return jdbcTemplate.queryForObject("""
+                    SELECT id
+                    FROM attendance_sessions
+                    WHERE tour_id = ?
+                      AND status = 'OPEN'
+                    %s
+                    ORDER BY started_at DESC NULLS LAST, created_at DESC NULLS LAST
+                    LIMIT 1
+                    """.formatted(checkpointFilter),
+                    UUID.class,
+                    params.toArray());
+        } catch (EmptyResultDataAccessException exception) {
+            return null;
+        }
+    }
+
     private UUID resolveSchoolIdForTour(UUID tourId, UUID providedSchoolId) {
         if (providedSchoolId != null) {
             return providedSchoolId;
@@ -654,6 +699,7 @@ public class FaceVectorService {
 
     private UUID insertAttendanceMatchLog(
             FaceAttendanceCaptureRequest request,
+            UUID attendanceSessionId,
             UUID schoolId,
             UUID detectedRosterStudentId,
             UUID matchedRosterStudentId,
@@ -668,7 +714,7 @@ public class FaceVectorService {
         payload.put("schoolId", schoolId != null ? schoolId.toString() : null);
         payload.put("checkpointId", request.checkpointId() != null ? request.checkpointId().toString() : null);
         payload.put("attendanceSessionId",
-                request.attendanceSessionId() != null ? request.attendanceSessionId().toString() : null);
+                attendanceSessionId != null ? attendanceSessionId.toString() : null);
         payload.put("inputImageUrl", request.inputImageUrl());
         payload.put("detectedRosterStudentId",
                 detectedRosterStudentId != null ? detectedRosterStudentId.toString() : null);
