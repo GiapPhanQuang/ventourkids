@@ -62,7 +62,6 @@ function StudentRosterPage() {
   const canInvite = canInviteParents(user)
   const canRecordAuthSchool = canRecordAuthorizationsAsSchool(user)
   const canRecordAuthStaff = canRecordAuthorizationsAsStaff(user)
-  const canRecordAuth = canRecordAuthSchool || canRecordAuthStaff
   const [bookings, setBookings] = useState([])
   const [selectedBookingId, setSelectedBookingId] = useState('')
   const [loading, setLoading] = useState(true)

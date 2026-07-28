@@ -56,6 +56,9 @@ class RosterControllerTest {
     private BookingRosterAccompanyingService accompanyingService;
 
     @MockBean
+    private com.ventourkids.features.roster.service.RosterStudentMedicalService rosterStudentMedicalService;
+
+    @MockBean
     private OperationPlanRepository operationPlanRepository;
 
     @MockBean
@@ -69,6 +72,12 @@ class RosterControllerTest {
 
     @MockBean
     private JwtBlacklistService jwtBlacklistService;
+
+    @MockBean
+    private com.ventourkids.features.identity.repository.AccountPermissionRepository accountPermissionRepository;
+
+    @MockBean
+    private com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository accountRoleAssignmentRepository;
 
     @MockBean
     private CustomErrorResponseWriter customErrorResponseWriter;

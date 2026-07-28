@@ -172,7 +172,7 @@ function RolePermissionManagementPage() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     loadData()
       .catch(() => toast.error('Không thể tải vai trò và quyền.'))
       .finally(() => setLoading(false))
