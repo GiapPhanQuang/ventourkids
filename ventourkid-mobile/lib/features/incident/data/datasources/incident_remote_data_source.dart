@@ -1,5 +1,3 @@
-import 'package:dio/dio.dart';
-
 import '../../data/models/incident_report_model.dart';
 
 /// Remote data source interface for incident API calls.
