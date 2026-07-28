@@ -19,16 +19,21 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
   final LivestreamRemoteDataSource _livestreamRemoteDataSource;
 
   @override
-  Future<ParentDashboardData> getDashboard() async {
+  Future<ParentDashboardData> getDashboard({
+    String? selectedRosterStudentId,
+  }) async {
     final base = await _localDataSource.getDashboard();
 
     try {
       final children = await _remoteDataSource.getLinkedChildren();
       if (children.isEmpty) {
-        return base.copyWith(clearTrip: true, child: null);
+        return base.copyWith(clearTrip: true, child: null, children: const []);
       }
 
-      final selectedChild = children.first;
+      final selectedChild = children.firstWhere(
+        (child) => child.rosterStudentId == selectedRosterStudentId,
+        orElse: () => children.first,
+      );
       final currentTour = await _remoteDataSource.getCurrentTour(
         rosterStudentId: selectedChild.rosterStudentId,
       );
@@ -38,11 +43,16 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
       return ParentDashboardMapper.mergeRemote(
         base: base,
         child: selectedChild,
+        children: children.map(ParentDashboardMapper.mapChild).toList(),
         currentTour: currentTour,
         activeLivestreams: activeLivestreams,
       );
     } catch (_) {
-      return base;
+      return base.copyWith(
+        clearTrip: true,
+        child: null,
+        children: const [],
+      );
     }
   }
 }

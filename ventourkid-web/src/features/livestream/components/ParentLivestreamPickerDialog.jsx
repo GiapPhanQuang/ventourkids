@@ -61,7 +61,7 @@ function ParentLivestreamPickerDialog({ open, sessions = [], onClose, onSelect }
                   <>
                     {formatSubtitle(session)}
                     {session.startedAt && (
-                      <Typography component="span" variant="caption" display="block" color="text.disabled">
+                      <Typography component="span" variant="caption" color="text.disabled" sx={{ display: 'block' }}>
                         Bắt đầu {dayjs(session.startedAt).format('HH:mm')}
                       </Typography>
                     )}

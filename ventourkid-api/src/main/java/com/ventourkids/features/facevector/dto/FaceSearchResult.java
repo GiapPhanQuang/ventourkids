@@ -7,6 +7,8 @@ public record FaceSearchResult(
         UUID studentId,
         UUID rosterStudentId,
         UUID embeddingId,
+        UUID imageId,
+        UUID faceSampleId,
         BigDecimal confidence,
         BigDecimal distance
 ) {

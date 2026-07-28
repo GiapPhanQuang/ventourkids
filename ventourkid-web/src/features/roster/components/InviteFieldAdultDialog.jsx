@@ -131,7 +131,7 @@ export function InviteFieldAdultDialog({
       PaperProps={{ sx: { borderRadius: 3 } }}
     >
       <DialogTitle sx={{ pb: 1, fontWeight: 800, fontSize: '1.15rem' }}>
-        <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
           <SendIcon color="primary" fontSize="small" />
           <span>{title}</span>
         </Stack>
@@ -151,7 +151,7 @@ export function InviteFieldAdultDialog({
               Chỉ gửi SMS cho người có SĐT hợp lệ và thuộc vai trò Giáo viên hoặc Phụ huynh đi kèm.
             </Alert>
             <Box sx={{ mt: 2 }}>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
                 Danh sách người đi kèm đã chọn ({selectedAdults.length})
               </Typography>
               <TableContainer sx={{ maxHeight: 200, border: '1px solid', borderColor: 'divider', borderRadius: 1.5 }}>
@@ -167,7 +167,7 @@ export function InviteFieldAdultDialog({
                     {selectedAdults.map((a) => (
                       <TableRow key={a.id}>
                         <TableCell sx={{ pl: 2 }}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {a.fullName || a.fullNameMasked || 'N/A'}
                           </Typography>
                         </TableCell>
@@ -178,12 +178,12 @@ export function InviteFieldAdultDialog({
                         </TableCell>
                         <TableCell>
                           {a.phone || a.phoneMasked ? (
-                            <Stack direction="row" spacing={0.5} alignItems="center">
+                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                               <PhoneOutlinedIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
                               <Typography variant="body2">{a.phone || a.phoneMasked}</Typography>
                             </Stack>
                           ) : (
-                            <Stack direction="row" spacing={0.5} alignItems="center">
+                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                               <PersonOffIcon sx={{ fontSize: 14, color: 'warning.main' }} />
                               <Typography variant="caption" color="warning.main">
                                 Thiếu SĐT
@@ -203,7 +203,7 @@ export function InviteFieldAdultDialog({
           <>
             <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap' }}>
               <CheckCircleOutlineIcon color="success" />
-              <Typography variant="subtitle2" fontWeight={700} color="success.main">
+              <Typography variant="subtitle2" color="success.main" sx={{ fontWeight: 700 }}>
                 Xử lý hoàn tất!
               </Typography>
               {summaryItems.map((item, idx) => (
@@ -224,7 +224,7 @@ export function InviteFieldAdultDialog({
                   {result.results.map((r) => (
                     <TableRow key={r.accompanyingId}>
                       <TableCell sx={{ pl: 2 }}>
-                        <Typography variant="body2" fontWeight={600}>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
                           {r.adultDisplayName || r.accompanyingId}
                         </Typography>
                       </TableCell>

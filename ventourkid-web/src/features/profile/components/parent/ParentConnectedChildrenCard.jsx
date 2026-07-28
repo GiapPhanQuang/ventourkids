@@ -41,7 +41,7 @@ function ChildMiniCard({ child }) {
         },
       }}
     >
-      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2 }}>
         <Avatar
           src={child.profileImageUrl}
           sx={{
@@ -56,25 +56,25 @@ function ChildMiniCard({ child }) {
         </Avatar>
 
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="subtitle1" fontWeight={800} noWrap>
+          <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800 }}>
             {childName}
           </Typography>
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: 'text.secondary', mt: 0.25 }}>
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary', mt: 0.25 }}>
             <SchoolOutlinedIcon sx={{ fontSize: 14 }} />
             <Typography variant="caption" noWrap>
               {schoolName} - {className}
             </Typography>
           </Stack>
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: 'primary.main', mt: 0.5 }}>
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'primary.main', mt: 0.5 }}>
             <DirectionsBusOutlinedIcon sx={{ fontSize: 14 }} />
-            <Typography variant="caption" fontWeight={700} noWrap>
+            <Typography variant="caption" noWrap sx={{ fontWeight: 700 }}>
               {child.tourName || 'Chuyến tham quan'}
             </Typography>
           </Stack>
         </Box>
       </Stack>
 
-      <Stack direction="row" spacing={1} flexWrap="wrap" gap={1}>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
         <Chip
           icon={
             isEnrolled ? (
@@ -108,12 +108,10 @@ function ParentConnectedChildrenCard({ childrenList = [], loading = false }) {
       <CardContent sx={{ p: { xs: 3, md: 4 } }}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
-          justifyContent="space-between"
           spacing={2}
-          sx={{ mb: 3 }}
+          sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between', mb: 3 }}
         >
-          <Stack direction="row" spacing={1.5} alignItems="center">
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
             <Box
               sx={{
                 width: 44,
@@ -129,7 +127,7 @@ function ParentConnectedChildrenCard({ childrenList = [], loading = false }) {
               <ChildCareOutlinedIcon />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={800}>
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>
                 Học sinh đã liên kết ({childrenList.length})
               </Typography>
               <Typography variant="body2" color="text.secondary">
@@ -170,7 +168,7 @@ function ParentConnectedChildrenCard({ childrenList = [], loading = false }) {
             }}
           >
             <ChildCareOutlinedIcon sx={{ fontSize: 52, color: 'grey.400', mb: 1.5 }} />
-            <Typography variant="subtitle1" fontWeight={800} gutterBottom>
+            <Typography variant="subtitle1" gutterBottom sx={{ fontWeight: 800 }}>
               Chưa có chuyến học sinh nào được liên kết
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460, mx: 'auto', mb: 3 }}>

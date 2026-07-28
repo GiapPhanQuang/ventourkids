@@ -75,9 +75,13 @@ export async function getRecentReplays(limit = 10) {
 
 /**
  * Lấy thông tin chi tiết một phiên livestream theo tourId
+ * @param {string} tourId
+ * @param {string} [sessionId] — khi tour có nhiều luồng LIVE
  */
-export async function getLivestreamSession(tourId) {
-  const { data } = await axios.get(`${BASE_URL}/${tourId}/session`)
+export async function getLivestreamSession(tourId, sessionId) {
+  const { data } = await axios.get(`${BASE_URL}/${tourId}/session`, {
+    params: sessionId ? { sessionId } : {},
+  })
   return data
 }
 

@@ -71,9 +71,9 @@ function GpsDeviceAssignmentPage() {
 
       <Card component="form" onSubmit={handleAssign} variant="outlined" sx={{ borderRadius: 2, maxWidth: 840 }}>
         <CardContent>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
             <AssignmentOutlinedIcon color="primary" fontSize="small" />
-            <Typography fontWeight={800}>Thong tin gan thiet bi</Typography>
+            <Typography sx={{ fontWeight: 800 }}>Thong tin gan thiet bi</Typography>
           </Stack>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
             <TextField fullWidth label="Device code" onChange={update('deviceCode')} required size="small" value={form.deviceCode} />
@@ -104,7 +104,7 @@ function GpsDeviceAssignmentPage() {
               sx={{ gridColumn: { xs: 'auto', md: '1 / span 2' } }}
             />
           </Box>
-          <Stack direction="row" justifyContent="flex-end" sx={{ mt: 2 }}>
+          <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: 2 }}>
             <Button disabled={busy} type="submit" variant="contained">Gan thiet bi</Button>
           </Stack>
         </CardContent>

@@ -139,7 +139,7 @@ public class AiFaqService {
 
     private void triggerReindex() {
         chunkRepository.flush();
-        eventPublisher.publishEvent(new AiKnowledgeReindexEvent(true));
+        eventPublisher.publishEvent(AiKnowledgeReindexEvent.full(true));
     }
 
     private String normalizeQuestion(String value) {

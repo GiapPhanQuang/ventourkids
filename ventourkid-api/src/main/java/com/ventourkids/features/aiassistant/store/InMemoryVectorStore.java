@@ -25,6 +25,27 @@ public class InMemoryVectorStore implements VectorStore {
         }
     }
 
+    /**
+     * Replace existing entries that share the same {@code chunkId}, then append new ones.
+     */
+    public void upsertPartial(List<IndexedChunk> chunks) {
+        if (chunks == null || chunks.isEmpty()) {
+            return;
+        }
+        for (IndexedChunk chunk : chunks) {
+            String chunkId = chunk.chunk().chunkId();
+            entries.removeIf(existing -> chunkId.equals(existing.chunk().chunkId()));
+            entries.add(chunk);
+        }
+    }
+
+    public void removeByChunkKeys(List<String> chunkKeys) {
+        if (chunkKeys == null || chunkKeys.isEmpty()) {
+            return;
+        }
+        entries.removeIf(existing -> chunkKeys.contains(existing.chunk().chunkId()));
+    }
+
     @Override
     public List<ScoredChunk> search(float[] queryEmbedding, int topK, double minScore) {
         if (queryEmbedding == null || queryEmbedding.length == 0 || entries.isEmpty()) {

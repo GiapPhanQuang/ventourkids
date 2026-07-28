@@ -15,6 +15,7 @@ public record AiKnowledgeChunkResponse(
         boolean placeholder,
         int sortOrder,
         String sourceType,
+        String sourceRef,
         Instant updatedAt
 ) {
 }

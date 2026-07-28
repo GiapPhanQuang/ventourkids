@@ -36,6 +36,7 @@ public class RosterParentPhoneHashBackfillRunner implements ApplicationRunner {
                 FROM booking_roster_students
                 WHERE parent_phone_encrypted IS NOT NULL
                   AND roster_status = 'ACTIVE'
+                  AND (parent_phone_hash IS NULL OR btrim(parent_phone_hash) = '')
                 """,
                 (rs, rowNum) -> new PhoneHashBackfillRow(
                         rs.getObject("id", UUID.class),

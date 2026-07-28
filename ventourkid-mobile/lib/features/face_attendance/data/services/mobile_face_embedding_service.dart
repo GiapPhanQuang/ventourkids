@@ -1,13 +1,32 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image/image.dart' as img;
 import 'package:onnxruntime/onnxruntime.dart';
 
 import '../../domain/entities/mobile_face_embedding.dart';
+
+enum MobileFacePose { center, right, left, up, down }
+
+class MobileFaceDetectionResult {
+  const MobileFaceDetectionResult({
+    required this.ready,
+    required this.message,
+    required this.faceCount,
+    required this.qualityScore,
+    this.pose,
+  });
+
+  final bool ready;
+  final String message;
+  final int faceCount;
+  final double qualityScore;
+  final MobileFacePose? pose;
+}
 
 class MobileFaceEmbeddingException implements Exception {
   const MobileFaceEmbeddingException(this.message);
@@ -53,6 +72,89 @@ class MobileFaceEmbeddingService {
   final String _modelAssetPath;
   OrtSession? _session;
   bool _ortInitialized = false;
+
+  Future<MobileFaceDetectionResult> assessImage(
+    String imagePath, {
+    MobileFacePose pose = MobileFacePose.center,
+  }) async {
+    final file = File(imagePath);
+    if (!await file.exists()) {
+      return const MobileFaceDetectionResult(
+        ready: false,
+        message: 'Không tìm thấy ảnh camera.',
+        faceCount: 0,
+        qualityScore: 0,
+      );
+    }
+
+    final faces = await _faceDetector.processImage(
+      InputImage.fromFilePath(imagePath),
+    );
+    final bytes = await file.readAsBytes();
+    final decodedRaw = img.decodeImage(bytes);
+    final decoded = decodedRaw == null ? null : img.bakeOrientation(decodedRaw);
+    if (decoded == null) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Không đọc được ảnh camera.',
+        faceCount: faces.length,
+        qualityScore: 0,
+        pose: pose,
+      );
+    }
+
+    return _assessFaces(
+      faces,
+      imageWidth: decoded.width.toDouble(),
+      imageHeight: decoded.height.toDouble(),
+      pose: pose,
+    );
+  }
+
+  Future<MobileFaceDetectionResult?> assessCameraImage(
+    CameraImage image, {
+    required CameraDescription camera,
+    required DeviceOrientation deviceOrientation,
+    MobileFacePose pose = MobileFacePose.center,
+  }) async {
+    final inputImage = _inputImageFromCameraImage(
+      image,
+      camera: camera,
+      deviceOrientation: deviceOrientation,
+    );
+    if (inputImage == null) return null;
+
+    final faces = await _faceDetector.processImage(inputImage);
+    return _assessFaces(
+      faces,
+      imageWidth: image.width.toDouble(),
+      imageHeight: image.height.toDouble(),
+      pose: pose,
+      relaxed: true,
+    );
+  }
+
+  Future<String> normalizeJpegForUpload(String imagePath) async {
+    final file = File(imagePath);
+    if (!await file.exists()) {
+      throw const MobileFaceEmbeddingException('Không tìm thấy ảnh camera.');
+    }
+
+    final bytes = await file.readAsBytes();
+    final decodedRaw = img.decodeImage(bytes);
+    if (decodedRaw == null) {
+      throw const MobileFaceEmbeddingException('Không đọc được ảnh camera.');
+    }
+
+    final decoded = img.bakeOrientation(decodedRaw);
+    final normalized = _resizeForUpload(decoded);
+    final normalizedPath =
+        '${file.parent.path}${Platform.pathSeparator}face-upload-${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await File(
+      normalizedPath,
+    ).writeAsBytes(img.encodeJpg(normalized, quality: 94), flush: true);
+    return normalizedPath;
+  }
 
   Future<MobileFaceEmbedding> createEmbedding(String imagePath) async {
     final file = File(imagePath);
@@ -352,6 +454,186 @@ class MobileFaceEmbeddingService {
     return (faceArea / imageArea).clamp(0.0, 1.0).toDouble();
   }
 
+  MobileFaceDetectionResult _assessFaces(
+    List<Face> faces, {
+    required double imageWidth,
+    required double imageHeight,
+    required MobileFacePose pose,
+    bool relaxed = false,
+  }) {
+    if (faces.isEmpty) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Đưa mặt vào khung hình.',
+        faceCount: 0,
+        qualityScore: 0,
+        pose: pose,
+      );
+    }
+    if (faces.length > 1) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Chỉ giữ một khuôn mặt trong khung.',
+        faceCount: faces.length,
+        qualityScore: 0,
+        pose: pose,
+      );
+    }
+
+    final face = faces.first;
+    final box = face.boundingBox;
+    final widthRatio = box.width / imageWidth;
+    final heightRatio = box.height / imageHeight;
+    final centerOffsetX =
+        ((box.left + box.width / 2) - imageWidth / 2).abs() / imageWidth;
+    final centerOffsetY =
+        ((box.top + box.height / 2) - imageHeight / 2).abs() / imageHeight;
+    final quality = (box.width * box.height / (imageWidth * imageHeight))
+        .clamp(0.0, 1.0)
+        .toDouble();
+
+    final minWidth = relaxed ? 0.16 : 0.24;
+    final minHeight = relaxed ? 0.18 : 0.28;
+    final maxWidth = relaxed ? 0.84 : 0.76;
+    final maxHeight = relaxed ? 0.92 : 0.88;
+    final maxOffsetX = relaxed ? 0.24 : 0.16;
+    final maxOffsetY = relaxed ? 0.26 : 0.18;
+    final maxRoll = relaxed ? 18 : 12;
+
+    if (widthRatio < minWidth || heightRatio < minHeight) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Tiến mặt gần camera hơn.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+    if (widthRatio > maxWidth || heightRatio > maxHeight) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Lùi mặt xa camera một chút.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+    if (centerOffsetX > maxOffsetX || centerOffsetY > maxOffsetY) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Căn mặt vào giữa khung.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+
+    final yaw = face.headEulerAngleY ?? 0;
+    final pitch = face.headEulerAngleX ?? 0;
+    final roll = face.headEulerAngleZ ?? 0;
+    if (roll.abs() > maxRoll) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Giữ đầu thẳng, không nghiêng.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+
+    final poseMessage = switch (pose) {
+      MobileFacePose.center
+          when yaw.abs() > (relaxed ? 14 : 9) ||
+              pitch.abs() > (relaxed ? 14 : 10) =>
+        'Nhìn thẳng vào camera.',
+      MobileFacePose.right when yaw > (relaxed ? -5 : -8) =>
+        'Quay mặt nhẹ sang phải.',
+      MobileFacePose.left when yaw < (relaxed ? 5 : 8) =>
+        'Quay mặt nhẹ sang trái.',
+      MobileFacePose.up when pitch > (relaxed ? -5 : -7) =>
+        'Ngẩng mặt nhẹ lên.',
+      MobileFacePose.down when pitch < (relaxed ? 5 : 7) =>
+        'Cúi mặt nhẹ xuống.',
+      _ => null,
+    };
+    if (poseMessage != null) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: poseMessage,
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+
+    return MobileFaceDetectionResult(
+      ready: true,
+      message: 'Khuôn mặt đã ổn định.',
+      faceCount: faces.length,
+      qualityScore: quality,
+      pose: pose,
+    );
+  }
+
+  InputImage? _inputImageFromCameraImage(
+    CameraImage image, {
+    required CameraDescription camera,
+    required DeviceOrientation deviceOrientation,
+  }) {
+    final rotation = _inputImageRotation(camera, deviceOrientation);
+    if (rotation == null) return null;
+
+    final formatRaw = image.format.raw;
+    final rawValue = formatRaw is int ? formatRaw : int.tryParse('$formatRaw');
+    if (rawValue == null) return null;
+    final format = InputImageFormatValue.fromRawValue(rawValue);
+    if (format == null) return null;
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      if (format != InputImageFormat.nv21 || image.planes.length != 1) {
+        return null;
+      }
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      if (format != InputImageFormat.bgra8888 || image.planes.length != 1) {
+        return null;
+      }
+    } else {
+      return null;
+    }
+
+    final plane = image.planes.first;
+    return InputImage.fromBytes(
+      bytes: plane.bytes,
+      metadata: InputImageMetadata(
+        size: Size(image.width.toDouble(), image.height.toDouble()),
+        rotation: rotation,
+        format: format,
+        bytesPerRow: plane.bytesPerRow,
+      ),
+    );
+  }
+
+  InputImageRotation? _inputImageRotation(
+    CameraDescription camera,
+    DeviceOrientation deviceOrientation,
+  ) {
+    const orientations = {
+      DeviceOrientation.portraitUp: 0,
+      DeviceOrientation.landscapeLeft: 90,
+      DeviceOrientation.portraitDown: 180,
+      DeviceOrientation.landscapeRight: 270,
+    };
+    final deviceRotation = orientations[deviceOrientation];
+    if (deviceRotation == null) return null;
+
+    final rotation = defaultTargetPlatform == TargetPlatform.iOS
+        ? camera.sensorOrientation
+        : camera.lensDirection == CameraLensDirection.front
+        ? (camera.sensorOrientation + deviceRotation) % 360
+        : (camera.sensorOrientation - deviceRotation + 360) % 360;
+    return InputImageRotationValue.fromRawValue(rotation);
+  }
+
   int _clamp(int value, int min, int max) {
     return math.max(min, math.min(max, value));
   }
@@ -363,6 +645,18 @@ class MobileFaceEmbeddingService {
   String _fileName(String path) {
     final parts = path.split(RegExp(r'[\\/]'));
     return parts.isEmpty ? 'capture.jpg' : parts.last;
+  }
+
+  img.Image _resizeForUpload(img.Image source, {int minSide = 720}) {
+    final shortSide = math.min(source.width, source.height);
+    if (shortSide >= minSide) return source;
+    final scale = minSide / shortSide;
+    return img.copyResize(
+      source,
+      width: (source.width * scale).round(),
+      height: (source.height * scale).round(),
+      interpolation: img.Interpolation.cubic,
+    );
   }
 
   void dispose() {

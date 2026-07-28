@@ -252,11 +252,15 @@ public class LivestreamAccessService {
                 FROM parent_links pl
                 WHERE pl.operation_plan_id = ?
                   AND pl.status = 'ACTIVE'
-                  AND (pl.link_type IS NULL OR pl.link_type = 'CHILD')
+                  AND pl.link_type = 'TRIP'
+                  AND (pl.expires_at IS NULL OR pl.expires_at > now())
                   AND (
                         pl.parent_user_id = ?
                      OR pl.parent_profile_id IN (
-                            SELECT pp.id FROM parent_profiles pp WHERE pp.account_id = ?
+                            SELECT up.id
+                            FROM user_profiles up
+                            WHERE up.account_id = ?
+                              AND up.role_type = 'PARENT'
                         )
                   )
                 """,
@@ -298,11 +302,15 @@ public class LivestreamAccessService {
                     AND ovr.active = true
                 WHERE pl.operation_plan_id = ?
                   AND pl.status = 'ACTIVE'
-                  AND (pl.link_type IS NULL OR pl.link_type = 'CHILD')
+                  AND pl.link_type = 'TRIP'
+                  AND (pl.expires_at IS NULL OR pl.expires_at > now())
                   AND (
                         pl.parent_user_id = ?
                      OR pl.parent_profile_id IN (
-                            SELECT pp.id FROM parent_profiles pp WHERE pp.account_id = ?
+                            SELECT up.id
+                            FROM user_profiles up
+                            WHERE up.account_id = ?
+                              AND up.role_type = 'PARENT'
                         )
                   )
                   AND ovr.operation_vehicle_id IS NOT NULL
@@ -319,13 +327,15 @@ public class LivestreamAccessService {
 
     private List<UUID> findParentAccountIdsForTour(UUID tourId) {
         return jdbcTemplate.query("""
-                SELECT DISTINCT COALESCE(pl.parent_user_id, pp.account_id) AS account_id
+                SELECT DISTINCT COALESCE(pl.parent_user_id, up.account_id) AS account_id
                 FROM parent_links pl
-                LEFT JOIN parent_profiles pp ON pp.id = pl.parent_profile_id
+                LEFT JOIN user_profiles up ON up.id = pl.parent_profile_id
+                    AND up.role_type = 'PARENT'
                 WHERE pl.operation_plan_id = ?
                   AND pl.status = 'ACTIVE'
-                  AND (pl.link_type IS NULL OR pl.link_type = 'CHILD')
-                  AND COALESCE(pl.parent_user_id, pp.account_id) IS NOT NULL
+                  AND pl.link_type = 'TRIP'
+                  AND (pl.expires_at IS NULL OR pl.expires_at > now())
+                  AND COALESCE(pl.parent_user_id, up.account_id) IS NOT NULL
                 """,
                 (rs, rowNum) -> rs.getObject("account_id", UUID.class),
                 tourId);
@@ -346,18 +356,20 @@ public class LivestreamAccessService {
             params[i + 1] = vehicleIds.get(i);
         }
         return jdbcTemplate.query("""
-                SELECT DISTINCT COALESCE(pl.parent_user_id, pp.account_id) AS account_id
+                SELECT DISTINCT COALESCE(pl.parent_user_id, up.account_id) AS account_id
                 FROM parent_links pl
-                LEFT JOIN parent_profiles pp ON pp.id = pl.parent_profile_id
+                LEFT JOIN user_profiles up ON up.id = pl.parent_profile_id
+                    AND up.role_type = 'PARENT'
                 JOIN booking_roster_students brs ON brs.id = pl.roster_student_id
                 JOIN operation_vehicle_rosters ovr ON ovr.roster_student_id = brs.id
                     AND ovr.operation_plan_id = pl.operation_plan_id
                     AND ovr.active = true
                 WHERE pl.operation_plan_id = ?
                   AND pl.status = 'ACTIVE'
-                  AND (pl.link_type IS NULL OR pl.link_type = 'CHILD')
+                  AND pl.link_type = 'TRIP'
+                  AND (pl.expires_at IS NULL OR pl.expires_at > now())
                   AND ovr.operation_vehicle_id IN (%s)
-                  AND COALESCE(pl.parent_user_id, pp.account_id) IS NOT NULL
+                  AND COALESCE(pl.parent_user_id, up.account_id) IS NOT NULL
                 """.formatted(placeholders),
                 (rs, rowNum) -> rs.getObject("account_id", UUID.class),
                 params);

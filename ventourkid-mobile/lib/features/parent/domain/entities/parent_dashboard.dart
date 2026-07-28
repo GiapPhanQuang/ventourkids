@@ -11,6 +11,7 @@ enum ParentQuickActionKind {
   media,
   trackingMap,
   aiAssistant,
+  faceEnroll,
 }
 
 enum ParentAlertKind { confirmed, warning, location }
@@ -36,6 +37,7 @@ class ParentDashboardData {
     required this.quickActions,
     required this.recentAlerts,
     this.child,
+    this.children = const [],
     this.documents = const [],
     this.authorizations = const [],
     this.trip,
@@ -52,6 +54,7 @@ class ParentDashboardData {
   final List<ParentQuickAction> quickActions;
   final List<ParentAlert> recentAlerts;
   final ParentChildSummary? child;
+  final List<ParentChildSummary> children;
   final List<ParentDocumentStatus> documents;
   final List<ParentAuthorizationSummary> authorizations;
   final ParentTripInfo? trip;
@@ -68,6 +71,7 @@ class ParentDashboardData {
     List<ParentQuickAction>? quickActions,
     List<ParentAlert>? recentAlerts,
     ParentChildSummary? child,
+    List<ParentChildSummary>? children,
     List<ParentDocumentStatus>? documents,
     List<ParentAuthorizationSummary>? authorizations,
     ParentTripInfo? trip,
@@ -85,6 +89,7 @@ class ParentDashboardData {
       quickActions: quickActions ?? this.quickActions,
       recentAlerts: recentAlerts ?? this.recentAlerts,
       child: child ?? this.child,
+      children: children ?? this.children,
       documents: documents ?? this.documents,
       authorizations: authorizations ?? this.authorizations,
       trip: clearTrip ? null : (trip ?? this.trip),

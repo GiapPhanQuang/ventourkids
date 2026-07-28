@@ -77,13 +77,11 @@ function ParentHeroBanner({
     >
       <Stack
         direction={{ xs: 'column', md: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', md: 'center' }}
         spacing={3}
-        sx={{ position: 'relative', zIndex: 1 }}
+        sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, position: 'relative', zIndex: 1 }}
       >
         <Box sx={{ maxWidth: 640 }}>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
             <Chip
               icon={<VerifiedUserOutlinedIcon sx={{ color: '#34D399 !important', fontSize: 16 }} />}
               label="Hệ thống AI giám sát an toàn VentourKids"

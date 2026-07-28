@@ -113,14 +113,14 @@ function TourRouteMapDialog({ open, tour, loading, error, onClose }) {
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
       <DialogTitle sx={{ pb: 1 }}>
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <RouteOutlinedIcon color="primary" />
-          <Typography variant="h6" fontWeight={800}>{tour?.tourName || 'Lộ trình tour'}</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>{tour?.tourName || 'Lộ trình tour'}</Typography>
         </Stack>
       </DialogTitle>
       <DialogContent>
         {loading ? (
-          <Stack alignItems="center" sx={{ py: 7 }} spacing={1.5}>
+          <Stack sx={{ alignItems: 'center', py: 7 }} spacing={1.5}>
             <CircularProgress size={30} />
             <Typography color="text.secondary">Đang tạo tuyến đường dự kiến...</Typography>
           </Stack>
@@ -136,7 +136,7 @@ function TourRouteMapDialog({ open, tour, loading, error, onClose }) {
               <Alert severity="info">Map4D chưa trả về đường đi chi tiết. Các điểm đến vẫn được hiển thị theo thứ tự lịch trình.</Alert>
             )}
             <Divider />
-            <Typography variant="subtitle2" fontWeight={800}>Điểm đến theo lịch trình</Typography>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Điểm đến theo lịch trình</Typography>
             <List dense disablePadding>
               {stops.map((stop, index) => (
                 <ListItem key={`${stop.name}-${index}`} disableGutters>

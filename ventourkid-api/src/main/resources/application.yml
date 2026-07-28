@@ -98,6 +98,12 @@ auth:
     login: ${AUTH_RATE_LIMIT_LOGIN:10}
     refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
+notification:
+  sse:
+    enabled: ${NOTIFICATION_SSE_ENABLED:true}
+  demo:
+    enabled: ${NOTIFICATION_DEMO_ENABLED:true}
+
 app:
   encryption-key: ${APP_ENCRYPTION_KEY:}
   auth:
@@ -209,6 +215,10 @@ management:
       show-details: when-authorized
     prometheus:
       enabled: true
+  health:
+    # Avoid WARN spam when local ES is down; feature search uses elasticsearch.enabled separately.
+    elasticsearch:
+      enabled: ${ELASTICSEARCH_ENABLED:false}
   metrics:
     tags:
       application: ventourkid-api

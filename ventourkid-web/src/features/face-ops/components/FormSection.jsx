@@ -8,12 +8,11 @@ function FormSection({ title, children, action }) {
     >
       <Stack spacing={2}>
         <Stack
-          alignItems={{ xs: 'stretch', sm: 'center' }}
           direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
           spacing={1.5}
+          sx={{ alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between' }}
         >
-          <Typography fontWeight={800} variant="subtitle1">{title}</Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{title}</Typography>
           {action}
         </Stack>
         {children}

@@ -2,6 +2,8 @@ package com.ventourkids.features.livestream.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.livestream.config.LiveKitConfig;
+import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.livestream.dto.GuideLivestreamSetupOptionsResponse;
 import com.ventourkids.features.livestream.dto.LivestreamInteractionResponse;
@@ -97,6 +99,7 @@ public class LivestreamService {
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
+    private final AccountRepository accountRepository;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final JdbcTemplate jdbcTemplate;
 
@@ -128,6 +131,7 @@ public class LivestreamService {
             OperationCheckpointRepository checkpointRepository,
             OperationVehicleRepository vehicleRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
+            AccountRepository accountRepository,
             KafkaEventPublisher kafkaEventPublisher,
             JdbcTemplate jdbcTemplate) {
         this.sessionRepository = sessionRepository;
@@ -138,6 +142,7 @@ public class LivestreamService {
         this.checkpointRepository = checkpointRepository;
         this.vehicleRepository = vehicleRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
+        this.accountRepository = accountRepository;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -465,11 +470,20 @@ public class LivestreamService {
      * @throws AppException {@code LIV-004 404} nếu không tìm thấy.
      */
     @Transactional(readOnly = true)
-    public LivestreamSessionResponse getSessionInfo(UUID tourId) {
-        LivestreamSession session = sessionRepository
-                .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
-                .orElseThrow(() -> new AppException(
-                        "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
+    public LivestreamSessionResponse getSessionInfo(UUID tourId, UUID sessionId) {
+        LivestreamSession session;
+        if (sessionId != null) {
+            session = sessionRepository.findById(sessionId)
+                    .filter(s -> tourId.equals(s.getTourId()))
+                    .filter(s -> s.getStatus() == LivestreamStatus.LIVE)
+                    .orElseThrow(() -> new AppException(
+                            "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
+        } else {
+            session = sessionRepository
+                    .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
+                    .orElseThrow(() -> new AppException(
+                            "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
+        }
         return mapSession(session);
     }
 
@@ -677,19 +691,41 @@ public class LivestreamService {
                 session.getStartedAt());
     }
 
-    private String resolveTourName(UUID tourId) {
-        List<String> names = jdbcTemplate.query("""
-                SELECT COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name
+    private TourDisplayContext resolveTourDisplayContext(UUID tourId) {
+        List<TourDisplayContext> rows = jdbcTemplate.query("""
+                SELECT COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
+                       sch.name AS school_name
                 FROM operation_plans op
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                LEFT JOIN schools sch ON sch.id = b.school_id
                 WHERE op.id = ?
                 LIMIT 1
                 """,
-                (rs, rowNum) -> rs.getString("tour_name"),
+                (rs, rowNum) -> new TourDisplayContext(
+                        rs.getString("tour_name"),
+                        rs.getString("school_name")),
                 tourId);
-        return names.isEmpty() ? "Chuyến đi" : names.get(0);
+        return rows.isEmpty()
+                ? new TourDisplayContext("Chuyến đi", null)
+                : rows.get(0);
     }
+
+    private String resolveTourName(UUID tourId) {
+        return resolveTourDisplayContext(tourId).tourName();
+    }
+
+    private String resolveGuideName(UUID guideAccountId) {
+        if (guideAccountId == null) {
+            return null;
+        }
+        return accountRepository.findById(guideAccountId)
+                .map(Account::getFullName)
+                .filter(name -> name != null && !name.isBlank())
+                .orElse("Hướng dẫn viên");
+    }
+
+    private record TourDisplayContext(String tourName, String schoolName) {}
 
     private String formatVehicleLabel(OperationVehicle vehicle) {
         if (vehicle.getPlateNumber() != null && !vehicle.getPlateNumber().isBlank()) {
@@ -800,6 +836,18 @@ public class LivestreamService {
      * @return DTO response không chứa thông tin nội bộ (egressId).
      */
     private LivestreamSessionResponse mapSession(LivestreamSession session) {
+        TourDisplayContext tourContext = resolveTourDisplayContext(session.getTourId());
+        String checkpointName = session.getCheckpointId() == null
+                ? null
+                : checkpointRepository.findById(session.getCheckpointId())
+                        .map(OperationCheckpoint::getName)
+                        .orElse(null);
+        String vehicleLabel = session.getOperationVehicleId() == null
+                ? null
+                : vehicleRepository.findById(session.getOperationVehicleId())
+                        .map(this::formatVehicleLabel)
+                        .orElse(null);
+
         return new LivestreamSessionResponse(
                 session.getId(),
                 session.getTourId(),
@@ -809,6 +857,11 @@ public class LivestreamService {
                 session.getAudienceScope(),
                 session.getTitle(),
                 session.getDescription(),
+                tourContext.tourName(),
+                tourContext.schoolName(),
+                resolveGuideName(session.getGuideId()),
+                vehicleLabel,
+                checkpointName,
                 session.getStatus(),
                 session.getViewerCount(),
                 session.getS3Url(),

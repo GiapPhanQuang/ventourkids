@@ -34,7 +34,7 @@ function GeneralProfileView({ profile, user }) {
     <Box sx={{ maxWidth: 1000, mx: 'auto', py: 2 }}>
       <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 3 }}>
         <CardContent sx={{ p: { xs: 3, md: 4 } }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} alignItems="center">
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ alignItems: 'center' }}>
             <Avatar
               sx={{
                 width: 84,
@@ -48,12 +48,12 @@ function GeneralProfileView({ profile, user }) {
             </Avatar>
 
             <Box sx={{ flex: 1 }}>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
                 <Chip label={roleLabel} color="primary" size="small" sx={{ fontWeight: 700 }} />
                 <Chip label="Đang hoạt động" color="success" size="small" variant="outlined" sx={{ fontWeight: 700 }} />
               </Stack>
 
-              <Typography variant="h5" fontWeight={800} sx={{ mb: 0.5 }}>
+              <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5 }}>
                 {fullName}
               </Typography>
               <Typography variant="body2" color="text.secondary">
@@ -67,13 +67,13 @@ function GeneralProfileView({ profile, user }) {
           <Grid container spacing={3}>
             <Grid item xs={12} sm={6}>
               <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, bgcolor: 'grey.50' }}>
-                <Stack direction="row" spacing={1.5} alignItems="center">
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   <PhoneOutlinedIcon color="primary" />
                   <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                       Số điện thoại
                     </Typography>
-                    <Typography variant="subtitle2" fontWeight={800}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                       {phoneNumber}
                     </Typography>
                   </Box>
@@ -83,13 +83,13 @@ function GeneralProfileView({ profile, user }) {
 
             <Grid item xs={12} sm={6}>
               <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, bgcolor: 'grey.50' }}>
-                <Stack direction="row" spacing={1.5} alignItems="center">
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   <EmailOutlinedIcon color="primary" />
                   <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                       Địa chỉ Email
                     </Typography>
-                    <Typography variant="subtitle2" fontWeight={800}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                       {email}
                     </Typography>
                   </Box>
@@ -99,13 +99,13 @@ function GeneralProfileView({ profile, user }) {
 
             <Grid item xs={12} sm={6}>
               <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, bgcolor: 'grey.50' }}>
-                <Stack direction="row" spacing={1.5} alignItems="center">
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   <PersonOutlinedIcon color="primary" />
                   <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                       Họ và tên
                     </Typography>
-                    <Typography variant="subtitle2" fontWeight={800}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                       {fullName}
                     </Typography>
                   </Box>
@@ -115,13 +115,13 @@ function GeneralProfileView({ profile, user }) {
 
             <Grid item xs={12} sm={6}>
               <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, bgcolor: 'grey.50' }}>
-                <Stack direction="row" spacing={1.5} alignItems="center">
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   <BadgeOutlinedIcon color="primary" />
                   <Box>
-                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                       ID Tài khoản
                     </Typography>
-                    <Typography variant="subtitle2" fontWeight={800}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                       {profile?.accountId || user?.id || 'Chưa rõ'}
                     </Typography>
                   </Box>
@@ -174,7 +174,7 @@ function ProfilePage() {
 
   if (loading && !profile && !user) {
     return (
-      <Stack alignItems="center" justifyContent="center" sx={{ py: 8 }}>
+      <Stack sx={{ alignItems: 'center', justifyContent: 'center', py: 8 }}>
         <CircularProgress size={36} />
       </Stack>
     )

@@ -48,7 +48,7 @@ function AuditLogListPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>Audit Logs</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Audit Logs</Typography>
         <Typography color="text.secondary">Theo doi cac thao tac nhay cam va thay doi he thong.</Typography>
       </Box>
 

@@ -594,16 +594,16 @@ public class ParentChildService {
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN schools sch ON sch.id = brs.school_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                WHERE ptl.parent_profile_id = ?
+                WHERE (ptl.parent_profile_id = ? OR ptl.parent_user_id = ?)
                   AND ptl.link_type = 'TRIP'
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                   AND brs.roster_status = 'ACTIVE'
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY brs.full_name_masked ASC, brs.updated_at DESC NULLS LAST
                 """,
                 (rs, rowNum) -> toChildProfile(rs.getObject("student_id", UUID.class), rs),
-                parent.profileId());
+                parent.profileId(),
+                parent.accountId());
     }
 
     private ChildProfileResponse toChildProfile(UUID studentId, ResultSet rs) throws SQLException {
@@ -688,11 +688,14 @@ public class ParentChildService {
         UUID studentId = access.studentId();
 
         UUID schoolId = schoolIdForStudent(studentId);
+        UUID submissionId = UUID.randomUUID();
         FaceEnrollmentResponse enrollment = faceVectorService.enroll(parentId, new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 null,
                 request.imageUrl(),
+                null,
+                submissionId,
                 "S3",
                 null,
                 null,
@@ -706,7 +709,6 @@ public class ParentChildService {
                 List.of(),
                 false));
 
-        UUID submissionId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO face_sample_submissions
                     (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)
@@ -738,11 +740,14 @@ public class ParentChildService {
         UUID schoolId = schoolIdForStudent(studentId);
         FaceImageUploadResponse upload = faceVectorService.uploadEnrollmentImage(studentId, file);
         Instant effectiveCapturedAt = capturedAt == null ? Instant.now() : capturedAt;
+        UUID submissionId = UUID.randomUUID();
         FaceEnrollmentResponse enrollment = faceVectorService.enroll(parentId, new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 null,
                 upload.imageUrl(),
+                upload.documentMetadataId(),
+                submissionId,
                 upload.storageProvider(),
                 "FRONTAL",
                 null,
@@ -756,7 +761,6 @@ public class ParentChildService {
                 upload.embedding(),
                 false));
 
-        UUID submissionId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO face_sample_submissions
                     (id, parent_user_id, student_id, image_url, captured_at, status, created_at, updated_at)

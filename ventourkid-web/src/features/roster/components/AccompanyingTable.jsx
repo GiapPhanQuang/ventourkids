@@ -126,12 +126,11 @@ export function AccompanyingTable({
         <Stack spacing={2}>
           <Stack
             direction={{ xs: 'column', md: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ md: 'center' }}
             spacing={2}
+            sx={{ justifyContent: 'space-between', alignItems: { md: 'center' } }}
           >
             <Box>
-              <Typography variant="h6" fontWeight={800} color="text.primary">
+              <Typography variant="h6" color="text.primary" sx={{ fontWeight: 800 }}>
                 GV / PH đi kèm theo Booking
               </Typography>
               <Typography variant="body2" color="text.secondary">
@@ -141,7 +140,7 @@ export function AccompanyingTable({
                 )}
               </Typography>
             </Box>
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               {showInviteFeature && (
                 <>
                   <Button
@@ -239,9 +238,9 @@ export function AccompanyingTable({
       </Box>
 
       {loading ? (
-        <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="center" sx={{ p: 6 }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'center', p: 6 }}>
           <CircularProgress size={24} />
-          <Typography variant="body2" color="text.secondary" fontWeight={500}>
+          <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
             Đang tải danh sách GV / PH đi kèm...
           </Typography>
         </Stack>
@@ -301,7 +300,7 @@ export function AccompanyingTable({
                       </TableCell>
                     )}
                     <TableCell sx={{ pl: showInviteFeature ? 0 : 3, py: 1.5 }}>
-                      <Stack direction="row" spacing={1.5} alignItems="center">
+                      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                         <Avatar
                           sx={{
                             width: 36,
@@ -315,8 +314,8 @@ export function AccompanyingTable({
                           {getInitials(fullName)}
                         </Avatar>
                         <Box>
-                          <Stack direction="row" alignItems="center" spacing={1}>
-                            <Typography variant="body2" fontWeight={700}>
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
                               {fullName}
                             </Typography>
                             {adult.rowNumber != null && (
@@ -343,9 +342,9 @@ export function AccompanyingTable({
 
                     <TableCell>
                       {adult.phone || adult.phoneMasked ? (
-                        <Stack direction="row" spacing={0.5} alignItems="center">
+                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                           <PhoneOutlinedIcon sx={{ color: 'text.secondary', fontSize: 15 }} />
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {adult.phone || adult.phoneMasked}
                           </Typography>
                         </Stack>
@@ -407,7 +406,7 @@ export function AccompanyingTable({
                     )}
 
                     <TableCell sx={{ pr: 3 }}>
-                      <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                         {adult.accountProvisionStatus || 'PENDING'}
                       </Typography>
                     </TableCell>

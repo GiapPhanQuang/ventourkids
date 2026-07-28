@@ -64,6 +64,10 @@ class ParentDashboardLocalDataSourceImpl
         kind: ParentQuickActionKind.aiAssistant,
         label: 'Trợ lý Ventour',
       ),
+      ParentQuickAction(
+        kind: ParentQuickActionKind.faceEnroll,
+        label: 'Đăng ký khuôn mặt',
+      ),
     ],
     recentAlerts: [
       ParentAlert(

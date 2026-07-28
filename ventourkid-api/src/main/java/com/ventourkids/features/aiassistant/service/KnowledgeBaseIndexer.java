@@ -16,13 +16,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Indexes the approved knowledge base into the vector store at application startup.
+ * Indexes the approved knowledge base into the vector store at application startup
+ * and supports partial re-embed by chunk or by document {@code source_ref}.
  */
 @Component
 @RequiredArgsConstructor
@@ -75,6 +77,72 @@ public class KnowledgeBaseIndexer implements ApplicationRunner {
         } else {
             reindexInMemory(chunks, contentHash, embeddingModel, force);
         }
+    }
+
+    /**
+     * Embed a single chunk (or remove it from the vector stores when disabled/missing).
+     */
+    public void reindexChunkKey(String chunkKey) {
+        if (!StringUtils.hasText(chunkKey) || !openAiProperties.isConfigured()) {
+            return;
+        }
+        Optional<KnowledgeChunk> chunk = knowledgeChunkService.loadIndexableChunkByKey(chunkKey);
+        if (chunk.isEmpty()) {
+            removeFromStores(List.of(chunkKey));
+            log.info("Cleared embedding for knowledge chunk key={}", chunkKey);
+            return;
+        }
+        embedPartial(List.of(chunk.get()), List.of());
+        log.info("Partial reindex completed for chunk key={}", chunkKey);
+    }
+
+    /**
+     * Embed all indexable chunks for a document {@code source_ref} and drop removed keys from memory.
+     */
+    public void reindexBySourceRef(String sourceRef, List<String> removedChunkKeys) {
+        if (!StringUtils.hasText(sourceRef) || !openAiProperties.isConfigured()) {
+            return;
+        }
+        List<String> removed = removedChunkKeys == null ? List.of() : removedChunkKeys;
+        List<KnowledgeChunk> chunks = knowledgeChunkService.loadIndexableChunksBySourceRef(sourceRef);
+        if (chunks.isEmpty()) {
+            if (!removed.isEmpty()) {
+                inMemoryVectorStore.removeByChunkKeys(removed);
+            }
+            log.info("No indexable chunks for sourceRef={}; removed {} stale memory entries",
+                    sourceRef, removed.size());
+            return;
+        }
+        embedPartial(chunks, removed);
+        log.info("Partial reindex completed for sourceRef={} ({} chunks)", sourceRef, chunks.size());
+    }
+
+    private void embedPartial(List<KnowledgeChunk> chunks, List<String> removedChunkKeys) {
+        try {
+            List<IndexedChunk> indexedChunks = embedChunks(chunks);
+            String embeddingModel = openAiProperties.embeddingModel();
+            List<KnowledgeChunk> allApproved = knowledgeChunkService.loadApprovedKnowledgeChunks();
+            String globalHash = vectorSnapshotService.computeContentHash(allApproved);
+            AiVectorStoreMode mode = vectorStoreModeResolver.resolve(Math.max(1, allApproved.size()));
+
+            if (!removedChunkKeys.isEmpty()) {
+                inMemoryVectorStore.removeByChunkKeys(removedChunkKeys);
+            }
+
+            if (mode == AiVectorStoreMode.PGVECTOR) {
+                embeddingRepository.saveEmbeddings(indexedChunks, globalHash, embeddingModel);
+                embeddingRepository.stampContentHash(globalHash, embeddingModel);
+            } else {
+                inMemoryVectorStore.upsertPartial(indexedChunks);
+            }
+        } catch (AppException exception) {
+            log.error("Failed partial knowledge reindex: {} ({})", exception.getMessage(), exception.getCode());
+        }
+    }
+
+    private void removeFromStores(List<String> chunkKeys) {
+        embeddingRepository.clearEmbeddings(chunkKeys);
+        inMemoryVectorStore.removeByChunkKeys(chunkKeys);
     }
 
     private void reindexPgVector(List<KnowledgeChunk> chunks, String contentHash, String embeddingModel, boolean force) {

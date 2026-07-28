@@ -160,12 +160,12 @@ export default function AdminSchoolRegistrationPage() {
 
   return (
     <Box sx={{ p: 3 }}>
-      <Typography variant="h4" fontWeight="bold" sx={{ mb: 4 }}>
+      <Typography variant="h4" sx={{ fontWeight: 'bold', mb: 4 }}>
         Hàng đợi phê duyệt
       </Typography>
 
       <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
-        <Grid container spacing={2} alignItems="center">
+        <Grid container spacing={2} sx={{ alignItems: 'center' }}>
           <Grid item xs={12} sm={3}>
             <TextField
               select
@@ -239,7 +239,7 @@ export default function AdminSchoolRegistrationPage() {
               registrations.map((row) => (
                 <TableRow key={row.id} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight="500">{row.schoolName}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: '500' }}>{row.schoolName}</Typography>
                     <Typography variant="caption" color="text.secondary">{row.schoolPhone}</Typography>
                     <Box sx={{ mt: 0.5 }}>
                       <Chip

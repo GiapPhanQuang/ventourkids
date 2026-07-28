@@ -3,15 +3,19 @@ package com.ventourkids.features.facevector.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
+import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
+import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
 import com.ventourkids.features.facevector.service.FaceVectorService;
+import com.ventourkids.features.facevector.dto.OfflineFaceTemplateResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,6 +43,48 @@ public class FaceVectorController {
     @GetMapping("/students/{studentId}/status")
     public ApiResponse<FaceStatusResponse> getStatus(@PathVariable UUID studentId) {
         return ApiResponse.success("Face status retrieved", faceVectorService.getStatus(studentId));
+    }
+
+    @Operation(summary = "Enroll a student face from mobile on-device embedding (JSON body)")
+    @PostMapping("/enrollments")
+    public ApiResponse<FaceEnrollmentResponse> enroll(
+            @Valid @RequestBody FaceEnrollmentRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face enrollment saved",
+                faceVectorService.enroll(actorId(authentication), request));
+    }
+
+    @Operation(summary = "Enroll a student face from an uploaded image (multipart)")
+    @PostMapping(value = "/enrollments/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<FaceEnrollmentResponse> enrollImage(
+            @RequestParam UUID studentId,
+            @RequestParam UUID schoolId,
+            @RequestParam(required = false) UUID consentRecordId,
+            @RequestParam(value = "file") MultipartFile file,
+            @RequestParam(required = false) String pose,
+            @RequestParam(required = false) java.math.BigDecimal qualityScore,
+            @RequestParam(required = false) Boolean accepted,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face enrollment saved",
+                faceVectorService.enrollWithImage(
+                        actorId(authentication),
+                        studentId,
+                        schoolId,
+                        consentRecordId,
+                        file,
+                        pose,
+                        qualityScore,
+                        null,
+                        null,
+                        accepted,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
     }
 
     @Operation(summary = "Capture one to five face angles, store images, and save one aggregated embedding")
@@ -99,8 +145,20 @@ public class FaceVectorController {
         return ApiResponse.success("Face candidates retrieved", faceVectorService.search(request));
     }
 
+    @Operation(summary = "Download active tour face templates for mobile offline attendance")
+    @GetMapping("/offline/active-tours/{tourId}/embeddings")
+    @PreAuthorize("hasRole('TOUR_GUIDE')")
+    public ApiResponse<List<OfflineFaceTemplateResponse>> listOfflineTemplates(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Offline face templates retrieved",
+                faceVectorService.listOfflineFaceTemplates(actorId(authentication), tourId));
+    }
+
     @Operation(summary = "Capture face-assisted attendance and write match log")
     @PostMapping("/attendance/captures")
+    @PreAuthorize("hasRole('TOUR_GUIDE')")
     public ApiResponse<FaceAttendanceCaptureResponse> captureAttendance(
             @Valid @RequestBody FaceAttendanceCaptureRequest request,
             Authentication authentication) {
@@ -111,6 +169,7 @@ public class FaceVectorController {
 
     @Operation(summary = "Capture face-assisted attendance from an uploaded camera image")
     @PostMapping(value = "/attendance/captures/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('TOUR_GUIDE')")
     public ApiResponse<FaceAttendanceCaptureResponse> captureAttendanceImage(
             @RequestParam UUID tourId,
             @RequestParam(required = false) UUID schoolId,

@@ -180,9 +180,11 @@ public class LivestreamController {
     @GetMapping("/{tourId}/session")
     public ApiResponse<LivestreamSessionResponse> getSessionInfo(
             @Parameter(description = "UUID của tour") @PathVariable UUID tourId,
+            @Parameter(description = "UUID phiên livestream (khi tour có nhiều luồng LIVE)")
+            @RequestParam(required = false) UUID sessionId,
             Principal principal) {
 
-        LivestreamSessionResponse response = livestreamService.getSessionInfo(tourId);
+        LivestreamSessionResponse response = livestreamService.getSessionInfo(tourId, sessionId);
         return ApiResponse.success("Session info retrieved", response);
     }
 

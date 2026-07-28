@@ -74,7 +74,9 @@ class FakeAuthRepository implements AuthRepository {
   Future<String?> getUserRole() async => 'PARENT';
 
   @override
-  Future<AcceptInvitationModel> acceptInvitation({required String token}) async {
+  Future<AcceptInvitationModel> acceptInvitation({
+    required String token,
+  }) async {
     return const AcceptInvitationModel(
       challengeToken: 'challenge-token',
       expiresInSeconds: 900,
@@ -92,7 +94,7 @@ class FakeAuthRepository implements AuthRepository {
 
 class _LocalOnlyParentDashboardRepository implements ParentDashboardRepository {
   @override
-  Future<ParentDashboardData> getDashboard() {
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId}) {
     return const ParentDashboardLocalDataSourceImpl().getDashboard();
   }
 }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 
@@ -39,6 +40,45 @@ class ParentDashboardPage extends ConsumerWidget {
   void _showComingSoon(BuildContext context, String feature) {
     _showMessage(context, '$feature đang được phát triển.');
   }
+
+  void _openMediaTimeline(BuildContext context, ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    if (tourId == null) {
+      _showMessage(context, 'Chưa có tour đang hoạt động để mở media.');
+      return;
+    }
+    context.push('/media/timeline?tourId=$tourId');
+  }
+
+  void _openFaceEnroll(BuildContext context, ParentDashboardData data) {
+    final child = data.child;
+    if (child == null) {
+      _showMessage(
+        context,
+        'Vui lòng liên kết học sinh trước khi đăng ký khuôn mặt.',
+      );
+      return;
+    }
+    final studentId = child.rosterStudentId;
+    if (studentId == null || studentId.isEmpty) {
+      _showMessage(
+        context,
+        'Chưa có mã học sinh từ hệ thống. Vui lòng liên kết lại.',
+      );
+      return;
+    }
+    Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ParentFaceEnrollPage(
+          studentId: studentId,
+          // schoolId omitted – backend resolves from rosterStudentId
+          schoolId: '',
+          studentName: child.name,
+        ),
+      ),
+    );
+  }
+
 
   void _selectNavigation(
     BuildContext context,
@@ -84,11 +124,13 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.postTourHistory:
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
-        context.go('/media/timeline');
+        _openMediaTimeline(context, data);
       case ParentQuickActionKind.trackingMap:
         context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
         _showComingSoon(context, action.label);
+      case ParentQuickActionKind.faceEnroll:
+        _openFaceEnroll(context, data);
     }
   }
 
@@ -431,12 +473,20 @@ class ParentDashboardPage extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: () => _showMessage(
-                context,
-                'Đã tạo bản ghi upload media với trạng thái Đang chờ duyệt.',
-              ),
+              onPressed: () {
+                final tourId = _resolveTourId(data);
+                if (tourId == null) {
+                  _showMessage(
+                    context,
+                    'Chưa có tour đang hoạt động để gửi media.',
+                  );
+                  return;
+                }
+                Navigator.of(context).pop();
+                context.push('/media/timeline?tourId=$tourId');
+              },
               icon: const Icon(Icons.upload_file_outlined),
-              label: const Text('Chon ảnh/video'),
+              label: const Text('Chọn ảnh/video'),
             ),
           ],
           const SizedBox(height: 16),
@@ -721,6 +771,10 @@ class ParentDashboardPage extends ConsumerWidget {
               const SizedBox(height: 20),
               _ChildProfileSummary(
                 child: data.child,
+                children: data.children,
+                onSelectChild: (rosterStudentId) => ref
+                    .read(parentDashboardViewModelProvider.notifier)
+                    .selectChild(rosterStudentId),
                 onTap: () => _showChildProfile(context, data),
                 onLink: () => _showLinkChild(context, data),
               ),
@@ -985,6 +1039,7 @@ class _QuickAccessButton extends StatelessWidget {
     ParentQuickActionKind.media => Icons.photo_library_outlined,
     ParentQuickActionKind.trackingMap => Icons.map_outlined,
     ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
+    ParentQuickActionKind.faceEnroll => Icons.face_retouching_natural_rounded,
   };
 
   @override
@@ -1027,11 +1082,15 @@ class _QuickAccessButton extends StatelessWidget {
 class _ChildProfileSummary extends StatelessWidget {
   const _ChildProfileSummary({
     required this.child,
+    required this.children,
+    required this.onSelectChild,
     required this.onTap,
     required this.onLink,
   });
 
   final ParentChildSummary? child;
+  final List<ParentChildSummary> children;
+  final ValueChanged<String> onSelectChild;
   final VoidCallback onTap;
   final VoidCallback onLink;
 
@@ -1040,7 +1099,36 @@ class _ChildProfileSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitle(title: 'Hồ sơ cua con'),
+        _SectionTitle(
+          title: children.length > 1
+              ? 'Học sinh đã liên kết (${children.length})'
+              : 'Hồ sơ cua con',
+        ),
+        if (children.length > 1) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: children.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final item = children[index];
+                final selected = child?.rosterStudentId == item.rosterStudentId;
+                return ChoiceChip(
+                  label: Text(item.name),
+                  selected: selected,
+                  onSelected: (_) {
+                    final rosterStudentId = item.rosterStudentId;
+                    if (rosterStudentId != null && rosterStudentId.isNotEmpty) {
+                      onSelectChild(rosterStudentId);
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         _DashboardCard(
           primaryBorder: true,

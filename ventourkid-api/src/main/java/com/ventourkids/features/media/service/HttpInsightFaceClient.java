@@ -12,6 +12,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.UUID;
@@ -55,8 +56,15 @@ public class HttpInsightFaceClient implements InsightFaceClient {
                     .retrieve()
                     .body(InsightFaceEmbeddingResponse.class);
             return response == null ? new InsightFaceEmbeddingResponse(List.of()) : response;
+        } catch (RestClientResponseException exception) {
+            throw new InsightFaceUnavailableException(
+                    "InsightFace không xử lý được ảnh khuôn mặt: HTTP "
+                            + exception.getStatusCode()
+                            + " "
+                            + compactBody(exception.getResponseBodyAsString()),
+                    exception);
         } catch (RestClientException exception) {
-            throw new InsightFaceUnavailableException("InsightFace không xử lý được ảnh enrollment", exception);
+            throw new InsightFaceUnavailableException("InsightFace không xử lý được ảnh khuôn mặt", exception);
         }
     }
 
@@ -82,6 +90,13 @@ public class HttpInsightFaceClient implements InsightFaceClient {
                     .retrieve()
                     .body(InsightFaceRecognitionResponse.class);
             return response == null ? new InsightFaceRecognitionResponse(List.of()) : response;
+        } catch (RestClientResponseException exception) {
+            throw new InsightFaceUnavailableException(
+                    "InsightFace không nhận diện được khuôn mặt trong media: HTTP "
+                            + exception.getStatusCode()
+                            + " "
+                            + compactBody(exception.getResponseBodyAsString()),
+                    exception);
         } catch (RestClientException exception) {
             throw new InsightFaceUnavailableException("InsightFace không nhận diện được khuôn mặt trong media", exception);
         }
@@ -100,5 +115,13 @@ public class HttpInsightFaceClient implements InsightFaceClient {
                 return StringUtils.hasText(filename) ? filename : "media.jpg";
             }
         };
+    }
+
+    private String compactBody(String body) {
+        if (!StringUtils.hasText(body)) {
+            return "";
+        }
+        String compact = body.replaceAll("\\s+", " ").trim();
+        return compact.length() > 240 ? compact.substring(0, 240) + "..." : compact;
     }
 }
