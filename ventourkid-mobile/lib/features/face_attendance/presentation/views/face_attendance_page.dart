@@ -221,7 +221,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     setState(() {
       _processing = true;
       _capturedFile = file;
-      _message = 'Đã phát hiện khuôn mặt. Đang gửi điểm danh...';
+      _message = 'Đã phát hiện khuôn mặt. Đang gửi lên InsightFace...';
       _error = null;
       _attendanceResult = null;
     });
@@ -373,7 +373,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                     enabled: canScan,
                     title: 'Tự quét khuôn mặt',
                     subtitle:
-                        'Đưa một học sinh vào khung. ML Kit sẽ tự phát hiện và chụp ảnh khi khuôn mặt ổn định.',
+                        'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',
                     onCaptured: _onAutoCaptured,
                   ),
                 if (_loadingStudents) ...[
@@ -693,6 +693,15 @@ String _friendlyError(Object error, {required String fallback}) {
       normalized.contains('face not detected') ||
       normalized.contains('không phát hiện khuôn mặt')) {
     return 'Không phát hiện khuôn mặt trong ảnh điểm danh. Vui lòng đưa mặt học sinh vào khung rồi quét lại.';
+  }
+  if (normalized.contains('landmarks are incomplete') ||
+      normalized.contains('unable to align face') ||
+      normalized.contains('không đọc được ảnh khuôn mặt')) {
+    return 'Khuôn mặt chưa đủ rõ để tạo mã nhận diện. Vui lòng nhìn thẳng, giữ mặt trong khung rồi quét lại.';
+  }
+  if (normalized.contains('insightface') ||
+      normalized.contains('dịch vụ insightface')) {
+    return 'InsightFace chưa xử lý được ảnh điểm danh. Vui lòng thử lại, hoặc chuyển sang điểm danh thủ công nếu cần.';
   }
 
   if (normalized.contains('socketexception') ||
