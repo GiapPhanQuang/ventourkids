@@ -14,6 +14,7 @@ import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.features.facevector.dto.OfflineFaceTemplateResponse;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
 import com.ventourkids.features.media.service.InsightFaceClient;
@@ -424,6 +425,43 @@ public class FaceVectorService {
     @Transactional(readOnly = true)
     public List<FaceSearchResult> search(FaceSearchRequest request) {
         return searchSimilar(request.schoolId(), validateEmbedding(request.embedding()), normalizeTopK(request.topK()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<OfflineFaceTemplateResponse> listOfflineFaceTemplates(UUID actorId, UUID tourId) {
+        ensureManagedActiveTour(actorId, tourId);
+        String modelNameSelect = hasColumn("public", "face_embedding", "model_name")
+                ? "COALESCE(NULLIF(fe.model_name, ''), ?) AS model_name"
+                : "? AS model_name";
+        String modelVersionSelect = hasColumn("public", "face_embedding", "model_version")
+                ? "COALESCE(NULLIF(fe.model_version, ''), ?) AS model_version"
+                : "? AS model_version";
+        return jdbcTemplate.query("""
+                SELECT
+                    brs.id AS roster_student_id,
+                    fe.id AS embedding_id,
+                    %s,
+                    %s,
+                    fe.quality_score,
+                    fe.embedding::text AS embedding
+                FROM face_embedding fe
+                JOIN booking_roster_students brs ON brs.id = fe.roster_student_id
+                WHERE brs.operation_plan_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                  AND fe.status = 'ACTIVE'
+                  AND fe.is_primary = true
+                ORDER BY brs.row_number NULLS LAST, brs.id
+                """.formatted(modelNameSelect, modelVersionSelect),
+                (rs, rowNum) -> new OfflineFaceTemplateResponse(
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getObject("embedding_id", UUID.class),
+                        rs.getString("model_name"),
+                        rs.getString("model_version"),
+                        scale(rs.getBigDecimal("quality_score")),
+                        parseVector(rs.getString("embedding"))),
+                expectedFaceModelName,
+                expectedFaceModelVersion,
+                tourId);
     }
 
     @Transactional
@@ -1241,6 +1279,51 @@ public class FaceVectorService {
         return null;
     }
 
+    private void ensureManagedActiveTour(UUID actorId, UUID tourId) {
+        try {
+            Boolean active = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM operation_plans op
+                        JOIN bookings b ON b.id = op.booking_id
+                        WHERE op.id = ?
+                          AND (
+                              b.status = 'ONGOING'
+                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                          )
+                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                          AND (
+                              EXISTS (
+                                  SELECT 1
+                                  FROM user_profiles guide
+                                  JOIN operation_vehicles ov
+                                    ON ov.tour_guide_profile_id = guide.id
+                                   AND ov.operation_plan_id = op.id
+                                  WHERE guide.account_id = ?
+                                    AND guide.role_type = 'TOUR_GUIDE'
+                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                              )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
+                                  WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
+                                    AND COALESCE((staff_entry->>'active')::boolean, true)
+                              )
+                          )
+                    )
+                    """,
+                    Boolean.class,
+                    tourId,
+                    actorId,
+                    actorId);
+            if (!Boolean.TRUE.equals(active)) {
+                throw new AppException("FACE-023", "Active tour not found", HttpStatus.NOT_FOUND);
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException("FACE-023", "Active tour not found", HttpStatus.NOT_FOUND);
+        }
+    }
+
     private boolean hasColumn(String schema, String table, String column) {
         Boolean exists = jdbcTemplate.queryForObject("""
                 SELECT EXISTS (
@@ -1398,6 +1481,27 @@ public class FaceVectorService {
             builder.append(String.format(Locale.US, "%.10f", embedding.get(i)));
         }
         return builder.append(']').toString();
+    }
+
+    private List<Double> parseVector(String vector) {
+        if (!StringUtils.hasText(vector)) {
+            return List.of();
+        }
+        String trimmed = vector.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        if (!StringUtils.hasText(trimmed)) {
+            return List.of();
+        }
+        List<Double> values = new ArrayList<>();
+        for (String part : trimmed.split(",")) {
+            String value = part.trim();
+            if (StringUtils.hasText(value)) {
+                values.add(Double.parseDouble(value));
+            }
+        }
+        return values;
     }
 
     private BigDecimal scale(BigDecimal value) {

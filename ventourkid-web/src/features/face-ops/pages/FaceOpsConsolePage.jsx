@@ -950,17 +950,26 @@ function FaceOpsConsolePage() {
     }
 
     if (!faceDetectorRef.current) {
-      setAutoScanStatus('Browser cannot detect face automatically. Capturing after countdown...')
-      await new Promise((resolve) => {
-        window.setTimeout(resolve, 1500)
-      })
-      const file = await captureAttendanceFrame()
-      setAutoScanStatus('Da tu chup anh. Bam Gui luu diem danh de luu ket qua.')
-      return {
-        fileName: file.name,
-        fileSize: file.size,
-        mode: 'countdown',
-        nextStep: 'submit-attendance-capture',
+      setAutoScanActive(true)
+      try {
+        setAutoScanStatus('Browser cannot detect face automatically. Capturing after countdown...')
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, 1500)
+        })
+        const file = await captureAttendanceFrame()
+        setAutoScanStatus('Da chup anh. Dang gui diem danh...')
+        const scanResult = await scanFaceAttendanceFile(file)
+        setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
+          ? 'Da nhan dien va luu diem danh.'
+          : 'Da chup anh va hien thi ket qua can kiem tra.')
+        return {
+          fileName: file.name,
+          fileSize: file.size,
+          mode: 'countdown',
+          ...scanResult,
+        }
+      } finally {
+        setAutoScanActive(false)
       }
     }
 
@@ -980,14 +989,17 @@ function FaceOpsConsolePage() {
         if (assessment.ready) {
           stableElapsed += FRONTAL_SCAN_INTERVAL_MS
           if (stableElapsed >= FRONTAL_STABLE_MS) {
-            setAutoScanStatus('Frontal face is stable. Capturing...')
+            setAutoScanStatus('Face detected. Capturing and sending attendance...')
             const file = await captureAttendanceFrame()
-            setAutoScanStatus('Da tu chup anh. Bam Gui luu diem danh de luu ket qua.')
+            const scanResult = await scanFaceAttendanceFile(file)
+            setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
+              ? 'Da nhan dien va luu diem danh.'
+              : 'Da chup anh va hien thi ket qua can kiem tra.')
             return {
               fileName: file.name,
               fileSize: file.size,
               mode: 'face-detector',
-              nextStep: 'submit-attendance-capture',
+              ...scanResult,
             }
           }
         } else {
@@ -1435,7 +1447,7 @@ function FaceOpsConsolePage() {
               startIcon={<CameraAltOutlinedIcon />}
               variant="outlined"
             >
-              Tự chụp ảnh
+              Tu quet va diem danh
             </Button>
             <Button
               disabled={!capturedFaceFile || autoScanActive}
@@ -1545,7 +1557,7 @@ function FaceOpsConsolePage() {
               </Stack>
               {cameraError ? <Alert severity="warning">{cameraError}</Alert> : null}
               {cameraActive && !faceDetectorSupported ? (
-                <Alert severity="info">Browser FaceDetector is unavailable. You can still use Tu chup anh with a countdown or press Chup anh manually.</Alert>
+                <Alert severity="info">Browser FaceDetector is unavailable. The auto scan button will capture after a short countdown and submit attendance.</Alert>
               ) : null}
               {autoScanStatus ? <Alert severity={autoScanActive ? 'info' : 'success'}>{autoScanStatus}</Alert> : null}
               <Paper
@@ -1597,7 +1609,7 @@ function FaceOpsConsolePage() {
           <Grid size={{ xs: 12 }}>
             <Alert severity={captureForm.tourId ? 'success' : 'info'}>
               {captureForm.tourId
-                ? 'Selected tour is ready. Open camera, capture an image, then press Gui luu diem danh.'
+                ? 'Selected tour is ready. Open camera, then use Tu quet va diem danh to auto capture and show the attendance result.'
                 : 'Select an active tour above before capturing attendance.'}
             </Alert>
           </Grid>

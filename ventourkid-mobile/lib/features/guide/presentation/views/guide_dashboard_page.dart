@@ -190,6 +190,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   }
 
   Future<void> _showAttendanceOptions(BuildContext context) {
+    final tourId = _activeTourId;
     return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -202,7 +203,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Chọn luồng điểm danh',
+                'Chọn kiểu điểm danh',
                 style: Theme.of(
                   context,
                 ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -210,22 +211,32 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
               const SizedBox(height: 12),
               ListTile(
                 leading: const Icon(Icons.face_retouching_natural_outlined),
-                title: const Text('Điểm danh khuôn mặt'),
+                title: const Text('Khuôn mặt offline'),
                 subtitle: const Text(
-                  'Chụp hoặc chọn ảnh để nhận diện học sinh',
+                  'Chạy ONNX trên máy, lưu cục bộ rồi đồng bộ khi có mạng',
                 ),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  context.push('/face-attendance');
+                  if (tourId == null || tourId.isEmpty) {
+                    _showNoActiveTour(context);
+                    return;
+                  }
+                  context.push('/attendance/offline?mode=face&tourId=$tourId');
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.fact_check_outlined),
-                title: const Text('Điểm danh offline'),
-                subtitle: const Text('Tải roster, đánh dấu và đồng bộ sau'),
+                title: const Text('Thủ công offline'),
+                subtitle: const Text('Chọn học sinh bằng tay và đồng bộ sau'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  context.push('/attendance/offline');
+                  if (tourId == null || tourId.isEmpty) {
+                    _showNoActiveTour(context);
+                    return;
+                  }
+                  context.push(
+                    '/attendance/offline?mode=manual&tourId=$tourId',
+                  );
                 },
               ),
             ],
@@ -233,6 +244,14 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         ),
       ),
     );
+  }
+
+  void _showNoActiveTour(BuildContext context) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Chưa có tour đang hoạt động.')),
+      );
   }
 
   Widget _buildTourSection() {

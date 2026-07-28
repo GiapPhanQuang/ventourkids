@@ -123,9 +123,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/invite/:token',
-        builder: (context, state) => AcceptInvitationPage(
-          token: state.pathParameters['token'] ?? '',
-        ),
+        builder: (context, state) =>
+            AcceptInvitationPage(token: state.pathParameters['token'] ?? ''),
       ),
       GoRoute(
         path: '/parent/dashboard',
@@ -138,7 +137,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/livestream/setup',
         builder: (context, state) {
-          final tourId = state.uri.queryParameters['tourId'] ??
+          final tourId =
+              state.uri.queryParameters['tourId'] ??
               (state.extra is Map
                   ? (state.extra as Map)['tourId'] as String?
                   : null) ??
@@ -153,7 +153,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final extra = state.extra is Map<String, dynamic>
               ? state.extra as Map<String, dynamic>
               : <String, dynamic>{};
-          final tourId = extra['tourId'] as String? ??
+          final tourId =
+              extra['tourId'] as String? ??
               state.uri.queryParameters['tourId'] ??
               '';
           final title = extra['title'] as String?;
@@ -166,7 +167,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               final extra = state.extra is Map<String, dynamic>
                   ? state.extra as Map<String, dynamic>
                   : <String, dynamic>{};
-              final tourId = extra['tourId'] as String? ??
+              final tourId =
+                  extra['tourId'] as String? ??
                   state.uri.queryParameters['tourId'] ??
                   '';
               final title = extra['title'] as String?;
@@ -185,10 +187,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final extra = state.extra is Map<String, dynamic>
               ? state.extra as Map<String, dynamic>
               : <String, dynamic>{};
-          final tourId = extra['tourId'] as String? ??
+          final tourId =
+              extra['tourId'] as String? ??
               state.uri.queryParameters['tourId'] ??
               '';
-          final sessionId = extra['sessionId'] as String? ??
+          final sessionId =
+              extra['sessionId'] as String? ??
               state.uri.queryParameters['sessionId'] ??
               '';
           final title = extra['title'] as String?;
@@ -282,7 +286,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/attendance/offline',
-        builder: (context, state) => const OfflineAttendancePage(),
+        builder: (context, state) {
+          final mode = state.uri.queryParameters['mode'] == 'face'
+              ? OfflineAttendanceMode.face
+              : OfflineAttendanceMode.manual;
+          return OfflineAttendancePage(
+            initialTourId: state.uri.queryParameters['tourId'],
+            initialMode: mode,
+          );
+        },
       ),
       GoRoute(path: '/tours', builder: (context, state) => const ToursPage()),
       ...incidentRoutes,

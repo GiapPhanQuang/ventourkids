@@ -10,6 +10,7 @@ import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
 import com.ventourkids.features.facevector.service.FaceVectorService;
+import com.ventourkids.features.facevector.dto.OfflineFaceTemplateResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -142,6 +143,17 @@ public class FaceVectorController {
     @PostMapping("/search")
     public ApiResponse<List<FaceSearchResult>> search(@Valid @RequestBody FaceSearchRequest request) {
         return ApiResponse.success("Face candidates retrieved", faceVectorService.search(request));
+    }
+
+    @Operation(summary = "Download active tour face templates for mobile offline attendance")
+    @GetMapping("/offline/active-tours/{tourId}/embeddings")
+    @PreAuthorize("hasRole('TOUR_GUIDE')")
+    public ApiResponse<List<OfflineFaceTemplateResponse>> listOfflineTemplates(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Offline face templates retrieved",
+                faceVectorService.listOfflineFaceTemplates(actorId(authentication), tourId));
     }
 
     @Operation(summary = "Capture face-assisted attendance and write match log")

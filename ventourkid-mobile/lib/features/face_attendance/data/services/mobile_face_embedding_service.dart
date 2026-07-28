@@ -9,6 +9,24 @@ import 'package:onnxruntime/onnxruntime.dart';
 
 import '../../domain/entities/mobile_face_embedding.dart';
 
+enum MobileFacePose { center, right, left, up, down }
+
+class MobileFaceDetectionResult {
+  const MobileFaceDetectionResult({
+    required this.ready,
+    required this.message,
+    required this.faceCount,
+    required this.qualityScore,
+    this.pose,
+  });
+
+  final bool ready;
+  final String message;
+  final int faceCount;
+  final double qualityScore;
+  final MobileFacePose? pose;
+}
+
 class MobileFaceEmbeddingException implements Exception {
   const MobileFaceEmbeddingException(this.message);
 
@@ -53,6 +71,135 @@ class MobileFaceEmbeddingService {
   final String _modelAssetPath;
   OrtSession? _session;
   bool _ortInitialized = false;
+
+  Future<MobileFaceDetectionResult> assessImage(
+    String imagePath, {
+    MobileFacePose pose = MobileFacePose.center,
+  }) async {
+    final file = File(imagePath);
+    if (!await file.exists()) {
+      return const MobileFaceDetectionResult(
+        ready: false,
+        message: 'Không tìm thấy ảnh camera.',
+        faceCount: 0,
+        qualityScore: 0,
+      );
+    }
+
+    final faces = await _faceDetector.processImage(
+      InputImage.fromFilePath(imagePath),
+    );
+    final bytes = await file.readAsBytes();
+    final decodedRaw = img.decodeImage(bytes);
+    final decoded = decodedRaw == null ? null : img.bakeOrientation(decodedRaw);
+    if (decoded == null) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Không đọc được ảnh camera.',
+        faceCount: faces.length,
+        qualityScore: 0,
+        pose: pose,
+      );
+    }
+
+    if (faces.isEmpty) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Đưa mặt vào khung hình.',
+        faceCount: 0,
+        qualityScore: 0,
+        pose: pose,
+      );
+    }
+    if (faces.length > 1) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Chỉ giữ một khuôn mặt trong khung.',
+        faceCount: faces.length,
+        qualityScore: 0,
+        pose: pose,
+      );
+    }
+
+    final face = faces.first;
+    final box = face.boundingBox;
+    final widthRatio = box.width / decoded.width;
+    final heightRatio = box.height / decoded.height;
+    final centerOffsetX =
+        ((box.left + box.width / 2) - decoded.width / 2).abs() / decoded.width;
+    final centerOffsetY =
+        ((box.top + box.height / 2) - decoded.height / 2).abs() /
+        decoded.height;
+    final quality = _qualityScore(decoded, face);
+
+    if (widthRatio < 0.16 || heightRatio < 0.20) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Tiến mặt gần camera hơn.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+    if (widthRatio > 0.76 || heightRatio > 0.88) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Lùi mặt xa camera một chút.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+    if (centerOffsetX > 0.16 || centerOffsetY > 0.18) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Căn mặt vào giữa khung.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+
+    final yaw = face.headEulerAngleY ?? 0;
+    final pitch = face.headEulerAngleX ?? 0;
+    final roll = face.headEulerAngleZ ?? 0;
+    if (roll.abs() > 12) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: 'Giữ đầu thẳng, không nghiêng.',
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+
+    final poseMessage = switch (pose) {
+      MobileFacePose.center when yaw.abs() > 9 || pitch.abs() > 10 =>
+        'Nhìn thẳng vào camera.',
+      MobileFacePose.right when yaw > -8 => 'Quay mặt nhẹ sang phải.',
+      MobileFacePose.left when yaw < 8 => 'Quay mặt nhẹ sang trái.',
+      MobileFacePose.up when pitch > -7 => 'Ngẩng mặt nhẹ lên.',
+      MobileFacePose.down when pitch < 7 => 'Cúi mặt nhẹ xuống.',
+      _ => null,
+    };
+    if (poseMessage != null) {
+      return MobileFaceDetectionResult(
+        ready: false,
+        message: poseMessage,
+        faceCount: faces.length,
+        qualityScore: quality,
+        pose: pose,
+      );
+    }
+
+    return MobileFaceDetectionResult(
+      ready: true,
+      message: 'Khuôn mặt đã ổn định.',
+      faceCount: faces.length,
+      qualityScore: quality,
+      pose: pose,
+    );
+  }
 
   Future<MobileFaceEmbedding> createEmbedding(String imagePath) async {
     final file = File(imagePath);

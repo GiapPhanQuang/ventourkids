@@ -112,16 +112,67 @@ class FaceEnrollmentResult {
           json['rosterStudentId']?.toString() ??
           '',
       schoolId: json['schoolId']?.toString() ?? '',
-      sampleAccepted: json['sampleAccepted'] == true,
+      sampleAccepted:
+          json['sampleAccepted'] == true ||
+          json['enrollmentStatus']?.toString() == 'ACTIVE',
       embeddingDimension:
           int.tryParse(json['embeddingDimension']?.toString() ?? '') ?? 0,
       profileId:
           json['profileId']?.toString() ?? json['rosterStudentId']?.toString(),
-      sampleId: json['sampleId']?.toString(),
+      sampleId:
+          json['sampleId']?.toString() ??
+          json['primaryFaceSampleId']?.toString(),
       embeddingId: json['embeddingId']?.toString(),
       profileStatus:
           json['profileStatus']?.toString() ??
           json['enrollmentStatus']?.toString(),
     );
+  }
+}
+
+class OfflineFaceTemplate {
+  const OfflineFaceTemplate({
+    required this.rosterStudentId,
+    required this.embeddingId,
+    required this.modelName,
+    required this.modelVersion,
+    required this.embedding,
+    required this.qualityScore,
+  });
+
+  final String rosterStudentId;
+  final String embeddingId;
+  final String modelName;
+  final String modelVersion;
+  final List<double> embedding;
+  final double qualityScore;
+
+  factory OfflineFaceTemplate.fromJson(Map<String, dynamic> json) {
+    final rawEmbedding = json['embedding'];
+    return OfflineFaceTemplate(
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      embeddingId: json['embeddingId']?.toString() ?? '',
+      modelName: json['modelName']?.toString() ?? 'InsightFace',
+      modelVersion: json['modelVersion']?.toString() ?? 'buffalo_l',
+      embedding: rawEmbedding is List
+          ? rawEmbedding
+                .whereType<num>()
+                .map((value) => value.toDouble())
+                .toList(growable: false)
+          : const [],
+      qualityScore:
+          double.tryParse(json['qualityScore']?.toString() ?? '') ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'rosterStudentId': rosterStudentId,
+      'embeddingId': embeddingId,
+      'modelName': modelName,
+      'modelVersion': modelVersion,
+      'embedding': embedding,
+      'qualityScore': qualityScore,
+    };
   }
 }

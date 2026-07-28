@@ -1,13 +1,15 @@
 import 'dart:io';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../data/services/mobile_face_embedding_service.dart';
 import '../../domain/entities/mobile_face_embedding.dart';
+import '../widgets/live_face_capture_panel.dart';
 
 class FaceAttendancePage extends ConsumerStatefulWidget {
   const FaceAttendancePage({super.key});
@@ -17,16 +19,17 @@ class FaceAttendancePage extends ConsumerStatefulWidget {
 }
 
 class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
-  final _picker = ImagePicker();
-
   List<AttendanceTour> _tours = const [];
   List<AttendanceCheckpoint> _checkpoints = const [];
+  List<AttendanceStudent> _students = const [];
   String? _selectedTourId;
   String? _selectedCheckpointId;
-  XFile? _selectedFile;
+  XFile? _capturedFile;
   bool _loadingTours = true;
   bool _loadingCheckpoints = false;
+  bool _loadingStudents = false;
   bool _processing = false;
+  int _scanRound = 0;
   String? _message;
   String? _error;
   FaceAttendanceCaptureResult? _attendanceResult;
@@ -54,7 +57,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         _message = null;
       });
       if (selectedTourId != null) {
-        await _loadCheckpoints(selectedTourId, refresh: true);
+        await _selectTour(selectedTourId, refresh: true);
       }
     } on Object catch (error) {
       final cachedTours = await repository.getCachedTours();
@@ -74,13 +77,20 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             : null;
       });
       if (selectedTourId != null) {
-        await _loadCheckpoints(selectedTourId, refresh: false);
+        await _selectTour(selectedTourId, refresh: false);
       }
     } finally {
       if (mounted) {
         setState(() => _loadingTours = false);
       }
     }
+  }
+
+  Future<void> _selectTour(String tourId, {required bool refresh}) {
+    return Future.wait([
+      _loadCheckpoints(tourId, refresh: refresh),
+      _loadStudents(tourId, refresh: refresh),
+    ]);
   }
 
   Future<void> _loadCheckpoints(String tourId, {required bool refresh}) async {
@@ -91,6 +101,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       _selectedCheckpointId = null;
       _checkpoints = const [];
       _error = null;
+      _attendanceResult = null;
+      _capturedFile = null;
+      _scanRound += 1;
     });
 
     final cachedCheckpoints = await repository.getCachedCheckpoints(tourId);
@@ -132,64 +145,96 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     }
   }
 
-  Future<void> _pick(ImageSource source) async {
-    final file = await _picker.pickImage(
-      source: source,
-      imageQuality: 88,
-      maxWidth: 1600,
-    );
-    if (file == null) return;
+  Future<void> _loadStudents(String tourId, {required bool refresh}) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
     setState(() {
-      _selectedFile = file;
-      _message = null;
+      _loadingStudents = true;
+      _selectedTourId = tourId;
+      _students = const [];
       _error = null;
-      _attendanceResult = null;
     });
+
+    final cachedStudents = await repository.getCachedStudents(tourId);
+    if (mounted && cachedStudents.isNotEmpty) {
+      setState(() => _students = cachedStudents);
+    }
+
+    if (!refresh) {
+      if (mounted) {
+        setState(() => _loadingStudents = false);
+      }
+      return;
+    }
+
+    try {
+      final students = await repository.refreshStudents(tourId);
+      if (!mounted) return;
+      setState(() => _students = students);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _message = cachedStudents.isNotEmpty
+            ? 'Đang dùng roster đã lưu trên máy.'
+            : _message;
+        _error = cachedStudents.isEmpty
+            ? _friendlyError(error, fallback: 'Chưa tải được roster.')
+            : null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingStudents = false);
+      }
+    }
   }
 
-  Future<void> _submit() async {
-    final file = _selectedFile;
+  Future<void> _onAutoCaptured(
+    XFile file,
+    MobileFaceDetectionResult detection,
+  ) async {
+    if (!mounted || _processing) return;
+    await _submitCaptured(file);
+  }
+
+  Future<void> _submitCaptured(XFile file) async {
     final tour = _selectedTour;
     final checkpointId = _selectedCheckpointId;
     if (tour == null) {
       _setError('Chọn tour trước khi điểm danh.');
+      await _deleteQuietly(file.path);
       return;
     }
     if (checkpointId == null || checkpointId.isEmpty) {
       _setError('Chọn checkpoint trước khi điểm danh.');
-      return;
-    }
-    if (file == null) {
-      _setError('Vui lòng chụp hoặc chọn ảnh khuôn mặt.');
+      await _deleteQuietly(file.path);
       return;
     }
 
     setState(() {
       _processing = true;
-      _message = null;
+      _capturedFile = file;
+      _message = 'Đã phát hiện khuôn mặt. Đang gửi điểm danh...';
       _error = null;
       _attendanceResult = null;
     });
 
     try {
-      final embedding = await ref
-          .read(mobileFaceEmbeddingServiceProvider)
-          .createEmbedding(file.path);
       final result = await ref
           .read(faceRemoteDataSourceProvider)
-          .captureAttendance(
+          .captureAttendanceImage(
             tourId: tour.tourId,
             schoolId: tour.schoolId,
             checkpointId: checkpointId,
-            face: embedding,
+            imagePath: file.path,
           );
+      if (!mounted) return;
       setState(() {
         _attendanceResult = result;
         _message = result.detectedStudentId == null
             ? 'Chưa tìm thấy học sinh phù hợp.'
-            : 'Đã nhận diện học sinh ${result.detectedStudentId}.';
+            : 'Điểm danh thành công.';
       });
     } on Object catch (error) {
+      if (!mounted) return;
       _setError(_friendlyError(error, fallback: 'Chưa điểm danh được.'));
     } finally {
       if (mounted) {
@@ -198,9 +243,49 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     }
   }
 
+  Future<void> _resetScan() async {
+    final oldFile = _capturedFile;
+    if (oldFile != null) {
+      await _deleteQuietly(oldFile.path);
+    }
+    if (!mounted) return;
+    setState(() {
+      _capturedFile = null;
+      _attendanceResult = null;
+      _error = null;
+      _message = null;
+      _scanRound += 1;
+    });
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
+  }
+
   AttendanceTour? get _selectedTour {
     for (final tour in _tours) {
       if (tour.tourId == _selectedTourId) return tour;
+    }
+    return null;
+  }
+
+  AttendanceStudent? _studentForResult(FaceAttendanceCaptureResult? result) {
+    if (result == null) return null;
+    final ids = <String>{
+      if (result.detectedStudentId != null) result.detectedStudentId!,
+      for (final candidate in result.candidates) ...[
+        if (candidate.rosterStudentId != null) candidate.rosterStudentId!,
+        candidate.studentId,
+      ],
+    }.where((id) => id.trim().isNotEmpty).toSet();
+
+    for (final student in _students) {
+      if (ids.contains(student.rosterStudentId)) return student;
     }
     return null;
   }
@@ -215,6 +300,16 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
 
   @override
   Widget build(BuildContext context) {
+    final canScan =
+        !_loadingTours &&
+        !_loadingCheckpoints &&
+        !_loadingStudents &&
+        !_processing &&
+        _selectedTour != null &&
+        _selectedCheckpointId != null &&
+        _attendanceResult == null;
+    final matchedStudent = _studentForResult(_attendanceResult);
+
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
@@ -249,38 +344,53 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                   loadingCheckpoints: _loadingCheckpoints,
                   onTourChanged: (tourId) {
                     if (tourId == null) return;
-                    _loadCheckpoints(tourId, refresh: true);
+                    _selectTour(tourId, refresh: true);
                   },
                   onCheckpointChanged: (checkpointId) {
-                    setState(() => _selectedCheckpointId = checkpointId);
+                    setState(() {
+                      _selectedCheckpointId = checkpointId;
+                      _attendanceResult = null;
+                      _capturedFile = null;
+                      _scanRound += 1;
+                    });
                   },
                 ),
                 const SizedBox(height: 16),
-                _CapturePanel(
-                  selectedFile: _selectedFile,
-                  processing: _processing,
-                  onCamera: () => _pick(ImageSource.camera),
-                  onGallery: () => _pick(ImageSource.gallery),
-                  onClear: () => setState(() => _selectedFile = null),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _processing || _loadingTours ? null : _submit,
-                  icon: _processing
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.fact_check_outlined),
-                  label: Text(
-                    _processing ? 'Đang xử lý...' : 'Điểm danh bằng khuôn mặt',
+                if (_attendanceResult == null)
+                  LiveFaceCapturePanel(
+                    key: ValueKey('attendance-$_scanRound'),
+                    faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
+                    pose: MobileFacePose.center,
+                    enabled: canScan,
+                    title: 'Tự quét khuôn mặt',
+                    subtitle:
+                        'Đưa một học sinh vào khung. ML Kit sẽ tự phát hiện và chụp ảnh khi khuôn mặt ổn định.',
+                    onCaptured: _onAutoCaptured,
                   ),
-                ),
+                if (_loadingStudents) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ],
+                if (_capturedFile != null) ...[
+                  const SizedBox(height: 12),
+                  _CapturedImagePreview(file: _capturedFile!),
+                ],
+                if (_processing) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ],
                 const SizedBox(height: 16),
                 if (_message != null) _ResultBanner.success(_message!),
                 if (_error != null) _ResultBanner.error(_error!),
-                if (_attendanceResult != null)
-                  _AttendanceResultView(result: _attendanceResult!),
+                if (_attendanceResult != null) ...[
+                  _AttendanceResultView(student: matchedStudent),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: _resetScan,
+                    icon: const Icon(Icons.camera_alt_outlined),
+                    label: const Text('Quét học sinh tiếp theo'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -405,87 +515,18 @@ class _TourCheckpointPanel extends StatelessWidget {
   }
 }
 
-class _CapturePanel extends StatelessWidget {
-  const _CapturePanel({
-    required this.selectedFile,
-    required this.processing,
-    required this.onCamera,
-    required this.onGallery,
-    required this.onClear,
-  });
+class _CapturedImagePreview extends StatelessWidget {
+  const _CapturedImagePreview({required this.file});
 
-  final XFile? selectedFile;
-  final bool processing;
-  final VoidCallback onCamera;
-  final VoidCallback onGallery;
-  final VoidCallback onClear;
+  final XFile file;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLowest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            if (selectedFile == null)
-              const AspectRatio(
-                aspectRatio: 16 / 9,
-                child: ColoredBox(
-                  color: AppTheme.surfaceContainer,
-                  child: Center(child: Icon(Icons.face_6_outlined, size: 56)),
-                ),
-              )
-            else
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Stack(
-                  children: [
-                    AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Image.file(
-                        File(selectedFile!.path),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: IconButton.filledTonal(
-                        tooltip: 'Bỏ ảnh',
-                        onPressed: processing ? null : onClear,
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: processing ? null : onGallery,
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Thư viện'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: processing ? null : onCamera,
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Chụp ảnh'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Image.file(File(file.path), fit: BoxFit.cover),
       ),
     );
   }
@@ -543,18 +584,28 @@ class _ResultBanner extends StatelessWidget {
 }
 
 class _AttendanceResultView extends StatelessWidget {
-  const _AttendanceResultView({required this.result});
+  const _AttendanceResultView({required this.student});
 
-  final FaceAttendanceCaptureResult result;
+  final AttendanceStudent? student;
 
   @override
   Widget build(BuildContext context) {
+    final matchedStudent = student;
+    if (matchedStudent == null) {
+      return const _ResultDetails(rows: {'Trạng thái': 'Điểm danh thành công'});
+    }
+
     return _ResultDetails(
       rows: {
-        'result': result.result,
-        'detectedStudentId': result.detectedStudentId ?? '-',
-        'confidence': '${(result.confidence * 100).toStringAsFixed(1)}%',
-        'candidates': result.candidates.length.toString(),
+        'Họ tên': matchedStudent.fullName,
+        if (_hasText(matchedStudent.studentCode))
+          'Mã học sinh': matchedStudent.studentCode!,
+        if (_hasText(matchedStudent.className))
+          'Lớp': matchedStudent.className!,
+        if (_hasText(matchedStudent.gender))
+          'Giới tính': matchedStudent.gender!,
+        if (matchedStudent.dateOfBirth != null)
+          'Ngày sinh': _formatDate(matchedStudent.dateOfBirth!),
       },
     );
   }
@@ -630,4 +681,13 @@ String _friendlyError(Object error, {required String fallback}) {
     return '$fallback Kiểm tra mạng rồi thử lại.';
   }
   return text.replaceFirst('Exception: ', '');
+}
+
+bool _hasText(String? value) => value != null && value.trim().isNotEmpty;
+
+String _formatDate(DateTime date) {
+  final local = date.toLocal();
+  final day = local.day.toString().padLeft(2, '0');
+  final month = local.month.toString().padLeft(2, '0');
+  return '$day/$month/${local.year}';
 }

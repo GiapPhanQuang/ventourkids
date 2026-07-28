@@ -1,13 +1,29 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
+import '../../../face_attendance/data/services/mobile_face_embedding_service.dart';
+import '../../../face_attendance/domain/entities/mobile_face_embedding.dart';
+import '../../../face_attendance/presentation/widgets/live_face_capture_panel.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/offline_attendance.dart';
 
+enum OfflineAttendanceMode { face, manual }
+
 class OfflineAttendancePage extends ConsumerStatefulWidget {
-  const OfflineAttendancePage({super.key});
+  const OfflineAttendancePage({
+    super.key,
+    this.initialTourId,
+    this.initialMode = OfflineAttendanceMode.manual,
+  });
+
+  final String? initialTourId;
+  final OfflineAttendanceMode initialMode;
 
   @override
   ConsumerState<OfflineAttendancePage> createState() =>
@@ -20,21 +36,29 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   List<AttendanceTour> _tours = const [];
   List<AttendanceCheckpoint> _checkpoints = const [];
   List<AttendanceStudent> _students = const [];
+  List<OfflineFaceTemplate> _faceTemplates = const [];
   List<OfflineAttendanceMark> _queue = const [];
   AttendanceSessionDraft? _activeSession;
   String? _selectedTourId;
   String? _selectedCheckpointId;
+  AttendanceStudent? _lastFaceStudent;
+  XFile? _lastFaceFile;
   bool _loading = true;
   bool _loadingCheckpoints = false;
   bool _loadingStudents = false;
+  bool _loadingFaceTemplates = false;
   bool _startingSession = false;
+  bool _processingFace = false;
   bool _syncing = false;
+  int _faceScanRound = 0;
+  late OfflineAttendanceMode _mode;
   String? _message;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _mode = widget.initialMode;
     Future.microtask(_bootstrap);
   }
 
@@ -58,6 +82,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final tours = await repository.getCachedTours();
     final selectedTourId =
         activeSession?.tourId ??
+        widget.initialTourId ??
         _selectedTourId ??
         (tours.isNotEmpty ? tours.first.tourId : null);
     final checkpoints = selectedTourId == null
@@ -70,6 +95,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final students = selectedTourId == null
         ? const <AttendanceStudent>[]
         : await repository.getCachedStudents(selectedTourId);
+    final faceTemplates = selectedTourId == null
+        ? const <OfflineFaceTemplate>[]
+        : await repository.getCachedFaceTemplates(selectedTourId);
     final queue = await repository.getQueue();
 
     if (!mounted) return;
@@ -80,6 +108,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _selectedTourId = selectedTourId;
       _selectedCheckpointId = selectedCheckpointId;
       _students = students;
+      _faceTemplates = faceTemplates;
       _queue = queue;
     });
   }
@@ -88,7 +117,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
     try {
       final tours = await repository.refreshTours();
-      final selectedTourId = _tourOrFirst(_selectedTourId, tours);
+      final selectedTourId = _tourOrFirst(
+        _selectedTourId ?? widget.initialTourId,
+        tours,
+      );
       if (!mounted) return;
       setState(() {
         _tours = tours;
@@ -100,6 +132,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         await Future.wait([
           _loadCheckpoints(selectedTourId, refresh: true),
           _loadStudents(selectedTourId, refresh: true),
+          _loadFaceTemplates(selectedTourId, refresh: true),
         ]);
       }
     } on Object {
@@ -206,7 +239,56 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
   }
 
-  Future<void> _startSession() async {
+  Future<void> _loadFaceTemplates(
+    String tourId, {
+    required bool refresh,
+  }) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingFaceTemplates = true;
+      _selectedTourId = tourId;
+      _error = null;
+    });
+
+    final cachedTemplates = await repository.getCachedFaceTemplates(tourId);
+    if (mounted) {
+      setState(() => _faceTemplates = cachedTemplates);
+    }
+
+    if (!refresh) {
+      if (mounted) {
+        setState(() => _loadingFaceTemplates = false);
+      }
+      return;
+    }
+
+    try {
+      final templates = await repository.refreshFaceTemplates(tourId);
+      if (!mounted) return;
+      setState(() {
+        _faceTemplates = templates;
+        if (_mode == OfflineAttendanceMode.face) {
+          _message = 'Đã tải ${templates.length} mẫu khuôn mặt offline.';
+        }
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _message = cachedTemplates.isNotEmpty
+            ? 'Đang dùng mẫu khuôn mặt đã lưu trên máy.'
+            : _message;
+        _error = cachedTemplates.isEmpty && _mode == OfflineAttendanceMode.face
+            ? 'Chưa tải được mẫu khuôn mặt để điểm danh khuôn mặt offline.'
+            : null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingFaceTemplates = false);
+      }
+    }
+  }
+
+  Future<void> _startSession({OfflineAttendanceMode? mode}) async {
     final tourId = _selectedTourId;
     final checkpointId = _selectedCheckpointId;
     if (tourId == null || tourId.isEmpty) {
@@ -227,7 +309,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     try {
       final session = await ref
           .read(offlineAttendanceRepositoryProvider)
-          .startSession(tourId: tourId, checkpointId: checkpointId);
+          .startSession(
+            tourId: tourId,
+            checkpointId: checkpointId,
+            sessionType: _sessionType(mode ?? _mode),
+          );
       final queue = await ref
           .read(offlineAttendanceRepositoryProvider)
           .getQueue();
@@ -235,6 +321,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       setState(() {
         _activeSession = session;
         _queue = queue;
+        _mode = mode ?? _mode;
         _message =
             'Đã mở phiên điểm danh cho ${session.studentCount} học sinh.';
       });
@@ -268,6 +355,107 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _message = '${student.fullName}: ${_statusLabel(status)} đã lưu cục bộ.';
       _error = null;
     });
+  }
+
+  Future<void> _onOfflineFaceCaptured(
+    XFile file,
+    MobileFaceDetectionResult detection,
+  ) async {
+    final session = _activeSession;
+    if (!mounted || _processingFace) return;
+    if (session == null || session.tourId != _selectedTourId) {
+      _setError('Mở phiên điểm danh trước khi quét khuôn mặt offline.');
+      await _deleteQuietly(file.path);
+      return;
+    }
+    if (_faceTemplates.isEmpty) {
+      _setError('Chưa có mẫu khuôn mặt offline cho tour này.');
+      await _deleteQuietly(file.path);
+      return;
+    }
+
+    setState(() {
+      _processingFace = true;
+      _lastFaceFile = file;
+      _lastFaceStudent = null;
+      _message = 'Đang chạy ONNX trên máy...';
+      _error = null;
+    });
+
+    try {
+      final probe = await ref
+          .read(mobileFaceEmbeddingServiceProvider)
+          .createEmbedding(file.path);
+      final match = _bestFaceMatch(probe.embedding);
+      if (match == null || match.score < 0.72) {
+        if (!mounted) return;
+        setState(() {
+          _message = null;
+          _error = 'Không tìm thấy học sinh phù hợp trong cache offline.';
+          _faceScanRound += 1;
+        });
+        return;
+      }
+      final student = _studentByRosterId(match.template.rosterStudentId);
+      if (student == null) {
+        if (!mounted) return;
+        setState(() {
+          _message = null;
+          _error = 'Mẫu khuôn mặt không khớp roster đã cache.';
+          _faceScanRound += 1;
+        });
+        return;
+      }
+
+      await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .markStudent(
+            session: session,
+            student: student,
+            finalStatus: 'PRESENT',
+          );
+      final queue = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getQueue();
+      if (!mounted) return;
+      setState(() {
+        _queue = queue;
+        _lastFaceStudent = student;
+        _message = 'Điểm danh offline thành công. Sẽ đồng bộ khi có mạng.';
+        _error = null;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      _setError(_friendlyError(error, fallback: 'Chưa quét được khuôn mặt.'));
+    } finally {
+      if (mounted) {
+        setState(() => _processingFace = false);
+      }
+    }
+  }
+
+  Future<void> _resetFaceScan() async {
+    final file = _lastFaceFile;
+    if (file != null) {
+      await _deleteQuietly(file.path);
+    }
+    if (!mounted) return;
+    setState(() {
+      _lastFaceFile = null;
+      _lastFaceStudent = null;
+      _message = null;
+      _error = null;
+      _faceScanRound += 1;
+    });
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
   }
 
   Future<void> _syncPending() async {
@@ -350,6 +538,34 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   bool get _canMark =>
       _activeSession != null && _activeSession!.tourId == _selectedTourId;
+
+  bool get _canFaceScan =>
+      _mode == OfflineAttendanceMode.face &&
+      _canMark &&
+      !_loading &&
+      !_loadingStudents &&
+      !_loadingFaceTemplates &&
+      !_processingFace &&
+      _lastFaceStudent == null;
+
+  AttendanceStudent? _studentByRosterId(String rosterStudentId) {
+    for (final student in _students) {
+      if (student.rosterStudentId == rosterStudentId) return student;
+    }
+    return null;
+  }
+
+  _FaceTemplateMatch? _bestFaceMatch(List<double> embedding) {
+    _FaceTemplateMatch? best;
+    for (final template in _faceTemplates) {
+      final score = _cosineSimilarity(embedding, template.embedding);
+      if (score == null) continue;
+      if (best == null || score > best.score) {
+        best = _FaceTemplateMatch(template: template, score: score);
+      }
+    }
+    return best;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -435,6 +651,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                   Future.wait([
                                     _loadCheckpoints(tourId, refresh: true),
                                     _loadStudents(tourId, refresh: true),
+                                    _loadFaceTemplates(tourId, refresh: true),
                                   ]);
                                 },
                         ),
@@ -486,18 +703,63 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 },
                         ),
                         const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<OfflineAttendanceMode>(
+                            segments: const [
+                              ButtonSegment(
+                                value: OfflineAttendanceMode.face,
+                                icon: Icon(Icons.face_retouching_natural),
+                                label: Text('Khuôn mặt'),
+                              ),
+                              ButtonSegment(
+                                value: OfflineAttendanceMode.manual,
+                                icon: Icon(Icons.fact_check_outlined),
+                                label: Text('Thủ công'),
+                              ),
+                            ],
+                            selected: {_mode},
+                            onSelectionChanged: _startingSession
+                                ? null
+                                : (values) {
+                                    final mode = values.first;
+                                    setState(() {
+                                      _mode = mode;
+                                      _lastFaceStudent = null;
+                                      _lastFaceFile = null;
+                                      _faceScanRound += 1;
+                                    });
+                                    if (mode == OfflineAttendanceMode.face &&
+                                        _selectedTourId != null) {
+                                      _loadFaceTemplates(
+                                        _selectedTourId!,
+                                        refresh: true,
+                                      );
+                                    }
+                                  },
+                          ),
+                        ),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed:
-                                    _loadingStudents || _selectedTourId == null
+                                    (_loadingStudents ||
+                                        _loadingFaceTemplates ||
+                                        _selectedTourId == null)
                                     ? null
-                                    : () => _loadStudents(
-                                        _selectedTourId!,
-                                        refresh: true,
-                                      ),
-                                icon: _loadingStudents
+                                    : () => Future.wait([
+                                        _loadStudents(
+                                          _selectedTourId!,
+                                          refresh: true,
+                                        ),
+                                        _loadFaceTemplates(
+                                          _selectedTourId!,
+                                          refresh: true,
+                                        ),
+                                      ]),
+                                icon: _loadingStudents || _loadingFaceTemplates
                                     ? const SizedBox.square(
                                         dimension: 18,
                                         child: CircularProgressIndicator(
@@ -513,7 +775,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                               child: FilledButton.icon(
                                 onPressed: _startingSession
                                     ? null
-                                    : _startSession,
+                                    : () => _startSession(mode: _mode),
                                 icon: _startingSession
                                     ? const SizedBox.square(
                                         dimension: 18,
@@ -533,39 +795,56 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                   const SizedBox(height: 12),
                   if (_message != null) _Banner.success(_message!),
                   if (_error != null) _Banner.error(_error!),
-                  _Panel(
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Tìm học sinh',
-                        prefixIcon: Icon(Icons.search_rounded),
+                  if (_mode == OfflineAttendanceMode.face)
+                    _OfflineFaceModeView(
+                      key: ValueKey('offline-face-$_faceScanRound'),
+                      faceService: ref.watch(
+                        mobileFaceEmbeddingServiceProvider,
+                      ),
+                      enabled: _canFaceScan,
+                      processing: _processingFace,
+                      activeSession: _activeSession,
+                      templateCount: _faceTemplates.length,
+                      student: _lastFaceStudent,
+                      imageFile: _lastFaceFile,
+                      onCaptured: _onOfflineFaceCaptured,
+                      onNext: _resetFaceScan,
+                    ),
+                  if (_mode == OfflineAttendanceMode.manual) ...[
+                    _Panel(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Tìm học sinh',
+                          prefixIcon: Icon(Icons.search_rounded),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_loading)
-                    const _LoadingBlock()
-                  else if (filteredStudents.isEmpty)
-                    const _EmptyBlock()
-                  else
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: filteredStudents.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final student = filteredStudents[index];
-                        return _StudentTile(
-                          student: student,
-                          mark: marksByStudent[student.rosterStudentId],
-                          enabled: _canMark,
-                          onStatusSelected: (status) =>
-                              _markStudent(student, status),
-                        );
-                      },
-                    ),
+                    const SizedBox(height: 12),
+                    if (_loading)
+                      const _LoadingBlock()
+                    else if (filteredStudents.isEmpty)
+                      const _EmptyBlock()
+                    else
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: filteredStudents.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final student = filteredStudents[index];
+                          return _StudentTile(
+                            student: student,
+                            mark: marksByStudent[student.rosterStudentId],
+                            enabled: _canMark,
+                            onStatusSelected: (status) =>
+                                _markStudent(student, status),
+                          );
+                        },
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -645,6 +924,145 @@ class _StatusPanel extends StatelessWidget {
               _MetricChip(label: 'Conflict', value: '$conflictCount'),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OfflineFaceModeView extends StatelessWidget {
+  const _OfflineFaceModeView({
+    super.key,
+    required this.faceService,
+    required this.enabled,
+    required this.processing,
+    required this.activeSession,
+    required this.templateCount,
+    required this.student,
+    required this.imageFile,
+    required this.onCaptured,
+    required this.onNext,
+  });
+
+  final MobileFaceEmbeddingService faceService;
+  final bool enabled;
+  final bool processing;
+  final AttendanceSessionDraft? activeSession;
+  final int templateCount;
+  final AttendanceStudent? student;
+  final XFile? imageFile;
+  final void Function(XFile file, MobileFaceDetectionResult detection)
+  onCaptured;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _Panel(
+          child: Row(
+            children: [
+              const Icon(Icons.offline_bolt_outlined),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  activeSession == null
+                      ? 'Mở phiên điểm danh FACE khi còn mạng, sau đó có thể quét offline.'
+                      : 'ONNX chạy trên máy. Đã cache $templateCount mẫu khuôn mặt.',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (student == null)
+          LiveFaceCapturePanel(
+            faceService: faceService,
+            pose: MobileFacePose.center,
+            enabled: enabled,
+            title: 'Khuôn mặt offline',
+            subtitle:
+                'Camera sẽ tự chụp khi có một khuôn mặt ổn định, tạo embedding bằng ONNX và so khớp cục bộ.',
+            onCaptured: onCaptured,
+          ),
+        if (processing) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        if (imageFile != null) ...[
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Image.file(File(imageFile!.path), fit: BoxFit.cover),
+            ),
+          ),
+        ],
+        if (student != null) ...[
+          const SizedBox(height: 12),
+          _StudentInfoPanel(student: student!),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onNext,
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Quét học sinh tiếp theo'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StudentInfoPanel extends StatelessWidget {
+  const _StudentInfoPanel({required this.student});
+
+  final AttendanceStudent student;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [
+      if (student.className != null && student.className!.trim().isNotEmpty)
+        student.className!,
+      if (student.studentCode != null && student.studentCode!.trim().isNotEmpty)
+        student.studentCode!,
+    ].join(' - ');
+    return _Panel(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CircleAvatar(
+            radius: 22,
+            backgroundColor: AppTheme.surfaceContainerHigh,
+            child: Icon(Icons.person_outline),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  student.fullName,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (details.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    details,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const Icon(Icons.check_circle_outline, color: AppTheme.accentGreen),
         ],
       ),
     );
@@ -929,6 +1347,34 @@ String _statusLabel(String status) {
     'LATE' => 'Trễ',
     _ => status,
   };
+}
+
+String _sessionType(OfflineAttendanceMode mode) {
+  return switch (mode) {
+    OfflineAttendanceMode.face => 'FACE',
+    OfflineAttendanceMode.manual => 'MANUAL',
+  };
+}
+
+double? _cosineSimilarity(List<double> left, List<double> right) {
+  if (left.isEmpty || left.length != right.length) return null;
+  var dot = 0.0;
+  var leftNorm = 0.0;
+  var rightNorm = 0.0;
+  for (var i = 0; i < left.length; i++) {
+    dot += left[i] * right[i];
+    leftNorm += left[i] * left[i];
+    rightNorm += right[i] * right[i];
+  }
+  if (leftNorm == 0 || rightNorm == 0) return null;
+  return dot / (math.sqrt(leftNorm) * math.sqrt(rightNorm));
+}
+
+class _FaceTemplateMatch {
+  const _FaceTemplateMatch({required this.template, required this.score});
+
+  final OfflineFaceTemplate template;
+  final double score;
 }
 
 String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {
