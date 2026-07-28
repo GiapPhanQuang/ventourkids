@@ -94,9 +94,15 @@ public class IncidentServiceImpl implements IncidentService {
 
         IncidentReport saved = incidentRepository.save(report);
         eventPublisher.publishEvent(new IncidentCreatedEvent(
-                saved.getId(), saved.getTourId(),
-                saved.getIncidentType(), saved.getSeverity(),
-                actorId, Instant.now()));
+                saved.getId(),
+                saved.getTourId(),
+                saved.getTourInstanceId(),
+                saved.getIncidentType(),
+                saved.getSeverity(),
+                actorId,
+                saved.getTitle(),
+                deserializeIds(saved.getAffectedStudentIds()),
+                Instant.now()));
 
         return toDetailResponse(saved);
     }
