@@ -1,11 +1,14 @@
 package com.ventourkids.features.search.service;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch.core.BulkRequest;
+import co.elastic.clients.elasticsearch.core.BulkResponse;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.search.dto.MediaSearchResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
+import com.ventourkids.features.search.dto.StudentSearchReindexResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -19,6 +22,7 @@ import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -74,7 +78,13 @@ public class StudentImageSearchService {
             int size) {
         requireQuery(name);
         int normalizedSize = normalizeSize(size);
-        StudentImageSearchResponse databaseResponse = searchStudentsFromDatabase(
+        StudentImageSearchResponse elasticsearchResponse = searchStudentsFromElasticsearch(
+                name, schoolId, classId, tourId, enrolled, page, normalizedSize);
+        if (elasticsearchResponse != null && !elasticsearchResponse.hits().isEmpty()) {
+            return elasticsearchResponse;
+        }
+
+        return searchStudentsFromDatabase(
                 name,
                 schoolId,
                 classId,
@@ -82,17 +92,70 @@ public class StudentImageSearchService {
                 enrolled,
                 page,
                 normalizedSize);
-        if (!databaseResponse.hits().isEmpty()) {
-            return databaseResponse;
+    }
+
+    public StudentSearchReindexResponse reindexStudents() {
+        requireElasticsearch();
+        clearStudentsIndex();
+
+        long indexed = 0;
+        long failed = 0;
+        int pending = 0;
+        BulkRequest.Builder bulk = new BulkRequest.Builder();
+        List<Map<String, Object>> documents = studentIndexDocuments();
+
+        for (Map<String, Object> document : documents) {
+            String studentId = string(document.get("studentId"));
+            if (!StringUtils.hasText(studentId)) {
+                failed++;
+                continue;
+            }
+            bulk.operations(operation -> operation.index(index -> index
+                    .index(studentsIndex)
+                    .id(studentId)
+                    .document(document)));
+            pending++;
+
+            if (pending >= 500) {
+                long[] result = flushStudentBulk(bulk);
+                indexed += result[0];
+                failed += result[1];
+                bulk = new BulkRequest.Builder();
+                pending = 0;
+            }
         }
+
+        if (pending > 0) {
+            long[] result = flushStudentBulk(bulk);
+            indexed += result[0];
+            failed += result[1];
+        }
+
+        try {
+            client.indices().refresh(refresh -> refresh.index(studentsIndex));
+        } catch (IOException | RuntimeException exception) {
+            throw new AppException("ES-004", "Unable to refresh Elasticsearch student index", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+
+        return new StudentSearchReindexResponse(studentsIndex, indexed, failed);
+    }
+
+    private StudentImageSearchResponse searchStudentsFromElasticsearch(
+            String name,
+            UUID schoolId,
+            UUID classId,
+            UUID tourId,
+            Boolean enrolled,
+            int page,
+            int size) {
         if (client == null) {
-            return databaseResponse;
+            return null;
         }
         try {
             SearchResponse<Map> response = client.search(s -> s
                             .index(studentsIndex)
-                            .from(Math.max(0, page) * normalizedSize)
-                            .size(normalizedSize)
+                            .from(Math.max(0, page) * size)
+                            .size(size)
                             .query(q -> q.bool(b -> {
                                 b.must(m -> m.multiMatch(mm -> mm
                                         .query(name)
@@ -122,8 +185,93 @@ public class StudentImageSearchService {
             long total = response.hits().total() == null ? hits.size() : response.hits().total().value();
             return new StudentImageSearchResponse(total, hits);
         } catch (IOException | RuntimeException exception) {
-            return databaseResponse;
+            return null;
         }
+    }
+
+    private void clearStudentsIndex() {
+        try {
+            boolean exists = client.indices().exists(existsRequest -> existsRequest.index(studentsIndex)).value();
+            if (exists) {
+                client.deleteByQuery(delete -> delete
+                        .index(studentsIndex)
+                        .query(query -> query.matchAll(matchAll -> matchAll))
+                        .refresh(true));
+            }
+        } catch (IOException | RuntimeException exception) {
+            throw new AppException("ES-004", "Unable to clear Elasticsearch student index", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private long[] flushStudentBulk(BulkRequest.Builder bulk) {
+        try {
+            BulkResponse response = client.bulk(bulk.build());
+            long failed = response.items().stream()
+                    .filter(item -> item.error() != null)
+                    .count();
+            return new long[]{response.items().size() - failed, failed};
+        } catch (IOException | RuntimeException exception) {
+            throw new AppException("ES-004", "Unable to index Elasticsearch student documents", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private List<Map<String, Object>> studentIndexDocuments() {
+        boolean hasProfileImageUrlColumn = hasColumn("public", "booking_roster_students", "profile_image_url");
+        boolean hasProfileImageDocumentMetadataIdColumn = hasColumn("public", "booking_roster_students", "profile_image_document_metadata_id");
+        String groupColumn = rosterGroupColumn();
+        String groupSelect = groupColumn == null
+                ? "NULL::uuid AS class_id"
+                : "brs.%s AS class_id".formatted(groupColumn);
+        String enrollingStatusWhen = hasProfileImageUrlColumn
+                ? "                           WHEN brs.profile_image_url IS NOT NULL THEN 'ENROLLING'\n"
+                : "";
+        String profileImageSelect = hasProfileImageUrlColumn
+                ? "brs.profile_image_url"
+                : "NULL::text";
+        String profileImageDocumentMetadataSelect = hasProfileImageDocumentMetadataIdColumn
+                ? "brs.profile_image_document_metadata_id"
+                : "NULL::uuid";
+
+        return jdbcTemplate.query("""
+                SELECT brs.id AS student_id,
+                       brs.school_id,
+                       %s,
+                       brs.operation_plan_id AS tour_id,
+                       brs.class_name,
+                       COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                       CASE
+                           WHEN EXISTS (
+                               SELECT 1
+                               FROM face_embedding fe
+                               WHERE fe.roster_student_id = brs.id
+                                 AND fe.status = 'ACTIVE'
+                           ) THEN 'ACTIVE'
+%s
+                           ELSE 'NOT_ENROLLED'
+                       END AS face_status,
+                       %s AS profile_image_url,
+                       %s AS profile_image_document_metadata_id,
+                       brs.updated_at
+                FROM booking_roster_students brs
+                WHERE brs.roster_status = 'ACTIVE'
+                ORDER BY brs.updated_at DESC NULLS LAST, brs.id
+                """.formatted(groupSelect, enrollingStatusWhen, profileImageSelect, profileImageDocumentMetadataSelect),
+                (rs, rowNum) -> {
+                    UUID profileImageDocumentMetadataId = rs.getObject("profile_image_document_metadata_id", UUID.class);
+                    Map<String, Object> document = new LinkedHashMap<>();
+                    document.put("studentId", rs.getString("student_id"));
+                    document.put("schoolId", rs.getString("school_id"));
+                    document.put("classId", rs.getString("class_id"));
+                    document.put("tourId", rs.getString("tour_id"));
+                    document.put("fullName", rs.getString("full_name"));
+                    document.put("displayName", displayName(rs.getString("full_name")));
+                    document.put("grade", rs.getString("class_name"));
+                    document.put("faceEnrollmentStatus", rs.getString("face_status") == null ? "NOT_ENROLLED" : rs.getString("face_status"));
+                    document.put("primaryFaceImageUrl", rs.getString("profile_image_url"));
+                    document.put("profileImageDocumentMetadataId", profileImageDocumentMetadataId == null ? null : profileImageDocumentMetadataId.toString());
+                    document.put("updatedAt", rs.getTimestamp("updated_at") == null ? Instant.now().toString() : rs.getTimestamp("updated_at").toInstant().toString());
+                    return document;
+                });
     }
 
     private StudentImageSearchResponse searchStudentsFromDatabase(
@@ -443,7 +591,7 @@ public class StudentImageSearchService {
                 string(source.get("fullName")),
                 string(source.get("grade")),
                 string(source.get("faceEnrollmentStatus")),
-                string(source.get("primaryFaceImageUrl")),
+                profileImageUrl(uuid(source.get("profileImageDocumentMetadataId")), string(source.get("primaryFaceImageUrl"))),
                 uuid(source.get("schoolId")),
                 uuid(source.get("classId")),
                 uuid(source.get("tourId")),
@@ -493,6 +641,14 @@ public class StudentImageSearchService {
 
     private Instant instant(Object value) {
         return value == null ? null : Instant.parse(String.valueOf(value));
+    }
+
+    private String displayName(String fullName) {
+        if (!StringUtils.hasText(fullName)) {
+            return "";
+        }
+        String[] parts = fullName.trim().split("\\s+");
+        return parts[parts.length - 1];
     }
 
     private List<String> stringList(Object value) {

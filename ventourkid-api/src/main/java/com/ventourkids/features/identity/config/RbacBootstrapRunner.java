@@ -123,7 +123,8 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.TOUR_GUIDE, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",
-                "TRACKING_REPLACE", "TRACKING_ALERT_MANAGE", "TRACKING_INCIDENT_MANAGE"));
+                "TRACKING_REPLACE", "TRACKING_ALERT_MANAGE", "TRACKING_INCIDENT_MANAGE",
+                "ATTENDANCE_OPERATE"));
         return grants;
     }
 

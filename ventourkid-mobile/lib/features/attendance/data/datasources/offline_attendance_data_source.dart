@@ -3,17 +3,33 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/network/dio_client.dart';
+import '../../../face_attendance/domain/entities/mobile_face_embedding.dart';
 import '../../domain/entities/offline_attendance.dart';
 
 abstract interface class AttendanceRemoteDataSource {
   Future<List<AttendanceTour>> listActiveTours();
+
+  Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId);
 
   Future<List<AttendanceStudent>> listStudents(String tourId);
 
   Future<AttendanceSessionDraft> startSession({
     required String tourId,
     required String checkpointId,
+    String sessionType = 'MANUAL',
     List<String> groupIds = const [],
+  });
+
+  Future<List<OfflineFaceTemplate>> listFaceTemplates(String tourId);
+
+  Future<AttendanceSessionResults> getSessionResults(String sessionId);
+
+  Future<AttendanceRecordItem> overrideRecord({
+    required String sessionId,
+    required String rosterStudentId,
+    required String finalStatus,
+    String? checkpointId,
+    required String reason,
   });
 
   Future<OfflineSyncSummary> syncOffline(List<OfflineAttendanceMark> records);
@@ -33,6 +49,14 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/checkpoints',
+    );
+    return _dataList(response.data).map(AttendanceCheckpoint.fromJson).toList();
+  }
+
+  @override
   Future<List<AttendanceStudent>> listStudents(String tourId) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours/$tourId/students',
@@ -44,6 +68,7 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   Future<AttendanceSessionDraft> startSession({
     required String tourId,
     required String checkpointId,
+    String sessionType = 'MANUAL',
     List<String> groupIds = const [],
   }) async {
     final response = await _dio.dio.post<Map<String, dynamic>>(
@@ -51,7 +76,7 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       data: {
         'tourId': tourId,
         'checkpointId': checkpointId,
-        'sessionType': 'MANUAL',
+        'sessionType': sessionType,
         if (groupIds.isNotEmpty) 'groupIds': groupIds,
       },
     );
@@ -63,6 +88,53 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       ...data,
       'tourId': tourId,
       'startedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<List<OfflineFaceTemplate>> listFaceTemplates(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/face/offline/active-tours/$tourId/embeddings',
+    );
+    return _dataList(response.data).map(OfflineFaceTemplate.fromJson).toList();
+  }
+
+  @override
+  Future<AttendanceSessionResults> getSessionResults(String sessionId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/sessions/$sessionId/results',
+    );
+    final data = response.data?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid attendance session results');
+    }
+    return AttendanceSessionResults.fromJson(data);
+  }
+
+  @override
+  Future<AttendanceRecordItem> overrideRecord({
+    required String sessionId,
+    required String rosterStudentId,
+    required String finalStatus,
+    String? checkpointId,
+    required String reason,
+  }) async {
+    final response = await _dio.dio.put<Map<String, dynamic>>(
+      '/v1/attendance/sessions/$sessionId/records/$rosterStudentId/override',
+      data: {
+        'finalStatus': finalStatus,
+        'reason': reason,
+        if (checkpointId != null && checkpointId.isNotEmpty)
+          'checkpointId': checkpointId,
+      },
+    );
+    final data = response.data?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('Invalid attendance override response');
+    }
+    return AttendanceRecordItem.fromJson({
+      ...data,
+      'status': data['finalStatus'],
     });
   }
 
@@ -96,9 +168,23 @@ abstract interface class AttendanceLocalDataSource {
 
   Future<void> saveTours(List<AttendanceTour> tours);
 
+  Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId);
+
+  Future<void> saveCheckpoints(
+    String tourId,
+    List<AttendanceCheckpoint> checkpoints,
+  );
+
   Future<List<AttendanceStudent>> getCachedStudents(String tourId);
 
   Future<void> saveStudents(String tourId, List<AttendanceStudent> students);
+
+  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(String tourId);
+
+  Future<void> saveFaceTemplates(
+    String tourId,
+    List<OfflineFaceTemplate> templates,
+  );
 
   Future<AttendanceSessionDraft?> getActiveSession();
 
@@ -119,7 +205,9 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   static const _toursKey = 'attendance.offline.tours';
   static const _activeSessionKey = 'attendance.offline.activeSession';
   static const _queueKey = 'attendance.offline.queue';
+  static const _checkpointsPrefix = 'attendance.offline.checkpoints.';
   static const _studentsPrefix = 'attendance.offline.students.';
+  static const _faceTemplatesPrefix = 'attendance.offline.faceTemplates.';
 
   const AttendanceLocalDataSourceImpl();
 
@@ -132,6 +220,23 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   @override
   Future<void> saveTours(List<AttendanceTour> tours) async {
     await _writeList(_toursKey, tours.map((tour) => tour.toJson()).toList());
+  }
+
+  @override
+  Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId) async {
+    final rows = await _readList('$_checkpointsPrefix$tourId');
+    return rows.map(AttendanceCheckpoint.fromJson).toList();
+  }
+
+  @override
+  Future<void> saveCheckpoints(
+    String tourId,
+    List<AttendanceCheckpoint> checkpoints,
+  ) async {
+    await _writeList(
+      '$_checkpointsPrefix$tourId',
+      checkpoints.map((checkpoint) => checkpoint.toJson()).toList(),
+    );
   }
 
   @override
@@ -148,6 +253,25 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
     await _writeList(
       '$_studentsPrefix$tourId',
       students.map((student) => student.toJson()).toList(),
+    );
+  }
+
+  @override
+  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(
+    String tourId,
+  ) async {
+    final rows = await _readList('$_faceTemplatesPrefix$tourId');
+    return rows.map(OfflineFaceTemplate.fromJson).toList();
+  }
+
+  @override
+  Future<void> saveFaceTemplates(
+    String tourId,
+    List<OfflineFaceTemplate> templates,
+  ) async {
+    await _writeList(
+      '$_faceTemplatesPrefix$tourId',
+      templates.map((template) => template.toJson()).toList(),
     );
   }
 
@@ -279,6 +403,16 @@ class OfflineAttendanceRepository {
     return tours;
   }
 
+  Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId) {
+    return _local.getCachedCheckpoints(tourId);
+  }
+
+  Future<List<AttendanceCheckpoint>> refreshCheckpoints(String tourId) async {
+    final checkpoints = await _remote.listCheckpoints(tourId);
+    await _local.saveCheckpoints(tourId, checkpoints);
+    return checkpoints;
+  }
+
   Future<List<AttendanceStudent>> getCachedStudents(String tourId) {
     return _local.getCachedStudents(tourId);
   }
@@ -296,13 +430,60 @@ class OfflineAttendanceRepository {
   Future<AttendanceSessionDraft> startSession({
     required String tourId,
     required String checkpointId,
+    String sessionType = 'MANUAL',
   }) async {
-    final session = await _remote.startSession(
-      tourId: tourId,
-      checkpointId: checkpointId,
-    );
+    AttendanceSessionDraft session;
+    try {
+      session = await _remote.startSession(
+        tourId: tourId,
+        checkpointId: checkpointId,
+        sessionType: sessionType,
+      );
+    } on Object catch (error) {
+      if (!_looksOffline(error)) rethrow;
+      final students = await _local.getCachedStudents(tourId);
+      final now = DateTime.now().toUtc();
+      session = AttendanceSessionDraft(
+        sessionId: 'local-${now.microsecondsSinceEpoch}',
+        tourId: tourId,
+        checkpointId: checkpointId,
+        status: 'OPEN',
+        studentCount: students.length,
+        startedAt: now,
+      );
+    }
     await _local.saveActiveSession(session);
     return session;
+  }
+
+  Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(String tourId) {
+    return _local.getCachedFaceTemplates(tourId);
+  }
+
+  Future<List<OfflineFaceTemplate>> refreshFaceTemplates(String tourId) async {
+    final templates = await _remote.listFaceTemplates(tourId);
+    await _local.saveFaceTemplates(tourId, templates);
+    return templates;
+  }
+
+  Future<AttendanceSessionResults> getSessionResults(String sessionId) {
+    return _remote.getSessionResults(sessionId);
+  }
+
+  Future<AttendanceRecordItem> overrideRecord({
+    required String sessionId,
+    required String rosterStudentId,
+    required String finalStatus,
+    String? checkpointId,
+    required String reason,
+  }) {
+    return _remote.overrideRecord(
+      sessionId: sessionId,
+      rosterStudentId: rosterStudentId,
+      finalStatus: finalStatus,
+      checkpointId: checkpointId,
+      reason: reason,
+    );
   }
 
   Future<List<OfflineAttendanceMark>> getQueue() => _local.getQueue();
@@ -338,4 +519,15 @@ class OfflineAttendanceRepository {
     await _local.applySyncSummary(summary);
     return summary;
   }
+}
+
+bool _looksOffline(Object error) {
+  final text = error.toString().toLowerCase();
+  return text.contains('socketexception') ||
+      text.contains('connection') ||
+      text.contains('timed out') ||
+      text.contains('network') ||
+      text.contains('failed host lookup') ||
+      text.contains('connection refused') ||
+      text.contains('connection reset');
 }

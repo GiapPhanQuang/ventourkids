@@ -54,8 +54,7 @@ class PublicTourPackageServiceImplTest {
     void setUp() {
         publicTourPackageService = new PublicTourPackageServiceImpl(tourPackageRepository, itineraryItemRepository,
                 tourPackageImageRepository, mediaStorageService);
-        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderByStartTimeAsc(any())).thenReturn(List.of());
-        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(any()))
+        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(any()))
                 .thenReturn(List.of());
         lenient().when(tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(any()))
                 .thenReturn(List.of());

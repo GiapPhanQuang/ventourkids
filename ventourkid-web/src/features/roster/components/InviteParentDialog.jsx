@@ -137,7 +137,7 @@ export function InviteParentDialog({
       PaperProps={{ sx: { borderRadius: 3 } }}
     >
       <DialogTitle sx={{ pb: 1, fontWeight: 800, fontSize: '1.15rem' }}>
-        <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
           <SendIcon color="primary" fontSize="small" />
           <span>{title}</span>
         </Stack>
@@ -171,7 +171,7 @@ export function InviteParentDialog({
 
             {/* Selected student preview */}
             <Box sx={{ mt: 2 }}>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
                 Danh sách học sinh đã chọn ({selectedStudents.length})
               </Typography>
               <TableContainer sx={{ maxHeight: 200, border: '1px solid', borderColor: 'divider', borderRadius: 1.5 }}>
@@ -186,7 +186,7 @@ export function InviteParentDialog({
                     {selectedStudents.map((s) => (
                       <TableRow key={s.id}>
                         <TableCell sx={{ pl: 2 }}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {s.fullName || s.fullNameMasked || 'N/A'}
                           </Typography>
                           {s.className && (
@@ -197,12 +197,12 @@ export function InviteParentDialog({
                         </TableCell>
                         <TableCell>
                           {s.parentPhoneMasked ? (
-                            <Stack direction="row" spacing={0.5} alignItems="center">
+                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                               <PhoneOutlinedIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
                               <Typography variant="body2">{s.parentPhoneMasked}</Typography>
                             </Stack>
                           ) : (
-                            <Stack direction="row" spacing={0.5} alignItems="center">
+                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                               <PersonOffIcon sx={{ fontSize: 14, color: 'warning.main' }} />
                               <Typography variant="caption" color="warning.main">
                                 Thiếu SĐT
@@ -224,7 +224,7 @@ export function InviteParentDialog({
           <>
             <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap' }}>
               <CheckCircleOutlineIcon color="success" />
-              <Typography variant="subtitle2" fontWeight={700} color="success.main">
+              <Typography variant="subtitle2" color="success.main" sx={{ fontWeight: 700 }}>
                 Xử lý hoàn tất!
               </Typography>
               {summaryItems.map((item, idx) => (
@@ -246,7 +246,7 @@ export function InviteParentDialog({
                   {result.results.map((r) => (
                     <TableRow key={r.rosterStudentId}>
                       <TableCell sx={{ pl: 2 }}>
-                        <Typography variant="body2" fontWeight={600}>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
                           {r.studentDisplayName || r.rosterStudentId}
                         </Typography>
                       </TableCell>

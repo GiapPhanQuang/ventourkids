@@ -57,7 +57,7 @@ function DataRetentionPoliciesPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>Data Retention Policies</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Data Retention Policies</Typography>
         <Typography color="text.secondary">Quan ly thoi gian luu tru va hanh dong khi het han theo tung loai du lieu.</Typography>
       </Box>
 
@@ -75,7 +75,7 @@ function DataRetentionPoliciesPage() {
             {policies.map((policy) => (
               <TableRow key={policy.policyId}>
                 <TableCell>
-                  <Typography fontWeight={700}>{policy.name}</Typography>
+                  <Typography sx={{ fontWeight: 700 }}>{policy.name}</Typography>
                   <Typography color="text.secondary" variant="caption">{policy.code}</Typography>
                 </TableCell>
                 <TableCell>

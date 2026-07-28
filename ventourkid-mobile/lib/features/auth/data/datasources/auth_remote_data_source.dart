@@ -44,15 +44,16 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<void> sendRegisterOtp({required String identifier}) async {
     await _dioClient.dio.post<void>(
-      '/api/v1/auth/register/otp/send',
+      '/v1/auth/register/otp/send',
       data: {'identifier': identifier},
+      options: Options(extra: const {'skipAuthRefresh': true}),
     );
   }
 
   @override
   Future<void> register(RegisterDraft draft, String otpCode) async {
     await _dioClient.dio.post<void>(
-      '/api/v1/auth/register',
+      '/v1/auth/register',
       data: {
         'identifier': draft.identifier,
         'fullName': draft.fullName,
@@ -60,6 +61,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
         'otpCode': otpCode,
         'termsAccepted': draft.termsAccepted,
       },
+      options: Options(extra: const {'skipAuthRefresh': true}),
     );
   }
 
@@ -70,12 +72,13 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     String? deviceId,
   }) async {
     final response = await _dioClient.dio.post<Map<String, dynamic>>(
-      '/api/v1/auth/login',
+      '/v1/auth/login',
       data: {
         'identifier': identifier,
         'password': password,
         if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
       },
+      options: Options(extra: const {'skipAuthRefresh': true}),
     );
 
     return _tokensFromResponse(
@@ -90,11 +93,12 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     String? deviceId,
   }) async {
     final response = await _dioClient.dio.post<Map<String, dynamic>>(
-      '/api/v1/auth/google-login',
+      '/v1/auth/google-login',
       data: {
         'googleToken': googleToken,
         if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
       },
+      options: Options(extra: const {'skipAuthRefresh': true}),
     );
 
     return _tokensFromResponse(
@@ -106,7 +110,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   @override
   Future<AcceptInvitationModel> acceptInvitation({required String token}) async {
     final response = await _dioClient.dio.post<Map<String, dynamic>>(
-      '/api/v1/auth/invitations/accept',
+      '/v1/auth/invitations/accept',
       data: {'token': token},
       options: Options(extra: const {'skipAuthRefresh': true}),
     );
@@ -138,7 +142,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     String? deviceId,
   }) async {
     final response = await _dioClient.dio.post<Map<String, dynamic>>(
-      '/api/v1/auth/invitations/set-password',
+      '/v1/auth/invitations/set-password',
       data: {
         'challengeToken': challengeToken,
         'newPassword': newPassword,
@@ -160,13 +164,13 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
 
   @override
   Future<void> validateSession() async {
-    await _dioClient.dio.get<void>('/api/v1/auth/session');
+    await _dioClient.dio.get<void>('/v1/auth/session');
   }
 
   @override
   Future<void> logout({required String? refreshToken}) async {
     await _dioClient.dio.post<void>(
-      '/api/v1/auth/logout',
+      '/v1/auth/logout',
       data: refreshToken == null ? null : {'refreshToken': refreshToken},
       options: Options(extra: const {'skipAuthRefresh': true}),
     );

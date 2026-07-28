@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,12 +7,62 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../attendance/domain/entities/offline_attendance.dart';
 
-class GuideDashboardPage extends ConsumerWidget {
+class GuideDashboardPage extends ConsumerStatefulWidget {
   const GuideDashboardPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GuideDashboardPage> createState() => _GuideDashboardPageState();
+}
+
+class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
+  List<AttendanceTour> _tours = const [];
+  String? _selectedTourId;
+  bool _loadingTours = true;
+  String? _tourError;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadTours);
+  }
+
+  Future<void> _loadTours() async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingTours = true;
+      _tourError = null;
+    });
+    try {
+      final tours = await repository.refreshTours();
+      if (!mounted) return;
+      setState(() {
+        _tours = tours;
+        _selectedTourId = _tourOrFirst(_selectedTourId, tours);
+      });
+    } on Object catch (error) {
+      final cachedTours = await repository.getCachedTours();
+      if (!mounted) return;
+      setState(() {
+        _tours = cachedTours;
+        _selectedTourId = _tourOrFirst(_selectedTourId, cachedTours);
+        _tourError = cachedTours.isEmpty
+            ? error.toString().replaceFirst('Exception: ', '')
+            : 'Đang dùng danh sách tour đã lưu trên máy.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingTours = false);
+      }
+    }
+  }
+
+  String? get _activeTourId =>
+      _selectedTourId ?? (_tours.isEmpty ? null : _tours.first.tourId);
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
@@ -33,152 +84,322 @@ class GuideDashboardPage extends ConsumerWidget {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Tour hiện tại',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            _buildTourCard(),
-            const SizedBox(height: 24),
-            const Text(
-              'Công cụ nghiệp vụ',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 16,
-              childAspectRatio: 1.2,
-              children: [
-                _buildActionCard(
-                  title: 'Điểm danh',
-                  icon: Iconsax.user_tick,
-                  gradient: LinearGradient(
-                    colors: [Colors.blue.shade400, Colors.blue.shade700],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+      body: RefreshIndicator(
+        onRefresh: _loadTours,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Tour đang quản lý',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              _buildTourSection(),
+              const SizedBox(height: 24),
+              const Text(
+                'Công cụ nghiệp vụ',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 2,
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                childAspectRatio: 1.2,
+                children: [
+                  _buildActionCard(
+                    title: 'Điểm danh',
+                    icon: Iconsax.user_tick,
+                    gradient: LinearGradient(
+                      colors: [Colors.blue.shade400, Colors.blue.shade700],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => _showAttendanceOptions(context),
                   ),
-                  onTap: () {
-                    context.push('/attendance/offline');
-                  },
-                ),
-                _buildActionCard(
-                  title: 'Phát sóng Livestream',
-                  icon: Iconsax.video_play,
-                  gradient: LinearGradient(
-                    colors: [Colors.red.shade400, Colors.pink.shade600],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                  _buildActionCard(
+                    title: 'Phát sóng Livestream',
+                    icon: Iconsax.video_play,
+                    gradient: LinearGradient(
+                      colors: [Colors.red.shade400, Colors.pink.shade600],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () =>
+                        _openTourScopedRoute(context, '/livestream/setup'),
                   ),
-                  onTap: () {
-                    const devTourId = 'aaaaaaaa-0000-4000-8000-000000000001';
-                    context.push(
-                      '/livestream/setup?tourId=$devTourId',
-                    );
-                  },
-                ),
-                _buildActionCard(
-                  title: 'Ảnh chuyến đi',
-                  icon: Iconsax.gallery,
-                  gradient: LinearGradient(
-                    colors: [Colors.indigo.shade400, Colors.cyan.shade600],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                  _buildActionCard(
+                    title: 'Ảnh chuyến đi',
+                    icon: Iconsax.gallery,
+                    gradient: LinearGradient(
+                      colors: [Colors.indigo.shade400, Colors.cyan.shade600],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () =>
+                        _openTourScopedRoute(context, '/media/timeline'),
                   ),
-                  onTap: () {
-                    context.push('/media/timeline');
-                  },
-                ),
-                _buildActionCard(
-                  title: 'Quản lý lịch trình',
-                  icon: Iconsax.map,
-                  gradient: LinearGradient(
-                    colors: [Colors.green.shade400, Colors.teal.shade600],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                  _buildActionCard(
+                    title: 'Quản lý lịch trình',
+                    icon: Iconsax.map,
+                    gradient: LinearGradient(
+                      colors: [Colors.green.shade400, Colors.teal.shade600],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => context.push('/tracking'),
                   ),
-                  onTap: () => context.push('/tracking'),
-                ),
-                _buildActionCard(
-                  title: 'Báo cáo sự cố',
-                  icon: Iconsax.warning_2,
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.orange.shade400,
-                      Colors.deepOrange.shade600,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                  _buildActionCard(
+                    title: 'Báo cáo sự cố',
+                    icon: Iconsax.warning_2,
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.orange.shade400,
+                        Colors.deepOrange.shade600,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () =>
+                        _openTourScopedRoute(context, '/incident/list'),
                   ),
-                  onTap: () {
-                    // TODO: Replace with actual active tour ID from state/provider
-                    // when tour session management is implemented.
-                    // For now, use a dev placeholder that makes the tourId visible.
-                    const devTourId = 'aaaaaaaa-0000-4000-8000-000000000001';
-                    context.push('/incident/list?tourId=$devTourId');
-                  },
-                ),
-              ],
-            ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
-          ],
+                ],
+              ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildTourCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.neutral200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  void _openTourScopedRoute(BuildContext context, String route) {
+    final tourId = _activeTourId;
+    if (tourId == null || tourId.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Chưa có tour đang quản lý.')),
+        );
+      return;
+    }
+    context.push('$route?tourId=$tourId');
+  }
+
+  Future<void> _showAttendanceOptions(BuildContext context) {
+    final tourId = _activeTourId;
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppTheme.surfaceLowest,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.neutral950,
-                  borderRadius: BorderRadius.circular(999),
+              Text(
+                'Chọn kiểu điểm danh',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.face_retouching_natural_outlined),
+                title: const Text('Khuôn mặt'),
+                subtitle: const Text(
+                  'Có mạng quét qua server, mất mạng tự dùng ONNX offline',
                 ),
-                child: const Text(
-                  'ĐANG CHẠY',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                  ),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  if (tourId == null || tourId.isEmpty) {
+                    _showNoActiveTour(context);
+                    return;
+                  }
+                  final connection = await Connectivity().checkConnectivity();
+                  final isOnline = connection.any(
+                    (result) => result != ConnectivityResult.none,
+                  );
+                  if (!context.mounted) return;
+                  final route = isOnline
+                      ? Uri(
+                          path: '/face-attendance',
+                          queryParameters: {'tourId': tourId},
+                        ).toString()
+                      : Uri(
+                          path: '/attendance/offline',
+                          queryParameters: {'mode': 'face', 'tourId': tourId},
+                        ).toString();
+                  context.push(route);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('Thủ công'),
+                subtitle: const Text(
+                  'Xem danh sách học sinh và cập nhật trạng thái',
                 ),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  if (tourId == null || tourId.isEmpty) {
+                    _showNoActiveTour(context);
+                    return;
+                  }
+                  context.push(
+                    Uri(
+                      path: '/attendance/offline',
+                      queryParameters: {'mode': 'manual', 'tourId': tourId},
+                    ).toString(),
+                  );
+                },
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Tham quan Bảo tàng Thiên nhiên',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          const Text('Trường Tiểu học Nguyễn Du • Nhóm 1'),
-          const SizedBox(height: 12),
-          const LinearProgressIndicator(value: 0.3),
-          const SizedBox(height: 8),
-          const Text(
-            'Đang ở: Khu trưng bày khủng long',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
+        ),
+      ),
+    );
+  }
+
+  void _showNoActiveTour(BuildContext context) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Chưa có tour đang hoạt động.')),
+      );
+  }
+
+  Widget _buildTourSection() {
+    if (_loadingTours) {
+      return Container(
+        height: 120,
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.neutral200),
+        ),
+        child: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_tours.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.neutral200),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.route_outlined, color: AppTheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(child: Text(_tourError ?? 'Chưa có tour đang quản lý.')),
+            IconButton(
+              tooltip: 'Tải lại',
+              onPressed: _loadTours,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      children: [
+        for (final tour in _tours) ...[
+          _buildTourCard(tour),
+          const SizedBox(height: 10),
         ],
+        if (_tourError != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _tourError!,
+              style: const TextStyle(
+                color: AppTheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildTourCard(AttendanceTour tour) {
+    final selected = tour.tourId == _activeTourId;
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: () => setState(() => _selectedTourId = tour.tourId),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? AppTheme.neutral950 : AppTheme.neutral200,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.neutral950,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      tour.status,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (selected)
+                    const Icon(Icons.check_circle, color: AppTheme.accentGreen),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                tour.tourName,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                [
+                  if (tour.schoolName != null) tour.schoolName!,
+                  if (tour.tourDate != null)
+                    '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
+                ].join(' - '),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.groups_outlined, size: 16),
+                  const SizedBox(width: 6),
+                  Text('${tour.rosterCount} học sinh'),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -229,7 +450,7 @@ class GuideDashboardPage extends ConsumerWidget {
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
                     color: Colors.white,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0,
                   ),
                 ),
               ],
@@ -255,4 +476,11 @@ class GuideDashboardPage extends ConsumerWidget {
         );
     }
   }
+}
+
+String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {
+  if (tourId != null && tours.any((tour) => tour.tourId == tourId)) {
+    return tourId;
+  }
+  return tours.isEmpty ? null : tours.first.tourId;
 }

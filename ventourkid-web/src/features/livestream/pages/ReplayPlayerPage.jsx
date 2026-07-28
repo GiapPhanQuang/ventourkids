@@ -338,7 +338,7 @@ export default function ReplayPlayerPage() {
                 }}
               />
 
-              <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 {/* Play/Pause */}
                 <Box
                   component="button"
@@ -494,12 +494,12 @@ export default function ReplayPlayerPage() {
             elevation={0}
             sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2.5 }}
           >
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: 'flex-start' }}>
               <Box sx={{ flex: 1 }}>
                 <Typography sx={{ fontSize: 17, fontWeight: 700, mb: 0.5 }}>
                   {data.title || 'Phiên phát sóng không có tiêu đề'}
                 </Typography>
-                <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
                   {data.startedAt && (
                     <Typography color="text.secondary" sx={{ fontSize: 12 }}>
                       📅 {dayjs(data.startedAt).format('DD/MM/YYYY HH:mm')}

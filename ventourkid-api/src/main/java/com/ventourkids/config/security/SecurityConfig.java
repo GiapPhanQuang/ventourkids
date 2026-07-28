@@ -3,6 +3,7 @@ package com.ventourkids.config.security;
 import com.ventourkids.security.AccountStatusFilter;
 import com.ventourkids.security.jwt.JwtAuthenticationFilter;
 import com.ventourkids.security.permission.AccountPermission;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,6 +59,10 @@ public class SecurityConfig {
                                                 .authenticationEntryPoint(authenticationEntryPoint)
                                                 .accessDeniedHandler(accessDeniedHandler))
                                 .authorizeHttpRequests(auth -> auth
+                                                // SSE/async dispatch re-enters the filter chain without JWT filter;
+                                                // initial REQUEST was already authenticated.
+                                                .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+                                                .permitAll()
                                                 .requestMatchers(
                                                                 "/swagger-ui.html",
                                                                 "/swagger-ui/**",

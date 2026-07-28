@@ -86,7 +86,7 @@ function RolePermissionManagementPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>Role & Permissions</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Role & Permissions</Typography>
         <Typography color="text.secondary">Quan ly ma tran RBAC va permission duoc gan cho tung role.</Typography>
       </Box>
 
@@ -111,7 +111,7 @@ function RolePermissionManagementPage() {
                     sx={{ cursor: 'pointer' }}
                   >
                     <TableCell>
-                      <Typography fontWeight={700}>{role.name}</Typography>
+                      <Typography sx={{ fontWeight: 700 }}>{role.name}</Typography>
                       <Typography color="text.secondary" variant="caption">{role.code}</Typography>
                     </TableCell>
                     <TableCell align="right">{role.accountCount}</TableCell>
@@ -125,9 +125,9 @@ function RolePermissionManagementPage() {
 
         <Grid size={{ xs: 12, lg: 7 }}>
           <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
-            <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', mb: 2 }}>
               <Box>
-                <Typography variant="h6" fontWeight={800}>{selectedRole?.name || 'Select role'}</Typography>
+                <Typography variant="h6" sx={{ fontWeight: 800 }}>{selectedRole?.name || 'Select role'}</Typography>
                 <Typography color="text.secondary" variant="body2">{selectedRole?.description}</Typography>
               </Box>
               <Chip label={`${selectedPermissionIds.length} selected`} color="primary" sx={{ alignSelf: { xs: 'flex-start', md: 'center' } }} />
@@ -136,14 +136,14 @@ function RolePermissionManagementPage() {
             <Grid container spacing={1}>
               {permissions.map((permission) => (
                 <Grid key={permission.permissionId} size={{ xs: 12, md: 6 }}>
-                  <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1 }}>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1 }}>
                     <Checkbox
                       checked={selectedPermissionIds.includes(permission.permissionId)}
                       onChange={() => togglePermission(permission.permissionId)}
                       size="small"
                     />
                     <Box>
-                      <Typography fontWeight={700} variant="body2">{permission.code}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{permission.code}</Typography>
                       <Typography color="text.secondary" variant="caption">{permission.name}</Typography>
                     </Box>
                   </Stack>

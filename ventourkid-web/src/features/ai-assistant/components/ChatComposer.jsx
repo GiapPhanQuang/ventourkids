@@ -33,7 +33,7 @@ function ChatComposer({ compact = false, disabled, onSubmit }) {
         pt: compact ? 1 : 2,
       }}
     >
-      <Stack direction="row" spacing={1} alignItems="flex-end">
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end' }}>
         <TextField
           fullWidth
           multiline
@@ -80,7 +80,7 @@ function ChatComposer({ compact = false, disabled, onSubmit }) {
         </Typography>
       ) : (
         <>
-          <Stack direction="row" justifyContent="space-between" sx={{ mt: 0.75 }}>
+          <Stack direction="row" sx={{ justifyContent: 'space-between', mt: 0.75 }}>
             <Typography color="text.secondary" variant="caption">
               Enter để gửi, Shift+Enter để xuống dòng
             </Typography>

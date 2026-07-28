@@ -11,6 +11,7 @@ import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.destination.entity.Destination;
 import com.ventourkids.management.destination.entity.DestinationStatus;
 import com.ventourkids.management.destination.repository.DestinationRepository;
+import com.ventourkids.management.tourcatalog.PackageItineraryScheduleTime;
 import com.ventourkids.management.tourcatalog.dto.AddItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.CreateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.dto.ReorderTourPackageImagesRequest;
@@ -296,7 +297,7 @@ public class TourPackageServiceImpl implements TourPackageService {
         TourPackageItineraryItem item = new TourPackageItineraryItem();
         item.setTourPackage(tourPackage);
         item.setKind(kind);
-        item.setStartTime(startTime);
+        PackageItineraryScheduleTime.applyFromInstant(item, startTime);
         item.setTitle(StringUtils.hasText(title) ? title.trim() : null);
         item.setDescription(StringUtils.hasText(description) ? description.trim() : null);
         item.setSortOrder(sortOrder != null ? sortOrder : 0);
@@ -339,11 +340,12 @@ public class TourPackageServiceImpl implements TourPackageService {
     @Transactional(readOnly = true)
     public List<TourPackageItineraryItemResponse> findItineraryItems(UUID packageId) {
         getOrThrow(packageId);
-        return itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(packageId).stream()
+        return itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId).stream()
                 // PICKUP always first, DROPOFF always last, NORMAL in the middle by time.
                 .sorted(Comparator.comparingInt(TourPackageServiceImpl::kindRank)
                         .thenComparing(TourPackageItineraryItem::getSortOrder)
-                        .thenComparing(TourPackageItineraryItem::getStartTime))
+                        .thenComparing(TourPackageItineraryItem::getDayNo)
+                        .thenComparing(TourPackageItineraryItem::getTimeOfDay))
                 .map(this::toItineraryResponse)
                 .toList();
     }
@@ -621,7 +623,7 @@ public class TourPackageServiceImpl implements TourPackageService {
     private TourPackageResponse toResponse(TourPackage tourPackage) {
         List<String> tagNames = Arrays.stream(tourPackage.getTags()).sorted().toList();
         int itineraryItemCount = itineraryItemRepository
-                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId()).size();
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(tourPackage.getId()).size();
         return new TourPackageResponse(
                 tourPackage.getId(),
                 tourPackage.getName(),
@@ -663,13 +665,13 @@ public class TourPackageServiceImpl implements TourPackageService {
                     ? "Đón học sinh tại trường"
                     : "Trả học sinh tại trường";
             return new TourPackageItineraryItemResponse(
-                    item.getId(), item.getStartTime(), item.getKind(),
+                    item.getId(), PackageItineraryScheduleTime.toInstant(item), item.getKind(),
                     item.getTitle(), item.getDescription(), item.getSortOrder(),
                     null, label, null, null);
         }
         return new TourPackageItineraryItemResponse(
                 item.getId(),
-                item.getStartTime(),
+                PackageItineraryScheduleTime.toInstant(item),
                 item.getKind(),
                 item.getTitle(),
                 item.getDescription(),

@@ -96,8 +96,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
             }}
           >
             <Stack spacing={1.5}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   Sĩ số học sinh
                 </Typography>
                 <Box
@@ -116,21 +116,21 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                 </Box>
               </Stack>
               <Box>
-                <Stack direction="row" alignItems="baseline" spacing={1}>
-                  <Typography variant="h5" fontWeight={800} color="text.primary">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
+                  <Typography variant="h5" color="text.primary" sx={{ fontWeight: 800 }}>
                     {activeStudentsCount}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                  <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
                     / {expectedCount ?? '—'} dự kiến
                   </Typography>
                 </Stack>
                 {completionRate !== null ? (
                   <Stack spacing={0.75} sx={{ mt: 1.25 }}>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
                       <Typography variant="caption" color="text.secondary">
                         Tiến độ hoàn thiện
                       </Typography>
-                      <Typography variant="caption" fontWeight={700} color="primary.main">
+                      <Typography variant="caption" color="primary.main" sx={{ fontWeight: 700 }}>
                         {completionRate}%
                       </Typography>
                     </Stack>
@@ -148,7 +148,7 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                     />
                   </Stack>
                 ) : (
-                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                     Cập nhật danh sách theo booking
                   </Typography>
                 )}
@@ -176,8 +176,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
             }}
           >
             <Stack spacing={1.5}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   Quy mô lớp học
                 </Typography>
                 <Box
@@ -196,16 +196,15 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                 </Box>
               </Stack>
               <Box>
-                <Typography variant="h5" fontWeight={800} color="text.primary">
-                  {classOptions.length} <Typography component="span" variant="body1" color="text.secondary" fontWeight={600}>lớp</Typography>
+                <Typography variant="h5" color="text.primary" sx={{ fontWeight: 800 }}>
+                  {classOptions.length} <Typography component="span" variant="body1" color="text.secondary" sx={{ fontWeight: 600 }}>lớp</Typography>
                 </Typography>
                 <Tooltip title={topClassesText}>
                   <Typography
                     variant="caption"
                     color="text.secondary"
                     noWrap
-                    display="block"
-                    sx={{ mt: 1 }}
+                    sx={{ display: 'block', mt: 1 }}
                   >
                     {topClassesText}
                   </Typography>
@@ -234,8 +233,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
             }}
           >
             <Stack spacing={1.5}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   Giáo viên đi kèm
                 </Typography>
                 <Box
@@ -254,15 +253,15 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                 </Box>
               </Stack>
               <Box>
-                <Stack direction="row" alignItems="baseline" spacing={1}>
-                  <Typography variant="h5" fontWeight={800} color="text.primary">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
+                  <Typography variant="h5" color="text.primary" sx={{ fontWeight: 800 }}>
                     {activeTeacherCount}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     giáo viên Active
                   </Typography>
                 </Stack>
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
                   {activeTeacherCount === 0 ? 'Chưa import giáo viên đi kèm' : 'Đã có trong danh sách đi kèm'}
                 </Typography>
               </Box>
@@ -289,8 +288,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
             }}
           >
             <Stack spacing={1.5}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   Phụ huynh đi kèm
                 </Typography>
                 <Box
@@ -309,15 +308,15 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                 </Box>
               </Stack>
               <Box>
-                <Stack direction="row" alignItems="baseline" spacing={1}>
-                  <Typography variant="h5" fontWeight={800} color="text.primary">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
+                  <Typography variant="h5" color="text.primary" sx={{ fontWeight: 800 }}>
                     {activeParentCount}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     phụ huynh Active
                   </Typography>
                 </Stack>
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
                   {activeParentCount === 0 ? 'Chưa import phụ huynh đi kèm' : 'Đã có trong danh sách đi kèm'}
                 </Typography>
               </Box>
@@ -344,8 +343,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
             }}
           >
             <Stack spacing={1.5}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   Khởi hành tour
                 </Typography>
                 <Box
@@ -364,7 +363,7 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                 </Box>
               </Stack>
               <Box>
-                <Typography variant="h6" fontWeight={800} color="text.primary">
+                <Typography variant="h6" color="text.primary" sx={{ fontWeight: 800 }}>
                   {formatDate(selectedBooking?.desiredTourDate)}
                 </Typography>
                 <Box sx={{ mt: 1 }}>
@@ -409,8 +408,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
           }}
         >
           <Stack spacing={2}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1}>
-              <Stack direction="row" spacing={1.5} alignItems="center">
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                 {latestResult.status === 'SUCCESS' ? (
                   <CheckCircleOutlinedIcon color="success" sx={{ fontSize: 28 }} />
                 ) : latestResult.status === 'PARTIAL_SUCCESS' ? (
@@ -419,8 +418,8 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                   <ErrorOutlinedIcon color="error" sx={{ fontSize: 28 }} />
                 )}
                 <Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <Typography variant="subtitle1" fontWeight={700} color="text.primary">
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <Typography variant="subtitle1" color="text.primary" sx={{ fontWeight: 700 }}>
                       Kết quả Tải lên Danh sách gần nhất
                     </Typography>
                     <Chip
@@ -443,27 +442,27 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                 </Box>
               </Stack>
 
-              <Stack direction="row" spacing={1.5} flexWrap="wrap">
+              <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
                 <Box sx={{ px: 1.5, py: 0.5, bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'divider' }}>
-                  <Typography variant="caption" color="text.secondary" display="block">Tổng số dòng</Typography>
-                  <Typography variant="body2" fontWeight={700}>{latestResult.totalRows ?? 0}</Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Tổng số dòng</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{latestResult.totalRows ?? 0}</Typography>
                 </Box>
                 <Box sx={{ px: 1.5, py: 0.5, bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'success.light' }}>
-                  <Typography variant="caption" color="success.main" display="block">Thành công</Typography>
-                  <Typography variant="body2" fontWeight={700} color="success.main">{latestResult.successCount ?? 0}</Typography>
+                  <Typography variant="caption" color="success.main" sx={{ display: 'block' }}>Thành công</Typography>
+                  <Typography variant="body2" color="success.main" sx={{ fontWeight: 700 }}>{latestResult.successCount ?? 0}</Typography>
                 </Box>
                 {(latestResult.accompanyingTotalRows ?? 0) > 0 && (
                   <Box sx={{ px: 1.5, py: 0.5, bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'info.light' }}>
-                    <Typography variant="caption" color="info.main" display="block">GV / PH đi kèm</Typography>
-                    <Typography variant="body2" fontWeight={700} color="info.main">
+                    <Typography variant="caption" color="info.main" sx={{ display: 'block' }}>GV / PH đi kèm</Typography>
+                    <Typography variant="body2" color="info.main" sx={{ fontWeight: 700 }}>
                       {latestResult.accompanyingSuccessCount ?? 0}/{latestResult.accompanyingTotalRows}
                     </Typography>
                   </Box>
                 )}
                 {(latestResult.failedCount ?? 0) > 0 && (
                   <Box sx={{ px: 1.5, py: 0.5, bgcolor: 'background.paper', borderRadius: 1.5, border: '1px solid', borderColor: 'error.light' }}>
-                    <Typography variant="caption" color="error.main" display="block">Lỗi</Typography>
-                    <Typography variant="body2" fontWeight={700} color="error.main">{latestResult.failedCount}</Typography>
+                    <Typography variant="caption" color="error.main" sx={{ display: 'block' }}>Lỗi</Typography>
+                    <Typography variant="body2" color="error.main" sx={{ fontWeight: 700 }}>{latestResult.failedCount}</Typography>
                   </Box>
                 )}
               </Stack>
@@ -474,10 +473,10 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
               <>
                 <Divider />
                 <Box>
-                  <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', mb: 1, display: 'block' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', mb: 1, display: 'block' }}>
                     Phân bố học sinh theo lớp ({latestResult.classSummary.length} lớp)
                   </Typography>
-                  <Stack direction="row" gap={1} flexWrap="wrap">
+                  <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
                     {latestResult.classSummary.map((item) => (
                       <Chip
                         key={`${item.normalizedClassName}-${item.className}`}
@@ -500,10 +499,10 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
               <>
                 <Divider />
                 <Box>
-                  <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', mb: 1, display: 'block' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, textTransform: 'uppercase', mb: 1, display: 'block' }}>
                     Phân bố GV / PH theo vai trò
                   </Typography>
-                  <Stack direction="row" gap={1} flexWrap="wrap">
+                  <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
                     {latestResult.roleSummary.map((item) => (
                       <Chip
                         key={item.participantRole}
@@ -524,9 +523,9 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
               <Box>
                 <Stack
                   direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
                   sx={{
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
                     p: 1.5,
                     bgcolor: 'warning.50',
                     borderRadius: 2,
@@ -536,9 +535,9 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
                   }}
                   onClick={() => setShowErrors(!showErrors)}
                 >
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <WarningAmberOutlinedIcon color="warning" fontSize="small" />
-                    <Typography variant="body2" fontWeight={700} color="warning.dark">
+                    <Typography variant="body2" color="warning.dark" sx={{ fontWeight: 700 }}>
                       Phát hiện {latestResult.errors.length} dòng dữ liệu cần kiểm tra lại
                     </Typography>
                   </Stack>

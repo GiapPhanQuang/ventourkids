@@ -16,7 +16,7 @@ const toc = [
 function Section({ id, title, children }) {
   return (
     <Box className="legal-section" component="section" id={id}>
-      <Typography color="#0D1B2A" fontWeight={700} variant="h5">{title}</Typography>
+      <Typography color="#0D1B2A" variant="h5" sx={{ fontWeight: 700 }}>{title}</Typography>
       <Box sx={{ bgcolor: 'divider', height: 1, my: 1.5 }} />
       {children}
     </Box>
@@ -47,15 +47,15 @@ function PrivacyPolicyPage() {
         <Typography component="p">Để hỗ trợ an toàn và vận hành tour, hệ thống có thể xử lý các nhóm dữ liệu sau:</Typography>
         <Stack spacing={1.5} sx={{ mt: 2 }}>
           <Paper elevation={0} sx={{ bgcolor: '#F5F3F4', border: '1px solid', borderColor: 'divider', p: 2 }}>
-            <Typography color="#0D1B2A" fontWeight={700} variant="subtitle2">Thông tin định danh cơ bản</Typography>
+            <Typography color="#0D1B2A" variant="subtitle2" sx={{ fontWeight: 700 }}>Thông tin định danh cơ bản</Typography>
             <Typography component="p" sx={{ mb: '0 !important', mt: 0.75 }} variant="body2">
               Tài khoản người dùng, danh sách học sinh do trường quản lý và số CCCD/mã định danh khi có. Trường hợp không có CCCD, hệ thống có thể dùng mã học sinh, ngày sinh và số điện thoại phụ huynh đã đăng ký để xác thực liên kết.
             </Typography>
           </Paper>
           <Paper elevation={0} sx={{ bgcolor: '#F5F3F4', border: '1px solid', borderColor: 'divider', borderLeft: '4px solid #2B6CB0', p: 2 }}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <FingerprintOutlinedIcon color="primary" />
-              <Typography color="#0D1B2A" fontWeight={700} variant="subtitle2">Sinh trắc học và theo dõi</Typography>
+              <Typography color="#0D1B2A" variant="subtitle2" sx={{ fontWeight: 700 }}>Sinh trắc học và theo dõi</Typography>
             </Stack>
             <Typography component="p" sx={{ mb: '0 !important', mt: 0.75 }} variant="body2">
               Dữ liệu khuôn mặt phục vụ hỗ trợ điểm danh, vị trí GPS/LBS, lịch sử điểm danh, sự cố an toàn và nội dung media/live stream chỉ được xử lý khi có phạm vi chấp thuận và quyền truy cập phù hợp.
@@ -78,10 +78,10 @@ function PrivacyPolicyPage() {
 
       <Section id="privacy-contact" title="14. Liên hệ bộ phận bảo mật">
         <Paper elevation={0} sx={{ bgcolor: '#F0EDEE', p: 2 }}>
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
             <SupportAgentOutlinedIcon color="primary" sx={{ fontSize: 36 }} />
             <Box>
-              <Typography color="#0D1B2A" fontWeight={700}>Bộ phận Bảo mật dữ liệu</Typography>
+              <Typography color="#0D1B2A" sx={{ fontWeight: 700 }}>Bộ phận Bảo mật dữ liệu</Typography>
               <Typography color="text.secondary" variant="body2">privacy@ventourkids.vn • Thông tin liên hệ chính thức sẽ được xác nhận trước khi phát hành.</Typography>
             </Box>
           </Stack>

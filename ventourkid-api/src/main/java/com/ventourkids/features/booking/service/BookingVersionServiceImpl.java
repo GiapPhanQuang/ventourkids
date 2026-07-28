@@ -18,6 +18,7 @@ import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.destination.entity.DestinationStatus;
+import com.ventourkids.management.tourcatalog.PackageItineraryScheduleTime;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
@@ -80,7 +81,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
         TourPackage tourPackage = tourPackageRepository.findById(booking.getTourPackageId())
                 .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND", "Tour package not found", HttpStatus.NOT_FOUND));
         List<ProposalTemplateResponse.ItineraryItem> itineraryItems = tourPackageItineraryItemRepository
-                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId())
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(tourPackage.getId())
                 .stream()
                 .map(this::toProposalTemplateItem)
                 .toList();
@@ -96,7 +97,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 hasActivity ? item.getActivity().getId() : null,
                 hasActivity ? item.getActivity().getName() : null,
                 hasActivity ? item.getActivity().getDestination().getName() : null,
-                item.getStartTime(),
+                PackageItineraryScheduleTime.toInstant(item),
                 item.getTitle(),
                 item.getDescription(),
                 hasActivity ? item.getActivity().getDetail() : null);

@@ -56,7 +56,7 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     List<String>? audienceVehicleIds,
   }) async {
     final response = await _dio.dio.post(
-      '/api/v1/livestreams/start',
+      '/v1/livestreams/start',
       data: {
         'tourId': tourId,
         'operationVehicleId': operationVehicleId,
@@ -74,7 +74,7 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
 
   @override
   Future<void> stopLivestream({required String tourId}) async {
-    await _dio.dio.post('/api/v1/livestreams/$tourId/stop');
+    await _dio.dio.post('/v1/livestreams/$tourId/stop');
   }
 
   @override
@@ -86,7 +86,7 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     String? senderRole,
   }) async {
     await _dio.dio.post(
-      '/api/v1/livestreams/interactions',
+      '/v1/livestreams/interactions',
       data: {
         'sessionId': sessionId,
         'type': type,

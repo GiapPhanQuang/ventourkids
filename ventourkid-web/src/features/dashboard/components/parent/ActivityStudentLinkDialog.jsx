@@ -50,7 +50,7 @@ function ActivityStudentLinkDialog({
             disabled={submitting}
           />
 
-          <Typography variant="caption" color="text.secondary" fontWeight={700}>
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
             Không có mã định danh? Dùng thông tin fallback
           </Typography>
 

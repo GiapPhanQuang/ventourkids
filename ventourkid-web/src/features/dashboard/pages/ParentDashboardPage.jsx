@@ -376,9 +376,9 @@ function ParentDashboardPage() {
       />
 
       {loadingChildren ? (
-        <Stack alignItems="center" justifyContent="center" sx={{ py: 6 }}>
+        <Stack sx={{ alignItems: 'center', justifyContent: 'center', py: 6 }}>
           <CircularProgress size={36} sx={{ mb: 2 }} />
-          <Typography color="text.secondary" fontWeight={600}>
+          <Typography color="text.secondary" sx={{ fontWeight: 600 }}>
             {TEXT.loadingChildren}
           </Typography>
         </Stack>

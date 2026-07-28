@@ -1,6 +1,7 @@
 package com.ventourkids.features.attendance.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
@@ -15,6 +16,7 @@ import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +32,7 @@ import java.util.List;
 @Tag(name = "Attendance", description = "Face-assisted attendance session workflow")
 @RestController
 @RequestMapping("/api/v1")
+@PreAuthorize("hasRole('TOUR_GUIDE')")
 public class AttendanceSessionController {
     private final AttendanceSessionService attendanceSessionService;
 
@@ -39,14 +42,30 @@ public class AttendanceSessionController {
 
     @Operation(summary = "List active tours available for attendance")
     @GetMapping("/attendance/active-tours")
-    public ApiResponse<List<ActiveAttendanceTourResponse>> listActiveTours() {
-        return ApiResponse.success("Active attendance tours retrieved", attendanceSessionService.listActiveTours());
+    public ApiResponse<List<ActiveAttendanceTourResponse>> listActiveTours(Authentication authentication) {
+        return ApiResponse.success(
+                "Active attendance tours retrieved",
+                attendanceSessionService.listActiveTours(actorId(authentication)));
     }
 
     @Operation(summary = "List students assigned to an active attendance tour")
     @GetMapping("/attendance/active-tours/{tourId}/students")
-    public ApiResponse<List<ActiveAttendanceStudentResponse>> listActiveTourStudents(@PathVariable UUID tourId) {
-        return ApiResponse.success("Active tour students retrieved", attendanceSessionService.listActiveTourStudents(tourId));
+    public ApiResponse<List<ActiveAttendanceStudentResponse>> listActiveTourStudents(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Active tour students retrieved",
+                attendanceSessionService.listActiveTourStudents(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "List checkpoints assigned to an active attendance tour")
+    @GetMapping("/attendance/active-tours/{tourId}/checkpoints")
+    public ApiResponse<List<ActiveAttendanceCheckpointResponse>> listActiveTourCheckpoints(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Active tour checkpoints retrieved",
+                attendanceSessionService.listActiveTourCheckpoints(actorId(authentication), tourId));
     }
 
     @Operation(summary = "Start a checkpoint attendance session")

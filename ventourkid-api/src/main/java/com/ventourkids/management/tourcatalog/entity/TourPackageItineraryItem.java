@@ -15,6 +15,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.UUID;
 
 /**
@@ -44,8 +45,13 @@ public class TourPackageItineraryItem {
     @JoinColumn(name = "tour_package_id", nullable = false)
     private TourPackage tourPackage;
 
-    @Column(name = "start_time", nullable = false)
-    private Instant startTime;
+    /** Day index within the package template (1-based). */
+    @Column(name = "day_no", nullable = false)
+    private int dayNo = 1;
+
+    /** Clock time on {@link #dayNo}; absolute datetime is materialized at booking time. */
+    @Column(name = "time_of_day", nullable = false)
+    private LocalTime timeOfDay;
 
     @Column(length = 200)
     private String title;
@@ -103,12 +109,20 @@ public class TourPackageItineraryItem {
         this.tourPackage = tourPackage;
     }
 
-    public Instant getStartTime() {
-        return startTime;
+    public int getDayNo() {
+        return dayNo;
     }
 
-    public void setStartTime(Instant startTime) {
-        this.startTime = startTime;
+    public void setDayNo(int dayNo) {
+        this.dayNo = dayNo;
+    }
+
+    public LocalTime getTimeOfDay() {
+        return timeOfDay;
+    }
+
+    public void setTimeOfDay(LocalTime timeOfDay) {
+        this.timeOfDay = timeOfDay;
     }
 
     public String getTitle() {

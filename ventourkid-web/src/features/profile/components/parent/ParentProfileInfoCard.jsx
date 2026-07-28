@@ -69,7 +69,7 @@ function ParentProfileInfoCard({ profile, user, onProfileUpdated }) {
   return (
     <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
       <CardContent sx={{ p: { xs: 3, md: 4 } }}>
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 3 }}>
           <Box
             sx={{
               width: 44,
@@ -85,7 +85,7 @@ function ParentProfileInfoCard({ profile, user, onProfileUpdated }) {
             <PersonOutlinedIcon />
           </Box>
           <Box>
-            <Typography variant="h6" fontWeight={800}>
+            <Typography variant="h6" sx={{ fontWeight: 800 }}>
               Thông tin cá nhân & tài khoản
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -165,7 +165,7 @@ function ParentProfileInfoCard({ profile, user, onProfileUpdated }) {
             </Grid>
 
             <Grid item xs={12}>
-              <Stack direction="row" justifyContent="flex-end" sx={{ mt: 1 }}>
+              <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: 1 }}>
                 <Button
                   type="submit"
                   variant="contained"

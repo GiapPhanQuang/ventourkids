@@ -48,7 +48,7 @@ function ChildCard({ child, isSelected, onSelect }) {
         cursor: 'pointer',
       }}
     >
-      <Stack direction="row" spacing={1.75} alignItems="center">
+      <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
         <Avatar
           alt={childName}
           src={profileImageUrl || undefined}
@@ -66,11 +66,11 @@ function ChildCard({ child, isSelected, onSelect }) {
         </Avatar>
 
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="subtitle1" fontWeight={800} noWrap sx={{ color: 'text.primary' }}>
+          <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800, color: 'text.primary' }}>
             {childName}
           </Typography>
 
-          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ color: 'text.secondary', my: 0.3 }}>
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', color: 'text.secondary', my: 0.3 }}>
             <SchoolOutlinedIcon sx={{ fontSize: 14 }} />
             <Typography variant="caption" noWrap>
               {child.className || child.grade || 'Học sinh'} - {child.schoolName || 'Trường'}
@@ -83,7 +83,7 @@ function ChildCard({ child, isSelected, onSelect }) {
         </Box>
       </Stack>
 
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2, pt: 1.5, borderTop: '1px dashed', borderColor: 'divider' }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 2, pt: 1.5, borderTop: '1px dashed', borderColor: 'divider' }}>
         <Chip
           icon={isEnrolled ? <CheckCircleOutlinedIcon style={{ fontSize: 13 }} /> : <FaceOutlinedIcon style={{ fontSize: 13 }} />}
           label={displayedFaceStatusLabel}
@@ -120,11 +120,11 @@ function ChildSelectorBar({
 
   return (
     <Box sx={{ mb: 4 }}>
-      <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ xs: 'stretch', md: 'center' }} justifyContent="space-between" spacing={1.5} sx={{ mb: 1.75 }}>
-        <Typography variant="h6" fontWeight={800} sx={{ color: 'text.primary' }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'space-between', mb: 1.75 }}>
+        <Typography variant="h6" sx={{ fontWeight: 800, color: 'text.primary' }}>
           Học sinh đã liên kết ({children.length})
         </Typography>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}>
           <Button
             variant="contained"
             startIcon={<FaceRetouchingNaturalOutlinedIcon />}
@@ -200,7 +200,7 @@ function ChildSelectorBar({
           <Avatar sx={{ bgcolor: 'primary.50', color: 'primary.main', mb: 1, width: 44, height: 44 }}>
             <AddIcon />
           </Avatar>
-          <Typography variant="subtitle2" fontWeight={700} color="primary.main">
+          <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 700 }}>
             Liên kết học sinh
           </Typography>
           <Typography variant="caption" color="text.secondary" align="center">

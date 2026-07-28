@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,13 +22,22 @@ class MediaTimelinePage extends ConsumerStatefulWidget {
 
 class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   static const _filters = ['ALL', 'MY_CHILD', 'PHOTOS', 'VIDEOS'];
+  static const _allowedMediaExtensions = [
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'mp4',
+    'mov',
+    'webm',
+  ];
   final _picker = ImagePicker();
   final _studentNameController = TextEditingController();
   final _captionController = TextEditingController();
   String _filter = 'ALL';
   late Future<List<TourMediaItem>> _future;
   bool _uploading = false;
-  XFile? _selectedFile;
+  _SelectedMediaFile? _selectedFile;
 
   String get _studentFilterName => _studentNameController.text.trim();
 
@@ -64,25 +74,78 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _pickGallery() async {
-    final file = await _picker.pickImage(source: ImageSource.gallery);
-    _selectFile(file);
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: _allowedMediaExtensions,
+      allowMultiple: false,
+    );
+    final file = result?.files.single;
+    if (file == null) return;
+    if (file.path == null || file.path!.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể đọc tệp media đã chọn.')),
+      );
+      return;
+    }
+    _selectFile(
+      _SelectedMediaFile(
+        path: file.path!,
+        name: file.name,
+        isVideo: _isVideoName(file.name),
+      ),
+    );
   }
 
   Future<void> _pickCamera() async {
-    final file = await _picker.pickImage(source: ImageSource.camera);
-    _selectFile(file);
+    final file = await _picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 88,
+      maxWidth: 1600,
+    );
+    _selectXFile(file, isVideo: false);
   }
 
-  void _selectFile(XFile? file) {
+  Future<void> _recordVideo() async {
+    final file = await _picker.pickVideo(
+      source: ImageSource.camera,
+      maxDuration: const Duration(minutes: 2),
+    );
+    _selectXFile(file, isVideo: true);
+  }
+
+  void _selectXFile(XFile? file, {required bool isVideo}) {
     if (file == null) return;
+    _selectFile(
+      _SelectedMediaFile(
+        path: file.path,
+        name: file.name.isNotEmpty ? file.name : _filenameFromPath(file.path),
+        isVideo: isVideo,
+      ),
+    );
+  }
+
+  void _selectFile(_SelectedMediaFile file) {
     setState(() => _selectedFile = file);
+  }
+
+  String _filenameFromPath(String path) {
+    final segments = File(path).uri.pathSegments;
+    return segments.isEmpty ? 'media-upload' : segments.last;
+  }
+
+  bool _isVideoName(String name) {
+    final lower = name.toLowerCase();
+    return lower.endsWith('.mp4') ||
+        lower.endsWith('.mov') ||
+        lower.endsWith('.webm');
   }
 
   Future<void> _uploadSelectedFile() async {
     final file = _selectedFile;
     if (file == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng chọn ảnh trước khi tải lên.')),
+        const SnackBar(content: Text('Vui lòng chọn media trước khi tải lên.')),
       );
       return;
     }
@@ -93,6 +156,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
           .upload(
             tourId: widget.tourId,
             path: file.path,
+            filename: file.name,
             caption: _captionController.text.trim(),
           );
       if (!mounted) return;
@@ -103,7 +167,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Đã tải ảnh lên. Ảnh đang chờ duyệt và phân loại khuôn mặt.',
+            'Đã tải media lên. Media đang chờ duyệt và xử lý theo chính sách.',
           ),
         ),
       );
@@ -112,7 +176,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Không thể tải ảnh lên. Vui lòng thử lại.'),
+          content: Text('Không thể tải media lên. Vui lòng thử lại.'),
         ),
       );
     } finally {
@@ -168,6 +232,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                         onStudentChanged: _reload,
                         onPickGallery: _pickGallery,
                         onPickCamera: _pickCamera,
+                        onRecordVideo: _recordVideo,
                         onClearSelectedFile: () =>
                             setState(() => _selectedFile = null),
                         onUpload: _uploadSelectedFile,
@@ -241,6 +306,7 @@ class _Toolbar extends StatelessWidget {
     required this.onStudentChanged,
     required this.onPickGallery,
     required this.onPickCamera,
+    required this.onRecordVideo,
     required this.onClearSelectedFile,
     required this.onUpload,
   });
@@ -249,12 +315,13 @@ class _Toolbar extends StatelessWidget {
   final String selected;
   final TextEditingController studentNameController;
   final TextEditingController captionController;
-  final XFile? selectedFile;
+  final _SelectedMediaFile? selectedFile;
   final bool uploading;
   final ValueChanged<String> onFilterChanged;
   final VoidCallback onStudentChanged;
   final VoidCallback onPickGallery;
   final VoidCallback onPickCamera;
+  final VoidCallback onRecordVideo;
   final VoidCallback onClearSelectedFile;
   final VoidCallback onUpload;
 
@@ -305,14 +372,14 @@ class _Toolbar extends StatelessWidget {
             TextField(
               controller: captionController,
               decoration: const InputDecoration(
-                labelText: 'Chú thích ảnh',
+                labelText: 'Chú thích media',
                 prefixIcon: Icon(Icons.notes_rounded),
               ),
             ),
             const SizedBox(height: 10),
             if (selectedFile != null) ...[
-              _SelectedPhotoPreview(
-                path: selectedFile!.path,
+              _SelectedMediaPreview(
+                file: selectedFile!,
                 onClear: uploading ? null : onClearSelectedFile,
               ),
               const SizedBox(height: 10),
@@ -336,6 +403,15 @@ class _Toolbar extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: uploading ? null : onRecordVideo,
+                icon: const Icon(Icons.videocam_outlined),
+                label: const Text('Quay video'),
+              ),
+            ),
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
@@ -348,7 +424,9 @@ class _Toolbar extends StatelessWidget {
                       )
                     : const Icon(Icons.cloud_upload_outlined),
                 label: Text(
-                  uploading ? 'Đang tải ảnh...' : 'Tải ảnh lên để chờ duyệt',
+                  uploading
+                      ? 'Đang tải media...'
+                      : 'Tải media lên để chờ duyệt',
                 ),
               ),
             ),
@@ -359,10 +437,22 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-class _SelectedPhotoPreview extends StatelessWidget {
-  const _SelectedPhotoPreview({required this.path, required this.onClear});
+class _SelectedMediaFile {
+  const _SelectedMediaFile({
+    required this.path,
+    required this.name,
+    required this.isVideo,
+  });
 
   final String path;
+  final String name;
+  final bool isVideo;
+}
+
+class _SelectedMediaPreview extends StatelessWidget {
+  const _SelectedMediaPreview({required this.file, required this.onClear});
+
+  final _SelectedMediaFile file;
   final VoidCallback? onClear;
 
   @override
@@ -373,20 +463,48 @@ class _SelectedPhotoPreview extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 16 / 9,
-            child: Image.file(
-              File(path),
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => const ColoredBox(
-                color: Colors.black12,
-                child: Center(child: Icon(Icons.broken_image_outlined)),
-              ),
-            ),
+            child: file.isVideo
+                ? ColoredBox(
+                    color: Colors.black12,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.play_circle_outline_rounded,
+                              size: 48,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              file.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                : Image.file(
+                    File(file.path),
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const ColoredBox(
+                          color: Colors.black12,
+                          child: Center(
+                            child: Icon(Icons.broken_image_outlined),
+                          ),
+                        ),
+                  ),
           ),
           Positioned(
             right: 8,
             top: 8,
             child: IconButton.filledTonal(
-              tooltip: 'Bỏ ảnh đã chọn',
+              tooltip: 'Bỏ media đã chọn',
               onPressed: onClear,
               icon: const Icon(Icons.close_rounded),
             ),

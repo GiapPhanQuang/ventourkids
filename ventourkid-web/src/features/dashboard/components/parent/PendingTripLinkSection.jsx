@@ -54,9 +54,9 @@ function PendingTripLinkSection({
   if (loading) {
     return (
       <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
-        <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
           <CircularProgress size={20} />
-          <Typography fontWeight={700} color="text.secondary">
+          <Typography color="text.secondary" sx={{ fontWeight: 700 }}>
             Đang kiểm tra hoạt động trải nghiệm chờ liên kết...
           </Typography>
         </Stack>
@@ -78,9 +78,9 @@ function PendingTripLinkSection({
 
   return (
     <Box sx={{ mb: 4 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1} sx={{ mb: 1.75 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between', mb: 1.75 }}>
         <Box>
-          <Typography variant="h6" fontWeight={800}>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>
             Hoạt động trải nghiệm đang chờ phụ huynh liên kết với học sinh
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -122,25 +122,25 @@ function PendingTripLinkSection({
                   bgcolor: selected ? 'action.hover' : 'background.paper',
                 }}
               >
-                <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2}>
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
                   <Box sx={{ minWidth: 0 }}>
-                    <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75, flexWrap: 'wrap' }}>
-                      <Typography variant="subtitle1" fontWeight={800}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75, flexWrap: 'wrap' }}>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                         {activity.tourName || 'Hoạt động trải nghiệm'}
                       </Typography>
                       <Chip size="small" label="Chờ liên kết" color="warning" variant="outlined" />
                     </Stack>
 
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ color: 'text.secondary' }}>
-                      <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                         <SchoolOutlinedIcon sx={{ fontSize: 16 }} />
                         <Typography variant="body2">{activity.schoolName || 'Trường'}</Typography>
                       </Stack>
-                      <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                         <EventOutlinedIcon sx={{ fontSize: 16 }} />
                         <Typography variant="body2">{formatDate(activity.tourDate)}</Typography>
                       </Stack>
-                      <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                         <PhoneIphoneOutlinedIcon sx={{ fontSize: 16 }} />
                         <Typography variant="body2">{activity.parentPhoneMasked || 'SĐT trong roster'}</Typography>
                       </Stack>
@@ -157,11 +157,11 @@ function PendingTripLinkSection({
                       borderColor: 'divider',
                     }}
                   >
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }} justifyContent="space-between">
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between' }}>
                       <Typography variant="body2" color="text.secondary">
                         Liên kết học sinh trong hoạt động này bằng mã định danh hoặc fallback. OTP chỉ được gửi sau khi thông tin học sinh khớp roster.
                       </Typography>
-                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} flexShrink={0}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ flexShrink: 0 }}>
                         <Button
                           variant="outlined"
                           startIcon={<MapOutlinedIcon />}

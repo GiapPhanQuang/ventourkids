@@ -70,7 +70,7 @@ function LinkChildModal({
         }}
       >
         <Box>
-          <Typography variant="h6" fontWeight={800}>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>
             Liên kết học sinh
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -136,7 +136,7 @@ function LinkChildModal({
               }}
             >
               <SearchOutlinedIcon sx={{ fontSize: 48, color: 'grey.400', mb: 1 }} />
-              <Typography variant="subtitle1" fontWeight={700}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                 Chưa có kết quả tìm kiếm
               </Typography>
               <Typography variant="body2" color="text.secondary">
@@ -163,22 +163,24 @@ function LinkChildModal({
                   >
                     <Stack
                       direction={{ xs: 'column', sm: 'row' }}
-                      justifyContent="space-between"
-                      alignItems={{ xs: 'flex-start', sm: 'center' }}
                       spacing={2}
+                      sx={{
+                        justifyContent: 'space-between',
+                        alignItems: { xs: 'flex-start', sm: 'center' },
+                      }}
                     >
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="subtitle1" fontWeight={800} noWrap>
+                        <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800 }}>
                           {candidate.fullName}
                         </Typography>
                         <Stack direction="row" spacing={2} sx={{ mt: 0.5, color: 'text.secondary' }}>
-                          <Stack direction="row" spacing={0.5} alignItems="center">
+                          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                             <SchoolOutlinedIcon sx={{ fontSize: 16 }} />
                             <Typography variant="body2">
                               {candidate.className || 'Học sinh'} - {candidate.schoolName || 'Trường'}
                             </Typography>
                           </Stack>
-                          <Stack direction="row" spacing={0.5} alignItems="center">
+                          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                             <CalendarMonthOutlinedIcon sx={{ fontSize: 16 }} />
                             <Typography variant="body2">
                               {formatDate(candidate.plannedDate)}

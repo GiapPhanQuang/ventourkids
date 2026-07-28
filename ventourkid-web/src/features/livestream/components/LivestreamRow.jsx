@@ -92,7 +92,7 @@ export default function LivestreamRow({ session }) {
           }}
         >
           <ViewerCountBadge count={viewerCount} />
-          <Stack direction="row" spacing={0.5} alignItems="center">
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             <StreamDuration startedAt={startedAt} variant="dark" fontSize="13px" />
           </Stack>
           {startedAt && (

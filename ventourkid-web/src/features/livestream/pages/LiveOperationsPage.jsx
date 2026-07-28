@@ -31,7 +31,7 @@ export default function LiveOperationsPage() {
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <Stack direction="row" sx={{ alignItems: 'flex-start', mb: 3, flexWrap: 'wrap', gap: 1.5 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 0.5 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 0.5 }}>
             <LiveTvOutlinedIcon sx={{ color: '#E53E3E', fontSize: 22 }} />
             <Typography sx={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.5px' }}>
               Live Operations
@@ -163,7 +163,7 @@ export default function LiveOperationsPage() {
 
         {/* Loading */}
         {isLoading && (
-          <Stack alignItems="center" sx={{ py: 6 }}>
+          <Stack sx={{ alignItems: 'center', py: 6 }}>
             <CircularProgress size={32} sx={{ color: '#E53E3E' }} />
             <Typography color="text.secondary" sx={{ fontSize: 13, mt: 1.5 }}>
               Đang tải danh sách livestream…
@@ -206,7 +206,7 @@ export default function LiveOperationsPage() {
       </Box>
 
       {/* ── Recent Replays ─────────────────────────────────────────────────── */}
-      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 2 }}>
         <OndemandVideoOutlinedIcon sx={{ color: '#4299E1', fontSize: 22 }} />
         <Typography sx={{ fontSize: 18, fontWeight: 700 }}>
           Video đã lưu gần đây
@@ -214,7 +214,7 @@ export default function LiveOperationsPage() {
       </Stack>
       
       {isLoadingReplays && (
-        <Stack alignItems="center" sx={{ py: 4 }}>
+        <Stack sx={{ alignItems: 'center', py: 4 }}>
           <CircularProgress size={32} sx={{ color: '#4299E1' }} />
         </Stack>
       )}

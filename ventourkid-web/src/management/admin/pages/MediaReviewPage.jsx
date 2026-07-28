@@ -279,9 +279,9 @@ function MediaReviewPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between' }}>
           <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ overflowWrap: 'anywhere' }} variant="h4" fontWeight={800}>Duyệt media chuyến đi</Typography>
+            <Typography sx={{ fontWeight: 800, overflowWrap: 'anywhere' }} variant="h4">Duyệt media chuyến đi</Typography>
             <Typography color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>Trang này chỉ hiển thị ảnh/video tour đang chờ duyệt trước khi lên timeline.</Typography>
           </Box>
           <Chip color="warning" label={pendingCountLabel} sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }} />
@@ -380,12 +380,12 @@ function MediaReviewPage() {
                 </TableCell>
                 <TableCell sx={{ minWidth: 280 }}>
                   <Stack spacing={0.75}>
-                    <Stack direction="row" spacing={1} flexWrap="wrap">
+                    <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
                       <Chip label={mediaTypeLabel(item.mediaType)} size="small" />
                       <Chip color="warning" label={mediaStatusLabel(item.status)} size="small" variant="outlined" />
                       <Chip label={roleLabel(item.uploaderRole)} size="small" variant="outlined" />
                     </Stack>
-                    <Typography fontWeight={700} sx={{ wordBreak: 'break-word' }}>
+                    <Typography sx={{ fontWeight: 700, wordBreak: 'break-word' }}>
                       {item.caption || 'Không có chú thích'}
                     </Typography>
                     <Typography color="text.secondary" variant="caption" sx={{ wordBreak: 'break-all' }}>
@@ -408,7 +408,7 @@ function MediaReviewPage() {
                       <Typography color="error" variant="caption">{faceErrorLabel(item.faceProcessingError)}</Typography>
                     ) : null}
                     {item.faceMatches?.length ? (
-                      <Stack direction="row" spacing={0.5} flexWrap="wrap">
+                      <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
                         {sortedFaceMatches(item.faceMatches).slice(0, 3).map((match) => (
                           <Chip key={match.id} label={matchLabel(match)} size="small" />
                         ))}
@@ -424,7 +424,7 @@ function MediaReviewPage() {
                   <Typography color="text.secondary" variant="caption">Chụp lúc: {formatDate(item.capturedAt)}</Typography>
                 </TableCell>
                 <TableCell align="right" sx={{ minWidth: 330 }}>
-                  <Stack direction="row" flexWrap="nowrap" justifyContent="flex-end" spacing={1} sx={{ whiteSpace: 'nowrap' }}>
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: 'nowrap', justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
                     <Tooltip title="Xem chi tiết">
                       <IconButton onClick={() => setSelectedMedia(item)}>
                         <VisibilityOutlinedIcon />
@@ -514,7 +514,7 @@ function MediaReviewPage() {
             <Stack spacing={2} sx={{ pt: 1 }}>
               <MediaPreview item={selectedMedia} />
               <Typography sx={{ wordBreak: 'break-word' }}>{selectedMedia.caption || 'Không có chú thích'}</Typography>
-              <Stack direction="row" spacing={1} flexWrap="wrap">
+              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
                 <Chip label={mediaTypeLabel(selectedMedia.mediaType)} size="small" />
                 <Chip label={mediaStatusLabel(selectedMedia.status)} size="small" variant="outlined" />
                 <Chip label={faceStatusLabel(selectedMedia.faceProcessingStatus)} size="small" variant="outlined" />

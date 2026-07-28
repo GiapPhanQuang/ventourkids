@@ -102,7 +102,7 @@ export default function SessionInfoCard({
       <Box sx={{ flex: 1, p: 2 }}>
         <Stack spacing={2}>
           {rows.map(({ icon: Icon, label, value }) => (
-            <Stack direction="row" key={label} spacing={1.5} alignItems="flex-start">
+            <Stack direction="row" key={label} spacing={1.5} sx={{ alignItems: 'flex-start' }}>
               <Icon sx={{ color: 'text.secondary', fontSize: 18, mt: 0.1 }} />
               <Box>
                 <Typography sx={{ color: 'text.secondary', fontSize: 10, fontWeight: 700, letterSpacing: 0.8, mb: 0.25, textTransform: 'uppercase' }}>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   AppBar,
@@ -48,6 +48,9 @@ import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchin
 import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined'
+import { getUnreadNotificationCount } from '../../features/notification/api/notificationApi'
+import { connectNotificationStream } from '../../features/notification/api/notificationStream'
+import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined'
@@ -311,7 +314,7 @@ function SidebarContent({ onNavigate, user }) {
   return (
     <Box sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Box sx={{ px: 3, py: 2.25 }}>
-        <Typography fontWeight={800} letterSpacing="-0.5px" variant="h5">VentourKids</Typography>
+        <Typography variant="h5" sx={{ fontWeight: 800, letterSpacing: '-0.5px' }}>VentourKids</Typography>
         <Typography sx={{ color: '#90A4BC', mt: 0.25 }} variant="caption">{presentation.workspace}</Typography>
       </Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />
@@ -379,10 +382,10 @@ function SidebarContent({ onNavigate, user }) {
         ))}
       </Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />
-      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ p: 2 }}>
+      <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', p: 2 }}>
         <Avatar sx={{ bgcolor: '#2B6CB0', height: 38, width: 38 }}>{getInitials(displayName)}</Avatar>
         <Box sx={{ minWidth: 0 }}>
-          <Typography fontWeight={700} noWrap variant="body2">{displayName}</Typography>
+          <Typography noWrap variant="body2" sx={{ fontWeight: 700 }}>{displayName}</Typography>
           <Typography noWrap sx={{ color: '#90A4BC' }} variant="caption">{presentation.roleLabel}</Typography>
         </Box>
       </Stack>
@@ -392,6 +395,8 @@ function SidebarContent({ onNavigate, user }) {
 
 function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [bellAnchorEl, setBellAnchorEl] = useState(null)
   const logout = useAuthStore((state) => state.logout)
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
@@ -401,6 +406,35 @@ function DashboardLayout() {
   const contextTitle = role === USER_ROLES.SCHOOL_REPRESENTATIVE
     ? user?.schoolName || presentation.contextTitle
     : presentation.contextTitle
+  const bellOpen = Boolean(bellAnchorEl)
+
+  useEffect(() => {
+    let cancelled = false
+    getUnreadNotificationCount()
+      .then((data) => {
+        if (!cancelled) setUnreadCount(data?.unreadCount ?? 0)
+      })
+      .catch(() => {
+        if (!cancelled) setUnreadCount(0)
+      })
+
+    const onUnreadEvent = (event) => {
+      setUnreadCount(event?.detail?.unreadCount ?? 0)
+    }
+    window.addEventListener('notifications-unread-updated', onUnreadEvent)
+
+    const stream = connectNotificationStream((message) => {
+      if (typeof message?.unreadCount === 'number') {
+        setUnreadCount(message.unreadCount)
+      }
+    })
+
+    return () => {
+      cancelled = true
+      window.removeEventListener('notifications-unread-updated', onUnreadEvent)
+      stream.disconnect()
+    }
+  }, [])
 
   const handleLogout = async () => {
     try {
@@ -434,18 +468,32 @@ function DashboardLayout() {
             <MenuIcon />
           </IconButton>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography fontWeight={700} noWrap variant="subtitle1">{contextTitle}</Typography>
+            <Typography noWrap variant="subtitle1" sx={{ fontWeight: 700 }}>{contextTitle}</Typography>
             <Typography color="text.secondary" noWrap variant="caption">{presentation.contextSubtitle}</Typography>
           </Box>
           <Tooltip title="Thông báo">
-            <IconButton aria-label="Thông báo, có 5 thông báo chưa đọc" onClick={() => navigate('/notifications')}>
-              <Badge badgeContent={5} color="error"><NotificationsNoneOutlinedIcon /></Badge>
+            <IconButton
+              aria-label={unreadCount > 0 ? `Thông báo, có ${unreadCount} chưa đọc` : 'Thông báo'}
+              aria-expanded={bellOpen ? 'true' : undefined}
+              aria-haspopup="true"
+              onClick={(event) => setBellAnchorEl(event.currentTarget)}
+            >
+              <Badge badgeContent={unreadCount} color="error">
+                <NotificationsNoneOutlinedIcon />
+              </Badge>
             </IconButton>
           </Tooltip>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 1.5 }}>
+          <NotificationBellPopover
+            anchorEl={bellAnchorEl}
+            open={bellOpen}
+            unreadCount={unreadCount}
+            onClose={() => setBellAnchorEl(null)}
+            onUnreadChange={setUnreadCount}
+          />
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ml: 1.5 }}>
             <Avatar sx={{ bgcolor: 'primary.main', height: 36, width: 36 }}>{getInitials(displayName)}</Avatar>
             <Box sx={{ display: { xs: 'none', md: 'block' } }}>
-              <Typography fontWeight={700} lineHeight={1.2} variant="body2">{displayName}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{displayName}</Typography>
               <Typography color="text.secondary" variant="caption">{presentation.roleLabel}</Typography>
             </Box>
           </Stack>

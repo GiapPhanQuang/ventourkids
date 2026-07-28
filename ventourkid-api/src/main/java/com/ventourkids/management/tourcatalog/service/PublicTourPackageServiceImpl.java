@@ -3,6 +3,7 @@ package com.ventourkids.management.tourcatalog.service;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.management.activity.entity.ActivityKind;
+import com.ventourkids.management.tourcatalog.PackageItineraryScheduleTime;
 import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
@@ -94,7 +95,7 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
 
     private PublicTourPackageResponse toResponse(TourPackage tourPackage) {
         List<TourPackageItineraryItem> items = itineraryItemRepository
-                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId());
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(tourPackage.getId());
 
         // Anchor slots (PICKUP/DROPOFF) have no partner destination — exclude them here.
         List<String> destinationNames = items.stream()
@@ -108,11 +109,11 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         List<PublicTourPackageResponse.PublicItineraryItemResponse> itinerary = items.stream()
                 .map(item -> item.getActivity() != null
                         ? new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                item.getStartTime(),
+                                PackageItineraryScheduleTime.toInstant(item),
                                 item.getActivity().getName(),
                                 item.getActivity().getDestination().getName())
                         : new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                item.getStartTime(),
+                                PackageItineraryScheduleTime.toInstant(item),
                                 item.getKind() == ActivityKind.PICKUP
                                         ? "Đón học sinh tại trường"
                                         : "Trả học sinh tại trường",

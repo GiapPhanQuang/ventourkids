@@ -13,7 +13,7 @@ const toc = [
 function Section({ id, title, children }) {
   return (
     <Box className="legal-section" component="section" id={id}>
-      <Typography color="#0D1B2A" fontWeight={700} variant="h5">{title}</Typography>
+      <Typography color="#0D1B2A" variant="h5" sx={{ fontWeight: 700 }}>{title}</Typography>
       <Box sx={{ bgcolor: 'divider', height: 1, my: 1.5 }} />
       {children}
     </Box>

@@ -18,6 +18,8 @@ public interface AiKnowledgeChunkRepository extends JpaRepository<AiKnowledgeChu
 
     boolean existsByChunkKey(String chunkKey);
 
+    List<AiKnowledgeChunk> findBySourceRef(String sourceRef);
+
     void deleteBySourceRef(String sourceRef);
 
     long count();

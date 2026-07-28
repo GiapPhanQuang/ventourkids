@@ -266,7 +266,11 @@ function AiKnowledgeChunksPage() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} justifyContent="space-between" spacing={2}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={2}
+        sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+      >
         <Box>
           <Button
             component={RouterLink}
@@ -277,16 +281,26 @@ function AiKnowledgeChunksPage() {
           >
             Quản lý Trợ lý AI
           </Button>
-          <Typography variant="h4" fontWeight={800}>Knowledge chunks (RAG)</Typography>
+          <Typography variant="h4" sx={{ fontWeight: 800 }}>Knowledge chunks (RAG)</Typography>
           <Typography color="text.secondary">
             Quản lý cặp Q&A dùng cho RAG. Lưu/xóa tự động re-index vector; dùng nút Re-index khi cần đồng bộ thủ công.
           </Typography>
         </Box>
-        <Stack direction="row" flexWrap="wrap" gap={1}>
-          <Button startIcon={<AddOutlinedIcon />} onClick={openCreateDialog} variant="contained">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            flexShrink: 0,
+            gap: 1,
+            '& .MuiButton-root': { whiteSpace: 'nowrap' },
+          }}
+        >
+          <Button size="small" startIcon={<AddOutlinedIcon />} onClick={openCreateDialog} variant="contained">
             Thêm chunk
           </Button>
           <Button
+            size="small"
             disabled={reindexing}
             onClick={triggerReindex}
             startIcon={<SyncOutlinedIcon />}
@@ -294,13 +308,19 @@ function AiKnowledgeChunksPage() {
           >
             Re-index
           </Button>
-          <Button component="label" disabled={importing} startIcon={<UploadFileOutlinedIcon />} variant="outlined">
+          <Button
+            size="small"
+            component="label"
+            disabled={importing}
+            startIcon={<UploadFileOutlinedIcon />}
+            variant="outlined"
+          >
             Import markdown
             <input hidden accept=".md,text/markdown" onChange={handleImportMarkdown} type="file" />
           </Button>
           <Tooltip title="Tải lại danh sách">
-            <IconButton aria-label="Tải lại" onClick={loadChunks}>
-              <RefreshOutlinedIcon />
+            <IconButton aria-label="Tải lại" onClick={loadChunks} size="small">
+              <RefreshOutlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </Stack>
@@ -366,18 +386,18 @@ function AiKnowledgeChunksPage() {
                   <TableRow key={chunk.id} hover sx={{ opacity: chunk.enabled ? 1 : 0.72 }}>
                     <TableCell>{chunk.sortOrder}</TableCell>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={600}>{chunk.section}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{chunk.section}</Typography>
                       <Typography color="text.secondary" variant="caption">{chunk.chunkKey}</Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography fontWeight={600} variant="body2">{truncate(chunk.question)}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{truncate(chunk.question)}</Typography>
                       <Typography color="text.secondary" variant="caption">{truncate(chunk.answer, 96)}</Typography>
                       {chunk.placeholder ? (
                         <Chip color="warning" label="placeholder" size="small" sx={{ mt: 0.5 }} />
                       ) : null}
                     </TableCell>
                     <TableCell>
-                      <Stack direction="row" flexWrap="wrap" gap={0.5}>
+                      <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.5 }}>
                         {chunk.audience?.map((audience) => (
                           <Chip key={audience} label={audience} size="small" variant="outlined" />
                         ))}
@@ -393,7 +413,19 @@ function AiKnowledgeChunksPage() {
                       />
                     </TableCell>
                     <TableCell>
-                      <Chip label={chunk.sourceType} size="small" variant="outlined" />
+                      <Stack sx={{ alignItems: 'flex-start', gap: 0.5 }}>
+                        <Chip label={chunk.sourceType} size="small" variant="outlined" />
+                        {chunk.sourceRef ? (
+                          <Tooltip title={chunk.sourceRef}>
+                            <Chip
+                              label={truncate(chunk.sourceRef, 18)}
+                              size="small"
+                              color="default"
+                              variant="outlined"
+                            />
+                          </Tooltip>
+                        ) : null}
+                      </Stack>
                     </TableCell>
                     <TableCell align="right">
                       <Tooltip title="Sửa">
@@ -436,7 +468,7 @@ function AiKnowledgeChunksPage() {
           />
           <Box>
             <Typography sx={{ mb: 1 }} variant="subtitle2">Audience</Typography>
-            <Stack direction="row" flexWrap="wrap" gap={1}>
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
               {AUDIENCE_OPTIONS.map((audience) => (
                 <Chip
                   key={audience}
@@ -463,15 +495,15 @@ function AiKnowledgeChunksPage() {
             value={form.answer}
             onChange={(event) => setForm((current) => ({ ...current, answer: event.target.value }))}
           />
-          <Stack direction="row" spacing={2} flexWrap="wrap" alignItems="center">
-            <Stack alignItems="center" direction="row" spacing={1}>
+          <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Switch
                 checked={form.enabled}
                 onChange={(event) => setForm((current) => ({ ...current, enabled: event.target.checked }))}
               />
               <Typography variant="body2">{form.enabled ? 'Đang bật' : 'Đang tắt'}</Typography>
             </Stack>
-            <Stack alignItems="center" direction="row" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Switch
                 checked={form.placeholder}
                 onChange={(event) => setForm((current) => ({ ...current, placeholder: event.target.checked }))}
