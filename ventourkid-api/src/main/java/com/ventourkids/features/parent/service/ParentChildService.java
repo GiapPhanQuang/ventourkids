@@ -594,16 +594,16 @@ public class ParentChildService {
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN schools sch ON sch.id = brs.school_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                WHERE ptl.parent_profile_id = ?
+                WHERE (ptl.parent_profile_id = ? OR ptl.parent_user_id = ?)
                   AND ptl.link_type = 'TRIP'
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                   AND brs.roster_status = 'ACTIVE'
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY brs.full_name_masked ASC, brs.updated_at DESC NULLS LAST
                 """,
                 (rs, rowNum) -> toChildProfile(rs.getObject("student_id", UUID.class), rs),
-                parent.profileId());
+                parent.profileId(),
+                parent.accountId());
     }
 
     private ChildProfileResponse toChildProfile(UUID studentId, ResultSet rs) throws SQLException {
@@ -691,7 +691,7 @@ public class ParentChildService {
         UUID submissionId = UUID.randomUUID();
         FaceEnrollmentResponse enrollment = faceVectorService.enroll(parentId, new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 null,
                 request.imageUrl(),
                 null,
@@ -743,7 +743,7 @@ public class ParentChildService {
         UUID submissionId = UUID.randomUUID();
         FaceEnrollmentResponse enrollment = faceVectorService.enroll(parentId, new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 null,
                 upload.imageUrl(),
                 upload.documentMetadataId(),

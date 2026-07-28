@@ -211,7 +211,7 @@ public class FaceVectorService {
         String resolvedModelVersion = StringUtils.hasText(modelVersion) ? modelVersion : expectedFaceModelVersion;
         FaceEnrollmentRequest request = new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 consentRecordId,
                 upload.imageUrl(),
                 upload.documentMetadataId(),

@@ -81,8 +81,7 @@ class TourPackageServiceImplTest {
                 activityRepository, destinationRepository, tourPackageImageRepository,
                 mediaStorageService, eventPublisher);
         // toResponse() enriches with tags + itinerary count on every mapping.
-        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderByStartTimeAsc(any())).thenReturn(List.of());
-        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(any()))
+        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(any()))
                 .thenReturn(List.of());
         lenient().when(tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(any()))
                 .thenReturn(List.of());

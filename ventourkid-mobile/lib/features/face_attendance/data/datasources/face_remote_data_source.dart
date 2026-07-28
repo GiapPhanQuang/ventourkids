@@ -37,7 +37,7 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
       '/v1/face/enrollments',
       data: {
         'studentId': studentId,
-        'schoolId': schoolId,
+        if (schoolId.isNotEmpty) 'schoolId': schoolId,
         if (consentRecordId != null && consentRecordId.isNotEmpty)
           'consentRecordId': consentRecordId,
         'imageUrl': face.imageUrl,

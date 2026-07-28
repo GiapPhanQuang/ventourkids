@@ -8,11 +8,12 @@ class ParentDashboardMapper {
   static ParentDashboardData mergeRemote({
     required ParentDashboardData base,
     LinkedChildModel? child,
+    List<ParentChildSummary> children = const [],
     ParentCurrentTourModel? currentTour,
     List<ParentActiveLivestream> activeLivestreams = const [],
   }) {
     if (child == null) {
-      return base.copyWith(clearTrip: true, child: null);
+      return base.copyWith(clearTrip: true, child: null, children: children);
     }
 
     final tourId = currentTour?.tourId;
@@ -22,6 +23,7 @@ class ParentDashboardMapper {
     return base.copyWith(
       updatedLabel: 'Vừa cập nhật',
       child: mapChild(child),
+      children: children,
       currentJourney: mapJourney(currentTour, child, base.currentJourney),
       trip: currentTour == null
           ? null
@@ -104,6 +106,7 @@ class ParentDashboardMapper {
   static String _tripLinkStatusLabel(String? status) {
     switch (status?.toUpperCase()) {
       case 'ACTIVE':
+      case 'VERIFIED':
         return 'Đã liên kết với phụ huynh';
       case 'PENDING':
         return 'Chờ xác thực';

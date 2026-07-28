@@ -3,6 +3,8 @@ package com.ventourkids.features.facevector.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
+import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
+import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
@@ -40,6 +42,48 @@ public class FaceVectorController {
     @GetMapping("/students/{studentId}/status")
     public ApiResponse<FaceStatusResponse> getStatus(@PathVariable UUID studentId) {
         return ApiResponse.success("Face status retrieved", faceVectorService.getStatus(studentId));
+    }
+
+    @Operation(summary = "Enroll a student face from mobile on-device embedding (JSON body)")
+    @PostMapping("/enrollments")
+    public ApiResponse<FaceEnrollmentResponse> enroll(
+            @Valid @RequestBody FaceEnrollmentRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face enrollment saved",
+                faceVectorService.enroll(actorId(authentication), request));
+    }
+
+    @Operation(summary = "Enroll a student face from an uploaded image (multipart)")
+    @PostMapping(value = "/enrollments/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<FaceEnrollmentResponse> enrollImage(
+            @RequestParam UUID studentId,
+            @RequestParam UUID schoolId,
+            @RequestParam(required = false) UUID consentRecordId,
+            @RequestParam(value = "file") MultipartFile file,
+            @RequestParam(required = false) String pose,
+            @RequestParam(required = false) java.math.BigDecimal qualityScore,
+            @RequestParam(required = false) Boolean accepted,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face enrollment saved",
+                faceVectorService.enrollWithImage(
+                        actorId(authentication),
+                        studentId,
+                        schoolId,
+                        consentRecordId,
+                        file,
+                        pose,
+                        qualityScore,
+                        null,
+                        null,
+                        accepted,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
     }
 
     @Operation(summary = "Capture one to five face angles, store images, and save one aggregated embedding")

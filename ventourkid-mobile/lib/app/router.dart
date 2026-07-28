@@ -11,6 +11,7 @@ import '../features/auth/presentation/views/set_password_from_invite_page.dart';
 import '../features/auth/presentation/views/verify_otp_page.dart';
 import '../features/attendance/presentation/views/offline_attendance_page.dart';
 import '../features/face_attendance/presentation/views/face_attendance_page.dart';
+import '../features/face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
@@ -255,6 +256,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/face-attendance',
         builder: (context, state) => const FaceAttendancePage(),
+      ),
+      GoRoute(
+        path: '/face-enroll',
+        builder: (context, state) {
+          final params = state.uri.queryParameters;
+          final extra = state.extra is Map<String, dynamic>
+              ? state.extra as Map<String, dynamic>
+              : <String, dynamic>{};
+          final studentId =
+              extra['studentId'] as String? ?? params['studentId'] ?? '';
+          final schoolId =
+              extra['schoolId'] as String? ?? params['schoolId'] ?? '';
+          final studentName =
+              extra['studentName'] as String? ?? params['studentName'];
+          final consentRecordId =
+              extra['consentRecordId'] as String? ?? params['consentRecordId'];
+          return ParentFaceEnrollPage(
+            studentId: studentId,
+            schoolId: schoolId,
+            studentName: studentName,
+            consentRecordId: consentRecordId,
+          );
+        },
       ),
       GoRoute(
         path: '/attendance/offline',
