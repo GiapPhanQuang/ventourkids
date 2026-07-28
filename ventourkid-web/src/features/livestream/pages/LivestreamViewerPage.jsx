@@ -1,4 +1,4 @@
-import { Box, Breadcrumbs, Button, CircularProgress, Grid, Link, Stack, Typography, Paper } from '@mui/material'
+import { Box, Breadcrumbs, Button, CircularProgress, Link, Stack, Typography, Paper } from '@mui/material'
 import { useParams, useNavigate, useSearchParams, Link as RouterLink } from 'react-router-dom'
 import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined'
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined'
@@ -240,14 +240,17 @@ export default function LivestreamViewerPage() {
         </Button>
       </Stack>
 
-      {/* ── Main Grid: Video | Session Info + Chat ───────────────────────────── */}
-      <Grid container spacing={2.5} sx={{ height: { lg: 'calc(100vh - 200px)' } }}>
-        {/* Left: Video (max 900px 16:9) */}
-        <Grid
-          size={{ xs: 12, lg: 8 }}
-          sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}
-        >
-          {/* Loading overlay */}
+      {/* ── Main layout: Video + Chat (cùng hàng) | Info (dưới video) ───────── */}
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2.5,
+          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 380px' },
+          gridTemplateRows: { xs: 'auto auto auto', lg: 'auto auto' },
+        }}
+      >
+        {/* Video */}
+        <Box sx={{ gridColumn: { xs: 1, lg: 1 }, gridRow: { xs: 1, lg: 1 }, minWidth: 0 }}>
           {tokenQuery.isLoading && (
             <Box
               sx={{
@@ -286,44 +289,44 @@ export default function LivestreamViewerPage() {
               onViewReplay={() => navigate(`/tours/${tourId}/livestream/history`)}
             />
           )}
-        </Grid>
+        </Box>
 
-        {/* Right: Session Info + Chat */}
-        <Grid
-          size={{ xs: 12, lg: 4 }}
+        {/* Thông tin tour — dưới video, cùng độ rộng với khung phát */}
+        <Box sx={{ gridColumn: { xs: 1, lg: 1 }, gridRow: { xs: 3, lg: 2 }, minWidth: 0 }}>
+          <SessionInfoCard
+            canStop={canStop}
+            layout="horizontal"
+            onStop={handleStop}
+            session={session}
+            stopping={stopStreamMutation.isPending}
+          />
+        </Box>
+
+        {/* Chat — cùng hàng với video, cao bằng khung video */}
+        <Paper
+          elevation={0}
           sx={{
+            alignSelf: 'stretch',
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 2,
             display: 'flex',
             flexDirection: 'column',
-            gap: 2,
-            height: { lg: '100%' },
-            minHeight: { xs: 500, lg: 0 },
+            gridColumn: { xs: 1, lg: 2 },
+            gridRow: { xs: 2, lg: 1 },
+            minHeight: { xs: 420, lg: 0 },
+            overflow: 'hidden',
           }}
         >
-          {/* Session Info Card */}
-          <Box sx={{ flexShrink: 0 }}>
-            <SessionInfoCard
-              canStop={canStop}
-              onStop={handleStop}
-              session={session}
-              stopping={stopStreamMutation.isPending}
-            />
-          </Box>
-
-          {/* Chat Panel — chiếm phần còn lại */}
-          <Paper
-            elevation={0}
-            sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, minHeight: 0, overflow: 'hidden' }}
-          >
-            <ChatPanel
-              ref={chatPanelRef}
-              canSend={canSendChat}
-              messages={messages}
-              onSendChat={handleSendChat}
-              onSendReaction={handleSendReaction}
-            />
-          </Paper>
-        </Grid>
-      </Grid>
+          <ChatPanel
+            ref={chatPanelRef}
+            canSend={canSendChat}
+            messages={messages}
+            onSendChat={handleSendChat}
+            onSendReaction={handleSendReaction}
+          />
+        </Paper>
+      </Box>
     </Box>
   )
 }
