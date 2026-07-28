@@ -497,6 +497,34 @@ class BookingServiceImplTest {
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
     }
 
+    // === cancel() — ADR-ALT-01: school rep không hủy booking OFFLINE ===
+    @Test
+    void cancel_offlineBySchoolRep_shouldThrowChannelInvalid() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.cancel(BOOKING_ID, "Không cần nữa", Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+        org.mockito.Mockito.verify(bookingStateMachine, org.mockito.Mockito.never())
+                .transition(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancel_offlineBySales_shouldTransition() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.cancel(BOOKING_ID, "Trường đổi ý", Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID);
+
+        org.mockito.Mockito.verify(bookingStateMachine).transition(booking,
+                BookingTransitionEvent.CANCEL, Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, "Trường đổi ý");
+    }
+
     // === create() — round-robin Sales Staff assignment for school-rep-created bookings ===
     @Test
     void create_withSchoolRepresentativeRole_shouldRoundRobinAssignSalesStaff() {

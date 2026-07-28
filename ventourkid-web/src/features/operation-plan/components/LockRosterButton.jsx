@@ -3,6 +3,10 @@ import { toast } from 'sonner'
 import { Lock } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
+import {
+  bookingRequiresPhoneProxy,
+  phoneProxyAttestationCopy,
+} from '../../booking/utils/bookingChannel'
 import { lockOperationPlanRoster } from '../api/operationPlanApi'
 
 export default function LockRosterButton({ plan, booking, canEdit, studentCount, reload }) {
@@ -11,12 +15,9 @@ export default function LockRosterButton({ plan, booking, canEdit, studentCount,
   const [phoneConfirmed, setPhoneConfirmed] = useState(false)
   const [note, setNote] = useState('')
 
-  const needsPhoneAttestation =
-    booking?.channel === 'OFFLINE' || !plan.schoolRosterConfirmedAt
-
-  const useDialog =
-    booking?.channel === 'OFFLINE' ||
-    (booking?.channel !== 'OFFLINE' && !plan.schoolRosterConfirmedAt)
+  const requiresPhoneProxy = bookingRequiresPhoneProxy(booking)
+  // Dialog khi cần attest ĐT, hoặc ONLINE mà trường chưa xác nhận sĩ số trên web.
+  const useDialog = requiresPhoneProxy || !plan.schoolRosterConfirmedAt
 
   if (plan.rosterLockedAt) {
     return (
@@ -71,16 +72,18 @@ export default function LockRosterButton({ plan, booking, canEdit, studentCount,
   }
 
   const handleConfirmDialog = () => {
-    if (needsPhoneAttestation && booking?.channel === 'OFFLINE' && !phoneConfirmed) {
+    if (requiresPhoneProxy && !phoneConfirmed) {
       toast.error('Cần xác nhận đã liên hệ trường qua điện thoại/tin nhắn.')
       return
     }
-    if (booking?.channel !== 'OFFLINE' && !plan.schoolRosterConfirmedAt) {
-      toast.error('Trường chưa xác nhận sĩ số trên web. Nhờ School Rep xác nhận, hoặc dùng kênh OFFLINE.')
+    if (!requiresPhoneProxy && !plan.schoolRosterConfirmedAt) {
+      toast.error(
+        'Trường chưa xác nhận sĩ số trên web. Nhờ trường xác nhận trên portal, hoặc Sales/Ops ghi nhận hộ qua điện thoại khi đủ điều kiện.',
+      )
       return
     }
     void doLock({
-      schoolConfirmedViaPhone: booking?.channel === 'OFFLINE' ? true : undefined,
+      schoolConfirmedViaPhone: requiresPhoneProxy ? true : undefined,
       confirmationNote: note.trim() || undefined,
     })
   }
@@ -115,12 +118,9 @@ export default function LockRosterButton({ plan, booking, canEdit, studentCount,
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md space-y-3 rounded-xl bg-white p-4 shadow-xl">
             <h3 className="text-sm font-semibold text-neutral-900">Chốt danh sách học sinh</h3>
-            {booking?.channel === 'OFFLINE' ? (
+            {requiresPhoneProxy ? (
               <>
-                <p className="text-xs text-neutral-600">
-                  Booking OFFLINE — trường không dùng web. Xác nhận đã đối chiếu sĩ số với trường qua
-                  điện thoại hoặc tin nhắn trước khi chốt.
-                </p>
+                <p className="text-xs text-neutral-600">{phoneProxyAttestationCopy(booking)}</p>
                 <label className="flex items-start gap-2 text-xs text-neutral-800">
                   <input
                     type="checkbox"
@@ -143,8 +143,8 @@ export default function LockRosterButton({ plan, booking, canEdit, studentCount,
               </>
             ) : (
               <p className="text-xs text-amber-700">
-                Booking ONLINE — cần School Rep bấm &quot;Xác nhận sĩ số&quot; trên web trước khi Ops
-                chốt danh sách.
+                Booking ONLINE — cần trường bấm &quot;Xác nhận sĩ số&quot; trên portal trước khi Ops chốt
+                danh sách.
               </p>
             )}
             <div className="flex justify-end gap-2 pt-1">
@@ -155,7 +155,7 @@ export default function LockRosterButton({ plan, booking, canEdit, studentCount,
                 type="button"
                 size="sm"
                 onClick={handleConfirmDialog}
-                disabled={loading || (booking?.channel !== 'OFFLINE' && !plan.schoolRosterConfirmedAt)}
+                disabled={loading || (!requiresPhoneProxy && !plan.schoolRosterConfirmedAt)}
               >
                 {loading ? 'Đang chốt…' : 'Xác nhận chốt'}
               </Button>

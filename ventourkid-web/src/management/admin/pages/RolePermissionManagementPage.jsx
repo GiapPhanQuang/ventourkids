@@ -59,6 +59,7 @@ const GROUP_LABELS = {
   TRACKER: 'Thiết bị tracker',
   OPERATIONPLAN: 'Kế hoạch vận hành',
   AI_CHATBOT: 'AI Chatbot',
+  INCIDENT: 'Sự cố',
   BLOG: 'Blog',
 }
 
@@ -239,7 +240,8 @@ function RolePermissionManagementPage() {
       setSelectedPermissionIds(ids)
       setBaselinePermissionIds(ids)
       setReason('')
-      toast.success('Đã cập nhật quyền vai trò.')
+      toast.success('Đã cập nhật quyền vai trò. API áp dụng ngay; menu sẽ làm mới khi chuyển tab hoặc F5.')
+      window.dispatchEvent(new Event('auth:session-refreshed'))
     } catch (error) {
       toast.error(error.message || 'Không thể cập nhật quyền vai trò.')
     } finally {

@@ -39,7 +39,7 @@ public class SchoolRepresentativeRegistrationRequest {
     private School school;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "proof_document_id", nullable = false)
+    @JoinColumn(name = "proof_document_id")
     private DocumentMetadata proofDocument;
 
     @Enumerated(EnumType.STRING)

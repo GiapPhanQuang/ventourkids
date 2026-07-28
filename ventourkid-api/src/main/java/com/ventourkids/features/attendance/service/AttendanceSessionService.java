@@ -357,10 +357,11 @@ public class AttendanceSessionService {
         }
         return auth.getAuthorities().stream()
                 .map(org.springframework.security.core.GrantedAuthority::getAuthority)
-                .anyMatch(a -> a.equals("ROLE_ADMIN")
-                        || a.equals("ROLE_TOUR_MANAGER")
-                        || a.equals("ROLE_TOUR_GUIDE")
-                        || a.equals("ROLE_TOUR_OPERATOR_STAFF"));
+                .anyMatch(a -> a.equals("OPERATIONPLAN_MANAGE")
+                        || a.equals("OPERATIONPLAN_APPROVE")
+                        || a.equals("LIVESTREAM_MANAGE")
+                        || a.equals("TRACKING_REPLACE")
+                        || a.equals("ATTENDANCE_MANAGE"));
     }
 
     @Transactional(readOnly = true)

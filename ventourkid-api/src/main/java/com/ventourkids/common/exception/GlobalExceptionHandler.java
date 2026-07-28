@@ -34,7 +34,7 @@ public class GlobalExceptionHandler {
         String message = resolve(exception.getCode(), exception.getMessage(), locale);
         return ResponseEntity
                 .status(responseStatus(exception.getStatus()))
-                .body(ErrorResponse.of(exception.getCode(), message, exception.getStatus()));
+                .body(ErrorResponse.of(exception.getCode(), message, exception.getStatus(), exception.getDetails()));
     }
     /**
      * Handles validation errors and returns a structured error response.

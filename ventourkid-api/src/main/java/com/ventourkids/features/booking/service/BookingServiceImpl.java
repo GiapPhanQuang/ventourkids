@@ -260,6 +260,17 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse cancel(UUID id, String reason, Set<String> actorRoles, UUID actorAccountId) {
         Booking booking = getOrThrow(id);
+        // ADR-ALT-01: booking OFFLINE do sale sở hữu — school rep (kể cả sau khi trường onboard)
+        // không được hủy trên portal; Sales / Tour Manager vẫn hủy được.
+        if (booking.getChannel() == BookingChannel.OFFLINE
+                && actorRoles.contains("SCHOOL_REPRESENTATIVE")
+                && !actorRoles.contains("SALES_STAFF")
+                && !actorRoles.contains("TOUR_MANAGER")
+                && !actorRoles.contains("ADMIN")) {
+            throw new AppException("BKG_CHANNEL_INVALID",
+                    "OFFLINE bookings are managed by Sales — school cannot cancel via the portal",
+                    HttpStatus.CONFLICT);
+        }
         bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId, reason);
         return toResponse(bookingRepository.save(booking));
     }

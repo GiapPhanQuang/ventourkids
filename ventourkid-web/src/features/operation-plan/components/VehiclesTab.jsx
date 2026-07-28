@@ -685,7 +685,7 @@ function VehicleDetail({
           onClose={() => setAuthDialogOpen(false)}
           operationPlanId={plan.id}
           students={selectedStudentsForAuth}
-          bookingChannel={booking?.channel}
+          booking={booking}
           mode="staff"
           onSuccess={() => {
             void loadAuthRecords()

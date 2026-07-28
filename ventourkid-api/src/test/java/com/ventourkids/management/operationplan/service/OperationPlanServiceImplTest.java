@@ -170,6 +170,17 @@ class OperationPlanServiceImplTest {
         version.setItineraryItems(List.of(pickup, museum, dropoff));
         when(bookingVersionRepository.findById(bookingVersionId)).thenReturn(Optional.of(version));
 
+        UUID schoolId = UUID.randomUUID();
+        Booking booking = new Booking();
+        booking.setId(bookingId);
+        booking.setSchoolId(schoolId);
+        when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(booking));
+        School school = new School();
+        school.setId(schoolId);
+        school.setLatitude(21.0285);
+        school.setLongitude(105.8542);
+        when(schoolRepository.findById(schoolId)).thenReturn(Optional.of(school));
+
         Activity activity = new Activity();
         activity.setId(activityId);
         activity.setName("Bảo tàng Dân tộc học Việt Nam");
@@ -185,8 +196,12 @@ class OperationPlanServiceImplTest {
         assertThat(saved.get(0).getKind()).isEqualTo("PICKUP");
         assertThat(saved.get(0).getActivityId()).isNull();
         assertThat(saved.get(0).getName()).isEqualTo("Đón học sinh tại trường");
+        assertThat(saved.get(0).getLatitude()).isEqualTo(21.0285);
+        assertThat(saved.get(0).getLongitude()).isEqualTo(105.8542);
         assertThat(saved.get(2).getKind()).isEqualTo("DROPOFF");
         assertThat(saved.get(2).getActivityId()).isNull();
+        assertThat(saved.get(2).getLatitude()).isEqualTo(21.0285);
+        assertThat(saved.get(2).getLongitude()).isEqualTo(105.8542);
     }
 
     // OPPLAN-TC-102

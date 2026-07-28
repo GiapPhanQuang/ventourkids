@@ -9,7 +9,7 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
-import { acceptProposal, getActiveProposal, rejectProposal } from '../../api/bookingApi'
+import { acceptProposal, getActiveProposal, getBooking, rejectProposal } from '../../api/bookingApi'
 import { rejectProposalSchema } from '../../schemas/bookingSchemas'
 
 const itineraryKindLabel = (kind) => {
@@ -22,6 +22,7 @@ function ProposalReviewPage() {
   const { id: bookingId } = useParams()
   const navigate = useNavigate()
   const [proposal, setProposal] = useState(null)
+  const [booking, setBooking] = useState(null)
   const [loading, setLoading] = useState(true)
   const [decision, setDecision] = useState(null) // 'accept' | 'reject'
   const [submitting, setSubmitting] = useState(false)
@@ -32,9 +33,18 @@ function ProposalReviewPage() {
   } = useForm({ resolver: zodResolver(rejectProposalSchema), defaultValues: { reason: '' } })
 
   const reload = () => {
-    getActiveProposal(bookingId)
-      .then(setProposal)
-      .catch((error) => toast.error(error?.message || 'Không tải được đề xuất.'))
+    setLoading(true)
+    Promise.all([
+      getActiveProposal(bookingId).catch((error) => {
+        toast.error(error?.message || 'Không tải được đề xuất.')
+        return null
+      }),
+      getBooking(bookingId).catch(() => null),
+    ])
+      .then(([proposalData, bookingData]) => {
+        setProposal(proposalData)
+        setBooking(bookingData)
+      })
       .finally(() => setLoading(false))
   }
 
@@ -82,7 +92,9 @@ function ProposalReviewPage() {
     )
   }
 
-  const canDecide = proposal.status === 'SENT'
+  const isOffline = booking?.channel === 'OFFLINE'
+  // ADR-ALT-02: OFFLINE decisions go through signed contract / Sales proxy — not this page.
+  const canDecide = !isOffline && proposal.status === 'SENT'
   const totalAmount = Number(proposal.pricePerStudent || 0) * Number(proposal.numberOfStudents || 0)
 
   return (
@@ -233,6 +245,11 @@ function ProposalReviewPage() {
                 </Button>
               </div>
             )}
+          </div>
+        ) : isOffline ? (
+          <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Booking OFFLINE — chấp nhận đề xuất chỉ qua hợp đồng đã ký; từ chối do Sales ghi nhận hộ.
+            Trường không phản hồi đề xuất trên portal.
           </div>
         ) : null}
       </Card>

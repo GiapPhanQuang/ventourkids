@@ -18,9 +18,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Ensures system roles exist. New roles are seeded with default {@code ROLE_GRANTS};
- * existing {@code roles.permissions} are never overwritten (admin UI is source of truth after seed).
- * Permission catalog metadata lives in {@link com.ventourkids.features.identity.catalog.PermissionCatalog}.
+ * Ensures system roles exist. New roles are seeded with default {@code ROLE_GRANTS}.
+ * Existing {@code roles.permissions} are never overwritten — admin UI / DB jsonb is source of truth.
+ * {@link com.ventourkids.features.identity.catalog.PermissionCatalog} is metadata only (codes + labels).
  */
 @Component
 public class RbacBootstrapRunner implements ApplicationRunner {
@@ -67,9 +67,10 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "TOUR_REQUEST_VIEW_ASSIGNED",
                 "TOUR_REQUEST_REVIEW", "ROSTER_VIEW", "DOCUMENT_REVIEW", "TEACHER_VIEW",
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
-                "CONTRACT_VIEW", "CONTRACT_MANAGE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
+                "CONTRACT_VIEW", "CONTRACT_MANAGE", "CONTRACT_APPROVE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
                 "MEDIA_VIEW", "MEDIA_MODERATE",
+                "INCIDENT_VIEW", "INCIDENT_MANAGE",
                 // ADR-05 catalog/registry/operation-plan permissions (§ tourcatalog, resource-management,
                 // operation-plan-core) — restored 2026-07-21: missing here since this Java-driven bootstrap
                 // became the sole source of roles.permissions, silently locking every role (incl. ADMIN)
@@ -90,7 +91,8 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         // ACTIVITY_VIEW + DESTINATION_VIEW: sale cần xem catalog hoạt động/điểm đến khi tạo đề xuất.
         grants.put(AccountRole.SALES_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TOUR_REQUEST_VIEW_ASSIGNED",
-                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW",
+                "BOOKING_VIEW", "BOOKING_MANAGE", "CONTRACT_VIEW", "CONTRACT_MANAGE",
+                "LIVESTREAM_VIEW", "ROSTER_VIEW",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW"));
         // Đủ VIEW registry (V46) + full catalog quản lý (V39) + duyệt Operation Plan (V44, APPROVE
         // không MANAGE — operator giữ MANAGE) — TM không tự tay quản lý guide/provider/vehicle/tracker.
@@ -98,9 +100,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "APPROVAL_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "TOUR_REQUEST_REVIEW", "BOOKING_VIEW",
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
+                "CONTRACT_APPROVE",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "INCIDENT_VIEW", "INCIDENT_MANAGE",
                 "DATA_RETENTION_MANAGE", "TRACKING_ALERT_MANAGE", "TRACKING_POLICY_MANAGE",
-                "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE",
+                "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE", "ROSTER_VIEW",
                 "DESTINATION_VIEW", "DESTINATION_MANAGE", "ACTIVITY_VIEW", "ACTIVITY_MANAGE",
                 "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
                 "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "TRACKER_VIEW",

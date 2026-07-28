@@ -112,6 +112,10 @@ function StudentRosterPage() {
     () => bookings.find((booking) => booking.id === selectedBookingId) || null,
     [bookings, selectedBookingId],
   )
+  // School-rep auth mode is ONLINE-only (BE AUTHZ_OFFLINE_USE_PROXY).
+  const canRecordAuthOnSelected =
+    canRecordAuthStaff ||
+    (canRecordAuthSchool && selectedBooking?.channel !== 'OFFLINE')
 
   const fetchBookings = useCallback(async () => {
     try {
@@ -684,13 +688,13 @@ function StudentRosterPage() {
             classOptions={classOptions}
             selectedBookingId={selectedBookingId}
             onRefresh={handleRefreshStudents}
-            operationPlanId={canInvite || canRecordAuth ? operationPlan?.id : null}
+            operationPlanId={canInvite || canRecordAuthOnSelected ? operationPlan?.id : null}
             selectedIds={selectedStudentIds}
             onSelectionChange={handleStudentSelectionChange}
             inviteStatusMap={studentInviteStatusMap}
             onInvite={canInvite ? () => setParentInviteModal({ open: true, isResend: false }) : undefined}
             onResend={canInvite ? () => setParentInviteModal({ open: true, isResend: true }) : undefined}
-            onRecordAuthorization={canRecordAuth ? () => setAuthDialogOpen(true) : undefined}
+            onRecordAuthorization={canRecordAuthOnSelected ? () => setAuthDialogOpen(true) : undefined}
             totalElements={studentTotalElements}
             page={studentPage}
             pageSize={studentPageSize}
@@ -760,14 +764,16 @@ function StudentRosterPage() {
         />
       )}
 
-      {operationPlan && canRecordAuth && (
+      {operationPlan && canRecordAuthOnSelected && (
         <RecordAuthorizationDialog
           open={authDialogOpen}
           onClose={() => setAuthDialogOpen(false)}
           operationPlanId={operationPlan.id}
           students={selectedStudentsForInvite}
-          bookingChannel={selectedBooking?.channel}
-          mode={canRecordAuthSchool ? 'school' : 'staff'}
+          booking={selectedBooking}
+          mode={
+            canRecordAuthSchool && selectedBooking?.channel !== 'OFFLINE' ? 'school' : 'staff'
+          }
           onSuccess={() => {
             setSelectedStudentIds([])
             setAuthDialogOpen(false)

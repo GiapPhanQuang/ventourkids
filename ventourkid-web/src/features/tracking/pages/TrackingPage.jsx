@@ -40,7 +40,7 @@ import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
 import { toast } from 'sonner'
 
 import AppPageHeader from '../../../shared/components/AppPageHeader'
-import { USER_ROLES, getUserRole } from '../../auth/accessControl'
+import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
 import { trackingApi } from '../api/trackingApi'
 import Map4dMapPanel from '../components/Map4dMapPanel'
@@ -192,7 +192,6 @@ function AlertList({ alerts, canAcknowledge, canResolve, onAcknowledge, onResolv
 
 export default function TrackingPage() {
   const user = useAuthStore((state) => state.user)
-  const role = getUserRole(user)
   const [searchParams] = useSearchParams()
   const initialPlanId = searchParams.get('operationPlanId') || ''
   const [operationPage, setOperationPage] = useState({ content: [], number: 0, totalPages: 0 })
@@ -212,7 +211,7 @@ export default function TrackingPage() {
 
   const selectedOperation = (operationPage.content ?? [])
     .find((operation) => operation.operationPlanId === operationPlanId)
-  const requiresManagerClaim = role === USER_ROLES.TOUR_MANAGER
+  const requiresManagerClaim = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE, PERMISSIONS.TRACKING_STAFF_MANAGE])
     && Boolean(selectedOperation?.managerClaimable)
   const tracking = useTracking(requiresManagerClaim ? '' : operationPlanId)
 
@@ -288,8 +287,8 @@ export default function TrackingPage() {
     offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.trackerState)).length,
     alerts: tracking.activeAlerts.length,
   }
-  const canAcknowledge = [USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER].includes(role)
-  const canResolve = role === USER_ROLES.TOUR_MANAGER
+  const canAcknowledge = hasAnyPermission(user, [PERMISSIONS.TRACKING_ALERT_MANAGE])
+  const canResolve = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE, PERMISSIONS.TRACKING_POLICY_MANAGE])
 
   const handleAcknowledge = async (alert) => {
     setAlertBusy(true)

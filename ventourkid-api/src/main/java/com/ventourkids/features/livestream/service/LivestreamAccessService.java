@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 public class LivestreamAccessService {
 
     private static final Set<String> STAFF_OVERRIDE_AUTHORITIES = Set.of(
-            "ROLE_ADMIN", "ROLE_TOUR_MANAGER", "LIVESTREAM_MANAGE");
+            "LIVESTREAM_MANAGE");
 
     private final JdbcTemplate jdbcTemplate;
     private final OperationPlanRepository operationPlanRepository;

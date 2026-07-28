@@ -104,8 +104,11 @@ function BookingDetailPage() {
     )
   }
 
-  const canReviewProposal = booking.status === 'PROPOSAL_SENT'
-  const canCancel = ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
+  const isOffline = booking.channel === 'OFFLINE'
+  // ADR-ALT-02: OFFLINE — accept via signed contract / reject via Sales proxy, not school web.
+  const canReviewProposal = !isOffline && booking.status === 'PROPOSAL_SENT'
+  // ADR-ALT-01: OFFLINE bookings are sales-owned — school cannot cancel on portal.
+  const canCancel = !isOffline && ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const acceptedVersion = versions.find((v) => v.status === 'ACCEPTED') || versions[0]
   const canUploadSignedContract = contract?.status === 'APPROVED_FOR_SIGNING'
 
@@ -207,6 +210,12 @@ function BookingDetailPage() {
                 {booking.salesStaffName ? (
                   <p>
                     Sales phụ trách: <span className="font-medium">{booking.salesStaffName}</span>
+                  </p>
+                ) : null}
+                {isOffline ? (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Booking do Sales quản lý (OFFLINE). Quyết định đề xuất và hủy yêu cầu thực hiện qua
+                    Sales / hợp đồng ký — không thao tác trên portal trường.
                   </p>
                 ) : null}
               </div>

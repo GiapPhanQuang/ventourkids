@@ -3,6 +3,10 @@ import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import {
+  bookingRequiresPhoneProxy,
+  phoneProxyAttestationCopy,
+} from '../../booking/utils/bookingChannel'
+import {
   AUTHORIZATION_SCOPE_LABELS,
   AUTHORIZATION_SCOPES,
   recordAuthorizationsBySchool,
@@ -11,14 +15,18 @@ import {
 
 /**
  * School-managed paper consent (BR-23/24) — record 4 scopes for selected students.
- * mode: 'school' (School Rep ONLINE) | 'staff' (Ops/Sale; OFFLINE needs phone attestation)
+ * mode: 'school' (School Rep ONLINE only) | 'staff' (Ops/Sale; phone attestation when required)
+ *
+ * Pass `booking` (preferred) or legacy `bookingChannel` + `representativeHasAccount`.
  */
 export default function RecordAuthorizationDialog({
   open,
   onClose,
   operationPlanId,
   students = [],
+  booking,
   bookingChannel,
+  representativeHasAccount,
   mode = 'staff',
   onSuccess,
 }) {
@@ -29,7 +37,15 @@ export default function RecordAuthorizationDialog({
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const needsPhoneAttestation = mode === 'staff' && bookingChannel === 'OFFLINE'
+  const resolvedBooking = booking || {
+    channel: bookingChannel,
+    representativeHasAccount,
+  }
+  const isOffline = resolvedBooking.channel === 'OFFLINE'
+  // School mode is ONLINE-only (BE AUTHZ_OFFLINE_USE_PROXY).
+  const effectiveMode = mode === 'school' && !isOffline ? 'school' : 'staff'
+  const needsPhoneAttestation =
+    effectiveMode === 'staff' && bookingRequiresPhoneProxy(resolvedBooking)
 
   useEffect(() => {
     if (!open) return
@@ -52,6 +68,10 @@ export default function RecordAuthorizationDialog({
   const handleSave = async () => {
     if (!operationPlanId || students.length === 0) {
       toast.error('Chọn ít nhất một học sinh.')
+      return
+    }
+    if (mode === 'school' && isOffline) {
+      toast.error('Booking OFFLINE — ủy quyền ghi nhận bởi Sales/Ops kèm xác nhận điện thoại.')
       return
     }
     if (needsPhoneAttestation && !phoneConfirmed) {
@@ -77,7 +97,7 @@ export default function RecordAuthorizationDialog({
         confirmationNote: note.trim() || undefined,
         schoolConfirmedViaPhone: needsPhoneAttestation ? true : undefined,
       }
-      if (mode === 'school') {
+      if (effectiveMode === 'school') {
         await recordAuthorizationsBySchool(operationPlanId, payload)
       } else {
         await recordAuthorizationsByStaff(operationPlanId, payload)
@@ -107,6 +127,13 @@ export default function RecordAuthorizationDialog({
           ) : null}
         </p>
 
+        {mode === 'school' && isOffline ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Booking OFFLINE — nhà trường không ghi ủy quyền trên portal. Nhờ Sales/Ops ghi nhận hộ kèm
+            xác nhận điện thoại.
+          </p>
+        ) : null}
+
         <div className="space-y-2 rounded-lg border border-neutral-200 p-3">
           {AUTHORIZATION_SCOPES.map((scope) => (
             <label key={scope} className="flex items-center gap-2 text-sm text-neutral-800">
@@ -116,6 +143,7 @@ export default function RecordAuthorizationDialog({
                 onChange={(e) =>
                   setScopes((prev) => ({ ...prev, [scope]: e.target.checked }))
                 }
+                disabled={mode === 'school' && isOffline}
               />
               {AUTHORIZATION_SCOPE_LABELS[scope] || scope}
             </label>
@@ -127,10 +155,7 @@ export default function RecordAuthorizationDialog({
 
         {needsPhoneAttestation ? (
           <>
-            <p className="text-xs text-neutral-600">
-              Booking OFFLINE — xác nhận đã đối chiếu giấy ủy quyền với trường qua điện thoại hoặc tin
-              nhắn.
-            </p>
+            <p className="text-xs text-neutral-600">{phoneProxyAttestationCopy(resolvedBooking)}</p>
             <label className="flex items-start gap-2 text-xs text-neutral-800">
               <input
                 type="checkbox"
@@ -158,7 +183,12 @@ export default function RecordAuthorizationDialog({
           <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={saving}>
             Huỷ
           </Button>
-          <Button type="button" size="sm" onClick={handleSave} disabled={saving || students.length === 0}>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSave}
+            disabled={saving || students.length === 0 || (mode === 'school' && isOffline)}
+          >
             {saving ? 'Đang lưu…' : 'Lưu ủy quyền'}
           </Button>
         </div>

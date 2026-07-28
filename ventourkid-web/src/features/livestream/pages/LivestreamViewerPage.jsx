@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 
 import { useLivestreamViewer } from '../hooks/useLivestreamViewer'
 import { useAuthStore } from '../../auth/store/authStore'
-import { getUserRole, USER_ROLES } from '../../auth/accessControl'
+import { getUserRole, hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import VideoPlayer from '../components/VideoPlayer'
 import ChatPanel from '../components/ChatPanel'
 import SessionInfoCard from '../components/SessionInfoCard'
@@ -54,7 +54,7 @@ export default function LivestreamViewerPage() {
   } = useLivestreamViewer(tourId, user, role, sessionId)
 
   // Role-based access
-  const canStop = [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER].includes(role)
+  const canStop = hasAnyPermission(user, [PERMISSIONS.LIVESTREAM_MANAGE])
   // Fetch session info thật từ API
   const sessionQuery = useQuery({
     queryKey: ['livestream', 'session', tourId],

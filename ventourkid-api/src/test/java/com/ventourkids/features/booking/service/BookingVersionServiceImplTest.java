@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
@@ -553,6 +554,45 @@ class BookingVersionServiceImplTest {
         assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
         verify(bookingVersionRepository, never()).save(any());
         verify(bookingRepository, never()).save(any());
+        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
+    }
+
+    // === accept/reject — ADR-ALT-02: kênh OFFLINE không quyết định trên web ===
+    @Test
+    void accept_onOfflineBooking_shouldThrowChannelInvalid() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setChannel(BookingChannel.OFFLINE);
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.accept(VERSION_ID, SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
+        verify(bookingVersionRepository, never()).save(any());
+        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void reject_onOfflineBooking_shouldThrowChannelInvalid() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setChannel(BookingChannel.OFFLINE);
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.reject(VERSION_ID, "Giá cao", SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
+        verify(bookingVersionRepository, never()).save(any());
         verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
     }
 }

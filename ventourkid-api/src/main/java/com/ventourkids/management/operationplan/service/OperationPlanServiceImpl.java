@@ -133,6 +133,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeCheckpointsBySortOrder(plan.getId());
         seedBoardingAttendanceIfEmpty(plan);
         dedupeBoardingAttendance(plan.getId());
+        backfillSchoolCoordsOnSchoolSlots(plan);
         return plan;
     }
 
@@ -178,6 +179,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .stream()
                 .collect(Collectors.toMap(Activity::getId, a -> a));
 
+        School school = resolveSchoolForPlan(plan);
+
         int order = 0;
         for (BookingItineraryItem item : items) {
             OperationCheckpoint cp = new OperationCheckpoint();
@@ -188,16 +191,33 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             cp.setName(resolveCheckpointName(item, activitiesById));
             cp.setDescription(item.getDescription());
             cp.setPlannedStart(item.getStartDatetime());
-            // NORMAL item đã có activity → destination luôn có toạ độ sẵn trong catalog (G-COORD
-            // khỏi phải tra Map4D lại cho chỗ đã geocode rồi). PICKUP/DROPOFF (trường) và activity
-            // chưa có toạ độ vẫn null — operator tự tìm ở tab Lịch trình.
+            // NORMAL + activity → coords từ destination catalog.
+            // PICKUP/DROPOFF → coords từ schools.latitude/longitude (Map4D / managed create).
             Activity activity = item.getActivityId() != null ? activitiesById.get(item.getActivityId()) : null;
             if (activity != null && activity.getDestination() != null) {
                 cp.setLatitude(activity.getDestination().getLatitude());
                 cp.setLongitude(activity.getDestination().getLongitude());
+            } else if (isSchoolSlotKind(cp.getKind()) && school != null) {
+                cp.setLatitude(school.getLatitude());
+                cp.setLongitude(school.getLongitude());
             }
             operationCheckpointRepository.save(cp);
         }
+    }
+
+    /** Load school linked to the booking so PICKUP/DROPOFF can inherit Map4D coords. */
+    private School resolveSchoolForPlan(OperationPlan plan) {
+        if (plan.getBookingId() == null) {
+            return null;
+        }
+        return bookingRepository.findById(plan.getBookingId())
+                .map(Booking::getSchoolId)
+                .flatMap(schoolRepository::findById)
+                .orElse(null);
+    }
+
+    private static boolean isSchoolSlotKind(String kind) {
+        return "PICKUP".equalsIgnoreCase(kind) || "DROPOFF".equalsIgnoreCase(kind);
     }
 
     /** Ưu tiên title của itinerary; slot đón/trả có tên hệ thống; NORMAL fallback tên Activity. */
@@ -290,6 +310,32 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeCheckpointsBySortOrder(plan.getId());
         seedBoardingAttendanceIfEmpty(plan);
         dedupeBoardingAttendance(plan.getId());
+        // Plans seeded before school-coords inheritance: fill PICKUP/DROPOFF if still blank.
+        backfillSchoolCoordsOnSchoolSlots(plan);
+    }
+
+    /**
+     * For checkpoints already seeded without coords: copy school lat/lng onto PICKUP/DROPOFF
+     * when the school row has coordinates and the checkpoint is still blank.
+     */
+    private void backfillSchoolCoordsOnSchoolSlots(OperationPlan plan) {
+        School school = resolveSchoolForPlan(plan);
+        if (school == null || school.getLatitude() == null || school.getLongitude() == null) {
+            return;
+        }
+        List<OperationCheckpoint> checkpoints =
+                operationCheckpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        for (OperationCheckpoint cp : checkpoints) {
+            if (!isSchoolSlotKind(cp.getKind())) {
+                continue;
+            }
+            if (cp.getLatitude() != null && cp.getLongitude() != null) {
+                continue;
+            }
+            cp.setLatitude(school.getLatitude());
+            cp.setLongitude(school.getLongitude());
+            operationCheckpointRepository.save(cp);
+        }
     }
 
     /**

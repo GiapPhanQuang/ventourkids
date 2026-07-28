@@ -44,7 +44,7 @@ public class AuthorizationRecordController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'ROSTER_VIEW', 'BOOKING_VIEW') or hasRole('SCHOOL_REPRESENTATIVE') or hasRole('PARENT')")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'ROSTER_VIEW', 'BOOKING_VIEW') or hasRole('PARENT')")
     public ResponseEntity<ApiResponse<List<AuthorizationRecordResponse>>> list(
             @PathVariable UUID operationPlanId,
             @RequestParam(required = false) UUID rosterStudentId) {
@@ -65,7 +65,7 @@ public class AuthorizationRecordController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE', 'ROSTER_VIEW') or hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE', 'BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<List<AuthorizationRecordResponse>>> recordByStaff(
             @PathVariable UUID operationPlanId,
             @Valid @RequestBody RecordAuthorizationsRequest request,

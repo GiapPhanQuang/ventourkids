@@ -44,7 +44,7 @@ public class BookingVersionController {
     }
 
     @GetMapping("/api/v1/bookings/{bookingId}/proposal-template")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<ProposalTemplateResponse>> getProposalTemplate(@PathVariable UUID bookingId,
             Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -53,7 +53,7 @@ public class BookingVersionController {
     }
 
     @PostMapping("/api/v1/bookings/{bookingId}/versions")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<BookingVersionResponse>> createProposal(@PathVariable UUID bookingId,
             @Valid @RequestBody CreateProposalRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);

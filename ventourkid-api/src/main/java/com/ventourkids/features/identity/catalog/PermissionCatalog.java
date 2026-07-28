@@ -73,7 +73,8 @@ public final class PermissionCatalog {
         put(map, "BOOKING_MANAGE", "Manage bookings", "Manage tour bookings");
         put(map, "BOOKING_CONFIRM", "Confirm bookings", "Confirm tour bookings");
         put(map, "CONTRACT_VIEW", "View contracts", "View booking contracts");
-        put(map, "CONTRACT_MANAGE", "Manage contracts", "Manage booking contracts");
+        put(map, "CONTRACT_MANAGE", "Manage contracts", "Draft, edit, and submit booking contracts");
+        put(map, "CONTRACT_APPROVE", "Approve contracts", "Approve or reject contracts pending review");
         put(map, "ROSTER_VIEW", "View rosters", "View tour participant rosters");
         put(map, "DOCUMENT_REVIEW", "Review documents", "Review tour documents and consent records");
         put(map, "TEACHER_VIEW", "View teachers", "View teacher records");
@@ -104,6 +105,10 @@ public final class PermissionCatalog {
         put(map, "MEDIA_VIEW", "View tour media", "View approved tour media timeline");
         put(map, "MEDIA_MANAGE", "Manage media storage", "Manage stored media objects");
         put(map, "MEDIA_MODERATE", "Moderate tour media", "Review, approve, or reject uploaded tour media");
+        put(map, "INCIDENT_REPORT", "Report incidents", "Report tour safety incidents");
+        put(map, "INCIDENT_VIEW", "View incidents", "View tour incident records");
+        put(map, "INCIDENT_VIEW_CHILD", "View child incidents", "View incidents related to own child");
+        put(map, "INCIDENT_MANAGE", "Manage incidents", "Review and manage tour incidents");
         put(map, "AI_CHATBOT_MANAGE", "Manage AI chatbot", "Configure AI chatbot knowledge and settings");
         put(map, "BLOG_MANAGE", "Manage blog posts", "Create, update, publish, and archive blog posts");
         return Map.copyOf(map);

@@ -28,7 +28,7 @@ public class ContractController {
     }
 
     @PostMapping("/api/v1/booking-versions/{bookingVersionId}/contracts")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
     public ResponseEntity<ApiResponse<ContractResponse>> createDraft(@PathVariable UUID bookingVersionId,
             @Valid @RequestBody(required = false) CreateContractRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -39,7 +39,7 @@ public class ContractController {
     }
 
     @PatchMapping(value = "/api/v1/contracts/{id}/signed-file", consumes = "multipart/form-data")
-    @PreAuthorize("hasRole('SALES_STAFF') or hasRole('SCHOOL_REPRESENTATIVE')")
+    @PreAuthorize("hasAuthority('CONTRACT_MANAGE') or hasRole('SCHOOL_REPRESENTATIVE')")
     public ResponseEntity<ApiResponse<ContractResponse>> attachSignedFile(@PathVariable UUID id,
             @RequestParam("file") MultipartFile file, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -50,7 +50,7 @@ public class ContractController {
 
     /** Gửi duyệt nội dung TRƯỚC khi ký — routing có điều kiện (ADR-ALT-02): có thể auto-approve. */
     @PatchMapping("/api/v1/contracts/{id}/submit-review")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
     public ResponseEntity<ApiResponse<ContractResponse>> submitReview(@PathVariable UUID id,
             Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -60,7 +60,7 @@ public class ContractController {
 
     /** Hoàn tất hợp đồng SIGNED — kênh OFFLINE: contract-as-acceptance (ADR-ALT-02). */
     @PatchMapping("/api/v1/contracts/{id}/finalize")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
     public ResponseEntity<ApiResponse<ContractResponse>> finalizeSignedContract(@PathVariable UUID id,
             Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -70,7 +70,7 @@ public class ContractController {
 
     /** Sale sửa câu chữ điều khoản khi còn DRAFT (clause editable=true) — không cần tải/upload file. */
     @PatchMapping("/api/v1/contracts/{id}/clauses")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('CONTRACT_MANAGE')")
     public ResponseEntity<ApiResponse<ContractResponse>> updateClauses(@PathVariable UUID id,
             @Valid @RequestBody UpdateContractClausesRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -79,7 +79,7 @@ public class ContractController {
     }
 
     @PatchMapping("/api/v1/contracts/{id}/approve")
-    @PreAuthorize("hasRole('TOUR_MANAGER')")
+    @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")
     public ResponseEntity<ApiResponse<ContractResponse>> approve(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
         ContractResponse response = contractService.approve(id, actor.profileId(), actor.accountId());
@@ -87,7 +87,7 @@ public class ContractController {
     }
 
     @PatchMapping("/api/v1/contracts/{id}/reject")
-    @PreAuthorize("hasRole('TOUR_MANAGER')")
+    @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")
     public ResponseEntity<ApiResponse<ContractResponse>> reject(@PathVariable UUID id,
             @RequestBody RejectRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -96,7 +96,7 @@ public class ContractController {
     }
 
     @GetMapping("/api/v1/contracts")
-    @PreAuthorize("hasRole('TOUR_MANAGER')")
+    @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")
     public ResponseEntity<ApiResponse<List<ContractResponse>>> findByStatus(
             @RequestParam(defaultValue = "PENDING_REVIEW") ContractStatus status) {
         List<ContractResponse> response = contractService.findByStatus(status);

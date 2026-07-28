@@ -5,6 +5,7 @@ import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
 import com.ventourkids.features.booking.dto.ProposalTemplateResponse;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
@@ -420,6 +421,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     public BookingVersionResponse accept(UUID versionId, UUID schoolRepProfileId, UUID actorAccountId) {
         BookingVersion version = getOrThrow(versionId);
         assertCanView(version.getBooking(), schoolRepProfileId, Set.of("SCHOOL_REPRESENTATIVE"));
+        assertOnlineProposalDecision(version.getBooking());
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.ACCEPTED); // BR-112 — from here on, immutable
@@ -439,6 +441,7 @@ public class BookingVersionServiceImpl implements BookingVersionService {
     public BookingVersionResponse reject(UUID versionId, String reason, UUID schoolRepProfileId, UUID actorAccountId) {
         BookingVersion version = getOrThrow(versionId);
         assertCanView(version.getBooking(), schoolRepProfileId, Set.of("SCHOOL_REPRESENTATIVE"));
+        assertOnlineProposalDecision(version.getBooking());
         assertMutable(version);
 
         version.setStatus(BookingVersionStatus.VOID); // BR-110
@@ -451,6 +454,18 @@ public class BookingVersionServiceImpl implements BookingVersionService {
                 Set.of("SCHOOL_REPRESENTATIVE"), actorAccountId, reason);
         bookingRepository.save(version.getBooking());
         return toResponse(saved);
+    }
+
+    /**
+     * ADR-ALT-02 / BR-ALT-04: kênh OFFLINE — chấp nhận chỉ qua hợp đồng ký; từ chối chỉ qua
+     * {@code BookingService.recordRejection} (sale ghi nhận hộ). School rep không được quyết định trên web.
+     */
+    private void assertOnlineProposalDecision(Booking booking) {
+        if (booking.getChannel() == BookingChannel.OFFLINE) {
+            throw new AppException("BKG_CHANNEL_INVALID",
+                    "OFFLINE bookings: accept via signed contract; reject via Sales phone proxy — not school web decision",
+                    HttpStatus.CONFLICT);
+        }
     }
 
     @Override
