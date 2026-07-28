@@ -16,6 +16,8 @@ class LiveFaceCapturePanel extends StatefulWidget {
     this.enabled = true,
     this.title,
     this.subtitle,
+    this.requiredStableFrames = 2,
+    this.scanInterval = const Duration(milliseconds: 850),
   });
 
   final MobileFaceEmbeddingService faceService;
@@ -25,6 +27,8 @@ class LiveFaceCapturePanel extends StatefulWidget {
   final bool enabled;
   final String? title;
   final String? subtitle;
+  final int requiredStableFrames;
+  final Duration scanInterval;
 
   @override
   State<LiveFaceCapturePanel> createState() => _LiveFaceCapturePanelState();
@@ -136,7 +140,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   void _startScanLoop() {
     _timer?.cancel();
     if (!widget.enabled || _completed) return;
-    _timer = Timer.periodic(const Duration(milliseconds: 850), (_) {
+    _timer = Timer.periodic(widget.scanInterval, (_) {
       _scanOnce();
     });
   }
@@ -166,7 +170,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       setState(() => _status = detection.message);
       if (detection.ready) {
         _stableFrames += 1;
-        if (_stableFrames >= 2) {
+        if (_stableFrames >= widget.requiredStableFrames) {
           _completed = true;
           _timer?.cancel();
           setState(() => _status = 'Đã phát hiện khuôn mặt ổn định.');

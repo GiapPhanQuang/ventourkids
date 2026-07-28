@@ -30,6 +30,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   List<AttendanceTour> _tours = const [];
   List<AttendanceCheckpoint> _checkpoints = const [];
   List<AttendanceStudent> _students = const [];
+  AttendanceSessionDraft? _activeSession;
   String? _selectedTourId;
   String? _selectedCheckpointId;
   XFile? _capturedFile;
@@ -56,13 +57,15 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     });
 
     try {
+      final activeSession = await repository.getActiveSession();
       final tours = await repository.refreshTours();
       if (!mounted) return;
       final selectedTourId = _tourOrFirst(
-        _selectedTourId ?? widget.initialTourId,
+        _selectedTourId ?? activeSession?.tourId ?? widget.initialTourId,
         tours,
       );
       setState(() {
+        _activeSession = activeSession;
         _tours = tours;
         _selectedTourId = selectedTourId;
         _message = null;
@@ -71,13 +74,15 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         await _selectTour(selectedTourId, refresh: true);
       }
     } on Object catch (error) {
+      final activeSession = await repository.getActiveSession();
       final cachedTours = await repository.getCachedTours();
       if (!mounted) return;
       final selectedTourId = _tourOrFirst(
-        _selectedTourId ?? widget.initialTourId,
+        _selectedTourId ?? activeSession?.tourId ?? widget.initialTourId,
         cachedTours,
       );
       setState(() {
+        _activeSession = activeSession;
         _tours = cachedTours;
         _selectedTourId = selectedTourId;
         _message = cachedTours.isNotEmpty
@@ -115,7 +120,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       _selectedTourId = tourId;
       _selectedCheckpointId = previousTourId == tourId
           ? _selectedCheckpointId
-          : widget.initialCheckpointId;
+          : (_activeSession?.tourId == tourId
+                ? _activeSession?.checkpointId
+                : widget.initialCheckpointId);
       _checkpoints = const [];
       _error = null;
       _attendanceResult = null;
@@ -128,7 +135,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       setState(() {
         _checkpoints = cachedCheckpoints;
         _selectedCheckpointId = _checkpointOrFirst(
-          _selectedCheckpointId ?? widget.initialCheckpointId,
+          _selectedCheckpointId ??
+              (_activeSession?.tourId == tourId
+                  ? _activeSession?.checkpointId
+                  : widget.initialCheckpointId),
           cachedCheckpoints,
         );
       });
@@ -147,7 +157,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       setState(() {
         _checkpoints = checkpoints;
         _selectedCheckpointId = _checkpointOrFirst(
-          _selectedCheckpointId ?? widget.initialCheckpointId,
+          _selectedCheckpointId ??
+              (_activeSession?.tourId == tourId
+                  ? _activeSession?.checkpointId
+                  : widget.initialCheckpointId),
           checkpoints,
         );
       });
@@ -247,7 +260,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             tourId: tour.tourId,
             schoolId: tour.schoolId,
             checkpointId: checkpointId,
+            attendanceSessionId: _activeServerSessionId,
             imagePath: file.path,
+            topK: 1,
           );
       if (!mounted) return;
       setState(() {
@@ -295,6 +310,18 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       if (tour.tourId == _selectedTourId) return tour;
     }
     return null;
+  }
+
+  String? get _activeServerSessionId {
+    final session = _activeSession;
+    if (session == null ||
+        session.sessionId.isEmpty ||
+        session.sessionId.startsWith('local-') ||
+        session.tourId != _selectedTourId ||
+        session.checkpointId != _selectedCheckpointId) {
+      return null;
+    }
+    return session.sessionId;
   }
 
   AttendanceStudent? _studentForResult(FaceAttendanceCaptureResult? result) {
@@ -385,6 +412,8 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                     faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
                     pose: MobileFacePose.center,
                     enabled: canScan,
+                    requiredStableFrames: 1,
+                    scanInterval: const Duration(milliseconds: 500),
                     title: 'Tự quét khuôn mặt',
                     subtitle:
                         'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',

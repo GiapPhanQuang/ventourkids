@@ -579,13 +579,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     });
   }
 
-  void _openOnlineFaceScanner() {
+  Future<void> _openOnlineFaceScanner() async {
     final tourId = _selectedTourId;
     if (tourId == null || tourId.isEmpty) {
       _setError('Chọn tour trước khi quét khuôn mặt.');
       return;
     }
-    context.push(
+    await context.push(
       Uri(
         path: '/face-attendance',
         queryParameters: {
@@ -596,6 +596,8 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         },
       ).toString(),
     );
+    if (!mounted) return;
+    await _loadSessionResults();
   }
 
   Future<void> _deleteQuietly(String path) async {
@@ -715,6 +717,8 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       !_loadingFaceTemplates &&
       !_processingFace &&
       _lastFaceStudent == null;
+
+  bool get _showFaceControls => _mode == OfflineAttendanceMode.face;
 
   String _statusForStudent(AttendanceStudent student) {
     final localMark = _marksByStudent[student.rosterStudentId];
@@ -902,45 +906,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 },
                         ),
                         const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: SegmentedButton<OfflineAttendanceMode>(
-                            segments: const [
-                              ButtonSegment(
-                                value: OfflineAttendanceMode.face,
-                                icon: Icon(Icons.face_retouching_natural),
-                                label: Text('Khuôn mặt'),
-                              ),
-                              ButtonSegment(
-                                value: OfflineAttendanceMode.manual,
-                                icon: Icon(Icons.fact_check_outlined),
-                                label: Text('Thủ công'),
-                              ),
-                            ],
-                            selected: {_mode},
-                            onSelectionChanged: _startingSession
-                                ? null
-                                : (values) {
-                                    final mode = values.first;
-                                    setState(() {
-                                      _mode = mode;
-                                      _contentView =
-                                          _AttendanceContentView.students;
-                                      _lastFaceStudent = null;
-                                      _lastFaceFile = null;
-                                      _faceScanRound += 1;
-                                    });
-                                    if (mode == OfflineAttendanceMode.face &&
-                                        _selectedTourId != null) {
-                                      _loadFaceTemplates(
-                                        _selectedTourId!,
-                                        refresh: true,
-                                      );
-                                    }
-                                  },
-                          ),
-                        ),
-                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
@@ -994,41 +959,48 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  if (_mode == OfflineAttendanceMode.face) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<_AttendanceContentView>(
-                        segments: const [
-                          ButtonSegment(
-                            value: _AttendanceContentView.scanner,
-                            icon: Icon(Icons.camera_alt_outlined),
-                            label: Text('Quét'),
+                  if (_showFaceControls) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _hasConnection
+                                ? _openOnlineFaceScanner
+                                : () {
+                                    setState(() {
+                                      _contentView =
+                                          _AttendanceContentView.scanner;
+                                      _lastFaceStudent = null;
+                                      _lastFaceFile = null;
+                                      _faceScanRound += 1;
+                                    });
+                                  },
+                            icon: Icon(
+                              _hasConnection
+                                  ? Icons.cloud_upload_outlined
+                                  : Icons.camera_alt_outlined,
+                            ),
+                            label: Text(
+                              _hasConnection
+                                  ? 'Quét khuôn mặt'
+                                  : 'Quét offline',
+                            ),
                           ),
-                          ButtonSegment(
-                            value: _AttendanceContentView.students,
-                            icon: Icon(Icons.groups_outlined),
-                            label: Text('Danh sách'),
+                        ),
+                        if (!_hasConnection &&
+                            _contentView == _AttendanceContentView.scanner) ...[
+                          const SizedBox(width: 8),
+                          IconButton.outlined(
+                            tooltip: 'Xem danh sách',
+                            onPressed: () {
+                              setState(() {
+                                _contentView = _AttendanceContentView.students;
+                              });
+                            },
+                            icon: const Icon(Icons.groups_outlined),
                           ),
                         ],
-                        selected: {_contentView},
-                        onSelectionChanged: (values) {
-                          final nextView = values.first;
-                          if (nextView == _AttendanceContentView.scanner &&
-                              _hasConnection) {
-                            _openOnlineFaceScanner();
-                            return;
-                          }
-                          setState(() {
-                            _contentView = nextView;
-                            if (_contentView ==
-                                _AttendanceContentView.scanner) {
-                              _lastFaceStudent = null;
-                              _lastFaceFile = null;
-                              _faceScanRound += 1;
-                            }
-                          });
-                        },
-                      ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                   ],

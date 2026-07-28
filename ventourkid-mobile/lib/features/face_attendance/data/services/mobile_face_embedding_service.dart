@@ -214,11 +214,36 @@ class MobileFaceEmbeddingService {
     }
 
     final decoded = img.bakeOrientation(decodedRaw);
+    final normalized = _resizeForUpload(decoded);
     final normalizedPath =
         '${file.parent.path}${Platform.pathSeparator}face-upload-${DateTime.now().microsecondsSinceEpoch}.jpg';
     await File(
       normalizedPath,
-    ).writeAsBytes(img.encodeJpg(decoded, quality: 92), flush: true);
+    ).writeAsBytes(img.encodeJpg(normalized, quality: 94), flush: true);
+
+    final faces = await _faceDetector.processImage(
+      InputImage.fromFilePath(normalizedPath),
+    );
+    if (faces.length != 1) {
+      return normalizedPath;
+    }
+
+    final cropped = _cropFaceForUpload(normalized, faces.first);
+    final croppedPath =
+        '${file.parent.path}${Platform.pathSeparator}face-upload-crop-${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await File(croppedPath).writeAsBytes(
+      img.encodeJpg(_resizeForUpload(cropped, minSide: 640), quality: 94),
+      flush: true,
+    );
+
+    final croppedFaces = await _faceDetector.processImage(
+      InputImage.fromFilePath(croppedPath),
+    );
+    if (croppedFaces.length == 1) {
+      await _deleteQuietly(normalizedPath);
+      return croppedPath;
+    }
+    await _deleteQuietly(croppedPath);
     return normalizedPath;
   }
 
@@ -531,6 +556,47 @@ class MobileFaceEmbeddingService {
   String _fileName(String path) {
     final parts = path.split(RegExp(r'[\\/]'));
     return parts.isEmpty ? 'capture.jpg' : parts.last;
+  }
+
+  img.Image _resizeForUpload(img.Image source, {int minSide = 720}) {
+    final shortSide = math.min(source.width, source.height);
+    if (shortSide >= minSide) return source;
+    final scale = minSide / shortSide;
+    return img.copyResize(
+      source,
+      width: (source.width * scale).round(),
+      height: (source.height * scale).round(),
+      interpolation: img.Interpolation.cubic,
+    );
+  }
+
+  img.Image _cropFaceForUpload(img.Image source, Face face) {
+    final box = face.boundingBox;
+    final centerX = box.left + box.width / 2;
+    final centerY = box.top + box.height / 2;
+    final desiredSide = (math.max(box.width, box.height) * 2.35).round();
+    final cropSide = desiredSide
+        .clamp(1, math.min(source.width, source.height))
+        .toInt();
+    final x = (centerX - cropSide / 2)
+        .round()
+        .clamp(0, source.width - cropSide)
+        .toInt();
+    final y = (centerY - cropSide / 2)
+        .round()
+        .clamp(0, source.height - cropSide)
+        .toInt();
+
+    return img.copyCrop(source, x: x, y: y, width: cropSide, height: cropSide);
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
   }
 
   void dispose() {
