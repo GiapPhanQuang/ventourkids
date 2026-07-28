@@ -1,7 +1,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.ventourkids.io.vn/api',
+    defaultValue: 'http://192.168.0.235:8080/api',
   );
 
   static const String appEnv = String.fromEnvironment(
