@@ -3,6 +3,8 @@ import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined'
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
 import DirectionsBusOutlinedIcon from '@mui/icons-material/DirectionsBusOutlined'
 import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
+import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined'
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import dayjs from 'dayjs'
 import LiveBadge from './LiveBadge'
@@ -22,13 +24,37 @@ export default function SessionInfoCard({
   onStop,
   stopping = false,
 }) {
-  const { tourName, guideName, startedAt, viewerCount = 0, status = 'LIVE' } = session
+  const {
+    tourName,
+    schoolName,
+    guideName,
+    vehicleLabel,
+    checkpointName,
+    startedAt,
+    viewerCount = 0,
+    status = 'LIVE',
+  } = session
 
   const rows = [
     {
       icon: DirectionsBusOutlinedIcon,
       label: 'Tour',
-      value: tourName || '—',
+      value: tourName || session.title || '—',
+    },
+    schoolName && {
+      icon: SchoolOutlinedIcon,
+      label: 'Trường',
+      value: schoolName,
+    },
+    vehicleLabel && {
+      icon: DirectionsBusOutlinedIcon,
+      label: 'Xe / Nhóm',
+      value: vehicleLabel,
+    },
+    checkpointName && {
+      icon: PlaceOutlinedIcon,
+      label: 'Điểm tham quan',
+      value: checkpointName,
     },
     {
       icon: PersonOutlineOutlinedIcon,
@@ -45,7 +71,7 @@ export default function SessionInfoCard({
       label: 'Đang xem',
       value: `${viewerCount.toLocaleString('vi-VN')} người`,
     },
-  ]
+  ].filter(Boolean)
 
   return (
     <Paper

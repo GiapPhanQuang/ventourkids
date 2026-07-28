@@ -12,6 +12,7 @@ import com.ventourkids.features.livestream.repository.LivestreamSessionRepositor
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -72,6 +73,7 @@ class LivestreamServiceTest {
     @Mock private OperationCheckpointRepository checkpointRepository;
     @Mock private OperationVehicleRepository vehicleRepository;
     @Mock private TourGuideProfileRepository tourGuideProfileRepository;
+    @Mock private AccountRepository accountRepository;
     @Mock private KafkaEventPublisher kafkaEventPublisher;
     @Mock private JdbcTemplate jdbcTemplate;
 

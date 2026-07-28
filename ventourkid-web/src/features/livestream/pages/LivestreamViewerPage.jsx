@@ -18,15 +18,6 @@ import { getLivestreamSession } from '../api/livestreamApi'
 import PlayArrowOutlinedIcon from '@mui/icons-material/PlayArrowOutlined'
 import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
 
-// ─── Mock session data ──────────────────────────────────────────────────────
-const MOCK_SESSION = {
-  tourName: 'Science Museum Discovery',
-  guideName: 'Trần Văn B',
-  startedAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
-  viewerCount: 42,
-  status: 'LIVE',
-}
-
 /**
  * LivestreamViewerPage — W-LS-02
  * Trang xem Livestream đầy đủ cho Admin, Tour Manager, Parent (có consent)
@@ -57,16 +48,15 @@ export default function LivestreamViewerPage() {
   const canStop = [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER].includes(role)
   // Fetch session info thật từ API
   const sessionQuery = useQuery({
-    queryKey: ['livestream', 'session', tourId],
-    queryFn: () => getLivestreamSession(tourId),
+    queryKey: ['livestream', 'session', tourId, sessionId ?? 'default'],
+    queryFn: () => getLivestreamSession(tourId, sessionId),
     enabled: !!tourId,
     staleTime: 0,
     gcTime: 0,
     retry: 1,
   })
 
-  // Session info: ưu tiên data thật từ API, fallback mock
-  const session = sessionQuery.data?.data ?? MOCK_SESSION
+  const session = sessionQuery.data?.data ?? {}
 
   const isNoConsent = tokenQuery.error?.response?.status === 403
   const isEnded = session?.status === 'ENDED'
@@ -222,7 +212,7 @@ export default function LivestreamViewerPage() {
             Tours
           </Link>
           <Typography color="text.primary" sx={{ fontSize: 13, fontWeight: 600 }}>
-            {session.tourName} — Livestream
+            {(session.tourName || session.title || 'Livestream')} — Livestream
           </Typography>
         </Breadcrumbs>
 
@@ -288,7 +278,7 @@ export default function LivestreamViewerPage() {
               status={videoStatus}
               token={tokenQuery.data?.token}
               wsUrl={tokenQuery.data?.wsUrl}
-              tourName={session.tourName}
+              tourName={session.tourName || session.title}
               thumbnailUrl={session.thumbnailUrl}
               viewerCount={session.viewerCount}
               onReceiveData={handleReceiveData}
