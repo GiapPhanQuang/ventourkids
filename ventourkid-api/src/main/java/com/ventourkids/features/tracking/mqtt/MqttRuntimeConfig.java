@@ -34,15 +34,11 @@ public class MqttRuntimeConfig {
             throw new IllegalStateException("Tracking MQTT requires an ssl:// or wss:// broker URL");
         }
         if (config.trustStore() != null && !config.trustStore().isBlank()) {
-            java.util.Properties ssl = new java.util.Properties();
-            ssl.setProperty("com.ibm.ssl.trustStore", config.trustStore());
-            ssl.setProperty("com.ibm.ssl.trustStoreType",
-                    valueOrDefault(config.trustStoreType(), "PKCS12"));
-            if (config.trustStorePassword() != null) {
-                ssl.setProperty("com.ibm.ssl.trustStorePassword", config.trustStorePassword());
-            }
-            ssl.setProperty("com.ibm.ssl.protocol", "TLSv1.2");
-            options.setSSLProperties(ssl);
+            options.setSocketFactory(MqttSslSupport.socketFactory(
+                    config.trustStore(),
+                    config.trustStorePassword(),
+                    valueOrDefault(config.trustStoreType(), "PKCS12")));
+            options.setHttpsHostnameVerificationEnabled(true);
         }
         if (config.username() != null && !config.username().isBlank()) {
             options.setUserName(config.username());
