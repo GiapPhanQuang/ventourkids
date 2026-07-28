@@ -5,11 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.incident.dto.AttachEvidenceRequest;
 import com.ventourkids.features.incident.dto.CreateIncidentRequest;
+import com.ventourkids.features.incident.dto.IncidentEvidenceFileResponse;
 import com.ventourkids.features.incident.dto.IncidentEvidenceResponse;
 import com.ventourkids.features.incident.dto.IncidentReportResponse;
 import com.ventourkids.features.incident.dto.IncidentSummaryResponse;
 import com.ventourkids.features.incident.dto.MissingStudentRequest;
-import com.ventourkids.features.incident.entity.IncidentEvidence;
+import com.ventourkids.features.incident.entity.IncidentEvidenceItem;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentSeverity;
 import com.ventourkids.features.incident.entity.IncidentStatus;
@@ -17,13 +18,17 @@ import com.ventourkids.features.incident.entity.IncidentType;
 import com.ventourkids.features.incident.entity.ReporterRole;
 import com.ventourkids.features.incident.event.IncidentCreatedEvent;
 import com.ventourkids.features.incident.event.MissingStudentEscalatedEvent;
-import com.ventourkids.features.incident.repository.IncidentEvidenceRepository;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
+import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.features.media.service.MediaStorageService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,26 +47,34 @@ import java.util.stream.Collectors;
 public class IncidentServiceImpl implements IncidentService {
 
     private final IncidentReportRepository incidentRepository;
-    private final IncidentEvidenceRepository evidenceRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final IncidentTourContextResolver tourContextResolver;
+    private final IncidentDisplayContextService displayContextService;
+    private final MediaStorageService mediaStorageService;
 
     public IncidentServiceImpl(IncidentReportRepository incidentRepository,
-            IncidentEvidenceRepository evidenceRepository,
             ApplicationEventPublisher eventPublisher,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            IncidentTourContextResolver tourContextResolver,
+            IncidentDisplayContextService displayContextService,
+            MediaStorageService mediaStorageService) {
         this.incidentRepository = incidentRepository;
-        this.evidenceRepository = evidenceRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
+        this.tourContextResolver = tourContextResolver;
+        this.displayContextService = displayContextService;
+        this.mediaStorageService = mediaStorageService;
     }
 
     @Override
     @Transactional
     public IncidentReportResponse createIncident(CreateIncidentRequest req, UUID actorId) {
+        TourContext tour = tourContextResolver.resolve(req.getTourId(), req.getTourInstanceId());
+
         IncidentReport report = new IncidentReport();
-        report.setTourId(req.getTourId());
-        report.setTourInstanceId(req.getTourInstanceId());
+        report.setTourId(tour.bookingId());
+        report.setTourInstanceId(tour.operationPlanId());
         report.setReporterId(actorId);
         report.setReporterRole(req.getReporterRole());
         report.setIncidentType(req.getIncidentType());
@@ -73,6 +86,7 @@ public class IncidentServiceImpl implements IncidentService {
         report.setLatitude(req.getLatitude());
         report.setLongitude(req.getLongitude());
         report.setOfflineCreated(req.isOfflineCreated());
+        report.setEvidences(IncidentEvidenceSupport.fromRequests(req.getEvidences(), actorId));
 
         if (req.getAffectedStudentIds() != null && !req.getAffectedStudentIds().isEmpty()) {
             report.setAffectedStudentIds(serializeIds(req.getAffectedStudentIds()));
@@ -84,7 +98,7 @@ public class IncidentServiceImpl implements IncidentService {
                 saved.getIncidentType(), saved.getSeverity(),
                 actorId, Instant.now()));
 
-        return toDetailResponse(saved, List.of());
+        return toDetailResponse(saved);
     }
 
     @Override
@@ -96,24 +110,52 @@ public class IncidentServiceImpl implements IncidentService {
                     "Cannot attach evidence to a closed incident", HttpStatus.CONFLICT);
         }
 
-        IncidentEvidence evidence = new IncidentEvidence();
-        evidence.setIncidentId(incidentId);
-        evidence.setEvidenceType(req.getEvidenceType());
-        evidence.setFileUrl(req.getFileUrl());
-        evidence.setNoteContent(req.getNoteContent());
-        evidence.setDescription(req.getDescription());
-        evidence.setUploadedBy(actorId);
+        IncidentEvidenceItem item = IncidentEvidenceSupport.fromRequest(req, actorId);
+        List<IncidentEvidenceItem> updated = IncidentEvidenceSupport.ensureMutable(report.getEvidences());
+        updated.add(item);
+        report.setEvidences(updated);
+        incidentRepository.save(report);
 
-        IncidentEvidence saved = evidenceRepository.save(evidence);
-        return toEvidenceResponse(saved);
+        return IncidentEvidenceSupport.toResponses(
+                incidentId,
+                List.of(item),
+                evidence -> IncidentEvidenceSupport.resolveFileUrl(evidence, mediaStorageService)).get(0);
+    }
+
+    @Override
+    @Transactional
+    public IncidentEvidenceFileResponse uploadEvidenceFile(UUID tourId, MultipartFile file, UUID actorId) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException("INC_INVALID_FILE", "Evidence file is required", HttpStatus.BAD_REQUEST);
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
+            throw new AppException("INC_INVALID_FILE",
+                    "Only image files are supported for incident evidence", HttpStatus.BAD_REQUEST);
+        }
+        TourContext tour = tourContextResolver.resolve(tourId, tourId);
+        UUID storageTourId = tour.operationPlanId() != null ? tour.operationPlanId() : tour.bookingId();
+        try {
+            byte[] bytes = file.getBytes();
+            DocumentMetadata metadata = mediaStorageService.uploadTourMedia(
+                    bytes, file.getOriginalFilename(), contentType, storageTourId);
+            String fileUrl = mediaStorageService.generatePresignedGetUrl(metadata.getId());
+            return new IncidentEvidenceFileResponse(metadata.getId(), fileUrl);
+        } catch (IOException exception) {
+            throw new AppException("INC_UPLOAD_FAILED",
+                    "Failed to read evidence file", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     @Override
     @Transactional
     public IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId) {
+        TourContext tour = tourContextResolver.resolve(req.getTourId(), null);
+
         // UC-EMG-01: Create a LOST_STUDENT / CRITICAL incident with auto-attached context.
         IncidentReport report = new IncidentReport();
-        report.setTourId(req.getTourId());
+        report.setTourId(tour.bookingId());
+        report.setTourInstanceId(tour.operationPlanId());
         report.setReporterId(actorId);
         // Reporter role inferred from context — default to TOUR_GUIDE for EMG path.
         report.setReporterRole(ReporterRole.TOUR_GUIDE);
@@ -128,6 +170,7 @@ public class IncidentServiceImpl implements IncidentService {
         report.setLastCheckpointId(req.getLastCheckpointId());
         report.setLastTrackerSnapshot(buildMissingStudentTrackerSnapshot(req));
         report.setOfflineCreated(req.isOfflineCreated());
+        report.setEvidences(IncidentEvidenceSupport.emptyList());
 
         // TODO (Phase 4): replace the placeholder telemetry envelope with
         // live Tracker/Checkpoint service lookups when those APIs are available.
@@ -144,22 +187,34 @@ public class IncidentServiceImpl implements IncidentService {
                 req.getStudentDeviceId(),
                 Instant.now()));
 
-        return toDetailResponse(saved, List.of());
+        return toDetailResponse(saved);
     }
 
     @Override
     public IncidentReportResponse getIncidentById(UUID incidentId, UUID actorId) {
         IncidentReport report = getReportOrThrow(incidentId);
-        List<IncidentEvidence> evidences = evidenceRepository.findByIncidentIdOrderByUploadedAtAsc(incidentId);
-        return toDetailResponse(report, evidences);
+        return toDetailResponse(report);
     }
 
     @Override
     public List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter) {
-        List<IncidentReport> reports = statusFilter != null
-                ? incidentRepository.findByTourIdAndStatusOrderByCreatedAtDesc(tourId, statusFilter)
-                : incidentRepository.findByTourIdOrderByCreatedAtDesc(tourId);
+        TourContext tour = tourContextResolver.resolve(tourId, null);
+        List<IncidentReport> reports = tour.incomingWasOperationPlan() && tour.operationPlanId() != null
+                ? listByOperationPlan(tour.operationPlanId(), statusFilter)
+                : listByBooking(tour.bookingId(), statusFilter);
         return reports.stream().map(this::toSummaryResponse).toList();
+    }
+
+    private List<IncidentReport> listByOperationPlan(UUID operationPlanId, IncidentStatus statusFilter) {
+        return statusFilter != null
+                ? incidentRepository.findByTourInstanceIdAndStatusOrderByCreatedAtDesc(operationPlanId, statusFilter)
+                : incidentRepository.findByTourInstanceIdOrderByCreatedAtDesc(operationPlanId);
+    }
+
+    private List<IncidentReport> listByBooking(UUID bookingId, IncidentStatus statusFilter) {
+        return statusFilter != null
+                ? incidentRepository.findByTourIdAndStatusOrderByCreatedAtDesc(bookingId, statusFilter)
+                : incidentRepository.findByTourIdOrderByCreatedAtDesc(bookingId);
     }
 
     @Override
@@ -259,10 +314,14 @@ public class IncidentServiceImpl implements IncidentService {
         return deserializeIds(json).size();
     }
 
-    private IncidentReportResponse toDetailResponse(IncidentReport r, List<IncidentEvidence> evidences) {
+    private IncidentReportResponse toDetailResponse(IncidentReport r) {
+        IncidentDisplayContextService.TourDisplay tour =
+                displayContextService.resolveTour(r.getTourId(), r.getTourInstanceId());
         return new IncidentReportResponse(
                 r.getId(), r.getTourId(), r.getTourInstanceId(),
                 r.getReporterId(), r.getReporterRole(),
+                tour.tourName(), tour.schoolName(),
+                displayContextService.resolveReporterName(r.getReporterId()),
                 r.getIncidentType(), r.getSeverity(), r.getStatus(),
                 r.getTitle(), r.getDescription(),
                 r.getIncidentTime(), r.getLocationText(), r.getLatitude(), r.getLongitude(),
@@ -271,23 +330,24 @@ public class IncidentServiceImpl implements IncidentService {
                 r.getAcknowledgedBy(), r.getAcknowledgedAt(),
                 r.getResolvedBy(), r.getResolvedAt(), r.getResolutionNote(),
                 r.isOfflineCreated(),
-                evidences.stream().map(this::toEvidenceResponse).toList(),
+                IncidentEvidenceSupport.toResponses(
+                        r.getId(),
+                        r.getEvidences(),
+                        item -> IncidentEvidenceSupport.resolveFileUrl(item, mediaStorageService)),
                 r.getCreatedAt(), r.getUpdatedAt());
     }
 
     private IncidentSummaryResponse toSummaryResponse(IncidentReport r) {
+        IncidentDisplayContextService.TourDisplay tour =
+                displayContextService.resolveTour(r.getTourId(), r.getTourInstanceId());
         return new IncidentSummaryResponse(
-                r.getId(), r.getTourId(),
+                r.getId(), r.getTourId(), r.getTourInstanceId(),
                 r.getIncidentType(), r.getSeverity(), r.getStatus(),
                 r.getTitle(), r.getIncidentTime(), r.getLocationText(),
                 countAffectedStudents(r.getAffectedStudentIds()),
+                tour.tourName(), tour.schoolName(),
+                displayContextService.resolveReporterName(r.getReporterId()),
+                r.getReporterRole(),
                 r.getCreatedAt(), r.getUpdatedAt());
-    }
-
-    private IncidentEvidenceResponse toEvidenceResponse(IncidentEvidence e) {
-        return new IncidentEvidenceResponse(
-                e.getId(), e.getIncidentId(), e.getEvidenceType(),
-                e.getFileUrl(), e.getNoteContent(), e.getDescription(),
-                e.getUploadedBy(), e.getUploadedAt());
     }
 }

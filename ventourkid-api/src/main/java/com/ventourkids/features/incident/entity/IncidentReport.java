@@ -8,8 +8,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -142,6 +146,13 @@ public class IncidentReport {
     @Column(name = "is_offline_created", nullable = false)
     private boolean offlineCreated = false;
 
+    /**
+     * Append-only evidence list (UC-INC-02, BR-59). Stored as jsonb on the report row.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "evidences", columnDefinition = "jsonb", nullable = false)
+    private List<IncidentEvidenceItem> evidences = new ArrayList<>();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -233,6 +244,11 @@ public class IncidentReport {
 
     public boolean isOfflineCreated() { return offlineCreated; }
     public void setOfflineCreated(boolean offlineCreated) { this.offlineCreated = offlineCreated; }
+
+    public List<IncidentEvidenceItem> getEvidences() { return evidences; }
+    public void setEvidences(List<IncidentEvidenceItem> evidences) {
+        this.evidences = evidences == null ? new ArrayList<>() : evidences;
+    }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

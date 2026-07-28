@@ -99,6 +99,10 @@ public final class PermissionCatalog {
         put(map, "MEDIA_VIEW", "View tour media", "View approved tour media timeline");
         put(map, "MEDIA_MANAGE", "Manage media storage", "Manage stored media objects");
         put(map, "MEDIA_MODERATE", "Moderate tour media", "Review, approve, or reject uploaded tour media");
+        put(map, "INCIDENT_REPORT", "Report incidents", "Create incident reports and attach evidence from the field");
+        put(map, "INCIDENT_VIEW", "View incidents", "View incident details and tour incident lists");
+        put(map, "INCIDENT_VIEW_CHILD", "View child incidents", "View incident reports related to a linked child");
+        put(map, "INCIDENT_MANAGE", "Manage incidents", "Acknowledge, escalate, and resolve incidents");
         put(map, "BLOG_MANAGE", "Manage blog posts", "Create, update, publish, and archive blog posts");
         return Map.copyOf(map);
     }

@@ -4,7 +4,9 @@ import {
   INCIDENT_TYPE_LABELS,
   INCIDENT_SEVERITY_COLORS,
   IncidentStatus,
+  REPORTER_ROLE_LABELS,
 } from '../types/incident.types'
+import { incidentTheme as t } from '../incidentTheme'
 
 /**
  * IncidentDetailPanel — Right-side slide-in panel for full incident detail.
@@ -34,8 +36,8 @@ export function IncidentDetailPanel({
   const canAcknowledge = incident?.status === IncidentStatus.OPEN
   const canEscalate = incident?.status !== IncidentStatus.RESOLVED &&
     incident?.status !== IncidentStatus.CLOSED
-  const canResolve = incident?.status !== IncidentStatus.RESOLVED &&
-    incident?.status !== IncidentStatus.CLOSED
+  const canResolve = incident?.status === IncidentStatus.ACKNOWLEDGED ||
+    incident?.status === IncidentStatus.ESCALATED
   const severityColor = incident
     ? INCIDENT_SEVERITY_COLORS[incident.severity] ?? '#9E9E9E'
     : '#9E9E9E'
@@ -69,21 +71,26 @@ export function IncidentDetailPanel({
           {/* Action buttons */}
           <div style={styles.actionRow}>
             {canAcknowledge && (
-              <button style={styles.ackBtn} onClick={onAcknowledge}>
+              <button style={styles.ackBtn} onClick={onAcknowledge} title="Xác nhận đã nhận được báo cáo và bắt đầu xử lý">
                 ✓ Tiếp nhận
               </button>
             )}
             {canEscalate && (
-              <button style={styles.escalateBtn} onClick={onEscalate}>
+              <button style={styles.escalateBtn} onClick={onEscalate} title="Tăng mức độ nghiêm trọng khi sự cố phức tạp hơn">
                 ⬆ Leo thang
               </button>
             )}
             {canResolve && (
-              <button style={styles.resolveBtn} onClick={onResolve}>
+              <button style={styles.resolveBtn} onClick={onResolve} title="Ghi nhận sự cố đã được xử lý xong">
                 ✅ Giải quyết
               </button>
             )}
           </div>
+          {incident.status === IncidentStatus.OPEN && (
+            <p style={styles.workflowHint}>
+              Bước 1: nhấn <strong>Tiếp nhận</strong> để xác nhận đã nhận báo cáo. Sau đó mới có thể <strong>Giải quyết</strong>.
+            </p>
+          )}
 
           {/* Meta info */}
           <div style={styles.section}>
@@ -98,8 +105,14 @@ export function IncidentDetailPanel({
                 <MetaItem icon="🗺" label="Tọa độ GPS"
                   value={`${incident.latitude.toFixed(5)}, ${incident.longitude.toFixed(5)}`} />
               )}
+              <MetaItem icon="🚌" label="Chuyến tour"
+                value={incident.tourName ?? 'Chuyến đi'} />
+              {incident.schoolName && (
+                <MetaItem icon="🏫" label="Trường"
+                  value={incident.schoolName} />
+              )}
               <MetaItem icon="👤" label="Người báo cáo"
-                value={`${incident.reporterId} (${incident.reporterRole})`} />
+                value={`${incident.reporterName ?? 'Không rõ'} (${REPORTER_ROLE_LABELS[incident.reporterRole] ?? incident.reporterRole ?? '—'})`} />
               {incident.acknowledgedAt && (
                 <MetaItem icon="✅" label="Đã tiếp nhận lúc"
                   value={new Date(incident.acknowledgedAt).toLocaleString('vi-VN')} />
@@ -145,19 +158,23 @@ export function IncidentDetailPanel({
             </div>
           )}
 
-          {/* Evidence */}
-          {incident.evidences?.length > 0 && (
-            <div style={styles.section}>
-              <p style={styles.sectionTitle}>
-                Bằng chứng ({incident.evidences.length})
-              </p>
+          {/* Evidence from field report (stored on incident_reports.evidences) */}
+          <div style={styles.section}>
+            <p style={styles.sectionTitle}>
+              Bằng chứng từ hiện trường ({incident.evidences?.length ?? 0})
+            </p>
+            {incident.evidences?.length > 0 ? (
               <div style={styles.evidenceList}>
                 {incident.evidences.map((ev) => (
                   <EvidenceItem key={ev.id} evidence={ev} />
                 ))}
               </div>
-            </div>
-          )}
+            ) : (
+              <p style={styles.evidenceEmpty}>
+                HDV/GV chưa đính kèm ảnh hoặc ghi chú khi báo cáo.
+              </p>
+            )}
+          </div>
         </div>
       ) : null}
     </div>
@@ -167,10 +184,10 @@ export function IncidentDetailPanel({
 function MetaItem({ icon, label, value }) {
   return (
     <div style={{ marginBottom: '10px' }}>
-      <span style={{ fontSize: '11px', color: '#6B7280', display: 'block' }}>
+      <span style={{ fontSize: '11px', color: t.text.secondary, display: 'block' }}>
         {icon} {label}
       </span>
-      <span style={{ fontSize: '13px', color: '#D1D5DB', fontWeight: 500 }}>
+      <span style={{ fontSize: '13px', color: t.text.primary, fontWeight: 500 }}>
         {value}
       </span>
     </div>
@@ -214,8 +231,8 @@ const styles = {
   panel: {
     width: '420px',
     minWidth: '380px',
-    backgroundColor: '#1A1D27',
-    borderLeft: '1px solid #2D3047',
+    backgroundColor: t.surface.card,
+    borderLeft: `1px solid ${t.border.default}`,
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
@@ -223,85 +240,105 @@ const styles = {
   },
   panelHeader: {
     padding: '20px',
-    borderBottom: '1px solid #2D3047',
+    borderBottom: `1px solid ${t.border.default}`,
     display: 'flex',
     gap: '12px',
     alignItems: 'flex-start',
-    backgroundColor: '#13151F',
+    backgroundColor: t.surface.subtle,
   },
   headerBadges: {
     display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px',
   },
   panelTitle: {
-    color: '#F9FAFB', fontSize: '16px', fontWeight: 700,
+    color: t.text.primary, fontSize: '16px', fontWeight: 700,
     margin: '0 0 4px 0',
   },
-  incidentType: { color: '#9CA3AF', fontSize: '12px', margin: 0 },
+  incidentType: { color: t.text.secondary, fontSize: '12px', margin: 0 },
   closeBtn: {
     background: 'none', border: 'none',
-    color: '#6B7280', fontSize: '18px', cursor: 'pointer',
+    color: t.text.muted, fontSize: '18px', cursor: 'pointer',
     padding: '0', flexShrink: 0,
   },
   offlineBadge: {
-    fontSize: '11px', color: '#FCD34D',
-    backgroundColor: '#78350F44', border: '1px solid #FCD34D44',
+    fontSize: '11px', color: '#B45309',
+    backgroundColor: '#FFFBEB', border: '1px solid #FDE68A',
     padding: '2px 8px', borderRadius: '20px',
   },
   loading: {
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    flex: 1, color: '#6B7280', fontSize: '14px',
+    flex: 1, color: t.text.secondary, fontSize: '14px',
   },
   body: { padding: '20px', flex: 1 },
   actionRow: {
-    display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '20px',
+    display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px',
+  },
+  workflowHint: {
+    color: t.text.secondary,
+    fontSize: '12px',
+    lineHeight: 1.5,
+    margin: '0 0 16px 0',
+    padding: '10px 12px',
+    backgroundColor: '#FFFBEB',
+    border: '1px solid #FDE68A',
+    borderRadius: '8px',
   },
   ackBtn: {
     padding: '8px 14px', borderRadius: '8px',
-    border: '1px solid #34D39944', backgroundColor: '#34D39922',
-    color: '#34D399', fontWeight: 700, cursor: 'pointer', fontSize: '13px',
+    border: '1px solid #A7F3D0', backgroundColor: '#ECFDF5',
+    color: '#059669', fontWeight: 700, cursor: 'pointer', fontSize: '13px',
   },
   escalateBtn: {
     padding: '8px 14px', borderRadius: '8px',
-    border: '1px solid #F4433644', backgroundColor: '#F4433622',
-    color: '#F44336', fontWeight: 700, cursor: 'pointer', fontSize: '13px',
+    border: '1px solid #FECACA', backgroundColor: '#FEF2F2',
+    color: '#DC2626', fontWeight: 700, cursor: 'pointer', fontSize: '13px',
   },
   resolveBtn: {
     padding: '8px 14px', borderRadius: '8px',
-    border: '1px solid #10B98144', backgroundColor: '#10B98122',
-    color: '#10B981', fontWeight: 700, cursor: 'pointer', fontSize: '13px',
+    border: '1px solid #A7F3D0', backgroundColor: '#ECFDF5',
+    color: '#059669', fontWeight: 700, cursor: 'pointer', fontSize: '13px',
   },
   section: { marginBottom: '20px' },
   sectionTitle: {
-    color: '#9CA3AF', fontSize: '11px', fontWeight: 700,
+    color: t.text.muted, fontSize: '11px', fontWeight: 700,
     textTransform: 'uppercase', letterSpacing: '0.05em',
     marginBottom: '10px',
   },
   metaGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' },
   description: {
-    color: '#D1D5DB', fontSize: '13px', lineHeight: '1.6',
-    backgroundColor: '#13151F', borderRadius: '8px', padding: '12px',
+    color: t.text.primary, fontSize: '13px', lineHeight: '1.6',
+    backgroundColor: t.surface.subtle, borderRadius: '8px', padding: '12px',
+    border: `1px solid ${t.border.light}`,
   },
   studentList: { display: 'flex', flexWrap: 'wrap', gap: '6px' },
   studentChip: {
-    fontSize: '12px', color: '#A78BFA',
-    backgroundColor: '#7C3AED22', border: '1px solid #7C3AED44',
+    fontSize: '12px', color: '#6D28D9',
+    backgroundColor: '#EDE9FE', border: '1px solid #DDD6FE',
     padding: '4px 10px', borderRadius: '20px',
   },
   resolutionBox: {
-    backgroundColor: '#064E3B', border: '1px solid #10B98144',
+    backgroundColor: '#ECFDF5', border: '1px solid #A7F3D0',
     borderRadius: '8px', padding: '12px',
-    color: '#A7F3D0', fontSize: '13px', lineHeight: '1.6',
+    color: '#065F46', fontSize: '13px', lineHeight: '1.6',
   },
   evidenceList: { display: 'flex', flexDirection: 'column', gap: '10px' },
+  evidenceEmpty: {
+    color: t.text.muted,
+    fontSize: '13px',
+    margin: 0,
+    padding: '12px',
+    backgroundColor: '#F9FAFB',
+    border: `1px dashed ${t.border}`,
+    borderRadius: '8px',
+  },
   evidenceItem: {
-    backgroundColor: '#13151F', borderRadius: '8px',
-    padding: '12px', border: '1px solid #2D3047',
+    backgroundColor: t.surface.subtle, borderRadius: '8px',
+    padding: '12px', border: `1px solid ${t.border.default}`,
   },
   evidenceImg: {
     width: '100%', borderRadius: '6px',
     maxHeight: '200px', objectFit: 'cover', marginBottom: '6px',
   },
-  noteText: { color: '#D1D5DB', fontSize: '13px', margin: '0 0 6px 0' },
-  fileLink: { color: '#60A5FA', fontSize: '13px', display: 'block', marginBottom: '6px' },
-  evidenceMeta: { color: '#6B7280', fontSize: '11px' },
+  noteText: { color: t.text.primary, fontSize: '13px', margin: '0 0 6px 0' },
+  fileLink: { color: '#2563EB', fontSize: '13px', display: 'block', marginBottom: '6px' },
+  evidenceMeta: { color: t.text.muted, fontSize: '11px' },
 }

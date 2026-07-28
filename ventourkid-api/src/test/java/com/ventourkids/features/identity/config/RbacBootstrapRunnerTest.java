@@ -48,6 +48,7 @@ class RbacBootstrapRunnerTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(tourGuide.getPermissions())
-                .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE");
+                .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
+                        "INCIDENT_REPORT", "INCIDENT_VIEW");
     }
 }

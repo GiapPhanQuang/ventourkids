@@ -19,7 +19,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.MediaType;
+import com.ventourkids.features.incident.dto.IncidentEvidenceFileResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -30,11 +34,18 @@ import java.util.UUID;
  * <p>Used by the Mobile app (Tour Guide, Teacher). No DELETE endpoint exists
  * by design — incident records are never deleted (BR-58).</p>
  *
- * <p>Authorization is permission-based ({@code hasAuthority}) per ADR-05.</p>
+ * <p>Authorization is permission-based ({@code hasAuthority}) per ADR-05.
+ * {@code TRACKING_INCIDENT_MANAGE} is accepted as a transitional alias for field
+ * actors whose JWT was issued before {@code INCIDENT_*} codes were seeded.</p>
  */
 @RestController
 @RequestMapping("/api/v1/incidents")
 public class IncidentController {
+
+    private static final String FIELD_REPORT =
+            "hasAnyAuthority('INCIDENT_REPORT', 'INCIDENT_MANAGE', 'TRACKING_INCIDENT_MANAGE')";
+    private static final String FIELD_VIEW =
+            "hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE', 'TRACKING_INCIDENT_MANAGE')";
 
     private final IncidentService incidentService;
 
@@ -46,7 +57,7 @@ public class IncidentController {
      * Create a new incident report (UC-INC-01, UC-GUI-03).
      */
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('INCIDENT_REPORT', 'INCIDENT_MANAGE')")
+    @PreAuthorize(FIELD_REPORT)
     public ResponseEntity<ApiResponse<IncidentReportResponse>> create(
             @Valid @RequestBody CreateIncidentRequest req,
             Authentication authentication) {
@@ -58,7 +69,7 @@ public class IncidentController {
      * Attach evidence to an existing incident (UC-INC-02).
      */
     @PostMapping("/{id}/evidence")
-    @PreAuthorize("hasAnyAuthority('INCIDENT_REPORT', 'INCIDENT_MANAGE')")
+    @PreAuthorize(FIELD_REPORT)
     public ResponseEntity<ApiResponse<IncidentEvidenceResponse>> attachEvidence(
             @PathVariable UUID id,
             @Valid @RequestBody AttachEvidenceRequest req,
@@ -68,10 +79,24 @@ public class IncidentController {
     }
 
     /**
+     * Upload an image file before attaching it as incident evidence (UC-INC-02).
+     */
+    @PostMapping(value = "/evidence-files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(FIELD_REPORT)
+    public ResponseEntity<ApiResponse<IncidentEvidenceFileResponse>> uploadEvidenceFile(
+            @RequestParam UUID tourId,
+            @RequestPart("file") MultipartFile file,
+            Authentication authentication) {
+        IncidentEvidenceFileResponse response =
+                incidentService.uploadEvidenceFile(tourId, file, actorId(authentication));
+        return ResponseEntity.status(201).body(ApiResponse.success("Evidence file uploaded", response));
+    }
+
+    /**
      * Report a missing student — emergency escalation (UC-EMG-01, BR-103).
      */
     @PostMapping("/missing-student")
-    @PreAuthorize("hasAnyAuthority('INCIDENT_REPORT', 'INCIDENT_MANAGE')")
+    @PreAuthorize(FIELD_REPORT)
     public ResponseEntity<ApiResponse<IncidentReportResponse>> missingStudent(
             @Valid @RequestBody MissingStudentRequest req,
             Authentication authentication) {
@@ -83,7 +108,7 @@ public class IncidentController {
      * Get full detail of an incident (UC-INC-01 reporter view, UC-INC-03 manager view).
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE')")
+    @PreAuthorize(FIELD_VIEW)
     public ResponseEntity<ApiResponse<IncidentReportResponse>> findById(
             @PathVariable UUID id,
             Authentication authentication) {
@@ -96,7 +121,7 @@ public class IncidentController {
      * Accessible by Guide, Teacher, and Manager.
      */
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE')")
+    @PreAuthorize(FIELD_VIEW)
     public ResponseEntity<ApiResponse<List<IncidentSummaryResponse>>> listByTour(
             @RequestParam UUID tourId,
             @RequestParam(required = false) IncidentStatus status) {
@@ -108,7 +133,7 @@ public class IncidentController {
      * List incidents reported by the authenticated field actor (self-view).
      */
     @GetMapping("/my")
-    @PreAuthorize("hasAnyAuthority('INCIDENT_REPORT', 'INCIDENT_MANAGE')")
+    @PreAuthorize(FIELD_REPORT)
     public ResponseEntity<ApiResponse<List<IncidentSummaryResponse>>> listMine(Authentication authentication) {
         List<IncidentSummaryResponse> response = incidentService.getIncidentsByReporter(actorId(authentication));
         return ResponseEntity.ok(ApiResponse.success("My incidents retrieved successfully", response));
