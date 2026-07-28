@@ -281,11 +281,14 @@ public class MosquittoDynamicSecurityClient {
         return false;
     }
 
-    private static Map<String, Object> command(Object... keyValues) {
-        if (keyValues.length == 0 || keyValues.length % 2 != 0) {
-            throw new IllegalArgumentException("Dynsec command requires an even number of key/value args");
+    private static Map<String, Object> command(String name, Object... keyValues) {
+        if (keyValues.length % 2 != 0) {
+            throw new IllegalArgumentException(
+                    "Dynsec command '" + name + "' requires an even number of key/value args, got "
+                            + keyValues.length);
         }
         Map<String, Object> command = new LinkedHashMap<>();
+        command.put("command", name);
         for (int index = 0; index < keyValues.length; index += 2) {
             command.put(String.valueOf(keyValues[index]), keyValues[index + 1]);
         }
