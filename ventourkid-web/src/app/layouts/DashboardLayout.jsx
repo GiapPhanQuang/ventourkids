@@ -274,7 +274,7 @@ function getVisibleSections(user) {
           label: 'Face Ops Test',
           path: '/face-ops',
           icon: FaceRetouchingNaturalOutlinedIcon,
-          roles: [USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT],
+          permission: PERMISSIONS.ATTENDANCE_OPERATE,
         },
       ],
     },

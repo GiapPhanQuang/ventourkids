@@ -412,7 +412,7 @@ public class AttendanceSessionService {
                         || a.equals("OPERATIONPLAN_APPROVE")
                         || a.equals("LIVESTREAM_MANAGE")
                         || a.equals("TRACKING_REPLACE")
-                        || a.equals("ATTENDANCE_MANAGE"));
+                        || a.equals("TRACKING_STAFF_MANAGE"));
     }
 
     @Transactional(readOnly = true)
