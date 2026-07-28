@@ -14,5 +14,8 @@ public record OperationCheckpointResponse(
         Instant plannedStart,
         Instant plannedEnd,
         Double latitude,
-        Double longitude) {
+        Double longitude,
+        Instant mealAllergyConfirmedAt,
+        String activityName,
+        String destinationName) {
 }

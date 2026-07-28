@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,5 +51,20 @@ class RbacBootstrapRunnerTest {
         assertThat(tourGuide.getPermissions())
                 .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
                         "INCIDENT_REPORT", "INCIDENT_VIEW");
+    }
+
+    @Test
+    void doesNotOverwriteExistingRolePermissions() {
+        RoleRepository roleRepository = mock(RoleRepository.class);
+        Role existing = new Role();
+        existing.setCode(AccountRole.TOUR_OPERATOR_STAFF.name());
+        existing.setPermissions(java.util.List.of("PROFILE_READ", "CUSTOM_ONLY"));
+        when(roleRepository.findByCode(any())).thenReturn(Optional.of(existing));
+
+        RbacBootstrapRunner runner = new RbacBootstrapRunner(roleRepository);
+        runner.run(mock(ApplicationArguments.class));
+
+        verify(roleRepository, never()).save(any(Role.class));
+        assertThat(existing.getPermissions()).containsExactly("PROFILE_READ", "CUSTOM_ONLY");
     }
 }

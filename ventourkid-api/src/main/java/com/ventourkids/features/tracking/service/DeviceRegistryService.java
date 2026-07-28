@@ -61,9 +61,14 @@ public class DeviceRegistryService {
                 .forEach(existing -> {
                     existing.setStatus("ROTATED");
                     existing.setRotatedAt(Instant.now());
+                    // Stable MQTT identity (client_<code> / device_<code>) is reused on the new ACTIVE row.
+                    // uq_gps_credential_mqtt_client_id / uq_gps_credential_mqtt_username are unique for any
+                    // non-null value across all statuses, so release them from the rotated row first.
+                    existing.setMqttClientId(null);
+                    existing.setMqttUsername(null);
                     // saveAndFlush: the old row must hit the DB before the new ACTIVE row is inserted below,
                     // otherwise Hibernate's default insert-before-update flush order trips the
-                    // uq_gps_device_credentials_active_device partial unique index.
+                    // uq_gps_device_credentials_active_device (and mqtt identity) unique indexes.
                     gpsDeviceCredentialRepository.saveAndFlush(existing);
                 });
 

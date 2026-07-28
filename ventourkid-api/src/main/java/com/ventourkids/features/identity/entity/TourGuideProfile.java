@@ -12,9 +12,13 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -46,6 +50,15 @@ public class TourGuideProfile {
     @Column(length = 20)
     private TourGuideStatus status = TourGuideStatus.ACTIVE;
 
+    /**
+     * Free-form reference info beyond guideCode/licenseUrl (dateOfBirth, idNumber, languages, note...)
+     * — same {@code user_profiles.attrs} jsonb column shared with other role types (see
+     * {@link UserProfile#getAttrs()}), just not previously exposed on this entity view (2026-07-24).
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, Object> attrs = new HashMap<>();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -61,6 +74,9 @@ public class TourGuideProfile {
         roleType = UserProfile.ROLE_TOUR_GUIDE;
         if (status == null) {
             status = TourGuideStatus.ACTIVE;
+        }
+        if (attrs == null) {
+            attrs = new HashMap<>();
         }
         createdAt = now;
         updatedAt = now;
@@ -110,6 +126,14 @@ public class TourGuideProfile {
 
     public void setStatus(TourGuideStatus status) {
         this.status = status;
+    }
+
+    public Map<String, Object> getAttrs() {
+        return attrs;
+    }
+
+    public void setAttrs(Map<String, Object> attrs) {
+        this.attrs = attrs != null ? attrs : new HashMap<>();
     }
 
     public Instant getCreatedAt() {

@@ -46,7 +46,14 @@ function BookingListPage() {
       render: (b) => (
         <div>
           <span className="font-medium text-neutral-900">{b.displayName || 'Chưa có tên'}</span>
-          <span className="mt-0.5 block text-xs text-neutral-400">{b.id.slice(0, 8)}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-400">
+            <span>{b.id.slice(0, 8)}</span>
+            {b.channel === 'OFFLINE' ? (
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800">
+                Sales quản lý
+              </span>
+            ) : null}
+          </span>
         </div>
       ),
     },
@@ -62,7 +69,7 @@ function BookingListPage() {
       <PageHeader
         eyebrow="Đặt chuyến tham quan"
         title="Danh sách booking"
-        description="Toàn bộ yêu cầu đặt chuyến tham quan của trường bạn."
+        description="Yêu cầu do trường tạo trên hệ thống. Booking do Sales quản lý (OFFLINE) vẫn hiện để xem — không phản hồi đề xuất / hủy trên portal."
         actions={
           <Button icon={<Plus size={15} />} onClick={() => navigate('/school-rep/bookings/new')}>
             Tạo yêu cầu mới

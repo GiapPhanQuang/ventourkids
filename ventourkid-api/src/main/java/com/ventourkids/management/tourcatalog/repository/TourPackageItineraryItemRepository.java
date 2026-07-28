@@ -12,6 +12,8 @@ import java.util.UUID;
  */
 public interface TourPackageItineraryItemRepository extends JpaRepository<TourPackageItineraryItem, UUID> {
 
+    List<TourPackageItineraryItem> findByTourPackage_IdOrderByDayNoAscTimeOfDayAsc(UUID tourPackageId);
+
     List<TourPackageItineraryItem> findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(UUID tourPackageId);
 
     /** Guard: a package may hold at most one PICKUP and one DROPOFF anchor slot. */

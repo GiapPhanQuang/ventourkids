@@ -1,8 +1,9 @@
 package com.ventourkids.management.tourcatalog.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ventourkids.management.activity.entity.ActivityKind;
 
-import java.time.Instant;
+import java.time.LocalTime;
 import java.util.UUID;
 
 /**
@@ -16,7 +17,8 @@ import java.util.UUID;
  */
 public record TourPackageItineraryItemResponse(
         UUID id,
-        Instant startTime,
+        int dayNo,
+        @JsonFormat(pattern = "HH:mm") LocalTime timeOfDay,
         ActivityKind kind,
         String title,
         String description,

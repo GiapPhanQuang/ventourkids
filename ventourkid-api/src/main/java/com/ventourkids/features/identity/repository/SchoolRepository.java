@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface SchoolRepository extends JpaRepository<School, UUID>, JpaSpecificationExecutor<School> {
     long countByStatus(SchoolStatus status);
 
-    /** Chống trùng đơn giản khi sale tạo trường managed (ADR-ALT-01) — dedupe key đầy đủ ở Phase 2. */
+    /** Exact case-insensitive name lookup (legacy callers). Prefer {@link SchoolDedupeService}. */
     java.util.Optional<School> findFirstByNameIgnoreCase(String name);
 
     // keyword đã là pattern "%...%" viết thường sẵn từ service (KHÔNG CONCAT với bind param trong
@@ -25,6 +25,20 @@ public interface SchoolRepository extends JpaRepository<School, UUID>, JpaSpecif
     @Query(value = "SELECT * FROM schools WHERE unaccent(lower(name)) LIKE unaccent(:keyword) "
             + "ORDER BY name ASC LIMIT 20", nativeQuery = true)
     java.util.List<School> findTop20ByNameUnaccent(@Param("keyword") String keyword);
+
+    @Query(value = "SELECT * FROM schools WHERE regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') LIKE '%' || :digits || '%' "
+            + "ORDER BY name ASC LIMIT 20", nativeQuery = true)
+    java.util.List<School> findTop20ByPhoneDigitsContaining(@Param("digits") String digits);
+
+    @Query(value = "SELECT * FROM schools WHERE latitude IS NOT NULL AND longitude IS NOT NULL "
+            + "AND latitude BETWEEN :minLat AND :maxLat "
+            + "AND longitude BETWEEN :minLng AND :maxLng "
+            + "LIMIT 40", nativeQuery = true)
+    java.util.List<School> findNear(
+            @Param("minLat") double minLat,
+            @Param("maxLat") double maxLat,
+            @Param("minLng") double minLng,
+            @Param("maxLng") double maxLng);
 
     // Từ origin/dev — màn quản trị danh sách trường (phân trang).
     Page<School> findByStatus(SchoolStatus status, Pageable pageable);

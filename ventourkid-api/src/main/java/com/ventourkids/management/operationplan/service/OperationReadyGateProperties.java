@@ -4,17 +4,16 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Feature flags cho các gate READY phụ thuộc feature khác chưa xong (EDS-002 §6 note — "validator
- * gọi gate qua interface, MVP có thể feature-flag tắt tạm... KHÔNG xóa gate"). Mặc định TẮT cả 3 vì
- * bảo hiểm/y tế/Map4D-toạ-độ-checkpoint chưa có luồng end-to-end — bật lại từng cái khi feature đó
- * xong, không cần sửa code validator.
+ * Feature flags for optional READY gates (EDS-002 §6). Defaults align with
+ * {@code application.yml}: insurance off until set, meal allergy on, coordinates on.
+ * Disabled gates are treated as passed — do not remove gate code.
  */
 @Component
 @ConfigurationProperties(prefix = "app.operation-plan.ready-gates")
 public class OperationReadyGateProperties {
     private boolean insuranceEnabled = false;
-    private boolean mealAllergyEnabled = false;
-    private boolean coordinateEnabled = false;
+    private boolean mealAllergyEnabled = true;
+    private boolean coordinateEnabled = true;
 
     public boolean isInsuranceEnabled() {
         return insuranceEnabled;

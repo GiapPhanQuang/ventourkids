@@ -123,7 +123,13 @@ app:
     # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
     sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
     field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
-
+  operation-plan:
+    ready-gates:
+      # G16: ≥1 insurance file with status VERIFIED (TM)
+      insurance-enabled: ${OPPLAN_READY_INSURANCE_ENABLED:true}
+      meal-allergy-enabled: ${OPPLAN_READY_MEAL_ALLERGY_ENABLED:true}
+      # Require lat/lng on every checkpoint before READY
+      coordinate-enabled: ${OPPLAN_READY_COORDINATE_ENABLED:true}
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
   gateway:

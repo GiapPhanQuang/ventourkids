@@ -495,4 +495,39 @@ class ContractServiceImplTest {
         assertThat(contractService.findActiveByBookingVersion(BOOKING_VERSION_ID, SALES_STAFF_PROFILE_ID,
                 Set.of("SALES_STAFF"))).isNull();
     }
+
+    // Operator xem lại hợp đồng khi vận hành chuyến — read-only, không scoped theo "sở hữu"
+    // booking (operator không tạo/nắm booking) (2026-07-24).
+    @Test
+    void findActiveByBookingVersion_whenTourOperatorStaff_returnsContractUnconditionally() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        BookingVersion version = versionOf(booking);
+        Contract active = new Contract();
+        active.setId(CONTRACT_ID);
+        active.setBookingVersion(version);
+        active.setStatus(ContractStatus.DRAFT);
+        when(contractRepository.findByBookingVersion_Id(BOOKING_VERSION_ID)).thenReturn(List.of(active));
+
+        ContractResponse response = contractService.findActiveByBookingVersion(BOOKING_VERSION_ID,
+                UUID.randomUUID(), Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(response).isNotNull();
+        assertThat(response.id()).isEqualTo(CONTRACT_ID);
+    }
+
+    @Test
+    void findActiveByBookingVersion_whenUnrelatedRole_throwsAccessDenied() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        BookingVersion version = versionOf(booking);
+        Contract active = new Contract();
+        active.setId(CONTRACT_ID);
+        active.setBookingVersion(version);
+        active.setStatus(ContractStatus.DRAFT);
+        when(contractRepository.findByBookingVersion_Id(BOOKING_VERSION_ID)).thenReturn(List.of(active));
+
+        AppException ex = assertThrows(AppException.class, () -> contractService.findActiveByBookingVersion(
+                BOOKING_VERSION_ID, UUID.randomUUID(), Set.of("PARENT")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+    }
 }

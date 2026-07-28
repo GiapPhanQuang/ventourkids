@@ -102,15 +102,17 @@ public class ContractTemplateService {
         Booking booking = version.getBooking();
         Map<String, String> vars = new HashMap<>();
 
-        schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
-                .ifPresent(profile -> {
-                    if (profile.getSchool() != null) {
-                        vars.put("ten_truong", profile.getSchool().getName());
-                    }
-                    vars.put("nguoi_lien_he", profile.getFullName());
-                    putIfNotNull(vars, "chuc_vu_a", profile.getPositionTitle());
-                    putIfNotNull(vars, "dien_thoai_a", profile.getContactPhone());
-                });
+        if (booking.getSchoolRepresentativeProfileId() != null) {
+            schoolRepresentativeProfileRepository.findById(booking.getSchoolRepresentativeProfileId())
+                    .ifPresent(profile -> {
+                        if (profile.getSchool() != null) {
+                            vars.put("ten_truong", profile.getSchool().getName());
+                        }
+                        vars.put("nguoi_lien_he", profile.getFullName());
+                        putIfNotNull(vars, "chuc_vu_a", profile.getPositionTitle());
+                        putIfNotNull(vars, "dien_thoai_a", profile.getContactPhone());
+                    });
+        }
 
         vars.put("ten_cong_ty", COMPANY_NAME);
         vars.put("dai_dien_b", companyRepName);

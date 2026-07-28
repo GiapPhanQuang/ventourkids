@@ -29,4 +29,10 @@ public interface OperationPlanStateMachine {
      * self-claim §Decision 3) — from=to=status hiện tại, giữ dấu vết BR-118 mà không cần bảng audit riêng.
      */
     void recordLeadReassignment(OperationPlan plan, UUID actorAccountId, String reason);
+
+    /**
+     * Ghi 1 dòng history cho việc "chốt danh sách học sinh" (set {@code roster_locked_at}) — cũng
+     * không đổi status, chỉ ghi dấu vết ai chốt khi nào (BR-118), tương tự recordLeadReassignment.
+     */
+    void recordRosterLock(OperationPlan plan, UUID actorAccountId, String reason);
 }

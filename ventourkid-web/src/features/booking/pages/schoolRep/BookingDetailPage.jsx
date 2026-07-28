@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Calendar, ExternalLink, FileText, PackageOpen, Upload, Users, XCircle } from 'lucide-react'
+import { Calendar, CheckCircle2, ExternalLink, FileText, PackageOpen, Upload, Users, XCircle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -10,6 +10,10 @@ import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import Tabs from '../../../../shared/components/ui/Tabs'
 import { getPublicTourPackage } from '../../../tourpackage/api/publicTourPackageApi'
+import {
+  confirmOperationPlanRoster,
+  getOperationPlanByBooking,
+} from '../../../operation-plan/api/operationPlanApi'
 import ProposalVersionsCard from '../../components/ProposalVersionsCard'
 import {
   attachSignedFile,
@@ -35,6 +39,8 @@ function BookingDetailPage() {
   const [loading, setLoading] = useState(true)
   const [uploadingContract, setUploadingContract] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [operationPlan, setOperationPlan] = useState(null)
+  const [confirmingRoster, setConfirmingRoster] = useState(false)
 
   const reload = useCallback((mountedRef) => {
     const isMounted = () => mountedRef === undefined || mountedRef.current
@@ -46,6 +52,13 @@ function BookingDetailPage() {
           getPublicTourPackage(data.tourPackageId)
             .then((pkg) => isMounted() && setTourPackage(pkg))
             .catch(() => isMounted() && setTourPackage(null))
+        }
+        if (data?.status === 'CONFIRMED' && data?.channel !== 'OFFLINE') {
+          getOperationPlanByBooking(data.id)
+            .then((plan) => isMounted() && setOperationPlan(plan))
+            .catch(() => isMounted() && setOperationPlan(null))
+        } else {
+          setOperationPlan(null)
         }
       })
       .catch((error) => toast.error(error?.message || 'Không tải được booking.'))
@@ -91,8 +104,11 @@ function BookingDetailPage() {
     )
   }
 
-  const canReviewProposal = booking.status === 'PROPOSAL_SENT'
-  const canCancel = ['PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT'].includes(booking.status)
+  const isOffline = booking.channel === 'OFFLINE'
+  // ADR-ALT-02: OFFLINE — accept via signed contract / reject via Sales proxy, not school web.
+  const canReviewProposal = !isOffline && booking.status === 'PROPOSAL_SENT'
+  // ADR-ALT-01: OFFLINE bookings are sales-owned — school cannot cancel on portal.
+  const canCancel = !isOffline && ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const acceptedVersion = versions.find((v) => v.status === 'ACCEPTED') || versions[0]
   const canUploadSignedContract = contract?.status === 'APPROVED_FOR_SIGNING'
 
@@ -129,6 +145,26 @@ function BookingDetailPage() {
     }
   }
 
+  const handleConfirmRoster = async () => {
+    if (!operationPlan?.id) return
+    setConfirmingRoster(true)
+    try {
+      const updated = await confirmOperationPlanRoster(operationPlan.id)
+      setOperationPlan(updated)
+      toast.success('Đã xác nhận sĩ số cuối cho chuyến đi.')
+    } catch (error) {
+      toast.error(error?.message || 'Không thể xác nhận sĩ số.')
+    } finally {
+      setConfirmingRoster(false)
+    }
+  }
+
+  const canConfirmRoster =
+    booking.channel !== 'OFFLINE' &&
+    booking.status === 'CONFIRMED' &&
+    operationPlan &&
+    !operationPlan.schoolRosterConfirmedAt
+
   return (
     <>
       <PageHeader
@@ -139,6 +175,16 @@ function BookingDetailPage() {
         actions={
           <>
             <StatusPill status={booking.status} />
+            {canConfirmRoster ? (
+              <Button
+                size="sm"
+                icon={<CheckCircle2 size={14} />}
+                disabled={confirmingRoster}
+                onClick={handleConfirmRoster}
+              >
+                {confirmingRoster ? 'Đang xác nhận…' : 'Xác nhận sĩ số'}
+              </Button>
+            ) : null}
             {canCancel ? (
               <Button variant="outline" size="sm" icon={<XCircle size={14} />} disabled={cancelling} onClick={handleCancel}>
                 Hủy booking
@@ -166,6 +212,12 @@ function BookingDetailPage() {
                     Sales phụ trách: <span className="font-medium">{booking.salesStaffName}</span>
                   </p>
                 ) : null}
+                {isOffline ? (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Booking do Sales quản lý (OFFLINE). Quyết định đề xuất và hủy yêu cầu thực hiện qua
+                    Sales / hợp đồng ký — không thao tác trên portal trường.
+                  </p>
+                ) : null}
               </div>
             </Card>
             <Card>
@@ -189,6 +241,23 @@ function BookingDetailPage() {
                 <p>
                   Số học sinh dự kiến: <span className="font-medium">{booking.expectedStudentCount}</span>
                 </p>
+                {operationPlan?.schoolRosterConfirmedAt ? (
+                  <p className="text-emerald-700">
+                    Đã xác nhận sĩ số lúc{' '}
+                    {new Date(operationPlan.schoolRosterConfirmedAt).toLocaleString('vi-VN')}
+                    {operationPlan.rosterLockedAt ? ' · Ops đã chốt danh sách' : ' · chờ Ops chốt danh sách'}
+                  </p>
+                ) : canConfirmRoster ? (
+                  <p className="text-amber-700">
+                    Sau khi import/kiểm tra danh sách học sinh, hãy bấm &quot;Xác nhận sĩ số&quot; (BR-55).
+                  </p>
+                ) : null}
+                {operationPlan && booking.channel !== 'OFFLINE' ? (
+                  <p className="text-neutral-500">
+                    Ủy quyền giấy (face/media/livestream/GPS): ghi nhận trên trang Roster — chọn học sinh rồi
+                    bấm &quot;Ghi ủy quyền&quot;.
+                  </p>
+                ) : null}
               </div>
             </Card>
           </div>

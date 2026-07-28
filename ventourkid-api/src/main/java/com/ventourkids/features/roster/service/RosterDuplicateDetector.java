@@ -30,8 +30,11 @@ public class RosterDuplicateDetector {
     }
 
     public Optional<RosterRowError> duplicateInFile(UUID operationPlanId, UUID schoolId, RosterRow row, Set<String> seenKeys) {
-        String key = identityService.rosterIdentityHash(operationPlanId, schoolId, row);
-        if (!seenKeys.add(key)) {
+        return duplicateInFile(identityService.rosterIdentityHash(operationPlanId, schoolId, row), row, seenKeys);
+    }
+
+    public Optional<RosterRowError> duplicateInFile(String rosterIdentityHash, RosterRow row, Set<String> seenKeys) {
+        if (!seenKeys.add(rosterIdentityHash)) {
             return Optional.of(duplicateError(row));
         }
         return Optional.empty();

@@ -10,6 +10,8 @@ public class UpdateCheckpointRequest {
     private Instant plannedEnd;
     private Double latitude;
     private Double longitude;
+    /** true = xác nhận G17 tại checkpoint MEAL; false = gỡ xác nhận; null = không đổi. */
+    private Boolean mealAllergyConfirmed;
 
     public String getName() {
         return name;
@@ -57,5 +59,13 @@ public class UpdateCheckpointRequest {
 
     public void setLongitude(Double longitude) {
         this.longitude = longitude;
+    }
+
+    public Boolean getMealAllergyConfirmed() {
+        return mealAllergyConfirmed;
+    }
+
+    public void setMealAllergyConfirmed(Boolean mealAllergyConfirmed) {
+        this.mealAllergyConfirmed = mealAllergyConfirmed;
     }
 }

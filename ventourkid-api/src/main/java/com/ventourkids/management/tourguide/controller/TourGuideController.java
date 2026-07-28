@@ -1,6 +1,7 @@
 package com.ventourkids.management.tourguide.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.management.tourguide.dto.QuickAddTourGuideRequest;
 import com.ventourkids.management.tourguide.dto.RegisterTourGuideRequest;
 import com.ventourkids.management.tourguide.dto.TourGuideResponse;
 import com.ventourkids.management.tourguide.dto.UnregisteredAccountResponse;
@@ -49,6 +50,15 @@ public class TourGuideController {
         TourGuideResponse data = tourGuideService.register(req, actor(authentication));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Tour guide registered successfully", data));
+    }
+
+    @PostMapping("/quick-add")
+    @PreAuthorize("hasAuthority('TOURGUIDE_MANAGE')")
+    public ResponseEntity<ApiResponse<TourGuideResponse>> quickAdd(
+            @Valid @RequestBody QuickAddTourGuideRequest req, Authentication authentication) {
+        TourGuideResponse data = tourGuideService.quickAdd(req, actor(authentication));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Tour guide added", data));
     }
 
     @GetMapping

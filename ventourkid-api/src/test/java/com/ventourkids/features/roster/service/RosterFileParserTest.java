@@ -1,10 +1,13 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.roster.dto.RosterImportScope;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,7 +20,7 @@ class RosterFileParserTest {
     void parsesCsvRosterRows() {
         MockMultipartFile file = csv("""
                 fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender
-                Student One,0901234567,2015-01-01,6A1,,S001,Nam
+                Student One,0901234567,2015-01-01,6A1,ID001,S001,Nam
                 """);
 
         assertThat(parser.parse(file)).hasSize(1);
@@ -27,20 +30,53 @@ class RosterFileParserTest {
     void rejectsFormulaInjectionValues() {
         MockMultipartFile file = csv("""
                 fullName,parentPhone,dateOfBirth,className,identityNumber,studentCode,gender
-                =cmd,0901234567,2015-01-01,6A1,,S001,Nam
+                =cmd,0901234567,2015-01-01,6A1,ID001,S001,Nam
                 """);
 
         assertThatThrownBy(() -> parser.parse(file)).isInstanceOf(AppException.class);
     }
 
     @Test
-    void rejectsHeaderMismatch() {
+    void parsesUnifiedTemplate_withSoXeAndLoaiXe() {
         MockMultipartFile file = csv("""
-                unexpected,columns
-                Student,6A1
+                Họ và tên HS,Ngày sinh,Lớp,SĐT phụ huynh,Mã định danh,Số xe,Loại Xe
+                Student One,14/3/2019,6A1,0901234567,201900000001,Xe Số 01,Xe 45 chỗ
                 """);
 
-        assertThatThrownBy(() -> parser.parse(file)).isInstanceOf(AppException.class);
+        var rows = parser.parse(file);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).dateOfBirth()).isEqualTo(java.time.LocalDate.of(2019, 3, 14));
+        assertThat(rows.get(0).identityNumber()).isEqualTo("201900000001");
+        assertThat(rows.get(0).vehicleLabel()).isEqualTo("Xe Số 01");
+        assertThat(rows.get(0).vehicleType()).isEqualTo("Xe 45 chỗ");
+    }
+
+    @Test
+    void rejectsStudentCsvMissingIdentityNumberColumn() {
+        MockMultipartFile file = csv("""
+                fullName,parentPhone,dateOfBirth,className
+                Student One,0901234567,2015-01-01,6A1
+                """);
+
+        assertThatThrownBy(() -> parser.parse(file))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("identityNumber");
+    }
+
+    @Test
+    void parsesUnifiedImportXlsx() throws Exception {
+        Path path = Path.of("../../06-Testing/mock-data/roster_unified_import.xlsx").normalize().toAbsolutePath();
+        MockMultipartFile file = new MockMultipartFile("file", "roster_unified_import.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Files.readAllBytes(path));
+
+        var workbook = parser.parseWorkbookContent(file, RosterImportScope.STUDENTS);
+
+        assertThat(workbook.students()).hasSize(108);
+        assertThat(workbook.accompanying()).hasSize(12);
+        assertThat(workbook.classVehicleMappings()).isEmpty();
+        assertThat(workbook.students().get(0).identityNumber()).isNotBlank();
+        assertThat(workbook.students().get(0).vehicleLabel()).isEqualToIgnoringCase("Xe Số 01");
+        assertThat(workbook.students().get(0).vehicleType()).contains("45");
     }
 
     private MockMultipartFile csv(String content) {

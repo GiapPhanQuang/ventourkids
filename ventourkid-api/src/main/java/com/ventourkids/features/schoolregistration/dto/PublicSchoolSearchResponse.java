@@ -8,5 +8,7 @@ public record PublicSchoolSearchResponse(
         String addressLine,
         String phone,
         String email,
-        String websiteUrl
+        String websiteUrl,
+        Double latitude,
+        Double longitude
 ) {}

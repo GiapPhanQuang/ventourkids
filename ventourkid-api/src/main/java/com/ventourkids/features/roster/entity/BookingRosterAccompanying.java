@@ -33,8 +33,10 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
     @Column(name = "school_id", nullable = false)
     private UUID schoolId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "import_batch_id", nullable = false)
+    // Nullable (V55, 2026-07-24) — dòng nhập tay (operator tự thêm HDV không thuộc biên chế công
+    // ty, không qua Excel) không có batch import thật; null nghĩa là "tự thêm", không phải lỗi dữ liệu.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "import_batch_id")
     private RosterImportBatch importBatch;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -174,6 +176,18 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.updatedAt = deletedAt;
     }
 
+    /**
+     * Links this row to a registry {@code TourGuideProfile} (either an existing one the operator
+     * picked, or one just auto-provisioned for a brand-new guide) — see
+     * {@code BookingRosterAccompanyingService.addGuideToPlan} (2026-07-24).
+     */
+    public void linkAccount(UUID accountId, UUID userProfileId, AccompanyingProvisionStatus provisionStatus) {
+        this.accountId = accountId;
+        this.userProfileId = userProfileId;
+        this.accountProvisionStatus = provisionStatus;
+        this.updatedAt = Instant.now();
+    }
+
     @Override
     public UUID getId() {
         return id;
@@ -246,12 +260,24 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         return operationVehicleId;
     }
 
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
+    }
+
     public AccompanyingRosterStatus getRosterStatus() {
         return rosterStatus;
     }
 
     public AccompanyingProvisionStatus getAccountProvisionStatus() {
         return accountProvisionStatus;
+    }
+
+    public UUID getAccountId() {
+        return accountId;
+    }
+
+    public UUID getUserProfileId() {
+        return userProfileId;
     }
 
     public Instant getCreatedAt() {

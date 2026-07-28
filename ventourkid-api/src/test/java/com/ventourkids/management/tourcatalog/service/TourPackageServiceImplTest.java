@@ -32,6 +32,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -81,6 +82,7 @@ class TourPackageServiceImplTest {
                 activityRepository, destinationRepository, tourPackageImageRepository,
                 mediaStorageService, eventPublisher);
         // toResponse() enriches with tags + itinerary count on every mapping.
+        lenient().when(itineraryItemRepository.findByTourPackage_IdOrderByDayNoAscTimeOfDayAsc(any())).thenReturn(List.of());
         lenient().when(itineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(any()))
                 .thenReturn(List.of());
         lenient().when(tourPackageImageRepository.findByTourPackage_IdOrderBySortOrderAscCreatedAtAsc(any()))
@@ -112,7 +114,8 @@ class TourPackageServiceImplTest {
 
     private AddItineraryItemRequest makeItineraryRequest(UUID activityId) {
         AddItineraryItemRequest req = new AddItineraryItemRequest();
-        req.setStartTime(Instant.parse("2026-09-15T08:00:00Z"));
+        req.setDayNo(1);
+        req.setTimeOfDay(LocalTime.parse("08:00"));
         req.setActivityId(activityId);
         return req;
     }
@@ -161,10 +164,12 @@ class TourPackageServiceImplTest {
         req.setTargetGrade("Khối 4 - 5");
         CreateTourPackageRequest.ItineraryLine pickup = new CreateTourPackageRequest.ItineraryLine();
         pickup.setKind(ActivityKind.PICKUP);
-        pickup.setStartTime(Instant.parse("2026-09-15T06:30:00Z"));
+        pickup.setDayNo(1);
+        pickup.setTimeOfDay(LocalTime.parse("06:30"));
         CreateTourPackageRequest.ItineraryLine normal = new CreateTourPackageRequest.ItineraryLine();
         normal.setKind(ActivityKind.NORMAL);
-        normal.setStartTime(Instant.parse("2026-09-15T09:00:00Z"));
+        normal.setDayNo(1);
+        normal.setTimeOfDay(LocalTime.parse("09:00"));
         normal.setActivityId(activity.getId());
         req.setItinerary(List.of(pickup, normal));
 
@@ -211,7 +216,8 @@ class TourPackageServiceImplTest {
         itineraryLine.setKind(ActivityKind.NORMAL);
         itineraryLine.setActivityClientKey("act-1");
         itineraryLine.setTitle("Tập trung tại sảnh chính");
-        itineraryLine.setStartTime(Instant.parse("2026-09-15T09:00:00Z"));
+        itineraryLine.setDayNo(1);
+        itineraryLine.setTimeOfDay(LocalTime.parse("09:00"));
 
         CreateTourPackageRequest req = new CreateTourPackageRequest();
         req.setName("Gói tạo activity khi lưu nháp");
@@ -322,10 +328,12 @@ class TourPackageServiceImplTest {
         req.setTargetGrade("Khối 4 - 5");
         CreateTourPackageRequest.ItineraryLine p1 = new CreateTourPackageRequest.ItineraryLine();
         p1.setKind(ActivityKind.PICKUP);
-        p1.setStartTime(Instant.parse("2026-09-15T06:30:00Z"));
+        p1.setDayNo(1);
+        p1.setTimeOfDay(LocalTime.parse("06:30"));
         CreateTourPackageRequest.ItineraryLine p2 = new CreateTourPackageRequest.ItineraryLine();
         p2.setKind(ActivityKind.PICKUP);
-        p2.setStartTime(Instant.parse("2026-09-15T07:00:00Z"));
+        p2.setDayNo(1);
+        p2.setTimeOfDay(LocalTime.parse("07:00"));
         req.setItinerary(List.of(p1, p2));
 
         AppException exception = assertThrows(AppException.class,
@@ -426,7 +434,8 @@ class TourPackageServiceImplTest {
                 .thenAnswer(inv -> inv.getArgument(0));
 
         AddItineraryItemRequest req = new AddItineraryItemRequest();
-        req.setStartTime(Instant.parse("2026-09-15T06:30:00Z"));
+        req.setDayNo(1);
+        req.setTimeOfDay(LocalTime.parse("06:30"));
         req.setKind(ActivityKind.PICKUP); // no activityId — generic slot
 
         TourPackageItineraryItemResponse response = tourPackageService.addItineraryItem(
@@ -445,7 +454,8 @@ class TourPackageServiceImplTest {
         when(tourPackageRepository.findById(PACKAGE_ID)).thenReturn(Optional.of(draft));
 
         AddItineraryItemRequest req = new AddItineraryItemRequest();
-        req.setStartTime(Instant.parse("2026-09-15T09:00:00Z")); // kind null → NORMAL, activityId null
+        req.setDayNo(1);
+        req.setTimeOfDay(LocalTime.parse("09:00")); // kind null → NORMAL, activityId null
 
         AppException exception = assertThrows(AppException.class,
                 () -> tourPackageService.addItineraryItem(PACKAGE_ID, req, ACTOR_ACCOUNT_ID));
@@ -464,7 +474,8 @@ class TourPackageServiceImplTest {
                 .thenReturn(true);
 
         AddItineraryItemRequest req = new AddItineraryItemRequest();
-        req.setStartTime(Instant.parse("2026-09-15T06:30:00Z"));
+        req.setDayNo(1);
+        req.setTimeOfDay(LocalTime.parse("06:30"));
         req.setKind(ActivityKind.PICKUP);
 
         AppException exception = assertThrows(AppException.class,

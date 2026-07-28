@@ -1,8 +1,10 @@
 package com.ventourkids.management.operationplan.service;
 
+import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
+import com.ventourkids.management.operationplan.dto.AutoAssignVehicleResponse;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -42,4 +44,20 @@ public interface OperationVehicleService {
     /** Xếp/gỡ 1 học sinh vào xe (F2, TDD OPPLAN-TC-131) — ghi lịch sử qua operation_vehicle_rosters. */
     void assignStudent(UUID planId, UUID rosterStudentId, AssignStudentVehicleRequest req, UUID actorAccountId,
             boolean actorIsManagerOrAdmin);
+
+    /**
+     * Xếp/gỡ 1 người lớn đi kèm (GV/PH/HDV/y tế import từ accompanying) vào xe — set thẳng
+     * {@code booking_roster_accompanying.operation_vehicle_id} (không qua bảng lịch sử riêng như
+     * học sinh, vì entity chỉ thiết kế sẵn 1 cột FK trực tiếp — cột này trước giờ chưa từng có nơi
+     * nào set, 2026-07-24 nối dây theo yêu cầu tách gán HDV/người lớn ra khỏi registry HDV chính thức).
+     */
+    void assignAccompanying(UUID planId, UUID accompanyingId, AssignAccompanyingVehicleRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    /**
+     * Best-effort: gom học sinh CHƯA xếp xe theo className, lấp lần lượt vào các xe còn trống theo
+     * đúng seatCapacity đã khai (xe chưa khai capacity bị bỏ qua). KHÔNG đụng vào assignment thủ công
+     * đã có. Học sinh không đủ chỗ ở bất kỳ xe nào thì vẫn để "chưa xếp xe" — không throw lỗi.
+     */
+    AutoAssignVehicleResponse autoAssignByClass(UUID planId, UUID actorAccountId, boolean actorIsManagerOrAdmin);
 }

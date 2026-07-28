@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 
 import { useLivestreamViewer } from '../hooks/useLivestreamViewer'
 import { useAuthStore } from '../../auth/store/authStore'
-import { getUserRole, USER_ROLES } from '../../auth/accessControl'
+import { getUserRole, hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import VideoPlayer from '../components/VideoPlayer'
 import ChatPanel from '../components/ChatPanel'
 import SessionInfoCard from '../components/SessionInfoCard'
@@ -45,7 +45,7 @@ export default function LivestreamViewerPage() {
   } = useLivestreamViewer(tourId, user, role, sessionId)
 
   // Role-based access
-  const canStop = [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER].includes(role)
+  const canStop = hasAnyPermission(user, [PERMISSIONS.LIVESTREAM_MANAGE])
   // Fetch session info thật từ API
   const sessionQuery = useQuery({
     queryKey: ['livestream', 'session', tourId, sessionId ?? 'default'],
@@ -182,8 +182,8 @@ export default function LivestreamViewerPage() {
       <Box>
         <Breadcrumbs sx={{ mb: 3 }}>
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>Dashboard</Link>
-          <Link component={RouterLink} to="/tours" underline="hover" sx={{ fontSize: 13 }}>Tours</Link>
-          <Typography sx={{ fontSize: 13 }}>Livestream</Typography>
+          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>Livestream</Link>
+          <Typography sx={{ fontSize: 13 }}>Phiên phát</Typography>
         </Breadcrumbs>
         <NoConsentPlaceholder />
       </Box>
@@ -208,8 +208,8 @@ export default function LivestreamViewerPage() {
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>
             Dashboard
           </Link>
-          <Link component={RouterLink} to="/tours" underline="hover" sx={{ fontSize: 13 }}>
-            Tours
+          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>
+            Livestream
           </Link>
           <Typography color="text.primary" sx={{ fontSize: 13, fontWeight: 600 }}>
             {(session.tourName || session.title || 'Livestream')} — Livestream

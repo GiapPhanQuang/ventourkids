@@ -163,6 +163,11 @@ function BookingDetailPage() {
                 </p>
                 {!booking.representativeHasAccount ? (
                   <p className="text-xs text-amber-600">Người liên hệ do sale quản lý — trường chưa dùng hệ thống.</p>
+                ) : isOffline ? (
+                  <p className="text-xs text-amber-600">
+                    Booking OFFLINE do Sales quản lý — trường đã có tài khoản nhưng quyết định trên luồng này
+                    vẫn qua Sales / hợp đồng ký (không qua portal trường).
+                  </p>
                 ) : null}
               </div>
             </Card>
@@ -197,7 +202,13 @@ function BookingDetailPage() {
                 </p>
                 <p>
                   Kênh:{' '}
-                  <span className="font-medium">{booking.channel === 'OFFLINE' ? 'Trường chưa dùng hệ thống (OFFLINE)' : 'Trực tuyến (ONLINE)'}</span>
+                  <span className="font-medium">
+                    {booking.channel === 'OFFLINE'
+                      ? booking.representativeHasAccount
+                        ? 'Sales quản lý (OFFLINE) — trường đã có tài khoản'
+                        : 'Sales quản lý (OFFLINE) — trường chưa dùng hệ thống'
+                      : 'Trực tuyến (ONLINE)'}
+                  </span>
                 </p>
               </div>
             </Card>

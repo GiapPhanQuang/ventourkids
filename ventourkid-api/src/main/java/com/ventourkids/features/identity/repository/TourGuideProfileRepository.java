@@ -16,13 +16,16 @@ import java.util.UUID;
 public interface TourGuideProfileRepository extends JpaRepository<TourGuideProfile, UUID> {
     Optional<TourGuideProfile> findByAccount_Id(UUID accountId);
 
+    Optional<TourGuideProfile> findByGuideCode(String guideCode);
+
     // keyword đã là pattern "%...%" viết thường sẵn từ service (KHÔNG dùng CONCAT/`||` với bind
     // param trong JPQL — Hibernate 6 dịch CONCAT thành `||` trên Postgres, khiến param kiểu unknown
     // đứng cạnh `||` bị suy nhầm thành bytea → "function lower(bytea) does not exist").
     @Query("""
         SELECT p FROM TourGuideProfile p JOIN FETCH p.account a
         WHERE (:status IS NULL OR p.status = :status)
-          AND (:keyword IS NULL OR LOWER(p.guideCode) LIKE :keyword OR LOWER(a.fullName) LIKE :keyword)
+          AND (:keyword IS NULL OR LOWER(p.guideCode) LIKE :keyword OR LOWER(a.fullName) LIKE :keyword
+               OR LOWER(a.phoneNumber) LIKE :keyword)
         ORDER BY p.guideCode ASC
         """)
     List<TourGuideProfile> search(@Param("status") TourGuideStatus status, @Param("keyword") String keyword);

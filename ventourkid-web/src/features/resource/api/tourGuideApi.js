@@ -21,6 +21,12 @@ export async function registerTourGuide(payload) {
   return unwrap(response)
 }
 
+// HDV không thuộc biên chế công ty — chỉ cần tên+SĐT, không cần mật khẩu (2026-07-24).
+export async function quickAddTourGuide(payload) {
+  const response = await axiosClient.post('/v1/tour-guides/quick-add', payload)
+  return unwrap(response)
+}
+
 export async function updateTourGuide(id, payload) {
   const response = await axiosClient.patch(`/v1/tour-guides/${id}`, payload)
   return unwrap(response)

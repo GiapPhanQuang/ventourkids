@@ -30,7 +30,9 @@ public class AccompanyingRowValidator {
             errors.add(error(row, "phone", RosterErrorCode.ROSTER_INVALID_ACCOMPANYING_PHONE,
                     "Accompanying phone format is invalid"));
         }
-        if (!isBlank(row.assignedClassName()) && !row.assignedClassName().matches("^[\\p{L}0-9 ._-]{1,80}$")) {
+        // "+" cho phép — GVCN phụ trách nhiều lớp ghép ghi "1B+1C" (đúng định dạng tài liệu trường
+        // gửi thật, xem roster_by_vehicle_mock.csv) chứ không chỉ 1 lớp đơn.
+        if (!isBlank(row.assignedClassName()) && !row.assignedClassName().matches("^[\\p{L}0-9 ._+-]{1,80}$")) {
             errors.add(error(row, "assignedClassName", RosterErrorCode.ROSTER_INVALID_CLASS_NAME,
                     "Assigned class name is invalid"));
         }

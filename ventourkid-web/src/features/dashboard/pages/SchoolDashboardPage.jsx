@@ -392,10 +392,7 @@ function SchoolDashboardPage() {
       </Stack>
 
       <Stack spacing={1.5}>
-        <SectionHeader
-          title="Tour đang hoạt động & sắp tới"
-          action={<Button endIcon={<ArrowForwardIcon />} onClick={() => navigate('/tours')} size="small">Tất cả tour</Button>}
-        />
+        <SectionHeader title="Tour đang hoạt động & sắp tới" />
         <TourList />
       </Stack>
 

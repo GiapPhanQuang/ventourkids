@@ -1,29 +1,27 @@
 package com.ventourkids.management.tourcatalog.dto;
 
 import com.ventourkids.management.activity.entity.ActivityKind;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import java.time.Instant;
+import java.time.LocalTime;
 import java.util.UUID;
 
 /**
  * Request body for adding one itinerary stop to a tour package
  * (KTBMS-TOURPACKAGE-EDS-001 §8.2).
  *
- * <p>{@code kind} selects the slot type
- * (ADR-BOOKING-student-pickup-dropoff-and-school-anchor, option B):</p>
- * <ul>
- *   <li>{@code NORMAL} (default) — {@code activityId} is required and points to
- *       a catalog activity.</li>
- *   <li>{@code PICKUP}/{@code DROPOFF} — a generic anchor slot; {@code activityId}
- *       is ignored (resolved per-school at booking time). Only the time matters.</li>
- * </ul>
+ * <p>Schedule is relative: {@code dayNo} (1-based day in package) + {@code timeOfDay}
+ * (clock only). Absolute calendar dates belong to bookings, not package templates.</p>
  */
 public class AddItineraryItemRequest {
 
+    @Min(1)
+    private Integer dayNo = 1;
+
     @NotNull
-    private Instant startTime;
+    private LocalTime timeOfDay;
 
     @Size(max = 200)
     private String title;
@@ -32,18 +30,26 @@ public class AddItineraryItemRequest {
 
     private Integer sortOrder;
 
-    /** Defaults to NORMAL when omitted (backward compatible with existing clients). */
+    /** Defaults to NORMAL when omitted. */
     private ActivityKind kind;
 
     /** Required only when {@link #kind} is NORMAL; ignored for PICKUP/DROPOFF. */
     private UUID activityId;
 
-    public Instant getStartTime() {
-        return startTime;
+    public Integer getDayNo() {
+        return dayNo;
     }
 
-    public void setStartTime(Instant startTime) {
-        this.startTime = startTime;
+    public void setDayNo(Integer dayNo) {
+        this.dayNo = dayNo;
+    }
+
+    public LocalTime getTimeOfDay() {
+        return timeOfDay;
+    }
+
+    public void setTimeOfDay(LocalTime timeOfDay) {
+        this.timeOfDay = timeOfDay;
     }
 
     public String getTitle() {

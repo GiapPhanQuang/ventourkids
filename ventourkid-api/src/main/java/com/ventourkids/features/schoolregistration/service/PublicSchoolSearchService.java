@@ -33,6 +33,8 @@ public class PublicSchoolSearchService {
                 school.getAddressLine(),
                 school.getPhone(),
                 school.getEmail(),
-                school.getWebsiteUrl());
+                school.getWebsiteUrl(),
+                school.getLatitude(),
+                school.getLongitude());
     }
 }

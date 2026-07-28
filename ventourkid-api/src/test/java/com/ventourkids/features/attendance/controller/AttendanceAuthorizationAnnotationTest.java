@@ -11,22 +11,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AttendanceAuthorizationAnnotationTest {
 
     @Test
-    void attendanceSessionControllerRequiresTourGuideRole() {
+    void attendanceSessionControllerRequiresAttendanceOperatePermission() {
         PreAuthorize annotation = AttendanceSessionController.class.getAnnotation(PreAuthorize.class);
 
         assertThat(annotation).isNotNull();
-        assertThat(annotation.value()).isEqualTo("hasRole('TOUR_GUIDE')");
+        assertThat(annotation.value()).isEqualTo("hasAuthority('ATTENDANCE_OPERATE')");
     }
 
     @Test
-    void faceAttendanceCaptureEndpointsRequireTourGuideRole() throws NoSuchMethodException {
+    void faceAttendanceCaptureEndpointsRequireAttendanceOperatePermission() throws NoSuchMethodException {
         assertThat(FaceVectorController.class
                 .getMethod("captureAttendance",
                         com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest.class,
                         org.springframework.security.core.Authentication.class)
                 .getAnnotation(PreAuthorize.class)
                 .value())
-                .isEqualTo("hasRole('TOUR_GUIDE')");
+                .isEqualTo("hasAuthority('ATTENDANCE_OPERATE')");
 
         assertThat(FaceVectorController.class
                 .getMethod("captureAttendanceImage",
@@ -41,6 +41,6 @@ class AttendanceAuthorizationAnnotationTest {
                         org.springframework.security.core.Authentication.class)
                 .getAnnotation(PreAuthorize.class)
                 .value())
-                .isEqualTo("hasRole('TOUR_GUIDE')");
+                .isEqualTo("hasAuthority('ATTENDANCE_OPERATE')");
     }
 }
