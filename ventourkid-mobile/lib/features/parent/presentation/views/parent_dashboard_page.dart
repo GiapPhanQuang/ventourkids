@@ -40,6 +40,15 @@ class ParentDashboardPage extends ConsumerWidget {
     _showMessage(context, '$feature đang được phát triển.');
   }
 
+  void _openMediaTimeline(BuildContext context, ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    if (tourId == null) {
+      _showMessage(context, 'Chưa có tour đang hoạt động để mở media.');
+      return;
+    }
+    context.push('/media/timeline?tourId=$tourId');
+  }
+
   void _selectNavigation(
     BuildContext context,
     WidgetRef ref,
@@ -84,7 +93,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.postTourHistory:
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
-        context.go('/media/timeline');
+        _openMediaTimeline(context, data);
       case ParentQuickActionKind.trackingMap:
         context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
@@ -431,12 +440,20 @@ class ParentDashboardPage extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: () => _showMessage(
-                context,
-                'Đã tạo bản ghi upload media với trạng thái Đang chờ duyệt.',
-              ),
+              onPressed: () {
+                final tourId = _resolveTourId(data);
+                if (tourId == null) {
+                  _showMessage(
+                    context,
+                    'Chưa có tour đang hoạt động để gửi media.',
+                  );
+                  return;
+                }
+                Navigator.of(context).pop();
+                context.push('/media/timeline?tourId=$tourId');
+              },
               icon: const Icon(Icons.upload_file_outlined),
-              label: const Text('Chon ảnh/video'),
+              label: const Text('Chọn ảnh/video'),
             ),
           ],
           const SizedBox(height: 16),

@@ -4,8 +4,8 @@
 
 ## How schema is managed
 
-1. **JPA entities + Hibernate** (`spring.jpa.hibernate.ddl-auto: update`)
-   - Creates/updates tables and columns from entity definitions at startup.
+1. **JPA entities + Hibernate** (`spring.jpa.hibernate.ddl-auto: none`)
+   - Runtime DDL is disabled; apply schema changes manually to Supabase.
 2. **Reference SQL** in `db/migration/V*.sql`
    - Documentation and **manual** scripts for data seed, policies, extensions, and changes Hibernate cannot apply safely.
    - Files are **not** auto-applied by the application.
@@ -28,6 +28,8 @@ Recent reference scripts for the DB refactor:
 - `V52__blog_media_library_policy.sql` — seeds `system_policies` `MEDIA_LIBRARY` (blog media catalog JSON); migrates `blog_media_assets` when present
 - `V53__ai_message_fk_conversation.sql` — FK `ai_message.conversation_id` → `ai_conversation(id)` CASCADE; FK `ai_conversation.account_id` → `accounts(id)` SET NULL
 - `database/sql-reference/V54__notification_core.sql` — in-app notification basic: `notifications`, `notification_recipients` (ADR-01 §5.7; SSE delivery is runtime-only)
+
+- `V56__face_embedding_source_metadata.sql` - stores source `image_id`/`face_sample_id`, model info, and metadata on `face_embedding`
 
 Consolidated storage (no dedicated tables):
 

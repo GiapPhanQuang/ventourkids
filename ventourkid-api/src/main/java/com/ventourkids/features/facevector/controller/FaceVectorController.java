@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -101,6 +102,7 @@ public class FaceVectorController {
 
     @Operation(summary = "Capture face-assisted attendance and write match log")
     @PostMapping("/attendance/captures")
+    @PreAuthorize("hasRole('TOUR_GUIDE')")
     public ApiResponse<FaceAttendanceCaptureResponse> captureAttendance(
             @Valid @RequestBody FaceAttendanceCaptureRequest request,
             Authentication authentication) {
@@ -111,6 +113,7 @@ public class FaceVectorController {
 
     @Operation(summary = "Capture face-assisted attendance from an uploaded camera image")
     @PostMapping(value = "/attendance/captures/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('TOUR_GUIDE')")
     public ApiResponse<FaceAttendanceCaptureResponse> captureAttendanceImage(
             @RequestParam UUID tourId,
             @RequestParam(required = false) UUID schoolId,

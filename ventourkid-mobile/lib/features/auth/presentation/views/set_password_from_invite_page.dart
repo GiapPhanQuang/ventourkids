@@ -83,12 +83,18 @@ class _SetPasswordFromInvitePageState
       if (!mounted) return;
       final role = await ref.read(authRepositoryProvider).getUserRole();
       if (!mounted) return;
-      if (role == 'TOUR_GUIDE') {
-        context.go('/guide/dashboard');
-      } else if (role == 'TEACHER') {
-        context.go('/face-attendance');
-      } else {
-        context.go('/parent/dashboard');
+      switch (role) {
+        case 'TOUR_GUIDE':
+          context.go('/guide/dashboard');
+          return;
+        case 'ADMIN':
+        case 'TOUR_MANAGER':
+        case 'TOUR_OPERATOR_STAFF':
+          context.go('/tracking');
+          return;
+        default:
+          context.go('/parent/dashboard');
+          return;
       }
     } on Object catch (error) {
       if (!mounted) return;

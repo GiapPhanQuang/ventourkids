@@ -14,6 +14,7 @@ abstract interface class MediaRemoteDataSource {
   Future<void> upload({
     required String tourId,
     required String path,
+    String? filename,
     String? caption,
   });
 }
@@ -52,12 +53,20 @@ class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
   Future<void> upload({
     required String tourId,
     required String path,
+    String? filename,
     String? caption,
   }) async {
+    final uploadName = filename?.trim().isNotEmpty == true
+        ? filename!.trim()
+        : null;
     final form = FormData.fromMap({
       'tourId': tourId,
       if (caption != null && caption.isNotEmpty) 'caption': caption,
-      'file': await MultipartFile.fromFile(path),
+      'file': await MultipartFile.fromFile(
+        path,
+        filename: uploadName,
+        contentType: MultipartFile.lookupMediaType(uploadName ?? path),
+      ),
     });
     await _dio.dio.post(
       '/v1/media/uploads',

@@ -9,6 +9,8 @@ public record MultiAngleFaceEnrollmentResponse(
         UUID schoolId,
         UUID enrollmentBatchId,
         UUID embeddingId,
+        UUID primaryImageId,
+        UUID primaryFaceSampleId,
         String enrollmentStatus,
         int capturedImageCount,
         int embeddingDimension,
