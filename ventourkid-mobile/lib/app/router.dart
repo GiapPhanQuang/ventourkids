@@ -41,9 +41,16 @@ bool _isPublicAuthRoute(String path) {
 }
 
 String _homeForRole(String? role) {
-  if (role == 'TOUR_GUIDE') return '/guide/dashboard';
-  if (role == 'TEACHER') return '/face-attendance';
-  return '/parent/dashboard';
+  switch (role) {
+    case 'TOUR_GUIDE':
+      return '/guide/dashboard';
+    case 'ADMIN':
+    case 'TOUR_MANAGER':
+    case 'TOUR_OPERATOR_STAFF':
+      return '/tracking';
+    default:
+      return '/parent/dashboard';
+  }
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -66,6 +73,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         }
         final role = await routeGuards.userRole;
         return _homeForRole(role);
+      }
+      if (isAuthenticated &&
+          (path == '/face-attendance' || path == '/attendance/offline')) {
+        final role = await routeGuards.userRole;
+        if (role != 'TOUR_GUIDE') {
+          return _homeForRole(role);
+        }
       }
       return null;
     },
