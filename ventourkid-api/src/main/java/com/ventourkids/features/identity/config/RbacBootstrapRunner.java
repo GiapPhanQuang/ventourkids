@@ -70,7 +70,6 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "CONTRACT_VIEW", "CONTRACT_MANAGE", "CONTRACT_APPROVE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
                 "MEDIA_VIEW", "MEDIA_MODERATE",
-                "INCIDENT_VIEW", "INCIDENT_MANAGE",
                 // ADR-05 catalog/registry/operation-plan permissions (§ tourcatalog, resource-management,
                 // operation-plan-core) — restored 2026-07-21: missing here since this Java-driven bootstrap
                 // became the sole source of roles.permissions, silently locking every role (incl. ADMIN)
