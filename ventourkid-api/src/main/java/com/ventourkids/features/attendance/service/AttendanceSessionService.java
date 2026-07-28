@@ -3,6 +3,7 @@ package com.ventourkids.features.attendance.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
@@ -54,14 +55,14 @@ public class AttendanceSessionService {
     }
 
     @Transactional(readOnly = true)
-    public List<ActiveAttendanceTourResponse> listActiveTours() {
+    public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
         return jdbcTemplate.query("""
                 SELECT
                     op.id AS tour_id,
                     COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
                     b.status,
                     b.desired_tour_date,
-                    srp.school_id,
+                    COALESCE(b.school_id, srp.school_id) AS school_id,
                     s.name AS school_name,
                     count(DISTINCT brs.id)::int AS roster_count
                 FROM operation_plans op
@@ -70,7 +71,7 @@ public class AttendanceSessionService {
                 LEFT JOIN user_profiles srp
                     ON srp.id = b.school_representative_profile_id
                 LEFT JOIN schools s
-                    ON s.id = srp.school_id
+                    ON s.id = COALESCE(b.school_id, srp.school_id)
                 LEFT JOIN tour_packages tp
                     ON tp.id = b.tour_package_id
                 LEFT JOIN booking_roster_students brs
@@ -79,7 +80,25 @@ public class AttendanceSessionService {
                 WHERE (b.status = 'ONGOING'
                    OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date))
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
-                GROUP BY op.id, b.id, tp.name, b.status, b.desired_tour_date, srp.school_id, s.name
+                  AND (
+                      EXISTS (
+                          SELECT 1
+                          FROM user_profiles guide
+                          JOIN operation_vehicles ov
+                            ON ov.tour_guide_profile_id = guide.id
+                           AND ov.operation_plan_id = op.id
+                          WHERE guide.account_id = ?
+                            AND guide.role_type = 'TOUR_GUIDE'
+                            AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                      )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
+                          WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
+                            AND COALESCE((staff_entry->>'active')::boolean, true)
+                      )
+                  )
+                GROUP BY op.id, b.id, tp.name, b.status, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
                 """,
                 (rs, rowNum) -> new ActiveAttendanceTourResponse(
@@ -89,12 +108,14 @@ public class AttendanceSessionService {
                         rs.getObject("desired_tour_date", LocalDate.class),
                         rs.getObject("school_id", UUID.class),
                         rs.getString("school_name"),
-                        rs.getInt("roster_count")));
+                        rs.getInt("roster_count")),
+                actorId,
+                actorId);
     }
 
     @Transactional(readOnly = true)
-    public List<ActiveAttendanceStudentResponse> listActiveTourStudents(UUID tourId) {
-        ensureActiveTour(tourId);
+    public List<ActiveAttendanceStudentResponse> listActiveTourStudents(UUID actorId, UUID tourId) {
+        ensureManagedActiveTour(actorId, tourId);
         String groupColumn = rosterGroupColumn();
         String groupSelect = groupColumn == null
                 ? "NULL::uuid AS class_id"
@@ -124,11 +145,41 @@ public class AttendanceSessionService {
                 tourId);
     }
 
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceCheckpointResponse> listActiveTourCheckpoints(UUID actorId, UUID tourId) {
+        ensureManagedActiveTour(actorId, tourId);
+        return jdbcTemplate.query("""
+                SELECT
+                    oc.id AS checkpoint_id,
+                    oc.name,
+                    oc.sort_order,
+                    oc.kind,
+                    oc.planned_start,
+                    oc.planned_end
+                FROM operation_checkpoints oc
+                WHERE oc.operation_plan_id = ?
+                ORDER BY oc.sort_order ASC, oc.name ASC
+                """,
+                (rs, rowNum) -> new ActiveAttendanceCheckpointResponse(
+                        rs.getObject("checkpoint_id", UUID.class),
+                        rs.getString("name"),
+                        rs.getInt("sort_order"),
+                        rs.getString("kind"),
+                        rs.getTimestamp("planned_start") == null
+                                ? null
+                                : rs.getTimestamp("planned_start").toInstant(),
+                        rs.getTimestamp("planned_end") == null
+                                ? null
+                                : rs.getTimestamp("planned_end").toInstant()),
+                tourId);
+    }
+
     @Transactional
     public StartAttendanceSessionResponse startSession(UUID actorId, StartAttendanceSessionRequest request) {
         if (request.checkpointId() == null) {
             throw new AppException("ATT-009", "Checkpoint is required for attendance session", HttpStatus.BAD_REQUEST);
         }
+        ensureManagedActiveTour(actorId, request.tourId());
 
         UUID operationVehicleId = request.operationVehicleId();
         if (operationVehicleId != null
@@ -528,7 +579,7 @@ public class AttendanceSessionService {
                 tourId);
     }
 
-    private void ensureActiveTour(UUID tourId) {
+    private void ensureManagedActiveTour(UUID actorId, UUID tourId) {
         try {
             Boolean active = jdbcTemplate.queryForObject("""
                     SELECT EXISTS (
@@ -541,10 +592,30 @@ public class AttendanceSessionService {
                               OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
                           )
                           AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                          AND (
+                              EXISTS (
+                                  SELECT 1
+                                  FROM user_profiles guide
+                                  JOIN operation_vehicles ov
+                                    ON ov.tour_guide_profile_id = guide.id
+                                   AND ov.operation_plan_id = op.id
+                                  WHERE guide.account_id = ?
+                                    AND guide.role_type = 'TOUR_GUIDE'
+                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                              )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
+                                  WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
+                                    AND COALESCE((staff_entry->>'active')::boolean, true)
+                              )
+                          )
                     )
                     """,
                     Boolean.class,
-                    tourId);
+                    tourId,
+                    actorId,
+                    actorId);
             if (!Boolean.TRUE.equals(active)) {
                 throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
             }

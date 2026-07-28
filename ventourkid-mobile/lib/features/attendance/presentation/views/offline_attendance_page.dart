@@ -15,15 +15,17 @@ class OfflineAttendancePage extends ConsumerStatefulWidget {
 }
 
 class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
-  final _checkpointController = TextEditingController();
   final _searchController = TextEditingController();
 
   List<AttendanceTour> _tours = const [];
+  List<AttendanceCheckpoint> _checkpoints = const [];
   List<AttendanceStudent> _students = const [];
   List<OfflineAttendanceMark> _queue = const [];
   AttendanceSessionDraft? _activeSession;
   String? _selectedTourId;
+  String? _selectedCheckpointId;
   bool _loading = true;
+  bool _loadingCheckpoints = false;
   bool _loadingStudents = false;
   bool _startingSession = false;
   bool _syncing = false;
@@ -38,7 +40,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   @override
   void dispose() {
-    _checkpointController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -59,6 +60,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         activeSession?.tourId ??
         _selectedTourId ??
         (tours.isNotEmpty ? tours.first.tourId : null);
+    final checkpoints = selectedTourId == null
+        ? const <AttendanceCheckpoint>[]
+        : await repository.getCachedCheckpoints(selectedTourId);
+    final selectedCheckpointId =
+        activeSession?.checkpointId ??
+        _selectedCheckpointId ??
+        _checkpointOrFirst(null, checkpoints);
     final students = selectedTourId == null
         ? const <AttendanceStudent>[]
         : await repository.getCachedStudents(selectedTourId);
@@ -68,12 +76,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     setState(() {
       _activeSession = activeSession;
       _tours = tours;
+      _checkpoints = checkpoints;
       _selectedTourId = selectedTourId;
+      _selectedCheckpointId = selectedCheckpointId;
       _students = students;
       _queue = queue;
-      if (activeSession != null && _checkpointController.text.isEmpty) {
-        _checkpointController.text = activeSession.checkpointId;
-      }
     });
   }
 
@@ -81,8 +88,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
     try {
       final tours = await repository.refreshTours();
-      final selectedTourId =
-          _selectedTourId ?? (tours.isNotEmpty ? tours.first.tourId : null);
+      final selectedTourId = _tourOrFirst(_selectedTourId, tours);
       if (!mounted) return;
       setState(() {
         _tours = tours;
@@ -91,7 +97,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         _error = null;
       });
       if (selectedTourId != null) {
-        await _loadStudents(selectedTourId, refresh: true);
+        await Future.wait([
+          _loadCheckpoints(selectedTourId, refresh: true),
+          _loadStudents(selectedTourId, refresh: true),
+        ]);
       }
     } on Object {
       if (!mounted) return;
@@ -101,6 +110,55 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
             : null;
         _error = _tours.isEmpty ? 'Chưa tải được tour để điểm danh.' : null;
       });
+    }
+  }
+
+  Future<void> _loadCheckpoints(String tourId, {required bool refresh}) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingCheckpoints = true;
+      _selectedTourId = tourId;
+      _error = null;
+    });
+
+    final cachedCheckpoints = await repository.getCachedCheckpoints(tourId);
+    if (mounted) {
+      setState(() {
+        _checkpoints = cachedCheckpoints;
+        _selectedCheckpointId = _activeSession?.tourId == tourId
+            ? _activeSession?.checkpointId
+            : _checkpointOrFirst(_selectedCheckpointId, cachedCheckpoints);
+      });
+    }
+
+    if (!refresh) {
+      if (mounted) {
+        setState(() => _loadingCheckpoints = false);
+      }
+      return;
+    }
+
+    try {
+      final checkpoints = await repository.refreshCheckpoints(tourId);
+      if (!mounted) return;
+      setState(() {
+        _checkpoints = checkpoints;
+        _selectedCheckpointId = _activeSession?.tourId == tourId
+            ? _activeSession?.checkpointId
+            : _checkpointOrFirst(_selectedCheckpointId, checkpoints);
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _message = cachedCheckpoints.isNotEmpty
+            ? 'Đang dùng checkpoint đã lưu trên máy.'
+            : _message;
+        _error = cachedCheckpoints.isEmpty ? 'Chưa tải được checkpoint.' : null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingCheckpoints = false);
+      }
     }
   }
 
@@ -150,13 +208,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   Future<void> _startSession() async {
     final tourId = _selectedTourId;
-    final checkpointId = _checkpointController.text.trim();
+    final checkpointId = _selectedCheckpointId;
     if (tourId == null || tourId.isEmpty) {
       _setError('Chọn tour trước khi mở phiên điểm danh.');
       return;
     }
-    if (checkpointId.isEmpty) {
-      _setError('Nhập checkpointId trước khi mở phiên điểm danh.');
+    if (checkpointId == null || checkpointId.isEmpty) {
+      _setError('Chọn checkpoint trước khi mở phiên điểm danh.');
       return;
     }
 
@@ -374,16 +432,58 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                               ? null
                               : (tourId) {
                                   if (tourId == null) return;
-                                  _loadStudents(tourId, refresh: true);
+                                  Future.wait([
+                                    _loadCheckpoints(tourId, refresh: true),
+                                    _loadStudents(tourId, refresh: true),
+                                  ]);
                                 },
                         ),
                         const SizedBox(height: 10),
-                        TextField(
-                          controller: _checkpointController,
-                          decoration: const InputDecoration(
-                            labelText: 'checkpointId',
-                            prefixIcon: Icon(Icons.place_outlined),
+                        DropdownButtonFormField<String>(
+                          key: ValueKey(
+                            'attendance-checkpoint-${_selectedCheckpointId ?? 'none'}-${_checkpoints.length}',
                           ),
+                          initialValue:
+                              _selectedCheckpointId != null &&
+                                  _checkpoints.any(
+                                    (checkpoint) =>
+                                        checkpoint.checkpointId ==
+                                        _selectedCheckpointId,
+                                  )
+                              ? _selectedCheckpointId
+                              : null,
+                          decoration: InputDecoration(
+                            labelText: 'Checkpoint',
+                            prefixIcon: _loadingCheckpoints
+                                ? const Padding(
+                                    padding: EdgeInsets.all(12),
+                                    child: SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : const Icon(Icons.place_outlined),
+                          ),
+                          items: _checkpoints
+                              .map(
+                                (checkpoint) => DropdownMenuItem(
+                                  value: checkpoint.checkpointId,
+                                  child: Text(
+                                    '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _loadingCheckpoints
+                              ? null
+                              : (checkpointId) {
+                                  setState(() {
+                                    _selectedCheckpointId = checkpointId;
+                                  });
+                                },
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -831,6 +931,13 @@ String _statusLabel(String status) {
   };
 }
 
+String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {
+  if (tourId != null && tours.any((tour) => tour.tourId == tourId)) {
+    return tourId;
+  }
+  return tours.isEmpty ? null : tours.first.tourId;
+}
+
 String _friendlyError(Object error, {required String fallback}) {
   final text = error.toString();
   if (text.trim().isEmpty) return fallback;
@@ -840,4 +947,17 @@ String _friendlyError(Object error, {required String fallback}) {
     return '$fallback Kiểm tra mạng rồi thử sync lại.';
   }
   return text.replaceFirst('Exception: ', '');
+}
+
+String? _checkpointOrFirst(
+  String? checkpointId,
+  List<AttendanceCheckpoint> checkpoints,
+) {
+  if (checkpointId != null &&
+      checkpoints.any(
+        (checkpoint) => checkpoint.checkpointId == checkpointId,
+      )) {
+    return checkpointId;
+  }
+  return checkpoints.isEmpty ? null : checkpoints.first.checkpointId;
 }

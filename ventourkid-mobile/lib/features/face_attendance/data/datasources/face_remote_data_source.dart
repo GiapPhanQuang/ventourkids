@@ -11,8 +11,8 @@ abstract interface class FaceRemoteDataSource {
 
   Future<FaceAttendanceCaptureResult> captureAttendance({
     required String tourId,
-    required String schoolId,
     required MobileFaceEmbedding face,
+    String? schoolId,
     String? groupId,
     String? checkpointId,
     String? attendanceSessionId,
@@ -62,8 +62,8 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
   @override
   Future<FaceAttendanceCaptureResult> captureAttendance({
     required String tourId,
-    required String schoolId,
     required MobileFaceEmbedding face,
+    String? schoolId,
     String? groupId,
     String? checkpointId,
     String? attendanceSessionId,
@@ -74,7 +74,7 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
       '/v1/face/attendance/captures',
       data: {
         'tourId': tourId,
-        'schoolId': schoolId,
+        if (schoolId != null && schoolId.isNotEmpty) 'schoolId': schoolId,
         if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
         if (checkpointId != null && checkpointId.isNotEmpty)
           'checkpointId': checkpointId,

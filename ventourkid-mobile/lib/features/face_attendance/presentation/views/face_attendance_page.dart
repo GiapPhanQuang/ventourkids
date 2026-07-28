@@ -5,10 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/mobile_face_embedding.dart';
-
-enum _FaceMode { enroll, attendance }
 
 class FaceAttendancePage extends ConsumerStatefulWidget {
   const FaceAttendancePage({super.key});
@@ -19,28 +18,118 @@ class FaceAttendancePage extends ConsumerStatefulWidget {
 
 class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   final _picker = ImagePicker();
-  final _studentIdController = TextEditingController();
-  final _schoolIdController = TextEditingController();
-  final _tourIdController = TextEditingController();
-  final _checkpointIdController = TextEditingController();
-  final _consentRecordIdController = TextEditingController();
 
-  _FaceMode _mode = _FaceMode.attendance;
+  List<AttendanceTour> _tours = const [];
+  List<AttendanceCheckpoint> _checkpoints = const [];
+  String? _selectedTourId;
+  String? _selectedCheckpointId;
   XFile? _selectedFile;
+  bool _loadingTours = true;
+  bool _loadingCheckpoints = false;
   bool _processing = false;
   String? _message;
   String? _error;
   FaceAttendanceCaptureResult? _attendanceResult;
-  FaceEnrollmentResult? _enrollmentResult;
 
   @override
-  void dispose() {
-    _studentIdController.dispose();
-    _schoolIdController.dispose();
-    _tourIdController.dispose();
-    _checkpointIdController.dispose();
-    _consentRecordIdController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    Future.microtask(_loadTours);
+  }
+
+  Future<void> _loadTours() async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingTours = true;
+      _error = null;
+    });
+
+    try {
+      final tours = await repository.refreshTours();
+      if (!mounted) return;
+      final selectedTourId = _tourOrFirst(_selectedTourId, tours);
+      setState(() {
+        _tours = tours;
+        _selectedTourId = selectedTourId;
+        _message = null;
+      });
+      if (selectedTourId != null) {
+        await _loadCheckpoints(selectedTourId, refresh: true);
+      }
+    } on Object catch (error) {
+      final cachedTours = await repository.getCachedTours();
+      if (!mounted) return;
+      final selectedTourId = _tourOrFirst(_selectedTourId, cachedTours);
+      setState(() {
+        _tours = cachedTours;
+        _selectedTourId = selectedTourId;
+        _message = cachedTours.isNotEmpty
+            ? 'Đang dùng danh sách tour đã lưu trên máy.'
+            : null;
+        _error = cachedTours.isEmpty
+            ? _friendlyError(
+                error,
+                fallback: 'Chưa tải được tour đang quản lý.',
+              )
+            : null;
+      });
+      if (selectedTourId != null) {
+        await _loadCheckpoints(selectedTourId, refresh: false);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingTours = false);
+      }
+    }
+  }
+
+  Future<void> _loadCheckpoints(String tourId, {required bool refresh}) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingCheckpoints = true;
+      _selectedTourId = tourId;
+      _selectedCheckpointId = null;
+      _checkpoints = const [];
+      _error = null;
+    });
+
+    final cachedCheckpoints = await repository.getCachedCheckpoints(tourId);
+    if (mounted && cachedCheckpoints.isNotEmpty) {
+      setState(() {
+        _checkpoints = cachedCheckpoints;
+        _selectedCheckpointId = _checkpointOrFirst(null, cachedCheckpoints);
+      });
+    }
+
+    if (!refresh) {
+      if (mounted) {
+        setState(() => _loadingCheckpoints = false);
+      }
+      return;
+    }
+
+    try {
+      final checkpoints = await repository.refreshCheckpoints(tourId);
+      if (!mounted) return;
+      setState(() {
+        _checkpoints = checkpoints;
+        _selectedCheckpointId = _checkpointOrFirst(null, checkpoints);
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _message = cachedCheckpoints.isNotEmpty
+            ? 'Đang dùng checkpoint đã lưu trên máy.'
+            : _message;
+        _error = cachedCheckpoints.isEmpty
+            ? _friendlyError(error, fallback: 'Chưa tải được checkpoint.')
+            : null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingCheckpoints = false);
+      }
+    }
   }
 
   Future<void> _pick(ImageSource source) async {
@@ -55,28 +144,23 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       _message = null;
       _error = null;
       _attendanceResult = null;
-      _enrollmentResult = null;
     });
   }
 
   Future<void> _submit() async {
     final file = _selectedFile;
-    final schoolId = _schoolIdController.text.trim();
+    final tour = _selectedTour;
+    final checkpointId = _selectedCheckpointId;
+    if (tour == null) {
+      _setError('Chọn tour trước khi điểm danh.');
+      return;
+    }
+    if (checkpointId == null || checkpointId.isEmpty) {
+      _setError('Chọn checkpoint trước khi điểm danh.');
+      return;
+    }
     if (file == null) {
       _setError('Vui lòng chụp hoặc chọn ảnh khuôn mặt.');
-      return;
-    }
-    if (schoolId.isEmpty) {
-      _setError('Vui lòng nhập schoolId.');
-      return;
-    }
-    if (_mode == _FaceMode.enroll && _studentIdController.text.trim().isEmpty) {
-      _setError('Vui lòng nhập studentId để đăng ký khuôn mặt.');
-      return;
-    }
-    if (_mode == _FaceMode.attendance &&
-        _tourIdController.text.trim().isEmpty) {
-      _setError('Vui lòng nhập tourId để điểm danh.');
       return;
     }
 
@@ -85,36 +169,18 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       _message = null;
       _error = null;
       _attendanceResult = null;
-      _enrollmentResult = null;
     });
 
     try {
       final embedding = await ref
           .read(mobileFaceEmbeddingServiceProvider)
           .createEmbedding(file.path);
-      if (_mode == _FaceMode.enroll) {
-        final result = await ref
-            .read(faceRemoteDataSourceProvider)
-            .enroll(
-              studentId: _studentIdController.text.trim(),
-              schoolId: schoolId,
-              consentRecordId: _optional(_consentRecordIdController),
-              face: embedding,
-            );
-        setState(() {
-          _enrollmentResult = result;
-          _message =
-              'Đã đăng ký khuôn mặt. Vector ${result.embeddingDimension} chiều.';
-        });
-        return;
-      }
-
       final result = await ref
           .read(faceRemoteDataSourceProvider)
           .captureAttendance(
-            tourId: _tourIdController.text.trim(),
-            schoolId: schoolId,
-            checkpointId: _optional(_checkpointIdController),
+            tourId: tour.tourId,
+            schoolId: tour.schoolId,
+            checkpointId: checkpointId,
             face: embedding,
           );
       setState(() {
@@ -123,8 +189,8 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             ? 'Chưa tìm thấy học sinh phù hợp.'
             : 'Đã nhận diện học sinh ${result.detectedStudentId}.';
       });
-    } catch (error) {
-      _setError(error.toString());
+    } on Object catch (error) {
+      _setError(_friendlyError(error, fallback: 'Chưa điểm danh được.'));
     } finally {
       if (mounted) {
         setState(() => _processing = false);
@@ -132,9 +198,11 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     }
   }
 
-  String? _optional(TextEditingController controller) {
-    final value = controller.text.trim();
-    return value.isEmpty ? null : value;
+  AttendanceTour? get _selectedTour {
+    for (final tour in _tours) {
+      if (tour.tourId == _selectedTourId) return tour;
+    }
+    return null;
   }
 
   void _setError(String message) {
@@ -149,7 +217,21 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(title: const Text('Điểm danh khuôn mặt')),
+      appBar: AppBar(
+        title: const Text('Điểm danh khuôn mặt'),
+        actions: [
+          IconButton(
+            tooltip: 'Tải lại tour',
+            onPressed: _loadingTours || _processing ? null : _loadTours,
+            icon: _loadingTours
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -158,16 +240,19 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _ModeSelector(
-                  mode: _mode,
-                  onChanged: (mode) {
-                    setState(() {
-                      _mode = mode;
-                      _message = null;
-                      _error = null;
-                      _attendanceResult = null;
-                      _enrollmentResult = null;
-                    });
+                _TourCheckpointPanel(
+                  tours: _tours,
+                  checkpoints: _checkpoints,
+                  selectedTourId: _selectedTourId,
+                  selectedCheckpointId: _selectedCheckpointId,
+                  loadingTours: _loadingTours,
+                  loadingCheckpoints: _loadingCheckpoints,
+                  onTourChanged: (tourId) {
+                    if (tourId == null) return;
+                    _loadCheckpoints(tourId, refresh: true);
+                  },
+                  onCheckpointChanged: (checkpointId) {
+                    setState(() => _selectedCheckpointId = checkpointId);
                   },
                 ),
                 const SizedBox(height: 16),
@@ -179,40 +264,21 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                   onClear: () => setState(() => _selectedFile = null),
                 ),
                 const SizedBox(height: 16),
-                _FaceForm(
-                  mode: _mode,
-                  schoolIdController: _schoolIdController,
-                  studentIdController: _studentIdController,
-                  tourIdController: _tourIdController,
-                  checkpointIdController: _checkpointIdController,
-                  consentRecordIdController: _consentRecordIdController,
-                ),
-                const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: _processing ? null : _submit,
+                  onPressed: _processing || _loadingTours ? null : _submit,
                   icon: _processing
                       ? const SizedBox.square(
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Icon(
-                          _mode == _FaceMode.enroll
-                              ? Icons.face_retouching_natural_outlined
-                              : Icons.fact_check_outlined,
-                        ),
+                      : const Icon(Icons.fact_check_outlined),
                   label: Text(
-                    _processing
-                        ? 'Đang xử lý...'
-                        : _mode == _FaceMode.enroll
-                        ? 'Đăng ký khuôn mặt'
-                        : 'Điểm danh bằng khuôn mặt',
+                    _processing ? 'Đang xử lý...' : 'Điểm danh bằng khuôn mặt',
                   ),
                 ),
                 const SizedBox(height: 16),
                 if (_message != null) _ResultBanner.success(_message!),
                 if (_error != null) _ResultBanner.error(_error!),
-                if (_enrollmentResult != null)
-                  _EnrollmentResultView(result: _enrollmentResult!),
                 if (_attendanceResult != null)
                   _AttendanceResultView(result: _attendanceResult!),
               ],
@@ -224,29 +290,117 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   }
 }
 
-class _ModeSelector extends StatelessWidget {
-  const _ModeSelector({required this.mode, required this.onChanged});
+class _TourCheckpointPanel extends StatelessWidget {
+  const _TourCheckpointPanel({
+    required this.tours,
+    required this.checkpoints,
+    required this.selectedTourId,
+    required this.selectedCheckpointId,
+    required this.loadingTours,
+    required this.loadingCheckpoints,
+    required this.onTourChanged,
+    required this.onCheckpointChanged,
+  });
 
-  final _FaceMode mode;
-  final ValueChanged<_FaceMode> onChanged;
+  final List<AttendanceTour> tours;
+  final List<AttendanceCheckpoint> checkpoints;
+  final String? selectedTourId;
+  final String? selectedCheckpointId;
+  final bool loadingTours;
+  final bool loadingCheckpoints;
+  final ValueChanged<String?> onTourChanged;
+  final ValueChanged<String?> onCheckpointChanged;
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<_FaceMode>(
-      segments: const [
-        ButtonSegment(
-          value: _FaceMode.attendance,
-          icon: Icon(Icons.fact_check_outlined),
-          label: Text('Điểm danh'),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceLowest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            DropdownButtonFormField<String>(
+              key: ValueKey(
+                'face-tour-${selectedTourId ?? 'none'}-${tours.length}',
+              ),
+              initialValue:
+                  selectedTourId != null &&
+                      tours.any((tour) => tour.tourId == selectedTourId)
+                  ? selectedTourId
+                  : null,
+              decoration: InputDecoration(
+                labelText: 'Tour đang quản lý',
+                prefixIcon: loadingTours
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : const Icon(Icons.route_outlined),
+              ),
+              items: tours
+                  .map(
+                    (tour) => DropdownMenuItem(
+                      value: tour.tourId,
+                      child: Text(
+                        [
+                          tour.tourName,
+                          if (tour.schoolName != null) tour.schoolName!,
+                        ].join(' - '),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: loadingTours ? null : onTourChanged,
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey(
+                'face-checkpoint-${selectedCheckpointId ?? 'none'}-${checkpoints.length}',
+              ),
+              initialValue:
+                  selectedCheckpointId != null &&
+                      checkpoints.any(
+                        (checkpoint) =>
+                            checkpoint.checkpointId == selectedCheckpointId,
+                      )
+                  ? selectedCheckpointId
+                  : null,
+              decoration: InputDecoration(
+                labelText: 'Checkpoint',
+                prefixIcon: loadingCheckpoints
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : const Icon(Icons.place_outlined),
+              ),
+              items: checkpoints
+                  .map(
+                    (checkpoint) => DropdownMenuItem(
+                      value: checkpoint.checkpointId,
+                      child: Text(
+                        '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: loadingCheckpoints ? null : onCheckpointChanged,
+            ),
+          ],
         ),
-        ButtonSegment(
-          value: _FaceMode.enroll,
-          icon: Icon(Icons.person_add_alt_1_outlined),
-          label: Text('Đăng ký'),
-        ),
-      ],
-      selected: {mode},
-      onSelectionChanged: (values) => onChanged(values.first),
+      ),
     );
   }
 }
@@ -337,85 +491,6 @@ class _CapturePanel extends StatelessWidget {
   }
 }
 
-class _FaceForm extends StatelessWidget {
-  const _FaceForm({
-    required this.mode,
-    required this.schoolIdController,
-    required this.studentIdController,
-    required this.tourIdController,
-    required this.checkpointIdController,
-    required this.consentRecordIdController,
-  });
-
-  final _FaceMode mode;
-  final TextEditingController schoolIdController;
-  final TextEditingController studentIdController;
-  final TextEditingController tourIdController;
-  final TextEditingController checkpointIdController;
-  final TextEditingController consentRecordIdController;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLowest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            TextField(
-              controller: schoolIdController,
-              decoration: const InputDecoration(
-                labelText: 'schoolId',
-                prefixIcon: Icon(Icons.school_outlined),
-              ),
-            ),
-            if (mode == _FaceMode.enroll) ...[
-              const SizedBox(height: 10),
-              TextField(
-                controller: studentIdController,
-                decoration: const InputDecoration(
-                  labelText: 'studentId',
-                  prefixIcon: Icon(Icons.badge_outlined),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: consentRecordIdController,
-                decoration: const InputDecoration(
-                  labelText: 'consentRecordId (tùy chọn)',
-                  prefixIcon: Icon(Icons.verified_user_outlined),
-                ),
-              ),
-            ],
-            if (mode == _FaceMode.attendance) ...[
-              const SizedBox(height: 10),
-              TextField(
-                controller: tourIdController,
-                decoration: const InputDecoration(
-                  labelText: 'tourId',
-                  prefixIcon: Icon(Icons.route_outlined),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: checkpointIdController,
-                decoration: const InputDecoration(
-                  labelText: 'checkpointId (tùy chọn)',
-                  prefixIcon: Icon(Icons.place_outlined),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ResultBanner extends StatelessWidget {
   const _ResultBanner._({
     required this.message,
@@ -463,24 +538,6 @@ class _ResultBanner extends StatelessWidget {
           Expanded(child: Text(message)),
         ],
       ),
-    );
-  }
-}
-
-class _EnrollmentResultView extends StatelessWidget {
-  const _EnrollmentResultView({required this.result});
-
-  final FaceEnrollmentResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    return _ResultDetails(
-      rows: {
-        'studentId': result.studentId,
-        'profileStatus': result.profileStatus ?? '-',
-        'sampleAccepted': result.sampleAccepted ? 'true' : 'false',
-        'embeddingDimension': result.embeddingDimension.toString(),
-      },
     );
   }
 }
@@ -542,4 +599,35 @@ class _ResultDetails extends StatelessWidget {
       ),
     );
   }
+}
+
+String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {
+  if (tourId != null && tours.any((tour) => tour.tourId == tourId)) {
+    return tourId;
+  }
+  return tours.isEmpty ? null : tours.first.tourId;
+}
+
+String? _checkpointOrFirst(
+  String? checkpointId,
+  List<AttendanceCheckpoint> checkpoints,
+) {
+  if (checkpointId != null &&
+      checkpoints.any(
+        (checkpoint) => checkpoint.checkpointId == checkpointId,
+      )) {
+    return checkpointId;
+  }
+  return checkpoints.isEmpty ? null : checkpoints.first.checkpointId;
+}
+
+String _friendlyError(Object error, {required String fallback}) {
+  final text = error.toString();
+  if (text.trim().isEmpty) return fallback;
+  if (text.contains('SocketException') ||
+      text.contains('connection') ||
+      text.contains('timed out')) {
+    return '$fallback Kiểm tra mạng rồi thử lại.';
+  }
+  return text.replaceFirst('Exception: ', '');
 }

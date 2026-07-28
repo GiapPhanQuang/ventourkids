@@ -42,6 +42,46 @@ class AttendanceTour {
   }
 }
 
+class AttendanceCheckpoint {
+  const AttendanceCheckpoint({
+    required this.checkpointId,
+    required this.name,
+    required this.sortOrder,
+    required this.kind,
+    this.plannedStart,
+    this.plannedEnd,
+  });
+
+  final String checkpointId;
+  final String name;
+  final int sortOrder;
+  final String kind;
+  final DateTime? plannedStart;
+  final DateTime? plannedEnd;
+
+  factory AttendanceCheckpoint.fromJson(Map<String, dynamic> json) {
+    return AttendanceCheckpoint(
+      checkpointId: json['checkpointId']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Checkpoint',
+      sortOrder: int.tryParse(json['sortOrder']?.toString() ?? '') ?? 0,
+      kind: json['kind']?.toString() ?? 'NORMAL',
+      plannedStart: _parseDate(json['plannedStart']),
+      plannedEnd: _parseDate(json['plannedEnd']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'checkpointId': checkpointId,
+      'name': name,
+      'sortOrder': sortOrder,
+      'kind': kind,
+      'plannedStart': plannedStart?.toIso8601String(),
+      'plannedEnd': plannedEnd?.toIso8601String(),
+    };
+  }
+}
+
 class AttendanceStudent {
   const AttendanceStudent({
     required this.rosterStudentId,

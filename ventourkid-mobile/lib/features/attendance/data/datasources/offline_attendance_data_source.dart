@@ -8,6 +8,8 @@ import '../../domain/entities/offline_attendance.dart';
 abstract interface class AttendanceRemoteDataSource {
   Future<List<AttendanceTour>> listActiveTours();
 
+  Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId);
+
   Future<List<AttendanceStudent>> listStudents(String tourId);
 
   Future<AttendanceSessionDraft> startSession({
@@ -30,6 +32,14 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       '/v1/attendance/active-tours',
     );
     return _dataList(response.data).map(AttendanceTour.fromJson).toList();
+  }
+
+  @override
+  Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/checkpoints',
+    );
+    return _dataList(response.data).map(AttendanceCheckpoint.fromJson).toList();
   }
 
   @override
@@ -96,6 +106,13 @@ abstract interface class AttendanceLocalDataSource {
 
   Future<void> saveTours(List<AttendanceTour> tours);
 
+  Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId);
+
+  Future<void> saveCheckpoints(
+    String tourId,
+    List<AttendanceCheckpoint> checkpoints,
+  );
+
   Future<List<AttendanceStudent>> getCachedStudents(String tourId);
 
   Future<void> saveStudents(String tourId, List<AttendanceStudent> students);
@@ -119,6 +136,7 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   static const _toursKey = 'attendance.offline.tours';
   static const _activeSessionKey = 'attendance.offline.activeSession';
   static const _queueKey = 'attendance.offline.queue';
+  static const _checkpointsPrefix = 'attendance.offline.checkpoints.';
   static const _studentsPrefix = 'attendance.offline.students.';
 
   const AttendanceLocalDataSourceImpl();
@@ -132,6 +150,23 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   @override
   Future<void> saveTours(List<AttendanceTour> tours) async {
     await _writeList(_toursKey, tours.map((tour) => tour.toJson()).toList());
+  }
+
+  @override
+  Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId) async {
+    final rows = await _readList('$_checkpointsPrefix$tourId');
+    return rows.map(AttendanceCheckpoint.fromJson).toList();
+  }
+
+  @override
+  Future<void> saveCheckpoints(
+    String tourId,
+    List<AttendanceCheckpoint> checkpoints,
+  ) async {
+    await _writeList(
+      '$_checkpointsPrefix$tourId',
+      checkpoints.map((checkpoint) => checkpoint.toJson()).toList(),
+    );
   }
 
   @override
@@ -277,6 +312,16 @@ class OfflineAttendanceRepository {
     final tours = await _remote.listActiveTours();
     await _local.saveTours(tours);
     return tours;
+  }
+
+  Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId) {
+    return _local.getCachedCheckpoints(tourId);
+  }
+
+  Future<List<AttendanceCheckpoint>> refreshCheckpoints(String tourId) async {
+    final checkpoints = await _remote.listCheckpoints(tourId);
+    await _local.saveCheckpoints(tourId, checkpoints);
+    return checkpoints;
   }
 
   Future<List<AttendanceStudent>> getCachedStudents(String tourId) {
