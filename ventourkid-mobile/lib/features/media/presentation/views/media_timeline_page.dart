@@ -49,6 +49,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   _SelectedMediaFile? _selectedFile;
 
   String get _studentFilterName => _studentNameController.text.trim();
+  bool get _hasValidTourId =>
+      _isValidUuid(widget.tourId) && !_isZeroUuid(widget.tourId);
 
   @override
   void initState() {
@@ -66,6 +68,9 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<List<TourMediaItem>> _load() {
+    if (!_hasValidTourId) {
+      return Future.value(const []);
+    }
     if (_filter == 'MY_CHILD' && _studentFilterName.isEmpty) {
       return Future.value(const []);
     }
@@ -93,6 +98,9 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _loadUploadContext() async {
+    if (!_hasValidTourId) {
+      return;
+    }
     setState(() => _loadingUploadContext = true);
     final attendanceRepository = ref.read(offlineAttendanceRepositoryProvider);
     final activityLocal = ref.read(mediaActivityLocalDataSourceProvider);
@@ -154,11 +162,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _pickCamera() async {
-    final file = await _picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 88,
-      maxWidth: 1600,
-    );
+    final file = await _picker.pickImage(source: ImageSource.camera);
     _selectXFile(file, isVideo: false);
   }
 
@@ -198,6 +202,14 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _uploadSelectedFile() async {
+    if (!_hasValidTourId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chua xac dinh duoc tour de tai media len.'),
+        ),
+      );
+      return;
+    }
     final file = _selectedFile;
     if (file == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -242,6 +254,14 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     }
   }
 
+  Future<void> _refreshTimeline() async {
+    final next = _load();
+    setState(() {
+      _future = next;
+    });
+    await next;
+  }
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
@@ -274,83 +294,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
               constraints: const BoxConstraints(maxWidth: 760),
               child: TabBarView(
                 children: [
-                  Column(
-                    children: [
-                      _Toolbar(
-                        filters: _filters,
-                        selected: _filter,
-                        studentNameController: _studentNameController,
-                        captionController: _captionController,
-                        selectedFile: _selectedFile,
-                        checkpoints: _checkpoints,
-                        activities: _activities,
-                        selectedCheckpointId: _selectedCheckpointId,
-                        selectedActivityId: _selectedActivityId,
-                        uploading: _uploading,
-                        loadingUploadContext: _loadingUploadContext,
-                        onFilterChanged: (value) {
-                          setState(() => _filter = value);
-                          _reload();
-                        },
-                        onStudentChanged: _scheduleStudentSearch,
-                        onCheckpointChanged: (value) =>
-                            setState(() => _selectedCheckpointId = value),
-                        onActivityChanged: (value) =>
-                            setState(() => _selectedActivityId = value),
-                        onRefreshUploadContext: _loadUploadContext,
-                        onPickGallery: _pickGallery,
-                        onPickCamera: _pickCamera,
-                        onRecordVideo: _recordVideo,
-                        onClearSelectedFile: () =>
-                            setState(() => _selectedFile = null),
-                        onUpload: _uploadSelectedFile,
-                      ),
-                      Expanded(
-                        child: FutureBuilder<List<TourMediaItem>>(
-                          future: _future,
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child: CircularProgressIndicator(),
-                              );
-                            }
-                            final items = snapshot.data ?? const [];
-                            if (items.isEmpty) {
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Text(
-                                    _filter == 'MY_CHILD' &&
-                                            _studentFilterName.isEmpty
-                                        ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
-                                        : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              );
-                            }
-                            return RefreshIndicator(
-                              onRefresh: () async => _reload(),
-                              child: GridView.builder(
-                                padding: const EdgeInsets.all(16),
-                                gridDelegate:
-                                    const SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 240,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      childAspectRatio: 0.78,
-                                    ),
-                                itemCount: items.length,
-                                itemBuilder: (context, index) =>
-                                    _MediaTile(item: items[index]),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                  _buildLibraryTab(),
                   MediaActivityPanel(tourId: widget.tourId),
                 ],
               ),
@@ -358,6 +302,92 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildLibraryTab() {
+    return FutureBuilder<List<TourMediaItem>>(
+      future: _future,
+      builder: (context, snapshot) {
+        final isWaiting = snapshot.connectionState == ConnectionState.waiting;
+        final items = snapshot.data ?? const <TourMediaItem>[];
+        return RefreshIndicator(
+          onRefresh: _refreshTimeline,
+          child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: _Toolbar(
+                  filters: _filters,
+                  selected: _filter,
+                  studentNameController: _studentNameController,
+                  captionController: _captionController,
+                  selectedFile: _selectedFile,
+                  checkpoints: _checkpoints,
+                  activities: _activities,
+                  selectedCheckpointId: _selectedCheckpointId,
+                  selectedActivityId: _selectedActivityId,
+                  uploading: _uploading,
+                  loadingUploadContext: _loadingUploadContext,
+                  onFilterChanged: (value) {
+                    setState(() => _filter = value);
+                    _reload();
+                  },
+                  onStudentChanged: _scheduleStudentSearch,
+                  onCheckpointChanged: (value) =>
+                      setState(() => _selectedCheckpointId = value),
+                  onActivityChanged: (value) =>
+                      setState(() => _selectedActivityId = value),
+                  onRefreshUploadContext: _loadUploadContext,
+                  onPickGallery: _pickGallery,
+                  onPickCamera: _pickCamera,
+                  onRecordVideo: _recordVideo,
+                  onClearSelectedFile: () =>
+                      setState(() => _selectedFile = null),
+                  onUpload: _uploadSelectedFile,
+                ),
+              ),
+              if (isWaiting)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (items.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        _filter == 'MY_CHILD' && _studentFilterName.isEmpty
+                            ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
+                            : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.all(16),
+                  sliver: SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 240,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.78,
+                        ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) =>
+                        _MediaTile(item: items[index]),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -783,9 +813,17 @@ String? _keepOrNull(String? current, Iterable<String> values) {
 }
 
 bool _isUuid(String value) {
+  return _isValidUuid(value);
+}
+
+bool _isValidUuid(String value) {
   return RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   ).hasMatch(value);
+}
+
+bool _isZeroUuid(String value) {
+  return value.toLowerCase() == '00000000-0000-0000-0000-000000000000';
 }
 
 String _activityLabel(MediaActivityRecord activity) {

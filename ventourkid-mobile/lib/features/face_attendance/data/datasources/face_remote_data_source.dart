@@ -17,6 +17,12 @@ abstract interface class FaceRemoteDataSource {
     String? schoolId,
   });
 
+  Future<void> authorizeFaceAttendance({
+    required String studentId,
+    required String operationPlanId,
+    bool authorized,
+  });
+
   Future<FaceAttendanceCaptureResult> captureAttendance({
     required String tourId,
     required MobileFaceEmbedding face,
@@ -114,6 +120,22 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
       );
     }
     return FaceEnrollmentResult.fromJson(data);
+  }
+
+  @override
+  Future<void> authorizeFaceAttendance({
+    required String studentId,
+    required String operationPlanId,
+    bool authorized = true,
+  }) async {
+    await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/parents/children/$studentId/face/authorization',
+      data: {
+        'operationPlanId': operationPlanId,
+        'authorized': authorized,
+        'confirmationNote': 'Parent confirmed in mobile face enrollment',
+      },
+    );
   }
 
   @override

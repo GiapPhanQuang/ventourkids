@@ -1,8 +1,12 @@
 package com.ventourkids.features.aiassistant.entity;
 
+import com.ventourkids.features.identity.entity.DocumentMetadata;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -45,6 +49,10 @@ public class AiKnowledgeChunk {
 
     @Column(name = "source_ref", length = 64)
     private String sourceRef;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "document_metadata_id")
+    private DocumentMetadata documentMetadata;
 
     @Column(name = "updated_by")
     private UUID updatedBy;
@@ -160,6 +168,14 @@ public class AiKnowledgeChunk {
 
     public void setSourceRef(String sourceRef) {
         this.sourceRef = sourceRef;
+    }
+
+    public DocumentMetadata getDocumentMetadata() {
+        return documentMetadata;
+    }
+
+    public void setDocumentMetadata(DocumentMetadata documentMetadata) {
+        this.documentMetadata = documentMetadata;
     }
 
     public UUID getUpdatedBy() {

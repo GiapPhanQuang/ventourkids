@@ -57,6 +57,7 @@ public class TourMediaService {
     private static final Set<String> VIDEO_MIME_TYPES = Set.of("video/mp4", "video/quicktime", "video/webm");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
     private static final String TOUR_MEDIA_PREFIX = "tour-media/";
+    private static final UUID ZERO_UUID = new UUID(0L, 0L);
     private static final String FACE_PROCESSING_SCOPE_MESSAGE =
             "InsightFace only processes images stored under tour-media/";
 
@@ -73,6 +74,7 @@ public class TourMediaService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final boolean kafkaEnabled;
+    private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     public TourMediaService(
@@ -89,6 +91,7 @@ public class TourMediaService {
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
+            @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
             com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
         this.tourMediaRepository = tourMediaRepository;
         this.auditLogRepository = auditLogRepository;
@@ -103,6 +106,7 @@ public class TourMediaService {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEnabled = kafkaEnabled;
+        this.inlineFaceProcessingFallback = inlineFaceProcessingFallback;
         this.consentGateService = consentGateService;
     }
 
@@ -140,6 +144,7 @@ public class TourMediaService {
             String caption,
             MultipartFile file) {
         accessPolicyService.assertCanUploadAsAccompanyingParent(actorId, actorRole, authorities, tourId);
+        assertValidOperationPlan(tourId);
         validateUpload(file);
         validateCaption(caption);
 
@@ -180,7 +185,7 @@ public class TourMediaService {
                         .detectedFaceCount(0)
                         .build());
 
-        if (!kafkaEnabled && mediaType == MediaType.IMAGE) {
+        if (shouldProcessImageInline(mediaType)) {
             processUploadedMediaFaces(media.getId());
             media = findMedia(media.getId());
         }
@@ -191,6 +196,19 @@ public class TourMediaService {
         mediaMetrics.incrementUpload(mediaType.name());
 
         return mapper.toUploadResponse(media, matches);
+    }
+
+    private void assertValidOperationPlan(UUID tourId) {
+        if (tourId == null || ZERO_UUID.equals(tourId)) {
+            throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM operation_plans WHERE id = ?",
+                Integer.class,
+                tourId);
+        if (count == null || count == 0) {
+            throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -365,7 +383,7 @@ public class TourMediaService {
                         .detectedFaceCount(0)
                         .build());
 
-        if (!kafkaEnabled) {
+        if (shouldProcessImageInline(saved.getMediaType())) {
             processUploadedMediaFaces(saved.getId());
             saved = findMedia(saved.getId());
         }
@@ -534,6 +552,10 @@ public class TourMediaService {
             match.setMatchStatus(FaceMatchStatus.LOW_CONFIDENCE);
         }
         return match;
+    }
+
+    private boolean shouldProcessImageInline(MediaType mediaType) {
+        return mediaType == MediaType.IMAGE && (!kafkaEnabled || inlineFaceProcessingFallback);
     }
 
     private Map<String, Object> toMap(MediaFaceMatch m) {

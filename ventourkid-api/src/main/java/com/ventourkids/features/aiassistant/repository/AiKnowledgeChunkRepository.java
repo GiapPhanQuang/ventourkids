@@ -22,5 +22,11 @@ public interface AiKnowledgeChunkRepository extends JpaRepository<AiKnowledgeChu
 
     void deleteBySourceRef(String sourceRef);
 
+    List<AiKnowledgeChunk> findByDocumentMetadataIsNotNullOrderByUpdatedAtDesc();
+
+    List<AiKnowledgeChunk> findByDocumentMetadata_Id(UUID documentMetadataId);
+
+    void deleteByDocumentMetadata_Id(UUID documentMetadataId);
+
     long count();
 }

@@ -115,6 +115,35 @@ public class AuthorizationRecordService {
         return persistBatch(plan, request, actorAccountId, channel, needsPhoneProxy);
     }
 
+    @Transactional
+    public AuthorizationRecordResponse recordParentFaceConsent(
+            UUID operationPlanId,
+            UUID rosterStudentId,
+            UUID parentAccountId,
+            boolean authorized,
+            String confirmationNote) {
+        OperationPlan plan = requirePlan(operationPlanId);
+        assertStudentsInPlan(plan.getId(), Set.of(rosterStudentId));
+
+        Instant now = Instant.now();
+        authorizationRecordRepository.supersedeActive(
+                plan.getId(), rosterStudentId, AuthorizationScope.FACE_ATTENDANCE, now);
+
+        AuthorizationRecord row = new AuthorizationRecord();
+        row.setOperationPlanId(plan.getId());
+        row.setRosterStudentId(rosterStudentId);
+        row.setScope(AuthorizationScope.FACE_ATTENDANCE);
+        row.setAuthorized(authorized);
+        row.setConfirmationChannel(AuthorizationRecord.CHANNEL_PARENT_ONLINE);
+        row.setConfirmationNote(StringUtils.hasText(confirmationNote) ? confirmationNote.trim() : null);
+        row.setReason(authorized
+                ? "Parent granted face attendance enrollment in mobile app"
+                : "Parent revoked face attendance enrollment in mobile app");
+        row.setConfirmedBy(parentAccountId);
+        row.setConfirmedAt(now);
+        return toResponse(authorizationRecordRepository.save(row));
+    }
+
     private List<AuthorizationRecordResponse> persistBatch(
             OperationPlan plan,
             RecordAuthorizationsRequest request,

@@ -1,6 +1,7 @@
 package com.ventourkids.features.parent.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.parent.dto.ChildProfileResponse;
 import com.ventourkids.features.parent.dto.CreateParentTripLinkRequest;
 import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
@@ -10,6 +11,7 @@ import com.ventourkids.features.parent.dto.LinkChildRequest;
 import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
+import com.ventourkids.features.parent.dto.ParentFaceAuthorizationRequest;
 import com.ventourkids.features.parent.dto.ParentLinkPrerequisiteResponse;
 import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
 import com.ventourkids.features.parent.dto.ParentTripLinkActivityResponse;
@@ -167,6 +169,17 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Linked child profiles retrieved",
                 parentChildService.getLinkedChildren(actorId(authentication)));
+    }
+
+    @Operation(summary = "Authorize face attendance for a linked child trip")
+    @PostMapping("/children/{studentId}/face/authorization")
+    public ApiResponse<AuthorizationRecordResponse> authorizeFaceAttendance(
+            @PathVariable UUID studentId,
+            @Valid @RequestBody ParentFaceAuthorizationRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Face attendance authorization recorded",
+                parentChildService.authorizeFaceAttendance(actorId(authentication), studentId, request));
     }
 
     @Operation(summary = "Submit a child face sample for teacher review")

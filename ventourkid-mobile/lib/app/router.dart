@@ -253,7 +253,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final tourId =
               state.extra as String? ??
               state.uri.queryParameters['tourId'] ??
-              '00000000-0000-0000-0000-000000000000';
+              '';
           return MediaTimelinePage(tourId: tourId);
         },
       ),
@@ -277,11 +277,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               extra['schoolId'] as String? ?? params['schoolId'] ?? '';
           final studentName =
               extra['studentName'] as String? ?? params['studentName'];
+          final operationPlanId =
+              extra['operationPlanId'] as String? ??
+              params['operationPlanId'] ??
+              '';
           final consentRecordId =
               extra['consentRecordId'] as String? ?? params['consentRecordId'];
           return ParentFaceEnrollPage(
             studentId: studentId,
             schoolId: schoolId,
+            operationPlanId: operationPlanId,
             studentName: studentName,
             consentRecordId: consentRecordId,
           );

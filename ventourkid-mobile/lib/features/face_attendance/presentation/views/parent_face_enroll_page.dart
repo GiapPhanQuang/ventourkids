@@ -15,12 +15,14 @@ class ParentFaceEnrollPage extends ConsumerStatefulWidget {
     super.key,
     required this.studentId,
     required this.schoolId,
+    required this.operationPlanId,
     this.studentName,
     this.consentRecordId,
   });
 
   final String studentId;
   final String schoolId;
+  final String operationPlanId;
   final String? studentName;
   final String? consentRecordId;
 
@@ -81,16 +83,24 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
       _error = null;
     });
     try {
-      final result = await ref
-          .read(faceRemoteDataSourceProvider)
-          .enrollMultiAngle(
-            studentId: widget.studentId,
-            schoolId: widget.schoolId,
-            imagePathsByPose: {
-              for (final entry in _captures.entries)
-                _poseRequestKey(entry.key): entry.value.path,
-            },
-          );
+      if (widget.operationPlanId.trim().isEmpty) {
+        throw StateError(
+          'Chua xac dinh duoc tour de cap quyen diem danh khuon mat.',
+        );
+      }
+      final faceRemote = ref.read(faceRemoteDataSourceProvider);
+      await faceRemote.authorizeFaceAttendance(
+        studentId: widget.studentId,
+        operationPlanId: widget.operationPlanId,
+      );
+      final result = await faceRemote.enrollMultiAngle(
+        studentId: widget.studentId,
+        schoolId: widget.schoolId,
+        imagePathsByPose: {
+          for (final entry in _captures.entries)
+            _poseRequestKey(entry.key): entry.value.path,
+        },
+      );
       if (!mounted) return;
       setState(() => _result = result);
     } on Object catch (error) {
@@ -172,6 +182,9 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
                     faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
                     pose: _activePose,
                     enabled: !_saving,
+                    requiredStableFrames: 1,
+                    scanInterval: const Duration(milliseconds: 900),
+                    relaxedDetection: true,
                     title: 'Goc $activeLabel',
                     subtitle: _poseHint(_activePose),
                     onCaptured: _onCaptured,
@@ -470,6 +483,12 @@ String _poseHint(MobileFacePose pose) {
 
 String _friendlyError(Object error) {
   final text = error.toString().replaceFirst('Exception: ', '');
+  if (text.contains('Chua xac dinh duoc tour')) {
+    return 'Chua xac dinh duoc tour cua hoc sinh. Vui long lien ket lai chuyen di truoc khi dang ky khuon mat.';
+  }
+  if (text.contains('FACE-AUTHZ-001') || text.contains('FACE_ATTENDANCE')) {
+    return 'Học sinh chưa được xác nhận quyền điểm danh khuôn mặt cho tour này. Cần bật consent FACE_ATTENDANCE trước khi lưu 5 góc mặt.';
+  }
   if (text.contains('SocketException') ||
       text.contains('connection') ||
       text.contains('timed out')) {

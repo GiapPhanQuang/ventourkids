@@ -87,6 +87,7 @@ class ParentDashboardLocalDataSourceImpl
       ),
     ],
     child: ParentChildSummary(
+      operationPlanId: '00000000-0000-0000-0000-000000000000',
       name: 'Nguyễn Minh Khôi',
       statusLabel: 'Đã liên kết với phụ huynh',
       schoolName: 'Trường Tiểu học Đống Đa',
