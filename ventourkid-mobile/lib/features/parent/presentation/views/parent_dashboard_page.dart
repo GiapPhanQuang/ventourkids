@@ -8,8 +8,6 @@ import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart
 import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 
-
-
 class ParentDashboardPage extends ConsumerWidget {
   const ParentDashboardPage({super.key});
 
@@ -67,18 +65,26 @@ class ParentDashboardPage extends ConsumerWidget {
       );
       return;
     }
+    final operationPlanId = child.operationPlanId ?? data.trip?.tourId;
+    if (operationPlanId == null || operationPlanId.isEmpty) {
+      _showMessage(
+        context,
+        'Chua xac dinh duoc tour cua hoc sinh. Vui long lien ket lai chuyen di.',
+      );
+      return;
+    }
     Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ParentFaceEnrollPage(
           studentId: studentId,
           // schoolId omitted – backend resolves from rosterStudentId
           schoolId: '',
+          operationPlanId: operationPlanId,
           studentName: child.name,
         ),
       ),
     );
   }
-
 
   void _selectNavigation(
     BuildContext context,
@@ -509,8 +515,9 @@ class ParentDashboardPage extends ConsumerWidget {
     String? tourIdFilter,
   }) async {
     try {
-      final sessions =
-          await ref.read(livestreamRepositoryProvider).getParentActiveLivestreams();
+      final sessions = await ref
+          .read(livestreamRepositoryProvider)
+          .getParentActiveLivestreams();
       if (!context.mounted) return;
       final selected = await showParentLivestreamPicker(
         context,
@@ -590,10 +597,13 @@ class ParentDashboardPage extends ConsumerWidget {
             onPressed: liveAllowed && _resolveTourId(data) != null
                 ? () {
                     Navigator.pop(context);
-                    context.push('/livestream/replay', extra: {
-                      'tourId': _resolveTourId(data),
-                      'title': data.trip?.tourName ?? 'Livestream',
-                    });
+                    context.push(
+                      '/livestream/replay',
+                      extra: {
+                        'tourId': _resolveTourId(data),
+                        'title': data.trip?.tourName ?? 'Livestream',
+                      },
+                    );
                   }
                 : null,
             icon: const Icon(Icons.replay_rounded),
@@ -766,7 +776,8 @@ class ParentDashboardPage extends ConsumerWidget {
               const SizedBox(height: 20),
               _QuickAccessSection(
                 actions: data.quickActions,
-                onPressed: (action) => _openQuickAction(context, ref, data, action),
+                onPressed: (action) =>
+                    _openQuickAction(context, ref, data, action),
               ),
               const SizedBox(height: 20),
               _ChildProfileSummary(
@@ -1161,7 +1172,9 @@ class _ChildProfileSummary extends StatelessWidget {
                       child!.name,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
-                    subtitle: Text('${child!.className} - ${child!.schoolName}'),
+                    subtitle: Text(
+                      '${child!.className} - ${child!.schoolName}',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                   ),
                 ),

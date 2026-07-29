@@ -141,6 +141,7 @@ class ParentAlert {
 class ParentChildSummary {
   const ParentChildSummary({
     this.rosterStudentId,
+    this.operationPlanId,
     required this.name,
     required this.statusLabel,
     required this.schoolName,
@@ -152,6 +153,7 @@ class ParentChildSummary {
   });
 
   final String? rosterStudentId;
+  final String? operationPlanId;
   final String name;
   final String statusLabel;
   final String schoolName;

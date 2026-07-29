@@ -120,7 +120,7 @@ public class FaceVectorService {
     public FaceEnrollmentResponse enroll(UUID actorId, FaceEnrollmentRequest request) {
         boolean accepted = request.accepted() == null || request.accepted();
         RosterFaceRow roster = resolveRosterStudent(request.studentId(), request.schoolId());
-        assertFaceAttendanceAuthorized(roster);
+        assertFaceAttendanceAuthorized(actorId, roster);
         if (accepted) {
             updateRosterProfileImage(roster.rosterStudentId(), request.imageUrl(), request.capturedAt());
         }
@@ -283,7 +283,7 @@ public class FaceVectorService {
             MultipartFile down,
             boolean updateExisting) {
         RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
-        assertFaceAttendanceAuthorized(roster);
+        assertFaceAttendanceAuthorized(actorId, roster);
         if (updateExisting && countEmbeddings(roster.rosterStudentId()) == 0) {
             throw new AppException(
                     "FACE-018",
@@ -1095,8 +1095,11 @@ public class FaceVectorService {
         return rows.get(0);
     }
 
-    private void assertFaceAttendanceAuthorized(RosterFaceRow roster) {
+    private void assertFaceAttendanceAuthorized(UUID actorId, RosterFaceRow roster) {
         if (roster.operationPlanId() == null) {
+            return;
+        }
+        if (actorHasActiveParentTripLink(actorId, roster)) {
             return;
         }
         if (!consentGateService.isAuthorized(
@@ -1108,6 +1111,35 @@ public class FaceVectorService {
                     "Student is not authorized for FACE_ATTENDANCE on this tour",
                     HttpStatus.FORBIDDEN);
         }
+    }
+
+    private boolean actorHasActiveParentTripLink(UUID actorId, RosterFaceRow roster) {
+        if (actorId == null || roster.operationPlanId() == null) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM parent_links ptl
+                WHERE ptl.roster_student_id = ?
+                  AND ptl.operation_plan_id = ?
+                  AND ptl.status = 'ACTIVE'
+                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                  AND (
+                      ptl.parent_user_id = ?
+                      OR ptl.parent_profile_id IN (
+                          SELECT up.id
+                          FROM user_profiles up
+                          WHERE up.account_id = ?
+                            AND up.role_type = 'PARENT'
+                      )
+                  )
+                """,
+                Integer.class,
+                roster.rosterStudentId(),
+                roster.operationPlanId(),
+                actorId,
+                actorId);
+        return count != null && count > 0;
     }
 
     private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK) {

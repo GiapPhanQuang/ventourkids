@@ -21,6 +21,7 @@ public class AuthorizationRecord {
 
     public static final String CHANNEL_SCHOOL_ONLINE = "SCHOOL_ONLINE";
     public static final String CHANNEL_PHONE_PROXY = "PHONE_PROXY";
+    public static final String CHANNEL_PARENT_ONLINE = "PARENT_ONLINE";
 
     @Id
     private UUID id;

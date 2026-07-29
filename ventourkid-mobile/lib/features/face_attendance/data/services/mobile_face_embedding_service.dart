@@ -560,9 +560,9 @@ class MobileFaceEmbeddingService {
           when yaw.abs() > (relaxed ? 18 : 9) ||
               pitch.abs() > (relaxed ? 18 : 10) =>
         'Nhìn thẳng vào camera.',
-      MobileFacePose.right when yaw > (relaxed ? -2 : -8) =>
+      MobileFacePose.right when yaw < (relaxed ? 2 : 8) =>
         'Quay mặt nhẹ sang phải.',
-      MobileFacePose.left when yaw < (relaxed ? 2 : 8) =>
+      MobileFacePose.left when yaw > (relaxed ? -2 : -8) =>
         'Quay mặt nhẹ sang trái.',
       MobileFacePose.up when pitch > (relaxed ? -2 : -7) =>
         'Ngẩng mặt nhẹ lên.',
