@@ -49,6 +49,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   _SelectedMediaFile? _selectedFile;
 
   String get _studentFilterName => _studentNameController.text.trim();
+  bool get _hasValidTourId =>
+      _isValidUuid(widget.tourId) && !_isZeroUuid(widget.tourId);
 
   @override
   void initState() {
@@ -66,6 +68,9 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<List<TourMediaItem>> _load() {
+    if (!_hasValidTourId) {
+      return Future.value(const []);
+    }
     if (_filter == 'MY_CHILD' && _studentFilterName.isEmpty) {
       return Future.value(const []);
     }
@@ -93,6 +98,9 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _loadUploadContext() async {
+    if (!_hasValidTourId) {
+      return;
+    }
     setState(() => _loadingUploadContext = true);
     final attendanceRepository = ref.read(offlineAttendanceRepositoryProvider);
     final activityLocal = ref.read(mediaActivityLocalDataSourceProvider);
@@ -194,6 +202,14 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _uploadSelectedFile() async {
+    if (!_hasValidTourId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chua xac dinh duoc tour de tai media len.'),
+        ),
+      );
+      return;
+    }
     final file = _selectedFile;
     if (file == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -797,9 +813,17 @@ String? _keepOrNull(String? current, Iterable<String> values) {
 }
 
 bool _isUuid(String value) {
+  return _isValidUuid(value);
+}
+
+bool _isValidUuid(String value) {
   return RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   ).hasMatch(value);
+}
+
+bool _isZeroUuid(String value) {
+  return value.toLowerCase() == '00000000-0000-0000-0000-000000000000';
 }
 
 String _activityLabel(MediaActivityRecord activity) {
