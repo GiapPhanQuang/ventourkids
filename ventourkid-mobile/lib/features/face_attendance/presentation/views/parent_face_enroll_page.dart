@@ -476,7 +476,8 @@ String _poseHint(MobileFacePose pose) {
     MobileFacePose.center => 'Nhìn thẳng vào camera, giữ mặt trong khung.',
     MobileFacePose.right => 'Quay mặt nhẹ sang phải cho đến khi máy tự chụp.',
     MobileFacePose.left => 'Quay mặt nhẹ sang trái cho đến khi máy tự chụp.',
-    MobileFacePose.up => 'Ngẩng mặt nhẹ lên cho đến khi máy tự chụp.',
+    MobileFacePose.up =>
+      'Ngẩng mặt nhẹ lên, có thể lệch khỏi giữa khung. Giữ 1–2 giây để máy tự chụp.',
     MobileFacePose.down => 'Cúi mặt nhẹ xuống cho đến khi máy tự chụp.',
   };
 }

@@ -105,9 +105,30 @@ function faceStatusColor(status) {
 }
 
 function matchLabel(match) {
-  const name = match.studentDisplayName || match.studentId || 'Không rõ học sinh'
+  if (!match.studentId && !match.studentDisplayName) {
+    if (match.matchStatus === 'UNKNOWN') {
+      return 'Khuôn mặt không khớp roster'
+    }
+    return 'Không rõ học sinh'
+  }
+  const name = match.studentDisplayName || match.studentId
   const confidence = match.confidence == null ? null : `${Math.round(Number(match.confidence) * 100)}%`
+  if (match.matchStatus === 'LOW_CONFIDENCE' && confidence) {
+    return `${name} (độ tin thấp ${confidence})`
+  }
   return confidence ? `${name} (${confidence})` : name
+}
+
+function faceMatchSummary(matches = []) {
+  if (!matches.length) {
+    return null
+  }
+  const matched = matches.filter((match) => match.matchStatus === 'MATCHED').length
+  const lowConfidence = matches.filter((match) => match.matchStatus === 'LOW_CONFIDENCE').length
+  if (matched === 0 && lowConfidence === 0) {
+    return `Phát hiện ${matches.length} khuôn mặt, chưa khớp học sinh nào trong tour`
+  }
+  return `Phát hiện ${matches.length} khuôn mặt, khớp ${matched} học sinh${lowConfidence ? `, ${lowConfidence} nghi ngờ` : ''}`
 }
 
 const FACE_MATCH_STATUS_ORDER = {
@@ -407,6 +428,11 @@ function MediaReviewPage() {
                     {item.faceProcessingError ? (
                       <Typography color="error" variant="caption">{faceErrorLabel(item.faceProcessingError)}</Typography>
                     ) : null}
+                    {faceMatchSummary(item.faceMatches) ? (
+                      <Typography color="text.secondary" variant="caption">
+                        {faceMatchSummary(item.faceMatches)}
+                      </Typography>
+                    ) : null}
                     {item.faceMatches?.length ? (
                       <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
                         {sortedFaceMatches(item.faceMatches).slice(0, 3).map((match) => (
@@ -414,8 +440,10 @@ function MediaReviewPage() {
                         ))}
                         {item.faceMatches.length > 3 ? <Chip label={`+${item.faceMatches.length - 3}`} size="small" /> : null}
                       </Stack>
+                    ) : item.faceProcessingStatus === 'COMPLETED' ? (
+                      <Typography color="text.secondary" variant="caption">Không phát hiện khuôn mặt trong ảnh</Typography>
                     ) : (
-                      <Typography color="text.secondary" variant="caption">Chưa có khuôn mặt khớp</Typography>
+                      <Typography color="text.secondary" variant="caption">Chưa có kết quả nhận diện</Typography>
                     )}
                   </Stack>
                 </TableCell>

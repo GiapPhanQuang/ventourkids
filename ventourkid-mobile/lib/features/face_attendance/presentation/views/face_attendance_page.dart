@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -290,7 +290,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     if (Platform.isAndroid) {
       if (mounted) {
         setState(() {
-          _message = 'Äang gá»­i áº£nh lÃªn InsightFace Ä‘á»ƒ xÃ¡c thá»±c...';
+          _message = 'Đang gửi ảnh lên InsightFace để xác thực...';
         });
       }
       return await faceRemote.captureAttendanceImage(
@@ -481,7 +481,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                   },
                 ),
                 const SizedBox(height: 16),
-                if (_attendanceResult == null)
+                if (_attendanceResult == null && !_processing)
                   LiveFaceCapturePanel(
                     key: ValueKey('attendance-$_scanRound'),
                     faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
@@ -493,20 +493,23 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                         'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',
                     onCaptured: _onAutoCaptured,
                   ),
+                if (_processing) ...[
+                  const SizedBox(height: 12),
+                  _ProcessingStatusCard(message: _message),
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(),
+                ],
                 if (_loadingStudents) ...[
                   const SizedBox(height: 12),
                   const LinearProgressIndicator(),
                 ],
-                if (_capturedFile != null) ...[
+                if (_capturedFile != null && !_processing) ...[
                   const SizedBox(height: 12),
                   _CapturedImagePreview(file: _capturedFile!),
                 ],
-                if (_processing) ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                ],
                 const SizedBox(height: 16),
-                if (_message != null) _ResultBanner.success(_message!),
+                if (_message != null && !_processing)
+                  _ResultBanner.success(_message!),
                 if (_error != null) _ResultBanner.error(_error!),
                 if (_attendanceResult != null) ...[
                   _AttendanceResultView(student: matchedStudent),
@@ -643,6 +646,46 @@ class _TourCheckpointPanel extends StatelessWidget {
   }
 }
 
+class _ProcessingStatusCard extends StatelessWidget {
+  const _ProcessingStatusCard({required this.message});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceLowest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                message ?? 'Đang xử lý ảnh điểm danh...',
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _CapturedImagePreview extends StatelessWidget {
   const _CapturedImagePreview({required this.file});
 
@@ -693,6 +736,7 @@ class _ResultBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
@@ -701,10 +745,20 @@ class _ResultBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: foregroundColor),
           const SizedBox(width: 10),
-          Expanded(child: Text(message)),
+          Expanded(
+            child: Text(
+              message,
+              style: textTheme.bodyMedium?.copyWith(
+                color: foregroundColor,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
+          ),
         ],
       ),
     );

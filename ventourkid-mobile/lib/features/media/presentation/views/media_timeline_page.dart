@@ -191,7 +191,18 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
 
   String _filenameFromPath(String path) {
     final segments = File(path).uri.pathSegments;
-    return segments.isEmpty ? 'media-upload' : segments.last;
+    final name = segments.isEmpty ? 'media-upload' : segments.last;
+    if (_isVideoName(name)) {
+      return name;
+    }
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp')) {
+      return name;
+    }
+    return '$name.jpg';
   }
 
   bool _isVideoName(String name) {

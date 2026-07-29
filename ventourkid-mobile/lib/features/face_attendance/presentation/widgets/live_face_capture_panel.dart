@@ -221,6 +221,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         camera: controller.description,
         deviceOrientation: controller.value.deviceOrientation,
         pose: widget.pose,
+        relaxed: widget.relaxedDetection,
       );
       if (!mounted || detection == null) return;
 
@@ -455,9 +456,10 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
                         child: Text(
                           _status,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
+                            height: 1.35,
                           ),
                         ),
                       ),

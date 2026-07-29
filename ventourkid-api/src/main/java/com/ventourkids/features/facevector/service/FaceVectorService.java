@@ -52,6 +52,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -1689,5 +1690,51 @@ public class FaceVectorService {
         cleanPayload.put("aggregateType", aggregateType);
         cleanPayload.put("aggregateId", aggregateId);
         kafkaEventPublisher.publishElasticsearchSyncEvent(eventType, cleanPayload);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<FaceSearchResult> findBestTourMediaMatch(
+            UUID tourId,
+            UUID groupId,
+            List<Double> embedding,
+            BigDecimal candidateMinConfidence) {
+        if (tourId == null) {
+            return Optional.empty();
+        }
+        UUID schoolId = resolveSchoolIdForTour(tourId, null);
+        List<FaceSearchResult> results = searchSimilar(
+                schoolId,
+                tourId,
+                groupId,
+                validateEmbedding(embedding),
+                1);
+        if (results.isEmpty()) {
+            return Optional.empty();
+        }
+        FaceSearchResult best = results.get(0);
+        if (candidateMinConfidence != null
+                && best.confidence() != null
+                && best.confidence().compareTo(candidateMinConfidence) < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(best);
+    }
+
+    @Transactional(readOnly = true)
+    public String lookupRosterStudentDisplayName(UUID rosterStudentId) {
+        if (rosterStudentId == null) {
+            return null;
+        }
+        try {
+            return jdbcTemplate.queryForObject("""
+                    SELECT COALESCE(brs.full_name_masked, 'Student ' || brs.row_number)
+                    FROM booking_roster_students brs
+                    WHERE brs.id = ?
+                    """,
+                    String.class,
+                    rosterStudentId);
+        } catch (EmptyResultDataAccessException exception) {
+            return null;
+        }
     }
 }

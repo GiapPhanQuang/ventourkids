@@ -59,6 +59,8 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
 
     Optional<BookingRosterStudent> findByIdAndOperationPlan_Id(UUID id, UUID operationPlanId);
 
+    boolean existsByIdAndOperationPlan_Id(UUID id, UUID operationPlanId);
+
     /**
      * List projection: only non-encrypted columns so AttributeConverter AES decrypt is skipped.
      */
