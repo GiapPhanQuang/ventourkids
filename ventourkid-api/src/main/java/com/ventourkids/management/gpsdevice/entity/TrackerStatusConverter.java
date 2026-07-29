@@ -24,6 +24,7 @@ public class TrackerStatusConverter implements AttributeConverter<TrackerStatus,
         }
         return switch (status) {
             case AVAILABLE -> "UNASSIGNED";
+            case IN_USE -> "ACTIVE";
             case MAINTENANCE -> "OFFLINE";
             case LOST -> "LAST_KNOWN";
             case RETIRED -> "REPLACED";
@@ -37,12 +38,11 @@ public class TrackerStatusConverter implements AttributeConverter<TrackerStatus,
         }
         return switch (dbValue) {
             case "UNASSIGNED" -> TrackerStatus.AVAILABLE;
+            case "ACTIVE" -> TrackerStatus.IN_USE;
             case "OFFLINE" -> TrackerStatus.MAINTENANCE;
             case "LAST_KNOWN" -> TrackerStatus.LOST;
             case "REPLACED" -> TrackerStatus.RETIRED;
-            // ACTIVE/STALE/LOW_BATTERY: live telemetry states — device is currently assigned to a trip.
-            // Map to IN_USE so the management registry can distinguish "assigned" from "available".
-            // Other unknown values (e.g. future states) also map to IN_USE as a safe fallback.
+            // STALE/LOW_BATTERY and other telemetry states — device is assigned but may be degraded.
             default -> TrackerStatus.IN_USE;
         };
     }

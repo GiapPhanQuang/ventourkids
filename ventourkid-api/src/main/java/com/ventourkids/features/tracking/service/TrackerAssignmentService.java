@@ -39,6 +39,7 @@ public class TrackerAssignmentService {
 
         validateConcreteTarget(request.getTargetType(), operationVehicleId, rosterStudentId);
         guardTargetAlreadyAssigned(request.getTargetType(), operationVehicleId, rosterStudentId);
+        guardDeviceAvailable(device);
 
         if ("SELECTED_STUDENT".equalsIgnoreCase(request.getTargetType())) {
             if (request.getSelectedTrackerReason() == null || request.getSelectedTrackerReason().isBlank()) {
@@ -60,7 +61,7 @@ public class TrackerAssignmentService {
             }
         }
 
-        // Deactivate previous active assignment for this device if exists
+        // Deactivate previous active assignment for this device if exists (legacy rows).
         trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId())
                 .ifPresent(existing -> {
                     existing.setActive(false);
@@ -144,6 +145,14 @@ public class TrackerAssignmentService {
                 .lastLocationJson(a.getLastLocation())
                 .assignedAt(a.getAssignedAt())
                 .build();
+    }
+
+    private void guardDeviceAvailable(GpsDevice device) {
+        if (!"UNASSIGNED".equalsIgnoreCase(device.getTrackerState())) {
+            throw new IllegalArgumentException(
+                    "Device is not available for assignment (state: " + device.getTrackerState()
+                            + "). Unassign it first or use the replace endpoint.");
+        }
     }
 
     private void guardTargetAlreadyAssigned(String targetType, UUID operationVehicleId, UUID rosterStudentId) {

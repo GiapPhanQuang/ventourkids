@@ -8,6 +8,10 @@ import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.features.tracking.dto.DeviceDto.AssignTrackerRequest;
+import com.ventourkids.features.tracking.entity.TrackerAssignment;
+import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
 import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
@@ -63,6 +67,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TrackerRepository trackerRepository;
+    private final TrackerAssignmentRepository trackerAssignmentRepository;
+    private final TrackerAssignmentService trackerAssignmentService;
 
     public OperationVehicleServiceImpl(OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
@@ -71,7 +77,9 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             BookingRosterStudentRepository rosterStudentRepository,
             BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
-            TrackerRepository trackerRepository) {
+            TrackerRepository trackerRepository,
+            TrackerAssignmentRepository trackerAssignmentRepository,
+            TrackerAssignmentService trackerAssignmentService) {
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planRepository = planRepository;
@@ -80,6 +88,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.trackerRepository = trackerRepository;
+        this.trackerAssignmentRepository = trackerAssignmentRepository;
+        this.trackerAssignmentService = trackerAssignmentService;
     }
 
     @Override
@@ -176,17 +186,46 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         OperationVehicle vehicle = getVehicleOrThrow(planId, vehicleRowId);
         String code = StringUtils.hasText(req.getDeviceCode())
                 ? req.getDeviceCode().trim().toUpperCase(Locale.ROOT) : null;
-        if (code != null) {
-            Tracker tracker = trackerRepository.findByDeviceCode(code)
-                    .orElseThrow(() -> new AppException("TRK_DEVICE_NOT_FOUND",
-                            "Tracker not found", HttpStatus.NOT_FOUND));
-            if (tracker.getStatus() != TrackerStatus.AVAILABLE) {
-                throw new AppException("TRK_DEVICE_NOT_AVAILABLE",
-                        "Cannot assign a tracker that is not AVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY);
-            }
+        String previousCode = vehicle.getTrackerDeviceCode();
+
+        if (code == null) {
+            releaseVehicleTrackerAssignments(vehicle.getId());
+            vehicle.setTrackerDeviceCode(null);
+            return toResponse(vehicleRepository.save(vehicle));
         }
+
+        if (code.equals(previousCode)) {
+            return toResponse(vehicle);
+        }
+
+        releaseVehicleTrackerAssignments(vehicle.getId());
+
+        Tracker tracker = trackerRepository.findByDeviceCode(code)
+                .orElseThrow(() -> new AppException("TRK_DEVICE_NOT_FOUND",
+                        "Tracker not found", HttpStatus.NOT_FOUND));
+        if (tracker.getStatus() != TrackerStatus.AVAILABLE) {
+            throw new AppException("TRK_DEVICE_NOT_AVAILABLE",
+                    "Cannot assign a tracker that is not AVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+
+        AssignTrackerRequest assignRequest = AssignTrackerRequest.builder()
+                .deviceCode(code)
+                .operationPlanId(planId)
+                .targetType("VEHICLE")
+                .operationVehicleId(vehicle.getId())
+                .targetId(vehicle.getId())
+                .build();
+        trackerAssignmentService.assignTracker(assignRequest, actorAccountId);
+
         vehicle.setTrackerDeviceCode(code);
         return toResponse(vehicleRepository.save(vehicle));
+    }
+
+    private void releaseVehicleTrackerAssignments(UUID operationVehicleId) {
+        for (TrackerAssignment assignment : trackerAssignmentRepository
+                .findByOperationVehicleIdAndActiveTrue(operationVehicleId)) {
+            trackerAssignmentService.unassignTracker(assignment.getId());
+        }
     }
 
     @Override
