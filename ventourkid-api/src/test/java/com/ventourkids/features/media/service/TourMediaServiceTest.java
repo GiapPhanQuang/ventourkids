@@ -3,7 +3,9 @@ package com.ventourkids.features.media.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
-import com.ventourkids.features.media.dto.InsightFaceRecognitionResponse;
+import com.ventourkids.features.facevector.dto.FaceSearchResult;
+import com.ventourkids.features.facevector.service.FaceVectorService;
+import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
 import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
@@ -52,6 +54,7 @@ class TourMediaServiceTest {
     private final DocumentMetadataRepository documentMetadataRepository = mock(DocumentMetadataRepository.class);
     private final MediaStorageService mediaStorageService = mock(MediaStorageService.class);
     private final InsightFaceClient insightFaceClient = mock(InsightFaceClient.class);
+    private final FaceVectorService faceVectorService = mock(FaceVectorService.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -70,9 +73,11 @@ class TourMediaServiceTest {
                 documentMetadataRepository,
                 mediaStorageService,
                 insightFaceClient,
+                faceVectorService,
                 new MediaAccessPolicyService(),
                 new TourMediaMapper(),
                 new BigDecimal("0.72"),
+                new BigDecimal("0.45"),
                 kafkaEventPublisher,
                 new MediaMetrics(meterRegistry),
                 jdbcTemplate,
@@ -118,14 +123,22 @@ class TourMediaServiceTest {
                 .thenReturn(metadata);
         when(documentMetadataRepository.findById(metadata.getId())).thenReturn(Optional.of(metadata));
         when(mediaStorageService.download(metadata.getId())).thenReturn("fake-image".getBytes());
-        when(insightFaceClient.recognize(any(byte[].class), anyString(), eq(tourId), eq(groupId)))
-                .thenReturn(new InsightFaceRecognitionResponse(List.of(
-                        new InsightFaceRecognitionResponse.DetectedFace(
-                                studentId,
-                                "Nguyen An",
-                                new BigDecimal("0.91"),
+        when(insightFaceClient.embed(any(byte[].class), anyString()))
+                .thenReturn(new InsightFaceEmbeddingResponse(List.of(
+                        new InsightFaceEmbeddingResponse.DetectedFace(
                                 "{\"x\":10,\"y\":20,\"w\":80,\"h\":80}",
-                                "face-1"))));
+                                "face-1",
+                                List.of(0.1)))));
+        when(faceVectorService.findBestTourMediaMatch(eq(tourId), eq(groupId), any(), eq(new BigDecimal("0.45"))))
+                .thenReturn(Optional.of(new FaceSearchResult(
+                        studentId,
+                        studentId,
+                        UUID.randomUUID(),
+                        null,
+                        null,
+                        new BigDecimal("0.91"),
+                        new BigDecimal("0.09"))));
+        when(faceVectorService.lookupRosterStudentDisplayName(studentId)).thenReturn("Nguyen An");
 
         MediaUploadResponse response = service.uploadAsAccompanyingParent(
                 actorId,
@@ -142,7 +155,8 @@ class TourMediaServiceTest {
         assertThat(response.detectedFaceCount()).isEqualTo(1);
         assertThat(response.faceMatches().get(0).studentId()).isEqualTo(studentId);
         assertThat(response.faceMatches().get(0).matchStatus()).isEqualTo(FaceMatchStatus.MATCHED);
-        verify(insightFaceClient).recognize(any(byte[].class), anyString(), eq(tourId), eq(groupId));
+        verify(insightFaceClient).embed(any(byte[].class), anyString());
+        verify(faceVectorService).findBestTourMediaMatch(eq(tourId), eq(groupId), any(), eq(new BigDecimal("0.45")));
     }
 
     @Test
@@ -218,7 +232,7 @@ class TourMediaServiceTest {
         assertThat(response.faceProcessingStatus()).isEqualTo(FaceProcessingStatus.NOT_REQUIRED);
         assertThat(response.detectedFaceCount()).isZero();
         assertThat(savedMedia.get().getCaption()).hasSize(500);
-        verify(insightFaceClient, never()).recognize(any(byte[].class), anyString(), any(UUID.class), any());
+        verify(insightFaceClient, never()).embed(any(byte[].class), anyString());
     }
 
     @Test
@@ -361,26 +375,41 @@ class TourMediaServiceTest {
         metadata.setOriginalFilename("activity.jpg");
         when(documentMetadataRepository.findById(media.getDocumentMetadataId())).thenReturn(Optional.of(metadata));
         when(mediaStorageService.download(media.getDocumentMetadataId())).thenReturn("image".getBytes());
-        when(insightFaceClient.recognize(any(byte[].class), anyString(), eq(tourId), eq(media.getGroupId())))
-                .thenReturn(new InsightFaceRecognitionResponse(List.of(
-                        new InsightFaceRecognitionResponse.DetectedFace(
-                                null,
-                                null,
-                                new BigDecimal("0.99"),
+        when(insightFaceClient.embed(any(byte[].class), anyString()))
+                .thenReturn(new InsightFaceEmbeddingResponse(List.of(
+                        new InsightFaceEmbeddingResponse.DetectedFace(
                                 "{\"x\":1}",
-                                "unknown-face"),
-                        new InsightFaceRecognitionResponse.DetectedFace(
-                                matchedStudentId,
-                                "Tran Match",
-                                new BigDecimal("0.72"),
+                                "unknown-face",
+                                List.of(0.1)),
+                        new InsightFaceEmbeddingResponse.DetectedFace(
                                 "{\"x\":2}",
-                                "matched-face"),
-                        new InsightFaceRecognitionResponse.DetectedFace(
-                                lowConfidenceStudentId,
-                                "Tran Low",
-                                new BigDecimal("0.71"),
+                                "matched-face",
+                                List.of(0.2)),
+                        new InsightFaceEmbeddingResponse.DetectedFace(
                                 "{\"x\":3}",
-                                "low-face"))));
+                                "low-face",
+                                List.of(0.3)))));
+        when(faceVectorService.findBestTourMediaMatch(eq(tourId), eq(media.getGroupId()), any(), eq(new BigDecimal("0.45"))))
+                .thenReturn(
+                        Optional.empty(),
+                        Optional.of(new FaceSearchResult(
+                                matchedStudentId,
+                                matchedStudentId,
+                                UUID.randomUUID(),
+                                null,
+                                null,
+                                new BigDecimal("0.72"),
+                                new BigDecimal("0.28"))),
+                        Optional.of(new FaceSearchResult(
+                                lowConfidenceStudentId,
+                                lowConfidenceStudentId,
+                                UUID.randomUUID(),
+                                null,
+                                null,
+                                new BigDecimal("0.71"),
+                                new BigDecimal("0.29"))));
+        when(faceVectorService.lookupRosterStudentDisplayName(matchedStudentId)).thenReturn("Tran Match");
+        when(faceVectorService.lookupRosterStudentDisplayName(lowConfidenceStudentId)).thenReturn("Tran Low");
 
         service.processUploadedMediaFaces(mediaId);
 
@@ -414,7 +443,7 @@ class TourMediaServiceTest {
         assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.NOT_REQUIRED);
         assertThat(savedMedia.get().getFaceMatches()).isEmpty();
         verify(mediaStorageService, never()).download(media.getDocumentMetadataId());
-        verify(insightFaceClient, never()).recognize(any(byte[].class), anyString(), any(UUID.class), any(UUID.class));
+        verify(insightFaceClient, never()).embed(any(byte[].class), anyString());
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());
     }
 

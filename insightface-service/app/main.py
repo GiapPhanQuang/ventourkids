@@ -8,7 +8,9 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from uuid import UUID
 
 import cv2
+import io
 import numpy as np
+from PIL import Image, ImageOps
 import psycopg
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
 from insightface.app import FaceAnalysis
@@ -30,8 +32,8 @@ class Settings(BaseModel):
         int(os.getenv("INSIGHTFACE_DET_WIDTH", "640")),
         int(os.getenv("INSIGHTFACE_DET_HEIGHT", "640")),
     )
-    match_threshold: float = float(os.getenv("INSIGHTFACE_MATCH_THRESHOLD", "0.72"))
-    candidate_threshold: float = float(os.getenv("INSIGHTFACE_CANDIDATE_THRESHOLD", "0.50"))
+    match_threshold: float = float(os.getenv("INSIGHTFACE_MATCH_THRESHOLD", "0.55"))
+    candidate_threshold: float = float(os.getenv("INSIGHTFACE_CANDIDATE_THRESHOLD", "0.45"))
     top_k: int = int(os.getenv("INSIGHTFACE_TOP_K", "1"))
     db_enabled: bool = os.getenv("INSIGHTFACE_DB_SEARCH_ENABLED", "true").lower() == "true"
     postgres_url: str = os.getenv("POSTGRES_URL", "")
@@ -59,6 +61,7 @@ class FaceResponse(BaseModel):
 
 class SchemaCapabilities(BaseModel):
     face_embedding_roster_student_id: bool
+    face_embedding_is_primary: bool
     roster_operation_plan_id: bool
     roster_booking_id: bool
     roster_class_id: bool
@@ -159,8 +162,17 @@ async def read_image(image: UploadFile) -> np.ndarray:
     if not content:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Image is required")
 
-    data = np.frombuffer(content, dtype=np.uint8)
-    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+    try:
+        pil_image = Image.open(io.BytesIO(content))
+        pil_image = ImageOps.exif_transpose(pil_image)
+        if pil_image.mode != "RGB":
+            pil_image = pil_image.convert("RGB")
+        rgb = np.asarray(pil_image)
+        img = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    except Exception:
+        data = np.frombuffer(content, dtype=np.uint8)
+        img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+
     if img is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported or corrupt image")
     return img
@@ -224,6 +236,8 @@ def find_best_match(
         "brs.roster_status = 'ACTIVE'",
         "fe.status = 'ACTIVE'",
     ]
+    if capabilities.face_embedding_is_primary:
+        filters.append("fe.is_primary = true")
     params: list[Any] = [vector, vector]
 
     if capabilities.roster_operation_plan_id:
@@ -266,12 +280,12 @@ def find_best_match(
         SELECT
             brs.id AS student_id,
             COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS student_display_name,
-            (1 - (fe.embedding <=> %s::vector))::float AS confidence,
-            (fe.embedding <=> %s::vector)::float AS distance
+            (1 - (fe.embedding OPERATOR(extensions.<=>) %s::extensions.vector))::float AS confidence,
+            (fe.embedding OPERATOR(extensions.<=>) %s::extensions.vector)::float AS distance
         FROM public.face_embedding fe
         JOIN public.booking_roster_students brs ON brs.id = fe.roster_student_id
         WHERE {where_clause}
-        ORDER BY fe.embedding <=> %s::vector
+        ORDER BY fe.embedding OPERATOR(extensions.<=>) %s::extensions.vector
         LIMIT %s
     """
 
@@ -281,10 +295,31 @@ def find_best_match(
                 cur.execute(sql, params)
                 row = cur.fetchone()
                 if not row:
+                    logger.info(
+                        "No enrolled face vectors found for tourId=%s groupId=%s schoolId=%s",
+                        tour_id,
+                        group_id,
+                        school_id,
+                    )
                     return None
                 confidence = clamp_confidence(float(row[2]))
                 if confidence < cfg.candidate_threshold:
+                    logger.info(
+                        "Nearest face below candidate threshold for tourId=%s: confidence=%.3f threshold=%.3f distance=%.3f",
+                        tour_id,
+                        confidence,
+                        cfg.candidate_threshold,
+                        float(row[3]),
+                    )
                     return None
+                if confidence < cfg.match_threshold:
+                    logger.info(
+                        "Matched student below match threshold for tourId=%s: studentId=%s confidence=%.3f threshold=%.3f",
+                        tour_id,
+                        row[0],
+                        confidence,
+                        cfg.match_threshold,
+                    )
                 return {
                     "student_id": row[0],
                     "student_display_name": row[1],
@@ -302,6 +337,7 @@ def schema_capabilities(dsn: str) -> SchemaCapabilities:
         with conn.cursor() as cur:
             return SchemaCapabilities(
                 face_embedding_roster_student_id=column_exists(cur, "face_embedding", "roster_student_id"),
+                face_embedding_is_primary=column_exists(cur, "face_embedding", "is_primary"),
                 roster_operation_plan_id=column_exists(cur, "booking_roster_students", "operation_plan_id"),
                 roster_booking_id=column_exists(cur, "booking_roster_students", "booking_id"),
                 roster_class_id=column_exists(cur, "booking_roster_students", "class_id"),
