@@ -47,7 +47,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   AttendanceSessionResults? _sessionResults;
   AttendanceSessionDraft? _activeSession;
   String? _selectedTourId;
+  String? _selectedPlanItemId;
   String? _selectedCheckpointId;
+  String? _selectedVehicleId;
   AttendanceStudent? _lastFaceStudent;
   XFile? _lastFaceFile;
   bool _loading = true;
@@ -138,10 +140,15 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final checkpoints = selectedTourId == null
         ? const <AttendanceCheckpoint>[]
         : await repository.getCachedCheckpoints(selectedTourId);
+    final selectedPlanItemId =
+        activeSession?.planItemId ??
+        _planItemOrFirst(_selectedPlanItemId, checkpoints);
     final selectedCheckpointId =
         activeSession?.checkpointId ??
-        _selectedCheckpointId ??
-        _checkpointOrFirst(null, checkpoints);
+        checkpoints
+            .where((item) => item.planItemId == selectedPlanItemId)
+            .firstOrNull
+            ?.checkpointId;
     final students = selectedTourId == null
         ? const <AttendanceStudent>[]
         : await repository.getCachedStudents(selectedTourId);
@@ -156,7 +163,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _tours = tours;
       _checkpoints = checkpoints;
       _selectedTourId = selectedTourId;
+      _selectedPlanItemId = selectedPlanItemId;
       _selectedCheckpointId = selectedCheckpointId;
+      _selectedVehicleId =
+          activeSession?.operationVehicleId ??
+          _vehicleOrFirst(_selectedVehicleId, students);
       _students = students;
       _faceTemplates = faceTemplates;
       _queue = queue;
@@ -208,9 +219,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     if (mounted) {
       setState(() {
         _checkpoints = cachedCheckpoints;
-        _selectedCheckpointId = _activeSession?.tourId == tourId
-            ? _activeSession?.checkpointId
-            : _checkpointOrFirst(_selectedCheckpointId, cachedCheckpoints);
+        _selectAttendanceItem(cachedCheckpoints, tourId);
       });
     }
 
@@ -226,9 +235,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       if (!mounted) return;
       setState(() {
         _checkpoints = checkpoints;
-        _selectedCheckpointId = _activeSession?.tourId == tourId
-            ? _activeSession?.checkpointId
-            : _checkpointOrFirst(_selectedCheckpointId, checkpoints);
+        _selectAttendanceItem(checkpoints, tourId);
       });
     } on Object {
       if (!mounted) return;
@@ -245,6 +252,17 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
   }
 
+  void _selectAttendanceItem(List<AttendanceCheckpoint> items, String tourId) {
+    final planItemId = _activeSession?.tourId == tourId
+        ? _activeSession?.planItemId
+        : _planItemOrFirst(_selectedPlanItemId, items);
+    final selected = items
+        .where((item) => item.planItemId == planItemId)
+        .firstOrNull;
+    _selectedPlanItemId = selected?.planItemId;
+    _selectedCheckpointId = selected?.checkpointId;
+  }
+
   Future<void> _loadStudents(String tourId, {required bool refresh}) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
     setState(() {
@@ -255,7 +273,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
     final cachedStudents = await repository.getCachedStudents(tourId);
     if (mounted) {
-      setState(() => _students = cachedStudents);
+      setState(() {
+        _students = cachedStudents;
+        _selectedVehicleId = _vehicleOrFirst(
+          _selectedVehicleId,
+          cachedStudents,
+        );
+      });
     }
 
     if (!refresh) {
@@ -271,6 +295,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       if (!mounted) return;
       setState(() {
         _students = students;
+        _selectedVehicleId = _vehicleOrFirst(_selectedVehicleId, students);
         _queue = queue;
         _message = 'Đã cập nhật roster ${students.length} học sinh.';
       });
@@ -340,13 +365,23 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   Future<void> _startSession({OfflineAttendanceMode? mode}) async {
     final tourId = _selectedTourId;
+    final planItemId = _selectedPlanItemId;
     final checkpointId = _selectedCheckpointId;
+    final vehicleId = _selectedVehicleId;
     if (tourId == null || tourId.isEmpty) {
       _setError('Chọn tour trước khi mở phiên điểm danh.');
       return;
     }
     if (checkpointId == null || checkpointId.isEmpty) {
       _setError('Chọn checkpoint trước khi mở phiên điểm danh.');
+      return;
+    }
+    if (vehicleId == null || vehicleId.isEmpty) {
+      _setError('Chọn xe trước khi mở phiên điểm danh.');
+      return;
+    }
+    if (planItemId == null || planItemId.isEmpty) {
+      _setError('Mốc điểm danh chưa được nối với kế hoạch vận hành.');
       return;
     }
 
@@ -360,8 +395,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       final session = await ref
           .read(offlineAttendanceRepositoryProvider)
           .startSession(
+            planItemId: planItemId,
             tourId: tourId,
             checkpointId: checkpointId,
+            operationVehicleId: vehicleId,
             sessionType: _sessionType(mode ?? _mode),
           );
       final queue = await ref
@@ -755,6 +792,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     return best;
   }
 
+  List<String> get _vehicleIds => _students
+      .map((student) => student.operationVehicleId)
+      .whereType<String>()
+      .where((id) => id.isNotEmpty)
+      .toSet()
+      .toList();
+
   @override
   Widget build(BuildContext context) {
     AttendanceTour? selectedTour;
@@ -861,19 +905,18 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                         DropdownButtonFormField<String>(
                           isExpanded: true,
                           key: ValueKey(
-                            'attendance-checkpoint-${_selectedCheckpointId ?? 'none'}-${_checkpoints.length}',
+                            'attendance-plan-item-${_selectedPlanItemId ?? 'none'}-${_checkpoints.length}',
                           ),
                           initialValue:
-                              _selectedCheckpointId != null &&
+                              _selectedPlanItemId != null &&
                                   _checkpoints.any(
-                                    (checkpoint) =>
-                                        checkpoint.checkpointId ==
-                                        _selectedCheckpointId,
+                                    (item) =>
+                                        item.planItemId == _selectedPlanItemId,
                                   )
-                              ? _selectedCheckpointId
+                              ? _selectedPlanItemId
                               : null,
                           decoration: InputDecoration(
-                            labelText: 'Checkpoint',
+                            labelText: 'Lịch điểm danh',
                             prefixIcon: _loadingCheckpoints
                                 ? const Padding(
                                     padding: EdgeInsets.all(12),
@@ -889,7 +932,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                           items: _checkpoints
                               .map(
                                 (checkpoint) => DropdownMenuItem(
-                                  value: checkpoint.checkpointId,
+                                  value: checkpoint.planItemId,
                                   child: Text(
                                     '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
                                     overflow: TextOverflow.ellipsis,
@@ -899,9 +942,45 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                               .toList(),
                           onChanged: _loadingCheckpoints
                               ? null
-                              : (checkpointId) {
+                              : (planItemId) {
+                                  final selected = _checkpoints
+                                      .where(
+                                        (item) => item.planItemId == planItemId,
+                                      )
+                                      .firstOrNull;
                                   setState(() {
-                                    _selectedCheckpointId = checkpointId;
+                                    _selectedPlanItemId = planItemId;
+                                    _selectedCheckpointId =
+                                        selected?.checkpointId;
+                                  });
+                                },
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: _vehicleIds.contains(_selectedVehicleId)
+                              ? _selectedVehicleId
+                              : null,
+                          decoration: const InputDecoration(
+                            labelText: 'Xe điểm danh',
+                            prefixIcon: Icon(Icons.directions_bus_outlined),
+                          ),
+                          items: _vehicleIds
+                              .map(
+                                (vehicleId) => DropdownMenuItem(
+                                  value: vehicleId,
+                                  child: Text(
+                                    'Xe ${vehicleId.substring(0, 8)}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _loadingStudents
+                              ? null
+                              : (vehicleId) {
+                                  setState(() {
+                                    _selectedVehicleId = vehicleId;
                                   });
                                 },
                         ),
@@ -1712,15 +1791,25 @@ bool _looksOffline(Object error) {
       text.contains('connection reset');
 }
 
-String? _checkpointOrFirst(
-  String? checkpointId,
+String? _planItemOrFirst(
+  String? planItemId,
   List<AttendanceCheckpoint> checkpoints,
 ) {
-  if (checkpointId != null &&
-      checkpoints.any(
-        (checkpoint) => checkpoint.checkpointId == checkpointId,
-      )) {
-    return checkpointId;
+  if (planItemId != null &&
+      checkpoints.any((checkpoint) => checkpoint.planItemId == planItemId)) {
+    return planItemId;
   }
-  return checkpoints.isEmpty ? null : checkpoints.first.checkpointId;
+  return checkpoints.isEmpty ? null : checkpoints.first.planItemId;
+}
+
+String? _vehicleOrFirst(String? vehicleId, List<AttendanceStudent> students) {
+  final ids = students
+      .map((student) => student.operationVehicleId)
+      .whereType<String>()
+      .where((id) => id.isNotEmpty)
+      .toSet();
+  if (vehicleId != null && ids.contains(vehicleId)) {
+    return vehicleId;
+  }
+  return ids.isEmpty ? null : ids.first;
 }

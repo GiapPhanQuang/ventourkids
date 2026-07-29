@@ -10,10 +10,12 @@ public record OperationPlanItemResponse(
         String itemKind,
         UUID anchorCheckpointId,
         UUID activityId,
+        UUID operationVehicleId,
         boolean required,
         String title,
         Instant plannedStart,
         Instant plannedEnd,
         int sortOrder,
-        Map<String, Object> config) {
+        Map<String, Object> config,
+        PlanItemExecutionSummary executionSummary) {
 }

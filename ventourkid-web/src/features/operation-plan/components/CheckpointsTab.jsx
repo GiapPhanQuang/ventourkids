@@ -283,7 +283,9 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
     title: item.title || '',
     plannedStart: toLocalInput(item.plannedStart),
     plannedEnd: toLocalInput(item.plannedEnd),
-    operationVehicleId: item.config?.operationVehicleId || '',
+    operationVehicleId: item.operationVehicleId || '',
+    audienceScope: item.config?.audienceScope || 'VEHICLE',
+    audienceVehicleIds: item.config?.audienceVehicleIds || [],
   })
   const [saving, setSaving] = useState(false)
   const isAttendance = item.itemKind === 'ATTENDANCE'
@@ -295,12 +297,15 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
     try {
       const config = { ...(item.config || {}) }
       if (!isAttendance) {
-        config.operationVehicleId = draft.operationVehicleId || null
+        config.audienceScope = draft.audienceScope
+        config.audienceVehicleIds =
+          draft.audienceScope === 'SELECTED_VEHICLES' ? draft.audienceVehicleIds : []
       }
       await updateOperationPlanItem(plan.id, item.id, {
         title: draft.title || null,
         plannedStart: draft.plannedStart ? new Date(draft.plannedStart).toISOString() : null,
         plannedEnd: draft.plannedEnd ? new Date(draft.plannedEnd).toISOString() : null,
+        operationVehicleId: isAttendance ? null : draft.operationVehicleId || null,
         config,
       })
       toast.success('Đã lưu kế hoạch.')
@@ -352,6 +357,11 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
                 <AlertTriangle size={10} /> Chưa có giờ
               </span>
             )}
+            {item.executionSummary?.status && (
+              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                {item.executionSummary.status}
+              </span>
+            )}
           </div>
           <p className="mt-0.5 truncate text-sm text-neutral-800">{item.title}</p>
           <p className="text-xs text-neutral-500">{formatTime(item.plannedStart)} – {formatTime(item.plannedEnd)}</p>
@@ -392,22 +402,73 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
             </label>
           </div>
           {!isAttendance && (
-            <label className="block text-xs text-neutral-500">
-              Xe livestream
-              <select
-                value={draft.operationVehicleId}
-                disabled={!canEdit}
-                onChange={(e) => setDraft((d) => ({ ...d, operationVehicleId: e.target.value }))}
-                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-              >
-                <option value="">Chọn xe</option>
-                {(plan.vehicles || []).map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs text-neutral-500">
+                Xe livestream
+                <select
+                  value={draft.operationVehicleId}
+                  disabled={!canEdit || Boolean(item.executionSummary?.latestSessionId)}
+                  onChange={(e) => setDraft((d) => ({ ...d, operationVehicleId: e.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+                >
+                  <option value="">Chọn xe</option>
+                  {(plan.vehicles || []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs text-neutral-500">
+                Phạm vi người xem
+                <select
+                  value={draft.audienceScope}
+                  disabled={!canEdit}
+                  onChange={(e) => setDraft((d) => ({ ...d, audienceScope: e.target.value }))}
+                  className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
+                >
+                  <option value="VEHICLE">Phụ huynh của xe phát</option>
+                  <option value="SELECTED_VEHICLES">Các xe được chọn</option>
+                  <option value="TOUR">Toàn tour</option>
+                </select>
+              </label>
+              {draft.audienceScope === 'SELECTED_VEHICLES' && (
+                <div className="sm:col-span-2">
+                  <p className="mb-1 text-xs text-neutral-500">Xe được xem</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(plan.vehicles || []).map((vehicle) => (
+                      <label key={vehicle.id} className="inline-flex items-center gap-1 text-xs text-neutral-700">
+                        <input
+                          type="checkbox"
+                          disabled={!canEdit}
+                          checked={draft.audienceVehicleIds.includes(vehicle.id)}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              audienceVehicleIds: event.target.checked
+                                ? [...current.audienceVehicleIds, vehicle.id]
+                                : current.audienceVehicleIds.filter((id) => id !== vehicle.id),
+                            }))
+                          }
+                        />
+                        {vehicle.vehicleType} {vehicle.plateNumber || ''}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {item.executionSummary?.latestSessionId && (
+            <p className="text-xs text-neutral-500">
+              Phiên gần nhất: {item.executionSummary.latestSessionId}
+              {item.executionSummary.scheduleWarning
+                ? ` · ${item.executionSummary.scheduleWarning}`
+                : ''}
+              {isAttendance
+                ? ` · ${item.executionSummary.completedVehicles}/${item.executionSummary.totalVehicles} xe`
+                : ''}
+            </p>
           )}
           {canEdit && (
             <div className="flex justify-end gap-2">
@@ -429,36 +490,99 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
 
 function AddLivestreamButton({ plan, activityId, anchorCheckpointId, canEdit, reload }) {
   const [adding, setAdding] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [operationVehicleId, setOperationVehicleId] = useState('')
   if (!canEdit) return null
 
+  const handleCreate = async () => {
+    if (!operationVehicleId) return
+    setAdding(true)
+    try {
+      await createOperationPlanItem(plan.id, {
+        itemKind: 'LIVESTREAM',
+        activityId,
+        anchorCheckpointId,
+        operationVehicleId,
+        required: false,
+        title: 'Livestream',
+        config: { audienceScope: 'VEHICLE', audienceVehicleIds: [] },
+      })
+      toast.success('Đã thêm kế hoạch livestream.')
+      setOperationVehicleId('')
+      setOpen(false)
+      reload()
+    } catch (error) {
+      toast.error(error?.message || 'Không thêm được livestream.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon={<Radio size={13} />}
-      disabled={adding}
-      onClick={async () => {
-        setAdding(true)
-        try {
-          await createOperationPlanItem(plan.id, {
-            itemKind: 'LIVESTREAM',
-            activityId,
-            anchorCheckpointId,
-            required: false,
-            title: 'Livestream',
-            config: { operationVehicleId: null },
-          })
-          toast.success('Đã thêm kế hoạch livestream.')
-          reload()
-        } catch (error) {
-          toast.error(error?.message || 'Không thêm được livestream.')
-        } finally {
-          setAdding(false)
-        }
-      }}
-    >
-      Thêm livestream
-    </Button>
+    <div className="flex flex-wrap items-center gap-2">
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
+            <h3 className="text-base font-semibold text-neutral-900">Thêm livestream</h3>
+            <p className="mt-1 text-sm text-neutral-600">
+              Chọn xe phát cho item livestream này. Audience và thời gian có thể cấu hình sau khi tạo.
+            </p>
+      <select
+        value={operationVehicleId}
+        onChange={(event) => setOperationVehicleId(event.target.value)}
+        className="rounded-lg border border-neutral-300 px-2 py-1 text-xs"
+      >
+        <option value="">Chọn xe phát</option>
+        {(plan.vehicles || []).map((vehicle) => (
+          <option key={vehicle.id} value={vehicle.id}>
+            {vehicle.vehicleType} {vehicle.plateNumber ? `(${vehicle.plateNumber})` : ''}
+          </option>
+        ))}
+      </select>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button size="sm" variant="ghost" disabled={adding} onClick={() => setOpen(false)}>
+                Hủy
+              </Button>
+              <Button size="sm" disabled={adding || !operationVehicleId} onClick={handleCreate}>
+                {adding ? 'Đang tạo...' : 'Tạo livestream'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<Radio size={13} />}
+        disabled={adding}
+        onClick={async () => {
+          if (!open) {
+            setOpen(true)
+            return
+          }
+          setAdding(true)
+          try {
+            await createOperationPlanItem(plan.id, {
+              itemKind: 'LIVESTREAM',
+              activityId,
+              anchorCheckpointId,
+              operationVehicleId,
+              required: false,
+              title: 'Livestream',
+              config: { audienceScope: 'VEHICLE', audienceVehicleIds: [] },
+            })
+            toast.success('Đã thêm kế hoạch livestream.')
+            reload()
+          } catch (error) {
+            toast.error(error?.message || 'Không thêm được livestream.')
+          } finally {
+            setAdding(false)
+          }
+        }}
+      >
+        Thêm livestream
+      </Button>
+    </div>
   )
 }
 

@@ -40,6 +40,9 @@ public class LivestreamSession {
     @Column(name = "checkpoint_id")
     private UUID checkpointId;
 
+    @Column(name = "operation_plan_item_id")
+    private UUID operationPlanItemId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "audience_scope", nullable = false, length = 32)
     private LivestreamAudienceScope audienceScope = LivestreamAudienceScope.VEHICLE;
@@ -155,6 +158,14 @@ public class LivestreamSession {
 
     public void setCheckpointId(UUID checkpointId) {
         this.checkpointId = checkpointId;
+    }
+
+    public UUID getOperationPlanItemId() {
+        return operationPlanItemId;
+    }
+
+    public void setOperationPlanItemId(UUID operationPlanItemId) {
+        this.operationPlanItemId = operationPlanItemId;
     }
 
     public LivestreamAudienceScope getAudienceScope() {

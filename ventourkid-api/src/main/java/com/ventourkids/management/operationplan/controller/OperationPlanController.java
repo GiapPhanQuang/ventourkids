@@ -170,9 +170,10 @@ public class OperationPlanController {
             @RequestBody(required = false) StartPlanRequest req, Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         String reason = req == null ? null : req.getReason();
+        boolean overrideRequiredItems = req != null && req.isOverrideRequiredItems();
         return ResponseEntity.ok(ApiResponse.success("Operation plan completed",
                 operationPlanService.completeManually(id, actor.accountId(), actor.operatorProfileId(),
-                        actor.isManagerOrAdmin(), reason)));
+                        actor.isManagerOrAdmin(), reason, overrideRequiredItems)));
     }
 
     @GetMapping("/{id}/ready-check")

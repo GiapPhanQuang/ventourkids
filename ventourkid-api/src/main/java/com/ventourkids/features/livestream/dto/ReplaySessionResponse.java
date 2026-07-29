@@ -24,6 +24,7 @@ import java.util.UUID;
 public record ReplaySessionResponse(
         UUID id,
         UUID tourId,
+        UUID operationPlanItemId,
         UUID guideId,
         UUID operationVehicleId,
         UUID checkpointId,

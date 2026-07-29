@@ -83,7 +83,7 @@ public interface OperationPlanService {
      * Chỉ lead operator hoặc TM/Admin.
      */
     OperationPlanDetailResponse completeManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
-            boolean actorIsManagerOrAdmin, String reason);
+            boolean actorIsManagerOrAdmin, String reason, boolean overrideRequiredItems);
 
     /** Danh sách gate thiếu — không đổi status (dùng để hiển thị checklist trước khi lock). */
     ReadyCheckResponse checkReady(UUID planId);

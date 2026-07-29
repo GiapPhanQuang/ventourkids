@@ -5,16 +5,16 @@ import '../../data/models/livestream_token_model.dart';
 import '../../domain/repositories/livestream_repository.dart';
 
 class LivestreamRepositoryImpl implements LivestreamRepository {
-  LivestreamRepositoryImpl({required LivestreamRemoteDataSource remoteDataSource})
-      : _remoteDataSource = remoteDataSource;
+  LivestreamRepositoryImpl({
+    required LivestreamRemoteDataSource remoteDataSource,
+  }) : _remoteDataSource = remoteDataSource;
 
   final LivestreamRemoteDataSource _remoteDataSource;
 
   @override
   Future<LivestreamSetupOptions> getGuideSetupOptions({
     required String tourId,
-  }) =>
-      _remoteDataSource.getGuideSetupOptions(tourId: tourId);
+  }) => _remoteDataSource.getGuideSetupOptions(tourId: tourId);
 
   @override
   Future<List<ParentActiveLivestream>> getParentActiveLivestreams() =>
@@ -22,6 +22,7 @@ class LivestreamRepositoryImpl implements LivestreamRepository {
 
   @override
   Future<LivestreamTokenModel> startLivestream({
+    required String planItemId,
     required String tourId,
     required String operationVehicleId,
     required String checkpointId,
@@ -32,6 +33,7 @@ class LivestreamRepositoryImpl implements LivestreamRepository {
     List<String>? audienceVehicleIds,
   }) async {
     return await _remoteDataSource.startLivestream(
+      planItemId: planItemId,
       tourId: tourId,
       operationVehicleId: operationVehicleId,
       checkpointId: checkpointId,
@@ -47,8 +49,7 @@ class LivestreamRepositoryImpl implements LivestreamRepository {
   Future<LivestreamTokenModel> getViewerToken({
     required String tourId,
     String? sessionId,
-  }) =>
-      _remoteDataSource.getViewerToken(tourId: tourId, sessionId: sessionId);
+  }) => _remoteDataSource.getViewerToken(tourId: tourId, sessionId: sessionId);
 
   @override
   Future<void> stopLivestream({required String tourId}) async {
@@ -75,12 +76,10 @@ class LivestreamRepositoryImpl implements LivestreamRepository {
   @override
   Future<List<LivestreamReplaySession>> getReplaySessions({
     required String tourId,
-  }) =>
-      _remoteDataSource.getReplaySessions(tourId: tourId);
+  }) => _remoteDataSource.getReplaySessions(tourId: tourId);
 
   @override
   Future<LivestreamReplayUrl> getReplayPresignedUrl({
     required String sessionId,
-  }) =>
-      _remoteDataSource.getReplayPresignedUrl(sessionId: sessionId);
+  }) => _remoteDataSource.getReplayPresignedUrl(sessionId: sessionId);
 }

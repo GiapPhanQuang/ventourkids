@@ -14,7 +14,7 @@ import {
 import { READY_GATE_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
-function ReadyCheckTab({ plan, booking, reload }) {
+function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
   const [check, setCheck] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -76,6 +76,28 @@ function ReadyCheckTab({ plan, booking, reload }) {
       toast.success('Đã hoàn tất chuyến (COMPLETED).')
       reload()
     } catch (error) {
+      if (
+        canOverrideCompletion &&
+        error?.details?.code === 'OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE'
+      ) {
+        const reason = window.prompt(
+          'Còn điểm danh bắt buộc chưa hoàn thành. Nhập lý do manager override:',
+        )
+        if (reason?.trim()) {
+          try {
+            await completeOperationPlan(plan.id, {
+              reason: reason.trim(),
+              overrideRequiredItems: true,
+            })
+            toast.success('Đã hoàn tất chuyến bằng manager override.')
+            reload()
+            return
+          } catch (overrideError) {
+            toast.error(overrideError?.message || 'Manager override không thành công.')
+            return
+          }
+        }
+      }
       toast.error(error?.message || 'Không hoàn tất được chuyến.')
     } finally {
       setCompleting(false)

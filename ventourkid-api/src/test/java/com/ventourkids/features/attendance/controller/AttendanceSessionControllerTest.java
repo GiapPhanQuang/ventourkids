@@ -33,6 +33,7 @@ class AttendanceSessionControllerTest {
         UUID checkpointId = UUID.randomUUID();
         UUID sessionId = UUID.randomUUID();
         StartAttendanceSessionRequest request = new StartAttendanceSessionRequest(
+                UUID.randomUUID(),
                 tourId,
                 checkpointId,
                 "CHECKPOINT",
@@ -42,7 +43,8 @@ class AttendanceSessionControllerTest {
                 sessionId,
                 checkpointId,
                 "OPEN",
-                24);
+                24,
+                null);
         when(attendanceSessionService.startSession(eq(actorId), eq(request))).thenReturn(serviceResponse);
 
         ApiResponse<StartAttendanceSessionResponse> response = controller.startSession(

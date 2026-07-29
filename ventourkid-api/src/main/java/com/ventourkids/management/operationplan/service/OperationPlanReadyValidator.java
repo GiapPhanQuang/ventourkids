@@ -1,5 +1,8 @@
 package com.ventourkids.management.operationplan.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
@@ -7,17 +10,22 @@ import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepos
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReadyGateResult;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * READY validator (EDS-002 §6). Every hard gate must pass for {@code ready=true}; a task that is
@@ -27,10 +35,14 @@ import java.util.List;
  */
 @Component
 public class OperationPlanReadyValidator {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final Set<String> LIVESTREAM_AUDIENCE_SCOPES =
+            Set.of("VEHICLE", "ALL_TOUR", "SELECTED_VEHICLES");
 
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
+    private final OperationPlanItemRepository planItemRepository;
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationReadyGateProperties gateProperties;
@@ -40,6 +52,7 @@ public class OperationPlanReadyValidator {
     public OperationPlanReadyValidator(OperationCheckpointRepository checkpointRepository,
             OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
+            OperationPlanItemRepository planItemRepository,
             BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationReadyGateProperties gateProperties,
@@ -48,6 +61,7 @@ public class OperationPlanReadyValidator {
         this.checkpointRepository = checkpointRepository;
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
+        this.planItemRepository = planItemRepository;
         this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.gateProperties = gateProperties;
@@ -67,6 +81,7 @@ public class OperationPlanReadyValidator {
         gates.add(checkCoordinates(plan));
         gates.add(checkInsurance(plan));
         gates.add(checkMealAllergy(plan));
+        gates.add(checkExecutionItems(plan));
 
         boolean ready = gates.stream().allMatch(ReadyGateResult::passed);
         return new ReadyCheckResponse(ready, gates, warnings);
@@ -197,5 +212,73 @@ public class OperationPlanReadyValidator {
         return new ReadyGateResult("G17-meal", passed,
                 passed ? null
                         : "Chưa xác nhận dị ứng thực phẩm tại checkpoint MEAL (hoặc còn HS CRITICAL dị ứng đồ ăn mà chưa có bữa để xác nhận).");
+    }
+
+    private ReadyGateResult checkExecutionItems(OperationPlan plan) {
+        List<OperationPlanItem> items = planItemRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        List<OperationVehicle> vehicles = vehicleRepository
+                .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
+        List<String> problems = new ArrayList<>();
+        for (OperationPlanItem item : items) {
+            if (item.getAnchorCheckpointId() == null || item.getPlannedStart() == null) {
+                problems.add(item.getTitle() + " chÆ°a cĂ³ checkpoint/thá»i gian.");
+                continue;
+            }
+            if ("ATTENDANCE".equals(item.getItemKind()) && item.isRequired()) {
+                boolean hasRosteredVehicle = vehicles.stream()
+                        .anyMatch(v -> vehicleRosterRepository
+                                .countByOperationVehicleIdAndActiveTrue(v.getId()) > 0);
+                if (!hasRosteredVehicle) {
+                    problems.add(item.getTitle() + " chÆ°a cĂ³ xe Ä‘Æ°á»£c phĂ¢n há»c sinh.");
+                }
+            }
+            if ("LIVESTREAM".equals(item.getItemKind())) {
+                OperationVehicle vehicle = item.getOperationVehicleId() == null ? null
+                        : vehicles.stream()
+                                .filter(v -> v.getId().equals(item.getOperationVehicleId()))
+                                .findFirst()
+                                .orElse(null);
+                validateLivestreamAudience(item, vehicles, problems);
+                if (vehicle == null || vehicle.getTourGuideProfileId() == null) {
+                    problems.add(item.getTitle() + " chÆ°a cĂ³ xe/HDV phá»¥ trĂ¡ch.");
+                }
+            }
+        }
+        boolean passed = problems.isEmpty();
+        return new ReadyGateResult("G-EXECUTION-ITEMS", passed,
+                passed ? null : String.join(" ", problems));
+    }
+
+    private void validateLivestreamAudience(
+            OperationPlanItem item,
+            List<OperationVehicle> vehicles,
+            List<String> problems) {
+        try {
+            JsonNode config = OBJECT_MAPPER.readTree(item.getConfig());
+            String scope = config.path("audienceScope").asText("VEHICLE");
+            if (!LIVESTREAM_AUDIENCE_SCOPES.contains(scope)) {
+                problems.add(item.getTitle() + " has an invalid audienceScope.");
+                return;
+            }
+            if (!"SELECTED_VEHICLES".equals(scope)) {
+                return;
+            }
+            JsonNode audienceIds = config.path("audienceVehicleIds");
+            if (!audienceIds.isArray() || audienceIds.isEmpty()) {
+                problems.add(item.getTitle() + " has no selected audience vehicles.");
+                return;
+            }
+            Set<UUID> planVehicleIds = new HashSet<>();
+            vehicles.forEach(vehicle -> planVehicleIds.add(vehicle.getId()));
+            for (JsonNode audienceId : audienceIds) {
+                if (!planVehicleIds.contains(UUID.fromString(audienceId.asText()))) {
+                    problems.add(item.getTitle() + " has an audience vehicle outside this plan.");
+                    return;
+                }
+            }
+        } catch (Exception exception) {
+            problems.add(item.getTitle() + " has an invalid audience configuration.");
+        }
     }
 }

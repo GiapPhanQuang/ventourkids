@@ -35,6 +35,9 @@ public class OperationPlanItem {
     @Column(name = "activity_id")
     private UUID activityId;
 
+    @Column(name = "operation_vehicle_id")
+    private UUID operationVehicleId;
+
     @Column(name = "required", nullable = false)
     private boolean required;
 
@@ -116,6 +119,14 @@ public class OperationPlanItem {
 
     public void setActivityId(UUID activityId) {
         this.activityId = activityId;
+    }
+
+    public UUID getOperationVehicleId() {
+        return operationVehicleId;
+    }
+
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
     }
 
     public boolean isRequired() {

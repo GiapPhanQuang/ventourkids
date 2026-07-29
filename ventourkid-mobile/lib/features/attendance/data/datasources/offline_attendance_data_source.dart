@@ -14,8 +14,10 @@ abstract interface class AttendanceRemoteDataSource {
   Future<List<AttendanceStudent>> listStudents(String tourId);
 
   Future<AttendanceSessionDraft> startSession({
+    required String planItemId,
     required String tourId,
     required String checkpointId,
+    required String operationVehicleId,
     String sessionType = 'MANUAL',
     List<String> groupIds = const [],
   });
@@ -66,16 +68,20 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
 
   @override
   Future<AttendanceSessionDraft> startSession({
+    required String planItemId,
     required String tourId,
     required String checkpointId,
+    required String operationVehicleId,
     String sessionType = 'MANUAL',
     List<String> groupIds = const [],
   }) async {
     final response = await _dio.dio.post<Map<String, dynamic>>(
       '/v1/attendance/sessions/start',
       data: {
+        'planItemId': planItemId,
         'tourId': tourId,
         'checkpointId': checkpointId,
+        'operationVehicleId': operationVehicleId,
         'sessionType': sessionType,
         if (groupIds.isNotEmpty) 'groupIds': groupIds,
       },
@@ -86,7 +92,9 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
     }
     return AttendanceSessionDraft.fromJson({
       ...data,
+      'planItemId': planItemId,
       'tourId': tourId,
+      'operationVehicleId': operationVehicleId,
       'startedAt': DateTime.now().toUtc().toIso8601String(),
     });
   }
@@ -428,15 +436,19 @@ class OfflineAttendanceRepository {
   }
 
   Future<AttendanceSessionDraft> startSession({
+    required String planItemId,
     required String tourId,
     required String checkpointId,
+    required String operationVehicleId,
     String sessionType = 'MANUAL',
   }) async {
     AttendanceSessionDraft session;
     try {
       session = await _remote.startSession(
+        planItemId: planItemId,
         tourId: tourId,
         checkpointId: checkpointId,
+        operationVehicleId: operationVehicleId,
         sessionType: sessionType,
       );
     } on Object catch (error) {
@@ -445,8 +457,10 @@ class OfflineAttendanceRepository {
       final now = DateTime.now().toUtc();
       session = AttendanceSessionDraft(
         sessionId: 'local-${now.microsecondsSinceEpoch}',
+        planItemId: planItemId,
         tourId: tourId,
         checkpointId: checkpointId,
+        operationVehicleId: operationVehicleId,
         status: 'OPEN',
         studentCount: students.length,
         startedAt: now,
@@ -502,6 +516,7 @@ class OfflineAttendanceRepository {
       localId:
           '${session.sessionId}_${student.rosterStudentId}_${now.microsecondsSinceEpoch}',
       attendanceSessionId: session.sessionId,
+      planItemId: session.planItemId,
       rosterStudentId: student.rosterStudentId,
       finalStatus: finalStatus,
       recordedAt: now,

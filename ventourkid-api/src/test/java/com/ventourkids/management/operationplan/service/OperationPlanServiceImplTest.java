@@ -51,6 +51,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -97,6 +99,8 @@ class OperationPlanServiceImplTest {
     @Mock
     private OperationPlanReadyValidator readyValidator;
     @Mock
+    private OperationPlanExecutionService executionService;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private OperationPlanService operationPlanService;
@@ -108,7 +112,7 @@ class OperationPlanServiceImplTest {
                 operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
                 bookingVersionRepository, bookingRepository, schoolRepository,
                 schoolRepresentativeProfileRepository, activityRepository, stateMachine,
-                readyValidator, eventPublisher);
+                readyValidator, executionService, eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))
@@ -124,6 +128,7 @@ class OperationPlanServiceImplTest {
         lenient().when(operationPlanItemRepository.deleteDuplicateBoardingAttendance(any())).thenReturn(0);
         lenient().when(operationPlanItemRepository.repointItemsFromDuplicateCheckpoints(any())).thenReturn(0);
         lenient().when(operationCheckpointRepository.deleteDuplicateCheckpointsBySortOrder(any())).thenReturn(0);
+        lenient().when(executionService.findIncompleteRequiredAttendanceItems(any())).thenReturn(List.of());
     }
 
     private BookingItineraryItem item(ActivityKind kind, String title, UUID activityId, Instant start) {
@@ -688,9 +693,49 @@ class OperationPlanServiceImplTest {
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, "Hoàn tất chuyến");
+        operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, "Hoàn tất chuyến", false);
 
         verify(stateMachine).transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, "Hoàn tất chuyến");
+        verify(operationPlanRepository).save(plan);
+    }
+
+    @Test
+    void completeManually_whenRequiredAttendanceIncomplete_blocksLead() {
+        UUID lead = UUID.randomUUID();
+        UUID missingItem = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_PROGRESS, lead);
+        UUID actorAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(executionService.findIncompleteRequiredAttendanceItems(plan.getId()))
+                .thenReturn(List.of(missingItem));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> operationPlanService.completeManually(
+                        plan.getId(), actorAccountId, lead, false, "Hoàn tất chuyến", false));
+
+        assertThat(ex.getCode()).isEqualTo("OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE");
+        verify(stateMachine, never()).transition(any(), any(), any(), any());
+        verify(operationPlanRepository, never()).save(any());
+    }
+
+    @Test
+    void completeManually_whenManagerOverridesRequiredAttendance_recordsReason() {
+        UUID missingItem = UUID.randomUUID();
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_PROGRESS, null);
+        UUID actorAccountId = UUID.randomUUID();
+        when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(executionService.findIncompleteRequiredAttendanceItems(plan.getId()))
+                .thenReturn(List.of(missingItem));
+
+        operationPlanService.completeManually(
+                plan.getId(), actorAccountId, null, true, "Sự cố thiết bị", true);
+
+        verify(stateMachine).transition(eq(plan), eq(OperationPlanTransitionEvent.COMPLETE),
+                eq(actorAccountId), argThat(reason ->
+                        reason.contains("[OVERRIDE_REQUIRED_ATTENDANCE]")
+                                && reason.contains("Sự cố thiết bị")
+                                && reason.contains(missingItem.toString())));
         verify(operationPlanRepository).save(plan);
     }
 
@@ -707,7 +752,7 @@ class OperationPlanServiceImplTest {
                 .transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, null);
 
         AppException ex = assertThrows(AppException.class,
-                () -> operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, null));
+                () -> operationPlanService.completeManually(plan.getId(), actorAccountId, lead, false, null, false));
 
         assertThat(ex.getCode()).isEqualTo("OPPLAN_INVALID_STATUS_TRANSITION");
         verify(operationPlanRepository, never()).save(any());

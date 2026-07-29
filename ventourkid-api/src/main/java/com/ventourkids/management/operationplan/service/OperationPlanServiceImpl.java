@@ -89,6 +89,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final ActivityRepository activityRepository;
     private final OperationPlanStateMachine stateMachine;
     private final OperationPlanReadyValidator readyValidator;
+    private final OperationPlanExecutionService executionService;
     private final ApplicationEventPublisher eventPublisher;
 
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
@@ -105,6 +106,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             ActivityRepository activityRepository,
             OperationPlanStateMachine stateMachine,
             OperationPlanReadyValidator readyValidator,
+            OperationPlanExecutionService executionService,
             ApplicationEventPublisher eventPublisher) {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
@@ -120,6 +122,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.activityRepository = activityRepository;
         this.stateMachine = stateMachine;
         this.readyValidator = readyValidator;
+        this.executionService = executionService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -566,9 +569,23 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     @Override
     @Transactional
     public OperationPlanDetailResponse completeManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
-            boolean actorIsManagerOrAdmin, String reason) {
+            boolean actorIsManagerOrAdmin, String reason, boolean overrideRequiredItems) {
         OperationPlan plan = getOrThrow(planId);
         requireLeadOrManager(plan, actorOperatorProfileId, actorIsManagerOrAdmin);
+        List<UUID> incomplete = executionService.findIncompleteRequiredAttendanceItems(planId);
+        if (!incomplete.isEmpty()) {
+            boolean validOverride = actorIsManagerOrAdmin
+                    && overrideRequiredItems
+                    && reason != null
+                    && !reason.isBlank();
+            if (!validOverride) {
+                throw new AppException("OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE",
+                        "Required attendance items are incomplete: " + incomplete,
+                        HttpStatus.CONFLICT);
+            }
+            reason = "[OVERRIDE_REQUIRED_ATTENDANCE] " + reason.trim()
+                    + " | incompleteItems=" + incomplete;
+        }
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, reason);
         OperationPlan saved = operationPlanRepository.save(plan);
         return toDetail(saved);
@@ -653,6 +670,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         item.setItemKind(kind);
         item.setAnchorCheckpointId(req.getAnchorCheckpointId());
         item.setActivityId(req.getActivityId());
+        item.setOperationVehicleId(resolveVehicleId(req.getOperationVehicleId(), req.getConfig()));
         item.setRequired(Boolean.TRUE.equals(req.getRequired()));
         item.setTitle(req.getTitle() != null && !req.getTitle().isBlank()
                 ? req.getTitle().trim()
@@ -662,9 +680,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         item.setSortOrder(nextPlanItemSortOrder(planId));
         Map<String, Object> config = req.getConfig() != null ? new HashMap<>(req.getConfig()) : new HashMap<>();
         if (KIND_ATTENDANCE.equals(kind)) {
+            item.setOperationVehicleId(null);
             config.putIfAbsent("perVehicle", true);
             config.putIfAbsent("legType", "OPTIONAL");
+        } else {
+            config.putIfAbsent("audienceScope", "VEHICLE");
         }
+        config.remove("operationVehicleId");
+        validatePlanItem(planId, item);
         item.setConfig(writeConfig(config));
         return toPlanItemResponse(operationPlanItemRepository.save(item));
     }
@@ -676,8 +699,18 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         OperationPlan plan = getOrThrow(planId);
         requirePlanEditable(plan, actorIsManagerOrAdmin);
         OperationPlanItem item = getPlanItemOrThrow(planId, itemId);
+        boolean hasSessions = executionService.hasRuntimeSessions(itemId);
         if (req.getTitle() != null && !item.isRequired()) {
             item.setTitle(req.getTitle().trim());
+        }
+        if (hasSessions && req.getOperationVehicleId() != null
+                && !Objects.equals(req.getOperationVehicleId(), item.getOperationVehicleId())) {
+            throw new AppException("OPPLAN_ITEM_ALREADY_EXECUTED",
+                    "Cannot change the vehicle of an item that already has runtime sessions",
+                    HttpStatus.CONFLICT);
+        }
+        if (!hasSessions && KIND_LIVESTREAM.equals(item.getItemKind())) {
+            item.setOperationVehicleId(req.getOperationVehicleId());
         }
         item.setPlannedStart(req.getPlannedStart());
         item.setPlannedEnd(req.getPlannedEnd());
@@ -689,9 +722,13 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 merged.put("legType", "BOARDING");
                 item.setConfig(writeConfig(merged));
             } else {
-                item.setConfig(writeConfig(req.getConfig()));
+                Map<String, Object> normalized = new HashMap<>(req.getConfig());
+                normalized.remove("operationVehicleId");
+                normalized.putIfAbsent("audienceScope", "VEHICLE");
+                item.setConfig(writeConfig(normalized));
             }
         }
+        validatePlanItem(planId, item);
         return toPlanItemResponse(operationPlanItemRepository.save(item));
     }
 
@@ -704,6 +741,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         if (item.isRequired()) {
             throw new AppException("OPPLAN_ITEM_REQUIRED",
                     "Required boarding ATTENDANCE items cannot be deleted", HttpStatus.CONFLICT);
+        }
+        if (executionService.hasRuntimeSessions(itemId)) {
+            throw new AppException("OPPLAN_ITEM_ALREADY_EXECUTED",
+                    "Cannot delete an item that already has runtime sessions",
+                    HttpStatus.CONFLICT);
         }
         operationPlanItemRepository.delete(item);
     }
@@ -725,6 +767,58 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     "Operation plan item does not belong to this plan", HttpStatus.NOT_FOUND);
         }
         return item;
+    }
+
+    private void validatePlanItem(UUID planId, OperationPlanItem item) {
+        if (item.getPlannedStart() != null && item.getPlannedEnd() != null
+                && !item.getPlannedEnd().isAfter(item.getPlannedStart())) {
+            throw new AppException("OPPLAN_ITEM_TIME_INVALID",
+                    "plannedEnd must be after plannedStart", HttpStatus.BAD_REQUEST);
+        }
+        if (item.getAnchorCheckpointId() == null) {
+            throw new AppException("OPPLAN_ITEM_CHECKPOINT_REQUIRED",
+                    "anchorCheckpointId is required", HttpStatus.BAD_REQUEST);
+        }
+        OperationCheckpoint checkpoint = operationCheckpointRepository.findById(item.getAnchorCheckpointId())
+                .orElseThrow(() -> new AppException("OPPLAN_ITEM_CHECKPOINT_INVALID",
+                        "Checkpoint not found", HttpStatus.BAD_REQUEST));
+        if (!planId.equals(checkpoint.getOperationPlanId())) {
+            throw new AppException("OPPLAN_ITEM_CHECKPOINT_INVALID",
+                    "Checkpoint does not belong to this operation plan", HttpStatus.BAD_REQUEST);
+        }
+        if (item.getActivityId() != null && !item.getActivityId().equals(checkpoint.getActivityId())) {
+            throw new AppException("OPPLAN_ITEM_ACTIVITY_INVALID",
+                    "Activity does not match the anchor checkpoint", HttpStatus.BAD_REQUEST);
+        }
+        if (KIND_LIVESTREAM.equals(item.getItemKind())) {
+            if (item.getOperationVehicleId() == null) {
+                throw new AppException("OPPLAN_ITEM_VEHICLE_REQUIRED",
+                        "operationVehicleId is required for livestream", HttpStatus.BAD_REQUEST);
+            }
+            OperationVehicle vehicle = operationVehicleRepository.findById(item.getOperationVehicleId())
+                    .orElseThrow(() -> new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
+                            "Vehicle not found", HttpStatus.BAD_REQUEST));
+            if (!planId.equals(vehicle.getOperationPlanId())) {
+                throw new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
+                        "Vehicle does not belong to this operation plan", HttpStatus.BAD_REQUEST);
+            }
+        }
+    }
+
+    private UUID resolveVehicleId(UUID typedVehicleId, Map<String, Object> config) {
+        if (typedVehicleId != null) {
+            return typedVehicleId;
+        }
+        Object legacy = config == null ? null : config.get("operationVehicleId");
+        if (legacy == null || legacy.toString().isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(legacy.toString());
+        } catch (IllegalArgumentException exception) {
+            throw new AppException("OPPLAN_ITEM_VEHICLE_INVALID",
+                    "operationVehicleId must be a UUID", HttpStatus.BAD_REQUEST);
+        }
     }
 
     private int nextPlanItemSortOrder(UUID planId) {
@@ -885,12 +979,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 item.getItemKind(),
                 item.getAnchorCheckpointId(),
                 item.getActivityId(),
+                item.getOperationVehicleId(),
                 item.isRequired(),
                 item.getTitle(),
                 item.getPlannedStart(),
                 item.getPlannedEnd(),
                 item.getSortOrder(),
-                readConfig(item.getConfig()));
+                readConfig(item.getConfig()),
+                executionService.summarize(item));
     }
 
     private Map<String, Object> readConfig(String raw) {

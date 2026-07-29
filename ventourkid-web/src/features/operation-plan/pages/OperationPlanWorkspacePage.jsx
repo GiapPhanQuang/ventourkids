@@ -131,6 +131,28 @@ function OperationPlanWorkspacePage() {
       toast.success('Đã hoàn tất chuyến (COMPLETED).')
       reload()
     } catch (error) {
+      if (
+        canVerifyInsurance &&
+        error?.details?.code === 'OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE'
+      ) {
+        const reason = window.prompt(
+          'Còn điểm danh bắt buộc chưa hoàn thành. Nhập lý do manager override:',
+        )
+        if (reason?.trim()) {
+          try {
+            await completeOperationPlan(id, {
+              reason: reason.trim(),
+              overrideRequiredItems: true,
+            })
+            toast.success('Đã hoàn tất chuyến bằng manager override.')
+            reload()
+            return
+          } catch (overrideError) {
+            toast.error(overrideError?.message || 'Manager override không thành công.')
+            return
+          }
+        }
+      }
       toast.error(error?.message || 'Không hoàn tất được chuyến.')
     } finally {
       setCompleting(false)
@@ -161,6 +183,7 @@ function OperationPlanWorkspacePage() {
     reload,
     canEdit,
     canVerify: canVerifyInsurance,
+    canOverrideCompletion: canVerifyInsurance,
     studentTotalActive,
     onStatsChange: ({ totalActive }) => setStudentTotalActive(totalActive ?? 0),
     onNavigateTab: setTab,

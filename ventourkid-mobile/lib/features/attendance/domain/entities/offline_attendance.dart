@@ -44,6 +44,7 @@ class AttendanceTour {
 
 class AttendanceCheckpoint {
   const AttendanceCheckpoint({
+    required this.planItemId,
     required this.checkpointId,
     required this.name,
     required this.sortOrder,
@@ -52,6 +53,7 @@ class AttendanceCheckpoint {
     this.plannedEnd,
   });
 
+  final String planItemId;
   final String checkpointId;
   final String name;
   final int sortOrder;
@@ -61,6 +63,7 @@ class AttendanceCheckpoint {
 
   factory AttendanceCheckpoint.fromJson(Map<String, dynamic> json) {
     return AttendanceCheckpoint(
+      planItemId: json['planItemId']?.toString() ?? '',
       checkpointId: json['checkpointId']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Checkpoint',
       sortOrder: int.tryParse(json['sortOrder']?.toString() ?? '') ?? 0,
@@ -72,6 +75,7 @@ class AttendanceCheckpoint {
 
   Map<String, dynamic> toJson() {
     return {
+      'planItemId': planItemId,
       'checkpointId': checkpointId,
       'name': name,
       'sortOrder': sortOrder,
@@ -133,16 +137,20 @@ class AttendanceStudent {
 class AttendanceSessionDraft {
   const AttendanceSessionDraft({
     required this.sessionId,
+    required this.planItemId,
     required this.tourId,
     required this.checkpointId,
+    required this.operationVehicleId,
     required this.status,
     required this.studentCount,
     required this.startedAt,
   });
 
   final String sessionId;
+  final String planItemId;
   final String tourId;
   final String checkpointId;
+  final String operationVehicleId;
   final String status;
   final int studentCount;
   final DateTime startedAt;
@@ -150,8 +158,10 @@ class AttendanceSessionDraft {
   factory AttendanceSessionDraft.fromJson(Map<String, dynamic> json) {
     return AttendanceSessionDraft(
       sessionId: json['sessionId']?.toString() ?? '',
+      planItemId: json['planItemId']?.toString() ?? '',
       tourId: json['tourId']?.toString() ?? '',
       checkpointId: json['checkpointId']?.toString() ?? '',
+      operationVehicleId: json['operationVehicleId']?.toString() ?? '',
       status: json['status']?.toString() ?? 'OPEN',
       studentCount: int.tryParse(json['studentCount']?.toString() ?? '') ?? 0,
       startedAt: _parseDate(json['startedAt']) ?? DateTime.now().toUtc(),
@@ -161,8 +171,10 @@ class AttendanceSessionDraft {
   Map<String, dynamic> toJson() {
     return {
       'sessionId': sessionId,
+      'planItemId': planItemId,
       'tourId': tourId,
       'checkpointId': checkpointId,
+      'operationVehicleId': operationVehicleId,
       'status': status,
       'studentCount': studentCount,
       'startedAt': startedAt.toUtc().toIso8601String(),
@@ -174,6 +186,7 @@ class OfflineAttendanceMark {
   const OfflineAttendanceMark({
     required this.localId,
     required this.attendanceSessionId,
+    required this.planItemId,
     required this.rosterStudentId,
     required this.finalStatus,
     required this.recordedAt,
@@ -186,6 +199,7 @@ class OfflineAttendanceMark {
 
   final String localId;
   final String attendanceSessionId;
+  final String planItemId;
   final String rosterStudentId;
   final String finalStatus;
   final DateTime recordedAt;
@@ -203,6 +217,7 @@ class OfflineAttendanceMark {
     return OfflineAttendanceMark(
       localId: json['localId']?.toString() ?? '',
       attendanceSessionId: json['attendanceSessionId']?.toString() ?? '',
+      planItemId: json['planItemId']?.toString() ?? '',
       rosterStudentId: json['rosterStudentId']?.toString() ?? '',
       finalStatus: json['finalStatus']?.toString() ?? 'PRESENT',
       recordedAt: _parseDate(json['recordedAt']) ?? DateTime.now().toUtc(),
@@ -218,6 +233,7 @@ class OfflineAttendanceMark {
     return OfflineAttendanceMark(
       localId: localId,
       attendanceSessionId: attendanceSessionId,
+      planItemId: planItemId,
       rosterStudentId: rosterStudentId,
       finalStatus: finalStatus,
       recordedAt: recordedAt,
@@ -233,6 +249,7 @@ class OfflineAttendanceMark {
     return {
       'localId': localId,
       'attendanceSessionId': attendanceSessionId,
+      'planItemId': planItemId,
       'rosterStudentId': rosterStudentId,
       'finalStatus': finalStatus,
       'recordedAt': recordedAt.toUtc().toIso8601String(),
@@ -247,6 +264,7 @@ class OfflineAttendanceMark {
   Map<String, dynamic> toSyncJson() {
     return {
       'attendanceSessionId': attendanceSessionId,
+      'planItemId': planItemId,
       'rosterStudentId': rosterStudentId,
       'finalStatus': finalStatus,
       'recordedAt': recordedAt.toUtc().toIso8601String(),

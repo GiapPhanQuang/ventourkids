@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.UUID;
 
 public record StartAttendanceSessionRequest(
-        @NotNull UUID tourId,
+        @NotNull UUID planItemId,
+        UUID tourId,
         UUID checkpointId,
         String sessionType,
         List<UUID> groupIds,

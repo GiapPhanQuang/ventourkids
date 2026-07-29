@@ -8,6 +8,7 @@ public class CreatePlanItemRequest {
     private String itemKind;
     private UUID anchorCheckpointId;
     private UUID activityId;
+    private UUID operationVehicleId;
     private Boolean required;
     private String title;
     private Instant plannedStart;
@@ -36,6 +37,14 @@ public class CreatePlanItemRequest {
 
     public void setActivityId(UUID activityId) {
         this.activityId = activityId;
+    }
+
+    public UUID getOperationVehicleId() {
+        return operationVehicleId;
+    }
+
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
     }
 
     public Boolean getRequired() {

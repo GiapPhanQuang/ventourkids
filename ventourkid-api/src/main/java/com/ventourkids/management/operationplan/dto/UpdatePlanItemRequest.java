@@ -2,11 +2,13 @@ package com.ventourkids.management.operationplan.dto;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 
 public class UpdatePlanItemRequest {
     private String title;
     private Instant plannedStart;
     private Instant plannedEnd;
+    private UUID operationVehicleId;
     private Map<String, Object> config;
 
     public String getTitle() {
@@ -31,6 +33,14 @@ public class UpdatePlanItemRequest {
 
     public void setPlannedEnd(Instant plannedEnd) {
         this.plannedEnd = plannedEnd;
+    }
+
+    public UUID getOperationVehicleId() {
+        return operationVehicleId;
+    }
+
+    public void setOperationVehicleId(UUID operationVehicleId) {
+        this.operationVehicleId = operationVehicleId;
     }
 
     public Map<String, Object> getConfig() {

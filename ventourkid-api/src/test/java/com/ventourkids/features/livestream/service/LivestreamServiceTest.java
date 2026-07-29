@@ -12,7 +12,9 @@ import com.ventourkids.features.livestream.repository.LivestreamSessionRepositor
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +46,7 @@ class LivestreamServiceTest {
     private static final UUID USER_ID = UUID.fromString("cccccccc-0000-0000-0000-000000000003");
     private static final UUID VEHICLE_ID = UUID.fromString("eeeeeeee-0000-0000-0000-000000000005");
     private static final UUID CHECKPOINT_ID = UUID.fromString("ffffffff-0000-0000-0000-000000000006");
+    private static final UUID PLAN_ITEM_ID = UUID.fromString("11111111-0000-0000-0000-000000000007");
     private static final String EGRESS_ID = "EG_test_001";
 
     private LivestreamSession makeLiveSession() {
@@ -53,6 +56,7 @@ class LivestreamServiceTest {
         s.setGuideId(GUIDE_ID);
         s.setOperationVehicleId(VEHICLE_ID);
         s.setCheckpointId(CHECKPOINT_ID);
+        s.setOperationPlanItemId(PLAN_ITEM_ID);
         s.setAudienceScope(LivestreamAudienceScope.VEHICLE);
         s.setLivekitRoomId(TOUR_ID.toString());
         s.setEgressId(EGRESS_ID);
@@ -62,7 +66,7 @@ class LivestreamServiceTest {
 
     private StartLivestreamRequest startRequest() {
         return new StartLivestreamRequest(
-                TOUR_ID, VEHICLE_ID, CHECKPOINT_ID, LivestreamAudienceScope.VEHICLE,
+                PLAN_ITEM_ID, TOUR_ID, VEHICLE_ID, CHECKPOINT_ID, LivestreamAudienceScope.VEHICLE,
                 null, "Test Title", "Test Desc", null);
     }
 
@@ -72,6 +76,7 @@ class LivestreamServiceTest {
     @Mock private LiveKitAdminClient liveKitAdminClient;
     @Mock private LivestreamAccessService accessService;
     @Mock private OperationCheckpointRepository checkpointRepository;
+    @Mock private OperationPlanItemRepository planItemRepository;
     @Mock private OperationVehicleRepository vehicleRepository;
     @Mock private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock private AccountRepository accountRepository;
@@ -99,6 +104,17 @@ class LivestreamServiceTest {
         lenient().doNothing().when(accessService).assertCanWatch(any(), any());
         lenient().when(accessService.canWatchSession(any(), any())).thenReturn(true);
         lenient().when(accessService.resolveNotificationRecipientAccountIds(any())).thenReturn(List.of());
+        OperationPlanItem planItem = new OperationPlanItem();
+        planItem.setId(PLAN_ITEM_ID);
+        planItem.setOperationPlanId(TOUR_ID);
+        planItem.setItemKind("LIVESTREAM");
+        planItem.setAnchorCheckpointId(CHECKPOINT_ID);
+        planItem.setOperationVehicleId(VEHICLE_ID);
+        planItem.setTitle("Test Title");
+        planItem.setConfig("{\"audienceScope\":\"VEHICLE\",\"audienceVehicleIds\":[]}");
+        lenient().when(planItemRepository.findById(PLAN_ITEM_ID)).thenReturn(Optional.of(planItem));
+        lenient().when(jdbcTemplate.queryForObject(anyString(), eq(String.class), any()))
+                .thenReturn("READY");
     }
 
     @Nested
@@ -130,6 +146,7 @@ class LivestreamServiceTest {
             verify(sessionRepository).save(argThat(s ->
                     s.getStatus() == LivestreamStatus.LIVE
                             && TOUR_ID.equals(s.getTourId())
+                            && PLAN_ITEM_ID.equals(s.getOperationPlanItemId())
                             && VEHICLE_ID.equals(s.getOperationVehicleId())
                             && CHECKPOINT_ID.equals(s.getCheckpointId())
                             && LivestreamAudienceScope.VEHICLE == s.getAudienceScope()

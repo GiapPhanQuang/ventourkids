@@ -5,11 +5,13 @@ import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepos
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -43,6 +46,8 @@ class OperationPlanReadyValidatorTest {
     @Mock
     private OperationVehicleRosterRepository vehicleRosterRepository;
     @Mock
+    private OperationPlanItemRepository planItemRepository;
+    @Mock
     private BookingRosterAccompanyingRepository accompanyingRepository;
     @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
@@ -58,8 +63,9 @@ class OperationPlanReadyValidatorTest {
     void setUp() {
         gateProperties = new OperationReadyGateProperties();
         validator = new OperationPlanReadyValidator(checkpointRepository, vehicleRepository, vehicleRosterRepository,
-                accompanyingRepository, tourGuideProfileRepository, gateProperties,
+                planItemRepository, accompanyingRepository, tourGuideProfileRepository, gateProperties,
                 insuranceReadyGate, mealAllergyReadyGate);
+        lenient().when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(any())).thenReturn(List.of());
     }
 
     private OperationPlan makePlan() {
@@ -207,6 +213,35 @@ class OperationPlanReadyValidatorTest {
 
         assertThat(gate(result, "G-PREP").passed()).isTrue();
         assertThat(result.warnings()).isNotEmpty();
+    }
+
+    @Test
+    void check_livestreamSelectedAudienceWithoutVehicles_failsExecutionGate() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(UUID.randomUUID());
+        vehicle.setTourGuideProfileId(UUID.randomUUID());
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
+                .thenReturn(List.of(vehicle));
+
+        OperationPlanItem item = new OperationPlanItem();
+        item.setId(UUID.randomUUID());
+        item.setOperationPlanId(plan.getId());
+        item.setItemKind("LIVESTREAM");
+        item.setTitle("Live tại bảo tàng");
+        item.setAnchorCheckpointId(UUID.randomUUID());
+        item.setOperationVehicleId(vehicle.getId());
+        item.setPlannedStart(Instant.now());
+        item.setConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
+        when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenReturn(List.of(item));
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(gate(result, "G-EXECUTION-ITEMS").passed()).isFalse();
+        assertThat(gate(result, "G-EXECUTION-ITEMS").message())
+                .contains("audience vehicles");
     }
 
     // OPPLAN-TC-144 — checkpoint thiếu lat/long → G-COORD fail when enabled (default on).

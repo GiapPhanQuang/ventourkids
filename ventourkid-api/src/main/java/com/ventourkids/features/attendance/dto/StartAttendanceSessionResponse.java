@@ -6,6 +6,7 @@ public record StartAttendanceSessionResponse(
         UUID sessionId,
         UUID checkpointId,
         String status,
-        int studentCount
+        int studentCount,
+        String scheduleWarning
 ) {
 }

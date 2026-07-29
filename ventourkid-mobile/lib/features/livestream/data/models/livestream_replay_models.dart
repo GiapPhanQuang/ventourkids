@@ -2,6 +2,7 @@ class LivestreamReplaySession {
   const LivestreamReplaySession({
     required this.id,
     required this.tourId,
+    this.operationPlanItemId,
     this.title,
     this.description,
     this.thumbnailUrl,
@@ -15,6 +16,7 @@ class LivestreamReplaySession {
     return LivestreamReplaySession(
       id: json['id'] as String,
       tourId: json['tourId'] as String,
+      operationPlanItemId: json['operationPlanItemId'] as String?,
       title: json['title'] as String?,
       description: json['description'] as String?,
       thumbnailUrl: json['thumbnailUrl'] as String?,
@@ -27,6 +29,7 @@ class LivestreamReplaySession {
 
   final String id;
   final String tourId;
+  final String? operationPlanItemId;
   final String? title;
   final String? description;
   final String? thumbnailUrl;

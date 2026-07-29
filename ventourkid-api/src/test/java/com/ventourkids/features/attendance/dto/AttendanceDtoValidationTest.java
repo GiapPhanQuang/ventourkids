@@ -20,22 +20,24 @@ class AttendanceDtoValidationTest {
     }
 
     @Test
-    void startSessionRequiresTourIdButAllowsOptionalCheckpointAndGroups() {
+    void startSessionRequiresPlanItemIdButAllowsLegacyTourAndCheckpointToBeOmitted() {
         StartAttendanceSessionRequest valid = new StartAttendanceSessionRequest(
                 UUID.randomUUID(),
+                null,
                 null,
                 "CHECKPOINT",
                 null,
                 null);
-        StartAttendanceSessionRequest missingTour = new StartAttendanceSessionRequest(
+        StartAttendanceSessionRequest missingPlanItem = new StartAttendanceSessionRequest(
                 null,
                 UUID.randomUUID(),
+                null,
                 "CHECKPOINT",
                 null,
                 null);
 
         assertThat(validator.validate(valid)).isEmpty();
-        assertThat(violatedProperties(missingTour)).containsExactlyInAnyOrder("tourId");
+        assertThat(violatedProperties(missingPlanItem)).containsExactlyInAnyOrder("planItemId");
     }
 
     @Test
