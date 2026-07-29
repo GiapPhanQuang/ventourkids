@@ -130,6 +130,7 @@ class MobileFaceEmbeddingService {
     required CameraDescription camera,
     required DeviceOrientation deviceOrientation,
     MobileFacePose pose = MobileFacePose.center,
+    bool relaxed = false,
   }) async {
     final inputImage = _inputImageFromCameraImage(
       image,
@@ -144,7 +145,7 @@ class MobileFaceEmbeddingService {
       imageWidth: image.width.toDouble(),
       imageHeight: image.height.toDouble(),
       pose: pose,
-      relaxed: true,
+      relaxed: relaxed,
     );
   }
 
@@ -507,12 +508,17 @@ class MobileFaceEmbeddingService {
         .toDouble();
 
     final minWidth = relaxed ? 0.13 : 0.24;
-    final minHeight = relaxed ? 0.15 : 0.28;
+    final minHeight = switch (pose) {
+      MobileFacePose.up || MobileFacePose.down when relaxed => 0.12,
+      _ => relaxed ? 0.15 : 0.28,
+    };
     final maxWidth = relaxed ? 0.88 : 0.76;
     final maxHeight = relaxed ? 0.94 : 0.88;
     final maxOffsetX = relaxed ? 0.30 : 0.16;
     final maxOffsetY = relaxed ? 0.30 : 0.18;
     final maxRoll = relaxed ? 22 : 12;
+    final faceCenterY = box.top + box.height / 2;
+    final normalizedCenterY = (faceCenterY - imageHeight / 2) / imageHeight;
 
     if (widthRatio < minWidth || heightRatio < minHeight) {
       return MobileFaceDetectionResult(
@@ -532,7 +538,18 @@ class MobileFaceEmbeddingService {
         pose: pose,
       );
     }
-    if (centerOffsetX > maxOffsetX || centerOffsetY > maxOffsetY) {
+    final offCenter = centerOffsetX > maxOffsetX || switch (pose) {
+      MobileFacePose.up when relaxed =>
+        normalizedCenterY > 0.14 || normalizedCenterY < -0.44,
+      MobileFacePose.up =>
+        normalizedCenterY > 0.10 || normalizedCenterY < -0.36,
+      MobileFacePose.down when relaxed =>
+        normalizedCenterY < -0.14 || normalizedCenterY > 0.44,
+      MobileFacePose.down =>
+        normalizedCenterY < -0.10 || normalizedCenterY > 0.36,
+      _ => centerOffsetY > maxOffsetY,
+    };
+    if (offCenter) {
       return MobileFaceDetectionResult(
         ready: false,
         message: 'Căn mặt vào giữa khung.',
@@ -564,9 +581,9 @@ class MobileFaceEmbeddingService {
         'Quay mặt nhẹ sang phải.',
       MobileFacePose.left when yaw > (relaxed ? -2 : -8) =>
         'Quay mặt nhẹ sang trái.',
-      MobileFacePose.up when pitch > (relaxed ? -2 : -7) =>
+      MobileFacePose.up when pitch < (relaxed ? 4 : 8) =>
         'Ngẩng mặt nhẹ lên.',
-      MobileFacePose.down when pitch < (relaxed ? 2 : 7) =>
+      MobileFacePose.down when pitch > (relaxed ? -4 : -8) =>
         'Cúi mặt nhẹ xuống.',
       _ => null,
     };

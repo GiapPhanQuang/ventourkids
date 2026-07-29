@@ -69,6 +69,9 @@ public class AesStringConverter implements AttributeConverter<String, String> {
         if (dbData == null || dbData.isBlank()) {
             return null;
         }
+        if (!looksLikeEncryptedPayload(dbData)) {
+            return dbData;
+        }
         try {
             byte[] payload = Base64.getDecoder().decode(dbData);
             ByteBuffer buffer = ByteBuffer.wrap(payload);
@@ -82,6 +85,27 @@ public class AesStringConverter implements AttributeConverter<String, String> {
         } catch (Exception exception) {
             throw new RosterEncryptionException("Roster PII decryption failed", exception);
         }
+    }
+
+    private boolean looksLikeEncryptedPayload(String dbData) {
+        if (dbData.length() < 24) {
+            return false;
+        }
+        for (int index = 0; index < dbData.length(); index++) {
+            if (!isBase64Char(dbData.charAt(index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isBase64Char(char value) {
+        return (value >= 'A' && value <= 'Z')
+                || (value >= 'a' && value <= 'z')
+                || (value >= '0' && value <= '9')
+                || value == '+'
+                || value == '/'
+                || value == '=';
     }
 
     private SecretKeySpec key() {

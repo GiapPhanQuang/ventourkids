@@ -78,6 +78,7 @@ class TourMediaServiceTest {
                 jdbcTemplate,
                 objectMapper,
                 false,
+                true,
                 consentGateService);
 
         when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {

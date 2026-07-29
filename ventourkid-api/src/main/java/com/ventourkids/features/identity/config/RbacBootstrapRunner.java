@@ -19,8 +19,8 @@ import java.util.UUID;
 
 /**
  * Ensures system roles exist. New roles are seeded with default {@code ROLE_GRANTS}.
- * Existing {@code roles.permissions} are never overwritten — admin UI / DB jsonb is source of truth.
- * {@link com.ventourkids.features.identity.catalog.PermissionCatalog} is metadata only (codes + labels).
+ * Existing {@code roles.permissions} are merged additively with missing default grants
+ * (never removes admin customizations). {@link PermissionCatalog} is metadata only.
  */
 @Component
 public class RbacBootstrapRunner implements ApplicationRunner {
@@ -36,9 +36,22 @@ public class RbacBootstrapRunner implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         for (AccountRole accountRole : AccountRole.values()) {
-            roleRepository.findByCode(accountRole.name())
+            Set<String> defaults = ROLE_GRANTS.getOrDefault(accountRole, Set.of());
+            Role role = roleRepository.findByCode(accountRole.name())
                     .orElseGet(() -> roleRepository.save(newRole(accountRole)));
+            mergeMissingPermissions(role, defaults);
         }
+    }
+
+    private void mergeMissingPermissions(Role role, Set<String> defaults) {
+        LinkedHashSet<String> merged = new LinkedHashSet<>(role.getPermissions());
+        int before = merged.size();
+        merged.addAll(defaults);
+        if (merged.size() == before) {
+            return;
+        }
+        role.setPermissions(new ArrayList<>(merged));
+        roleRepository.save(role);
     }
 
     private Role newRole(AccountRole accountRole) {
@@ -80,6 +93,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "VEHICLE_VIEW", "VEHICLE_MANAGE", "TRACKER_VIEW", "TRACKER_MANAGE",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE", "OPERATIONPLAN_APPROVE",
                 "AI_CHATBOT_MANAGE", "BLOG_MANAGE", "MEDIA_MANAGE",
+                "ATTENDANCE_OPERATE",
                 "INCIDENT_REPORT", "INCIDENT_VIEW", "INCIDENT_VIEW_CHILD", "INCIDENT_MANAGE"));
         grants.put(AccountRole.PARENT, union(base,
                 "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",

@@ -14,7 +14,6 @@ import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.School;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
-import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -169,9 +168,9 @@ class AuthorizationRecordServiceTest {
     }
 
     private void stubStudentInPlan() {
-        BookingRosterStudent student = org.mockito.Mockito.mock(BookingRosterStudent.class);
-        when(student.getOperationPlanId()).thenReturn(planId);
-        when(bookingRosterStudentRepository.findById(studentId)).thenReturn(Optional.of(student));
+        when(bookingRosterStudentRepository.existsById(studentId)).thenReturn(true);
+        when(bookingRosterStudentRepository.existsByIdAndOperationPlan_Id(studentId, planId))
+                .thenReturn(true);
     }
 
     private RecordAuthorizationsRequest emptyRequest() {

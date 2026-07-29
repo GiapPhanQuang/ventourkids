@@ -12,7 +12,6 @@ import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
-import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -190,10 +189,11 @@ public class AuthorizationRecordService {
 
     private void assertStudentsInPlan(UUID planId, Set<UUID> studentIds) {
         for (UUID studentId : studentIds) {
-            BookingRosterStudent student = bookingRosterStudentRepository.findById(studentId)
-                    .orElseThrow(() -> new AppException("AUTHZ_STUDENT_NOT_FOUND",
-                            "Roster student not found: " + studentId, HttpStatus.NOT_FOUND));
-            if (student.getOperationPlanId() == null || !planId.equals(student.getOperationPlanId())) {
+            if (!bookingRosterStudentRepository.existsById(studentId)) {
+                throw new AppException("AUTHZ_STUDENT_NOT_FOUND",
+                        "Roster student not found: " + studentId, HttpStatus.NOT_FOUND);
+            }
+            if (!bookingRosterStudentRepository.existsByIdAndOperationPlan_Id(studentId, planId)) {
                 throw new AppException("AUTHZ_STUDENT_NOT_IN_PLAN",
                         "Roster student does not belong to this operation plan",
                         HttpStatus.UNPROCESSABLE_ENTITY);
