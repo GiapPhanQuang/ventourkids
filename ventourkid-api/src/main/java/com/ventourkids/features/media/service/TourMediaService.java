@@ -57,6 +57,7 @@ public class TourMediaService {
     private static final Set<String> VIDEO_MIME_TYPES = Set.of("video/mp4", "video/quicktime", "video/webm");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
     private static final String TOUR_MEDIA_PREFIX = "tour-media/";
+    private static final UUID ZERO_UUID = new UUID(0L, 0L);
     private static final String FACE_PROCESSING_SCOPE_MESSAGE =
             "InsightFace only processes images stored under tour-media/";
 
@@ -143,6 +144,7 @@ public class TourMediaService {
             String caption,
             MultipartFile file) {
         accessPolicyService.assertCanUploadAsAccompanyingParent(actorId, actorRole, authorities, tourId);
+        assertValidOperationPlan(tourId);
         validateUpload(file);
         validateCaption(caption);
 
@@ -194,6 +196,19 @@ public class TourMediaService {
         mediaMetrics.incrementUpload(mediaType.name());
 
         return mapper.toUploadResponse(media, matches);
+    }
+
+    private void assertValidOperationPlan(UUID tourId) {
+        if (tourId == null || ZERO_UUID.equals(tourId)) {
+            throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM operation_plans WHERE id = ?",
+                Integer.class,
+                tourId);
+        if (count == null || count == 0) {
+            throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
     }
 
     @Transactional(readOnly = true)

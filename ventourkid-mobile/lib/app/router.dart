@@ -253,7 +253,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final tourId =
               state.extra as String? ??
               state.uri.queryParameters['tourId'] ??
-              '00000000-0000-0000-0000-000000000000';
+              '';
           return MediaTimelinePage(tourId: tourId);
         },
       ),
