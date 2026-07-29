@@ -40,10 +40,10 @@ public class TrackerStatusConverter implements AttributeConverter<TrackerStatus,
             case "OFFLINE" -> TrackerStatus.MAINTENANCE;
             case "LAST_KNOWN" -> TrackerStatus.LOST;
             case "REPLACED" -> TrackerStatus.RETIRED;
-            // ACTIVE/STALE/LOW_BATTERY: live telemetry states written by a future ingest feature,
-            // not reachable via this registry's own transitions — surface as "in service" (AVAILABLE
-            // covers "not registry-blocked"; assignment code elsewhere still owns actual in-use checks).
-            default -> TrackerStatus.AVAILABLE;
+            // ACTIVE/STALE/LOW_BATTERY: live telemetry states — device is currently assigned to a trip.
+            // Map to IN_USE so the management registry can distinguish "assigned" from "available".
+            // Other unknown values (e.g. future states) also map to IN_USE as a safe fallback.
+            default -> TrackerStatus.IN_USE;
         };
     }
 }

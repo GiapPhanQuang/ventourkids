@@ -37,6 +37,15 @@ public class TrackingDeviceAdminController {
                 deviceRegistryService.search(keyword, credentialStatus, trackerState, pageable));
     }
 
+    /** Danh sách thiết bị sẵn sàng để gán (trackerState=UNASSIGNED, credentialStatus=ACTIVE). */
+    @GetMapping("/available")
+    public ApiResponse<Page<GpsDevice>> listAvailableDevices(
+            @RequestParam(required = false) String keyword,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ApiResponse.success("Available devices",
+                deviceRegistryService.search(keyword, "ACTIVE", "UNASSIGNED", pageable));
+    }
+
     @PostMapping
     public ApiResponse<DeviceProvisioningResult> registerDevice(@RequestBody RegisterDeviceRequest request) {
         return ApiResponse.success("Device registered", deviceRegistryService.registerDevice(request));

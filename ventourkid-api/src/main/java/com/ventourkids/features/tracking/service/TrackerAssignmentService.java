@@ -38,6 +38,8 @@ public class TrackerAssignmentService {
         }
 
         validateConcreteTarget(request.getTargetType(), operationVehicleId, rosterStudentId);
+        guardTargetAlreadyAssigned(request.getTargetType(), operationVehicleId, rosterStudentId);
+
         if ("SELECTED_STUDENT".equalsIgnoreCase(request.getTargetType())) {
             if (request.getSelectedTrackerReason() == null || request.getSelectedTrackerReason().isBlank()) {
                 throw new IllegalArgumentException("SELECTED_STUDENT requires selectedTrackerReason");
@@ -142,6 +144,23 @@ public class TrackerAssignmentService {
                 .lastLocationJson(a.getLastLocation())
                 .assignedAt(a.getAssignedAt())
                 .build();
+    }
+
+    private void guardTargetAlreadyAssigned(String targetType, UUID operationVehicleId, UUID rosterStudentId) {
+        if ("VEHICLE".equalsIgnoreCase(targetType) && operationVehicleId != null) {
+            List<TrackerAssignment> existing = trackerAssignmentRepository
+                    .findByOperationVehicleIdAndActiveTrue(operationVehicleId);
+            if (!existing.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Vehicle already has an active tracker assignment. Unassign it first or use the replace endpoint.");
+            }
+        } else if ("SELECTED_STUDENT".equalsIgnoreCase(targetType) && rosterStudentId != null) {
+            trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(rosterStudentId)
+                    .ifPresent(a -> {
+                        throw new IllegalArgumentException(
+                                "Student already has an active tracker assignment. Unassign it first or use the replace endpoint.");
+                    });
+        }
     }
 
     private void validateConcreteTarget(String targetType, UUID operationVehicleId, UUID rosterStudentId) {
