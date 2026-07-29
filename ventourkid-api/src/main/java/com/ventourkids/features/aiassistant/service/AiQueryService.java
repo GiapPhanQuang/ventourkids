@@ -1,5 +1,6 @@
 package com.ventourkids.features.aiassistant.service;
 
+import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.aiassistant.config.AiConstants;
 import com.ventourkids.features.aiassistant.config.AiProperties;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
@@ -107,8 +108,15 @@ public class AiQueryService {
     private AiQueryResponse toResponse(String question, ResolvedQuery resolved) {
         if (resolved.llmRequest() != null) {
             AiQueryPipelineResult.Llm llm = resolved.llmRequest();
-            String answer = openAiChatClient.generate(llm.systemPrompt(), llm.userPrompt());
-            return finalizeLlmAnswer(question, answer, llm.scoredChunks(), llm.responseType()).response();
+            try {
+                String answer = openAiChatClient.generate(llm.systemPrompt(), llm.userPrompt());
+                return finalizeLlmAnswer(question, answer, llm.scoredChunks(), llm.responseType()).response();
+            } catch (AppException exception) {
+                if (isRecoverableAiInfrastructureError(exception)) {
+                    return ungroundedResponse(chatbotConfigService.getFallbackMessage());
+                }
+                throw exception;
+            }
         }
         return resolved.response();
     }
@@ -160,6 +168,7 @@ public class AiQueryService {
         Optional<String> instantAnswer = Optional.empty();
         boolean roleBased = aiPolicyService.roleBasedContextEnabled(safeContext);
         boolean roleCapabilityQuestion = chatRoleService.isRoleCapabilityQuestion(question);
+        String fallbackMessage = chatbotConfigService.getFallbackMessage();
 
         if (roleCapabilityQuestion && roleBased && safeContext.audience() != com.ventourkids.features.aiassistant.model.AiChatAudience.GUEST) {
             Optional<String> capabilityAnswer = chatRoleService.directCapabilityAnswer(safeContext.audience());
@@ -172,7 +181,14 @@ public class AiQueryService {
         }
 
         if (!roleBased || !roleCapabilityQuestion) {
-            instantAnswer = faqService.findInstantAnswer(question);
+            try {
+                instantAnswer = faqService.findInstantAnswer(question);
+            } catch (AppException exception) {
+                if (isRecoverableAiInfrastructureError(exception)) {
+                    return instant(ungroundedResponse(fallbackMessage), AiChatResponseType.FALLBACK);
+                }
+                throw exception;
+            }
         }
         if (instantAnswer.isPresent()) {
             return instant(
@@ -181,13 +197,20 @@ public class AiQueryService {
             );
         }
 
-        String fallbackMessage = chatbotConfigService.getFallbackMessage();
         String retrievalQuestion = chatRoleService.rewriteForRoleRetrieval(
                 question,
                 safeContext.audience(),
                 roleBased
         ).orElse(question);
-        RagRetrievalResult retrieval = ragRetrievalService.retrieveForGeneration(retrievalQuestion, safeContext);
+        RagRetrievalResult retrieval;
+        try {
+            retrieval = ragRetrievalService.retrieveForGeneration(retrievalQuestion, safeContext);
+        } catch (AppException exception) {
+            if (isRecoverableAiInfrastructureError(exception)) {
+                return instant(ungroundedResponse(fallbackMessage), AiChatResponseType.FALLBACK);
+            }
+            throw exception;
+        }
 
         if (!retrieval.hasChunks()) {
             if (chatIntentService.isConversational(question) && !roleCapabilityQuestion) {
@@ -277,6 +300,11 @@ public class AiQueryService {
                 .max()
                 .orElse(0d);
         return topScore >= aiProperties.retrieval().similarityThreshold();
+    }
+
+    private boolean isRecoverableAiInfrastructureError(AppException exception) {
+        return "AI_KB_NOT_LOADED".equals(exception.getCode())
+                || "AI_SERVICE_UNAVAILABLE".equals(exception.getCode());
     }
 
     private ResolvedQuery instant(AiQueryResponse response, AiChatResponseType responseType) {
