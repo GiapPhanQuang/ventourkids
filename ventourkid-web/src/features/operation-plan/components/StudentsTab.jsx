@@ -74,6 +74,7 @@ function StudentRow({
   gpsAssignment,
   onAssignGps,
   onUnassignGps,
+  unassigningGpsId,
   canInvite,
   selected,
   onToggleSelect,
@@ -81,14 +82,22 @@ function StudentRow({
   dualRoleHint,
   authBadges,
 }) {
+  const [assigningVehicle, setAssigningVehicle] = useState(false)
+
   const handleChange = async (e) => {
+    setAssigningVehicle(true)
     try {
       await assignStudentToVehicle(plan.id, student.id, { operationVehicleId: e.target.value || null })
       onAssigned?.()
     } catch (error) {
       toast.error(error?.message || 'Xếp xe không thành công.')
+    } finally {
+      setAssigningVehicle(false)
     }
   }
+
+  const gpsAssignmentId = gpsAssignment?.assignmentId || gpsAssignment?.id
+  const unassigningGps = unassigningGpsId != null && unassigningGpsId === gpsAssignmentId
 
   return (
     <div className="flex items-center justify-between gap-3 border-b border-neutral-100 py-2.5 last:border-0">
@@ -140,8 +149,13 @@ function StudentRow({
       <div className="flex shrink-0 items-center gap-2">
         {canEdit && (
           gpsAssignment ? (
-            <Button size="sm" variant="ghost" onClick={() => onUnassignGps?.(gpsAssignment)}>
-              Gỡ GPS
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={unassigningGps}
+              onClick={() => onUnassignGps?.(gpsAssignment)}
+            >
+              {unassigningGps ? 'Đang gỡ…' : 'Gỡ GPS'}
             </Button>
           ) : (
             <Button size="sm" variant="ghost" icon={<Navigation size={12} />} onClick={() => onAssignGps?.(student)}>
@@ -151,11 +165,11 @@ function StudentRow({
         )}
         <select
           value={student.operationVehicleId || ''}
-          disabled={!canEdit}
+          disabled={!canEdit || assigningVehicle}
           onChange={handleChange}
-          className="w-36 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50"
+          className="w-36 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50 disabled:text-neutral-400"
         >
-          <option value="">Chưa xếp xe</option>
+          <option value="">{assigningVehicle ? 'Đang xếp…' : 'Chưa xếp xe'}</option>
           {plan.vehicles.map((v) => (
             <option key={v.id} value={v.id}>
               {formatVehicleOption(v)}
@@ -175,6 +189,7 @@ function ClassGroupedList({
   gpsByStudent,
   onAssignGps,
   onUnassignGps,
+  unassigningGpsId,
   emptyText,
   canInvite,
   selectedIds,
@@ -241,6 +256,7 @@ function ClassGroupedList({
               gpsAssignment={gpsByStudent[s.id]}
               onAssignGps={onAssignGps}
               onUnassignGps={onUnassignGps}
+              unassigningGpsId={unassigningGpsId}
               canInvite={canInvite}
               selected={selectedIds?.has(s.id)}
               onToggleSelect={onToggleSelect}
@@ -280,6 +296,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const [parentInviteModal, setParentInviteModal] = useState({ open: false, isResend: false })
   const [authRecords, setAuthRecords] = useState([])
   const [authDialogOpen, setAuthDialogOpen] = useState(false)
+  const [unassigningGpsId, setUnassigningGpsId] = useState(null)
 
   const loadAuthRecords = useCallback(async () => {
     if (!plan.id) {
@@ -471,14 +488,19 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     gpsByStudent,
     onAssignGps: setGpsTarget,
     onUnassignGps: async (assignment) => {
+      const assignmentId = assignment.assignmentId || assignment.id
+      setUnassigningGpsId(assignmentId)
       try {
-        await unassignTracker(assignment.assignmentId || assignment.id)
+        await unassignTracker(assignmentId)
         toast.success('Đã gỡ GPS.')
         void loadGps()
       } catch (error) {
         toast.error(error?.message || 'Gỡ GPS không thành công.')
+      } finally {
+        setUnassigningGpsId(null)
       }
     },
+    unassigningGpsId,
     canInvite: canInvite || canRecordAuth,
     selectedIds,
     onToggleSelect: toggleSelect,
@@ -635,17 +657,22 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={unassigningGpsId === (a.assignmentId || a.id)}
                       onClick={async () => {
+                        const assignmentId = a.assignmentId || a.id
+                        setUnassigningGpsId(assignmentId)
                         try {
-                          await unassignTracker(a.assignmentId || a.id)
+                          await unassignTracker(assignmentId)
                           toast.success('Đã gỡ GPS.')
                           void loadGps()
                         } catch (error) {
                           toast.error(error?.message || 'Gỡ GPS không thành công.')
+                        } finally {
+                          setUnassigningGpsId(null)
                         }
                       }}
                     >
-                      Gỡ
+                      {unassigningGpsId === (a.assignmentId || a.id) ? 'Đang gỡ…' : 'Gỡ'}
                     </Button>
                   )}
                 </li>

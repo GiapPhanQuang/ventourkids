@@ -33,6 +33,8 @@ public class TrackerServiceImpl implements TrackerService {
 
     static {
         TRANSITIONS.put(TrackerStatus.AVAILABLE, EnumSet.of(TrackerStatus.MAINTENANCE, TrackerStatus.LOST, TrackerStatus.RETIRED));
+        // IN_USE: read-only — set by assignment service; admin cannot manually transition from it.
+        TRANSITIONS.put(TrackerStatus.IN_USE, EnumSet.noneOf(TrackerStatus.class));
         TRANSITIONS.put(TrackerStatus.MAINTENANCE, EnumSet.of(TrackerStatus.AVAILABLE, TrackerStatus.LOST, TrackerStatus.RETIRED));
         TRANSITIONS.put(TrackerStatus.LOST, EnumSet.of(TrackerStatus.AVAILABLE, TrackerStatus.RETIRED));
         TRANSITIONS.put(TrackerStatus.RETIRED, EnumSet.noneOf(TrackerStatus.class));

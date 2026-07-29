@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import {
   assignSelectedStudentTracker,
   listAvailableGpsDevices,
@@ -12,6 +13,7 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
   const [reason, setReason] = useState('')
   const [schoolConfirmed, setSchoolConfirmed] = useState(false)
   const [trackers, setTrackers] = useState([])
+  const [loadingTrackers, setLoadingTrackers] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -19,9 +21,11 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
     setDeviceCode('')
     setReason('')
     setSchoolConfirmed(false)
+    setLoadingTrackers(true)
     listAvailableGpsDevices()
       .then(setTrackers)
       .catch(() => setTrackers([]))
+      .finally(() => setLoadingTrackers(false))
   }, [open, student?.id])
 
   if (!open || !student) return null
@@ -68,13 +72,19 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
           {student.className ? ` · ${student.className}` : ''}
         </p>
         <label className="block text-xs text-neutral-500">
-          Thiết bị GPS
+          <span className="flex items-center gap-1.5">
+            Thiết bị GPS
+            {loadingTrackers ? <InlineSpinner size={12} /> : null}
+          </span>
           <select
             value={deviceCode}
+            disabled={loadingTrackers || saving}
             onChange={(e) => setDeviceCode(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50 disabled:text-neutral-400"
           >
-            <option value="">Chọn thiết bị available…</option>
+            <option value="">
+              {loadingTrackers ? 'Đang tải thiết bị…' : 'Chọn thiết bị available…'}
+            </option>
             {trackers.map((t) => (
               <option key={t.id || t.deviceCode} value={t.deviceCode}>
                 {t.deviceCode}
@@ -86,8 +96,9 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
           Hoặc nhập mã thiết bị
           <input
             value={deviceCode}
+            disabled={loadingTrackers || saving}
             onChange={(e) => setDeviceCode(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
+            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
             placeholder="VTK-…"
           />
         </label>
@@ -95,6 +106,7 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
           Lý do theo dõi
           <textarea
             value={reason}
+            disabled={saving}
             onChange={(e) => setReason(e.target.value)}
             rows={2}
             className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm"
@@ -105,6 +117,7 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
           <input
             type="checkbox"
             checked={schoolConfirmed}
+            disabled={saving}
             onChange={(e) => setSchoolConfirmed(e.target.checked)}
             className="mt-0.5"
           />
@@ -114,8 +127,15 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
           <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={saving}>
             Huỷ
           </Button>
-          <Button type="submit" size="sm" disabled={saving}>
-            {saving ? 'Đang gán…' : 'Gán GPS'}
+          <Button type="submit" size="sm" disabled={saving || loadingTrackers}>
+            {saving ? (
+              <>
+                <InlineSpinner size={12} className="border-t-white" />
+                Đang gán…
+              </>
+            ) : (
+              'Gán GPS'
+            )}
           </Button>
         </div>
       </form>

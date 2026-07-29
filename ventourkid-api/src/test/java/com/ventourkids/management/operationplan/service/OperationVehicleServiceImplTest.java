@@ -9,6 +9,8 @@ import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
 import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
@@ -72,6 +74,10 @@ class OperationVehicleServiceImplTest {
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private TrackerRepository trackerRepository;
+    @Mock
+    private TrackerAssignmentRepository trackerAssignmentRepository;
+    @Mock
+    private TrackerAssignmentService trackerAssignmentService;
 
     private OperationVehicleService service;
 
@@ -79,7 +85,7 @@ class OperationVehicleServiceImplTest {
     void setUp() {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
                 registryVehicleRepository, rosterStudentRepository, accompanyingRepository,
-                tourGuideProfileRepository, trackerRepository);
+                tourGuideProfileRepository, trackerRepository, trackerAssignmentRepository, trackerAssignmentService);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -279,6 +285,8 @@ class OperationVehicleServiceImplTest {
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(trackerRepository.findByDeviceCode("VTK-0001")).thenReturn(Optional.of(tracker));
+        when(trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(vehicle.getId()))
+                .thenReturn(List.of());
 
         AssignVehicleTrackerRequest req = new AssignVehicleTrackerRequest();
         req.setDeviceCode("vtk-0001");

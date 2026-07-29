@@ -38,6 +38,9 @@ public class TrackerAssignmentService {
         }
 
         validateConcreteTarget(request.getTargetType(), operationVehicleId, rosterStudentId);
+        guardTargetAlreadyAssigned(request.getTargetType(), operationVehicleId, rosterStudentId);
+        guardDeviceAvailable(device);
+
         if ("SELECTED_STUDENT".equalsIgnoreCase(request.getTargetType())) {
             if (request.getSelectedTrackerReason() == null || request.getSelectedTrackerReason().isBlank()) {
                 throw new IllegalArgumentException("SELECTED_STUDENT requires selectedTrackerReason");
@@ -58,7 +61,7 @@ public class TrackerAssignmentService {
             }
         }
 
-        // Deactivate previous active assignment for this device if exists
+        // Deactivate previous active assignment for this device if exists (legacy rows).
         trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId())
                 .ifPresent(existing -> {
                     existing.setActive(false);
@@ -142,6 +145,31 @@ public class TrackerAssignmentService {
                 .lastLocationJson(a.getLastLocation())
                 .assignedAt(a.getAssignedAt())
                 .build();
+    }
+
+    private void guardDeviceAvailable(GpsDevice device) {
+        if (!"UNASSIGNED".equalsIgnoreCase(device.getTrackerState())) {
+            throw new IllegalArgumentException(
+                    "Device is not available for assignment (state: " + device.getTrackerState()
+                            + "). Unassign it first or use the replace endpoint.");
+        }
+    }
+
+    private void guardTargetAlreadyAssigned(String targetType, UUID operationVehicleId, UUID rosterStudentId) {
+        if ("VEHICLE".equalsIgnoreCase(targetType) && operationVehicleId != null) {
+            List<TrackerAssignment> existing = trackerAssignmentRepository
+                    .findByOperationVehicleIdAndActiveTrue(operationVehicleId);
+            if (!existing.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Vehicle already has an active tracker assignment. Unassign it first or use the replace endpoint.");
+            }
+        } else if ("SELECTED_STUDENT".equalsIgnoreCase(targetType) && rosterStudentId != null) {
+            trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(rosterStudentId)
+                    .ifPresent(a -> {
+                        throw new IllegalArgumentException(
+                                "Student already has an active tracker assignment. Unassign it first or use the replace endpoint.");
+                    });
+        }
     }
 
     private void validateConcreteTarget(String targetType, UUID operationVehicleId, UUID rosterStudentId) {
