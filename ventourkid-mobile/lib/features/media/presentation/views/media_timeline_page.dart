@@ -154,11 +154,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _pickCamera() async {
-    final file = await _picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 88,
-      maxWidth: 1600,
-    );
+    final file = await _picker.pickImage(source: ImageSource.camera);
     _selectXFile(file, isVideo: false);
   }
 
@@ -206,23 +202,13 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       return;
     }
     setState(() => _uploading = true);
-    var uploadPath = file.path;
-    var uploadName = file.name;
-    String? normalizedPath;
     try {
-      if (!file.isVideo) {
-        normalizedPath = await ref
-            .read(mobileFaceEmbeddingServiceProvider)
-            .normalizeJpegForUpload(file.path);
-        uploadPath = normalizedPath;
-        uploadName = _jpegFilename(file.name);
-      }
       await ref
           .read(mediaRemoteDataSourceProvider)
           .upload(
             tourId: widget.tourId,
-            path: uploadPath,
-            filename: uploadName,
+            path: file.path,
+            filename: file.name,
             caption: _captionController.text.trim(),
             checkpointId: _selectedCheckpointId,
             activityId: _selectedActivityId,
@@ -248,9 +234,6 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
         ),
       );
     } finally {
-      if (normalizedPath != null && normalizedPath != file.path) {
-        await _deleteQuietly(normalizedPath);
-      }
       if (mounted) setState(() => _uploading = false);
     }
   }
@@ -261,15 +244,6 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       _future = next;
     });
     await next;
-  }
-
-  Future<void> _deleteQuietly(String path) async {
-    try {
-      final file = File(path);
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } catch (_) {}
   }
 
   @override
@@ -826,16 +800,6 @@ bool _isUuid(String value) {
   return RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   ).hasMatch(value);
-}
-
-String _jpegFilename(String name) {
-  final trimmed = name.trim();
-  if (trimmed.isEmpty) {
-    return 'media-upload.jpg';
-  }
-  final dot = trimmed.lastIndexOf('.');
-  final base = dot <= 0 ? trimmed : trimmed.substring(0, dot);
-  return '$base.jpg';
 }
 
 String _activityLabel(MediaActivityRecord activity) {
