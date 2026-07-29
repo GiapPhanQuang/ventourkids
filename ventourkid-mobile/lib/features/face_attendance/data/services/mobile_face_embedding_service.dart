@@ -88,6 +88,7 @@ class MobileFaceEmbeddingService {
   Future<MobileFaceDetectionResult> assessImage(
     String imagePath, {
     MobileFacePose pose = MobileFacePose.center,
+    bool relaxed = false,
   }) async {
     final file = File(imagePath);
     if (!await file.exists()) {
@@ -120,6 +121,7 @@ class MobileFaceEmbeddingService {
       imageWidth: decoded.width.toDouble(),
       imageHeight: decoded.height.toDouble(),
       pose: pose,
+      relaxed: relaxed,
     );
   }
 
@@ -504,13 +506,13 @@ class MobileFaceEmbeddingService {
         .clamp(0.0, 1.0)
         .toDouble();
 
-    final minWidth = relaxed ? 0.16 : 0.24;
-    final minHeight = relaxed ? 0.18 : 0.28;
-    final maxWidth = relaxed ? 0.84 : 0.76;
-    final maxHeight = relaxed ? 0.92 : 0.88;
-    final maxOffsetX = relaxed ? 0.24 : 0.16;
-    final maxOffsetY = relaxed ? 0.26 : 0.18;
-    final maxRoll = relaxed ? 18 : 12;
+    final minWidth = relaxed ? 0.13 : 0.24;
+    final minHeight = relaxed ? 0.15 : 0.28;
+    final maxWidth = relaxed ? 0.88 : 0.76;
+    final maxHeight = relaxed ? 0.94 : 0.88;
+    final maxOffsetX = relaxed ? 0.30 : 0.16;
+    final maxOffsetY = relaxed ? 0.30 : 0.18;
+    final maxRoll = relaxed ? 22 : 12;
 
     if (widthRatio < minWidth || heightRatio < minHeight) {
       return MobileFaceDetectionResult(
@@ -555,16 +557,16 @@ class MobileFaceEmbeddingService {
 
     final poseMessage = switch (pose) {
       MobileFacePose.center
-          when yaw.abs() > (relaxed ? 14 : 9) ||
-              pitch.abs() > (relaxed ? 14 : 10) =>
+          when yaw.abs() > (relaxed ? 18 : 9) ||
+              pitch.abs() > (relaxed ? 18 : 10) =>
         'Nhìn thẳng vào camera.',
-      MobileFacePose.right when yaw > (relaxed ? -5 : -8) =>
+      MobileFacePose.right when yaw > (relaxed ? -2 : -8) =>
         'Quay mặt nhẹ sang phải.',
-      MobileFacePose.left when yaw < (relaxed ? 5 : 8) =>
+      MobileFacePose.left when yaw < (relaxed ? 2 : 8) =>
         'Quay mặt nhẹ sang trái.',
-      MobileFacePose.up when pitch > (relaxed ? -5 : -7) =>
+      MobileFacePose.up when pitch > (relaxed ? -2 : -7) =>
         'Ngẩng mặt nhẹ lên.',
-      MobileFacePose.down when pitch < (relaxed ? 5 : 7) =>
+      MobileFacePose.down when pitch < (relaxed ? 2 : 7) =>
         'Cúi mặt nhẹ xuống.',
       _ => null,
     };

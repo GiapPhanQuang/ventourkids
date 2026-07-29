@@ -287,6 +287,21 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   ) async {
     final faceRemote = ref.read(faceRemoteDataSourceProvider);
     final activeSessionId = _activeServerSessionId;
+    if (Platform.isAndroid) {
+      if (mounted) {
+        setState(() {
+          _message = 'Äang gá»­i áº£nh lÃªn InsightFace Ä‘á»ƒ xÃ¡c thá»±c...';
+        });
+      }
+      return await faceRemote.captureAttendanceImage(
+        tourId: tour.tourId,
+        schoolId: tour.schoolId,
+        checkpointId: checkpointId,
+        attendanceSessionId: activeSessionId,
+        imagePath: file.path,
+        topK: 1,
+      );
+    }
     try {
       final face = await ref
           .read(mobileFaceEmbeddingServiceProvider)
@@ -472,8 +487,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                     faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
                     pose: MobileFacePose.center,
                     enabled: canScan,
-                    requiredStableFrames: 1,
-                    scanInterval: const Duration(milliseconds: 350),
+                    normalizeCapture: !Platform.isAndroid,
                     title: 'Tự quét khuôn mặt',
                     subtitle:
                         'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',

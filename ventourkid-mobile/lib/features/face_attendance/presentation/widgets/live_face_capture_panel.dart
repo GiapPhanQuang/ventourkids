@@ -17,7 +17,9 @@ class LiveFaceCapturePanel extends StatefulWidget {
     this.title,
     this.subtitle,
     this.requiredStableFrames = 2,
-    this.scanInterval = const Duration(milliseconds: 850),
+    this.scanInterval = const Duration(milliseconds: 1100),
+    this.normalizeCapture = true,
+    this.relaxedDetection = false,
   });
 
   final MobileFaceEmbeddingService faceService;
@@ -29,6 +31,8 @@ class LiveFaceCapturePanel extends StatefulWidget {
   final String? subtitle;
   final int requiredStableFrames;
   final Duration scanInterval;
+  final bool normalizeCapture;
+  final bool relaxedDetection;
 
   @override
   State<LiveFaceCapturePanel> createState() => _LiveFaceCapturePanelState();
@@ -94,8 +98,8 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       CameraController? controller;
       Object? lastError;
       for (final preset in const [
-        ResolutionPreset.medium,
         ResolutionPreset.low,
+        ResolutionPreset.medium,
       ]) {
         controller = CameraController(
           frontCamera,
@@ -156,6 +160,10 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         controller.value.isStreamingImages) {
       return;
     }
+    if (Platform.isAndroid) {
+      _startFallbackCaptureLoop();
+      return;
+    }
     _lastFrameScanAt = DateTime.fromMillisecondsSinceEpoch(0);
     unawaited(
       controller.startImageStream(_onCameraImage).catchError((Object error) {
@@ -169,8 +177,15 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
     _timer?.cancel();
     if (!widget.enabled || _completed) return;
     _timer = Timer.periodic(
-      const Duration(milliseconds: 1600),
+      const Duration(milliseconds: 2200),
       (_) => _scanFileOnce(),
+    );
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 650)).then((_) {
+        if (mounted && widget.enabled && !_completed) {
+          return _scanFileOnce();
+        }
+      }),
     );
   }
 
@@ -245,6 +260,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       final detection = await widget.faceService.assessImage(
         file.path,
         pose: widget.pose,
+        relaxed: widget.relaxedDetection,
       );
       if (!mounted) return;
 
@@ -314,14 +330,15 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
     if (mounted) {
       _setStatus('Đã phát hiện khuôn mặt ổn định.');
     }
-    final normalizedPath = await widget.faceService.normalizeJpegForUpload(
-      file.path,
-    );
-    final capturedFile = normalizedPath == file.path
-        ? file
-        : XFile(normalizedPath);
-    if (normalizedPath != file.path) {
-      await _deleteQuietly(file.path);
+    XFile capturedFile = file;
+    if (widget.normalizeCapture) {
+      final normalizedPath = await widget.faceService.normalizeJpegForUpload(
+        file.path,
+      );
+      capturedFile = normalizedPath == file.path ? file : XFile(normalizedPath);
+      if (normalizedPath != file.path) {
+        await _deleteQuietly(file.path);
+      }
     }
     await widget.onCaptured(capturedFile, detection);
   }

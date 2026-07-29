@@ -172,6 +172,9 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
                     faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
                     pose: _activePose,
                     enabled: !_saving,
+                    requiredStableFrames: 1,
+                    scanInterval: const Duration(milliseconds: 900),
+                    relaxedDetection: true,
                     title: 'Goc $activeLabel',
                     subtitle: _poseHint(_activePose),
                     onCaptured: _onCaptured,
@@ -470,6 +473,9 @@ String _poseHint(MobileFacePose pose) {
 
 String _friendlyError(Object error) {
   final text = error.toString().replaceFirst('Exception: ', '');
+  if (text.contains('FACE-AUTHZ-001') || text.contains('FACE_ATTENDANCE')) {
+    return 'Học sinh chưa được xác nhận quyền điểm danh khuôn mặt cho tour này. Cần bật consent FACE_ATTENDANCE trước khi lưu 5 góc mặt.';
+  }
   if (text.contains('SocketException') ||
       text.contains('connection') ||
       text.contains('timed out')) {
