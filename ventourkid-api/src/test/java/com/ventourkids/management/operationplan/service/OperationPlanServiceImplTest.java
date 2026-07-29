@@ -101,6 +101,10 @@ class OperationPlanServiceImplTest {
     @Mock
     private OperationPlanExecutionService executionService;
     @Mock
+    private OperationResourceAvailabilityService resourceAvailabilityService;
+    @Mock
+    private OperationVehicleService operationVehicleService;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private OperationPlanService operationPlanService;
@@ -112,7 +116,7 @@ class OperationPlanServiceImplTest {
                 operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
                 bookingVersionRepository, bookingRepository, schoolRepository,
                 schoolRepresentativeProfileRepository, activityRepository, stateMachine,
-                readyValidator, executionService, eventPublisher);
+                readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
         lenient().when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(any()))

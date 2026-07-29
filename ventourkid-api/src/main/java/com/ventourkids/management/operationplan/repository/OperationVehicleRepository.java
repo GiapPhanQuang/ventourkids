@@ -10,4 +10,8 @@ public interface OperationVehicleRepository extends JpaRepository<OperationVehic
     boolean existsByOperationPlanId(UUID operationPlanId);
 
     List<OperationVehicle> findByOperationPlanIdOrderByCreatedAtAsc(UUID operationPlanId);
+
+    List<OperationVehicle> findByVehicleId(UUID vehicleId);
+
+    List<OperationVehicle> findByTrackerDeviceCodeIgnoreCase(String trackerDeviceCode);
 }

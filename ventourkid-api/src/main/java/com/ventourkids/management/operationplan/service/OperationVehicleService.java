@@ -41,6 +41,10 @@ public interface OperationVehicleService {
     OperationVehicleResponse assignTracker(UUID planId, UUID vehicleRowId, AssignVehicleTrackerRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin);
 
+    void activateReservedTrackers(UUID planId, UUID actorAccountId);
+
+    void deactivatePlanTrackers(UUID planId);
+
     /** Xếp/gỡ 1 học sinh vào xe (F2, TDD OPPLAN-TC-131) — ghi lịch sử qua operation_vehicle_rosters. */
     void assignStudent(UUID planId, UUID rosterStudentId, AssignStudentVehicleRequest req, UUID actorAccountId,
             boolean actorIsManagerOrAdmin);

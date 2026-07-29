@@ -1,0 +1,96 @@
+package com.ventourkids.management.operationplan.service;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class OperationResourceAvailabilityServiceTest {
+    @Mock private OperationPlanRepository planRepository;
+    @Mock private OperationVehicleRepository vehicleRepository;
+    @Mock private OperationCheckpointRepository checkpointRepository;
+
+    private OperationResourceAvailabilityService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new OperationResourceAvailabilityService(planRepository, vehicleRepository, checkpointRepository);
+    }
+
+    @Test
+    void validateVehicle_allowsBackToBackReservations() {
+        UUID candidateId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        UUID vehicleId = UUID.randomUUID();
+        stubOtherReservation(candidateId, otherId, vehicleId,
+                Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z"),
+                Instant.parse("2026-08-01T10:00:00Z"), Instant.parse("2026-08-01T12:00:00Z"));
+
+        assertThatCode(() -> service.validateVehicle(candidateId, vehicleId)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void validateVehicle_rejectsOverlappingApprovedReservation() {
+        UUID candidateId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        UUID vehicleId = UUID.randomUUID();
+        stubOtherReservation(candidateId, otherId, vehicleId,
+                Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z"),
+                Instant.parse("2026-08-01T09:59:00Z"), Instant.parse("2026-08-01T12:00:00Z"));
+
+        assertThatThrownBy(() -> service.validateVehicle(candidateId, vehicleId))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
+    }
+
+    private void stubOtherReservation(UUID candidateId, UUID otherId, UUID vehicleId,
+            Instant candidateStart, Instant candidateEnd, Instant otherStart, Instant otherEnd) {
+        OperationPlan otherPlan = new OperationPlan();
+        otherPlan.setId(otherId);
+        otherPlan.setStatus(OperationPlanStatus.APPROVED);
+        OperationVehicle otherVehicle = new OperationVehicle();
+        otherVehicle.setId(UUID.randomUUID());
+        otherVehicle.setOperationPlanId(otherId);
+        otherVehicle.setVehicleId(vehicleId);
+
+        when(vehicleRepository.findByVehicleId(vehicleId)).thenReturn(List.of(otherVehicle));
+        when(planRepository.findById(otherId)).thenReturn(Optional.of(otherPlan));
+        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(candidateId))
+                .thenReturn(window(candidateId, candidateStart, candidateEnd));
+        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(otherId))
+                .thenReturn(window(otherId, otherStart, otherEnd));
+    }
+
+    private List<OperationCheckpoint> window(UUID planId, Instant pickupAt, Instant dropoffAt) {
+        OperationCheckpoint pickup = new OperationCheckpoint();
+        pickup.setOperationPlanId(planId);
+        pickup.setSortOrder(0);
+        pickup.setKind("PICKUP");
+        pickup.setPlannedStart(pickupAt);
+        OperationCheckpoint dropoff = new OperationCheckpoint();
+        dropoff.setOperationPlanId(planId);
+        dropoff.setSortOrder(1);
+        dropoff.setKind("DROPOFF");
+        dropoff.setPlannedStart(dropoffAt);
+        return List.of(pickup, dropoff);
+    }
+}

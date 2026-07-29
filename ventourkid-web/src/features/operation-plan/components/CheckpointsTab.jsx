@@ -74,7 +74,6 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
     name: checkpoint.name,
     description: checkpoint.description || '',
     plannedStart: toLocalInput(checkpoint.plannedStart),
-    plannedEnd: toLocalInput(checkpoint.plannedEnd),
     latitude: checkpoint.latitude ?? '',
     longitude: checkpoint.longitude ?? '',
   })
@@ -85,7 +84,6 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
     draft.name !== checkpoint.name ||
     draft.description !== (checkpoint.description || '') ||
     draft.plannedStart !== toLocalInput(checkpoint.plannedStart) ||
-    draft.plannedEnd !== toLocalInput(checkpoint.plannedEnd) ||
     Number(draft.latitude) !== (checkpoint.latitude ?? '') ||
     Number(draft.longitude) !== (checkpoint.longitude ?? '')
 
@@ -96,7 +94,6 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
         name: draft.name,
         description: draft.description || null,
         plannedStart: draft.plannedStart ? new Date(draft.plannedStart).toISOString() : null,
-        plannedEnd: draft.plannedEnd ? new Date(draft.plannedEnd).toISOString() : null,
         latitude: draft.latitude === '' ? null : Number(draft.latitude),
         longitude: draft.longitude === '' ? null : Number(draft.longitude),
       })
@@ -148,7 +145,7 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
           </div>
           <p className="mt-0.5 truncate text-sm font-medium text-neutral-900">{checkpoint.name}</p>
           <p className="text-xs text-neutral-500">
-            {formatTime(checkpoint.plannedStart)} – {formatTime(checkpoint.plannedEnd)}
+            {formatTime(checkpoint.plannedStart)}
           </p>
         </div>
       </button>
@@ -175,22 +172,12 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
               />
             </label>
             <label className="text-xs text-neutral-500">
-              Giờ bắt đầu {positionLocked && '(vị trí đầu/cuối cố định, chỉ sửa giờ)'}
+              Giờ theo lịch {positionLocked && '(vị trí đầu/cuối cố định, chỉ sửa giờ)'}
               <input
                 type="datetime-local"
                 value={draft.plannedStart}
                 disabled={!canEdit}
                 onChange={(e) => setDraft((d) => ({ ...d, plannedStart: e.target.value }))}
-                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-              />
-            </label>
-            <label className="text-xs text-neutral-500">
-              Giờ kết thúc
-              <input
-                type="datetime-local"
-                value={draft.plannedEnd}
-                disabled={!canEdit}
-                onChange={(e) => setDraft((d) => ({ ...d, plannedEnd: e.target.value }))}
                 className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
               />
             </label>
@@ -304,7 +291,6 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
       await updateOperationPlanItem(plan.id, item.id, {
         title: draft.title || null,
         plannedStart: draft.plannedStart ? new Date(draft.plannedStart).toISOString() : null,
-        plannedEnd: draft.plannedEnd ? new Date(draft.plannedEnd).toISOString() : null,
         operationVehicleId: isAttendance ? null : draft.operationVehicleId || null,
         config,
       })

@@ -69,6 +69,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final TrackerRepository trackerRepository;
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final TrackerAssignmentService trackerAssignmentService;
+    private final OperationResourceAvailabilityService resourceAvailabilityService;
 
     public OperationVehicleServiceImpl(OperationVehicleRepository vehicleRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
@@ -79,7 +80,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             TourGuideProfileRepository tourGuideProfileRepository,
             TrackerRepository trackerRepository,
             TrackerAssignmentRepository trackerAssignmentRepository,
-            TrackerAssignmentService trackerAssignmentService) {
+            TrackerAssignmentService trackerAssignmentService,
+            OperationResourceAvailabilityService resourceAvailabilityService) {
         this.vehicleRepository = vehicleRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planRepository = planRepository;
@@ -90,6 +92,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.trackerRepository = trackerRepository;
         this.trackerAssignmentRepository = trackerAssignmentRepository;
         this.trackerAssignmentService = trackerAssignmentService;
+        this.resourceAvailabilityService = resourceAvailabilityService;
     }
 
     @Override
@@ -153,6 +156,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             throw new AppException("VHC_VEHICLE_NOT_ACTIVE",
                     "Cannot link an inactive vehicle", HttpStatus.UNPROCESSABLE_ENTITY);
         }
+        resourceAvailabilityService.validateVehicle(planId, registryVehicle.getId());
         vehicle.setVehicleId(registryVehicle.getId());
         vehicle.setPlateNumber(registryVehicle.getPlateNumber());
         vehicle.setSeatCapacity(registryVehicle.getSeatCapacity());
@@ -198,27 +202,47 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             return toResponse(vehicle);
         }
 
-        releaseVehicleTrackerAssignments(vehicle.getId());
-
         Tracker tracker = trackerRepository.findByDeviceCode(code)
                 .orElseThrow(() -> new AppException("TRK_DEVICE_NOT_FOUND",
                         "Tracker not found", HttpStatus.NOT_FOUND));
-        if (tracker.getStatus() != TrackerStatus.AVAILABLE) {
+        if (tracker.getStatus() != TrackerStatus.AVAILABLE && tracker.getStatus() != TrackerStatus.IN_USE) {
             throw new AppException("TRK_DEVICE_NOT_AVAILABLE",
-                    "Cannot assign a tracker that is not AVAILABLE", HttpStatus.UNPROCESSABLE_ENTITY);
+                    "Cannot reserve a tracker that is unavailable for operation", HttpStatus.UNPROCESSABLE_ENTITY);
         }
-
-        AssignTrackerRequest assignRequest = AssignTrackerRequest.builder()
-                .deviceCode(code)
-                .operationPlanId(planId)
-                .targetType("VEHICLE")
-                .operationVehicleId(vehicle.getId())
-                .targetId(vehicle.getId())
-                .build();
-        trackerAssignmentService.assignTracker(assignRequest, actorAccountId);
+        resourceAvailabilityService.validateTracker(planId, code);
+        // This is a reservation only. The live tracker assignment is created when the plan reaches READY.
+        releaseVehicleTrackerAssignments(vehicle.getId());
 
         vehicle.setTrackerDeviceCode(code);
         return toResponse(vehicleRepository.save(vehicle));
+    }
+
+    /** Activates reservations only after the plan has passed every READY gate. */
+    @Transactional
+    public void activateReservedTrackers(UUID planId, UUID actorAccountId) {
+        for (OperationVehicle vehicle : vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)) {
+            String code = vehicle.getTrackerDeviceCode();
+            if (!StringUtils.hasText(code)
+                    || !trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(vehicle.getId()).isEmpty()) {
+                continue;
+            }
+            AssignTrackerRequest request = AssignTrackerRequest.builder()
+                    .deviceCode(code)
+                    .operationPlanId(planId)
+                    .targetType("VEHICLE")
+                    .operationVehicleId(vehicle.getId())
+                    .targetId(vehicle.getId())
+                    .build();
+            trackerAssignmentService.assignTracker(request, actorAccountId);
+        }
+    }
+
+    /** Stops telemetry while preserving the reservation stored on operation_vehicles. */
+    @Transactional
+    public void deactivatePlanTrackers(UUID planId) {
+        for (OperationVehicle vehicle : vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)) {
+            releaseVehicleTrackerAssignments(vehicle.getId());
+        }
     }
 
     private void releaseVehicleTrackerAssignments(UUID operationVehicleId) {

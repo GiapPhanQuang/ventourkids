@@ -45,9 +45,6 @@ public class OperationCheckpoint {
     @Column(name = "planned_start")
     private Instant plannedStart;
 
-    @Column(name = "planned_end")
-    private Instant plannedEnd;
-
     @Column(name = "latitude")
     private Double latitude;
 
@@ -144,14 +141,6 @@ public class OperationCheckpoint {
 
     public void setPlannedStart(Instant plannedStart) {
         this.plannedStart = plannedStart;
-    }
-
-    public Instant getPlannedEnd() {
-        return plannedEnd;
-    }
-
-    public void setPlannedEnd(Instant plannedEnd) {
-        this.plannedEnd = plannedEnd;
     }
 
     public Double getLatitude() {

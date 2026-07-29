@@ -7,7 +7,6 @@ public class UpdateCheckpointRequest {
     private String name;
     private String description;
     private Instant plannedStart;
-    private Instant plannedEnd;
     private Double latitude;
     private Double longitude;
     /** true = xác nhận G17 tại checkpoint MEAL; false = gỡ xác nhận; null = không đổi. */
@@ -35,14 +34,6 @@ public class UpdateCheckpointRequest {
 
     public void setPlannedStart(Instant plannedStart) {
         this.plannedStart = plannedStart;
-    }
-
-    public Instant getPlannedEnd() {
-        return plannedEnd;
-    }
-
-    public void setPlannedEnd(Instant plannedEnd) {
-        this.plannedEnd = plannedEnd;
     }
 
     public Double getLatitude() {

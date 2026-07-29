@@ -779,8 +779,8 @@ function VehiclesTab({ plan, booking, accompanying = [], studentTotalActive = 0,
 
   const loadTrackers = useCallback(() => {
     setLoadingTrackers(true)
-    return listTrackers({ status: 'AVAILABLE' })
-      .then(setTrackers)
+    return listTrackers()
+      .then((items) => setTrackers((items || []).filter((item) => item.status === 'AVAILABLE' || item.status === 'IN_USE')))
       .catch(() => setTrackers([]))
       .finally(() => setLoadingTrackers(false))
   }, [])

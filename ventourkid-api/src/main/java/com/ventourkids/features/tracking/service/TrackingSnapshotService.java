@@ -142,7 +142,6 @@ public class TrackingSnapshotService {
                 .latitude(checkpoint.getLatitude())
                 .longitude(checkpoint.getLongitude())
                 .plannedStart(checkpoint.getPlannedStart())
-                .plannedEnd(checkpoint.getPlannedEnd())
                 .build();
     }
 

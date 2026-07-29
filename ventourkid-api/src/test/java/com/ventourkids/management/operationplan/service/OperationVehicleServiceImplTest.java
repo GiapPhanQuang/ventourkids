@@ -78,6 +78,8 @@ class OperationVehicleServiceImplTest {
     private TrackerAssignmentRepository trackerAssignmentRepository;
     @Mock
     private TrackerAssignmentService trackerAssignmentService;
+    @Mock
+    private OperationResourceAvailabilityService resourceAvailabilityService;
 
     private OperationVehicleService service;
 
@@ -85,7 +87,8 @@ class OperationVehicleServiceImplTest {
     void setUp() {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
                 registryVehicleRepository, rosterStudentRepository, accompanyingRepository,
-                tourGuideProfileRepository, trackerRepository, trackerAssignmentRepository, trackerAssignmentService);
+                tourGuideProfileRepository, trackerRepository, trackerAssignmentRepository, trackerAssignmentService,
+                resourceAvailabilityService);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -285,9 +288,6 @@ class OperationVehicleServiceImplTest {
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(trackerRepository.findByDeviceCode("VTK-0001")).thenReturn(Optional.of(tracker));
-        when(trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(vehicle.getId()))
-                .thenReturn(List.of());
-
         AssignVehicleTrackerRequest req = new AssignVehicleTrackerRequest();
         req.setDeviceCode("vtk-0001");
 

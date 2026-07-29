@@ -90,6 +90,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final OperationPlanStateMachine stateMachine;
     private final OperationPlanReadyValidator readyValidator;
     private final OperationPlanExecutionService executionService;
+    private final OperationResourceAvailabilityService resourceAvailabilityService;
+    private final OperationVehicleService operationVehicleService;
     private final ApplicationEventPublisher eventPublisher;
 
     public OperationPlanServiceImpl(OperationPlanRepository operationPlanRepository,
@@ -107,6 +109,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             OperationPlanStateMachine stateMachine,
             OperationPlanReadyValidator readyValidator,
             OperationPlanExecutionService executionService,
+            OperationResourceAvailabilityService resourceAvailabilityService,
+            OperationVehicleService operationVehicleService,
             ApplicationEventPublisher eventPublisher) {
         this.operationPlanRepository = operationPlanRepository;
         this.operationCheckpointRepository = operationCheckpointRepository;
@@ -123,6 +127,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.stateMachine = stateMachine;
         this.readyValidator = readyValidator;
         this.executionService = executionService;
+        this.resourceAvailabilityService = resourceAvailabilityService;
+        this.operationVehicleService = operationVehicleService;
         this.eventPublisher = eventPublisher;
     }
 
@@ -433,6 +439,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         OperationPlan plan = getOrThrow(planId);
         OperationPlanTransitionEvent event = Boolean.TRUE.equals(req.getApprove())
                 ? OperationPlanTransitionEvent.APPROVE : OperationPlanTransitionEvent.RETURN;
+        if (event == OperationPlanTransitionEvent.APPROVE) {
+            resourceAvailabilityService.validatePlanResources(plan);
+        }
         stateMachine.transition(plan, event, tmAccountId, req.getNote());
         return toDetail(operationPlanRepository.save(plan));
     }
@@ -452,8 +461,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             throw new AppException("OPPLAN_READY_PRECONDITION_FAILED",
                     "Operation plan is not ready to lock: " + missing, HttpStatus.CONFLICT);
         }
+        resourceAvailabilityService.validatePlanResources(plan);
         stateMachine.transition(plan, OperationPlanTransitionEvent.LOCK, actorAccountId, null);
         OperationPlan saved = operationPlanRepository.save(plan);
+        operationVehicleService.activateReservedTrackers(saved.getId(), actorAccountId);
         eventPublisher.publishEvent(new OperationPlanEvents.Ready(saved.getId(), actorAccountId, Instant.now()));
         return toDetail(saved);
     }
@@ -588,6 +599,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         }
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, reason);
         OperationPlan saved = operationPlanRepository.save(plan);
+        operationVehicleService.deactivatePlanTrackers(saved.getId());
         return toDetail(saved);
     }
 
@@ -622,9 +634,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         }
         if (req.getPlannedStart() != null) {
             cp.setPlannedStart(req.getPlannedStart());
-        }
-        if (req.getPlannedEnd() != null) {
-            cp.setPlannedEnd(req.getPlannedEnd());
+            resourceAvailabilityService.validatePlanResources(plan);
         }
         if (req.getLatitude() != null) {
             cp.setLatitude(req.getLatitude());
@@ -867,8 +877,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     item.setActivityId(anchor.getActivityId());
                     item.setRequired(true);
                     item.setTitle(boardingTitle(anchor, meta));
-                    item.setPlannedStart(
-                            anchor.getPlannedEnd() != null ? anchor.getPlannedEnd() : anchor.getPlannedStart());
+                    item.setPlannedStart(anchor.getPlannedStart());
                     item.setSortOrder(order++);
                     item.setConfig(writeConfig(Map.of(
                             "perVehicle", true,
@@ -1032,7 +1041,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         return new OperationCheckpointResponse(
                 saved.getId(), saved.getSortOrder(), saved.getKind(),
                 saved.getActivityId(), saved.getName(), saved.getDescription(), saved.getPlannedStart(),
-                saved.getPlannedEnd(), saved.getLatitude(), saved.getLongitude(),
+                saved.getLatitude(), saved.getLongitude(),
                 saved.getMealAllergyConfirmedAt(),
                 meta != null ? meta.activityName() : null,
                 meta != null ? meta.destinationName() : null);
