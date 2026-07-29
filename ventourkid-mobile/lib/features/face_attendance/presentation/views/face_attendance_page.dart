@@ -248,22 +248,14 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     setState(() {
       _processing = true;
       _capturedFile = file;
-      _message = 'Đã phát hiện khuôn mặt. Đang gửi lên InsightFace...';
+      _message =
+          'Đã phát hiện khuôn mặt. Đang tạo mã nhận diện trên thiết bị...';
       _error = null;
       _attendanceResult = null;
     });
 
     try {
-      final result = await ref
-          .read(faceRemoteDataSourceProvider)
-          .captureAttendanceImage(
-            tourId: tour.tourId,
-            schoolId: tour.schoolId,
-            checkpointId: checkpointId,
-            attendanceSessionId: _activeServerSessionId,
-            imagePath: file.path,
-            topK: 1,
-          );
+      final result = await _captureAttendance(file, tour, checkpointId);
       if (!mounted) return;
       final accepted = _isAttendanceAccepted(result);
       setState(() {
@@ -285,6 +277,50 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       if (mounted) {
         setState(() => _processing = false);
       }
+    }
+  }
+
+  Future<FaceAttendanceCaptureResult> _captureAttendance(
+    XFile file,
+    AttendanceTour tour,
+    String checkpointId,
+  ) async {
+    final faceRemote = ref.read(faceRemoteDataSourceProvider);
+    final activeSessionId = _activeServerSessionId;
+    try {
+      final face = await ref
+          .read(mobileFaceEmbeddingServiceProvider)
+          .createEmbedding(file.path);
+      if (mounted) {
+        setState(() {
+          _message = 'Đang đối chiếu khuôn mặt với roster...';
+        });
+      }
+      return await faceRemote.captureAttendance(
+        tourId: tour.tourId,
+        schoolId: tour.schoolId,
+        checkpointId: checkpointId,
+        attendanceSessionId: activeSessionId,
+        face: face,
+        topK: 1,
+      );
+    } on Object catch (error) {
+      if (!_shouldFallbackToImageCapture(error)) {
+        rethrow;
+      }
+      if (mounted) {
+        setState(() {
+          _message = 'Đang gửi ảnh lên InsightFace để xác thực...';
+        });
+      }
+      return await faceRemote.captureAttendanceImage(
+        tourId: tour.tourId,
+        schoolId: tour.schoolId,
+        checkpointId: checkpointId,
+        attendanceSessionId: activeSessionId,
+        imagePath: file.path,
+        topK: 1,
+      );
     }
   }
 
@@ -437,7 +473,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
                     pose: MobileFacePose.center,
                     enabled: canScan,
                     requiredStableFrames: 1,
-                    scanInterval: const Duration(milliseconds: 500),
+                    scanInterval: const Duration(milliseconds: 350),
                     title: 'Tự quét khuôn mặt',
                     subtitle:
                         'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',
@@ -784,6 +820,17 @@ String _friendlyError(Object error, {required String fallback}) {
       .split('\n')
       .first
       .trim();
+}
+
+bool _shouldFallbackToImageCapture(Object error) {
+  if (error is MobileFaceEmbeddingException) {
+    return true;
+  }
+  final normalized = error.toString().toLowerCase();
+  return normalized.contains('onnx') ||
+      normalized.contains('landmark') ||
+      normalized.contains('align face') ||
+      normalized.contains('embedding');
 }
 
 bool _hasText(String? value) => value != null && value.trim().isNotEmpty;

@@ -6,7 +6,7 @@
 
 1. **JPA entities + Hibernate** (`spring.jpa.hibernate.ddl-auto: none`)
    - Runtime DDL is disabled; apply schema changes manually to Supabase.
-2. **Reference SQL** in `db/migration/V*.sql`
+2. **Reference SQL** in `database/sql-reference/V*.sql`
    - Documentation and **manual** scripts for data seed, policies, extensions, and changes Hibernate cannot apply safely.
    - Files are **not** auto-applied by the application.
 
@@ -30,6 +30,7 @@ Recent reference scripts for the DB refactor:
 - `database/sql-reference/V54__notification_core.sql` — in-app notification basic: `notifications`, `notification_recipients` (ADR-01 §5.7; SSE delivery is runtime-only)
 
 - `V56__face_embedding_source_metadata.sql` - stores source `image_id`/`face_sample_id`, model info, and metadata on `face_embedding`
+- `V67__ai_knowledge_chunk_document_metadata.sql` - links RAG knowledge chunks directly to `document_metadata`
 
 Consolidated storage (no dedicated tables):
 

@@ -73,6 +73,7 @@ public class TourMediaService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final boolean kafkaEnabled;
+    private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     public TourMediaService(
@@ -89,6 +90,7 @@ public class TourMediaService {
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
+            @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
             com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
         this.tourMediaRepository = tourMediaRepository;
         this.auditLogRepository = auditLogRepository;
@@ -103,6 +105,7 @@ public class TourMediaService {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEnabled = kafkaEnabled;
+        this.inlineFaceProcessingFallback = inlineFaceProcessingFallback;
         this.consentGateService = consentGateService;
     }
 
@@ -180,7 +183,7 @@ public class TourMediaService {
                         .detectedFaceCount(0)
                         .build());
 
-        if (!kafkaEnabled && mediaType == MediaType.IMAGE) {
+        if (shouldProcessImageInline(mediaType)) {
             processUploadedMediaFaces(media.getId());
             media = findMedia(media.getId());
         }
@@ -365,7 +368,7 @@ public class TourMediaService {
                         .detectedFaceCount(0)
                         .build());
 
-        if (!kafkaEnabled) {
+        if (shouldProcessImageInline(saved.getMediaType())) {
             processUploadedMediaFaces(saved.getId());
             saved = findMedia(saved.getId());
         }
@@ -534,6 +537,10 @@ public class TourMediaService {
             match.setMatchStatus(FaceMatchStatus.LOW_CONFIDENCE);
         }
         return match;
+    }
+
+    private boolean shouldProcessImageInline(MediaType mediaType) {
+        return mediaType == MediaType.IMAGE && (!kafkaEnabled || inlineFaceProcessingFallback);
     }
 
     private Map<String, Object> toMap(MediaFaceMatch m) {

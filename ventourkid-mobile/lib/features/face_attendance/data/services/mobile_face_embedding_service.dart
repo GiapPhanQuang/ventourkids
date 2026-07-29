@@ -40,6 +40,7 @@ class MobileFaceEmbeddingException implements Exception {
 class MobileFaceEmbeddingService {
   MobileFaceEmbeddingService({
     FaceDetector? faceDetector,
+    FaceDetector? streamFaceDetector,
     String modelAssetPath = defaultModelAssetPath,
   }) : _faceDetector =
            faceDetector ??
@@ -47,6 +48,16 @@ class MobileFaceEmbeddingService {
              options: FaceDetectorOptions(
                performanceMode: FaceDetectorMode.accurate,
                enableLandmarks: true,
+               enableContours: false,
+               enableClassification: false,
+             ),
+           ),
+       _streamFaceDetector =
+           streamFaceDetector ??
+           FaceDetector(
+             options: FaceDetectorOptions(
+               performanceMode: FaceDetectorMode.fast,
+               enableLandmarks: false,
                enableContours: false,
                enableClassification: false,
              ),
@@ -69,6 +80,7 @@ class MobileFaceEmbeddingService {
   ];
 
   final FaceDetector _faceDetector;
+  final FaceDetector _streamFaceDetector;
   final String _modelAssetPath;
   OrtSession? _session;
   bool _ortInitialized = false;
@@ -124,7 +136,7 @@ class MobileFaceEmbeddingService {
     );
     if (inputImage == null) return null;
 
-    final faces = await _faceDetector.processImage(inputImage);
+    final faces = await _streamFaceDetector.processImage(inputImage);
     return _assessFaces(
       faces,
       imageWidth: image.width.toDouble(),
@@ -661,6 +673,7 @@ class MobileFaceEmbeddingService {
 
   void dispose() {
     _faceDetector.close();
+    _streamFaceDetector.close();
     _session?.release();
     if (_ortInitialized) {
       OrtEnv.instance.release();
