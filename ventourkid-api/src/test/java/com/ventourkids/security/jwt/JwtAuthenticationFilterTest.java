@@ -94,4 +94,37 @@ class JwtAuthenticationFilterTest {
         assertTrue(authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("BOOKING_VIEW")));
     }
+
+    @Test
+    void mergesJwtPermissionsWhenDatabaseHasRolesOnly() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);
+        JwtBlacklistService jwtBlacklistService = mock(JwtBlacklistService.class);
+        AccountPermissionRepository permissionRepository = mock(AccountPermissionRepository.class);
+        AccountRoleAssignmentRepository roleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(
+                jwtTokenProvider, jwtBlacklistService, permissionRepository, roleAssignmentRepository);
+
+        Claims claims = Jwts.claims()
+                .subject(accountId.toString())
+                .id("jti-3")
+                .add("roles", List.of("TOUR_GUIDE"))
+                .add("permissions", List.of("ATTENDANCE_OPERATE"))
+                .build();
+        when(jwtTokenProvider.parse("access-token")).thenReturn(claims);
+        when(jwtBlacklistService.isBlacklisted("jti-3")).thenReturn(false);
+        when(roleAssignmentRepository.findRoleCodesByAccountId(accountId)).thenReturn(List.of("TOUR_GUIDE"));
+        when(permissionRepository.findPermissionCodesByAccountId(accountId)).thenReturn(List.of());
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer access-token");
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(authentication);
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_TOUR_GUIDE")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ATTENDANCE_OPERATE")));
+    }
 }

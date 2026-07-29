@@ -21,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * JWT authentication filter. Roles/permissions for authorization are loaded live from
@@ -87,12 +88,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
             if (!authorities.isEmpty()) {
+                mergeClaimAuthorities(authorities, claims);
                 return authorities;
             }
         } catch (RuntimeException ignored) {
             // fall through to JWT claims
         }
         return authoritiesFromClaims(claims);
+    }
+
+    /**
+     * Union JWT roles/permissions when DB returned roles but no permission codes yet
+     * (e.g. stale role row before bootstrap merge, or token issued before grant sync).
+     */
+    private void mergeClaimAuthorities(List<SimpleGrantedAuthority> authorities, Claims claims) {
+        Set<String> existing = authorities.stream()
+                .map(SimpleGrantedAuthority::getAuthority)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        boolean hasPermissionGrant = existing.stream().anyMatch(auth -> !auth.startsWith("ROLE_"));
+        if (hasPermissionGrant) {
+            return;
+        }
+        for (SimpleGrantedAuthority claimAuthority : authoritiesFromClaims(claims)) {
+            if (existing.add(claimAuthority.getAuthority())) {
+                authorities.add(claimAuthority);
+            }
+        }
     }
 
     private List<SimpleGrantedAuthority> authoritiesFromClaims(Claims claims) {

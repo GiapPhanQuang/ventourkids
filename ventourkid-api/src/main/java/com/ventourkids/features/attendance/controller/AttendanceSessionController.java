@@ -12,6 +12,7 @@ import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,7 +33,7 @@ import java.util.List;
 @Tag(name = "Attendance", description = "Face-assisted attendance session workflow")
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAuthority('ATTENDANCE_OPERATE')")
+@PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
 public class AttendanceSessionController {
     private final AttendanceSessionService attendanceSessionService;
 
