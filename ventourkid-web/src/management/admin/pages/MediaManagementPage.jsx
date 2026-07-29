@@ -114,7 +114,7 @@ function MediaManagementPage() {
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     load({ reset: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -140,7 +140,7 @@ function MediaManagementPage() {
 
   useEffect(() => {
     if (tokenStack.length) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       load()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

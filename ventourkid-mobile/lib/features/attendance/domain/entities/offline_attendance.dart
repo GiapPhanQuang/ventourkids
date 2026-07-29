@@ -91,6 +91,7 @@ class AttendanceStudent {
     this.gender,
     this.classId,
     this.className,
+    this.operationVehicleId,
   });
 
   final String rosterStudentId;
@@ -100,6 +101,7 @@ class AttendanceStudent {
   final String? gender;
   final String? classId;
   final String? className;
+  final String? operationVehicleId;
 
   factory AttendanceStudent.fromJson(Map<String, dynamic> json) {
     return AttendanceStudent(
@@ -110,6 +112,7 @@ class AttendanceStudent {
       gender: json['gender']?.toString(),
       classId: json['classId']?.toString(),
       className: json['className']?.toString(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
     );
   }
 
@@ -122,6 +125,7 @@ class AttendanceStudent {
       'gender': gender,
       'classId': classId,
       'className': className,
+      'operationVehicleId': operationVehicleId,
     };
   }
 }

@@ -3,17 +3,18 @@ package com.ventourkids.management.incidentreview.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.incident.dto.IncidentEvidenceResponse;
 import com.ventourkids.features.incident.dto.IncidentReportResponse;
 import com.ventourkids.features.incident.dto.IncidentSummaryResponse;
-import com.ventourkids.features.incident.entity.IncidentEvidence;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentSeverity;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.event.IncidentEscalatedEvent;
 import com.ventourkids.features.incident.event.IncidentResolvedEvent;
-import com.ventourkids.features.incident.repository.IncidentEvidenceRepository;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import com.ventourkids.features.incident.service.IncidentDisplayContextService;
+import com.ventourkids.features.incident.service.IncidentEvidenceSupport;
+import com.ventourkids.features.incident.entity.IncidentEvidenceItem;
+import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.management.incidentreview.dto.EscalateIncidentRequest;
 import com.ventourkids.management.incidentreview.dto.IncidentStatisticsResponse;
 import com.ventourkids.management.incidentreview.dto.ResolveIncidentRequest;
@@ -55,18 +56,21 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
     private static final UUID SYSTEM_ACTOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     private final IncidentReportRepository incidentRepository;
-    private final IncidentEvidenceRepository evidenceRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final IncidentDisplayContextService displayContextService;
+    private final MediaStorageService mediaStorageService;
 
     public IncidentReviewServiceImpl(IncidentReportRepository incidentRepository,
-            IncidentEvidenceRepository evidenceRepository,
             ApplicationEventPublisher eventPublisher,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            IncidentDisplayContextService displayContextService,
+            MediaStorageService mediaStorageService) {
         this.incidentRepository = incidentRepository;
-        this.evidenceRepository = evidenceRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
+        this.displayContextService = displayContextService;
+        this.mediaStorageService = mediaStorageService;
     }
 
     @Override
@@ -117,6 +121,10 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
         IncidentReport report = getOrThrow(incidentId);
         if (report.getStatus() == IncidentStatus.RESOLVED || report.getStatus() == IncidentStatus.CLOSED) {
             throw new AppException("INC_ALREADY_RESOLVED", "Incident is already resolved", HttpStatus.CONFLICT);
+        }
+        if (report.getStatus() == IncidentStatus.OPEN) {
+            throw new AppException("INC_MUST_ACKNOWLEDGE",
+                    "Incident must be acknowledged before it can be resolved", HttpStatus.CONFLICT);
         }
 
         report.setStatus(IncidentStatus.RESOLVED);
@@ -235,11 +243,14 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
     }
 
     private IncidentReportResponse toDetailResponse(IncidentReport r) {
-        List<IncidentEvidence> evidences = evidenceRepository.findByIncidentIdOrderByUploadedAtAsc(r.getId());
         List<UUID> studentIds = deserializeIds(r.getAffectedStudentIds());
+        IncidentDisplayContextService.TourDisplay tour =
+                displayContextService.resolveTour(r.getTourId(), r.getTourInstanceId());
         return new IncidentReportResponse(
                 r.getId(), r.getTourId(), r.getTourInstanceId(),
                 r.getReporterId(), r.getReporterRole(),
+                tour.tourName(), tour.schoolName(),
+                displayContextService.resolveReporterName(r.getReporterId()),
                 r.getIncidentType(), r.getSeverity(), r.getStatus(),
                 r.getTitle(), r.getDescription(),
                 r.getIncidentTime(), r.getLocationText(), r.getLatitude(), r.getLongitude(),
@@ -247,19 +258,24 @@ public class IncidentReviewServiceImpl implements IncidentReviewService {
                 r.getAcknowledgedBy(), r.getAcknowledgedAt(),
                 r.getResolvedBy(), r.getResolvedAt(), r.getResolutionNote(),
                 r.isOfflineCreated(),
-                evidences.stream().map(e -> new IncidentEvidenceResponse(
-                        e.getId(), e.getIncidentId(), e.getEvidenceType(),
-                        e.getFileUrl(), e.getNoteContent(), e.getDescription(),
-                        e.getUploadedBy(), e.getUploadedAt())).toList(),
+                IncidentEvidenceSupport.toResponses(
+                        r.getId(),
+                        r.getEvidences(),
+                        item -> IncidentEvidenceSupport.resolveFileUrl(item, mediaStorageService)),
                 r.getCreatedAt(), r.getUpdatedAt());
     }
 
     private IncidentSummaryResponse toSummaryResponse(IncidentReport r) {
+        IncidentDisplayContextService.TourDisplay tour =
+                displayContextService.resolveTour(r.getTourId(), r.getTourInstanceId());
         return new IncidentSummaryResponse(
-                r.getId(), r.getTourId(),
+                r.getId(), r.getTourId(), r.getTourInstanceId(),
                 r.getIncidentType(), r.getSeverity(), r.getStatus(),
                 r.getTitle(), r.getIncidentTime(), r.getLocationText(),
                 deserializeIds(r.getAffectedStudentIds()).size(),
+                tour.tourName(), tour.schoolName(),
+                displayContextService.resolveReporterName(r.getReporterId()),
+                r.getReporterRole(),
                 r.getCreatedAt(), r.getUpdatedAt());
     }
 

@@ -23,6 +23,10 @@ import com.ventourkids.features.livestream.event.LivestreamStartedEvent;
 import com.ventourkids.features.livestream.repository.LivestreamSessionAudienceRepository;
 import com.ventourkids.features.livestream.repository.LivestreamSessionRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
+import com.ventourkids.features.notification.entity.NotificationCategory;
+import com.ventourkids.features.notification.entity.NotificationPriority;
+import com.ventourkids.features.notification.entity.NotificationType;
+import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
@@ -38,6 +42,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -53,6 +58,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -101,6 +107,7 @@ public class LivestreamService {
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final AccountRepository accountRepository;
     private final KafkaEventPublisher kafkaEventPublisher;
+    private final NotificationService notificationService;
     private final JdbcTemplate jdbcTemplate;
 
     @Value("${aws.access-key}")
@@ -133,6 +140,7 @@ public class LivestreamService {
             TourGuideProfileRepository tourGuideProfileRepository,
             AccountRepository accountRepository,
             KafkaEventPublisher kafkaEventPublisher,
+            NotificationService notificationService,
             JdbcTemplate jdbcTemplate) {
         this.sessionRepository = sessionRepository;
         this.audienceRepository = audienceRepository;
@@ -144,6 +152,7 @@ public class LivestreamService {
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.accountRepository = accountRepository;
         this.kafkaEventPublisher = kafkaEventPublisher;
+        this.notificationService = notificationService;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -666,8 +675,43 @@ public class LivestreamService {
                 session.getTitle(),
                 checkpointName);
         kafkaEventPublisher.publishNotificationEvent("livestream.started", event);
+        notifyParentsLivestreamStarted(session, event, recipients);
         log.info("[LivestreamService] Published livestream.started for session {} to {} parents",
                 session.getId(), recipients.size());
+    }
+
+    private void notifyParentsLivestreamStarted(
+            LivestreamSession session,
+            LivestreamStartedEvent event,
+            List<UUID> recipients) {
+        if (recipients == null || recipients.isEmpty()) {
+            return;
+        }
+        String checkpointLabel = StringUtils.hasText(event.checkpointName())
+                ? event.checkpointName()
+                : "điểm tham quan";
+        String streamTitle = StringUtils.hasText(event.title()) ? event.title() : "Livestream tour";
+        String body = streamTitle + " đang phát trực tiếp tại " + checkpointLabel + ".";
+        String actionPath = "/tours/" + session.getTourId() + "/livestream?sessionId=" + session.getId();
+
+        UUID notificationId = notificationService.createInApp(
+                NotificationType.SYSTEM,
+                NotificationPriority.HIGH,
+                NotificationCategory.ACTIVITY,
+                "Livestream đã bắt đầu",
+                body,
+                session.getId(),
+                "LIVESTREAM",
+                Map.of(
+                        "actionPath", actionPath,
+                        "tourId", session.getTourId().toString(),
+                        "sessionId", session.getId().toString(),
+                        "mobileActionPath",
+                        "/livestream/watch?tourId=" + session.getTourId() + "&sessionId=" + session.getId()),
+                "livestream.started",
+                new LinkedHashSet<>(recipients));
+        log.info("[LivestreamService] Sent livestream in-app notification {} to {} parents",
+                notificationId, recipients.size());
     }
 
     private ParentActiveLivestreamResponse mapParentActiveSession(LivestreamSession session) {

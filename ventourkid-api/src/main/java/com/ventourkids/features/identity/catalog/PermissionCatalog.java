@@ -105,10 +105,11 @@ public final class PermissionCatalog {
         put(map, "MEDIA_VIEW", "View tour media", "View approved tour media timeline");
         put(map, "MEDIA_MANAGE", "Manage media storage", "Manage stored media objects");
         put(map, "MEDIA_MODERATE", "Moderate tour media", "Review, approve, or reject uploaded tour media");
-        put(map, "INCIDENT_REPORT", "Report incidents", "Report tour safety incidents");
-        put(map, "INCIDENT_VIEW", "View incidents", "View tour incident records");
-        put(map, "INCIDENT_VIEW_CHILD", "View child incidents", "View incidents related to own child");
-        put(map, "INCIDENT_MANAGE", "Manage incidents", "Review and manage tour incidents");
+        put(map, "ATTENDANCE_OPERATE", "Operate attendance", "Run face-assisted attendance sessions in the field");
+        put(map, "INCIDENT_REPORT", "Report incidents", "Create incident reports and attach evidence from the field");
+        put(map, "INCIDENT_VIEW", "View incidents", "View incident details and tour incident lists");
+        put(map, "INCIDENT_VIEW_CHILD", "View child incidents", "View incident reports related to a linked child");
+        put(map, "INCIDENT_MANAGE", "Manage incidents", "Acknowledge, escalate, and resolve incidents");
         put(map, "AI_CHATBOT_MANAGE", "Manage AI chatbot", "Configure AI chatbot knowledge and settings");
         put(map, "BLOG_MANAGE", "Manage blog posts", "Create, update, publish, and archive blog posts");
         return Map.copyOf(map);

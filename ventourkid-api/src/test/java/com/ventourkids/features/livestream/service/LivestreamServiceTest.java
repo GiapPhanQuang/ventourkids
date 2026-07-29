@@ -10,6 +10,7 @@ import com.ventourkids.features.livestream.entity.LivestreamStatus;
 import com.ventourkids.features.livestream.repository.LivestreamSessionAudienceRepository;
 import com.ventourkids.features.livestream.repository.LivestreamSessionRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
+import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.features.identity.repository.AccountRepository;
@@ -75,6 +76,7 @@ class LivestreamServiceTest {
     @Mock private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock private AccountRepository accountRepository;
     @Mock private KafkaEventPublisher kafkaEventPublisher;
+    @Mock private NotificationService notificationService;
     @Mock private JdbcTemplate jdbcTemplate;
 
     @InjectMocks

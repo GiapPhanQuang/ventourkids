@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/providers.dart';
+import '../../../attendance/domain/entities/offline_attendance.dart';
+import '../../domain/entities/incident_report.dart';
 import '../../domain/entities/incident_severity.dart';
 import '../widgets/incident_status_badge.dart';
 
@@ -17,6 +19,9 @@ class IncidentDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
+  List<AttendanceStudent> _rosterStudents = [];
+  bool _rosterLoaded = false;
+
   @override
   void initState() {
     super.initState();
@@ -27,10 +32,41 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     });
   }
 
+  Future<void> _loadRosterIfNeeded(String tourId) async {
+    if (_rosterLoaded || tourId.isEmpty) return;
+    _rosterLoaded = true;
+    try {
+      final students =
+          await ref.read(attendanceRemoteDataSourceProvider).listStudents(tourId);
+      if (mounted) setState(() => _rosterStudents = students);
+    } catch (_) {
+      _rosterLoaded = false;
+    }
+  }
+
+  String _studentLabel(String studentId) {
+    for (final student in _rosterStudents) {
+      if (student.rosterStudentId == studentId) {
+        if (student.className?.isNotEmpty == true) {
+          return '${student.fullName} (${student.className})';
+        }
+        return student.fullName;
+      }
+    }
+    return studentId;
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(incidentViewModelProvider);
     final incident = state.selectedIncident;
+
+    if (incident != null) {
+      final rosterTourId = incident.tourInstanceId ?? incident.tourId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadRosterIfNeeded(rosterTourId);
+      });
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F1117),
@@ -141,18 +177,10 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                                   value:
                                       '${incident.latitude!.toStringAsFixed(5)}, ${incident.longitude!.toStringAsFixed(5)}',
                                 ),
-                              _InfoRow(
-                                label: 'Học sinh liên quan',
-                                value: incident.affectedStudentIds.isEmpty
-                                    ? 'Không có'
-                                    : '${incident.affectedStudentIds.length} học sinh',
-                              ),
                               if (incident.acknowledgedAt != null)
                                 _InfoRow(
                                   label: 'Tiếp nhận lúc',
-                                  value: _formatDateTime(
-                                    incident.acknowledgedAt!,
-                                  ),
+                                  value: _formatDateTime(incident.acknowledgedAt!),
                                 ),
                               if (incident.resolvedAt != null)
                                 _InfoRow(
@@ -161,6 +189,8 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                                 ),
                             ],
                           ),
+                          const SizedBox(height: 16),
+                          _buildStudentsSection(incident),
                           if (incident.description != null &&
                               incident.description!.isNotEmpty) ...[
                             const SizedBox(height: 16),
@@ -199,35 +229,9 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                               ),
                             ),
                           ],
-                          if (incident.evidences.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              'Bằng chứng (${incident.evidences.length})',
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            ...incident.evidences.map(
-                              (evidence) => Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF1A1D27),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  evidence.noteContent ??
-                                      evidence.fileUrl ??
-                                      evidence.evidenceType,
-                                  style: const TextStyle(color: Colors.white),
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (incident.severity ==
-                              IncidentSeverity.critical) ...[
+                          const SizedBox(height: 16),
+                          _buildEvidenceSection(incident),
+                          if (incident.severity == IncidentSeverity.critical) ...[
                             const SizedBox(height: 24),
                             Container(
                               padding: const EdgeInsets.all(14),
@@ -248,6 +252,128 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                         ],
                       ),
                     ),
+    );
+  }
+
+  Widget _buildStudentsSection(IncidentReport incident) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Học sinh liên quan (${incident.affectedStudentIds.length})',
+          style: const TextStyle(
+            color: Colors.white70,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (incident.affectedStudentIds.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A1D27),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Không có học sinh nào được chọn trong báo cáo này.',
+              style: TextStyle(color: Colors.white54, fontSize: 13),
+            ),
+          )
+        else
+          ...incident.affectedStudentIds.map(
+            (id) => Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1D27),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.person_outline, color: Color(0xFF7C3AED), size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _studentLabel(id),
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildEvidenceSection(IncidentReport incident) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Bằng chứng (${incident.evidences.length})',
+          style: const TextStyle(
+            color: Colors.white70,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (incident.evidences.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A1D27),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Chưa có ảnh hoặc ghi chú đính kèm.',
+              style: TextStyle(color: Colors.white54, fontSize: 13),
+            ),
+          )
+        else
+          ...incident.evidences.map((evidence) {
+            final isImage = evidence.evidenceType == 'IMAGE' &&
+                evidence.fileUrl != null &&
+                evidence.fileUrl!.isNotEmpty;
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1D27),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isImage)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.network(
+                        evidence.fileUrl!,
+                        height: 160,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Text(
+                          'Không tải được ảnh',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      evidence.noteContent ??
+                          evidence.fileUrl ??
+                          evidence.evidenceType,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                ],
+              ),
+            );
+          }),
+      ],
     );
   }
 

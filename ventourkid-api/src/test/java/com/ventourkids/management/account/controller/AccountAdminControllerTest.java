@@ -51,6 +51,12 @@ class AccountAdminControllerTest {
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
 
     @MockitoBean
+    private com.ventourkids.features.identity.repository.AccountPermissionRepository accountPermissionRepository;
+
+    @MockitoBean
+    private com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository accountRoleAssignmentRepository;
+
+    @MockitoBean
     private com.ventourkids.common.exception.CustomErrorResponseWriter customErrorResponseWriter;
 
     private org.springframework.security.core.Authentication authentication;

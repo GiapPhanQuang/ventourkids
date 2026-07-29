@@ -3,6 +3,7 @@ package com.ventourkids.features.tracking.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.tracking.config.BrokerProvisioningProperties;
+import com.ventourkids.features.tracking.mqtt.MqttSslSupport;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
 import org.eclipse.paho.client.mqttv3.MqttCallback;
 import org.eclipse.paho.client.mqttv3.MqttClient;
@@ -18,7 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -32,6 +32,7 @@ public class MosquittoDynamicSecurityClient {
 
     private final BrokerProvisioningProperties properties;
     private final ObjectMapper objectMapper;
+    private final Object dynsecLock = new Object();
 
     public MosquittoDynamicSecurityClient(
             BrokerProvisioningProperties properties,
@@ -63,49 +64,88 @@ public class MosquittoDynamicSecurityClient {
 
     public void provision(String username, String password, String clientId) {
         requireConfigured();
-        ensureDeviceRole();
-        JsonNode create = execute(List.of(Map.of(
-                "command", "createClient",
-                "username", username,
-                "password", password,
-                "clientid", clientId,
-                "textname", "VentourKids GPS " + username)));
-        if (hasError(create, "already exists")) {
-            executeAllowingAlreadyExists(List.of(
-                    Map.of("command", "setClientPassword", "username", username, "password", password),
-                    Map.of("command", "setClientId", "username", username, "clientid", clientId),
-                    Map.of("command", "enableClient", "username", username),
-                    Map.of("command", "addClientRole", "username", username,
-                            "rolename", DEVICE_ROLE, "priority", 10)));
-        } else {
-            assertSuccessful(create, false);
-            executeAllowingAlreadyExists(List.of(Map.of(
-                    "command", "addClientRole",
+        synchronized (dynsecLock) {
+            ensureDeviceRole();
+            JsonNode create = execute(List.of(command(
+                    "createClient",
                     "username", username,
-                    "rolename", DEVICE_ROLE,
-                    "priority", 10)));
+                    "password", password,
+                    "clientid", clientId,
+                    "textname", "VentourKids GPS " + username)));
+            if (hasError(create, "already exists")) {
+                assertSuccessful(execute(List.of(
+                        command("setClientPassword", "username", username, "password", password),
+                        command("setClientId", "username", username, "clientid", clientId),
+                        command("enableClient", "username", username))), false);
+            } else {
+                assertSuccessful(create, false);
+            }
+            ensureClientHasDeviceRole(username);
         }
     }
 
     public void disable(String username) {
         requireConfigured();
-        JsonNode response = execute(List.of(Map.of("command", "disableClient", "username", username)));
-        if (!hasError(response, "not found")) {
-            assertSuccessful(response, false);
+        synchronized (dynsecLock) {
+            JsonNode response = execute(List.of(command("disableClient", "username", username)));
+            if (!hasError(response, "not found")) {
+                assertSuccessful(response, false);
+            }
         }
     }
 
     private void ensureDeviceRole() {
         executeAllowingAlreadyExists(List.of(
-                Map.of("command", "createRole", "rolename", DEVICE_ROLE),
-                Map.of("command", "addRoleACL", "rolename", DEVICE_ROLE,
+                command("createRole", "rolename", DEVICE_ROLE),
+                command("addRoleACL", "rolename", DEVICE_ROLE,
                         "acltype", "publishClientSend",
                         "topic", "ventourkids/v1/devices/%u/telemetry",
                         "allow", true, "priority", 10),
-                Map.of("command", "addRoleACL", "rolename", DEVICE_ROLE,
+                command("addRoleACL", "rolename", DEVICE_ROLE,
                         "acltype", "publishClientSend",
                         "topic", "ventourkids/tracking/devices/%u/telemetry",
                         "allow", true, "priority", 9)));
+    }
+
+    private void ensureClientHasDeviceRole(String username) {
+        if (clientHasRole(username, DEVICE_ROLE)) {
+            return;
+        }
+        JsonNode response = execute(List.of(command(
+                "addClientRole",
+                "username", username,
+                "rolename", DEVICE_ROLE,
+                "priority", 10)));
+        // Mosquitto returns "Internal error" when the role is already attached.
+        if (hasCommandError(response, "addClientRole", "internal error")
+                || hasError(response, "already exists")) {
+            if (clientHasRole(username, DEVICE_ROLE)) {
+                return;
+            }
+        }
+        assertSuccessful(response, true);
+        if (!clientHasRole(username, DEVICE_ROLE)) {
+            throw new IllegalStateException(
+                    "Mosquitto client " + username + " is missing role " + DEVICE_ROLE + " after addClientRole");
+        }
+    }
+
+    private boolean clientHasRole(String username, String roleName) {
+        JsonNode response = execute(List.of(command("getClient", "username", username)));
+        if (hasError(response, "not found")) {
+            return false;
+        }
+        assertSuccessful(response, false);
+        JsonNode roles = response.path("responses").path(0).path("data").path("client").path("roles");
+        if (!roles.isArray()) {
+            return false;
+        }
+        for (JsonNode role : roles) {
+            if (roleName.equalsIgnoreCase(role.path("rolename").asText(""))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private JsonNode execute(List<Map<String, Object>> commands) {
@@ -146,8 +186,11 @@ public class MosquittoDynamicSecurityClient {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Mosquitto provisioning was interrupted", exception);
+        } catch (IllegalStateException exception) {
+            throw exception;
         } catch (Exception exception) {
-            throw new IllegalStateException("Mosquitto dynamic-security command failed", exception);
+            String detail = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+            throw new IllegalStateException("Mosquitto dynamic-security command failed: " + detail, exception);
         } finally {
             disconnect(client);
         }
@@ -179,15 +222,11 @@ public class MosquittoDynamicSecurityClient {
         options.setConnectionTimeout((int) Math.max(1, properties.getTimeout().toSeconds()));
         options.setKeepAliveInterval(30);
         if (properties.getTrustStore() != null && !properties.getTrustStore().isBlank()) {
-            Properties ssl = new Properties();
-            ssl.setProperty("com.ibm.ssl.trustStore", properties.getTrustStore());
-            ssl.setProperty("com.ibm.ssl.trustStoreType",
-                    properties.getTrustStoreType() == null ? "PKCS12" : properties.getTrustStoreType());
-            if (properties.getTrustStorePassword() != null) {
-                ssl.setProperty("com.ibm.ssl.trustStorePassword", properties.getTrustStorePassword());
-            }
-            ssl.setProperty("com.ibm.ssl.protocol", "TLSv1.2");
-            options.setSSLProperties(ssl);
+            options.setSocketFactory(MqttSslSupport.socketFactory(
+                    properties.getTrustStore(),
+                    properties.getTrustStorePassword(),
+                    properties.getTrustStoreType()));
+            options.setHttpsHostnameVerificationEnabled(true);
         }
         return options;
     }
@@ -223,6 +262,37 @@ public class MosquittoDynamicSecurityClient {
             }
         }
         return false;
+    }
+
+    private boolean hasCommandError(JsonNode response, String command, String fragment) {
+        JsonNode responses = response == null ? null : response.get("responses");
+        if (responses == null || !responses.isArray()) {
+            return false;
+        }
+        for (JsonNode item : responses) {
+            if (!command.equalsIgnoreCase(item.path("command").asText(""))) {
+                continue;
+            }
+            if (item.path("error").asText("").toLowerCase(Locale.ROOT)
+                    .contains(fragment.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Map<String, Object> command(String name, Object... keyValues) {
+        if (keyValues.length % 2 != 0) {
+            throw new IllegalArgumentException(
+                    "Dynsec command '" + name + "' requires an even number of key/value args, got "
+                            + keyValues.length);
+        }
+        Map<String, Object> command = new LinkedHashMap<>();
+        command.put("command", name);
+        for (int index = 0; index < keyValues.length; index += 2) {
+            command.put(String.valueOf(keyValues[index]), keyValues[index + 1]);
+        }
+        return command;
     }
 
     private void requireConfigured() {

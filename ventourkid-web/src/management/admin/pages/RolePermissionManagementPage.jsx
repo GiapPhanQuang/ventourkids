@@ -20,7 +20,7 @@ import PageHeader from '../../../shared/components/ui/PageHeader'
 
 const ACTION_SUFFIXES = new Set([
   'VIEW', 'MANAGE', 'APPROVE', 'CREATE', 'MODERATE', 'UPLOAD', 'ASSIGN',
-  'REPLACE', 'READ', 'UPDATE', 'REQUEST', 'CONFIRM', 'REVIEW',
+  'REPLACE', 'READ', 'UPDATE', 'REQUEST', 'CONFIRM', 'REVIEW', 'OPERATE',
 ])
 
 const GROUP_LABELS = {
@@ -58,6 +58,7 @@ const GROUP_LABELS = {
   VEHICLE: 'Phương tiện',
   TRACKER: 'Thiết bị tracker',
   OPERATIONPLAN: 'Kế hoạch vận hành',
+  ATTENDANCE: 'Điểm danh',
   AI_CHATBOT: 'AI Chatbot',
   INCIDENT: 'Sự cố',
   BLOG: 'Blog',
@@ -171,7 +172,7 @@ function RolePermissionManagementPage() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     loadData()
       .catch(() => toast.error('Không thể tải vai trò và quyền.'))
       .finally(() => setLoading(false))

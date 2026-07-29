@@ -212,7 +212,7 @@ export const router = createBrowserRouter([
 
               {
                 path: '/face-ops',
-                element: <AccessRoute roles={[USER_ROLES.ADMIN, USER_ROLES.TEACHER, USER_ROLES.TOUR_GUIDE, USER_ROLES.TOUR_MANAGER, USER_ROLES.PARENT, USER_ROLES.SCHOOL_REPRESENTATIVE]}><FaceOpsConsolePage /></AccessRoute>,
+                element: requirePerm(<FaceOpsConsolePage />, PERMISSIONS.ATTENDANCE_OPERATE),
               },
               {
                 path: '/students',

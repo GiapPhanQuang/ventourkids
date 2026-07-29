@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FileText, Flag, Play, Radio } from 'lucide-react'
+import { FileText, Flag, Play } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import PageHeader from '../../../shared/components/ui/PageHeader'

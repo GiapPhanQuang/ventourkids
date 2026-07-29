@@ -141,8 +141,12 @@ public class AttendanceSessionService {
                     NULL::date AS date_of_birth,
                     brs.gender,
                     %s,
-                    brs.class_name
+                    brs.class_name,
+                    ovr.operation_vehicle_id
                 FROM booking_roster_students brs
+                LEFT JOIN operation_vehicle_rosters ovr
+                    ON ovr.roster_student_id = brs.id
+                   AND ovr.active = true
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                 ORDER BY brs.class_name, full_name
@@ -154,7 +158,8 @@ public class AttendanceSessionService {
                         rs.getObject("date_of_birth", LocalDate.class),
                         rs.getString("gender"),
                         rs.getObject("class_id", UUID.class),
-                        rs.getString("class_name")),
+                        rs.getString("class_name"),
+                        rs.getObject("operation_vehicle_id", UUID.class)),
                 tourId);
     }
 
@@ -412,7 +417,7 @@ public class AttendanceSessionService {
                         || a.equals("OPERATIONPLAN_APPROVE")
                         || a.equals("LIVESTREAM_MANAGE")
                         || a.equals("TRACKING_REPLACE")
-                        || a.equals("ATTENDANCE_MANAGE"));
+                        || a.equals("TRACKING_STAFF_MANAGE"));
     }
 
     @Transactional(readOnly = true)

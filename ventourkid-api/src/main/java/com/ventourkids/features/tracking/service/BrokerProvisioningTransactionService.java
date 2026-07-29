@@ -90,11 +90,21 @@ public class BrokerProvisioningTransactionService {
     }
 
     private String safeError(RuntimeException exception) {
-        String message = exception.getMessage();
-        if (message == null || message.isBlank()) {
-            return exception.getClass().getSimpleName();
+        StringBuilder detail = new StringBuilder();
+        Throwable current = exception;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && !message.isBlank()) {
+                if (detail.length() > 0) {
+                    detail.append(" | cause: ");
+                }
+                detail.append(message.replaceAll("[\\r\\n\\t]+", " ").trim());
+            } else if (detail.length() == 0) {
+                detail.append(current.getClass().getSimpleName());
+            }
+            current = current.getCause();
         }
-        String normalized = message.replaceAll("[\\r\\n\\t]+", " ").trim();
+        String normalized = detail.toString();
         return normalized.substring(0, Math.min(normalized.length(), 500));
     }
 }
