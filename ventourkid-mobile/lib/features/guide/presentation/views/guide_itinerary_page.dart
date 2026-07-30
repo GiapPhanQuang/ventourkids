@@ -114,63 +114,53 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     GuideItineraryActivityNode activity,
   ) {
     final children = <Widget>[];
+    final checkpointIds = activity.checkpoints.map((cp) => cp.id).toList();
+    final lastCheckpoint = activity.checkpoints.isNotEmpty
+        ? activity.checkpoints.last
+        : null;
+
     for (var i = 0; i < activity.checkpoints.length; i++) {
       final checkpoint = activity.checkpoints[i];
       final isLast = i == activity.checkpoints.length - 1;
-      children.add(_CheckpointContextCard(checkpoint: checkpoint));
+      final anchorItems = isLast
+          ? const <GuideTourItineraryItem>[]
+          : itemsForAnchor(checkpoint.id, itinerary.items);
+
+      children.add(
+        _CheckpointGroup(
+          checkpoint: checkpoint,
+          items: anchorItems,
+          formatWindow: _formatWindow,
+          onStartItem: (item) => _startItineraryItem(itinerary, item),
+        ),
+      );
       if (!isLast) {
-        for (final item in itemsForAnchor(checkpoint.id, itinerary.items)) {
-          children
-            ..add(const SizedBox(height: 10))
-            ..add(
-              _ItineraryTimelineTile(
-                item: item,
-                timeLabel: _formatWindow(item),
-                onStart: item.completed
-                    ? null
-                    : () => _startItineraryItem(itinerary, item),
-              ),
-            );
-        }
+        children.add(const SizedBox(height: 8));
       }
-      children.add(const SizedBox(height: 10));
     }
 
-    for (final item in livestreamForActivity(
+    final livestreams = livestreamForActivity(
       activity.activityId,
-      activity.checkpoints.map((cp) => cp.id).toList(),
+      checkpointIds,
       itinerary.items,
-    )) {
-      children
-        ..add(
-          _ItineraryTimelineTile(
-            item: item,
-            timeLabel: _formatWindow(item),
-            onStart: item.completed
-                ? null
-                : () => _startItineraryItem(itinerary, item),
-          ),
-        )
-        ..add(const SizedBox(height: 10));
-    }
+    );
+    final boardingItems = lastCheckpoint == null
+        ? const <GuideTourItineraryItem>[]
+        : itemsForAnchor(lastCheckpoint.id, itinerary.items)
+              .where((item) => item.itemKind.toUpperCase() == 'ATTENDANCE')
+              .toList();
 
-    if (activity.checkpoints.isNotEmpty) {
-      for (final item in itemsForAnchor(
-        activity.checkpoints.last.id,
-        itinerary.items,
-      ).where((entry) => entry.itemKind.toUpperCase() == 'ATTENDANCE')) {
-        children
-          ..add(
-            _ItineraryTimelineTile(
-              item: item,
-              timeLabel: _formatWindow(item),
-              onStart: item.completed
-                  ? null
-                  : () => _startItineraryItem(itinerary, item),
-            ),
-          )
-          ..add(const SizedBox(height: 10));
-      }
+    final trailingItems = [...livestreams, ...boardingItems];
+    if (trailingItems.isNotEmpty) {
+      children
+        ..add(const SizedBox(height: 8))
+        ..add(
+          _TrailingItemsGroup(
+            items: trailingItems,
+            formatWindow: _formatWindow,
+            onStartItem: (item) => _startItineraryItem(itinerary, item),
+          ),
+        );
     }
 
     return children;
@@ -271,36 +261,35 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                   const SizedBox(height: 16),
                   for (final node in tree) ...[
                     if (node is GuideItineraryTerminalNode) ...[
-                      _CheckpointContextCard(checkpoint: node.checkpoint),
-                      for (final item in node.afterItems) ...[
-                        const SizedBox(height: 10),
-                        _ItineraryTimelineTile(
-                          item: item,
-                          timeLabel: _formatWindow(item),
-                          onStart: item.completed
-                              ? null
-                              : () => _startItineraryItem(itinerary, item),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                    ],
-                    if (node is GuideItineraryDestinationNode) ...[
-                      _DestinationHeader(
-                        destinationName: node.destinationName,
-                        activityCount: node.activities.length,
+                      _TerminalCheckpointCard(
+                        checkpoint: node.checkpoint,
+                        items: node.afterItems,
+                        formatWindow: _formatWindow,
+                        onStartItem: (item) =>
+                            _startItineraryItem(itinerary, item),
                       ),
-                      const SizedBox(height: 10),
-                      for (final activity in node.activities) ...[
-                        _ActivitySection(
-                          activityName: activity.activityName,
-                          child: Column(
-                            children: _buildActivityContent(itinerary, activity),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 12),
                     ],
+                    if (node is GuideItineraryDestinationNode)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _DestinationItineraryCard(
+                          destinationName: node.destinationName,
+                          activityCount: node.activities.length,
+                          children: [
+                            for (var i = 0; i < node.activities.length; i++)
+                              _ActivityBlock(
+                                activityName: node.activities[i].activityName,
+                                child: Column(
+                                  children: _buildActivityContent(
+                                    itinerary,
+                                    node.activities[i],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                   ],
                 ],
               ),
@@ -309,40 +298,108 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   }
 }
 
-class _DestinationHeader extends StatelessWidget {
-  const _DestinationHeader({
+class _DestinationItineraryCard extends StatelessWidget {
+  const _DestinationItineraryCard({
     required this.destinationName,
     required this.activityCount,
+    required this.children,
   });
 
   final String destinationName;
   final int activityCount;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.neutral200),
       ),
-      child: Row(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.place_outlined, size: 18, color: AppTheme.secondary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              destinationName,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppTheme.neutral200)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondary.withValues(alpha: 0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.place_outlined,
+                    size: 18,
+                    color: AppTheme.secondary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'ĐIỂM ĐẾN',
+                        style: TextStyle(
+                          color: AppTheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        destinationName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceLow,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$activityCount hoạt động',
+                    style: const TextStyle(
+                      color: AppTheme.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          Text(
-            '$activityCount hoạt động',
-            style: const TextStyle(
-              color: AppTheme.onSurfaceVariant,
-              fontSize: 12,
+          Container(
+            width: double.infinity,
+            color: AppTheme.surfaceLow,
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  children[i],
+                ],
+              ],
             ),
           ),
         ],
@@ -351,8 +408,8 @@ class _DestinationHeader extends StatelessWidget {
   }
 }
 
-class _ActivitySection extends StatelessWidget {
-  const _ActivitySection({
+class _ActivityBlock extends StatelessWidget {
+  const _ActivityBlock({
     required this.activityName,
     required this.child,
   });
@@ -364,77 +421,154 @@ class _ActivitySection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppTheme.neutral200),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Hoạt động · $activityName',
-            style: const TextStyle(
-              color: AppTheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
-              letterSpacing: 0.3,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: const BoxDecoration(
+              color: AppTheme.surfaceContainer,
+              border: Border(bottom: BorderSide(color: AppTheme.neutral200)),
+            ),
+            child: Text(
+              'Hoạt động · $activityName',
+              style: const TextStyle(
+                color: AppTheme.onSurface,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          child,
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: child,
+          ),
         ],
       ),
     );
   }
 }
 
-class _CheckpointContextCard extends StatelessWidget {
-  const _CheckpointContextCard({required this.checkpoint});
+class _TerminalCheckpointCard extends StatelessWidget {
+  const _TerminalCheckpointCard({
+    required this.checkpoint,
+    required this.items,
+    required this.formatWindow,
+    required this.onStartItem,
+  });
 
   final GuideTourItineraryCheckpoint checkpoint;
+  final List<GuideTourItineraryItem> items;
+  final String Function(GuideTourItineraryItem item) formatWindow;
+  final Future<void> Function(GuideTourItineraryItem item) onStartItem;
 
   @override
   Widget build(BuildContext context) {
+    final kind = checkpoint.kind.toUpperCase();
+    final isPickup = kind == 'PICKUP';
     final time = checkpoint.plannedStart == null
         ? null
         : DateFormat('HH:mm').format(checkpoint.plannedStart!.toLocal());
+    final sectionLabel = isPickup ? 'ĐƯA ĐÓN' : 'TRẢ HỌC SINH';
+    final sectionIcon = isPickup
+        ? Icons.directions_bus_outlined
+        : Icons.home_work_outlined;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.neutral200),
       ),
-      child: Row(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.flag_outlined, size: 18, color: AppTheme.secondary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: const BoxDecoration(
+              color: AppTheme.surfaceContainer,
+              border: Border(bottom: BorderSide(color: AppTheme.neutral200)),
+            ),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  checkpoint.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppTheme.secondary.withValues(alpha: 0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(sectionIcon, size: 18, color: AppTheme.secondary),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    if (time != null) time,
-                    _checkpointKindLabel(checkpoint.kind),
-                  ].join(' · '),
-                  style: const TextStyle(
-                    color: AppTheme.onSurfaceVariant,
-                    fontSize: 12,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sectionLabel,
+                        style: const TextStyle(
+                          color: AppTheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        checkpoint.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          height: 1.25,
+                        ),
+                      ),
+                      if (time != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '$time · ${_checkpointKindLabel(kind)}',
+                          style: const TextStyle(
+                            color: AppTheme.onSurfaceVariant,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: items.isEmpty
+                ? Text(
+                    isPickup
+                        ? 'Mốc đưa đón — không có thao tác bổ sung trên hệ thống.'
+                        : 'Mốc trả học sinh — không có thao tác bổ sung trên hệ thống.',
+                    style: const TextStyle(
+                      color: AppTheme.onSurfaceVariant,
+                      fontSize: 12,
+                      height: 1.45,
+                    ),
+                  )
+                : _NestedItemsColumn(
+                    items: items,
+                    formatWindow: formatWindow,
+                    onStartItem: onStartItem,
+                  ),
           ),
         ],
       ),
@@ -451,8 +585,147 @@ class _CheckpointContextCard extends StatelessWidget {
   }
 }
 
-class _ItineraryTimelineTile extends StatelessWidget {
-  const _ItineraryTimelineTile({
+class _CheckpointGroup extends StatelessWidget {
+  const _CheckpointGroup({
+    required this.checkpoint,
+    required this.items,
+    required this.formatWindow,
+    required this.onStartItem,
+  });
+
+  final GuideTourItineraryCheckpoint checkpoint;
+  final List<GuideTourItineraryItem> items;
+  final String Function(GuideTourItineraryItem item) formatWindow;
+  final Future<void> Function(GuideTourItineraryItem item) onStartItem;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = checkpoint.plannedStart == null
+        ? null
+        : DateFormat('HH:mm').format(checkpoint.plannedStart!.toLocal());
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.flag_outlined,
+                size: 16,
+                color: AppTheme.secondary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      checkpoint.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        ?time,
+                        _checkpointKindLabel(checkpoint.kind),
+                      ].whereType<String>().join(' · '),
+                      style: const TextStyle(
+                        color: AppTheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _NestedItemsColumn(
+            items: items,
+            formatWindow: formatWindow,
+            onStartItem: onStartItem,
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _checkpointKindLabel(String kind) {
+    return switch (kind.toUpperCase()) {
+      'PICKUP' => 'Đón',
+      'DROPOFF' => 'Trả',
+      'MEAL' => 'Ăn uống',
+      _ => 'Địa điểm',
+    };
+  }
+}
+
+class _TrailingItemsGroup extends StatelessWidget {
+  const _TrailingItemsGroup({
+    required this.items,
+    required this.formatWindow,
+    required this.onStartItem,
+  });
+
+  final List<GuideTourItineraryItem> items;
+  final String Function(GuideTourItineraryItem item) formatWindow;
+  final Future<void> Function(GuideTourItineraryItem item) onStartItem;
+
+  @override
+  Widget build(BuildContext context) {
+    return _NestedItemsColumn(
+      items: items,
+      formatWindow: formatWindow,
+      onStartItem: onStartItem,
+    );
+  }
+}
+
+class _NestedItemsColumn extends StatelessWidget {
+  const _NestedItemsColumn({
+    required this.items,
+    required this.formatWindow,
+    required this.onStartItem,
+  });
+
+  final List<GuideTourItineraryItem> items;
+  final String Function(GuideTourItineraryItem item) formatWindow;
+  final Future<void> Function(GuideTourItineraryItem item) onStartItem;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _NestedPlanItemTile(
+            item: items[i],
+            timeLabel: formatWindow(items[i]),
+            onStart: items[i].completed
+                ? null
+                : () => onStartItem(items[i]),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _NestedPlanItemTile extends StatelessWidget {
+  const _NestedPlanItemTile({
     required this.item,
     required this.timeLabel,
     required this.onStart,
@@ -473,118 +746,124 @@ class _ItineraryTimelineTile extends StatelessWidget {
         : AppTheme.accentGreen;
 
     return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: isCompleted ? AppTheme.accentGreen.withValues(alpha: 0.35) : AppTheme.neutral200,
+          color: isCompleted
+              ? AppTheme.accentGreen.withValues(alpha: 0.35)
+              : AppTheme.neutral200,
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
                 isCompleted
-                    ? Icons.check_rounded
+                    ? Icons.check_circle_outline
                     : isLivestream
                     ? Icons.videocam_outlined
                     : Icons.fact_check_outlined,
+                size: 18,
                 color: accent,
-                size: 20,
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.title,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
-                        ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
                       ),
-                      _StatusChip(
-                        label: isCompleted
-                            ? 'Hoàn thành'
-                            : item.executionStatusLabel,
-                        color: accent,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    timeLabel,
-                    style: const TextStyle(
-                      color: AppTheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                  if ((item.vehicleLabel ?? '').isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
-                      'Xe: ${item.vehicleLabel}',
-                      style: const TextStyle(color: AppTheme.onSurfaceVariant),
-                    ),
-                  ],
-                  const SizedBox(height: 4),
-                  Text(
-                    item.itemKindLabel,
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
-                  if (item.required) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Bắt buộc',
-                      style: TextStyle(
-                        color: AppTheme.secondary,
-                        fontWeight: FontWeight.w700,
+                      timeLabel,
+                      style: const TextStyle(
+                        color: AppTheme.onSurfaceVariant,
                         fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
-                  if (!isCompleted) ...[
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: onStart,
-                        icon: Icon(
-                          isLivestream
-                              ? Icons.play_arrow_rounded
-                              : Icons.fact_check_outlined,
-                        ),
-                        label: Text(
-                          isLivestream
-                              ? 'Bắt đầu phát sóng'
-                              : 'Bắt đầu điểm danh',
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
+              ),
+              _StatusChip(
+                label: isCompleted
+                    ? 'Hoàn thành'
+                    : item.executionStatusLabel,
+                color: accent,
+              ),
+            ],
+          ),
+          if ((item.vehicleLabel ?? '').isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Xe: ${item.vehicleLabel}',
+              style: const TextStyle(
+                color: AppTheme.onSurfaceVariant,
+                fontSize: 12,
               ),
             ),
           ],
-        ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Text(
+                item.itemKindLabel,
+                style: TextStyle(
+                  color: accent,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                ),
+              ),
+              if (item.required) ...[
+                const SizedBox(width: 8),
+                const Text(
+                  '· Bắt buộc',
+                  style: TextStyle(
+                    color: AppTheme.secondary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (!isCompleted) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onStart,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(42),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: Icon(
+                  isLivestream
+                      ? Icons.play_arrow_rounded
+                      : Icons.fact_check_outlined,
+                  size: 18,
+                ),
+                label: Text(
+                  isLivestream
+                      ? 'Bắt đầu phát sóng'
+                      : 'Bắt đầu điểm danh',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

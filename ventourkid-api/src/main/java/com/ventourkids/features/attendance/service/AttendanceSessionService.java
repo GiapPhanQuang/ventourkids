@@ -279,9 +279,9 @@ public class AttendanceSessionService {
                     oc.name,
                     oc.planned_start,
                     act.name AS activity_name,
-                    dest.name AS destination_name
+                    dest.destination_name AS destination_name
                 FROM operation_checkpoints oc
-                LEFT JOIN activities act ON act.id = oc.activity_id
+                LEFT JOIN activity_templates act ON act.id = oc.activity_id
                 LEFT JOIN destinations dest ON dest.id = act.destination_id
                 WHERE oc.operation_plan_id = ?
                 ORDER BY oc.sort_order ASC, oc.name ASC
@@ -315,13 +315,13 @@ public class AttendanceSessionService {
                     i.sort_order,
                     COALESCE(i.activity_id, oc.activity_id) AS activity_id,
                     COALESCE(act.name, act_anchor.name) AS activity_name,
-                    COALESCE(dest.name, dest_anchor.name) AS destination_name
+                    COALESCE(dest.destination_name, dest_anchor.destination_name) AS destination_name
                 FROM operation_plan_items i
                 LEFT JOIN operation_checkpoints oc ON oc.id = i.anchor_checkpoint_id
                 LEFT JOIN operation_vehicles ov ON ov.id = i.operation_vehicle_id
-                LEFT JOIN activities act ON act.id = i.activity_id
+                LEFT JOIN activity_templates act ON act.id = i.activity_id
                 LEFT JOIN destinations dest ON dest.id = act.destination_id
-                LEFT JOIN activities act_anchor ON act_anchor.id = oc.activity_id
+                LEFT JOIN activity_templates act_anchor ON act_anchor.id = oc.activity_id
                 LEFT JOIN destinations dest_anchor ON dest_anchor.id = act_anchor.destination_id
                 WHERE i.operation_plan_id = ?
                 %s
