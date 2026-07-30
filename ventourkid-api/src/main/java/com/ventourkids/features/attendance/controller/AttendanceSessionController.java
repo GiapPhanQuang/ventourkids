@@ -2,6 +2,7 @@ package com.ventourkids.features.attendance.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -54,10 +56,12 @@ public class AttendanceSessionController {
     @GetMapping("/attendance/active-tours/{tourId}/students")
     public ApiResponse<List<ActiveAttendanceStudentResponse>> listActiveTourStudents(
             @PathVariable UUID tourId,
+            @RequestParam(required = false) UUID operationVehicleId,
             Authentication authentication) {
         return ApiResponse.success(
                 "Active tour students retrieved",
-                attendanceSessionService.listActiveTourStudents(actorId(authentication), tourId));
+                attendanceSessionService.listActiveTourStudents(
+                        actorId(authentication), tourId, operationVehicleId));
     }
 
     @Operation(summary = "List checkpoints assigned to an active attendance tour")
@@ -68,6 +72,16 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Active tour checkpoints retrieved",
                 attendanceSessionService.listActiveTourCheckpoints(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "List full tour itinerary for the authenticated guide's vehicle")
+    @GetMapping("/attendance/active-tours/{tourId}/itinerary")
+    public ApiResponse<ActiveAttendanceItineraryResponse> getActiveTourItinerary(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Active tour itinerary retrieved",
+                attendanceSessionService.getActiveTourItinerary(actorId(authentication), tourId));
     }
 
     @Operation(summary = "List attendance sessions for an active attendance tour")

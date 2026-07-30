@@ -13,6 +13,7 @@ import '../features/attendance/presentation/views/offline_attendance_page.dart';
 import '../features/face_attendance/presentation/views/face_attendance_page.dart';
 import '../features/face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
+import '../features/guide/presentation/views/guide_itinerary_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
 import '../features/livestream/presentation/views/guide_stream_summary_page.dart';
@@ -136,6 +137,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const GuideDashboardPage(),
       ),
       GoRoute(
+        path: '/guide/itinerary',
+        builder: (context, state) {
+          final tourId = state.uri.queryParameters['tourId'] ?? '';
+          return GuideItineraryPage(tourId: tourId);
+        },
+      ),
+      GoRoute(
         path: '/livestream/setup',
         builder: (context, state) {
           final tourId =
@@ -145,7 +153,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   : null) ??
               (state.extra as String?) ??
               'aaaaaaaa-0000-4000-8000-000000000001';
-          return GuideLiveSetupPage(tourId: tourId);
+          return GuideLiveSetupPage(
+            tourId: tourId,
+            initialPlanItemId: state.uri.queryParameters['planItemId'],
+            fromItinerary:
+                state.uri.queryParameters['fromItinerary'] == 'true',
+          );
         },
       ),
       GoRoute(
@@ -277,6 +290,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => FaceAttendancePage(
           initialTourId: state.uri.queryParameters['tourId'],
           initialCheckpointId: state.uri.queryParameters['checkpointId'],
+          initialVehicleId: state.uri.queryParameters['vehicleId'],
+          initialTourName: state.uri.queryParameters['tourName'],
+          initialCheckpointLabel: state.uri.queryParameters['checkpointLabel'],
+          initialVehicleLabel: state.uri.queryParameters['vehicleLabel'],
         ),
       ),
       GoRoute(
@@ -310,12 +327,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/attendance/offline',
         builder: (context, state) {
-          final mode = state.uri.queryParameters['mode'] == 'face'
+          final params = state.uri.queryParameters;
+          final mode = params['mode'] == 'face'
               ? OfflineAttendanceMode.face
               : OfflineAttendanceMode.manual;
           return OfflineAttendancePage(
-            initialTourId: state.uri.queryParameters['tourId'],
+            initialTourId: params['tourId'],
             initialMode: mode,
+            initialPlanItemId: params['planItemId'],
+            initialCheckpointId: params['checkpointId'],
+            initialVehicleId: params['vehicleId'],
+            initialSessionName: params['sessionName'],
+            autoStartSession: params['autoStart'] == 'true',
+            fromItinerary: params['fromItinerary'] == 'true',
           );
         },
       ),

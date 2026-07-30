@@ -164,7 +164,8 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    onTap: () => context.push('/tracking'),
+                    onTap: () =>
+                        _openTourScopedRoute(context, '/guide/itinerary'),
                   ),
                   _buildActionCard(
                     title: 'Báo cáo sự cố',

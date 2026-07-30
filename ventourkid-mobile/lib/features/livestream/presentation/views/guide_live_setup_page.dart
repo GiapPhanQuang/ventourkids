@@ -15,9 +15,16 @@ import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/models/livestream_setup_models.dart';
 
 class GuideLiveSetupPage extends ConsumerStatefulWidget {
-  const GuideLiveSetupPage({super.key, required this.tourId});
+  const GuideLiveSetupPage({
+    super.key,
+    required this.tourId,
+    this.initialPlanItemId,
+    this.fromItinerary = false,
+  });
 
   final String tourId;
+  final String? initialPlanItemId;
+  final bool fromItinerary;
 
   @override
   ConsumerState<GuideLiveSetupPage> createState() => _GuideLiveSetupPageState();
@@ -75,9 +82,14 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
       if (!mounted) return;
       setState(() {
         _options = options;
-        final item = options.planItems.isNotEmpty
-            ? options.planItems.first
+        final preferredId = widget.initialPlanItemId;
+        final preferredItem = preferredId != null && preferredId.isNotEmpty
+            ? options.planItems
+                .where((item) => item.id == preferredId)
+                .firstOrNull
             : null;
+        final item = preferredItem ??
+            (options.planItems.isNotEmpty ? options.planItems.first : null);
         _selectedPlanItemId = item?.id;
         _selectedVehicleId = item?.operationVehicleId;
         _selectedCheckpointId = item?.checkpointId;
@@ -194,7 +206,9 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
         _selectedVehicleId == null ||
         _selectedCheckpointId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng chọn xe và checkpoint')),
+        const SnackBar(
+          content: Text('Vui lòng chọn mốc livestream, xe và địa điểm'),
+        ),
       );
       return;
     }
@@ -303,10 +317,31 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     );
   }
 
+  String _planItemLabel(LivestreamSetupOptions options) {
+    for (final item in options.planItems) {
+      if (item.id == _selectedPlanItemId) return item.title;
+    }
+    return '—';
+  }
+
+  String _vehicleLabel(LivestreamSetupOptions options) {
+    for (final vehicle in options.vehicles) {
+      if (vehicle.id == _selectedVehicleId) return vehicle.label;
+    }
+    return '—';
+  }
+
+  String _locationLabel(LivestreamSetupOptions options) {
+    for (final location in options.checkpoints) {
+      if (location.id == _selectedCheckpointId) return location.name;
+    }
+    return '—';
+  }
+
   Widget _buildSetupPreview(dynamic state) {
     final options = _options!;
     return Padding(
-      padding: const EdgeInsets.all(24.0),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
       child: Column(
         children: [
           Expanded(
@@ -319,79 +354,62 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                     if (_previewVideoTrack == null)
                       const Icon(
                         Iconsax.video_circle_copy,
-                        size: 80,
+                        size: 72,
                         color: Colors.blue,
                       ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     const Text(
                       'Chuẩn bị phát sóng',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 24,
+                        fontSize: 22,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    _buildDropdownField(
-                      label: 'Mốc livestream trong kế hoạch *',
-                      value: _selectedPlanItemId,
-                      items: options.planItems
-                          .map(
-                            (item) => DropdownMenuItem(
-                              value: item.id,
-                              child: Text(
-                                item.title,
-                                style: const TextStyle(color: Colors.black),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: _selectPlanItem,
-                    ),
-                    const SizedBox(height: 12),
-                    _buildDropdownField(
-                      label: 'Xe phát sóng *',
-                      value: _selectedVehicleId,
-                      items: options.vehicles
-                          .map(
-                            (v) => DropdownMenuItem(
-                              value: v.id,
-                              child: Text(
-                                v.label,
-                                style: const TextStyle(color: Colors.black),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (_) {},
-                    ),
-                    const SizedBox(height: 12),
-                    _buildDropdownField(
-                      label: 'Checkpoint *',
-                      value: _selectedCheckpointId,
-                      items: options.checkpoints
-                          .map(
-                            (cp) => DropdownMenuItem(
-                              value: cp.id,
-                              child: Text(
-                                cp.name,
-                                style: const TextStyle(color: Colors.black),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (_) {},
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.62),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.fromItinerary)
+                            _buildReadOnlyField(
+                              label: 'Mốc livestream trong kế hoạch',
+                              value: _planItemLabel(options),
+                              icon: Iconsax.video_play_copy,
+                            )
+                          else
+                            _buildPlanItemDropdown(options),
+                          const SizedBox(height: 12),
+                          _buildReadOnlyField(
+                            label: 'Xe phát sóng',
+                            value: _vehicleLabel(options),
+                            icon: Iconsax.bus_copy,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildReadOnlyField(
+                            label: 'Địa điểm',
+                            value: _locationLabel(options),
+                            icon: Iconsax.location_copy,
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
                     IgnorePointer(child: _buildAudienceScopeSelector(options)),
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: _titleController,
-                      readOnly: true,
+                      readOnly: widget.fromItinerary,
                       style: const TextStyle(color: Colors.white),
                       decoration: _inputDecoration(
-                        'Tiêu đề Livestream *',
+                        'Tiêu đề livestream *',
                         'Ví dụ: Khám phá bảo tàng...',
                       ),
                       validator: (value) =>
@@ -445,7 +463,7 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               child: state.isLoading
                   ? const CircularProgressIndicator(color: Colors.white)
                   : const Text(
-                      'Bắt Đầu Phát',
+                      'Bắt đầu phát',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -458,6 +476,52 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     );
   }
 
+  Widget _buildPlanItemDropdown(LivestreamSetupOptions options) {
+    return DropdownButtonFormField<String>(
+      key: ValueKey('livestream-plan-$_selectedPlanItemId'),
+      initialValue: _selectedPlanItemId,
+      items: options.planItems
+          .map(
+            (item) => DropdownMenuItem(
+              value: item.id,
+              child: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.black),
+              ),
+            ),
+          )
+          .toList(),
+      onChanged: _selectPlanItem,
+      isExpanded: true,
+      dropdownColor: Colors.white,
+      decoration: _inputDecoration('Mốc livestream trong kế hoạch *', null),
+      style: const TextStyle(color: Colors.white),
+    );
+  }
+
+  Widget _buildReadOnlyField({
+    required String label,
+    required String value,
+    required IconData icon,
+  }) {
+    final displayValue = value.trim().isEmpty ? '—' : value.trim();
+    return IgnorePointer(
+      child: InputDecorator(
+        decoration: _inputDecoration(label, null).copyWith(
+          prefixIcon: Icon(icon, color: Colors.white70, size: 22),
+        ),
+        child: Text(
+          displayValue,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, height: 1.3),
+        ),
+      ),
+    );
+  }
+
   InputDecoration _inputDecoration(String label, String? hint) {
     return InputDecoration(
       labelText: label,
@@ -465,24 +529,17 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
       hintText: hint,
       hintStyle: const TextStyle(color: Colors.white30),
       filled: true,
-      fillColor: Colors.black54,
+      fillColor: Colors.black38,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-    );
-  }
-
-  Widget _buildDropdownField({
-    required String label,
-    required String? value,
-    required List<DropdownMenuItem<String>> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return DropdownButtonFormField<String>(
-      value: value,
-      items: items,
-      onChanged: onChanged,
-      dropdownColor: Colors.white,
-      decoration: _inputDecoration(label, null),
-      style: const TextStyle(color: Colors.white),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.white24),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.white24),
+      ),
     );
   }
 

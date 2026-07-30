@@ -8,7 +8,7 @@ class LivestreamSetupCheckpointOption {
   factory LivestreamSetupCheckpointOption.fromJson(Map<String, dynamic> json) {
     return LivestreamSetupCheckpointOption(
       id: json['id'] as String,
-      name: json['name'] as String? ?? 'Checkpoint',
+      name: json['name'] as String? ?? 'Địa điểm',
       sortOrder: json['sortOrder'] as int? ?? 0,
     );
   }

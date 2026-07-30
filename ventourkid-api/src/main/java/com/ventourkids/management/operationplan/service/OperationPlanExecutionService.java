@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -146,6 +147,94 @@ public class OperationPlanExecutionService {
 
     private static Instant toInstant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
+    }
+
+    @Transactional(readOnly = true)
+    public String guideExecutionStatus(
+            String itemKind,
+            UUID planItemId,
+            UUID itemVehicleId,
+            List<UUID> myVehicleIds) {
+        List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
+        if (scope.isEmpty()) {
+            return "NOT_STARTED";
+        }
+        if ("ATTENDANCE".equalsIgnoreCase(itemKind)) {
+            return guideAttendanceStatus(planItemId, scope);
+        }
+        return guideLivestreamStatus(planItemId, scope);
+    }
+
+    private static List<UUID> resolveGuideVehicleScope(UUID itemVehicleId, List<UUID> myVehicleIds) {
+        if (myVehicleIds == null || myVehicleIds.isEmpty()) {
+            return List.of();
+        }
+        if (itemVehicleId != null) {
+            return myVehicleIds.contains(itemVehicleId) ? List.of(itemVehicleId) : List.of();
+        }
+        return myVehicleIds;
+    }
+
+    private String guideAttendanceStatus(UUID planItemId, List<UUID> vehicleIds) {
+        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
+        List<Object> args = new ArrayList<>();
+        args.add(planItemId);
+        args.addAll(vehicleIds);
+
+        Integer closed = jdbcTemplate.queryForObject("""
+                SELECT count(DISTINCT s.operation_vehicle_id)
+                FROM attendance_sessions s
+                WHERE s.operation_plan_item_id = ?
+                  AND s.operation_vehicle_id IN (%s)
+                  AND s.status = 'CLOSED'
+                """.formatted(placeholders),
+                Integer.class,
+                args.toArray());
+        Integer open = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM attendance_sessions s
+                WHERE s.operation_plan_item_id = ?
+                  AND s.operation_vehicle_id IN (%s)
+                  AND s.status = 'OPEN'
+                """.formatted(placeholders),
+                Integer.class,
+                args.toArray());
+
+        int closedCount = closed == null ? 0 : closed;
+        int openCount = open == null ? 0 : open;
+        if (closedCount >= vehicleIds.size()) {
+            return "COMPLETED";
+        }
+        if (openCount > 0 || closedCount > 0) {
+            return "IN_PROGRESS";
+        }
+        return "NOT_STARTED";
+    }
+
+    private String guideLivestreamStatus(UUID planItemId, List<UUID> vehicleIds) {
+        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
+        List<Object> args = new ArrayList<>();
+        args.add(planItemId);
+        args.addAll(vehicleIds);
+
+        List<String> statuses = jdbcTemplate.query("""
+                SELECT s.status
+                FROM livestream_sessions s
+                WHERE s.operation_plan_item_id = ?
+                  AND s.operation_vehicle_id IN (%s)
+                ORDER BY s.started_at DESC NULLS LAST, s.created_at DESC
+                LIMIT 1
+                """.formatted(placeholders),
+                (rs, rowNum) -> rs.getString("status"),
+                args.toArray());
+        if (statuses.isEmpty()) {
+            return "NOT_STARTED";
+        }
+        return switch (statuses.get(0).toUpperCase(java.util.Locale.ROOT)) {
+            case "ENDED" -> "COMPLETED";
+            case "LIVE", "PENDING" -> "IN_PROGRESS";
+            default -> "FAILED";
+        };
     }
 
     private record SessionAggregate(

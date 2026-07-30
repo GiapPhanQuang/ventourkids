@@ -369,8 +369,8 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                       : const Text(
                           'Gửi báo cáo',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
                             fontSize: 16,
                           ),
                         ),
@@ -922,13 +922,13 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   }
 
   Widget _buildLabel(String text) => Text(
-    text,
-    style: const TextStyle(
+        text,
+        style: const TextStyle(
       color: Colors.white70,
       fontSize: 13,
       fontWeight: FontWeight.w600,
     ),
-  );
+      );
 
   Widget _buildTextField({
     required TextEditingController controller,
@@ -936,25 +936,25 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     String? Function(String?)? validator,
     int maxLines = 1,
   }) => TextFormField(
-    controller: controller,
-    maxLines: maxLines,
-    validator: validator,
-    style: const TextStyle(color: Colors.white),
-    decoration: InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Colors.white38),
-      filled: true,
-      fillColor: const Color(0xFF1E2130),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF7C3AED)),
-      ),
-    ),
-  );
+        controller: controller,
+        maxLines: maxLines,
+        validator: validator,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(color: Colors.white38),
+          filled: true,
+          fillColor: const Color(0xFF1E2130),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: Color(0xFF7C3AED)),
+          ),
+        ),
+      );
 
   Widget _buildDropdown<T>({
     required T value,
@@ -962,25 +962,25 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     required String Function(T) label,
     required void Function(T?) onChanged,
   }) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14),
-    decoration: BoxDecoration(
-      color: const Color(0xFF1E2130),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: DropdownButton<T>(
-      value: value,
-      isExpanded: true,
-      dropdownColor: const Color(0xFF1E2130),
-      underline: const SizedBox(),
-      style: const TextStyle(color: Colors.white),
-      onChanged: onChanged,
-      items: items
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E2130),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: DropdownButton<T>(
+          value: value,
+          isExpanded: true,
+          dropdownColor: const Color(0xFF1E2130),
+          underline: const SizedBox(),
+          style: const TextStyle(color: Colors.white),
+          onChanged: onChanged,
+          items: items
           .map(
             (item) => DropdownMenuItem(value: item, child: Text(label(item))),
           )
-          .toList(),
-    ),
-  );
+              .toList(),
+        ),
+      );
 }
 
 class _EmergencyBanner extends StatelessWidget {
@@ -1010,8 +1010,8 @@ class _EmergencyBanner extends StatelessWidget {
                   Text(
                     '⚠ Mất liên lạc học sinh?',
                     style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
                       fontSize: 15,
                     ),
                   ),

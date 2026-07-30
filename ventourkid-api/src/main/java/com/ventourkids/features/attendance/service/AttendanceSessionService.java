@@ -4,6 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryCheckpointResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryItemResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryVehicleResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
@@ -53,6 +57,7 @@ public class AttendanceSessionService {
     private final OperationPlanRepository operationPlanRepository;
     private final OperationPlanStateMachine operationPlanStateMachine;
     private final TripFieldGrantService tripFieldGrantService;
+    private final OperationPlanExecutionService operationPlanExecutionService;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
@@ -60,13 +65,15 @@ public class AttendanceSessionService {
             KafkaEventPublisher kafkaEventPublisher,
             OperationPlanRepository operationPlanRepository,
             OperationPlanStateMachine operationPlanStateMachine,
-            TripFieldGrantService tripFieldGrantService) {
+            TripFieldGrantService tripFieldGrantService,
+            OperationPlanExecutionService operationPlanExecutionService) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.operationPlanRepository = operationPlanRepository;
         this.operationPlanStateMachine = operationPlanStateMachine;
         this.tripFieldGrantService = tripFieldGrantService;
+        this.operationPlanExecutionService = operationPlanExecutionService;
     }
 
     @Transactional(readOnly = true)
@@ -129,12 +136,43 @@ public class AttendanceSessionService {
     }
 
     @Transactional(readOnly = true)
-    public List<ActiveAttendanceStudentResponse> listActiveTourStudents(UUID actorId, UUID tourId) {
+    public List<ActiveAttendanceStudentResponse> listActiveTourStudents(
+            UUID actorId,
+            UUID tourId,
+            UUID operationVehicleId) {
         ensureManagedActiveTour(actorId, tourId);
+        List<UUID> guideVehicleIds = findGuideVehicleIds(actorId, tourId);
+        List<UUID> vehicleFilters = resolveStudentVehicleFilters(
+                guideVehicleIds, operationVehicleId);
+
         String groupColumn = rosterGroupColumn();
         String groupSelect = groupColumn == null
                 ? "NULL::uuid AS class_id"
                 : "brs.%s AS class_id".formatted(groupColumn);
+
+        String vehicleJoin = vehicleFilters.isEmpty()
+                ? """
+                LEFT JOIN operation_vehicle_rosters ovr
+                    ON ovr.roster_student_id = brs.id
+                   AND ovr.active = true
+                """
+                : """
+                JOIN operation_vehicle_rosters ovr
+                    ON ovr.roster_student_id = brs.id
+                   AND ovr.active = true
+                """;
+
+        String vehicleClause = vehicleFilters.isEmpty()
+                ? ""
+                : " AND ovr.operation_vehicle_id IN (%s)".formatted(
+                        vehicleFilters.stream()
+                                .map(id -> "?")
+                                .collect(java.util.stream.Collectors.joining(", ")));
+
+        List<Object> args = new ArrayList<>();
+        args.add(tourId);
+        args.addAll(vehicleFilters);
+
         return jdbcTemplate.query("""
                 SELECT DISTINCT
                     brs.id AS roster_student_id,
@@ -146,13 +184,12 @@ public class AttendanceSessionService {
                     brs.class_name,
                     ovr.operation_vehicle_id
                 FROM booking_roster_students brs
-                LEFT JOIN operation_vehicle_rosters ovr
-                    ON ovr.roster_student_id = brs.id
-                   AND ovr.active = true
+                %s
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
+                  %s
                 ORDER BY brs.class_name, full_name
-                """.formatted(groupSelect),
+                """.formatted(groupSelect, vehicleJoin, vehicleClause),
                 (rs, rowNum) -> new ActiveAttendanceStudentResponse(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getString("student_code"),
@@ -162,7 +199,7 @@ public class AttendanceSessionService {
                         rs.getObject("class_id", UUID.class),
                         rs.getString("class_name"),
                         rs.getObject("operation_vehicle_id", UUID.class)),
-                tourId);
+                args.toArray());
     }
 
     @Transactional(readOnly = true)
@@ -196,6 +233,134 @@ public class AttendanceSessionService {
                                 ? null
                                 : rs.getTimestamp("planned_end").toInstant()),
                 tourId);
+    }
+
+    @Transactional(readOnly = true)
+    public ActiveAttendanceItineraryResponse getActiveTourItinerary(UUID actorId, UUID tourId) {
+        ensureManagedActiveTour(actorId, tourId);
+        List<ActiveAttendanceItineraryVehicleResponse> myVehicles = jdbcTemplate.query("""
+                SELECT ov.id,
+                       COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS label
+                FROM operation_vehicles ov
+                JOIN user_profiles guide
+                  ON guide.id = ov.tour_guide_profile_id
+                WHERE ov.operation_plan_id = ?
+                  AND guide.account_id = ?
+                  AND guide.role_type = 'TOUR_GUIDE'
+                  AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                ORDER BY ov.created_at ASC
+                """,
+                (rs, rowNum) -> new ActiveAttendanceItineraryVehicleResponse(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("label")),
+                tourId,
+                actorId);
+        List<UUID> myVehicleIds = myVehicles.stream().map(ActiveAttendanceItineraryVehicleResponse::id).toList();
+
+        String vehicleFilter = myVehicleIds.isEmpty()
+                ? ""
+                : """
+                  AND (
+                      i.operation_vehicle_id IS NULL
+                      OR i.operation_vehicle_id IN (%s)
+                  )
+                  """.formatted(myVehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", ")));
+
+        List<Object> args = new ArrayList<>();
+        args.add(tourId);
+        args.addAll(myVehicleIds);
+
+        List<ActiveAttendanceItineraryCheckpointResponse> checkpoints = jdbcTemplate.query("""
+                SELECT
+                    oc.id,
+                    oc.sort_order,
+                    oc.kind,
+                    oc.activity_id,
+                    oc.name,
+                    oc.planned_start,
+                    act.name AS activity_name,
+                    dest.name AS destination_name
+                FROM operation_checkpoints oc
+                LEFT JOIN activities act ON act.id = oc.activity_id
+                LEFT JOIN destinations dest ON dest.id = act.destination_id
+                WHERE oc.operation_plan_id = ?
+                ORDER BY oc.sort_order ASC, oc.name ASC
+                """,
+                (rs, rowNum) -> new ActiveAttendanceItineraryCheckpointResponse(
+                        rs.getObject("id", UUID.class),
+                        rs.getInt("sort_order"),
+                        rs.getString("kind"),
+                        rs.getObject("activity_id", UUID.class),
+                        rs.getString("name"),
+                        rs.getTimestamp("planned_start") == null
+                                ? null
+                                : rs.getTimestamp("planned_start").toInstant(),
+                        rs.getString("activity_name"),
+                        rs.getString("destination_name")),
+                tourId);
+
+        List<ActiveAttendanceItineraryItemResponse> rawItems = jdbcTemplate.query("""
+                SELECT
+                    i.id AS plan_item_id,
+                    i.item_kind,
+                    i.anchor_checkpoint_id AS checkpoint_id,
+                    oc.name AS checkpoint_name,
+                    oc.kind AS checkpoint_kind,
+                    i.operation_vehicle_id,
+                    COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS vehicle_label,
+                    i.title,
+                    i.required,
+                    i.planned_start,
+                    i.planned_end,
+                    i.sort_order,
+                    COALESCE(i.activity_id, oc.activity_id) AS activity_id,
+                    COALESCE(act.name, act_anchor.name) AS activity_name,
+                    COALESCE(dest.name, dest_anchor.name) AS destination_name
+                FROM operation_plan_items i
+                LEFT JOIN operation_checkpoints oc ON oc.id = i.anchor_checkpoint_id
+                LEFT JOIN operation_vehicles ov ON ov.id = i.operation_vehicle_id
+                LEFT JOIN activities act ON act.id = i.activity_id
+                LEFT JOIN destinations dest ON dest.id = act.destination_id
+                LEFT JOIN activities act_anchor ON act_anchor.id = oc.activity_id
+                LEFT JOIN destinations dest_anchor ON dest_anchor.id = act_anchor.destination_id
+                WHERE i.operation_plan_id = ?
+                %s
+                ORDER BY i.planned_start ASC NULLS LAST, i.sort_order ASC, i.title ASC
+                """.formatted(vehicleFilter),
+                (rs, rowNum) -> {
+                    UUID planItemId = rs.getObject("plan_item_id", UUID.class);
+                    String itemKind = rs.getString("item_kind");
+                    UUID itemVehicleId = rs.getObject("operation_vehicle_id", UUID.class);
+                    String executionStatus = operationPlanExecutionService.guideExecutionStatus(
+                            itemKind, planItemId, itemVehicleId, myVehicleIds);
+                    boolean completed = "COMPLETED".equals(executionStatus);
+                    return new ActiveAttendanceItineraryItemResponse(
+                            planItemId,
+                            itemKind,
+                            rs.getObject("checkpoint_id", UUID.class),
+                            rs.getString("checkpoint_name"),
+                            rs.getString("checkpoint_kind"),
+                            itemVehicleId,
+                            rs.getString("vehicle_label"),
+                            rs.getString("title"),
+                            rs.getBoolean("required"),
+                            rs.getTimestamp("planned_start") == null
+                                    ? null
+                                    : rs.getTimestamp("planned_start").toInstant(),
+                            rs.getTimestamp("planned_end") == null
+                                    ? null
+                                    : rs.getTimestamp("planned_end").toInstant(),
+                            rs.getInt("sort_order"),
+                            rs.getObject("activity_id", UUID.class),
+                            rs.getString("activity_name"),
+                            rs.getString("destination_name"),
+                            executionStatus,
+                            completed);
+                },
+                args.toArray());
+
+        return new ActiveAttendanceItineraryResponse(
+                tourId, myVehicleIds, myVehicles, checkpoints, rawItems);
     }
 
     @Transactional(readOnly = true)
@@ -779,6 +944,41 @@ public class AttendanceSessionService {
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getObject("school_id", UUID.class)),
                 tourId);
+    }
+
+    private List<UUID> findGuideVehicleIds(UUID actorId, UUID tourId) {
+        return jdbcTemplate.query("""
+                SELECT ov.id
+                FROM operation_vehicles ov
+                JOIN user_profiles guide
+                  ON guide.id = ov.tour_guide_profile_id
+                WHERE ov.operation_plan_id = ?
+                  AND guide.account_id = ?
+                  AND guide.role_type = 'TOUR_GUIDE'
+                  AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                ORDER BY ov.created_at ASC
+                """,
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                tourId,
+                actorId);
+    }
+
+    private List<UUID> resolveStudentVehicleFilters(
+            List<UUID> guideVehicleIds,
+            UUID operationVehicleId) {
+        if (operationVehicleId != null) {
+            if (!guideVehicleIds.isEmpty() && !guideVehicleIds.contains(operationVehicleId)) {
+                throw new AppException(
+                        "ATT_VEHICLE_FORBIDDEN",
+                        "You are not assigned to this vehicle",
+                        HttpStatus.FORBIDDEN);
+            }
+            return List.of(operationVehicleId);
+        }
+        if (!guideVehicleIds.isEmpty()) {
+            return guideVehicleIds;
+        }
+        return List.of();
     }
 
     private void ensureManagedActiveTour(UUID actorId, UUID tourId) {

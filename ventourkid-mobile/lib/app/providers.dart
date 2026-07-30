@@ -27,10 +27,16 @@ import '../features/newsfeed/data/datasources/newsfeed_remote_data_source.dart';
 import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
 import '../features/parent/data/datasources/parent_dashboard_remote_data_source.dart';
 import '../features/parent/data/datasources/parent_dashboard_remote_data_source_impl.dart';
+import '../features/parent/data/datasources/parent_link_remote_data_source.dart';
+import '../features/parent/data/datasources/parent_link_remote_data_source_impl.dart';
 import '../features/parent/data/repositories/parent_dashboard_repository_impl.dart';
+import '../features/parent/data/repositories/parent_link_repository_impl.dart';
 import '../features/parent/domain/repositories/parent_dashboard_repository.dart';
+import '../features/parent/domain/repositories/parent_link_repository.dart';
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_model.dart';
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_state.dart';
+import '../features/parent/presentation/viewmodels/parent_link_view_model.dart';
+import '../features/parent/presentation/viewmodels/parent_link_view_state.dart';
 import '../features/incident/data/datasources/incident_remote_data_source.dart';
 import '../features/incident/data/datasources/incident_remote_data_source_impl.dart';
 import '../features/incident/data/repositories/incident_repository_impl.dart';
@@ -103,6 +109,24 @@ final parentDashboardViewModelProvider =
       return ParentDashboardViewModel(
         ref.watch(parentDashboardRepositoryProvider),
       )..load();
+    });
+
+final parentLinkRemoteDataSourceProvider =
+    Provider<ParentLinkRemoteDataSource>((ref) {
+      return ParentLinkRemoteDataSourceImpl(ref.watch(dioClientProvider));
+    });
+
+final parentLinkRepositoryProvider = Provider<ParentLinkRepository>((ref) {
+  return ParentLinkRepositoryImpl(
+    ref.watch(parentLinkRemoteDataSourceProvider),
+  );
+});
+
+final parentLinkViewModelProvider =
+    StateNotifierProvider.autoDispose<ParentLinkViewModel, ParentLinkViewState>((
+      ref,
+    ) {
+      return ParentLinkViewModel(ref.watch(parentLinkRepositoryProvider));
     });
 
 final livestreamRemoteDataSourceProvider = Provider<LivestreamRemoteDataSource>(
