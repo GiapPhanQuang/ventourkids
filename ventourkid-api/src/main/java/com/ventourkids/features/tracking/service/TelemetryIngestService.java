@@ -55,7 +55,7 @@ public class TelemetryIngestService {
                 .orElseThrow(() -> new AppException("INVALID_DEVICE_CREDENTIAL", "Device not found", HttpStatus.UNAUTHORIZED));
 
         if ("REVOKED".equalsIgnoreCase(device.getProvisioningStatus())
-                || "REPLACED".equalsIgnoreCase(device.getTrackerState())) {
+                || "RETIRED".equalsIgnoreCase(device.getDeviceStatus())) {
             throw new AppException("INVALID_DEVICE_CREDENTIAL", "Device is not eligible for ingest", HttpStatus.UNAUTHORIZED);
         }
 
@@ -127,7 +127,7 @@ public class TelemetryIngestService {
                 .eventId(event.getId())
                 .deviceId(device.getId())
                 .assignmentId(event.getAssignmentId())
-                .trackerState(device.getTrackerState())
+                .signalStatus(device.getSignalStatus())
                 .status(qualityStatus)
                 .message("Telemetry ingested")
                 .receivedAt(now)
@@ -240,17 +240,11 @@ public class TelemetryIngestService {
         }
         if (request.getBatteryLevel() != null) {
             device.setBatteryLevel(request.getBatteryLevel());
-            if (request.getBatteryLevel() < 15) {
-                device.setTrackerState("LOW_BATTERY");
-                return;
-            }
         }
         if (request.getSignalQuality() != null) {
             device.setSignalQuality(request.getSignalQuality());
         }
-        if (!"REPLACED".equalsIgnoreCase(device.getTrackerState())) {
-            device.setTrackerState("ACTIVE");
-        }
+        device.setSignalStatus("ONLINE");
     }
 
     private String evaluateQuality(TelemetryIngestRequest request, String eventType) {

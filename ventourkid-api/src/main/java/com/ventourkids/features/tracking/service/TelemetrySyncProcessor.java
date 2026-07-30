@@ -52,7 +52,7 @@ public class TelemetrySyncProcessor {
                 lastLoc.put("speedKph", event.getSpeedKph() != null ? event.getSpeedKph().doubleValue() : 0.0);
                 lastLoc.put("headingDegrees", event.getHeadingDegrees() != null ? event.getHeadingDegrees().doubleValue() : 0.0);
                 lastLoc.put("batteryLevel", event.getBatteryLevel() != null ? event.getBatteryLevel() : 100);
-                lastLoc.put("trackerState", device.getTrackerState());
+                lastLoc.put("signalStatus", device.getSignalStatus());
                 lastLoc.put("recordedAt", event.getRecordedAt() != null ? event.getRecordedAt().toString() : Instant.now().toString());
 
                 assignment.setLastLocation(objectMapper.writeValueAsString(lastLoc));

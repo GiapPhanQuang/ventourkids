@@ -134,7 +134,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
     })
 
     validLocations.forEach((location, index) => {
-      const state = getStateMeta(location.trackerState)
+      const state = getStateMeta(location.signalStatus)
       const marker = new map4d.Marker({
         map,
         position: coordinateOf(location),

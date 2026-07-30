@@ -57,7 +57,7 @@ public class TelemetryDto {
         private UUID eventId;
         private UUID deviceId;
         private UUID assignmentId;
-        private String trackerState;
+        private String signalStatus;
         private String status;
         private String message;
         private Instant receivedAt;

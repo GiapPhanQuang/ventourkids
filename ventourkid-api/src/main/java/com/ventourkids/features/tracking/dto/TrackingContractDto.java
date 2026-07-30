@@ -47,7 +47,8 @@ public class TrackingContractDto {
         private BigDecimal accuracyMeters;
         private BigDecimal speedKph;
         private String qualityStatus;
-        private String trackerState;
+        private String signalStatus;
+        private String deviceStatus;
         private Integer batteryLevel;
         private Integer signalQuality;
         private Instant recordedAt;

@@ -80,7 +80,6 @@ public class TrackingSnapshotService {
     public List<TrackerLocationView> locationsForPlan(UUID operationPlanId) {
         return trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
                 .map(this::toLocation)
-                .filter(view -> view.getLatitude() != null && view.getLongitude() != null)
                 .toList();
     }
 
@@ -125,7 +124,8 @@ public class TrackingSnapshotService {
                 .latitude(lat)
                 .longitude(lng)
                 .speedKph(speed)
-                .trackerState(device != null ? device.getTrackerState() : null)
+                .signalStatus(device != null ? device.getSignalStatus() : "UNKNOWN")
+                .deviceStatus(device != null ? device.getDeviceStatus() : null)
                 .batteryLevel(battery != null ? battery : (device != null ? device.getBatteryLevel() : null))
                 .signalQuality(device != null ? device.getSignalQuality() : null)
                 .recordedAt(recordedAt)

@@ -49,7 +49,8 @@ public class TrackerReplacementService {
 
         // Update old device state to REPLACED
         gpsDeviceRepository.findById(oldAssignment.getDeviceId()).ifPresent(oldDev -> {
-            oldDev.setTrackerState("REPLACED");
+            oldDev.setDeviceStatus("RETIRED");
+            oldDev.setSignalStatus("UNKNOWN");
             gpsDeviceRepository.save(oldDev);
         });
 
@@ -80,7 +81,7 @@ public class TrackerReplacementService {
 
         newAssignment = trackerAssignmentRepository.save(newAssignment);
 
-        newDevice.setTrackerState("ACTIVE");
+        newDevice.setDeviceStatus("AVAILABLE");
         gpsDeviceRepository.save(newDevice);
 
         return TrackerAssignmentResponse.builder()
@@ -121,8 +122,8 @@ public class TrackerReplacementService {
                 "currentDeviceCode", oldDevice != null ? oldDevice.getDeviceCode() : "",
                 "newDeviceId", newDevice.getId(),
                 "newDeviceCode", newDevice.getDeviceCode(),
-                "newDeviceState", newDevice.getTrackerState(),
-                "compatible", !"REPLACED".equalsIgnoreCase(newDevice.getTrackerState())
+                "newDeviceState", newDevice.getDeviceStatus(),
+                "compatible", !"RETIRED".equalsIgnoreCase(newDevice.getDeviceStatus())
                         && !"REVOKED".equalsIgnoreCase(newDevice.getProvisioningStatus())
         );
     }

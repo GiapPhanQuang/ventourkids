@@ -55,7 +55,7 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         consumeTapEvents: true,
         infoWindow: MFInfoWindow(
           title: location.targetType == 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : 'Xe tour',
-          snippet: '${location.trackerState} · Pin ${location.batteryLevel ?? '-'}%',
+          snippet: '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}%',
         ),
         onTap: () => setState(() => _selectedLocation = location),
       ));
@@ -166,7 +166,7 @@ class _LocationPanel extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(location.trackerState, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(location.signalStatus, style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(
                     'Pin ${location.batteryLevel ?? '-'}% · '
                     '${location.speedKph?.toStringAsFixed(1) ?? '-'} km/h',
@@ -205,7 +205,7 @@ class _WebFallback extends StatelessWidget {
               )),
           ...locations.map((item) => ListTile(
                 leading: const Icon(Icons.directions_bus_outlined),
-                title: Text(item.trackerState),
+                title: Text(item.signalStatus),
                 subtitle: Text('${item.latitude}, ${item.longitude}'),
               )),
         ],

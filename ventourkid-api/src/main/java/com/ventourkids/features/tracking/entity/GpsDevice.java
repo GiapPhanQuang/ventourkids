@@ -29,9 +29,13 @@ public class GpsDevice {
     @Builder.Default
     private String credentialStatus = "ACTIVE";
 
-    @Column(name = "tracker_state", nullable = false, length = 20)
+    @Column(name = "signal_status", nullable = false, length = 20)
     @Builder.Default
-    private String trackerState = "UNASSIGNED";
+    private String signalStatus = "UNKNOWN";
+
+    @Column(name = "device_status", nullable = false, length = 20)
+    @Builder.Default
+    private String deviceStatus = "AVAILABLE";
 
     @Column(name = "provisioning_status", nullable = false, length = 30)
     @Builder.Default

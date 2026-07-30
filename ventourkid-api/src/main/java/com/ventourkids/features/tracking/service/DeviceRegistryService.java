@@ -43,7 +43,8 @@ public class DeviceRegistryService {
                 .deviceCode(deviceCode)
                 .credentialRef(credentialRef)
                 .credentialStatus("ACTIVE")
-                .trackerState("UNASSIGNED")
+                .signalStatus("UNKNOWN")
+                .deviceStatus("AVAILABLE")
                 .provisioningStatus(brokerEnabled ? "PROVISIONING" : "READY")
                 .build();
         device = gpsDeviceRepository.save(device);

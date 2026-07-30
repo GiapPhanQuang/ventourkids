@@ -89,9 +89,6 @@ public class TrackerAssignmentService {
 
         assignment = trackerAssignmentRepository.save(assignment);
 
-        device.setTrackerState("ACTIVE");
-        gpsDeviceRepository.save(device);
-
         return mapToResponse(assignment, device.getDeviceCode());
     }
 
@@ -115,10 +112,6 @@ public class TrackerAssignmentService {
         assignment.setActive(false);
         trackerAssignmentRepository.save(assignment);
 
-        gpsDeviceRepository.findById(assignment.getDeviceId()).ifPresent(device -> {
-            device.setTrackerState("UNASSIGNED");
-            gpsDeviceRepository.save(device);
-        });
     }
 
     public List<TrackerAssignmentResponse> getAssignmentsByOperationPlan(UUID operationPlanId) {
@@ -148,9 +141,9 @@ public class TrackerAssignmentService {
     }
 
     private void guardDeviceAvailable(GpsDevice device) {
-        if (!"UNASSIGNED".equalsIgnoreCase(device.getTrackerState())) {
+        if (!"AVAILABLE".equalsIgnoreCase(device.getDeviceStatus())) {
             throw new IllegalArgumentException(
-                    "Device is not available for assignment (state: " + device.getTrackerState()
+                    "Device is not available for assignment (state: " + device.getDeviceStatus()
                             + "). Unassign it first or use the replace endpoint.");
         }
     }

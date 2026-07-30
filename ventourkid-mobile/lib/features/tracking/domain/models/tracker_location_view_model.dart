@@ -4,7 +4,8 @@ class TrackerLocationViewModel {
     required this.targetType,
     required this.latitude,
     required this.longitude,
-    required this.trackerState,
+    required this.signalStatus,
+    this.deviceStatus,
     required this.recordedAt,
     this.targetId,
     this.deviceId,
@@ -27,7 +28,8 @@ class TrackerLocationViewModel {
   final double? accuracyMeters;
   final double? speedKph;
   final String? qualityStatus;
-  final String trackerState;
+  final String signalStatus;
+  final String? deviceStatus;
   final int? batteryLevel;
   final int? signalQuality;
   final String? sourceType;
@@ -53,7 +55,8 @@ class TrackerLocationViewModel {
       accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble(),
       speedKph: (json['speedKph'] as num?)?.toDouble(),
       qualityStatus: json['qualityStatus'] as String?,
-      trackerState: json['trackerState'] as String? ?? 'UNKNOWN',
+      signalStatus: json['signalStatus'] as String? ?? 'UNKNOWN',
+      deviceStatus: json['deviceStatus'] as String?,
       batteryLevel: (json['batteryLevel'] as num?)?.toInt(),
       signalQuality: (json['signalQuality'] as num?)?.toInt(),
       sourceType: json['sourceType'] as String?,
@@ -63,7 +66,7 @@ class TrackerLocationViewModel {
     );
   }
 
-  TrackerLocationViewModel copyWith({String? trackerState}) {
+  TrackerLocationViewModel copyWith({String? signalStatus, String? deviceStatus}) {
     return TrackerLocationViewModel(
       assignmentId: assignmentId,
       targetType: targetType,
@@ -74,7 +77,8 @@ class TrackerLocationViewModel {
       accuracyMeters: accuracyMeters,
       speedKph: speedKph,
       qualityStatus: qualityStatus,
-      trackerState: trackerState ?? this.trackerState,
+      signalStatus: signalStatus ?? this.signalStatus,
+      deviceStatus: deviceStatus,
       batteryLevel: batteryLevel,
       signalQuality: signalQuality,
       sourceType: sourceType,
@@ -95,7 +99,8 @@ class TrackerLocationViewModel {
       'accuracyMeters': accuracyMeters,
       'speedKph': speedKph,
       'qualityStatus': qualityStatus,
-      'trackerState': trackerState,
+      'signalStatus': signalStatus,
+      'deviceStatus': deviceStatus,
       'batteryLevel': batteryLevel,
       'signalQuality': signalQuality,
       'sourceType': sourceType,

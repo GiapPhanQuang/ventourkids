@@ -83,7 +83,7 @@ function connectionMeta(state) {
 }
 
 function TrackerRow({ location, eta, selected, onSelect }) {
-  const state = getStateMeta(location.trackerState)
+  const state = getStateMeta(location.signalStatus)
   return (
     <ListItemButton
       onClick={onSelect}
@@ -107,7 +107,7 @@ function TrackerRow({ location, eta, selected, onSelect }) {
           <Typography variant="caption" sx={{ color: state.color, fontWeight: 700 }}>{state.label}</Typography>
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
-          {location.assignmentId?.slice(0, 8) || 'Chưa có mã'} · {formatTime(location.recordedAt)}
+          {location.deviceCode || location.assignmentId?.slice(0, 8) || 'Chưa có mã'} · {location.latitude == null || location.longitude == null ? 'Chưa nhận vị trí' : formatTime(location.recordedAt)}
         </Typography>
         {eta?.estimatedArrivalAt && (
           <Typography variant="caption" color={eta.delayed ? 'warning.main' : 'text.secondary'}>
@@ -124,6 +124,7 @@ function LocationDetails({ location }) {
     return <Typography variant="body2" color="text.secondary">Chọn một xe để xem dữ liệu gần nhất.</Typography>
   }
   const details = [
+    ['Vị trí', location.latitude == null || location.longitude == null ? 'Chưa nhận telemetry' : `${Number(location.latitude).toFixed(6)}, ${Number(location.longitude).toFixed(6)}`],
     ['Ghi nhận', formatTime(location.recordedAt, true)],
     ['Độ trễ', location.lastSeenAgeSeconds == null ? '-' : `${location.lastSeenAgeSeconds} giây`],
     ['Độ chính xác', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
@@ -269,7 +270,7 @@ export default function TrackingPage() {
   const filteredLocations = useMemo(() => {
     const query = deviceFilter.trim().toLowerCase()
     if (!query) return tracking.locations
-    return tracking.locations.filter((item) => [item.assignmentId, item.targetType, item.trackerState]
+    return tracking.locations.filter((item) => [item.assignmentId, item.deviceCode, item.targetType, item.signalStatus]
       .some((value) => value?.toLowerCase().includes(query)))
   }, [deviceFilter, tracking.locations])
 
@@ -283,8 +284,8 @@ export default function TrackingPage() {
   const connection = connectionMeta(tracking.connectionState)
   const stats = {
     vehicles: tracking.locations.filter((item) => item.targetType === 'VEHICLE').length,
-    online: tracking.locations.filter((item) => item.trackerState === 'ACTIVE').length,
-    offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.trackerState)).length,
+    online: tracking.locations.filter((item) => item.signalStatus === 'ONLINE').length,
+    offline: tracking.locations.filter((item) => ['STALE', 'OFFLINE'].includes(item.signalStatus)).length,
     alerts: tracking.activeAlerts.length,
   }
   const canAcknowledge = hasAnyPermission(user, [PERMISSIONS.TRACKING_ALERT_MANAGE])
@@ -458,7 +459,7 @@ export default function TrackingPage() {
                   />
                 ))}
               </List>
-              {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có vị trí hợp lệ.</Typography>}
+              {!filteredLocations.length && !tracking.loading && <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>Chưa có thiết bị GPS đang hoạt động cho chuyến đi này.</Typography>}
               {tracking.loading && <CircularProgress size={24} sx={{ alignSelf: 'center', my: 3 }} />}
               <Divider sx={{ my: 1 }} />
               <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.5 }}>Vị trí gần nhất</Typography>
