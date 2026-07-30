@@ -94,7 +94,7 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
 
     private PublicTourPackageResponse toResponse(TourPackage tourPackage) {
         List<TourPackageItineraryItem> items = itineraryItemRepository
-                .findByTourPackage_IdOrderBySortOrderAscStartTimeAsc(tourPackage.getId());
+                .findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(tourPackage.getId());
 
         // Anchor slots (PICKUP/DROPOFF) have no partner destination — exclude them here.
         List<String> destinationNames = items.stream()
@@ -108,11 +108,13 @@ public class PublicTourPackageServiceImpl implements PublicTourPackageService {
         List<PublicTourPackageResponse.PublicItineraryItemResponse> itinerary = items.stream()
                 .map(item -> item.getActivity() != null
                         ? new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                item.getStartTime(),
+                                item.getDayNo(),
+                                item.getTimeOfDay(),
                                 item.getActivity().getName(),
                                 item.getActivity().getDestination().getName())
                         : new PublicTourPackageResponse.PublicItineraryItemResponse(
-                                item.getStartTime(),
+                                item.getDayNo(),
+                                item.getTimeOfDay(),
                                 item.getKind() == ActivityKind.PICKUP
                                         ? "Đón học sinh tại trường"
                                         : "Trả học sinh tại trường",

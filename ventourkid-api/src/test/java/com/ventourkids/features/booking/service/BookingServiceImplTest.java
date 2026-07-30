@@ -324,6 +324,15 @@ class BookingServiceImplTest {
         assertThat(response.id()).isEqualTo(BOOKING_ID);
     }
 
+    @Test
+    void findById_withTourOperatorStaff_shouldReturnBookingForWorkspaceSummary() {
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+
+        BookingResponse response = bookingService.findById(BOOKING_ID, null, Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(response.id()).isEqualTo(BOOKING_ID);
+    }
+
     // === findAll() — Sales Staff queue shows only bookings assigned to them (round-robin) ===
     @Test
     void findAll_withSalesStaff_shouldQueryOnlyBookingsAssignedToThem() {
@@ -334,6 +343,18 @@ class BookingServiceImplTest {
 
         assertThat(result).hasSize(1);
         org.mockito.Mockito.verify(bookingRepository).findBySalesStaffProfileId(SALES_STAFF_PROFILE_ID);
+    }
+
+    @Test
+    void findAll_withTourOperatorStaff_andNullProfileId_shouldListAllWithoutFindByIdNull() {
+        when(bookingRepository.findAll()).thenReturn(List.of(bookingWithStatus(BookingStatus.CONFIRMED)));
+
+        List<BookingResponse> result = bookingService.findAll(null, Set.of("TOUR_OPERATOR_STAFF"));
+
+        assertThat(result).hasSize(1);
+        org.mockito.Mockito.verify(bookingRepository).findAll();
+        org.mockito.Mockito.verify(schoolRepresentativeProfileRepository, org.mockito.Mockito.never())
+                .findById(null);
     }
 
     // === Seat+snapshot (2026-07-12): booking mang school_id (party), quyền theo TRƯỜNG ===
@@ -474,6 +495,34 @@ class BookingServiceImplTest {
                 bookingService.recordRejection(BOOKING_ID, "Lý do", OTHER_SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
 
         assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+    }
+
+    // === cancel() — ADR-ALT-01: school rep không hủy booking OFFLINE ===
+    @Test
+    void cancel_offlineBySchoolRep_shouldThrowChannelInvalid() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingService.cancel(BOOKING_ID, "Không cần nữa", Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+        org.mockito.Mockito.verify(bookingStateMachine, org.mockito.Mockito.never())
+                .transition(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancel_offlineBySales_shouldTransition() {
+        Booking booking = offlineProposalSentBooking();
+        booking.setStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        bookingService.cancel(BOOKING_ID, "Trường đổi ý", Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID);
+
+        org.mockito.Mockito.verify(bookingStateMachine).transition(booking,
+                BookingTransitionEvent.CANCEL, Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, "Trường đổi ý");
     }
 
     // === create() — round-robin Sales Staff assignment for school-rep-created bookings ===

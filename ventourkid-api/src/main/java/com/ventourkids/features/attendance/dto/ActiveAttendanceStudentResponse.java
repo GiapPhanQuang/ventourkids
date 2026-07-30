@@ -10,6 +10,7 @@ public record ActiveAttendanceStudentResponse(
         LocalDate dateOfBirth,
         String gender,
         UUID classId,
-        String className
+        String className,
+        UUID operationVehicleId
 ) {
 }

@@ -38,8 +38,13 @@ enum IncidentType {
         orElse: () => IncidentType.other,
       );
 
-  String toJson() => name.replaceAllMapped(
-        RegExp(r'([A-Z])'),
-        (m) => '_${m.group(0)!.toUpperCase()}',
-      ).toUpperCase().replaceFirst('_', '');
+  String toJson() => switch (this) {
+        IncidentType.medical => 'MEDICAL',
+        IncidentType.behavioral => 'BEHAVIORAL',
+        IncidentType.injury => 'INJURY',
+        IncidentType.lostStudent => 'LOST_STUDENT',
+        IncidentType.delay => 'DELAY',
+        IncidentType.propertyDamage => 'PROPERTY_DAMAGE',
+        IncidentType.other => 'OTHER',
+      };
 }

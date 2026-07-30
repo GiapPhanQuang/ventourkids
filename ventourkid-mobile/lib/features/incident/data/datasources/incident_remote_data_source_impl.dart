@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../../../core/network/dio_client.dart';
 import '../mappers/incident_report_payload_mapper.dart';
 import '../models/incident_report_model.dart';
@@ -29,6 +31,28 @@ class IncidentRemoteDataSourceImpl implements IncidentRemoteDataSource {
     final response =
         await _dio.dio.post('$_base/$incidentId/evidence', data: body);
     return IncidentEvidenceModel.fromJson(response.data['data']);
+  }
+
+  @override
+  Future<Map<String, dynamic>> uploadEvidenceFile({
+    required String tourId,
+    required String path,
+    required String filename,
+  }) async {
+    final form = FormData.fromMap({
+      'tourId': tourId,
+      'file': await MultipartFile.fromFile(
+        path,
+        filename: filename,
+        contentType: MultipartFile.lookupMediaType(filename),
+      ),
+    });
+    final response = await _dio.dio.post(
+      '$_base/evidence-files',
+      data: form,
+      options: Options(contentType: 'multipart/form-data'),
+    );
+    return Map<String, dynamic>.from(response.data['data'] as Map);
   }
 
   @override

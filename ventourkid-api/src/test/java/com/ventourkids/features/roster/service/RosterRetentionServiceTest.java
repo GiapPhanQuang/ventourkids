@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,8 +30,11 @@ class RosterRetentionServiceTest {
             mock(BookingRosterAccompanyingRepository.class);
     private final RosterImportBatchRepository batchRepository = mock(RosterImportBatchRepository.class);
     private final RosterAuditService auditService = mock(RosterAuditService.class);
+    private final com.ventourkids.features.roster.repository.RosterStudentMedicalRepository medicalRepository =
+            mock(com.ventourkids.features.roster.repository.RosterStudentMedicalRepository.class);
     private final RosterRetentionService service =
-            new RosterRetentionService(rosterStudentRepository, accompanyingRepository, batchRepository, auditService);
+            new RosterRetentionService(rosterStudentRepository, accompanyingRepository, batchRepository, auditService,
+                    medicalRepository);
 
     @Test
     void anonymizesExpiredActiveRosterRowsAndBatches() {
@@ -62,6 +66,7 @@ class RosterRetentionServiceTest {
 
         when(rosterStudentRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
                 now, RosterStatus.ACTIVE)).thenReturn(List.of(row));
+        when(medicalRepository.findByRosterStudentIdIn(any())).thenReturn(List.of());
         when(accompanyingRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndRosterStatus(
                 now, AccompanyingRosterStatus.ACTIVE)).thenReturn(List.of());
         when(batchRepository.findByRetentionExpiresAtBeforeAndAnonymizedAtIsNullAndStatusNot(

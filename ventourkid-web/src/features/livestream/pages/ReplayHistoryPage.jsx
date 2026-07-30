@@ -50,8 +50,8 @@ export default function ReplayHistoryPage() {
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>
             Dashboard
           </Link>
-          <Link component={RouterLink} to="/tours" underline="hover" sx={{ fontSize: 13 }}>
-            Tours
+          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>
+            Livestream
           </Link>
           <Link
             component={RouterLink}
@@ -59,7 +59,7 @@ export default function ReplayHistoryPage() {
             underline="hover"
             sx={{ fontSize: 13 }}
           >
-            Livestream
+            Phiên phát
           </Link>
           <Typography color="text.primary" sx={{ fontSize: 13, fontWeight: 600 }}>
             Lịch sử phát sóng
@@ -68,7 +68,7 @@ export default function ReplayHistoryPage() {
       </Stack>
 
       {/* ── Header ────────────────────────────────────────────────────────── */}
-      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 0.5 }}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 0.5 }}>
         <OndemandVideoOutlinedIcon sx={{ color: '#4299E1', fontSize: 24 }} />
         <Typography sx={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.5px' }}>
           Lịch sử phát sóng
@@ -87,7 +87,7 @@ export default function ReplayHistoryPage() {
 
       {/* ── Loading ───────────────────────────────────────────────────────── */}
       {isLoading && (
-        <Stack alignItems="center" sx={{ py: 8 }}>
+        <Stack sx={{ alignItems: 'center', py: 8 }}>
           <CircularProgress size={36} sx={{ color: '#4299E1' }} />
           <Typography color="text.secondary" sx={{ fontSize: 13, mt: 2 }}>
             Đang tải danh sách…

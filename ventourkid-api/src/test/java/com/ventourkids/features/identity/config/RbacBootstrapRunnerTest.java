@@ -48,6 +48,24 @@ class RbacBootstrapRunnerTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(tourGuide.getPermissions())
-                .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE");
+                .contains("LIVESTREAM_MANAGE", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE",
+                        "INCIDENT_REPORT", "INCIDENT_VIEW");
+    }
+
+    @Test
+    void addsMissingDefaultPermissionsWithoutRemovingCustomOnes() {
+        RoleRepository roleRepository = mock(RoleRepository.class);
+        Role existing = new Role();
+        existing.setCode(AccountRole.TOUR_OPERATOR_STAFF.name());
+        existing.setPermissions(java.util.List.of("PROFILE_READ", "CUSTOM_ONLY"));
+        when(roleRepository.findByCode(any())).thenReturn(Optional.of(existing));
+        when(roleRepository.save(any(Role.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        RbacBootstrapRunner runner = new RbacBootstrapRunner(roleRepository);
+        runner.run(mock(ApplicationArguments.class));
+
+        verify(roleRepository, atLeastOnce()).save(existing);
+        assertThat(existing.getPermissions())
+                .contains("CUSTOM_ONLY", "ATTENDANCE_OPERATE", "OPERATIONPLAN_MANAGE");
     }
 }

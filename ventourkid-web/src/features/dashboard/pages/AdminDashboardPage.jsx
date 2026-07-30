@@ -104,15 +104,15 @@ function MetricCard({ item, value }) {
         '&:hover': { boxShadow: '0 6px 18px rgba(0,0,0,.08)', transform: 'translateY(-2px)' },
       }}
     >
-      <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-        <Typography color="text.secondary" variant="body2" fontWeight={500}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <Typography color="text.secondary" variant="body2" sx={{ fontWeight: 500 }}>
           {item.label}
         </Typography>
         <Box sx={{ bgcolor: item.tint, color: item.color, borderRadius: 1.5, p: 0.75 }}>
           <Icon fontSize="small" />
         </Box>
       </Stack>
-      <Typography sx={{ color: item.color, mt: 1.5 }} variant="h4" fontWeight={800}>
+      <Typography sx={{ fontWeight: 800, color: item.color, mt: 1.5 }} variant="h4">
         {value ?? 0}
       </Typography>
     </Paper>
@@ -153,9 +153,9 @@ function AccountStatusChart({ dashboard }) {
       elevation={0}
       sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2.5, height: '100%' }}
     >
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
         <SupervisorAccountOutlinedIcon color="primary" fontSize="small" />
-        <Typography variant="h6" fontWeight={700}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>
           Trạng thái tài khoản
         </Typography>
       </Stack>
@@ -189,10 +189,10 @@ function AccountStatusChart({ dashboard }) {
           />
         </PieChart>
       </ResponsiveContainer>
-      <Stack direction="row" justifyContent="center" spacing={3} sx={{ mt: 1 }}>
+      <Stack direction="row" spacing={3} sx={{ justifyContent: 'center', mt: 1 }}>
         {data.map((d, i) => (
-          <Stack key={d.name} alignItems="center" spacing={0.25}>
-            <Typography variant="h6" fontWeight={700} sx={{ color: DONUT_COLORS[i] }}>
+          <Stack key={d.name} spacing={0.25} sx={{ alignItems: 'center' }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, color: DONUT_COLORS[i] }}>
               {total > 0 ? Math.round((d.value / total) * 100) : 0}%
             </Typography>
             <Typography variant="caption" color="text.secondary">
@@ -224,9 +224,9 @@ function SchoolsChart({ dashboard }) {
       elevation={0}
       sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2.5, height: '100%' }}
     >
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
         <SchoolOutlinedIcon color="primary" fontSize="small" />
-        <Typography variant="h6" fontWeight={700}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>
           Trạng thái trường học
         </Typography>
       </Stack>
@@ -260,10 +260,10 @@ function SchoolsChart({ dashboard }) {
           />
         </PieChart>
       </ResponsiveContainer>
-      <Stack direction="row" justifyContent="center" spacing={3} sx={{ mt: 1 }}>
+      <Stack direction="row" spacing={3} sx={{ justifyContent: 'center', mt: 1 }}>
         {data.map((d, i) => (
-          <Stack key={d.name} alignItems="center" spacing={0.25}>
-            <Typography variant="h6" fontWeight={700} sx={{ color: SCHOOL_COLORS[i] }}>
+          <Stack key={d.name} spacing={0.25} sx={{ alignItems: 'center' }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, color: SCHOOL_COLORS[i] }}>
               {total > 0 ? Math.round((d.value / total) * 100) : 0}%
             </Typography>
             <Typography variant="caption" color="text.secondary">
@@ -297,7 +297,7 @@ const CustomRoleTooltip = ({ active, payload }) => {
         boxShadow: '0 4px 12px rgba(0,0,0,.1)',
       }}
     >
-      <Typography fontWeight={700} variant="body2">{name}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>{name}</Typography>
       <Typography color="text.secondary" variant="caption">{accountCount} tài khoản</Typography>
     </Box>
   )
@@ -316,10 +316,10 @@ function RoleAccountsChart({ roles = [] }) {
       elevation={0}
       sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2.5 }}
     >
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-        <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <AdminPanelSettingsOutlinedIcon color="primary" fontSize="small" />
-          <Typography variant="h6" fontWeight={700}>
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>
             Tài khoản theo vai trò
           </Typography>
         </Stack>
@@ -359,8 +359,8 @@ function RoleAccountsChart({ roles = [] }) {
       {/* Legend table */}
       <Stack spacing={1} sx={{ mt: 2 }}>
         {roles.slice(0, 5).map((role, index) => (
-          <Stack key={role.roleId} direction="row" justifyContent="space-between" alignItems="center">
-            <Stack direction="row" spacing={1} alignItems="center">
+          <Stack key={role.roleId} direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Box
                 sx={{
                   width: 10,
@@ -370,11 +370,11 @@ function RoleAccountsChart({ roles = [] }) {
                   flexShrink: 0,
                 }}
               />
-              <Typography variant="body2" fontWeight={600} noWrap>
+              <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
                 {role.name}
               </Typography>
             </Stack>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Typography variant="caption" color="text.secondary">
                 {role.accountCount ?? 0} tài khoản
               </Typography>
@@ -399,9 +399,9 @@ function SystemHealthPanel({ services = [] }) {
       elevation={0}
       sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2.5 }}
     >
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
         <MonitorHeartOutlinedIcon color="primary" fontSize="small" />
-        <Typography variant="h6" fontWeight={700}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>
           System health
         </Typography>
       </Stack>
@@ -418,8 +418,8 @@ function SystemHealthPanel({ services = [] }) {
                 p: 2,
               }}
             >
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography fontWeight={700}>{service.name}</Typography>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Typography sx={{ fontWeight: 700 }}>{service.name}</Typography>
                 <Chip
                   label={service.status}
                   color={service.status === 'UP' ? 'success' : 'warning'}
@@ -447,13 +447,11 @@ function RecentAuditPanel({ events = [], navigate }) {
     >
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="center"
-        sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }}
+        sx={{ justifyContent: 'space-between', alignItems: 'center', p: 2, borderBottom: '1px solid', borderColor: 'divider' }}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <HistoryOutlinedIcon color="primary" fontSize="small" />
-          <Typography variant="h6" fontWeight={700}>
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>
             Audit gần đây
           </Typography>
         </Stack>
@@ -472,8 +470,8 @@ function RecentAuditPanel({ events = [], navigate }) {
             key={event.id}
             direction="row"
             spacing={1.5}
-            alignItems="flex-start"
             sx={{
+              alignItems: 'flex-start',
               px: 1.5,
               py: 1.25,
               borderRadius: 1.5,
@@ -493,7 +491,7 @@ function RecentAuditPanel({ events = [], navigate }) {
               }}
             />
             <Box sx={{ minWidth: 0 }}>
-              <Typography fontWeight={700} variant="body2" noWrap>
+              <Typography variant="body2" noWrap sx={{ fontWeight: 700 }}>
                 {event.action}
               </Typography>
               <Typography color="text.secondary" variant="caption">
@@ -528,7 +526,7 @@ function AdminDashboardPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {/* Header */}
       <Box>
-        <Typography variant="h4" fontWeight={800}>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>
           Admin Dashboard
         </Typography>
         <Typography color="text.secondary">

@@ -2,10 +2,14 @@ package com.ventourkids.management.tourguide.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.entity.AccountRoleAssignment;
+import com.ventourkids.features.identity.entity.Role;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.AccountRepository;
 import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
+import com.ventourkids.features.identity.repository.RoleRepository;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.management.tourguide.dto.QuickAddTourGuideRequest;
 import com.ventourkids.management.tourguide.dto.RegisterTourGuideRequest;
 import com.ventourkids.management.tourguide.dto.TourGuideResponse;
 import com.ventourkids.management.tourguide.dto.UnregisteredAccountResponse;
@@ -51,6 +55,8 @@ class TourGuideServiceImplTest {
     @Mock
     private AccountRoleAssignmentRepository accountRoleAssignmentRepository;
     @Mock
+    private RoleRepository roleRepository;
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private TourGuideService service;
@@ -58,7 +64,7 @@ class TourGuideServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new TourGuideServiceImpl(tourGuideProfileRepository, accountRepository,
-                accountRoleAssignmentRepository, eventPublisher);
+                accountRoleAssignmentRepository, roleRepository, eventPublisher);
     }
 
     private Account makeTourGuideAccount() {
@@ -124,6 +130,146 @@ class TourGuideServiceImplTest {
 
         assertThat(res.licenseUrl()).isEqualTo("https://x/license.pdf");
         assertThat(res.guideCode()).isEqualTo("TG-0001");
+    }
+
+    // ===== quickAdd (2026-07-24) — HDV không thuộc biên chế, chỉ tên+SĐT, account chưa có mật khẩu =====
+
+    @Test
+    void quickAdd_createsAccountRoleAndProfileWithoutPassword() {
+        Role tourGuideRole = new Role();
+        tourGuideRole.setId(UUID.randomUUID());
+        tourGuideRole.setCode(ROLE_TOUR_GUIDE);
+        when(accountRepository.existsByPhoneNumber("0911222333")).thenReturn(false);
+        when(roleRepository.findByCode(ROLE_TOUR_GUIDE)).thenReturn(Optional.of(tourGuideRole));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(tourGuideProfileRepository.nextGuideCodeSeq()).thenReturn(9L);
+        when(tourGuideProfileRepository.save(any(TourGuideProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuickAddTourGuideRequest req = new QuickAddTourGuideRequest();
+        req.setFullName("Nguyễn Văn Hùng");
+        req.setPhone("0911222333");
+        TourGuideResponse res = service.quickAdd(req, ACTOR_ACCOUNT_ID);
+
+        assertThat(res.guideCode()).isEqualTo("TG-0009");
+        assertThat(res.status()).isEqualTo(TourGuideStatus.ACTIVE);
+        assertThat(res.fullName()).isEqualTo("Nguyễn Văn Hùng");
+        assertThat(res.phoneNumber()).isEqualTo("0911222333");
+
+        ArgumentCaptor<Account> accountCaptor = ArgumentCaptor.forClass(Account.class);
+        verify(accountRepository).save(accountCaptor.capture());
+        assertThat(accountCaptor.getValue().getPasswordHash()).isNull();
+        assertThat(accountCaptor.getValue().getEmail()).isNull();
+
+        ArgumentCaptor<AccountRoleAssignment> assignmentCaptor = ArgumentCaptor.forClass(AccountRoleAssignment.class);
+        verify(accountRoleAssignmentRepository).save(assignmentCaptor.capture());
+        assertThat(assignmentCaptor.getValue().getRole()).isEqualTo(tourGuideRole);
+    }
+
+    // attrs (2026-07-24) — bucket jsonb tự do cho thông tin ngoài guideCode/licenseUrl
+    @Test
+    void quickAdd_withAttrs_savesThemOnProfile() {
+        Role tourGuideRole = new Role();
+        tourGuideRole.setId(UUID.randomUUID());
+        tourGuideRole.setCode(ROLE_TOUR_GUIDE);
+        when(accountRepository.existsByPhoneNumber("0911222333")).thenReturn(false);
+        when(roleRepository.findByCode(ROLE_TOUR_GUIDE)).thenReturn(Optional.of(tourGuideRole));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(tourGuideProfileRepository.nextGuideCodeSeq()).thenReturn(9L);
+        when(tourGuideProfileRepository.save(any(TourGuideProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuickAddTourGuideRequest req = new QuickAddTourGuideRequest();
+        req.setFullName("Nguyễn Văn Hùng");
+        req.setPhone("0911222333");
+        req.setAttrs(java.util.Map.of("dateOfBirth", "1990-01-01", "languages", "Tiếng Anh"));
+        TourGuideResponse res = service.quickAdd(req, ACTOR_ACCOUNT_ID);
+
+        assertThat(res.attrs()).containsEntry("dateOfBirth", "1990-01-01").containsEntry("languages", "Tiếng Anh");
+    }
+
+    @Test
+    void update_withNullAttrs_keepsExistingAttrs() {
+        Account account = makeTourGuideAccount();
+        TourGuideProfile profile = makeProfile(account, TourGuideStatus.ACTIVE);
+        profile.setAttrs(java.util.Map.of("idNumber", "001099012345"));
+        when(tourGuideProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+        when(tourGuideProfileRepository.save(any(TourGuideProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateTourGuideRequest req = new UpdateTourGuideRequest();
+        req.setLicenseUrl("https://new/license.pdf");
+        TourGuideResponse res = service.update(profile.getId(), req, ACTOR_ACCOUNT_ID);
+
+        assertThat(res.attrs()).containsEntry("idNumber", "001099012345");
+    }
+
+    @Test
+    void update_withAttrs_overwritesExistingAttrs() {
+        Account account = makeTourGuideAccount();
+        TourGuideProfile profile = makeProfile(account, TourGuideStatus.ACTIVE);
+        profile.setAttrs(java.util.Map.of("idNumber", "old"));
+        when(tourGuideProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+        when(tourGuideProfileRepository.save(any(TourGuideProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateTourGuideRequest req = new UpdateTourGuideRequest();
+        req.setAttrs(java.util.Map.of("idNumber", "new", "note", "Ưu tiên tuyến miền Trung"));
+        TourGuideResponse res = service.update(profile.getId(), req, ACTOR_ACCOUNT_ID);
+
+        assertThat(res.attrs()).containsEntry("idNumber", "new").containsEntry("note", "Ưu tiên tuyến miền Trung");
+    }
+
+    @Test
+    void quickAdd_withGuideCode_usesProvidedCodeInsteadOfSequence() {
+        Role tourGuideRole = new Role();
+        tourGuideRole.setId(UUID.randomUUID());
+        tourGuideRole.setCode(ROLE_TOUR_GUIDE);
+        when(accountRepository.existsByPhoneNumber("0911222444")).thenReturn(false);
+        when(tourGuideProfileRepository.findByGuideCode("HDV-QT-005")).thenReturn(Optional.empty());
+        when(roleRepository.findByCode(ROLE_TOUR_GUIDE)).thenReturn(Optional.of(tourGuideRole));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(tourGuideProfileRepository.save(any(TourGuideProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuickAddTourGuideRequest req = new QuickAddTourGuideRequest();
+        req.setFullName("Đỗ Văn Kiên");
+        req.setPhone("0911222444");
+        req.setGuideCode("HDV-QT-005");
+        TourGuideResponse res = service.quickAdd(req, ACTOR_ACCOUNT_ID);
+
+        assertThat(res.guideCode()).isEqualTo("HDV-QT-005");
+        verify(tourGuideProfileRepository, never()).nextGuideCodeSeq();
+    }
+
+    @Test
+    void quickAdd_withGuideCodeAlreadyTaken_throwsConflictAndNeverCreatesAccount() {
+        when(accountRepository.existsByPhoneNumber("0911222555")).thenReturn(false);
+        when(tourGuideProfileRepository.findByGuideCode("HDV-QT-005"))
+                .thenReturn(Optional.of(makeProfile(makeTourGuideAccount(), TourGuideStatus.ACTIVE)));
+
+        QuickAddTourGuideRequest req = new QuickAddTourGuideRequest();
+        req.setFullName("Đỗ Văn Kiên");
+        req.setPhone("0911222555");
+        req.setGuideCode("HDV-QT-005");
+
+        AppException ex = assertThrows(AppException.class, () -> service.quickAdd(req, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("TGD_GUIDE_CODE_ALREADY_EXISTS");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        verify(accountRepository, never()).save(any());
+        verify(tourGuideProfileRepository, never()).save(any());
+    }
+
+    @Test
+    void quickAdd_whenPhoneAlreadyRegistered_throwsConflictAndNeverSaves() {
+        when(accountRepository.existsByPhoneNumber("0911222333")).thenReturn(true);
+
+        QuickAddTourGuideRequest req = new QuickAddTourGuideRequest();
+        req.setFullName("Nguyễn Văn Hùng");
+        req.setPhone("0911222333");
+
+        AppException ex = assertThrows(AppException.class, () -> service.quickAdd(req, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("TGD_PHONE_ALREADY_EXISTS");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        verify(accountRepository, never()).save(any());
+        verify(tourGuideProfileRepository, never()).save(any());
     }
 
     // TGD-TC-002 — Oracle: ADR-RESOURCE-01 §AI Constraint 4 (registry không tự gán role) → 422
@@ -234,6 +380,56 @@ class TourGuideServiceImplTest {
         assertThat(res.licenseUrl()).isEqualTo("https://new/license.pdf");
         assertThat(res.guideCode()).isEqualTo("TG-0007");
         assertThat(res.accountId()).isEqualTo(account.getId());
+    }
+
+    // guideCode editable (2026-07-24) — operator ghi đè mã hệ thống bằng số thẻ HDV thật khi đã biết
+    @Test
+    void update_withNewGuideCode_savesIt() {
+        Account account = makeTourGuideAccount();
+        TourGuideProfile profile = makeProfile(account, TourGuideStatus.ACTIVE);
+        when(tourGuideProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+        when(tourGuideProfileRepository.findByGuideCode("HDV-QT-001234")).thenReturn(Optional.empty());
+        when(tourGuideProfileRepository.save(any(TourGuideProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateTourGuideRequest req = new UpdateTourGuideRequest();
+        req.setGuideCode("HDV-QT-001234");
+        TourGuideResponse res = service.update(profile.getId(), req, ACTOR_ACCOUNT_ID);
+
+        assertThat(res.guideCode()).isEqualTo("HDV-QT-001234");
+    }
+
+    @Test
+    void update_withGuideCodeTakenByAnotherProfile_throwsConflictAndNeverSaves() {
+        Account account = makeTourGuideAccount();
+        TourGuideProfile profile = makeProfile(account, TourGuideStatus.ACTIVE);
+        TourGuideProfile other = makeProfile(makeTourGuideAccount(), TourGuideStatus.ACTIVE);
+        other.setGuideCode("HDV-QT-001234");
+        when(tourGuideProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+        when(tourGuideProfileRepository.findByGuideCode("HDV-QT-001234")).thenReturn(Optional.of(other));
+
+        UpdateTourGuideRequest req = new UpdateTourGuideRequest();
+        req.setGuideCode("HDV-QT-001234");
+
+        AppException ex = assertThrows(AppException.class,
+                () -> service.update(profile.getId(), req, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("TGD_GUIDE_CODE_ALREADY_EXISTS");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        verify(tourGuideProfileRepository, never()).save(any());
+    }
+
+    @Test
+    void update_withBlankGuideCode_keepsExisting() {
+        Account account = makeTourGuideAccount();
+        TourGuideProfile profile = makeProfile(account, TourGuideStatus.ACTIVE);
+        when(tourGuideProfileRepository.findById(profile.getId())).thenReturn(Optional.of(profile));
+        when(tourGuideProfileRepository.save(any(TourGuideProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateTourGuideRequest req = new UpdateTourGuideRequest();
+        TourGuideResponse res = service.update(profile.getId(), req, ACTOR_ACCOUNT_ID);
+
+        assertThat(res.guideCode()).isEqualTo("TG-0007");
+        verify(tourGuideProfileRepository, never()).findByGuideCode(any());
     }
 
     // TGD-TC-006 — Oracle: EDS-001 §6.2 (nguồn cho màn đăng ký; query đẩy xuống repository)

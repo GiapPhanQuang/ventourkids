@@ -85,7 +85,7 @@ export default function UserManagementPage() {
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     fetchAccounts()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, rowsPerPage, filters.status, filters.role])
@@ -206,7 +206,7 @@ export default function UserManagementPage() {
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 4 }}>
-        <Typography variant="h4" fontWeight="bold">
+        <Typography variant="h4" sx={{ fontWeight: 'bold' }}>
           Quản lý người dùng
         </Typography>
         <Button
@@ -219,7 +219,7 @@ export default function UserManagementPage() {
       </Box>
 
       <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
-        <Grid container spacing={2} alignItems="center">
+        <Grid container spacing={2} sx={{ alignItems: 'center' }}>
           <Grid item xs={12} sm={3}>
             <TextField
               fullWidth
@@ -301,7 +301,7 @@ export default function UserManagementPage() {
               accounts.map((row) => (
                 <TableRow key={row.accountId} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight="500">{row.fullName}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: '500' }}>{row.fullName}</Typography>
                   </TableCell>
                   <TableCell>
                     <Typography variant="body2">{row.email}</Typography>

@@ -19,6 +19,10 @@ spring:
     url: ${POSTGRES_URL}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${POSTGRES_MAX_POOL_SIZE:2}
+      minimum-idle: ${POSTGRES_MIN_IDLE:0}
+      connection-timeout: ${POSTGRES_CONNECTION_TIMEOUT_MS:10000}
   data:
     redis.repositories.enabled: false
     redis:
@@ -98,6 +102,12 @@ auth:
     login: ${AUTH_RATE_LIMIT_LOGIN:10}
     refresh: ${AUTH_RATE_LIMIT_REFRESH:30}
 
+notification:
+  sse:
+    enabled: ${NOTIFICATION_SSE_ENABLED:true}
+  demo:
+    enabled: ${NOTIFICATION_DEMO_ENABLED:true}
+
 app:
   encryption-key: ${APP_ENCRYPTION_KEY:}
   auth:
@@ -117,7 +127,13 @@ app:
     # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
     sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
     field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
-
+  operation-plan:
+    ready-gates:
+      # G16: ≥1 insurance file with status VERIFIED (TM)
+      insurance-enabled: ${OPPLAN_READY_INSURANCE_ENABLED:true}
+      meal-allergy-enabled: ${OPPLAN_READY_MEAL_ALLERGY_ENABLED:true}
+      # Require lat/lng on every checkpoint before READY
+      coordinate-enabled: ${OPPLAN_READY_COORDINATE_ENABLED:true}
 sms:
   otp-template: ${SMS_OTP_TEMPLATE:VK %s}
   gateway:
@@ -165,7 +181,8 @@ media:
     enabled: ${INSIGHTFACE_ENABLED:false}
     base-url: ${INSIGHTFACE_BASE_URL:}
     api-key: ${INSIGHTFACE_API_KEY:}
-    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.63}
+    match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.55}
+    candidate-threshold: ${INSIGHTFACE_CANDIDATE_THRESHOLD:0.45}
     embedding-model-name: ${INSIGHTFACE_EMBEDDING_MODEL_NAME:InsightFace}
     embedding-model-version: ${INSIGHTFACE_MODEL_NAME:buffalo_l}
     embedding-dimension: ${INSIGHTFACE_EMBEDDING_DIMENSION:512}
@@ -203,6 +220,10 @@ management:
       show-details: when-authorized
     prometheus:
       enabled: true
+  health:
+    # Avoid WARN spam when local ES is down; feature search uses elasticsearch.enabled separately.
+    elasticsearch:
+      enabled: ${ELASTICSEARCH_ENABLED:false}
   metrics:
     tags:
       application: ventourkid-api

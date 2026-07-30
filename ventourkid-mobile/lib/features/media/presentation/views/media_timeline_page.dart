@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../domain/entities/media_activity_record.dart';
 import '../../domain/entities/tour_media_item.dart';
 import '../widgets/media_activity_panel.dart';
 
@@ -34,27 +37,40 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   final _picker = ImagePicker();
   final _studentNameController = TextEditingController();
   final _captionController = TextEditingController();
+  Timer? _studentSearchDebounce;
   String _filter = 'ALL';
   late Future<List<TourMediaItem>> _future;
   bool _uploading = false;
+  bool _loadingUploadContext = false;
+  List<AttendanceCheckpoint> _checkpoints = const [];
+  List<MediaActivityRecord> _activities = const [];
+  String? _selectedCheckpointId;
+  String? _selectedActivityId;
   _SelectedMediaFile? _selectedFile;
 
   String get _studentFilterName => _studentNameController.text.trim();
+  bool get _hasValidTourId =>
+      _isValidUuid(widget.tourId) && !_isZeroUuid(widget.tourId);
 
   @override
   void initState() {
     super.initState();
     _future = _load();
+    Future.microtask(_loadUploadContext);
   }
 
   @override
   void dispose() {
+    _studentSearchDebounce?.cancel();
     _studentNameController.dispose();
     _captionController.dispose();
     super.dispose();
   }
 
   Future<List<TourMediaItem>> _load() {
+    if (!_hasValidTourId) {
+      return Future.value(const []);
+    }
     if (_filter == 'MY_CHILD' && _studentFilterName.isEmpty) {
       return Future.value(const []);
     }
@@ -71,6 +87,54 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     setState(() {
       _future = _load();
     });
+  }
+
+  void _scheduleStudentSearch() {
+    _studentSearchDebounce?.cancel();
+    _studentSearchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted || _filter != 'MY_CHILD') return;
+      _reload();
+    });
+  }
+
+  Future<void> _loadUploadContext() async {
+    if (!_hasValidTourId) {
+      return;
+    }
+    setState(() => _loadingUploadContext = true);
+    final attendanceRepository = ref.read(offlineAttendanceRepositoryProvider);
+    final activityLocal = ref.read(mediaActivityLocalDataSourceProvider);
+    try {
+      var checkpoints = await attendanceRepository.getCachedCheckpoints(
+        widget.tourId,
+      );
+      try {
+        checkpoints = await attendanceRepository.refreshCheckpoints(
+          widget.tourId,
+        );
+      } catch (_) {
+        // Cached checkpoints are still useful for tagging uploads.
+      }
+      final activities = await activityLocal.getRecords(widget.tourId);
+      final selectableActivities = activities
+          .where((activity) => _isUuid(activity.id))
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _checkpoints = checkpoints;
+        _activities = selectableActivities;
+        _selectedCheckpointId = _keepOrFirst(
+          _selectedCheckpointId,
+          checkpoints.map((checkpoint) => checkpoint.checkpointId),
+        );
+        _selectedActivityId = _keepOrNull(
+          _selectedActivityId,
+          selectableActivities.map((activity) => activity.id),
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _loadingUploadContext = false);
+    }
   }
 
   Future<void> _pickGallery() async {
@@ -98,11 +162,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _pickCamera() async {
-    final file = await _picker.pickImage(
-      source: ImageSource.camera,
-      imageQuality: 88,
-      maxWidth: 1600,
-    );
+    final file = await _picker.pickImage(source: ImageSource.camera);
     _selectXFile(file, isVideo: false);
   }
 
@@ -131,7 +191,18 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
 
   String _filenameFromPath(String path) {
     final segments = File(path).uri.pathSegments;
-    return segments.isEmpty ? 'media-upload' : segments.last;
+    final name = segments.isEmpty ? 'media-upload' : segments.last;
+    if (_isVideoName(name)) {
+      return name;
+    }
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp')) {
+      return name;
+    }
+    return '$name.jpg';
   }
 
   bool _isVideoName(String name) {
@@ -142,6 +213,14 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _uploadSelectedFile() async {
+    if (!_hasValidTourId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chua xac dinh duoc tour de tai media len.'),
+        ),
+      );
+      return;
+    }
     final file = _selectedFile;
     if (file == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -158,6 +237,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
             path: file.path,
             filename: file.name,
             caption: _captionController.text.trim(),
+            checkpointId: _selectedCheckpointId,
+            activityId: _selectedActivityId,
           );
       if (!mounted) return;
       setState(() {
@@ -167,7 +248,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Đã tải media lên. Media đang chờ duyệt và xử lý theo chính sách.',
+            'Đã tải media lên. Ảnh sẽ được InsightFace nhận diện học sinh trước khi hiển thị.',
           ),
         ),
       );
@@ -182,6 +263,14 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  Future<void> _refreshTimeline() async {
+    final next = _load();
+    setState(() {
+      _future = next;
+    });
+    await next;
   }
 
   @override
@@ -216,73 +305,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
               constraints: const BoxConstraints(maxWidth: 760),
               child: TabBarView(
                 children: [
-                  Column(
-                    children: [
-                      _Toolbar(
-                        filters: _filters,
-                        selected: _filter,
-                        studentNameController: _studentNameController,
-                        captionController: _captionController,
-                        selectedFile: _selectedFile,
-                        uploading: _uploading,
-                        onFilterChanged: (value) {
-                          setState(() => _filter = value);
-                          _reload();
-                        },
-                        onStudentChanged: _reload,
-                        onPickGallery: _pickGallery,
-                        onPickCamera: _pickCamera,
-                        onRecordVideo: _recordVideo,
-                        onClearSelectedFile: () =>
-                            setState(() => _selectedFile = null),
-                        onUpload: _uploadSelectedFile,
-                      ),
-                      Expanded(
-                        child: FutureBuilder<List<TourMediaItem>>(
-                          future: _future,
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child: CircularProgressIndicator(),
-                              );
-                            }
-                            final items = snapshot.data ?? const [];
-                            if (items.isEmpty) {
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Text(
-                                    _filter == 'MY_CHILD' &&
-                                            _studentFilterName.isEmpty
-                                        ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
-                                        : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              );
-                            }
-                            return RefreshIndicator(
-                              onRefresh: () async => _reload(),
-                              child: GridView.builder(
-                                padding: const EdgeInsets.all(16),
-                                gridDelegate:
-                                    const SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 240,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      childAspectRatio: 0.78,
-                                    ),
-                                itemCount: items.length,
-                                itemBuilder: (context, index) =>
-                                    _MediaTile(item: items[index]),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                  _buildLibraryTab(),
                   MediaActivityPanel(tourId: widget.tourId),
                 ],
               ),
@@ -290,6 +313,92 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildLibraryTab() {
+    return FutureBuilder<List<TourMediaItem>>(
+      future: _future,
+      builder: (context, snapshot) {
+        final isWaiting = snapshot.connectionState == ConnectionState.waiting;
+        final items = snapshot.data ?? const <TourMediaItem>[];
+        return RefreshIndicator(
+          onRefresh: _refreshTimeline,
+          child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: _Toolbar(
+                  filters: _filters,
+                  selected: _filter,
+                  studentNameController: _studentNameController,
+                  captionController: _captionController,
+                  selectedFile: _selectedFile,
+                  checkpoints: _checkpoints,
+                  activities: _activities,
+                  selectedCheckpointId: _selectedCheckpointId,
+                  selectedActivityId: _selectedActivityId,
+                  uploading: _uploading,
+                  loadingUploadContext: _loadingUploadContext,
+                  onFilterChanged: (value) {
+                    setState(() => _filter = value);
+                    _reload();
+                  },
+                  onStudentChanged: _scheduleStudentSearch,
+                  onCheckpointChanged: (value) =>
+                      setState(() => _selectedCheckpointId = value),
+                  onActivityChanged: (value) =>
+                      setState(() => _selectedActivityId = value),
+                  onRefreshUploadContext: _loadUploadContext,
+                  onPickGallery: _pickGallery,
+                  onPickCamera: _pickCamera,
+                  onRecordVideo: _recordVideo,
+                  onClearSelectedFile: () =>
+                      setState(() => _selectedFile = null),
+                  onUpload: _uploadSelectedFile,
+                ),
+              ),
+              if (isWaiting)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (items.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        _filter == 'MY_CHILD' && _studentFilterName.isEmpty
+                            ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
+                            : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.all(16),
+                  sliver: SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 240,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.78,
+                        ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) =>
+                        _MediaTile(item: items[index]),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -301,9 +410,17 @@ class _Toolbar extends StatelessWidget {
     required this.studentNameController,
     required this.captionController,
     required this.selectedFile,
+    required this.checkpoints,
+    required this.activities,
+    required this.selectedCheckpointId,
+    required this.selectedActivityId,
     required this.uploading,
+    required this.loadingUploadContext,
     required this.onFilterChanged,
     required this.onStudentChanged,
+    required this.onCheckpointChanged,
+    required this.onActivityChanged,
+    required this.onRefreshUploadContext,
     required this.onPickGallery,
     required this.onPickCamera,
     required this.onRecordVideo,
@@ -316,9 +433,17 @@ class _Toolbar extends StatelessWidget {
   final TextEditingController studentNameController;
   final TextEditingController captionController;
   final _SelectedMediaFile? selectedFile;
+  final List<AttendanceCheckpoint> checkpoints;
+  final List<MediaActivityRecord> activities;
+  final String? selectedCheckpointId;
+  final String? selectedActivityId;
   final bool uploading;
+  final bool loadingUploadContext;
   final ValueChanged<String> onFilterChanged;
   final VoidCallback onStudentChanged;
+  final ValueChanged<String?> onCheckpointChanged;
+  final ValueChanged<String?> onActivityChanged;
+  final VoidCallback onRefreshUploadContext;
   final VoidCallback onPickGallery;
   final VoidCallback onPickCamera;
   final VoidCallback onRecordVideo;
@@ -361,10 +486,11 @@ class _Toolbar extends StatelessWidget {
                 decoration: const InputDecoration(
                   labelText: 'Tên học sinh',
                   helperText:
-                      'Tìm theo tên học sinh trong kết quả InsightFace.',
+                      'Tự tìm trong các ảnh đã được InsightFace nhận diện.',
                   prefixIcon: Icon(Icons.face_retouching_natural_outlined),
                   suffixIcon: Icon(Icons.search_rounded),
                 ),
+                onChanged: (_) => onStudentChanged(),
                 onSubmitted: (_) => onStudentChanged(),
               ),
             ],
@@ -375,6 +501,99 @@ class _Toolbar extends StatelessWidget {
                 labelText: 'Chú thích media',
                 prefixIcon: Icon(Icons.notes_rounded),
               ),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue:
+                  selectedCheckpointId != null &&
+                      checkpoints.any(
+                        (checkpoint) =>
+                            checkpoint.checkpointId == selectedCheckpointId,
+                      )
+                  ? selectedCheckpointId
+                  : null,
+              decoration: InputDecoration(
+                labelText: 'Checkpoint',
+                prefixIcon: loadingUploadContext
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : const Icon(Icons.place_outlined),
+              ),
+              items: checkpoints
+                  .map(
+                    (checkpoint) => DropdownMenuItem(
+                      value: checkpoint.checkpointId,
+                      child: Text(
+                        '${checkpoint.sortOrder + 1}. ${checkpoint.name}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: uploading || loadingUploadContext
+                  ? null
+                  : onCheckpointChanged,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    initialValue:
+                        selectedActivityId != null &&
+                            activities.any(
+                              (activity) => activity.id == selectedActivityId,
+                            )
+                        ? selectedActivityId
+                        : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Hoạt động di chuyển',
+                      prefixIcon: Icon(Icons.directions_run_outlined),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: '',
+                        child: Text('Không gắn hoạt động'),
+                      ),
+                      ...activities.map(
+                        (activity) => DropdownMenuItem(
+                          value: activity.id,
+                          child: Text(
+                            _activityLabel(activity),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: uploading || loadingUploadContext
+                        ? null
+                        : (value) => onActivityChanged(
+                            value == null || value.isEmpty ? null : value,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: 'Tải lại checkpoint và hoạt động',
+                  onPressed: uploading || loadingUploadContext
+                      ? null
+                      : onRefreshUploadContext,
+                  icon: loadingUploadContext
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             if (selectedFile != null) ...[
@@ -590,4 +809,42 @@ class _MediaTile extends StatelessWidget {
     'FAILED' => 'Không phân loại được khuôn mặt',
     _ => 'Chưa yêu cầu phân loại',
   };
+}
+
+String? _keepOrFirst(String? current, Iterable<String> values) {
+  final list = values.where((value) => value.isNotEmpty).toList();
+  if (current != null && list.contains(current)) return current;
+  return list.isEmpty ? null : list.first;
+}
+
+String? _keepOrNull(String? current, Iterable<String> values) {
+  final list = values.where((value) => value.isNotEmpty).toSet();
+  if (current != null && list.contains(current)) return current;
+  return null;
+}
+
+bool _isUuid(String value) {
+  return _isValidUuid(value);
+}
+
+bool _isValidUuid(String value) {
+  return RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  ).hasMatch(value);
+}
+
+bool _isZeroUuid(String value) {
+  return value.toLowerCase() == '00000000-0000-0000-0000-000000000000';
+}
+
+String _activityLabel(MediaActivityRecord activity) {
+  final startedAt = activity.startedAt;
+  final day = startedAt.day.toString().padLeft(2, '0');
+  final month = startedAt.month.toString().padLeft(2, '0');
+  final hour = startedAt.hour.toString().padLeft(2, '0');
+  final minute = startedAt.minute.toString().padLeft(2, '0');
+  final distance = activity.distanceMeters < 1000
+      ? '${activity.distanceMeters.round()} m'
+      : '${(activity.distanceMeters / 1000).toStringAsFixed(2)} km';
+  return '$day/$month $hour:$minute - $distance';
 }

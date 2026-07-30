@@ -1,13 +1,35 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:camera/camera.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../core/network/api_exception.dart';
+import '../../../face_attendance/data/services/mobile_face_embedding_service.dart';
+import '../../../face_attendance/domain/entities/mobile_face_embedding.dart';
+import '../../../face_attendance/presentation/widgets/live_face_capture_panel.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/offline_attendance.dart';
 
+enum OfflineAttendanceMode { face, manual }
+
+enum _AttendanceContentView { scanner, students }
+
 class OfflineAttendancePage extends ConsumerStatefulWidget {
-  const OfflineAttendancePage({super.key});
+  const OfflineAttendancePage({
+    super.key,
+    this.initialTourId,
+    this.initialMode = OfflineAttendanceMode.manual,
+  });
+
+  final String? initialTourId;
+  final OfflineAttendanceMode initialMode;
 
   @override
   ConsumerState<OfflineAttendancePage> createState() =>
@@ -15,39 +37,99 @@ class OfflineAttendancePage extends ConsumerStatefulWidget {
 }
 
 class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
-  final _checkpointController = TextEditingController();
   final _searchController = TextEditingController();
+  final _sessionNameController = TextEditingController();
 
   List<AttendanceTour> _tours = const [];
+  List<AttendanceCheckpoint> _checkpoints = const [];
+  List<AttendanceSessionSummary> _sessions = const [];
   List<AttendanceStudent> _students = const [];
+  List<OfflineFaceTemplate> _faceTemplates = const [];
   List<OfflineAttendanceMark> _queue = const [];
+  AttendanceSessionResults? _sessionResults;
   AttendanceSessionDraft? _activeSession;
   String? _selectedTourId;
+  String? _selectedPlanItemId;
+  String? _selectedCheckpointId;
+  String? _selectedVehicleId;
+  AttendanceStudent? _lastFaceStudent;
+  XFile? _lastFaceFile;
   bool _loading = true;
+  bool _loadingCheckpoints = false;
+  bool _loadingSessions = false;
   bool _loadingStudents = false;
+  bool _loadingFaceTemplates = false;
+  bool _loadingResults = false;
   bool _startingSession = false;
+  bool _closingSession = false;
+  bool _processingFace = false;
   bool _syncing = false;
+  bool _hasConnection = true;
+  int _faceScanRound = 0;
+  late OfflineAttendanceMode _mode;
+  _AttendanceContentView _contentView = _AttendanceContentView.students;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   String? _message;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _mode = widget.initialMode;
+    _contentView = widget.initialMode == OfflineAttendanceMode.face
+        ? _AttendanceContentView.scanner
+        : _AttendanceContentView.students;
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      _handleConnectivityChanged,
+    );
     Future.microtask(_bootstrap);
   }
 
   @override
   void dispose() {
-    _checkpointController.dispose();
+    _connectivitySubscription?.cancel();
     _searchController.dispose();
+    _sessionNameController.dispose();
     super.dispose();
   }
 
   Future<void> _bootstrap() async {
+    await _refreshConnectivity();
     await _loadLocalSnapshot();
     await _refreshTours(showSuccess: false);
+    final sessionId = _activeSession?.sessionId;
+    if (_hasConnection && sessionId != null && sessionId.isNotEmpty) {
+      await _loadSessionResults();
+    }
     if (mounted) {
       setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _refreshConnectivity() async {
+    final results = await Connectivity().checkConnectivity();
+    _handleConnectivityChanged(results);
+  }
+
+  void _handleConnectivityChanged(List<ConnectivityResult> results) {
+    final connected = results.any((result) {
+      return result != ConnectivityResult.none;
+    });
+    if (!mounted) {
+      _hasConnection = connected;
+      return;
+    }
+    setState(() {
+      _hasConnection = connected;
+      if (connected && _contentView == _AttendanceContentView.scanner) {
+        _contentView = _AttendanceContentView.students;
+      }
+    });
+    if (connected) {
+      final sessionId = _activeSession?.sessionId;
+      if (sessionId != null && sessionId.isNotEmpty) {
+        _loadSessionResults();
+      }
     }
   }
 
@@ -57,23 +139,43 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final tours = await repository.getCachedTours();
     final selectedTourId =
         activeSession?.tourId ??
+        widget.initialTourId ??
         _selectedTourId ??
         (tours.isNotEmpty ? tours.first.tourId : null);
+    final checkpoints = selectedTourId == null
+        ? const <AttendanceCheckpoint>[]
+        : await repository.getCachedCheckpoints(selectedTourId);
+    final selectedPlanItemId =
+        activeSession?.planItemId ??
+        _planItemOrFirst(_selectedPlanItemId, checkpoints);
+    final selectedCheckpointId =
+        activeSession?.checkpointId ??
+        checkpoints
+            .where((item) => item.planItemId == selectedPlanItemId)
+            .firstOrNull
+            ?.checkpointId;
     final students = selectedTourId == null
         ? const <AttendanceStudent>[]
         : await repository.getCachedStudents(selectedTourId);
+    final faceTemplates = selectedTourId == null
+        ? const <OfflineFaceTemplate>[]
+        : await repository.getCachedFaceTemplates(selectedTourId);
     final queue = await repository.getQueue();
 
     if (!mounted) return;
     setState(() {
       _activeSession = activeSession;
       _tours = tours;
+      _checkpoints = checkpoints;
       _selectedTourId = selectedTourId;
+      _selectedPlanItemId = selectedPlanItemId;
+      _selectedCheckpointId = selectedCheckpointId;
+      _selectedVehicleId =
+          activeSession?.operationVehicleId ??
+          _vehicleOrFirst(_selectedVehicleId, students);
       _students = students;
+      _faceTemplates = faceTemplates;
       _queue = queue;
-      if (activeSession != null && _checkpointController.text.isEmpty) {
-        _checkpointController.text = activeSession.checkpointId;
-      }
     });
   }
 
@@ -81,8 +183,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
     try {
       final tours = await repository.refreshTours();
-      final selectedTourId =
-          _selectedTourId ?? (tours.isNotEmpty ? tours.first.tourId : null);
+      final selectedTourId = _tourOrFirst(
+        _selectedTourId ?? widget.initialTourId,
+        tours,
+      );
       if (!mounted) return;
       setState(() {
         _tours = tours;
@@ -91,7 +195,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         _error = null;
       });
       if (selectedTourId != null) {
-        await _loadStudents(selectedTourId, refresh: true);
+        await Future.wait([
+          _loadCheckpoints(selectedTourId, refresh: true),
+          _loadSessions(selectedTourId),
+          _loadStudents(selectedTourId, refresh: true),
+          _loadFaceTemplates(selectedTourId, refresh: true),
+        ]);
       }
     } on Object {
       if (!mounted) return;
@@ -104,6 +213,62 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
   }
 
+  Future<void> _loadCheckpoints(String tourId, {required bool refresh}) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingCheckpoints = true;
+      _selectedTourId = tourId;
+      _error = null;
+    });
+
+    final cachedCheckpoints = await repository.getCachedCheckpoints(tourId);
+    if (mounted) {
+      setState(() {
+        _checkpoints = cachedCheckpoints;
+        _selectAttendanceItem(cachedCheckpoints, tourId);
+      });
+    }
+
+    if (!refresh) {
+      if (mounted) {
+        setState(() => _loadingCheckpoints = false);
+      }
+      return;
+    }
+
+    try {
+      final checkpoints = await repository.refreshCheckpoints(tourId);
+      if (!mounted) return;
+      setState(() {
+        _checkpoints = checkpoints;
+        _selectAttendanceItem(checkpoints, tourId);
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _message = cachedCheckpoints.isNotEmpty
+            ? 'Đang dùng checkpoint đã lưu trên máy.'
+            : _message;
+        _error = cachedCheckpoints.isEmpty ? 'Chưa tải được checkpoint.' : null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingCheckpoints = false);
+      }
+    }
+  }
+
+  void _selectAttendanceItem(List<AttendanceCheckpoint> items, String tourId) {
+    final planItemId = _activeSession?.tourId == tourId
+        ? _activeSession?.planItemId
+        : _planItemOrFirst(_selectedPlanItemId, items);
+    final selected = items
+        .where((item) => item.planItemId == planItemId)
+        .firstOrNull;
+    _selectedPlanItemId = selected?.planItemId;
+    _selectedCheckpointId = selected?.checkpointId;
+  }
+
   Future<void> _loadStudents(String tourId, {required bool refresh}) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
     setState(() {
@@ -114,7 +279,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
     final cachedStudents = await repository.getCachedStudents(tourId);
     if (mounted) {
-      setState(() => _students = cachedStudents);
+      setState(() {
+        _students = cachedStudents;
+        _selectedVehicleId = _vehicleOrFirst(
+          _selectedVehicleId,
+          cachedStudents,
+        );
+      });
     }
 
     if (!refresh) {
@@ -130,6 +301,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       if (!mounted) return;
       setState(() {
         _students = students;
+        _selectedVehicleId = _vehicleOrFirst(_selectedVehicleId, students);
         _queue = queue;
         _message = 'Đã cập nhật roster ${students.length} học sinh.';
       });
@@ -148,15 +320,105 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
   }
 
-  Future<void> _startSession() async {
+  Future<void> _loadSessions(String tourId) async {
+    if (!_hasConnection) {
+      if (mounted) {
+        setState(() => _sessions = const []);
+      }
+      return;
+    }
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingSessions = true;
+      _error = null;
+    });
+    try {
+      final sessions = await repository.refreshSessions(tourId);
+      if (!mounted) return;
+      setState(() => _sessions = sessions);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = _friendlyError(
+          error,
+          fallback: 'Chưa tải được danh sách session điểm danh.',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingSessions = false);
+      }
+    }
+  }
+
+  Future<void> _loadFaceTemplates(
+    String tourId, {
+    required bool refresh,
+  }) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingFaceTemplates = true;
+      _selectedTourId = tourId;
+      _error = null;
+    });
+
+    final cachedTemplates = await repository.getCachedFaceTemplates(tourId);
+    if (mounted) {
+      setState(() => _faceTemplates = cachedTemplates);
+    }
+
+    if (!refresh) {
+      if (mounted) {
+        setState(() => _loadingFaceTemplates = false);
+      }
+      return;
+    }
+
+    try {
+      final templates = await repository.refreshFaceTemplates(tourId);
+      if (!mounted) return;
+      setState(() {
+        _faceTemplates = templates;
+        if (_mode == OfflineAttendanceMode.face) {
+          _message = 'Đã tải ${templates.length} mẫu khuôn mặt offline.';
+        }
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _message = cachedTemplates.isNotEmpty
+            ? 'Đang dùng mẫu khuôn mặt đã lưu trên máy.'
+            : _message;
+        _error = cachedTemplates.isEmpty && _mode == OfflineAttendanceMode.face
+            ? 'Chưa tải được mẫu khuôn mặt để điểm danh khuôn mặt offline.'
+            : null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingFaceTemplates = false);
+      }
+    }
+  }
+
+  Future<void> _startSession({OfflineAttendanceMode? mode}) async {
     final tourId = _selectedTourId;
-    final checkpointId = _checkpointController.text.trim();
+    final planItemId = _selectedPlanItemId;
+    final checkpointId = _selectedCheckpointId;
+    final vehicleId = _selectedVehicleId;
     if (tourId == null || tourId.isEmpty) {
       _setError('Chọn tour trước khi mở phiên điểm danh.');
       return;
     }
-    if (checkpointId.isEmpty) {
-      _setError('Nhập checkpointId trước khi mở phiên điểm danh.');
+    if (checkpointId == null || checkpointId.isEmpty) {
+      _setError('Chọn checkpoint trước khi mở phiên điểm danh.');
+      return;
+    }
+    if (vehicleId == null || vehicleId.isEmpty) {
+      _setError('Chọn xe trước khi mở phiên điểm danh.');
+      return;
+    }
+    if (planItemId == null || planItemId.isEmpty) {
+      _setError('Mốc điểm danh chưa được nối với kế hoạch vận hành.');
       return;
     }
 
@@ -169,7 +431,14 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     try {
       final session = await ref
           .read(offlineAttendanceRepositoryProvider)
-          .startSession(tourId: tourId, checkpointId: checkpointId);
+          .startSession(
+            planItemId: planItemId,
+            tourId: tourId,
+            checkpointId: checkpointId,
+            operationVehicleId: vehicleId,
+            sessionName: _sessionNameController.text,
+            sessionType: _sessionType(mode ?? _mode),
+          );
       final queue = await ref
           .read(offlineAttendanceRepositoryProvider)
           .getQueue();
@@ -177,9 +446,17 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       setState(() {
         _activeSession = session;
         _queue = queue;
+        _mode = mode ?? _mode;
+        _contentView = _mode == OfflineAttendanceMode.face && !_hasConnection
+            ? _AttendanceContentView.scanner
+            : _AttendanceContentView.students;
         _message =
             'Đã mở phiên điểm danh cho ${session.studentCount} học sinh.';
       });
+      if (_hasConnection) {
+        await _loadSessions(tourId);
+        await _loadSessionResults();
+      }
     } on Object catch (error) {
       _setError(
         _friendlyError(error, fallback: 'Chưa mở được phiên điểm danh.'),
@@ -191,11 +468,134 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
   }
 
+  Future<void> _selectSession(AttendanceSessionSummary summary) async {
+    final tourId = _selectedTourId;
+    if (tourId == null) return;
+    final checkpoint = _checkpoints
+        .where((item) => item.checkpointId == summary.checkpointId)
+        .firstOrNull;
+    final session = AttendanceSessionDraft(
+      sessionId: summary.sessionId,
+      planItemId: checkpoint?.planItemId ?? _selectedPlanItemId ?? '',
+      tourId: tourId,
+      checkpointId: summary.checkpointId,
+      operationVehicleId: _selectedVehicleId ?? '',
+      status: summary.status,
+      studentCount: _students.length,
+      startedAt: summary.startedAt ?? DateTime.now().toUtc(),
+      sessionName: summary.sessionName,
+      sessionType: summary.sessionType,
+    );
+    try {
+      final results = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getSessionResults(summary.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _activeSession = session;
+        _selectedPlanItemId = checkpoint?.planItemId ?? _selectedPlanItemId;
+        _selectedCheckpointId = summary.checkpointId;
+        _sessionResults = results;
+        _mode = (summary.sessionType ?? '').toUpperCase() == 'FACE'
+            ? OfflineAttendanceMode.face
+            : OfflineAttendanceMode.manual;
+        _contentView = _AttendanceContentView.students;
+        _message = summary.status.toUpperCase() == 'CLOSED'
+            ? 'Session đã kết thúc. Danh sách bên dưới là kết quả đã chốt.'
+            : 'Đã chọn session điểm danh.';
+        _error = null;
+      });
+    } on Object catch (error) {
+      _setError(
+        _friendlyError(error, fallback: 'Chưa tải được session điểm danh.'),
+      );
+    }
+  }
+
+  Future<void> _closeSession() async {
+    final session = _activeSession;
+    if (session == null || session.sessionId.isEmpty) {
+      _setError('Chọn hoặc mở session trước khi kết thúc.');
+      return;
+    }
+    if (session.sessionId.startsWith('local-')) {
+      _setError('Session offline cần đồng bộ trước khi kết thúc trên server.');
+      return;
+    }
+    setState(() {
+      _closingSession = true;
+      _message = null;
+      _error = null;
+    });
+    try {
+      final results = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .closeSession(session.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _sessionResults = results;
+        _activeSession = AttendanceSessionDraft(
+          sessionId: session.sessionId,
+          planItemId: session.planItemId,
+          tourId: session.tourId,
+          checkpointId: session.checkpointId,
+          operationVehicleId: session.operationVehicleId,
+          status: 'CLOSED',
+          studentCount: session.studentCount,
+          startedAt: session.startedAt,
+          sessionName: session.sessionName,
+          sessionType: session.sessionType,
+        );
+        _message =
+            'Đã kết thúc session. Học sinh chưa điểm danh được tự động đánh vắng.';
+      });
+      await _loadSessions(session.tourId);
+    } on Object catch (error) {
+      _setError(_friendlyError(error, fallback: 'Chưa kết thúc được session.'));
+    } finally {
+      if (mounted) {
+        setState(() => _closingSession = false);
+      }
+    }
+  }
+
   Future<void> _markStudent(AttendanceStudent student, String status) async {
     final session = _activeSession;
     if (session == null || session.tourId != _selectedTourId) {
       _setError('Mở phiên điểm danh cho tour này trước.');
       return;
+    }
+
+    if (_hasConnection) {
+      try {
+        await ref
+            .read(offlineAttendanceRepositoryProvider)
+            .overrideRecord(
+              sessionId: session.sessionId,
+              rosterStudentId: student.rosterStudentId,
+              finalStatus: status,
+              checkpointId: _selectedCheckpointId,
+              reason: 'Cập nhật thủ công từ mobile',
+            );
+        await _loadSessionResults();
+        if (!mounted) return;
+        setState(() {
+          _message =
+              '${student.fullName}: ${_statusLabel(status)} đã cập nhật.';
+          _error = null;
+        });
+        return;
+      } on Object catch (error) {
+        if (!_looksOffline(error)) {
+          _setError(
+            _friendlyError(error, fallback: 'Chưa cập nhật được điểm danh.'),
+          );
+          return;
+        }
+        if (mounted) {
+          setState(() => _hasConnection = false);
+        }
+      }
     }
 
     await ref
@@ -210,6 +610,178 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _message = '${student.fullName}: ${_statusLabel(status)} đã lưu cục bộ.';
       _error = null;
     });
+  }
+
+  Future<void> _loadSessionResults() async {
+    final sessionId = _activeSession?.sessionId;
+    if (sessionId == null || sessionId.isEmpty || !_hasConnection) return;
+    setState(() {
+      _loadingResults = true;
+      _error = null;
+    });
+    try {
+      final results = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getSessionResults(sessionId);
+      if (!mounted) return;
+      setState(() => _sessionResults = results);
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (_looksOffline(error)) {
+        setState(() {
+          _hasConnection = false;
+          _message = 'Thiết bị mất kết nối. Đã chuyển sang chế độ offline.';
+        });
+      } else {
+        setState(() {
+          _error = _friendlyError(
+            error,
+            fallback: 'Chưa tải được trạng thái điểm danh.',
+          );
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loadingResults = false);
+      }
+    }
+  }
+
+  Future<void> _onOfflineFaceCaptured(
+    XFile file,
+    MobileFaceDetectionResult detection,
+  ) async {
+    final session = _activeSession;
+    if (!mounted || _processingFace) return;
+    if (_hasConnection) {
+      _setError(
+        'Thiết bị đang có mạng. Chỉ dùng khuôn mặt offline khi mất kết nối.',
+      );
+      await _deleteQuietly(file.path);
+      return;
+    }
+    if (session == null || session.tourId != _selectedTourId) {
+      _setError('Mở phiên điểm danh trước khi quét khuôn mặt offline.');
+      await _deleteQuietly(file.path);
+      return;
+    }
+    if (_faceTemplates.isEmpty) {
+      _setError('Chưa có mẫu khuôn mặt offline cho tour này.');
+      await _deleteQuietly(file.path);
+      return;
+    }
+
+    setState(() {
+      _processingFace = true;
+      _lastFaceFile = file;
+      _lastFaceStudent = null;
+      _message = 'Đang chạy ONNX trên máy...';
+      _error = null;
+    });
+
+    try {
+      final probe = await ref
+          .read(mobileFaceEmbeddingServiceProvider)
+          .createEmbedding(file.path);
+      final match = _bestFaceMatch(probe.embedding);
+      if (match == null || match.score < 0.72) {
+        if (!mounted) return;
+        setState(() {
+          _message = null;
+          _error = 'Không tìm thấy học sinh phù hợp trong cache offline.';
+          _faceScanRound += 1;
+        });
+        return;
+      }
+      final student = _studentByRosterId(match.template.rosterStudentId);
+      if (student == null) {
+        if (!mounted) return;
+        setState(() {
+          _message = null;
+          _error = 'Mẫu khuôn mặt không khớp roster đã cache.';
+          _faceScanRound += 1;
+        });
+        return;
+      }
+
+      await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .markStudent(
+            session: session,
+            student: student,
+            finalStatus: 'PRESENT',
+          );
+      final queue = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getQueue();
+      if (!mounted) return;
+      setState(() {
+        _queue = queue;
+        _lastFaceStudent = student;
+        _message =
+            '${student.fullName}${student.className == null ? '' : ' - lớp ${student.className}'} đã điểm danh thành công. Chuẩn bị quét học sinh tiếp theo.';
+        _error = null;
+      });
+      Future<void>.delayed(const Duration(milliseconds: 1400), () {
+        if (mounted &&
+            _mode == OfflineAttendanceMode.face &&
+            !_processingFace) {
+          _resetFaceScan();
+        }
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      _setError(_friendlyError(error, fallback: 'Chưa quét được khuôn mặt.'));
+    } finally {
+      if (mounted) {
+        setState(() => _processingFace = false);
+      }
+    }
+  }
+
+  Future<void> _resetFaceScan() async {
+    final file = _lastFaceFile;
+    if (file != null) {
+      await _deleteQuietly(file.path);
+    }
+    if (!mounted) return;
+    setState(() {
+      _lastFaceFile = null;
+      _lastFaceStudent = null;
+      _message = null;
+      _error = null;
+      _faceScanRound += 1;
+    });
+  }
+
+  Future<void> _openOnlineFaceScanner() async {
+    final tourId = _selectedTourId;
+    if (tourId == null || tourId.isEmpty) {
+      _setError('Chọn tour trước khi quét khuôn mặt.');
+      return;
+    }
+    await context.push(
+      Uri(
+        path: '/face-attendance',
+        queryParameters: {
+          'tourId': tourId,
+          if (_selectedCheckpointId != null &&
+              _selectedCheckpointId!.isNotEmpty)
+            'checkpointId': _selectedCheckpointId!,
+        },
+      ).toString(),
+    );
+    if (!mounted) return;
+    await _loadSessionResults();
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {}
   }
 
   Future<void> _syncPending() async {
@@ -284,14 +856,96 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     };
   }
 
+  Map<String, AttendanceRecordItem> get _recordsByStudent {
+    return {
+      for (final record
+          in _sessionResults?.records ?? const <AttendanceRecordItem>[])
+        if (record.rosterStudentId.isNotEmpty) record.rosterStudentId: record,
+    };
+  }
+
+  List<AttendanceSessionSummary> get _sessionsForSelectedCheckpoint {
+    final checkpointId = _selectedCheckpointId;
+    if (checkpointId == null || checkpointId.isEmpty) return const [];
+    return _sessions
+        .where((session) => session.checkpointId == checkpointId)
+        .toList();
+  }
+
   int get _pendingCount =>
       _queue.where((record) => record.isPendingSync).length;
 
   int get _conflictCount =>
       _queue.where((record) => !record.isPendingSync).length;
 
+  int get _markedCount {
+    final records = _recordsByStudent;
+    if (_hasConnection && records.isNotEmpty) {
+      return records.values
+          .where((record) => record.status.toUpperCase() != 'PENDING')
+          .length;
+    }
+    return _marksByStudent.length;
+  }
+
   bool get _canMark =>
-      _activeSession != null && _activeSession!.tourId == _selectedTourId;
+      _activeSession != null &&
+      _activeSession!.tourId == _selectedTourId &&
+      _activeSession!.status.toUpperCase() == 'OPEN';
+
+  bool get _canFaceScan =>
+      _mode == OfflineAttendanceMode.face &&
+      !_hasConnection &&
+      _canMark &&
+      !_loading &&
+      !_loadingStudents &&
+      !_loadingFaceTemplates &&
+      !_processingFace &&
+      _lastFaceStudent == null;
+
+  bool get _showFaceControls => _mode == OfflineAttendanceMode.face;
+
+  String _statusForStudent(AttendanceStudent student) {
+    final localMark = _marksByStudent[student.rosterStudentId];
+    if (localMark != null && localMark.isPendingSync) {
+      return localMark.finalStatus;
+    }
+    final onlineRecord = _recordsByStudent[student.rosterStudentId];
+    if (_hasConnection && onlineRecord != null) {
+      return onlineRecord.status;
+    }
+    return localMark?.finalStatus ?? 'PENDING';
+  }
+
+  bool _pendingSyncForStudent(AttendanceStudent student) {
+    return _marksByStudent[student.rosterStudentId]?.isPendingSync == true;
+  }
+
+  AttendanceStudent? _studentByRosterId(String rosterStudentId) {
+    for (final student in _students) {
+      if (student.rosterStudentId == rosterStudentId) return student;
+    }
+    return null;
+  }
+
+  _FaceTemplateMatch? _bestFaceMatch(List<double> embedding) {
+    _FaceTemplateMatch? best;
+    for (final template in _faceTemplates) {
+      final score = _cosineSimilarity(embedding, template.embedding);
+      if (score == null) continue;
+      if (best == null || score > best.score) {
+        best = _FaceTemplateMatch(template: template, score: score);
+      }
+    }
+    return best;
+  }
+
+  List<String> get _vehicleIds => _students
+      .map((student) => student.operationVehicleId)
+      .whereType<String>()
+      .where((id) => id.isNotEmpty)
+      .toSet()
+      .toList();
 
   @override
   Widget build(BuildContext context) {
@@ -304,15 +958,23 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
     final filteredStudents = _filteredStudents;
     final marksByStudent = _marksByStudent;
+    final showFaceScanner =
+        _mode == OfflineAttendanceMode.face &&
+        _contentView == _AttendanceContentView.scanner &&
+        !_hasConnection;
+    final showStudentList =
+        _mode == OfflineAttendanceMode.manual ||
+        _contentView == _AttendanceContentView.students ||
+        _hasConnection;
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        title: const Text('Điểm danh offline'),
+        title: Text(_hasConnection ? 'Điểm danh' : 'Điểm danh offline'),
         actions: [
           IconButton(
-            tooltip: 'Đồng bộ',
-            onPressed: _syncing ? null : _syncPending,
+            tooltip: 'Đồng bộ bản ghi offline',
+            onPressed: (_syncing || !_hasConnection) ? null : _syncPending,
             icon: _syncing
                 ? const SizedBox.square(
                     dimension: 20,
@@ -337,14 +999,20 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                     selectedTourName: selectedTour?.tourName,
                     pendingCount: _pendingCount,
                     conflictCount: _conflictCount,
-                    markedCount: marksByStudent.length,
+                    markedCount: _markedCount,
                     studentCount: _students.length,
+                  ),
+                  const SizedBox(height: 12),
+                  _ConnectionModeBanner(
+                    hasConnection: _hasConnection,
+                    pendingCount: _pendingCount,
                   ),
                   const SizedBox(height: 12),
                   _Panel(
                     child: Column(
                       children: [
                         DropdownButtonFormField<String>(
+                          isExpanded: true,
                           key: ValueKey(
                             'attendance-tour-${_selectedTourId ?? 'none'}-${_tours.length}',
                           ),
@@ -374,15 +1042,140 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                               ? null
                               : (tourId) {
                                   if (tourId == null) return;
-                                  _loadStudents(tourId, refresh: true);
+                                  Future.wait([
+                                    _loadCheckpoints(tourId, refresh: true),
+                                    _loadSessions(tourId),
+                                    _loadStudents(tourId, refresh: true),
+                                    _loadFaceTemplates(tourId, refresh: true),
+                                  ]);
                                 },
                         ),
                         const SizedBox(height: 10),
-                        TextField(
-                          controller: _checkpointController,
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          key: ValueKey(
+                            'attendance-plan-item-${_selectedPlanItemId ?? 'none'}-${_checkpoints.length}',
+                          ),
+                          initialValue:
+                              _selectedPlanItemId != null &&
+                                  _checkpoints.any(
+                                    (item) =>
+                                        item.planItemId == _selectedPlanItemId,
+                                  )
+                              ? _selectedPlanItemId
+                              : null,
+                          decoration: InputDecoration(
+                            labelText: 'Lịch điểm danh',
+                            prefixIcon: _loadingCheckpoints
+                                ? const Padding(
+                                    padding: EdgeInsets.all(12),
+                                    child: SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : const Icon(Icons.place_outlined),
+                          ),
+                          items: _checkpoints
+                              .map(
+                                (checkpoint) => DropdownMenuItem(
+                                  value: checkpoint.planItemId,
+                                  child: Text(
+                                    '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _loadingCheckpoints
+                              ? null
+                              : (planItemId) {
+                                  final selected = _checkpoints
+                                      .where(
+                                        (item) => item.planItemId == planItemId,
+                                      )
+                                      .firstOrNull;
+                                  setState(() {
+                                    _selectedPlanItemId = planItemId;
+                                    _selectedCheckpointId =
+                                        selected?.checkpointId;
+                                    _sessionResults = null;
+                                  });
+                                },
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: _vehicleIds.contains(_selectedVehicleId)
+                              ? _selectedVehicleId
+                              : null,
                           decoration: const InputDecoration(
-                            labelText: 'checkpointId',
-                            prefixIcon: Icon(Icons.place_outlined),
+                            labelText: 'Xe điểm danh',
+                            prefixIcon: Icon(Icons.directions_bus_outlined),
+                          ),
+                          items: _vehicleIds
+                              .map(
+                                (vehicleId) => DropdownMenuItem(
+                                  value: vehicleId,
+                                  child: Text(
+                                    'Xe ${vehicleId.substring(0, 8)}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _loadingStudents
+                              ? null
+                              : (vehicleId) {
+                                  setState(() {
+                                    _selectedVehicleId = vehicleId;
+                                  });
+                                },
+                        ),
+                        const SizedBox(height: 10),
+                        _CheckpointSessionList(
+                          loading: _loadingSessions,
+                          sessions: _sessionsForSelectedCheckpoint,
+                          activeSessionId: _activeSession?.sessionId,
+                          onSessionSelected: _selectSession,
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _sessionNameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Tên session',
+                            prefixIcon: Icon(Icons.edit_note_outlined),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<OfflineAttendanceMode>(
+                            selected: {_mode},
+                            onSelectionChanged: (values) {
+                              if (values.isEmpty) return;
+                              setState(() {
+                                _mode = values.first;
+                                _contentView =
+                                    _mode == OfflineAttendanceMode.face
+                                    ? _AttendanceContentView.scanner
+                                    : _AttendanceContentView.students;
+                              });
+                            },
+                            segments: const [
+                              ButtonSegment(
+                                value: OfflineAttendanceMode.face,
+                                icon: Icon(Icons.face_retouching_natural),
+                                label: Text('Khuôn mặt'),
+                              ),
+                              ButtonSegment(
+                                value: OfflineAttendanceMode.manual,
+                                icon: Icon(Icons.fact_check_outlined),
+                                label: Text('Thủ công'),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -391,13 +1184,21 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed:
-                                    _loadingStudents || _selectedTourId == null
+                                    (_loadingStudents ||
+                                        _loadingFaceTemplates ||
+                                        _selectedTourId == null)
                                     ? null
-                                    : () => _loadStudents(
-                                        _selectedTourId!,
-                                        refresh: true,
-                                      ),
-                                icon: _loadingStudents
+                                    : () => Future.wait([
+                                        _loadStudents(
+                                          _selectedTourId!,
+                                          refresh: true,
+                                        ),
+                                        _loadFaceTemplates(
+                                          _selectedTourId!,
+                                          refresh: true,
+                                        ),
+                                      ]),
+                                icon: _loadingStudents || _loadingFaceTemplates
                                     ? const SizedBox.square(
                                         dimension: 18,
                                         child: CircularProgressIndicator(
@@ -413,7 +1214,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                               child: FilledButton.icon(
                                 onPressed: _startingSession
                                     ? null
-                                    : _startSession,
+                                    : () => _startSession(mode: _mode),
                                 icon: _startingSession
                                     ? const SizedBox.square(
                                         dimension: 18,
@@ -425,51 +1226,309 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 label: const Text('Mở phiên'),
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            IconButton.outlined(
+                              tooltip: 'Kết thúc session',
+                              onPressed: (_closingSession || !_canMark)
+                                  ? null
+                                  : _closeSession,
+                              icon: _closingSession
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.stop_circle_outlined),
+                            ),
                           ],
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 12),
+                  if (_showFaceControls) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _hasConnection
+                                ? _openOnlineFaceScanner
+                                : () {
+                                    setState(() {
+                                      _contentView =
+                                          _AttendanceContentView.scanner;
+                                      _lastFaceStudent = null;
+                                      _lastFaceFile = null;
+                                      _faceScanRound += 1;
+                                    });
+                                  },
+                            icon: Icon(
+                              _hasConnection
+                                  ? Icons.cloud_upload_outlined
+                                  : Icons.camera_alt_outlined,
+                            ),
+                            label: Text(
+                              _hasConnection
+                                  ? 'Quét khuôn mặt'
+                                  : 'Quét offline',
+                            ),
+                          ),
+                        ),
+                        if (!_hasConnection &&
+                            _contentView == _AttendanceContentView.scanner) ...[
+                          const SizedBox(width: 8),
+                          IconButton.outlined(
+                            tooltip: 'Xem danh sách',
+                            onPressed: () {
+                              setState(() {
+                                _contentView = _AttendanceContentView.students;
+                              });
+                            },
+                            icon: const Icon(Icons.groups_outlined),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (_message != null) _Banner.success(_message!),
                   if (_error != null) _Banner.error(_error!),
-                  _Panel(
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Tìm học sinh',
-                        prefixIcon: Icon(Icons.search_rounded),
+                  if (showFaceScanner)
+                    _OfflineFaceModeView(
+                      key: ValueKey('offline-face-$_faceScanRound'),
+                      faceService: ref.watch(
+                        mobileFaceEmbeddingServiceProvider,
+                      ),
+                      enabled: _canFaceScan,
+                      processing: _processingFace,
+                      activeSession: _activeSession,
+                      templateCount: _faceTemplates.length,
+                      student: _lastFaceStudent,
+                      imageFile: _lastFaceFile,
+                      onCaptured: _onOfflineFaceCaptured,
+                      onNext: _resetFaceScan,
+                    ),
+                  if (showStudentList) ...[
+                    _Panel(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Tìm học sinh',
+                          prefixIcon: Icon(Icons.search_rounded),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_loading)
-                    const _LoadingBlock()
-                  else if (filteredStudents.isEmpty)
-                    const _EmptyBlock()
-                  else
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: filteredStudents.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final student = filteredStudents[index];
-                        return _StudentTile(
-                          student: student,
-                          mark: marksByStudent[student.rosterStudentId],
-                          enabled: _canMark,
-                          onStatusSelected: (status) =>
-                              _markStudent(student, status),
-                        );
-                      },
-                    ),
+                    const SizedBox(height: 12),
+                    if (_loadingResults) ...[
+                      const LinearProgressIndicator(),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_loading)
+                      const _LoadingBlock()
+                    else if (filteredStudents.isEmpty)
+                      const _EmptyBlock()
+                    else
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: filteredStudents.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final student = filteredStudents[index];
+                          return _StudentTile(
+                            student: student,
+                            status: _statusForStudent(student),
+                            pendingSync: _pendingSyncForStudent(student),
+                            syncResult: marksByStudent[student.rosterStudentId]
+                                ?.syncResult,
+                            enabled: _canMark,
+                            onStatusSelected: (status) =>
+                                _markStudent(student, status),
+                          );
+                        },
+                      ),
+                  ],
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckpointSessionList extends StatelessWidget {
+  const _CheckpointSessionList({
+    required this.loading,
+    required this.sessions,
+    required this.activeSessionId,
+    required this.onSessionSelected,
+  });
+
+  final bool loading;
+  final List<AttendanceSessionSummary> sessions;
+  final String? activeSessionId;
+  final ValueChanged<AttendanceSessionSummary> onSessionSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const LinearProgressIndicator();
+    }
+    if (sessions.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const Text('Checkpoint này chưa có session điểm danh.'),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Session trong checkpoint',
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final session in sessions) ...[
+          _AttendanceSessionTile(
+            session: session,
+            selected: session.sessionId == activeSessionId,
+            onTap: () => onSessionSelected(session),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+}
+
+class _AttendanceSessionTile extends StatelessWidget {
+  const _AttendanceSessionTile({
+    required this.session,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AttendanceSessionSummary session;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = session.summary;
+    final title = (session.sessionName ?? '').trim().isEmpty
+        ? '${_attendanceMethodLabel(session.sessionType)} - ${session.status}'
+        : session.sessionName!.trim();
+    return Material(
+      color: selected ? AppTheme.neutral950 : AppTheme.surfaceLowest,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? AppTheme.neutral950 : AppTheme.outlineVariant,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: selected ? Colors.white : AppTheme.onSurface,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _TinyBadge(
+                    label: session.status,
+                    selected: selected,
+                    color: session.status.toUpperCase() == 'OPEN'
+                        ? AppTheme.accentGreen
+                        : AppTheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _TinyBadge(
+                    label: 'Có ${summary['PRESENT'] ?? 0}',
+                    selected: selected,
+                    color: AppTheme.accentGreen,
+                  ),
+                  _TinyBadge(
+                    label: 'Vắng ${summary['ABSENT'] ?? 0}',
+                    selected: selected,
+                    color: AppTheme.accentRed,
+                  ),
+                  _TinyBadge(
+                    label: 'Chờ ${summary['PENDING'] ?? 0}',
+                    selected: selected,
+                    color: AppTheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TinyBadge extends StatelessWidget {
+  const _TinyBadge({
+    required this.label,
+    required this.selected,
+    required this.color,
+  });
+
+  final String label;
+  final bool selected;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: selected
+            ? Colors.white.withValues(alpha: 0.16)
+            : color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: selected ? Colors.white : color,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );
@@ -538,13 +1597,201 @@ class _StatusPanel extends StatelessWidget {
             runSpacing: 8,
             children: [
               _MetricChip(
-                label: 'Đã điểm',
+                label: 'Đã điểm danh',
                 value: '$markedCount/$studentCount',
               ),
-              _MetricChip(label: 'Chờ sync', value: '$pendingCount'),
-              _MetricChip(label: 'Conflict', value: '$conflictCount'),
+              _MetricChip(label: 'Chờ đồng bộ', value: '$pendingCount'),
+              _MetricChip(label: 'Xung đột', value: '$conflictCount'),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConnectionModeBanner extends StatelessWidget {
+  const _ConnectionModeBanner({
+    required this.hasConnection,
+    required this.pendingCount,
+  });
+
+  final bool hasConnection;
+  final int pendingCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = hasConnection ? AppTheme.accentGreen : AppTheme.accentOrange;
+    final message = hasConnection
+        ? pendingCount > 0
+              ? 'Đang online. Có $pendingCount bản ghi offline chờ đồng bộ.'
+              : 'Đang online. Điểm danh thủ công cập nhật trực tiếp lên server.'
+        : 'Thiết bị đang offline. Khuôn mặt offline dùng ONNX trên máy, dữ liệu sẽ đồng bộ khi có mạng.';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasConnection
+                ? Icons.cloud_done_outlined
+                : Icons.cloud_off_outlined,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OfflineFaceModeView extends StatelessWidget {
+  const _OfflineFaceModeView({
+    super.key,
+    required this.faceService,
+    required this.enabled,
+    required this.processing,
+    required this.activeSession,
+    required this.templateCount,
+    required this.student,
+    required this.imageFile,
+    required this.onCaptured,
+    required this.onNext,
+  });
+
+  final MobileFaceEmbeddingService faceService;
+  final bool enabled;
+  final bool processing;
+  final AttendanceSessionDraft? activeSession;
+  final int templateCount;
+  final AttendanceStudent? student;
+  final XFile? imageFile;
+  final void Function(XFile file, MobileFaceDetectionResult detection)
+  onCaptured;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _Panel(
+          child: Row(
+            children: [
+              const Icon(Icons.offline_bolt_outlined),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  activeSession == null
+                      ? 'Chọn tour đã tải roster và mẫu khuôn mặt trước đó, rồi mở phiên để quét offline.'
+                      : 'ONNX chạy trên máy. Đã cache $templateCount mẫu khuôn mặt.',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (student == null)
+          LiveFaceCapturePanel(
+            faceService: faceService,
+            pose: MobileFacePose.center,
+            enabled: enabled,
+            title: 'Khuôn mặt offline',
+            subtitle:
+                'Camera sẽ tự chụp khi có một khuôn mặt ổn định, tạo embedding bằng ONNX và so khớp cục bộ.',
+            onCaptured: onCaptured,
+          ),
+        if (processing) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        if (imageFile != null) ...[
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Image.file(File(imageFile!.path), fit: BoxFit.cover),
+            ),
+          ),
+        ],
+        if (student != null) ...[
+          const SizedBox(height: 12),
+          _StudentInfoPanel(student: student!),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onNext,
+              icon: const Icon(Icons.camera_alt_outlined),
+              label: const Text('Quét học sinh tiếp theo'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StudentInfoPanel extends StatelessWidget {
+  const _StudentInfoPanel({required this.student});
+
+  final AttendanceStudent student;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [
+      if (student.className != null && student.className!.trim().isNotEmpty)
+        student.className!,
+      if (student.studentCode != null && student.studentCode!.trim().isNotEmpty)
+        student.studentCode!,
+    ].join(' - ');
+    return _Panel(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CircleAvatar(
+            radius: 22,
+            backgroundColor: AppTheme.surfaceContainerHigh,
+            child: Icon(Icons.person_outline),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  student.fullName,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (details.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    details,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const Icon(Icons.check_circle_outline, color: AppTheme.accentGreen),
         ],
       ),
     );
@@ -554,19 +1801,26 @@ class _StatusPanel extends StatelessWidget {
 class _StudentTile extends StatelessWidget {
   const _StudentTile({
     required this.student,
-    required this.mark,
+    required this.status,
+    required this.pendingSync,
+    required this.syncResult,
     required this.enabled,
     required this.onStatusSelected,
   });
 
   final AttendanceStudent student;
-  final OfflineAttendanceMark? mark;
+  final String status;
+  final bool pendingSync;
+  final String? syncResult;
   final bool enabled;
   final ValueChanged<String> onStatusSelected;
 
   @override
   Widget build(BuildContext context) {
-    final selected = mark == null ? <String>{} : {mark!.finalStatus};
+    final normalizedStatus = status.toUpperCase();
+    final selected = normalizedStatus == 'PENDING'
+        ? <String>{}
+        : {normalizedStatus};
     return _Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -603,12 +1857,32 @@ class _StudentTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (mark != null) _StatusChip(status: mark!.finalStatus),
+              _StatusChip(status: normalizedStatus),
             ],
           ),
-          if (mark?.syncResult != null) ...[
+          if (pendingSync) ...[
             const SizedBox(height: 8),
-            _ConflictText(result: mark!.syncResult!),
+            Row(
+              children: [
+                const Icon(
+                  Icons.cloud_upload_outlined,
+                  size: 16,
+                  color: AppTheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Chờ đồng bộ',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppTheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (syncResult != null) ...[
+            const SizedBox(height: 8),
+            _ConflictText(result: syncResult!),
           ],
           const SizedBox(height: 12),
           SizedBox(
@@ -701,6 +1975,7 @@ class _StatusChip extends StatelessWidget {
       'PRESENT' => AppTheme.accentGreen,
       'ABSENT' => AppTheme.accentRed,
       'LATE' => AppTheme.accentOrange,
+      'PENDING' => AppTheme.onSurfaceVariant,
       _ => AppTheme.onSurfaceVariant,
     };
     return Container(
@@ -827,17 +2102,106 @@ String _statusLabel(String status) {
     'PRESENT' => 'Có mặt',
     'ABSENT' => 'Vắng',
     'LATE' => 'Trễ',
+    'PENDING' => 'Chờ điểm danh',
     _ => status,
   };
 }
 
+String _sessionType(OfflineAttendanceMode mode) {
+  return switch (mode) {
+    OfflineAttendanceMode.face => 'FACE',
+    OfflineAttendanceMode.manual => 'MANUAL',
+  };
+}
+
+String _attendanceMethodLabel(String? value) {
+  return switch ((value ?? '').toUpperCase()) {
+    'FACE' => 'Khuôn mặt',
+    'MANUAL' => 'Thủ công',
+    'MIXED' => 'Kết hợp',
+    _ => 'Session',
+  };
+}
+
+double? _cosineSimilarity(List<double> left, List<double> right) {
+  if (left.isEmpty || left.length != right.length) return null;
+  var dot = 0.0;
+  var leftNorm = 0.0;
+  var rightNorm = 0.0;
+  for (var i = 0; i < left.length; i++) {
+    dot += left[i] * right[i];
+    leftNorm += left[i] * left[i];
+    rightNorm += right[i] * right[i];
+  }
+  if (leftNorm == 0 || rightNorm == 0) return null;
+  return dot / (math.sqrt(leftNorm) * math.sqrt(rightNorm));
+}
+
+class _FaceTemplateMatch {
+  const _FaceTemplateMatch({required this.template, required this.score});
+
+  final OfflineFaceTemplate template;
+  final double score;
+}
+
+String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {
+  if (tourId != null && tours.any((tour) => tour.tourId == tourId)) {
+    return tourId;
+  }
+  return tours.isEmpty ? null : tours.first.tourId;
+}
+
 String _friendlyError(Object error, {required String fallback}) {
-  final text = error.toString();
+  final apiException = ApiException.maybeFrom(error);
+  final text = (apiException?.message ?? error.toString()).trim();
   if (text.trim().isEmpty) return fallback;
-  if (text.contains('SocketException') ||
-      text.contains('connection') ||
-      text.contains('timed out')) {
+  final normalized = text.toLowerCase();
+  if (normalized.contains('no face detected') ||
+      normalized.contains('face not detected') ||
+      normalized.contains('không phát hiện khuôn mặt')) {
+    return 'Không phát hiện khuôn mặt trong ảnh điểm danh. Vui lòng đưa mặt học sinh vào khung rồi quét lại.';
+  }
+  if (_looksOffline(error)) {
     return '$fallback Kiểm tra mạng rồi thử sync lại.';
   }
-  return text.replaceFirst('Exception: ', '');
+  return text
+      .replaceFirst('Exception: ', '')
+      .replaceFirst(RegExp(r'^DioException \[[^\]]+\]:\s*'), '')
+      .split('\n')
+      .first
+      .trim();
+}
+
+bool _looksOffline(Object error) {
+  final text = error.toString().toLowerCase();
+  return text.contains('socketexception') ||
+      text.contains('connection') ||
+      text.contains('timed out') ||
+      text.contains('network') ||
+      text.contains('failed host lookup') ||
+      text.contains('connection refused') ||
+      text.contains('connection reset');
+}
+
+String? _planItemOrFirst(
+  String? planItemId,
+  List<AttendanceCheckpoint> checkpoints,
+) {
+  if (planItemId != null &&
+      checkpoints.any((checkpoint) => checkpoint.planItemId == planItemId)) {
+    return planItemId;
+  }
+  return checkpoints.isEmpty ? null : checkpoints.first.planItemId;
+}
+
+String? _vehicleOrFirst(String? vehicleId, List<AttendanceStudent> students) {
+  final ids = students
+      .map((student) => student.operationVehicleId)
+      .whereType<String>()
+      .where((id) => id.isNotEmpty)
+      .toSet();
+  if (vehicleId != null && ids.contains(vehicleId)) {
+    return vehicleId;
+  }
+  return ids.isEmpty ? null : ids.first;
 }

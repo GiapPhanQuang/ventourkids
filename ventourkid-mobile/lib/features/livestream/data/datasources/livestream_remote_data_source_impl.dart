@@ -27,8 +27,11 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     final response = await _dio.dio.get('/v1/parent/livestreams/active');
     final list = response.data['data'] as List<dynamic>? ?? [];
     return list
-        .map((e) => ParentActiveLivestream.fromJson(
-            Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => ParentActiveLivestream.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
         .toList();
   }
 
@@ -46,6 +49,7 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
 
   @override
   Future<LivestreamTokenModel> startLivestream({
+    required String planItemId,
     required String tourId,
     required String operationVehicleId,
     required String checkpointId,
@@ -58,6 +62,7 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     final response = await _dio.dio.post(
       '/v1/livestreams/start',
       data: {
+        'planItemId': planItemId,
         'tourId': tourId,
         'operationVehicleId': operationVehicleId,
         'checkpointId': checkpointId,
@@ -104,8 +109,11 @@ class LivestreamRemoteDataSourceImpl implements LivestreamRemoteDataSource {
     final response = await _dio.dio.get('/v1/livestreams/$tourId/replays');
     final list = response.data['data'] as List<dynamic>? ?? [];
     return list
-        .map((e) => LivestreamReplaySession.fromJson(
-            Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => LivestreamReplaySession.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
         .toList();
   }
 

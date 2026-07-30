@@ -45,7 +45,19 @@ export const PERMISSIONS = Object.freeze({
   TRACKING_VIEW: 'TRACKING_VIEW',
   GPS_DEVICE_MANAGE: 'GPS_DEVICE_MANAGE',
   TRACKING_ASSIGN: 'TRACKING_ASSIGN',
+  TRACKING_REPLACE: 'TRACKING_REPLACE',
+  TRACKING_ALERT_MANAGE: 'TRACKING_ALERT_MANAGE',
+  TRACKING_POLICY_MANAGE: 'TRACKING_POLICY_MANAGE',
+  TRACKING_INCIDENT_MANAGE: 'TRACKING_INCIDENT_MANAGE',
+  TRACKING_STAFF_MANAGE: 'TRACKING_STAFF_MANAGE',
+  TOUR_REQUEST_CREATE: 'TOUR_REQUEST_CREATE',
   TOUR_REQUEST_VIEW: 'TOUR_REQUEST_VIEW',
+  BOOKING_VIEW: 'BOOKING_VIEW',
+  BOOKING_MANAGE: 'BOOKING_MANAGE',
+  BOOKING_CONFIRM: 'BOOKING_CONFIRM',
+  CONTRACT_VIEW: 'CONTRACT_VIEW',
+  CONTRACT_MANAGE: 'CONTRACT_MANAGE',
+  CONTRACT_APPROVE: 'CONTRACT_APPROVE',
   ROSTER_VIEW: 'ROSTER_VIEW',
   DOCUMENT_REVIEW: 'DOCUMENT_REVIEW',
   TEACHER_VIEW: 'TEACHER_VIEW',
@@ -58,14 +70,13 @@ export const PERMISSIONS = Object.freeze({
   SYSTEM_POLICY_MANAGE: 'SYSTEM_POLICY_MANAGE',
   AI_CHATBOT_MANAGE: 'AI_CHATBOT_MANAGE',
   DATA_RETENTION_MANAGE: 'DATA_RETENTION_MANAGE',
-  // Catalog modules (ADR-05 permission codes — seed backend tại EDS-000 §16 của từng module)
   DESTINATION_VIEW: 'DESTINATION_VIEW',
   DESTINATION_MANAGE: 'DESTINATION_MANAGE',
   ACTIVITY_VIEW: 'ACTIVITY_VIEW',
   ACTIVITY_MANAGE: 'ACTIVITY_MANAGE',
   TOURPACKAGE_VIEW: 'TOURPACKAGE_VIEW',
   TOURPACKAGE_MANAGE: 'TOURPACKAGE_MANAGE',
-  ATTENDANCE_MANAGE: 'ATTENDANCE_MANAGE',
+  ATTENDANCE_OPERATE: 'ATTENDANCE_OPERATE',
   PARENT_CHILD_MANAGE: 'PARENT_CHILD_MANAGE',
   SEARCH_VIEW: 'SEARCH_VIEW',
   INCIDENT_REPORT: 'INCIDENT_REPORT',
@@ -73,7 +84,6 @@ export const PERMISSIONS = Object.freeze({
   INCIDENT_VIEW_CHILD: 'INCIDENT_VIEW_CHILD',
   INCIDENT_MANAGE: 'INCIDENT_MANAGE',
   BLOG_MANAGE: 'BLOG_MANAGE',
-  // Resource management registries (ADR-RESOURCE-00 — seed backend tại V43, admin-first)
   TOURGUIDE_VIEW: 'TOURGUIDE_VIEW',
   TOURGUIDE_MANAGE: 'TOURGUIDE_MANAGE',
   TRANSPORT_PROVIDER_VIEW: 'TRANSPORT_PROVIDER_VIEW',
@@ -82,11 +92,19 @@ export const PERMISSIONS = Object.freeze({
   VEHICLE_MANAGE: 'VEHICLE_MANAGE',
   TRACKER_VIEW: 'TRACKER_VIEW',
   TRACKER_MANAGE: 'TRACKER_MANAGE',
-  // Operation Plan (ADR-OPPLAN-state-machine-and-seed — seed backend tại V44)
   OPERATIONPLAN_VIEW: 'OPERATIONPLAN_VIEW',
   OPERATIONPLAN_MANAGE: 'OPERATIONPLAN_MANAGE',
   OPERATIONPLAN_APPROVE: 'OPERATIONPLAN_APPROVE',
 })
+
+const CROSS_SCHOOL_PERMISSIONS = Object.freeze([
+  PERMISSIONS.SCHOOL_MANAGE,
+  PERMISSIONS.BOOKING_VIEW,
+  PERMISSIONS.BOOKING_MANAGE,
+  PERMISSIONS.OPERATIONPLAN_VIEW,
+  PERMISSIONS.OPERATIONPLAN_MANAGE,
+  PERMISSIONS.OPERATIONPLAN_APPROVE,
+])
 
 export function getUserRole(user) {
   const role = user?.role ?? user?.roles?.[0]
@@ -101,7 +119,6 @@ export function getUserPermissions(user) {
 
 export function hasAnyPermission(user, requiredPermissions = []) {
   if (!requiredPermissions.length) return true
-  if (getUserRole(user) === USER_ROLES.ADMIN) return true
   const permissions = getUserPermissions(user)
   return permissions.includes('*') || requiredPermissions.some((item) => permissions.includes(item))
 }
@@ -111,15 +128,22 @@ export function canAccess(user, { roles = [], permissions = [] } = {}) {
   return roleAllowed && hasAnyPermission(user, permissions)
 }
 
-export const PARENT_INVITE_ROLES = Object.freeze([
-  USER_ROLES.ADMIN,
-  USER_ROLES.SCHOOL_REPRESENTATIVE,
-  USER_ROLES.SALES_STAFF,
-  USER_ROLES.TOUR_OPERATOR_STAFF,
-  USER_ROLES.TOUR_MANAGER,
-  USER_ROLES.TOUR_GUIDE,
-])
-
+/** Invite parents when roster view + (cross-school staff perms or school-rep). */
 export function canInviteParents(user) {
-  return PARENT_INVITE_ROLES.includes(getUserRole(user))
+  if (!hasAnyPermission(user, [PERMISSIONS.ROSTER_VIEW])) return false
+  if (hasAnyPermission(user, CROSS_SCHOOL_PERMISSIONS)) return true
+  return getUserRole(user) === USER_ROLES.SCHOOL_REPRESENTATIVE
+}
+
+/** Staff recording authorizations (ops / TM / sales with manage perms). */
+export function canRecordAuthorizationsAsStaff(user) {
+  return hasAnyPermission(user, [
+    PERMISSIONS.OPERATIONPLAN_MANAGE,
+    PERMISSIONS.OPERATIONPLAN_APPROVE,
+    PERMISSIONS.BOOKING_MANAGE,
+  ])
+}
+
+export function canRecordAuthorizationsAsSchool(user) {
+  return getUserRole(user) === USER_ROLES.SCHOOL_REPRESENTATIVE
 }

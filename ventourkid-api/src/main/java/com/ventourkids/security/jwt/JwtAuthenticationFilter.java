@@ -1,9 +1,11 @@
 package com.ventourkids.security.jwt;
 
-import com.ventourkids.features.identity.catalog.PermissionCatalog;
+import com.ventourkids.features.identity.repository.AccountPermissionRepository;
+import com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -18,44 +20,32 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import jakarta.servlet.http.Cookie;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * Filter for JWT authentication. This filter intercepts incoming HTTP requests,
- * extracts the JWT token from the Authorization header or cookies, validates
- * it,
- * and sets the authentication in the security context if valid.
+ * JWT authentication filter. Roles/permissions for authorization are loaded live from
+ * {@code roles.permissions} jsonb (via account_roles), so admin UI permission edits apply on the
+ * next request without waiting for token re-issue. JWT still authenticates identity/session.
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtBlacklistService jwtBlacklistService;
+    private final AccountPermissionRepository accountPermissionRepository;
+    private final AccountRoleAssignmentRepository accountRoleAssignmentRepository;
 
-    /**
-     * Constructs a new JwtAuthenticationFilter with the specified JWT token
-     * provider and blacklist service.
-     *
-     * @param jwtTokenProvider    the JWT token provider for parsing and validating
-     *                            tokens
-     * @param jwtBlacklistService the service for checking if a token is blacklisted
-     */
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, JwtBlacklistService jwtBlacklistService) {
+    public JwtAuthenticationFilter(
+            JwtTokenProvider jwtTokenProvider,
+            JwtBlacklistService jwtBlacklistService,
+            AccountPermissionRepository accountPermissionRepository,
+            AccountRoleAssignmentRepository accountRoleAssignmentRepository) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.jwtBlacklistService = jwtBlacklistService;
+        this.accountPermissionRepository = accountPermissionRepository;
+        this.accountRoleAssignmentRepository = accountRoleAssignmentRepository;
     }
 
-    /**
-     * Filters incoming HTTP requests to perform JWT authentication. If a valid
-     * JWT token is found in the Authorization header or cookies, the authentication
-     * is set in the security context.
-     *
-     * @param request     the HTTP servlet request
-     * @param response    the HTTP servlet response
-     * @param filterChain the filter chain to pass the request and response to the
-     *                    next filter
-     * @throws ServletException if an error occurs during filtering
-     * @throws IOException      if an I/O error occurs during filtering
-     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -64,21 +54,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtTokenProvider.parse(token);
                 if ("INVITE_SET_PASSWORD".equals(claims.get("typ", String.class))) {
-                    // Challenge tokens must not authenticate API requests
                     SecurityContextHolder.clearContext();
                 } else if (!jwtBlacklistService.isBlacklisted(claims.getId())) {
-                    List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                    Set<String> roles = addRoleAuthorities(claims.get("roles"), authorities);
-                    List<?> permissions = claims.get("permissions", List.class);
-                    if (permissions != null) {
-                        permissions.stream()
-                                .map(String::valueOf)
-                                .map(SimpleGrantedAuthority::new)
-                                .forEach(authorities::add);
-                    }
-                    if (roles.contains("ADMIN")) {
-                        addAdminPermissionAuthorities(authorities);
-                    }
+                    UUID accountId = UUID.fromString(claims.getSubject());
+                    List<SimpleGrantedAuthority> authorities = buildLiveAuthorities(accountId, claims);
                     UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                             claims.getSubject(),
                             null,
@@ -90,6 +69,65 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Prefer DB jsonb grants; fall back to JWT claims if DB lookup fails (e.g. transient).
+     */
+    private List<SimpleGrantedAuthority> buildLiveAuthorities(UUID accountId, Claims claims) {
+        List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+        try {
+            for (String role : accountRoleAssignmentRepository.findRoleCodesByAccountId(accountId)) {
+                if (StringUtils.hasText(role)) {
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                }
+            }
+            for (String permission : accountPermissionRepository.findPermissionCodesByAccountId(accountId)) {
+                if (StringUtils.hasText(permission)) {
+                    authorities.add(new SimpleGrantedAuthority(permission));
+                }
+            }
+            if (!authorities.isEmpty()) {
+                mergeClaimAuthorities(authorities, claims);
+                return authorities;
+            }
+        } catch (RuntimeException ignored) {
+            // fall through to JWT claims
+        }
+        return authoritiesFromClaims(claims);
+    }
+
+    /**
+     * Union JWT roles/permissions when DB returned roles but no permission codes yet
+     * (e.g. stale role row before bootstrap merge, or token issued before grant sync).
+     */
+    private void mergeClaimAuthorities(List<SimpleGrantedAuthority> authorities, Claims claims) {
+        Set<String> existing = authorities.stream()
+                .map(SimpleGrantedAuthority::getAuthority)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        boolean hasPermissionGrant = existing.stream().anyMatch(auth -> !auth.startsWith("ROLE_"));
+        if (hasPermissionGrant) {
+            return;
+        }
+        for (SimpleGrantedAuthority claimAuthority : authoritiesFromClaims(claims)) {
+            if (existing.add(claimAuthority.getAuthority())) {
+                authorities.add(claimAuthority);
+            }
+        }
+    }
+
+    private List<SimpleGrantedAuthority> authoritiesFromClaims(Claims claims) {
+        List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+        addRoleAuthorities(claims.get("roles"), authorities);
+        List<?> permissions = claims.get("permissions", List.class);
+        if (permissions != null) {
+            permissions.stream()
+                    .map(String::valueOf)
+                    .filter(StringUtils::hasText)
+                    .map(SimpleGrantedAuthority::new)
+                    .forEach(authorities::add);
+        }
+        return authorities;
     }
 
     private Set<String> addRoleAuthorities(Object rolesClaim, List<SimpleGrantedAuthority> authorities) {
@@ -113,31 +151,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return roles;
     }
 
-    private void addAdminPermissionAuthorities(List<SimpleGrantedAuthority> authorities) {
-        PermissionCatalog.all().stream()
-                .map(PermissionCatalog.Entry::code)
-                .map(SimpleGrantedAuthority::new)
-                .forEach(authorities::add);
-    }
-
-    /**
-     * Resolves the bearer token from the Authorization header or cookies in the
-     * HTTP request. If the Authorization header is present and starts with "Bearer
-     * ",
-     * the token is extracted from the header. If not, the method checks for a
-     * cookie
-     * named "accessToken" and returns its value if found.
-     *
-     * @param request the HTTP servlet request
-     * @return the resolved bearer token, or null if not found
-     */
     private String resolveBearerToken(HttpServletRequest request) {
         String authorization = request.getHeader("Authorization");
         if (StringUtils.hasText(authorization) && authorization.startsWith("Bearer ")) {
             return authorization.substring(7);
         }
 
-        // Read from cookies if header is missing
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {
                 if ("accessToken".equals(cookie.getName())) {

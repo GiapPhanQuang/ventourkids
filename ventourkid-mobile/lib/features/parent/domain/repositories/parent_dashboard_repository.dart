@@ -1,5 +1,5 @@
 import '../entities/parent_dashboard.dart';
 
 abstract interface class ParentDashboardRepository {
-  Future<ParentDashboardData> getDashboard();
+  Future<ParentDashboardData> getDashboard({String? selectedRosterStudentId});
 }

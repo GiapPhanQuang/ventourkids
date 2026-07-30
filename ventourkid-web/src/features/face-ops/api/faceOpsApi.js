@@ -11,6 +11,12 @@ export const listActiveAttendanceTours = async () =>
 export const listActiveAttendanceTourStudents = async (tourId) =>
   unwrap(await axiosClient.get(`/v1/attendance/active-tours/${tourId}/students`))
 
+export const listActiveAttendanceTourCheckpoints = async (tourId) =>
+  unwrap(await axiosClient.get(`/v1/attendance/active-tours/${tourId}/checkpoints`))
+
+export const listActiveAttendanceTourSessions = async (tourId) =>
+  unwrap(await axiosClient.get(`/v1/attendance/active-tours/${tourId}/sessions`))
+
 export const getAttendanceResults = async (sessionId) =>
   unwrap(await axiosClient.get(`/v1/attendance/sessions/${sessionId}/results`))
 

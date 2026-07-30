@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { IncidentStatusBadge } from './IncidentStatusBadge'
 import { IncidentSeverityChip } from './IncidentSeverityChip'
-import { INCIDENT_TYPE_LABELS, IncidentStatus } from '../types/incident.types'
+import { INCIDENT_TYPE_LABELS, IncidentStatus, REPORTER_ROLE_LABELS } from '../types/incident.types'
+import { incidentTheme as t } from '../incidentTheme'
 
 /**
  * IncidentTable — Sortable data table for the Tour Manager incident list.
@@ -47,7 +48,7 @@ export function IncidentTable({
     return (
       <div style={styles.empty}>
         <span style={{ fontSize: 40 }}>✅</span>
-        <p style={{ color: '#9CA3AF', marginTop: 12 }}>
+        <p style={{ color: t.text.secondary, marginTop: 12 }}>
           Không có sự cố nào phù hợp với bộ lọc
         </p>
       </div>
@@ -63,6 +64,8 @@ export function IncidentTable({
               { key: 'incidentType', label: 'Loại' },
               { key: 'severity', label: 'Mức độ' },
               { key: 'status', label: 'Trạng thái' },
+              { key: 'tourName', label: 'Chuyến tour' },
+              { key: 'reporterName', label: 'Người báo cáo' },
               { key: 'title', label: 'Tiêu đề' },
               { key: 'locationText', label: 'Vị trí' },
               { key: 'incidentTime', label: 'Thời gian' },
@@ -104,6 +107,7 @@ export function IncidentTable({
 }
 
 function IncidentRow({ incident, onAcknowledge, onSelect, isAcknowledging }) {
+  const [hovered, setHovered] = useState(false)
   const time = incident.incidentTime
     ? new Date(incident.incidentTime).toLocaleString('vi-VN', {
         day: '2-digit',
@@ -115,13 +119,19 @@ function IncidentRow({ incident, onAcknowledge, onSelect, isAcknowledging }) {
 
   const canAcknowledge = incident.status === IncidentStatus.OPEN
   const isCritical = incident.severity === 'CRITICAL'
+  const reporterRole = REPORTER_ROLE_LABELS[incident.reporterRole] ?? incident.reporterRole ?? '—'
+  const tourLine = incident.tourName ?? 'Chuyến đi'
+  const schoolLine = incident.schoolName ? ` • ${incident.schoolName}` : ''
 
   return (
     <tr
       style={{
         ...styles.bodyRow,
-        borderLeft: isCritical ? '3px solid #9C27B0' : '3px solid transparent',
+        backgroundColor: hovered ? t.surface.subtle : '#FFFFFF',
+        borderLeft: isCritical ? '3px solid #9333EA' : '3px solid transparent',
       }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       onClick={() => onSelect?.(incident)}
     >
       <td style={styles.td}>
@@ -135,7 +145,19 @@ function IncidentRow({ incident, onAcknowledge, onSelect, isAcknowledging }) {
       <td style={styles.td}>
         <IncidentStatusBadge status={incident.status} size="sm" />
       </td>
-      <td style={{ ...styles.td, maxWidth: '240px' }}>
+      <td style={{ ...styles.td, maxWidth: '220px' }}>
+        <span style={styles.tourName} title={`${tourLine}${schoolLine}`}>
+          {tourLine}
+        </span>
+        {incident.schoolName && (
+          <span style={styles.schoolName}>{incident.schoolName}</span>
+        )}
+      </td>
+      <td style={{ ...styles.td, maxWidth: '180px' }}>
+        <span style={styles.reporterName}>{incident.reporterName ?? '—'}</span>
+        <span style={styles.reporterRole}>{reporterRole}</span>
+      </td>
+      <td style={{ ...styles.td, maxWidth: '200px' }}>
         <span style={styles.title} title={incident.title}>
           {incident.title}
         </span>
@@ -179,20 +201,18 @@ function IncidentRow({ incident, onAcknowledge, onSelect, isAcknowledging }) {
 const styles = {
   wrapper: {
     overflowX: 'auto',
-    borderRadius: '12px',
-    border: '1px solid #2D3047',
   },
   table: {
     width: '100%',
     borderCollapse: 'collapse',
-    backgroundColor: '#1A1D27',
+    backgroundColor: t.surface.card,
   },
   headerRow: {
-    backgroundColor: '#13151F',
-    borderBottom: '1px solid #2D3047',
+    backgroundColor: t.surface.tableHead,
+    borderBottom: `1px solid ${t.border.default}`,
   },
   bodyRow: {
-    borderBottom: '1px solid #1E2130',
+    borderBottom: `1px solid ${t.border.light}`,
     cursor: 'pointer',
     transition: 'background 0.15s',
   },
@@ -200,7 +220,7 @@ const styles = {
     padding: '12px 14px',
     fontSize: '12px',
     fontWeight: 600,
-    color: '#9CA3AF',
+    color: t.text.muted,
     textAlign: 'left',
     textTransform: 'uppercase',
     letterSpacing: '0.05em',
@@ -213,22 +233,52 @@ const styles = {
   },
   typeTag: {
     fontSize: '12px',
-    color: '#C4B5FD',
-    backgroundColor: '#7C3AED22',
+    color: '#6D28D9',
+    backgroundColor: '#EDE9FE',
     padding: '2px 8px',
     borderRadius: '4px',
     whiteSpace: 'nowrap',
   },
   title: {
-    color: '#F9FAFB',
+    color: t.text.primary,
     fontWeight: 500,
     display: '-webkit-box',
     WebkitLineClamp: 2,
     WebkitBoxOrient: 'vertical',
     overflow: 'hidden',
   },
+  tourName: {
+    color: t.text.primary,
+    fontWeight: 600,
+    fontSize: '13px',
+    display: 'block',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  schoolName: {
+    color: t.text.muted,
+    fontSize: '11px',
+    display: 'block',
+    marginTop: '2px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  reporterName: {
+    color: t.text.primary,
+    fontWeight: 600,
+    fontSize: '13px',
+    display: 'block',
+  },
+  reporterRole: {
+    color: t.text.muted,
+    fontSize: '11px',
+    display: 'block',
+    marginTop: '2px',
+  },
   dimText: {
-    color: '#6B7280',
+    color: t.text.secondary,
     fontSize: '12px',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
@@ -237,7 +287,7 @@ const styles = {
     display: 'block',
   },
   studentCount: {
-    color: '#9CA3AF',
+    color: t.text.secondary,
     fontSize: '13px',
     fontWeight: 600,
   },
@@ -250,9 +300,9 @@ const styles = {
     padding: '5px 10px',
     fontSize: '12px',
     fontWeight: 600,
-    color: '#34D399',
-    backgroundColor: '#34D39922',
-    border: '1px solid #34D39944',
+    color: '#059669',
+    backgroundColor: '#ECFDF5',
+    border: '1px solid #A7F3D0',
     borderRadius: '6px',
     cursor: 'pointer',
     whiteSpace: 'nowrap',
@@ -261,9 +311,9 @@ const styles = {
     padding: '5px 10px',
     fontSize: '12px',
     fontWeight: 600,
-    color: '#A78BFA',
-    backgroundColor: '#7C3AED22',
-    border: '1px solid #7C3AED44',
+    color: '#6D28D9',
+    backgroundColor: '#EDE9FE',
+    border: '1px solid #DDD6FE',
     borderRadius: '6px',
     cursor: 'pointer',
     whiteSpace: 'nowrap',
@@ -273,9 +323,8 @@ const styles = {
     flexDirection: 'column',
     alignItems: 'center',
     padding: '60px 20px',
-    color: '#6B7280',
-    backgroundColor: '#1A1D27',
+    color: t.text.secondary,
+    backgroundColor: t.surface.card,
     borderRadius: '12px',
-    border: '1px solid #2D3047',
   },
 }

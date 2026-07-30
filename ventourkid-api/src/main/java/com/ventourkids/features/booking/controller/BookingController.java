@@ -27,7 +27,7 @@ public class BookingController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('SCHOOL_REPRESENTATIVE') or hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE') or hasAuthority('TOUR_REQUEST_CREATE')")
     public ResponseEntity<ApiResponse<BookingResponse>> create(@Valid @RequestBody CreateBookingRequest req,
             Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
@@ -59,7 +59,7 @@ public class BookingController {
     }
 
     @PatchMapping("/{id}/claim")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<BookingResponse>> claim(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
         BookingResponse response = bookingService.claim(id, actor.profileId(), actor.accountId());
@@ -67,7 +67,7 @@ public class BookingController {
     }
 
     @PatchMapping("/{id}/decline")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID id, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);
         BookingResponse response = bookingService.decline(id, actor.profileId(), actor.accountId());
@@ -76,7 +76,7 @@ public class BookingController {
 
     /** Kênh OFFLINE — sale ghi nhận hộ việc trường từ chối đề xuất (ADR-ALT-02). */
     @PatchMapping("/{id}/record-rejection")
-    @PreAuthorize("hasRole('SALES_STAFF')")
+    @PreAuthorize("hasAuthority('BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<BookingResponse>> recordRejection(@PathVariable UUID id,
             @RequestBody RecordRejectionRequest req, Authentication authentication) {
         BookingActor actor = actorResolver.resolve(authentication);

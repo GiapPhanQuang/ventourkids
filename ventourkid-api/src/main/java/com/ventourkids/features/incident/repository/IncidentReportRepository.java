@@ -21,6 +21,12 @@ public interface IncidentReportRepository extends JpaRepository<IncidentReport, 
     /** All incidents for a tour filtered by status. */
     List<IncidentReport> findByTourIdAndStatusOrderByCreatedAtDesc(UUID tourId, IncidentStatus status);
 
+    /** Field tours scoped by operation plan (mobile tourId). */
+    List<IncidentReport> findByTourInstanceIdOrderByCreatedAtDesc(UUID tourInstanceId);
+
+    List<IncidentReport> findByTourInstanceIdAndStatusOrderByCreatedAtDesc(
+            UUID tourInstanceId, IncidentStatus status);
+
     /** All incidents across tours, newest first (management dashboard). */
     List<IncidentReport> findAllByOrderByCreatedAtDesc();
 

@@ -22,6 +22,7 @@ abstract class IncidentRepository {
     double? longitude,
     List<String>? affectedStudentIds,
     bool offlineCreated = false,
+    List<Map<String, dynamic>>? evidences,
   });
 
   /// Attach evidence to an existing incident (UC-INC-02).
@@ -31,6 +32,12 @@ abstract class IncidentRepository {
     String? fileUrl,
     String? noteContent,
     String? description,
+  });
+
+  Future<({String documentMetadataId, String fileUrl})> uploadEvidenceFile({
+    required String tourId,
+    required String path,
+    required String filename,
   });
 
   /// Handle missing student emergency (UC-EMG-01).

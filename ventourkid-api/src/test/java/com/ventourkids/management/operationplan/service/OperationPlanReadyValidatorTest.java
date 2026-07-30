@@ -1,14 +1,17 @@
 package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +46,10 @@ class OperationPlanReadyValidatorTest {
     @Mock
     private OperationVehicleRosterRepository vehicleRosterRepository;
     @Mock
+    private OperationPlanItemRepository planItemRepository;
+    @Mock
+    private BookingRosterAccompanyingRepository accompanyingRepository;
+    @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private InsuranceReadyGate insuranceReadyGate;
@@ -55,8 +63,9 @@ class OperationPlanReadyValidatorTest {
     void setUp() {
         gateProperties = new OperationReadyGateProperties();
         validator = new OperationPlanReadyValidator(checkpointRepository, vehicleRepository, vehicleRosterRepository,
-                tourGuideProfileRepository, gateProperties,
+                planItemRepository, accompanyingRepository, tourGuideProfileRepository, gateProperties,
                 insuranceReadyGate, mealAllergyReadyGate);
+        lenient().when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(any())).thenReturn(List.of());
     }
 
     private OperationPlan makePlan() {
@@ -70,10 +79,15 @@ class OperationPlanReadyValidatorTest {
     /** Stub mọi nguồn gate về trạng thái "đã đủ điều kiện" — test override từng gate cần fail. */
     private void stubAllPassing(OperationPlan plan) {
         plan.setRosterLockedAt(Instant.now());
+        plan.setSchoolRosterConfirmedAt(Instant.now());
+        plan.setSchoolRosterConfirmationChannel("SCHOOL_ONLINE");
         lenient().when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(0L);
         lenient().when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of());
+        lenient().when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(0L);
         lenient().when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
                 .thenReturn(List.of());
+        lenient().when(mealAllergyReadyGate.isSatisfied(plan.getId())).thenReturn(true);
     }
 
     // OPPLAN-TC-146 — đủ mọi gate → ready=true.
@@ -99,6 +113,21 @@ class OperationPlanReadyValidatorTest {
 
         assertThat(result.ready()).isFalse();
         assertThat(gate(result, "G11-roster").passed()).isFalse();
+        assertThat(gate(result, "G11-roster").message()).contains("roster_locked_at");
+    }
+
+    @Test
+    void check_missingSchoolRosterConfirm_failsG11Roster() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        plan.setSchoolRosterConfirmedAt(null);
+        plan.setSchoolRosterConfirmationChannel(null);
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(gate(result, "G11-roster").passed()).isFalse();
+        assertThat(gate(result, "G11-roster").message()).containsIgnoringCase("sĩ số");
     }
 
     // OPPLAN-TC-142 — còn em chưa xếp xe (không có dòng operation_vehicle_rosters active) → G11-group fail.
@@ -186,10 +215,38 @@ class OperationPlanReadyValidatorTest {
         assertThat(result.warnings()).isNotEmpty();
     }
 
-    // OPPLAN-TC-144 — checkpoint thiếu lat/long → G-COORD fail (CHỈ khi coordinateEnabled=true).
     @Test
-    void check_coordinateGateEnabled_missingLatLng_fails() {
-        gateProperties.setCoordinateEnabled(true);
+    void check_livestreamSelectedAudienceWithoutVehicles_failsExecutionGate() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(UUID.randomUUID());
+        vehicle.setTourGuideProfileId(UUID.randomUUID());
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
+                .thenReturn(List.of(vehicle));
+
+        OperationPlanItem item = new OperationPlanItem();
+        item.setId(UUID.randomUUID());
+        item.setOperationPlanId(plan.getId());
+        item.setItemKind("LIVESTREAM");
+        item.setTitle("Live tại bảo tàng");
+        item.setAnchorCheckpointId(UUID.randomUUID());
+        item.setOperationVehicleId(vehicle.getId());
+        item.setPlannedStart(Instant.now());
+        item.setConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
+        when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenReturn(List.of(item));
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(gate(result, "G-EXECUTION-ITEMS").passed()).isFalse();
+        assertThat(gate(result, "G-EXECUTION-ITEMS").message())
+                .contains("audience vehicles");
+    }
+
+    // OPPLAN-TC-144 — checkpoint thiếu lat/long → G-COORD fail when enabled (default on).
+    @Test
+    void check_coordinateGateEnabledByDefault_missingLatLng_fails() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationCheckpoint cp = new OperationCheckpoint();
@@ -204,7 +261,8 @@ class OperationPlanReadyValidatorTest {
     }
 
     @Test
-    void check_coordinateGateDisabledByDefault_alwaysPasses() {
+    void check_coordinateGateDisabled_alwaysPasses() {
+        gateProperties.setCoordinateEnabled(false);
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationCheckpoint cp = new OperationCheckpoint();
@@ -230,6 +288,8 @@ class OperationPlanReadyValidatorTest {
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G16-insurance").passed()).isFalse();
+        assertThat(gate(result, "G16-insurance").message())
+                .isEqualTo("Chưa có file bảo hiểm được TM xác nhận (VERIFIED).");
     }
 
     @Test

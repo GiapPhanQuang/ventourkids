@@ -22,15 +22,61 @@ export const rosterApi = {
   },
 
   listStudents: async (bookingId, filters = {}) => {
-    if (!bookingId) return []
+    if (!bookingId) {
+      return {
+        content: [],
+        page: 0,
+        size: filters.size ?? 50,
+        totalElements: 0,
+        totalPages: 0,
+        classNames: [],
+        totalActive: 0,
+      }
+    }
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students`, {
       params: {
         status: filters.status || 'ACTIVE',
         className: filters.className || undefined,
         query: filters.query || undefined,
+        page: filters.page ?? 0,
+        size: filters.size ?? 50,
       },
     })
+    return unwrap(response, {
+      content: [],
+      page: 0,
+      size: 50,
+      totalElements: 0,
+      totalPages: 0,
+      classNames: [],
+      totalActive: 0,
+    })
+  },
+
+  getStudentDetail: async (bookingId, studentId) => {
+    if (!bookingId || !studentId) return null
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/${studentId}`)
+    return unwrap(response)
+  },
+
+  listStudentNotes: async (bookingId) => {
+    if (!bookingId) return []
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/notes`)
     return unwrap(response, [])
+  },
+
+  listStudentMedical: async (bookingId) => {
+    if (!bookingId) return []
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/medical`)
+    return unwrap(response, [])
+  },
+
+  upsertStudentMedical: async (bookingId, studentId, payload) => {
+    const response = await axiosClient.put(
+      `/v1/bookings/${bookingId}/rosters/students/${studentId}/medical`,
+      payload,
+    )
+    return unwrap(response)
   },
 
   listAccompanying: async (bookingId, filters = {}) => {
@@ -42,6 +88,25 @@ export const rosterApi = {
       },
     })
     return unwrap(response, [])
+  },
+
+  // Thêm/xoá tay 1 người lớn đi kèm (không qua Excel) — vd HDV không thuộc biên chế công ty
+  // (2026-07-24).
+  createAccompanying: async (bookingId, payload) => {
+    const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/accompanying`, payload)
+    return unwrap(response)
+  },
+
+  deleteAccompanying: async (bookingId, accompanyingId) => {
+    const response = await axiosClient.delete(`/v1/bookings/${bookingId}/rosters/accompanying/${accompanyingId}`)
+    return unwrap(response)
+  },
+
+  // Thêm 1 HDV vào plan — { registryGuideId } chọn từ danh mục có sẵn, hoặc { fullName, phone } cho
+  // HDV mới (backend tự liên kết theo SĐT hoặc tạo Account mới) (2026-07-24).
+  addPlanGuide: async (bookingId, payload) => {
+    const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/accompanying/guide`, payload)
+    return unwrap(response)
   },
 
   /**

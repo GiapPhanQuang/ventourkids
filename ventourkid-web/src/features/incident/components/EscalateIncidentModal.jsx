@@ -6,6 +6,7 @@ import {
   INCIDENT_SEVERITY_LABELS,
   INCIDENT_SEVERITY_COLORS,
 } from '../types/incident.types'
+import { incidentTheme as t } from '../incidentTheme'
 
 /**
  * EscalateIncidentModal — Form dialog for Tour Manager to escalate severity.
@@ -76,8 +77,8 @@ export function EscalateIncidentModal({
                 return (
                   <label key={sev} style={{
                     ...styles.severityOption,
-                    borderColor: isSelected ? color : '#2D3047',
-                    backgroundColor: isSelected ? `${color}20` : '#13151F',
+                    borderColor: isSelected ? color : t.border.default,
+                    backgroundColor: isSelected ? `${color}14` : t.surface.subtle,
                     cursor: 'pointer',
                   }}>
                     <input
@@ -134,18 +135,18 @@ export function EscalateIncidentModal({
 const styles = {
   overlay: {
     position: 'fixed', inset: 0,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(17,24,39,0.45)',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
     zIndex: 1000,
   },
   modal: {
-    backgroundColor: '#1A1D27',
-    border: '1px solid #2D3047',
+    backgroundColor: t.surface.card,
+    border: `1px solid ${t.border.default}`,
     borderRadius: '16px',
     padding: '28px',
     width: '100%',
     maxWidth: '480px',
-    boxShadow: '0 24px 60px rgba(0,0,0,0.5)',
+    boxShadow: '0 24px 60px rgba(0,0,0,0.12)',
   },
   header: {
     display: 'flex',
@@ -153,21 +154,22 @@ const styles = {
     alignItems: 'center',
     marginBottom: '20px',
   },
-  title: { color: '#F9FAFB', fontSize: '18px', fontWeight: 700, margin: 0 },
+  title: { color: t.text.primary, fontSize: '18px', fontWeight: 700, margin: 0 },
   closeBtn: {
     background: 'none', border: 'none',
-    color: '#6B7280', fontSize: '18px', cursor: 'pointer',
+    color: t.text.muted, fontSize: '18px', cursor: 'pointer',
   },
   currentRow: {
     display: 'flex', gap: '8px', alignItems: 'center',
     marginBottom: '20px',
     padding: '10px 14px',
-    backgroundColor: '#13151F',
+    backgroundColor: t.surface.subtle,
     borderRadius: '8px',
     fontSize: '13px',
+    border: `1px solid ${t.border.light}`,
   },
   field: { marginBottom: '16px' },
-  label: { color: '#9CA3AF', fontSize: '12px', fontWeight: 600, marginBottom: '8px', display: 'block' },
+  label: { color: t.text.secondary, fontSize: '12px', fontWeight: 600, marginBottom: '8px', display: 'block' },
   severityGrid: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' },
   severityOption: {
     padding: '10px', borderRadius: '8px',
@@ -176,24 +178,24 @@ const styles = {
   },
   textarea: {
     width: '100%', padding: '12px 14px',
-    backgroundColor: '#13151F',
-    border: '1px solid #2D3047',
+    backgroundColor: '#FFFFFF',
+    border: `1px solid ${t.border.default}`,
     borderRadius: '8px',
-    color: '#F9FAFB', fontSize: '13px',
+    color: t.text.primary, fontSize: '13px',
     resize: 'vertical', outline: 'none',
     fontFamily: 'inherit',
     boxSizing: 'border-box',
   },
-  error: { color: '#F87171', fontSize: '12px', marginTop: '4px' },
+  error: { color: '#DC2626', fontSize: '12px', marginTop: '4px' },
   actions: { display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '24px' },
   cancelBtn: {
     padding: '10px 20px', borderRadius: '8px',
-    border: '1px solid #2D3047', backgroundColor: 'transparent',
-    color: '#9CA3AF', fontWeight: 600, cursor: 'pointer', fontSize: '14px',
+    border: `1px solid ${t.border.default}`, backgroundColor: '#FFFFFF',
+    color: t.text.secondary, fontWeight: 600, cursor: 'pointer', fontSize: '14px',
   },
   submitBtn: {
     padding: '10px 20px', borderRadius: '8px',
-    border: 'none', backgroundColor: '#F44336',
+    border: 'none', backgroundColor: '#DC2626',
     color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '14px',
   },
 }

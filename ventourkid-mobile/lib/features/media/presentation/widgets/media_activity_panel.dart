@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:map4d_map/map4d_map.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
@@ -165,7 +166,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
     _timer = null;
 
     final record = MediaActivityRecord(
-      id: 'activity-${DateTime.now().microsecondsSinceEpoch}',
+      id: const Uuid().v4(),
       tourId: widget.tourId,
       startedAt: startedAt,
       endedAt: DateTime.now(),

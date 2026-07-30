@@ -1,21 +1,37 @@
 package com.ventourkids.features.roster.service;
 
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.identity.entity.Account;
+import com.ventourkids.features.identity.entity.TourGuideProfile;
+import com.ventourkids.features.identity.repository.AccountRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.config.RosterRetentionProperties;
 import com.ventourkids.features.roster.dto.AccompanyingRow;
+import com.ventourkids.features.roster.dto.AddPlanGuideRequest;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.AccompanyingProvisionStatus;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.tourguide.dto.QuickAddTourGuideRequest;
+import com.ventourkids.management.tourguide.dto.TourGuideResponse;
+import com.ventourkids.management.tourguide.service.TourGuideService;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -48,22 +64,142 @@ public class BookingRosterAccompanyingService {
 
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final StudentIdentityService identityService;
+    private final RosterRetentionProperties retentionProperties;
+    private final AccountRepository accountRepository;
+    private final TourGuideProfileRepository tourGuideProfileRepository;
+    private final TourGuideService tourGuideService;
     private final AesStringConverter stringConverter = new AesStringConverter();
 
     public BookingRosterAccompanyingService(BookingRosterAccompanyingRepository accompanyingRepository,
-                                            JdbcTemplate jdbcTemplate) {
+                                            JdbcTemplate jdbcTemplate,
+                                            StudentIdentityService identityService,
+                                            RosterRetentionProperties retentionProperties,
+                                            AccountRepository accountRepository,
+                                            TourGuideProfileRepository tourGuideProfileRepository,
+                                            TourGuideService tourGuideService) {
         this.accompanyingRepository = accompanyingRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.identityService = identityService;
+        this.retentionProperties = retentionProperties;
+        this.accountRepository = accountRepository;
+        this.tourGuideProfileRepository = tourGuideProfileRepository;
+        this.tourGuideService = tourGuideService;
     }
 
-    public void createRows(List<AccompanyingPersistRow> rows) {
+    /**
+     * Thêm 1 người lớn đi kèm nhập tay (HDV không thuộc biên chế công ty, hoặc GV/PH bổ sung
+     * ngoài file import) — không gắn với batch import nào (V55, {@code importBatch = null}).
+     */
+    public BookingRosterAccompanying createManual(OperationPlan operationPlan, UUID schoolId,
+            LocalDate desiredTourDate, AccompanyingParticipantRole participantRole, String fullName, String phone,
+            String assignedClassName) {
+        String phoneHash = identityService.accompanyingPhoneHash(phone);
+        String identityHash = identityService.accompanyingIdentityHash(operationPlan.getId(), participantRole,
+                fullName, phone);
+        BookingRosterAccompanying adult = new BookingRosterAccompanying(operationPlan, schoolId, null, null,
+                participantRole, fullName, phone, phoneHash, identityHash, assignedClassName,
+                retentionDeadline(desiredTourDate));
+        return accompanyingRepository.save(adult);
+    }
+
+    /**
+     * Thêm 1 HDV vào plan (GuideAssignmentTab, 2026-07-24) — {@code registryGuideId} thì liên kết
+     * thẳng 1 HDV có sẵn trong danh mục; ngược lại tra theo SĐT: khớp HDV có sẵn thì liên kết, không
+     * khớp thì tự tạo Account+profile mới qua {@link TourGuideService#quickAdd} (giống hành vi
+     * TourGuideServiceImpl.quickAdd — không mật khẩu, hoàn thiện sau).
+     *
+     * <p>{@code @Transactional} bắt buộc: {@code profile.getAccount()} là quan hệ LAZY —
+     * open-in-view=false nên session đóng ngay sau {@code findById}/{@code findByPhoneNumber} nếu
+     * không có transaction bao ngoài, truy cập account sau đó ném LazyInitializationException.
+     */
+    @Transactional
+    public BookingRosterAccompanying addGuideToPlan(OperationPlan operationPlan, UUID schoolId,
+            LocalDate desiredTourDate, AddPlanGuideRequest req, UUID actorAccountId) {
+        if (req.getRegistryGuideId() != null) {
+            TourGuideProfile profile = tourGuideProfileRepository.findById(req.getRegistryGuideId())
+                    .orElseThrow(() -> new AppException("TGD_GUIDE_NOT_FOUND", "Tour guide not found",
+                            HttpStatus.NOT_FOUND));
+            return linkGuideRow(operationPlan, schoolId, desiredTourDate, profile,
+                    AccompanyingProvisionStatus.LINKED_EXISTING);
+        }
+
+        String phone = blankToNull(req.getPhone());
+        if (phone != null) {
+            Optional<TourGuideProfile> existing = accountRepository.findByPhoneNumber(phone)
+                    .flatMap(account -> tourGuideProfileRepository.findByAccount_Id(account.getId()));
+            if (existing.isPresent()) {
+                return linkGuideRow(operationPlan, schoolId, desiredTourDate, existing.get(),
+                        AccompanyingProvisionStatus.LINKED_EXISTING);
+            }
+        }
+
+        QuickAddTourGuideRequest quickAdd = new QuickAddTourGuideRequest();
+        quickAdd.setFullName(req.getFullName());
+        quickAdd.setPhone(req.getPhone());
+        quickAdd.setGuideCode(req.getGuideCode());
+        TourGuideResponse provisioned = tourGuideService.quickAdd(quickAdd, actorAccountId);
+
+        String phoneHash = identityService.accompanyingPhoneHash(provisioned.phoneNumber());
+        String identityHash = identityService.accompanyingIdentityHash(operationPlan.getId(),
+                AccompanyingParticipantRole.TOUR_GUIDE, provisioned.fullName(), provisioned.phoneNumber());
+        BookingRosterAccompanying adult = new BookingRosterAccompanying(operationPlan, schoolId, null, null,
+                AccompanyingParticipantRole.TOUR_GUIDE, provisioned.fullName(), provisioned.phoneNumber(), phoneHash,
+                identityHash, null, retentionDeadline(desiredTourDate));
+        adult.linkAccount(provisioned.accountId(), provisioned.id(), AccompanyingProvisionStatus.PROVISIONED);
+        return accompanyingRepository.save(adult);
+    }
+
+    private BookingRosterAccompanying linkGuideRow(OperationPlan operationPlan, UUID schoolId,
+            LocalDate desiredTourDate, TourGuideProfile profile, AccompanyingProvisionStatus status) {
+        boolean alreadyAdded = accompanyingRepository
+                .findByOperationPlan_IdAndRosterStatus(operationPlan.getId(), AccompanyingRosterStatus.ACTIVE)
+                .stream()
+                .anyMatch(row -> profile.getId().equals(row.getUserProfileId()));
+        if (alreadyAdded) {
+            throw new AppException("ACCOMPANYING_GUIDE_ALREADY_ADDED",
+                    "This tour guide is already added to this plan", HttpStatus.CONFLICT);
+        }
+
+        Account account = profile.getAccount();
+        String phoneHash = identityService.accompanyingPhoneHash(account.getPhoneNumber());
+        String identityHash = identityService.accompanyingIdentityHash(operationPlan.getId(),
+                AccompanyingParticipantRole.TOUR_GUIDE, account.getFullName(), account.getPhoneNumber());
+        BookingRosterAccompanying adult = new BookingRosterAccompanying(operationPlan, schoolId, null, null,
+                AccompanyingParticipantRole.TOUR_GUIDE, account.getFullName(), account.getPhoneNumber(), phoneHash,
+                identityHash, null, retentionDeadline(desiredTourDate));
+        adult.linkAccount(account.getId(), profile.getId(), status);
+        return accompanyingRepository.save(adult);
+    }
+
+    /** Xoá mềm — dùng cho cả dòng nhập tay lẫn dòng import, đúng cơ chế rosterStatus đã có sẵn. */
+    public void softDelete(UUID accompanyingId, Instant deletedAt) {
+        BookingRosterAccompanying adult = accompanyingRepository.findById(accompanyingId)
+                .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
+                        "Accompanying adult not found", HttpStatus.NOT_FOUND));
+        adult.markDeleted(deletedAt);
+        accompanyingRepository.save(adult);
+    }
+
+    private Instant retentionDeadline(LocalDate desiredTourDate) {
+        if (desiredTourDate == null) {
+            return Instant.now().plusSeconds(retentionProperties.getDays() * 24L * 60L * 60L);
+        }
+        return desiredTourDate.plusDays(retentionProperties.getDays()).atStartOfDay().toInstant(ZoneOffset.UTC);
+    }
+
+    public List<UUID> createRows(List<AccompanyingPersistRow> rows) {
         if (rows == null || rows.isEmpty()) {
-            return;
+            return List.of();
+        }
+        List<UUID> createdIds = new java.util.ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            createdIds.add(UUID.randomUUID());
         }
         jdbcTemplate.batchUpdate(INSERT_SQL, new BatchPreparedStatementSetter() {
             @Override
             public void setValues(PreparedStatement ps, int index) throws SQLException {
-                setInsertValues(ps, rows.get(index), Instant.now());
+                setInsertValues(ps, rows.get(index), createdIds.get(index), Instant.now());
             }
 
             @Override
@@ -71,6 +207,7 @@ public class BookingRosterAccompanyingService {
                 return rows.size();
             }
         });
+        return createdIds;
     }
 
     public void updateRows(List<AccompanyingUpdate> updates) {
@@ -93,9 +230,10 @@ public class BookingRosterAccompanyingService {
         return accompanyingRepository.getReferenceById(id);
     }
 
-    private void setInsertValues(PreparedStatement ps, AccompanyingPersistRow row, Instant now) throws SQLException {
+    private void setInsertValues(PreparedStatement ps, AccompanyingPersistRow row, UUID id, Instant now)
+            throws SQLException {
         AccompanyingRow source = row.row();
-        ps.setObject(1, UUID.randomUUID());
+        ps.setObject(1, id);
         ps.setObject(2, row.schoolId());
         ps.setObject(3, row.importBatch().getId());
         ps.setObject(4, row.operationPlan().getId());

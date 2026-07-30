@@ -24,6 +24,7 @@ public record AccompanyingAdultResponse(
         UUID operationVehicleId,
         AccompanyingRosterStatus rosterStatus,
         AccompanyingProvisionStatus accountProvisionStatus,
+        UUID userProfileId,
         Instant createdAt,
         Instant updatedAt) {
 }

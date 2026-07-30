@@ -73,7 +73,7 @@ export default function LivestreamRow({ session }) {
               }}
               onClick={() => navigate(`/tours/${tourId}/livestream`)}
             >
-              {tourName || 'Tour không xác định'}
+              {tourName || session.title || 'Tour không xác định'}
             </Typography>
             <Typography color="text.secondary" noWrap sx={{ fontSize: 12, mt: 0.25 }}>
               Hướng dẫn viên: <strong>{guideName || '—'}</strong>
@@ -92,7 +92,7 @@ export default function LivestreamRow({ session }) {
           }}
         >
           <ViewerCountBadge count={viewerCount} />
-          <Stack direction="row" spacing={0.5} alignItems="center">
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             <StreamDuration startedAt={startedAt} variant="dark" fontSize="13px" />
           </Stack>
           {startedAt && (

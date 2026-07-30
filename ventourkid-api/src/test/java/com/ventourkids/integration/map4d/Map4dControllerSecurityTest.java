@@ -46,7 +46,7 @@ class Map4dControllerSecurityTest {
     private Map4dClient map4dClient;
 
     @Test
-    void autocomplete_deniesUserWithoutDestinationManagePermission() throws Exception {
+    void autocomplete_deniesUserWithoutDestinationOrOperationPlanManage() throws Exception {
         mockMvc.perform(get("/api/v1/map4d/place/autocomplete")
                 .param("input", "Bao tang")
                 .with(user(ACTOR_ID).authorities(new SimpleGrantedAuthority("DESTINATION_VIEW"))))
@@ -72,6 +72,18 @@ class Map4dControllerSecurityTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.status").value("OK"))
                 .andExpect(jsonPath("$.data.predictions[0].place_id").value("pid-001"));
+    }
+
+    @Test
+    void autocomplete_allowsUserWithOperationPlanManagePermission() throws Exception {
+        when(map4dClient.autocomplete(eq("Truong"), any()))
+                .thenReturn(Map.of("status", "OK", "predictions", List.of()));
+
+        mockMvc.perform(get("/api/v1/map4d/place/autocomplete")
+                .param("input", "Truong")
+                .with(user(ACTOR_ID).authorities(new SimpleGrantedAuthority("OPERATIONPLAN_MANAGE"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
     }
 
     @TestConfiguration

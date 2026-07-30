@@ -1,4 +1,4 @@
-import { Box, Breadcrumbs, Button, CircularProgress, Grid, Link, Stack, Typography, Paper } from '@mui/material'
+import { Box, Breadcrumbs, Button, CircularProgress, Link, Stack, Typography, Paper } from '@mui/material'
 import { useParams, useNavigate, useSearchParams, Link as RouterLink } from 'react-router-dom'
 import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined'
 import VolumeOffOutlinedIcon from '@mui/icons-material/VolumeOffOutlined'
@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 
 import { useLivestreamViewer } from '../hooks/useLivestreamViewer'
 import { useAuthStore } from '../../auth/store/authStore'
-import { getUserRole, USER_ROLES } from '../../auth/accessControl'
+import { getUserRole, hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import VideoPlayer from '../components/VideoPlayer'
 import ChatPanel from '../components/ChatPanel'
 import SessionInfoCard from '../components/SessionInfoCard'
@@ -17,15 +17,6 @@ import { useQuery } from '@tanstack/react-query'
 import { getLivestreamSession } from '../api/livestreamApi'
 import PlayArrowOutlinedIcon from '@mui/icons-material/PlayArrowOutlined'
 import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
-
-// ─── Mock session data ──────────────────────────────────────────────────────
-const MOCK_SESSION = {
-  tourName: 'Science Museum Discovery',
-  guideName: 'Trần Văn B',
-  startedAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
-  viewerCount: 42,
-  status: 'LIVE',
-}
 
 /**
  * LivestreamViewerPage — W-LS-02
@@ -54,19 +45,18 @@ export default function LivestreamViewerPage() {
   } = useLivestreamViewer(tourId, user, role, sessionId)
 
   // Role-based access
-  const canStop = [USER_ROLES.ADMIN, USER_ROLES.TOUR_MANAGER].includes(role)
+  const canStop = hasAnyPermission(user, [PERMISSIONS.LIVESTREAM_MANAGE])
   // Fetch session info thật từ API
   const sessionQuery = useQuery({
-    queryKey: ['livestream', 'session', tourId],
-    queryFn: () => getLivestreamSession(tourId),
+    queryKey: ['livestream', 'session', tourId, sessionId ?? 'default'],
+    queryFn: () => getLivestreamSession(tourId, sessionId),
     enabled: !!tourId,
     staleTime: 0,
     gcTime: 0,
     retry: 1,
   })
 
-  // Session info: ưu tiên data thật từ API, fallback mock
-  const session = sessionQuery.data?.data ?? MOCK_SESSION
+  const session = sessionQuery.data?.data ?? {}
 
   const isNoConsent = tokenQuery.error?.response?.status === 403
   const isEnded = session?.status === 'ENDED'
@@ -192,8 +182,8 @@ export default function LivestreamViewerPage() {
       <Box>
         <Breadcrumbs sx={{ mb: 3 }}>
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>Dashboard</Link>
-          <Link component={RouterLink} to="/tours" underline="hover" sx={{ fontSize: 13 }}>Tours</Link>
-          <Typography sx={{ fontSize: 13 }}>Livestream</Typography>
+          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>Livestream</Link>
+          <Typography sx={{ fontSize: 13 }}>Phiên phát</Typography>
         </Breadcrumbs>
         <NoConsentPlaceholder />
       </Box>
@@ -218,11 +208,11 @@ export default function LivestreamViewerPage() {
           <Link component={RouterLink} to="/dashboard" underline="hover" sx={{ fontSize: 13 }}>
             Dashboard
           </Link>
-          <Link component={RouterLink} to="/tours" underline="hover" sx={{ fontSize: 13 }}>
-            Tours
+          <Link component={RouterLink} to="/operations/live" underline="hover" sx={{ fontSize: 13 }}>
+            Livestream
           </Link>
           <Typography color="text.primary" sx={{ fontSize: 13, fontWeight: 600 }}>
-            {session.tourName} — Livestream
+            {(session.tourName || session.title || 'Livestream')} — Livestream
           </Typography>
         </Breadcrumbs>
 
@@ -250,14 +240,17 @@ export default function LivestreamViewerPage() {
         </Button>
       </Stack>
 
-      {/* ── Main Grid: Video | Session Info + Chat ───────────────────────────── */}
-      <Grid container spacing={2.5} sx={{ height: { lg: 'calc(100vh - 200px)' } }}>
-        {/* Left: Video (max 900px 16:9) */}
-        <Grid
-          size={{ xs: 12, lg: 8 }}
-          sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}
-        >
-          {/* Loading overlay */}
+      {/* ── Main layout: Video + Chat (cùng hàng) | Info (dưới video) ───────── */}
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2.5,
+          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 380px' },
+          gridTemplateRows: { xs: 'auto auto auto', lg: 'auto auto' },
+        }}
+      >
+        {/* Video */}
+        <Box sx={{ gridColumn: { xs: 1, lg: 1 }, gridRow: { xs: 1, lg: 1 }, minWidth: 0 }}>
           {tokenQuery.isLoading && (
             <Box
               sx={{
@@ -288,7 +281,7 @@ export default function LivestreamViewerPage() {
               status={videoStatus}
               token={tokenQuery.data?.token}
               wsUrl={tokenQuery.data?.wsUrl}
-              tourName={session.tourName}
+              tourName={session.tourName || session.title}
               thumbnailUrl={session.thumbnailUrl}
               viewerCount={session.viewerCount}
               onReceiveData={handleReceiveData}
@@ -296,44 +289,44 @@ export default function LivestreamViewerPage() {
               onViewReplay={() => navigate(`/tours/${tourId}/livestream/history`)}
             />
           )}
-        </Grid>
+        </Box>
 
-        {/* Right: Session Info + Chat */}
-        <Grid
-          size={{ xs: 12, lg: 4 }}
+        {/* Thông tin tour — dưới video, cùng độ rộng với khung phát */}
+        <Box sx={{ gridColumn: { xs: 1, lg: 1 }, gridRow: { xs: 3, lg: 2 }, minWidth: 0 }}>
+          <SessionInfoCard
+            canStop={canStop}
+            layout="horizontal"
+            onStop={handleStop}
+            session={session}
+            stopping={stopStreamMutation.isPending}
+          />
+        </Box>
+
+        {/* Chat — cùng hàng với video, cao bằng khung video */}
+        <Paper
+          elevation={0}
           sx={{
+            alignSelf: 'stretch',
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 2,
             display: 'flex',
             flexDirection: 'column',
-            gap: 2,
-            height: { lg: '100%' },
-            minHeight: { xs: 500, lg: 0 },
+            gridColumn: { xs: 1, lg: 2 },
+            gridRow: { xs: 2, lg: 1 },
+            minHeight: { xs: 420, lg: 0 },
+            overflow: 'hidden',
           }}
         >
-          {/* Session Info Card */}
-          <Box sx={{ flexShrink: 0 }}>
-            <SessionInfoCard
-              canStop={canStop}
-              onStop={handleStop}
-              session={session}
-              stopping={stopStreamMutation.isPending}
-            />
-          </Box>
-
-          {/* Chat Panel — chiếm phần còn lại */}
-          <Paper
-            elevation={0}
-            sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, flex: 1, minHeight: 0, overflow: 'hidden' }}
-          >
-            <ChatPanel
-              ref={chatPanelRef}
-              canSend={canSendChat}
-              messages={messages}
-              onSendChat={handleSendChat}
-              onSendReaction={handleSendReaction}
-            />
-          </Paper>
-        </Grid>
-      </Grid>
+          <ChatPanel
+            ref={chatPanelRef}
+            canSend={canSendChat}
+            messages={messages}
+            onSendChat={handleSendChat}
+            onSendReaction={handleSendReaction}
+          />
+        </Paper>
+      </Box>
     </Box>
   )
 }

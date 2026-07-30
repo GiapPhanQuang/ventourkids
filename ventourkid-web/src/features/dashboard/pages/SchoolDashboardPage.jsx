@@ -91,7 +91,7 @@ const actionItems = [
 
 function SectionHeader({ title, action }) {
   return (
-    <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+    <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
       <Typography variant="h6">{title}</Typography>
       {action}
     </Stack>
@@ -119,9 +119,9 @@ function MetricCard({ metric }) {
         '&:focus-visible': { outline: '3px solid #90CDF4', outlineOffset: 2 },
       }}
     >
-      <Stack direction="row" justifyContent="space-between" spacing={2}>
+      <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>
         <Box>
-          <Typography color="text.secondary" fontWeight={600} variant="body2">
+          <Typography color="text.secondary" variant="body2" sx={{ fontWeight: 600 }}>
             {metric.label}
           </Typography>
           <Typography variant="h4" sx={{ mt: 0.75 }}>{metric.value}</Typography>
@@ -201,8 +201,8 @@ function ActionList() {
           }}
         >
           <Box>
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-              <Typography fontWeight={700}>{item.title}</Typography>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Typography sx={{ fontWeight: 700 }}>{item.title}</Typography>
               <Chip color={item.color} label={item.status} size="small" variant="outlined" />
             </Stack>
             <Typography color="text.secondary" variant="body2" sx={{ mt: 0.5 }}>{item.meta}</Typography>
@@ -236,7 +236,7 @@ function TourList() {
           }}
         >
           <Box>
-            <Typography fontWeight={700}>{tour.name}</Typography>
+            <Typography sx={{ fontWeight: 700 }}>{tour.name}</Typography>
             <Typography color="text.secondary" variant="caption">{tour.id} • {tour.destination}</Typography>
           </Box>
           <Box>
@@ -248,7 +248,7 @@ function TourList() {
             <Typography variant="body2">{tour.students}</Typography>
           </Box>
           <Box>
-            <Stack direction="row" justifyContent="space-between" spacing={1} sx={{ mb: 0.75 }}>
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', mb: 0.75 }}>
               <Chip color={tour.statusColor} label={tour.status} size="small" />
               <Typography color="text.secondary" variant="caption">{tour.readiness}%</Typography>
             </Stack>
@@ -293,9 +293,9 @@ function ActivityCard() {
               <FactCheckOutlinedIcon fontSize="small" />
             </Box>
             <Box sx={{ minWidth: 0 }}>
-              <Typography fontWeight={600} variant="body2">{activity.title}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{activity.title}</Typography>
               <Typography color="text.secondary" variant="caption">{activity.meta}</Typography>
-              <Typography color="primary.main" display="block" variant="caption">{activity.time}</Typography>
+              <Typography color="primary.main" variant="caption" sx={{ display: 'block' }}>{activity.time}</Typography>
             </Box>
           </Stack>
         ))}
@@ -314,12 +314,12 @@ function ReadinessCard() {
       <Stack spacing={2.25} sx={{ mt: 2 }}>
         {readinessItems.map((item) => (
           <Box key={item.label}>
-            <Stack direction="row" justifyContent="space-between" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between' }}>
               <Box>
-                <Typography fontWeight={600} variant="body2">{item.label}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{item.label}</Typography>
                 <Typography color="text.secondary" variant="caption">{item.detail}</Typography>
               </Box>
-              <Typography color={`${item.color}.main`} fontWeight={700}>{item.value}%</Typography>
+              <Typography color={`${item.color}.main`} sx={{ fontWeight: 700 }}>{item.value}%</Typography>
             </Stack>
             <LinearProgress
               color={item.color}
@@ -354,17 +354,16 @@ function SchoolDashboardPage() {
   return (
     <Stack spacing={3}>
       <Stack
-        alignItems={{ xs: 'flex-start', sm: 'center' }}
         direction={{ xs: 'column', sm: 'row' }}
-        justifyContent="space-between"
         spacing={2}
+        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
       >
         <Box>
           <Typography variant="h4">School Dashboard</Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
             {schoolName} • Chào buổi sáng, {displayName}
           </Typography>
-          <Typography color="text.secondary" textTransform="capitalize" variant="caption">{today}</Typography>
+          <Typography color="text.secondary" variant="caption" sx={{ textTransform: 'capitalize' }}>{today}</Typography>
         </Box>
         <Button
           onClick={() => navigate('/tour-requests/new')}
@@ -393,10 +392,7 @@ function SchoolDashboardPage() {
       </Stack>
 
       <Stack spacing={1.5}>
-        <SectionHeader
-          title="Tour đang hoạt động & sắp tới"
-          action={<Button endIcon={<ArrowForwardIcon />} onClick={() => navigate('/tours')} size="small">Tất cả tour</Button>}
-        />
+        <SectionHeader title="Tour đang hoạt động & sắp tới" />
         <TourList />
       </Stack>
 

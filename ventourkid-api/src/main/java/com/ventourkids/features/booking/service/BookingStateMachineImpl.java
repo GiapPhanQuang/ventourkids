@@ -38,14 +38,7 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     BookingStatus.IN_CONSULTATION, Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF")),
             new TransitionRule(BookingStatus.PROPOSAL_SENT, BookingTransitionEvent.PROPOSAL_EXPIRED,
                     BookingStatus.IN_CONSULTATION, Set.of("SYSTEM")),
-            new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.CONTRACT_UPLOADED,
-                    BookingStatus.CONTRACT_UPLOADED, Set.of("SALES_STAFF")),
-            new TransitionRule(BookingStatus.CONTRACT_UPLOADED, BookingTransitionEvent.CONTRACT_APPROVED,
-                    BookingStatus.CONTRACT_APPROVED, Set.of("TOUR_MANAGER")),
-            new TransitionRule(BookingStatus.CONTRACT_UPLOADED, BookingTransitionEvent.CONTRACT_REJECTED,
-                    BookingStatus.ACCEPTED, Set.of("TOUR_MANAGER")),
-            new TransitionRule(BookingStatus.CONTRACT_APPROVED, BookingTransitionEvent.TOUR_CONFIRMED,
-                    BookingStatus.CONFIRMED, Set.of("TOUR_MANAGER")),
+            // Contract lifecycle is on contracts.status; booking confirms directly after signed finalize.
             new TransitionRule(BookingStatus.ACCEPTED, BookingTransitionEvent.TOUR_CONFIRMED,
                     BookingStatus.CONFIRMED, Set.of("SALES_STAFF")),
             // Đồng bộ ngược từ OperationPlan (ADR-OPPLAN-state-machine-and-seed §D1) — actor là

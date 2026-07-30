@@ -26,8 +26,7 @@ public class BusinessMonitoringMetrics {
 
     private static final String[] BOOKING_STATUSES = {
             "DRAFT", "PENDING", "IN_CONSULTATION", "PROPOSAL_SENT", "ACCEPTED",
-            "CONTRACT_UPLOADED", "CONTRACT_APPROVED", "CONFIRMED", "ONGOING",
-            "CANCELLED", "COMPLETED"
+            "CONFIRMED", "ONGOING", "CANCELLED", "COMPLETED"
     };
     private static final String[] OPERATION_RISK_CHECKS = {
             "not_ready_near_departure", "roster_unlocked_near_departure", "missing_lead_operator"
@@ -151,7 +150,7 @@ public class BusinessMonitoringMetrics {
         setCount("ventourkids.booking.stuck", Tags.of("state", "waiting_approval_48h"), """
                 SELECT count(*)
                 FROM bookings
-                WHERE status IN ('PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT', 'CONTRACT_UPLOADED')
+                WHERE status IN ('PENDING', 'IN_CONSULTATION', 'PROPOSAL_SENT', 'ACCEPTED')
                   AND updated_at < now() - interval '48 hours'
                 """);
     }

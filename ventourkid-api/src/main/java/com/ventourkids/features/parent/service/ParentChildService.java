@@ -3,6 +3,8 @@ package com.ventourkids.features.parent.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
+import com.ventourkids.features.authorization.service.AuthorizationRecordService;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
@@ -18,6 +20,7 @@ import com.ventourkids.features.parent.dto.LinkChildRequest;
 import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
+import com.ventourkids.features.parent.dto.ParentFaceAuthorizationRequest;
 import com.ventourkids.features.parent.dto.ParentLinkPrerequisiteResponse;
 import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
@@ -64,6 +67,7 @@ public class ParentChildService {
     private final ObjectMapper objectMapper;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final FaceVectorService faceVectorService;
+    private final AuthorizationRecordService authorizationRecordService;
     private final StudentImageSearchService studentImageSearchService;
     private final MediaStorageService mediaStorageService;
     private final StudentIdentityService studentIdentityService;
@@ -74,6 +78,7 @@ public class ParentChildService {
             ObjectMapper objectMapper,
             KafkaEventPublisher kafkaEventPublisher,
             FaceVectorService faceVectorService,
+            AuthorizationRecordService authorizationRecordService,
             StudentImageSearchService studentImageSearchService,
             MediaStorageService mediaStorageService,
             StudentIdentityService studentIdentityService) {
@@ -81,6 +86,7 @@ public class ParentChildService {
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.faceVectorService = faceVectorService;
+        this.authorizationRecordService = authorizationRecordService;
         this.studentImageSearchService = studentImageSearchService;
         this.mediaStorageService = mediaStorageService;
         this.studentIdentityService = studentIdentityService;
@@ -594,16 +600,16 @@ public class ParentChildService {
                 JOIN bookings b ON b.id = op.booking_id
                 JOIN schools sch ON sch.id = brs.school_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                WHERE ptl.parent_profile_id = ?
+                WHERE (ptl.parent_profile_id = ? OR ptl.parent_user_id = ?)
                   AND ptl.link_type = 'TRIP'
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                   AND brs.roster_status = 'ACTIVE'
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY brs.full_name_masked ASC, brs.updated_at DESC NULLS LAST
                 """,
                 (rs, rowNum) -> toChildProfile(rs.getObject("student_id", UUID.class), rs),
-                parent.profileId());
+                parent.profileId(),
+                parent.accountId());
     }
 
     private ChildProfileResponse toChildProfile(UUID studentId, ResultSet rs) throws SQLException {
@@ -680,6 +686,30 @@ public class ParentChildService {
     }
 
     @Transactional
+    public AuthorizationRecordResponse authorizeFaceAttendance(
+            UUID parentId,
+            UUID rosterStudentId,
+            ParentFaceAuthorizationRequest request) {
+        if (request == null || request.operationPlanId() == null) {
+            throw new AppException("PAR-FACE-AUTHZ-001",
+                    "operationPlanId is required to authorize face attendance",
+                    HttpStatus.BAD_REQUEST);
+        }
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        if (!request.operationPlanId().equals(access.operationPlanId())) {
+            throw new AppException("PAR-FACE-AUTHZ-002",
+                    "Parent trip link does not match the requested operation plan",
+                    HttpStatus.FORBIDDEN);
+        }
+        return authorizationRecordService.recordParentFaceConsent(
+                request.operationPlanId(),
+                access.rosterStudentId(),
+                parentId,
+                !Boolean.FALSE.equals(request.authorized()),
+                request.confirmationNote());
+    }
+
+    @Transactional
     public ParentFaceSampleResponse submitFaceSample(
             UUID parentId,
             UUID rosterStudentId,
@@ -691,7 +721,7 @@ public class ParentChildService {
         UUID submissionId = UUID.randomUUID();
         FaceEnrollmentResponse enrollment = faceVectorService.enroll(parentId, new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 null,
                 request.imageUrl(),
                 null,
@@ -743,7 +773,7 @@ public class ParentChildService {
         UUID submissionId = UUID.randomUUID();
         FaceEnrollmentResponse enrollment = faceVectorService.enroll(parentId, new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 null,
                 upload.imageUrl(),
                 upload.documentMetadataId(),

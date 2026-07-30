@@ -163,12 +163,17 @@ public class BookingServiceImpl implements BookingService {
     @Transactional(readOnly = true)
     public List<BookingResponse> findAll(UUID actorProfileId, Set<String> actorRoles) {
         List<Booking> bookings;
-        if (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")) {
+        if (actorRoles.contains("TOUR_MANAGER")
+                || actorRoles.contains("ADMIN")
+                || actorRoles.contains("TOUR_OPERATOR_STAFF")) {
+            // Operator staff share the cross-school roster matrix (RosterAuthorizationService) and
+            // pick bookings on /students — BookingActorResolver does not resolve an operator
+            // profileId, so this must not fall through to findById(null) on school-rep profiles.
             bookings = bookingRepository.findAll();
         } else if (actorRoles.contains("SALES_STAFF")) {
             // Only bookings round-robin assigned to me (no shared unclaimed pool anymore).
             bookings = bookingRepository.findBySalesStaffProfileId(actorProfileId);
-        } else {
+        } else if (actorRoles.contains("SCHOOL_REPRESENTATIVE") && actorProfileId != null) {
             // Seat+snapshot: danh sách theo TRƯỜNG (mọi booking của trường, kể cả do seat cũ tạo) —
             // fallback theo profileId khi actor chưa resolve được trường hoặc booking cũ chưa backfill.
             UUID actorSchoolId = schoolRepresentativeProfileRepository.findById(actorProfileId)
@@ -177,6 +182,8 @@ public class BookingServiceImpl implements BookingService {
             bookings = actorSchoolId != null
                     ? bookingRepository.findBySchoolIdOrSchoolRepresentativeProfileId(actorSchoolId, actorProfileId)
                     : bookingRepository.findBySchoolRepresentativeProfileId(actorProfileId);
+        } else {
+            bookings = List.of();
         }
         return bookings.stream().map(this::toResponse).toList();
     }
@@ -253,6 +260,17 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public BookingResponse cancel(UUID id, String reason, Set<String> actorRoles, UUID actorAccountId) {
         Booking booking = getOrThrow(id);
+        // ADR-ALT-01: booking OFFLINE do sale sở hữu — school rep (kể cả sau khi trường onboard)
+        // không được hủy trên portal; Sales / Tour Manager vẫn hủy được.
+        if (booking.getChannel() == BookingChannel.OFFLINE
+                && actorRoles.contains("SCHOOL_REPRESENTATIVE")
+                && !actorRoles.contains("SALES_STAFF")
+                && !actorRoles.contains("TOUR_MANAGER")
+                && !actorRoles.contains("ADMIN")) {
+            throw new AppException("BKG_CHANNEL_INVALID",
+                    "OFFLINE bookings are managed by Sales — school cannot cancel via the portal",
+                    HttpStatus.CONFLICT);
+        }
         bookingStateMachine.transition(booking, BookingTransitionEvent.CANCEL, actorRoles, actorAccountId, reason);
         return toResponse(bookingRepository.save(booking));
     }
@@ -283,7 +301,10 @@ public class BookingServiceImpl implements BookingService {
      * a booking only when they are the assigned owner — no shared unclaimed pool is visible anymore.
      */
     private void assertOwnership(Booking booking, UUID actorProfileId, Set<String> actorRoles) {
-        if (actorRoles.contains("TOUR_MANAGER") || actorRoles.contains("ADMIN")) {
+        if (actorRoles.contains("TOUR_MANAGER")
+                || actorRoles.contains("ADMIN")
+                || actorRoles.contains("TOUR_OPERATOR_STAFF")) {
+            // Operator cần đọc booking summary trên workspace kế hoạch vận hành (trường, sĩ số, ngày đi).
             return;
         }
         boolean owns;

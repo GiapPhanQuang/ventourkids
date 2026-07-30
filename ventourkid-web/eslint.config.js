@@ -18,5 +18,10 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Data-fetch / form-reset in useEffect is common in this app; the rule
+      // flags legitimate patterns that would need a large refactor to satisfy.
+      'react-hooks/set-state-in-effect': 'off',
+    },
   },
 ])

@@ -9,9 +9,11 @@ import com.ventourkids.features.aiassistant.dto.UpdateAiFaqEntryRequest;
 import com.ventourkids.features.aiassistant.service.AiChatbotConfigService;
 import com.ventourkids.features.aiassistant.service.AiFaqService;
 import com.ventourkids.features.aiassistant.dto.AiKnowledgeChunkResponse;
+import com.ventourkids.features.aiassistant.dto.AiKnowledgeDocumentResponse;
 import com.ventourkids.features.aiassistant.dto.CreateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.dto.UpdateAiKnowledgeChunkRequest;
 import com.ventourkids.features.aiassistant.service.AiKnowledgeChunkService;
+import com.ventourkids.features.aiassistant.service.AiKnowledgeDocumentService;
 import com.ventourkids.features.aiassistant.service.KnowledgeBaseIndexer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -42,6 +44,7 @@ public class AiChatbotAdminController {
     private final AiChatbotConfigService chatbotConfigService;
     private final AiFaqService faqService;
     private final AiKnowledgeChunkService knowledgeChunkService;
+    private final AiKnowledgeDocumentService knowledgeDocumentService;
     private final KnowledgeBaseIndexer knowledgeBaseIndexer;
 
     @GetMapping("/config")
@@ -99,6 +102,13 @@ public class AiChatbotAdminController {
         return ApiResponse.success("Knowledge chunks retrieved successfully", knowledgeChunkService.listAll());
     }
 
+    @GetMapping("/documents")
+    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
+    @Operation(summary = "List RAG knowledge documents and their document metadata ids")
+    public ApiResponse<List<AiKnowledgeDocumentResponse>> listKnowledgeDocuments() {
+        return ApiResponse.success("Knowledge documents retrieved successfully", knowledgeDocumentService.listAll());
+    }
+
     @PostMapping("/chunks")
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
     @Operation(summary = "Create knowledge base chunk")
@@ -130,10 +140,11 @@ public class AiChatbotAdminController {
 
     @PostMapping(value = "/chunks/import-markdown", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "Import markdown file into knowledge chunks")
+    @Operation(summary = "Import markdown into knowledge chunks (stable sourceRef = file name slug; re-import replaces same source)")
     public ApiResponse<Integer> importMarkdownChunks(
             Authentication authentication,
-            @RequestPart("file") MultipartFile file) throws java.io.IOException {
+            @RequestPart("file") MultipartFile file,
+            @RequestPart(value = "sourceRef", required = false) String sourceRef) throws java.io.IOException {
         if (file == null || file.isEmpty()) {
             throw new com.ventourkids.common.exception.AppException(
                     "AI_KB_UPLOAD_INVALID", "Knowledge file is required", org.springframework.http.HttpStatus.BAD_REQUEST);
@@ -144,20 +155,53 @@ public class AiChatbotAdminController {
                     "AI_KB_UPLOAD_INVALID", "Only markdown (.md) files are supported", org.springframework.http.HttpStatus.BAD_REQUEST);
         }
         String sectionName = originalName.substring(0, originalName.length() - 3);
-        List<String> lines = new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        String resolvedSourceRef = (sourceRef != null && !sourceRef.isBlank()) ? sourceRef : sectionName;
+        byte[] bytes = file.getBytes();
+        List<String> lines = new String(bytes, java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        var documentMetadata = knowledgeDocumentService.createMarkdownDocument(
+                bytes,
+                originalName,
+                file.getContentType(),
+                resolvedSourceRef,
+                actorId(authentication)
+        );
         int imported = knowledgeChunkService.importFromMarkdown(
                 lines,
                 sectionName,
-                UUID.randomUUID().toString(),
-                actorId(authentication)
+                resolvedSourceRef,
+                actorId(authentication),
+                documentMetadata
         );
         return ApiResponse.success("Markdown imported into knowledge chunks successfully", imported);
     }
 
+    @DeleteMapping("/documents/{id}")
+    @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
+    @Operation(summary = "Remove RAG chunks linked to a document metadata id")
+    public ApiResponse<Void> deleteKnowledgeDocument(@PathVariable UUID id) {
+        knowledgeChunkService.deleteImportedChunksByDocumentMetadataId(id);
+        return ApiResponse.success("Knowledge document chunks removed successfully", null);
+    }
+
     @PostMapping("/reindex")
     @PreAuthorize("hasAuthority('AI_CHATBOT_MANAGE')")
-    @Operation(summary = "Reindex chatbot knowledge base")
-    public ApiResponse<Void> reindexKnowledge() {
+    @Operation(summary = "Reindex chatbot knowledge base (full, or partial by documentMetadataId/sourceRef)")
+    public ApiResponse<Void> reindexKnowledge(
+            @org.springframework.web.bind.annotation.RequestParam(value = "documentMetadataId", required = false) UUID documentMetadataId,
+            @org.springframework.web.bind.annotation.RequestParam(value = "documentId", required = false) UUID legacyDocumentId,
+            @org.springframework.web.bind.annotation.RequestParam(value = "sourceRef", required = false) String sourceRef) {
+        UUID effectiveDocumentMetadataId = documentMetadataId != null ? documentMetadataId : legacyDocumentId;
+        if (effectiveDocumentMetadataId != null) {
+            knowledgeBaseIndexer.reindexByDocumentMetadataId(effectiveDocumentMetadataId, List.of());
+            return ApiResponse.success("Knowledge document partial reindex triggered successfully", null);
+        }
+        if (sourceRef != null && !sourceRef.isBlank()) {
+            knowledgeBaseIndexer.reindexBySourceRef(
+                    AiKnowledgeChunkService.normalizeSourceRef(sourceRef),
+                    List.of()
+            );
+            return ApiResponse.success("Knowledge base partial reindex triggered successfully", null);
+        }
         knowledgeBaseIndexer.reindex();
         return ApiResponse.success("Knowledge base reindex triggered successfully", null);
     }

@@ -110,10 +110,6 @@ public class BookingRosterStudent implements Persistable<UUID> {
     private Instant anonymizedAt;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
-    private List<Map<String, Object>> consents = new ArrayList<>();
-
-    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "face_samples", columnDefinition = "jsonb")
     private List<Map<String, Object>> faceSamples = new ArrayList<>();
 
@@ -394,14 +390,6 @@ public class BookingRosterStudent implements Persistable<UUID> {
             return "****";
         }
         return "*".repeat(Math.max(0, digits.length() - 4)) + digits.substring(digits.length() - 4);
-    }
-
-    public List<Map<String, Object>> getConsents() {
-        return consents;
-    }
-
-    public void setConsents(List<Map<String, Object>> consents) {
-        this.consents = consents != null ? consents : new ArrayList<>();
     }
 
     public List<Map<String, Object>> getFaceSamples() {

@@ -47,6 +47,20 @@ public class OperationPlan {
     @Column(name = "roster_locked_at")
     private Instant rosterLockedAt;
 
+    /** BR-55 — khi sĩ số được xác nhận (School Rep online hoặc Ops phone proxy). */
+    @Column(name = "school_roster_confirmed_at")
+    private Instant schoolRosterConfirmedAt;
+
+    @Column(name = "school_roster_confirmed_by")
+    private UUID schoolRosterConfirmedBy;
+
+    /** {@code SCHOOL_ONLINE} | {@code PHONE_PROXY} */
+    @Column(name = "school_roster_confirmation_channel", length = 32)
+    private String schoolRosterConfirmationChannel;
+
+    @Column(name = "school_roster_confirmation_note")
+    private String schoolRosterConfirmationNote;
+
     /** Operator sở hữu plan (self-claim). */
     @Column(name = "lead_operator_staff_profile_id")
     private UUID leadOperatorStaffProfileId;
@@ -62,6 +76,11 @@ public class OperationPlan {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "staff", columnDefinition = "jsonb")
     private List<Map<String, Object>> staff = new ArrayList<>();
+
+    /** Bảo hiểm du lịch (G16) — chỉ là các file scan/PDF đã upload, không có bảng riêng (2026-07-24). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "insurance_documents", columnDefinition = "jsonb")
+    private List<InsuranceDocument> insuranceDocuments = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -132,6 +151,38 @@ public class OperationPlan {
         this.rosterLockedAt = rosterLockedAt;
     }
 
+    public Instant getSchoolRosterConfirmedAt() {
+        return schoolRosterConfirmedAt;
+    }
+
+    public void setSchoolRosterConfirmedAt(Instant schoolRosterConfirmedAt) {
+        this.schoolRosterConfirmedAt = schoolRosterConfirmedAt;
+    }
+
+    public UUID getSchoolRosterConfirmedBy() {
+        return schoolRosterConfirmedBy;
+    }
+
+    public void setSchoolRosterConfirmedBy(UUID schoolRosterConfirmedBy) {
+        this.schoolRosterConfirmedBy = schoolRosterConfirmedBy;
+    }
+
+    public String getSchoolRosterConfirmationChannel() {
+        return schoolRosterConfirmationChannel;
+    }
+
+    public void setSchoolRosterConfirmationChannel(String schoolRosterConfirmationChannel) {
+        this.schoolRosterConfirmationChannel = schoolRosterConfirmationChannel;
+    }
+
+    public String getSchoolRosterConfirmationNote() {
+        return schoolRosterConfirmationNote;
+    }
+
+    public void setSchoolRosterConfirmationNote(String schoolRosterConfirmationNote) {
+        this.schoolRosterConfirmationNote = schoolRosterConfirmationNote;
+    }
+
     public UUID getLeadOperatorStaffProfileId() {
         return leadOperatorStaffProfileId;
     }
@@ -162,6 +213,14 @@ public class OperationPlan {
 
     public void setStaff(List<Map<String, Object>> staff) {
         this.staff = staff != null ? staff : new ArrayList<>();
+    }
+
+    public List<InsuranceDocument> getInsuranceDocuments() {
+        return insuranceDocuments;
+    }
+
+    public void setInsuranceDocuments(List<InsuranceDocument> insuranceDocuments) {
+        this.insuranceDocuments = insuranceDocuments != null ? insuranceDocuments : new ArrayList<>();
     }
 
     public Instant getCreatedAt() {

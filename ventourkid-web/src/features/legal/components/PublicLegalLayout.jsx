@@ -42,9 +42,9 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
         sx={{ bgcolor: '#FFFFFF', borderBottom: '1px solid', borderColor: 'divider', position: 'sticky', top: 0, zIndex: 20 }}
       >
         <Container maxWidth="lg">
-          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ minHeight: 64 }}>
-            <Typography color="#0D1B2A" fontWeight={800} variant="h6">VentourKids</Typography>
-            <Stack direction="row" alignItems="center" spacing={{ xs: 0.5, md: 2 }}>
+          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', minHeight: 64 }}>
+            <Typography color="#0D1B2A" variant="h6" sx={{ fontWeight: 800 }}>VentourKids</Typography>
+            <Stack direction="row" spacing={{ xs: 0.5, md: 2 }} sx={{ alignItems: 'center' }}>
               <Stack direction="row" spacing={2} sx={{ display: { xs: 'none', md: 'flex' } }}>
                 <MuiLink
                   component={RouterLink}
@@ -76,7 +76,7 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
 
       <Box component="section" sx={{ bgcolor: '#0F1C2C', color: '#FFFFFF', py: { xs: 5, md: 7 } }}>
         <Container maxWidth="md">
-          <Stack alignItems="center" spacing={1.5} textAlign="center">
+          <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <Box sx={{ color: '#D3E4FF', display: 'grid', placeItems: 'center' }}>{icon}</Box>
             <Typography variant="h3">{title}</Typography>
             <Stack direction="row" spacing={1.5} sx={{ color: '#BAC8DC' }}>
@@ -102,14 +102,14 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
           {toc.map((item) => <MenuItem key={item.id} value={item.id}>{item.label}</MenuItem>)}
         </TextField>
 
-        <Stack direction="row" spacing={4} alignItems="flex-start">
+        <Stack direction="row" spacing={4} sx={{ alignItems: 'flex-start' }}>
           <Paper
             className="legal-no-print"
             component="aside"
             elevation={0}
             sx={{ border: '1px solid', borderColor: 'divider', display: { xs: 'none', md: 'block' }, p: 2, position: 'sticky', top: 88, width: 260 }}
           >
-            <Typography fontWeight={700}>Mục lục</Typography>
+            <Typography sx={{ fontWeight: 700 }}>Mục lục</Typography>
             <Typography color="text.secondary" variant="caption">Tài liệu pháp lý</Typography>
             <Divider sx={{ my: 1.5 }} />
             <Stack component="nav" spacing={0.5}>
@@ -134,10 +134,10 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
             sx={{ border: '1px solid', borderColor: 'divider', flex: 1, maxWidth: 840, minWidth: 0, p: { xs: 2.5, sm: 4 }, boxShadow: '0 2px 10px rgba(13,27,42,.06)' }}
           >
             <Box sx={{ bgcolor: '#EBF8FF', border: '1px solid #BEE3F8', borderRadius: 1.5, mb: 4, p: 2.5 }}>
-              <Stack direction="row" spacing={1.5} alignItems="flex-start">
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
                 <LightbulbOutlinedIcon color="primary" />
                 <Box>
-                  <Typography color="#0D1B2A" fontWeight={700} variant="h6">{noticeTitle}</Typography>
+                  <Typography color="#0D1B2A" variant="h6" sx={{ fontWeight: 700 }}>{noticeTitle}</Typography>
                   <Box component="ul" sx={{ color: 'text.secondary', lineHeight: 1.7, mb: 0, mt: 1, pl: 2.5 }}>
                     {noticeItems.map((item) => <li key={item}>{item}</li>)}
                   </Box>
@@ -152,12 +152,12 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
       </Container>
       <Box className="legal-no-print" component="footer" sx={{ bgcolor: '#0F1C2C', color: '#BAC8DC', mt: 2, py: 3 }}>
         <Container maxWidth="lg">
-          <Stack direction={{ xs: 'column', md: 'row' }} alignItems="center" justifyContent="space-between" spacing={2}>
-            <Stack direction="row" alignItems="center" spacing={1.5}>
-              <Typography color="#FFFFFF" fontWeight={800}>VentourKids</Typography>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Typography color="#FFFFFF" sx={{ fontWeight: 800 }}>VentourKids</Typography>
               <Typography variant="caption">© 2026 VentourKids. All rights reserved.</Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" flexWrap="wrap" justifyContent="center" spacing={2} useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
               <MuiLink component={RouterLink} color="inherit" to="/privacy-policy" underline="hover" variant="caption">Chính sách bảo mật</MuiLink>
               <MuiLink component={RouterLink} color="inherit" to="/terms-of-service" underline="hover" variant="caption">Điều khoản sử dụng</MuiLink>
               <MuiLink color="inherit" href="mailto:privacy@ventourkids.vn" underline="hover" variant="caption">privacy@ventourkids.vn</MuiLink>

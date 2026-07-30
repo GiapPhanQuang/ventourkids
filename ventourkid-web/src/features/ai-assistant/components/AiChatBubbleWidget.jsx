@@ -99,16 +99,16 @@ function AiChatBubbleWidget() {
             >
               <Stack
                 direction="row"
-                alignItems="center"
-                justifyContent="space-between"
                 sx={{
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                   bgcolor: LANDING_NEUTRAL.ink,
                   color: '#fff',
                   minHeight: 56,
                   px: 2,
                 }}
               >
-                <Stack direction="row" spacing={1.25} alignItems="center">
+                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
                   <Box
                     sx={{
                       alignItems: 'center',
@@ -124,7 +124,7 @@ function AiChatBubbleWidget() {
                     <MessageCircle size={16} strokeWidth={2.2} />
                   </Box>
                   <Box>
-                    <Typography fontWeight={700} lineHeight={1.2} variant="subtitle2">
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
                       Trợ lý VentourKids
                     </Typography>
                     <Typography sx={{ opacity: 0.82 }} variant="caption">

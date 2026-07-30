@@ -70,6 +70,8 @@ public class DeviceDto {
     @Builder
     public static class AssignTrackerRequest {
         private UUID deviceId;
+        /** Optional — resolved when deviceId is null. */
+        private String deviceCode;
         private UUID operationPlanId;
         private String targetType; // VEHICLE, SELECTED_STUDENT, GROUP
         private UUID operationVehicleId;

@@ -35,7 +35,7 @@ export default function ChangeRoleDialog({
     if (open && account) {
       // Set to current role or first role in list if multiple
       const currentRole = account.roles && account.roles.length > 0 ? account.roles[0] : ''
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       setSelectedRole(currentRole)
     }
   }, [open, account])

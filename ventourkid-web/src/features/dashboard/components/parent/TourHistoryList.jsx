@@ -21,9 +21,9 @@ function TourHistoryList({ history = [] }) {
   return (
     <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
       <CardContent sx={{ p: 3 }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2.5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2.5 }}>
           <HistoryOutlinedIcon color="primary" />
-          <Typography variant="h6" fontWeight={800}>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>
             Lịch sử chuyến đi đã tham gia ({history.length})
           </Typography>
         </Stack>
@@ -41,7 +41,7 @@ function TourHistoryList({ history = [] }) {
             }}
           >
             <HistoryOutlinedIcon sx={{ fontSize: 44, color: 'grey.400', mb: 1 }} />
-            <Typography variant="subtitle2" fontWeight={800} gutterBottom>
+            <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 800 }}>
               Chưa có lịch sử chuyến đi hoàn tất
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -69,16 +69,15 @@ function TourHistoryList({ history = [] }) {
               >
                 <Stack
                   direction={{ xs: 'column', sm: 'row' }}
-                  justifyContent="space-between"
-                  alignItems={{ xs: 'flex-start', sm: 'center' }}
                   spacing={1.5}
+                  sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
                 >
                   <Box>
-                    <Typography variant="subtitle2" fontWeight={800}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                       {tour.tour_name || 'Chuyến đi trải nghiệm'}
                     </Typography>
-                    <Stack direction="row" spacing={1.5} alignItems="center" sx={{ color: 'text.secondary', mt: 0.5 }}>
-                      <Stack direction="row" spacing={0.5} alignItems="center">
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', color: 'text.secondary', mt: 0.5 }}>
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                         <CalendarMonthOutlinedIcon sx={{ fontSize: 14 }} />
                         <Typography variant="caption">
                           {formatDate(tour.date)}
@@ -87,7 +86,7 @@ function TourHistoryList({ history = [] }) {
                     </Stack>
                   </Box>
 
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <Chip
                       icon={<PhotoLibraryOutlinedIcon style={{ fontSize: 13 }} />}
                       label={`${tour.media_count || 0} media`}

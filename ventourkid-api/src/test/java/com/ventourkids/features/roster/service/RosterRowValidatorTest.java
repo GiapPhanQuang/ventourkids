@@ -52,13 +52,11 @@ class RosterRowValidatorTest {
     }
 
     @Test
-    void returnsRequiredFieldErrorsWhenStudentCodeAndGenderAreBlank() {
+    void allowsBlankStudentCodeAndGenderWhenCoreFieldsPresent() {
         RosterRow row = new RosterRow(2, "Student", "", "", LocalDate.of(2015, 1, 1),
                 "", "", "0901234567", "6A1", "");
 
-        assertThat(validator.validate(row))
-                .extracting("field")
-                .contains("studentCode", "gender");
+        assertThat(validator.validate(row)).isEmpty();
     }
 
     @Test

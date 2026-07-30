@@ -5,7 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
-import com.ventourkids.features.media.dto.InsightFaceRecognitionResponse;
+import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
 import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
@@ -24,8 +24,13 @@ import com.ventourkids.features.media.entity.TourMedia;
 import com.ventourkids.features.media.event.MediaEventPayload;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
 import com.ventourkids.features.media.repository.TourMediaRepository;
+import com.ventourkids.features.facevector.dto.FaceSearchResult;
+import com.ventourkids.features.facevector.service.FaceVectorService;
+import com.ventourkids.integration.insightface.InsightFaceImageNormalizer;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.Timer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -48,15 +53,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class TourMediaService {
+    private static final Logger log = LoggerFactory.getLogger(TourMediaService.class);
     private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final Set<String> VIDEO_MIME_TYPES = Set.of("video/mp4", "video/quicktime", "video/webm");
     private static final long MAX_UPLOAD_SIZE_BYTES = 10L * 1024L * 1024L;
     private static final String TOUR_MEDIA_PREFIX = "tour-media/";
+    private static final UUID ZERO_UUID = new UUID(0L, 0L);
     private static final String FACE_PROCESSING_SCOPE_MESSAGE =
             "InsightFace only processes images stored under tour-media/";
 
@@ -65,14 +73,19 @@ public class TourMediaService {
     private final DocumentMetadataRepository documentMetadataRepository;
     private final MediaStorageService mediaStorageService;
     private final InsightFaceClient insightFaceClient;
+    private final FaceVectorService faceVectorService;
     private final MediaAccessPolicyService accessPolicyService;
     private final TourMediaMapper mapper;
     private final BigDecimal matchThreshold;
+    private final BigDecimal candidateThreshold;
     private final KafkaEventPublisher kafkaEventPublisher;
     private final MediaMetrics mediaMetrics;
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final boolean kafkaEnabled;
+    private final boolean inlineFaceProcessingFallback;
+    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
+    private volatile Boolean tourMediaHasGroupIdColumn;
 
     public TourMediaService(
             TourMediaRepository tourMediaRepository,
@@ -80,27 +93,35 @@ public class TourMediaService {
             DocumentMetadataRepository documentMetadataRepository,
             MediaStorageService mediaStorageService,
             InsightFaceClient insightFaceClient,
+            FaceVectorService faceVectorService,
             MediaAccessPolicyService accessPolicyService,
             TourMediaMapper mapper,
-            @Value("${media.insightface.match-threshold:0.72}") BigDecimal matchThreshold,
+            @Value("${media.insightface.match-threshold:0.55}") BigDecimal matchThreshold,
+            @Value("${media.insightface.candidate-threshold:0.45}") BigDecimal candidateThreshold,
             KafkaEventPublisher kafkaEventPublisher,
             MediaMetrics mediaMetrics,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled) {
+            @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
+            @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
         this.tourMediaRepository = tourMediaRepository;
         this.auditLogRepository = auditLogRepository;
         this.documentMetadataRepository = documentMetadataRepository;
         this.mediaStorageService = mediaStorageService;
         this.insightFaceClient = insightFaceClient;
+        this.faceVectorService = faceVectorService;
         this.accessPolicyService = accessPolicyService;
         this.mapper = mapper;
         this.matchThreshold = matchThreshold;
+        this.candidateThreshold = candidateThreshold;
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.mediaMetrics = mediaMetrics;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEnabled = kafkaEnabled;
+        this.inlineFaceProcessingFallback = inlineFaceProcessingFallback;
+        this.consentGateService = consentGateService;
     }
 
     @Transactional
@@ -137,15 +158,26 @@ public class TourMediaService {
             String caption,
             MultipartFile file) {
         accessPolicyService.assertCanUploadAsAccompanyingParent(actorId, actorRole, authorities, tourId);
+        assertValidOperationPlan(tourId);
         validateUpload(file);
         validateCaption(caption);
 
         byte[] bytes = readFile(file);
-        MediaType mediaType = resolveMediaType(file.getContentType());
+        MediaType mediaType = resolveMediaType(resolveContentType(file));
+        String uploadFilename = file.getOriginalFilename();
+        String uploadContentType = resolveContentType(file);
+        if (mediaType == MediaType.IMAGE) {
+            byte[] normalizedBytes = prepareImageBytesForInsightFace(bytes);
+            if (normalizedBytes != null && normalizedBytes.length > 0) {
+                bytes = normalizedBytes;
+                uploadFilename = insightFaceFilename(uploadFilename);
+                uploadContentType = "image/jpeg";
+            }
+        }
         DocumentMetadata metadata = mediaStorageService.uploadTourMedia(
                 bytes,
-                file.getOriginalFilename(),
-                file.getContentType(),
+                uploadFilename,
+                uploadContentType,
                 tourId);
 
         TourMedia media = new TourMedia();
@@ -177,7 +209,7 @@ public class TourMediaService {
                         .detectedFaceCount(0)
                         .build());
 
-        if (!kafkaEnabled && mediaType == MediaType.IMAGE) {
+        if (shouldProcessImageInline(mediaType)) {
             processUploadedMediaFaces(media.getId());
             media = findMedia(media.getId());
         }
@@ -188,6 +220,19 @@ public class TourMediaService {
         mediaMetrics.incrementUpload(mediaType.name());
 
         return mapper.toUploadResponse(media, matches);
+    }
+
+    private void assertValidOperationPlan(UUID tourId) {
+        if (tourId == null || ZERO_UUID.equals(tourId)) {
+            throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM operation_plans WHERE id = ?",
+                Integer.class,
+                tourId);
+        if (count == null || count == 0) {
+            throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -229,6 +274,15 @@ public class TourMediaService {
             case MY_CHILD -> {
                 accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
                 if (studentId != null) {
+                    if (!consentGateService.isAuthorized(
+                            tourId,
+                            studentId,
+                            com.ventourkids.features.authorization.entity.AuthorizationScope.MEDIA_VISIBILITY)) {
+                        throw new AppException(
+                                "MED-AUTHZ-001",
+                                "Student is not authorized for MEDIA_VISIBILITY on this tour",
+                                HttpStatus.FORBIDDEN);
+                    }
                     yield tourMediaRepository.findVisibleMediaForStudent(
                             tourId,
                             studentId,
@@ -353,7 +407,7 @@ public class TourMediaService {
                         .detectedFaceCount(0)
                         .build());
 
-        if (!kafkaEnabled) {
+        if (shouldProcessImageInline(saved.getMediaType())) {
             processUploadedMediaFaces(saved.getId());
             saved = findMedia(saved.getId());
         }
@@ -451,17 +505,46 @@ public class TourMediaService {
     private void processFaces(TourMedia media, byte[] bytes, String filename) {
         Timer.Sample timerSample = mediaMetrics.startFaceProcessingTimer();
         try {
-            InsightFaceRecognitionResponse response = insightFaceClient.recognize(
-                    bytes,
-                    filename,
-                    media.getTourId(),
-                    media.getGroupId());
-            for (InsightFaceRecognitionResponse.DetectedFace detectedFace : response.safeFaces()) {
-                MediaFaceMatch faceMatch = toFaceMatch(detectedFace);
+            byte[] insightFaceBytes = bytes;
+            String insightFaceFilename = insightFaceFilename(filename);
+            InsightFaceEmbeddingResponse embedResponse = insightFaceClient.embed(
+                    insightFaceBytes,
+                    insightFaceFilename);
+            List<InsightFaceEmbeddingResponse.DetectedFace> detectedFaces = embedResponse.safeFaces();
+            long matchedStudents = 0;
+            for (InsightFaceEmbeddingResponse.DetectedFace detectedFace : detectedFaces) {
+                UUID studentId = null;
+                String displayName = null;
+                BigDecimal confidence = BigDecimal.ZERO;
+                if (detectedFace.embedding() != null && !detectedFace.embedding().isEmpty()) {
+                    Optional<FaceSearchResult> match = faceVectorService.findBestTourMediaMatch(
+                            media.getTourId(),
+                            media.getGroupId(),
+                            detectedFace.embedding(),
+                            candidateThreshold);
+                    if (match.isPresent()) {
+                        FaceSearchResult best = match.get();
+                        studentId = best.rosterStudentId();
+                        confidence = best.confidence() == null ? BigDecimal.ZERO : best.confidence();
+                        displayName = faceVectorService.lookupRosterStudentDisplayName(studentId);
+                        matchedStudents++;
+                    }
+                }
+                MediaFaceMatch faceMatch = toFaceMatch(
+                        studentId,
+                        displayName,
+                        confidence,
+                        detectedFace.boundingBox(),
+                        detectedFace.providerFaceId());
                 media.addFaceMatch(toMap(faceMatch));
-                // --- Prometheus: per-match status counter ---
                 mediaMetrics.incrementFaceMatch(faceMatch.getMatchStatus().name());
             }
+            log.info(
+                    "InsightFace detected {} face(s), matched {} student(s) for media {} tour {}",
+                    detectedFaces.size(),
+                    matchedStudents,
+                    media.getId(),
+                    media.getTourId());
             media.setFaceProcessingStatus(FaceProcessingStatus.COMPLETED);
             media.setFaceProcessingError(null);
             mediaMetrics.recordFaceProcessing(timerSample, "completed");
@@ -504,24 +587,49 @@ public class TourMediaService {
         return "media-" + mediaId + ".jpg";
     }
 
-    private MediaFaceMatch toFaceMatch(InsightFaceRecognitionResponse.DetectedFace detectedFace) {
-        BigDecimal confidence = detectedFace.confidence() == null ? BigDecimal.ZERO : detectedFace.confidence();
+    private byte[] prepareImageBytesForInsightFace(byte[] bytes) {
+        return InsightFaceImageNormalizer.normalizeOrOriginal(bytes);
+    }
+
+    private String insightFaceFilename(String filename) {
+        if (!StringUtils.hasText(filename)) {
+            return "media.jpg";
+        }
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return filename;
+        }
+        int dotIndex = filename.lastIndexOf('.');
+        return (dotIndex > 0 ? filename.substring(0, dotIndex) : filename) + ".jpg";
+    }
+
+    private MediaFaceMatch toFaceMatch(
+            UUID studentId,
+            String studentDisplayName,
+            BigDecimal confidence,
+            String boundingBox,
+            String providerFaceId) {
+        BigDecimal safeConfidence = confidence == null ? BigDecimal.ZERO : confidence;
         MediaFaceMatch match = new MediaFaceMatch();
         match.setId(UUID.randomUUID());
-        match.setStudentId(detectedFace.studentId());
-        match.setStudentDisplayName(detectedFace.studentDisplayName());
-        match.setConfidence(confidence);
-        match.setBoundingBox(detectedFace.boundingBox());
+        match.setStudentId(studentId);
+        match.setStudentDisplayName(studentDisplayName);
+        match.setConfidence(safeConfidence);
+        match.setBoundingBox(boundingBox);
         match.setProvider("InsightFace");
-        match.setProviderFaceId(detectedFace.providerFaceId());
-        if (detectedFace.studentId() == null) {
+        match.setProviderFaceId(providerFaceId);
+        if (studentId == null) {
             match.setMatchStatus(FaceMatchStatus.UNKNOWN);
-        } else if (confidence.compareTo(matchThreshold) >= 0) {
+        } else if (safeConfidence.compareTo(matchThreshold) >= 0) {
             match.setMatchStatus(FaceMatchStatus.MATCHED);
         } else {
             match.setMatchStatus(FaceMatchStatus.LOW_CONFIDENCE);
         }
         return match;
+    }
+
+    private boolean shouldProcessImageInline(MediaType mediaType) {
+        return mediaType == MediaType.IMAGE && (!kafkaEnabled || inlineFaceProcessingFallback);
     }
 
     private Map<String, Object> toMap(MediaFaceMatch m) {
@@ -565,7 +673,7 @@ public class TourMediaService {
     }
 
     private Page<MediaItemResponse> getReviewQueueFromDatabase(UUID tourId, Pageable pageable) {
-        String groupSelect = hasColumn("public", "tour_media", "group_id")
+        String groupSelect = hasTourMediaGroupIdColumn()
                 ? "tm.group_id"
                 : "NULL::uuid";
         StringBuilder where = new StringBuilder("WHERE tm.status = ?\n");
@@ -672,6 +780,16 @@ public class TourMediaService {
         return value == null ? null : value.toInstant();
     }
 
+    private boolean hasTourMediaGroupIdColumn() {
+        Boolean cached = tourMediaHasGroupIdColumn;
+        if (cached != null) {
+            return cached;
+        }
+        boolean exists = hasColumn("public", "tour_media", "group_id");
+        tourMediaHasGroupIdColumn = exists;
+        return exists;
+    }
+
     private boolean hasColumn(String schema, String table, String column) {
         try {
             Boolean exists = jdbcTemplate.queryForObject("""
@@ -705,7 +823,40 @@ public class TourMediaService {
         if (file.getSize() > MAX_UPLOAD_SIZE_BYTES) {
             throw new AppException("MED-013", "Media file exceeds 10 MB limit", HttpStatus.BAD_REQUEST);
         }
-        resolveMediaType(file.getContentType());
+        resolveMediaType(resolveContentType(file));
+    }
+
+    private String resolveContentType(MultipartFile file) {
+        if (file == null) {
+            return null;
+        }
+        if (StringUtils.hasText(file.getContentType())) {
+            return file.getContentType();
+        }
+        String filename = file.getOriginalFilename();
+        if (!StringUtils.hasText(filename)) {
+            return null;
+        }
+        String lower = filename.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return "image/jpeg";
+        }
+        if (lower.endsWith(".png")) {
+            return "image/png";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
+        if (lower.endsWith(".mp4")) {
+            return "video/mp4";
+        }
+        if (lower.endsWith(".mov")) {
+            return "video/quicktime";
+        }
+        if (lower.endsWith(".webm")) {
+            return "video/webm";
+        }
+        return null;
     }
 
     private void validateCaption(String caption) {

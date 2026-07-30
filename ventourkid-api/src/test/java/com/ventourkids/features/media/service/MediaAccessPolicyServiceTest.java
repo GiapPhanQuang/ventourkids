@@ -25,17 +25,18 @@ class MediaAccessPolicyServiceTest {
     }
 
     @Test
-    void uploadAllowsParentRoleFromActorRole() {
-        assertThatCode(() -> service.assertCanUploadAsAccompanyingParent(
+    void uploadRejectsActorWithoutUploadAuthorityEvenWithParentRole() {
+        assertThatThrownBy(() -> service.assertCanUploadAsAccompanyingParent(
                 UUID.randomUUID(),
-                "[PARENT]",
+                "PARENT",
                 Set.of(),
                 UUID.randomUUID()))
-                .doesNotThrowAnyException();
+                .isInstanceOf(AppException.class)
+                .satisfies(error -> assertThat(((AppException) error).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
-    void uploadRejectsActorWithoutUploadRoleOrAuthority() {
+    void uploadRejectsActorWithoutUploadAuthority() {
         assertThatThrownBy(() -> service.assertCanUploadAsAccompanyingParent(
                 UUID.randomUUID(),
                 "OBSERVER",
@@ -58,15 +59,15 @@ class MediaAccessPolicyServiceTest {
     }
 
     @Test
-    void deleteByPolicyAllowsAdminRoleAndRejectsTeacherRole() {
+    void deleteByPolicyAllowsDataRetentionManageAndRejectsWithoutIt() {
         assertThatCode(() -> service.assertCanDeleteByPolicy(
                 UUID.randomUUID(),
-                Set.of("ROLE_ADMIN")))
+                Set.of("DATA_RETENTION_MANAGE")))
                 .doesNotThrowAnyException();
 
         assertThatThrownBy(() -> service.assertCanDeleteByPolicy(
                 UUID.randomUUID(),
-                Set.of("ROLE_TEACHER")))
+                Set.of("ROLE_ADMIN")))
                 .isInstanceOf(AppException.class)
                 .satisfies(error -> assertThat(((AppException) error).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }

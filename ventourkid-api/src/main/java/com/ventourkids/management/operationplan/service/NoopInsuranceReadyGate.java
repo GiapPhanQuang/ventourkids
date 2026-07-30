@@ -1,16 +1,14 @@
 package com.ventourkids.management.operationplan.service;
 
-import org.springframework.stereotype.Component;
-
 import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Default bean until the Assurance/insurance feature exists — always satisfied. Irrelevant while
- * {@code OperationReadyGateProperties.insuranceEnabled=false} (validator skips calling it), kept as
- * a safe default for when someone flips the flag before a real implementation replaces this bean.
+ * Superseded by {@link OperationPlanInsuranceReadyGateImpl} (V57, 2026-07-24) — bảo hiểm giờ là
+ * jsonb trên operation_plans (insurance_documents), không còn cần bean Noop giữ chỗ nữa. Không xoá
+ * class (còn tham chiếu trong lịch sử/có thể tái dùng cho gate khác cần "luôn pass" tạm thời) — chỉ
+ * bỏ {@code @Component} để tránh 2 bean cùng implement InsuranceReadyGate.
  */
-@Component
 public class NoopInsuranceReadyGate implements InsuranceReadyGate {
     @Override
     public boolean isSatisfied(UUID operationPlanId, LocalDate plannedDate) {

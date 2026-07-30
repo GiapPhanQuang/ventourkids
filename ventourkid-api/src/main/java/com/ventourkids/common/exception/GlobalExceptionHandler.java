@@ -1,7 +1,10 @@
 package com.ventourkids.common.exception;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ConstraintViolation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +14,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import java.util.Locale;
 /**
  * A global exception handler that intercepts exceptions thrown by controllers and provides
@@ -18,6 +22,8 @@ import java.util.Locale;
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     private final MessageSource messageSource;
 
     public GlobalExceptionHandler(MessageSource messageSource) {
@@ -34,7 +40,7 @@ public class GlobalExceptionHandler {
         String message = resolve(exception.getCode(), exception.getMessage(), locale);
         return ResponseEntity
                 .status(responseStatus(exception.getStatus()))
-                .body(ErrorResponse.of(exception.getCode(), message, exception.getStatus()));
+                .body(ErrorResponse.of(exception.getCode(), message, exception.getStatus(), exception.getDetails()));
     }
     /**
      * Handles validation errors and returns a structured error response.
@@ -150,14 +156,29 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Client disconnected mid-stream (SSE tab closed, page refreshed…).
+     * Nothing can be written back, so swallow quietly instead of logging a full stack trace.
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientDisconnect(AsyncRequestNotUsableException exception) {
+        log.debug("Client disconnected before response completed: {}", exception.getMessage());
+    }
+
+    /**
      * Handles unknown exceptions and returns a structured error response.
      * @param exception
      * @param locale
      * @return
      */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale) {
-        exception.printStackTrace(); // Added for debugging
+    public ResponseEntity<ErrorResponse> handleUnknown(Exception exception, Locale locale, HttpServletResponse response) {
+        if (response.isCommitted()) {
+            // Streaming response (e.g. text/event-stream) already started — a JSON error body
+            // can no longer be written. Typical for SSE connections aborted by the browser.
+            log.debug("Exception after response committed (likely client disconnect): {}", exception.toString());
+            return null;
+        }
+        log.error("Unexpected server error", exception);
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of(

@@ -47,7 +47,7 @@ function SystemPoliciesPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>System Configuration</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>System Configuration</Typography>
         <Typography color="text.secondary">Cau hinh policy toan he thong cho security, tracking, AI, media va notification.</Typography>
       </Box>
 
@@ -65,7 +65,7 @@ function SystemPoliciesPage() {
             {policies.map((policy) => (
               <TableRow key={policy.policyId}>
                 <TableCell>
-                  <Typography fontWeight={700}>{policy.name}</Typography>
+                  <Typography sx={{ fontWeight: 700 }}>{policy.name}</Typography>
                   <Typography color="text.secondary" variant="caption">{policy.code}</Typography>
                 </TableCell>
                 <TableCell><Chip label={policy.category} size="small" /></TableCell>

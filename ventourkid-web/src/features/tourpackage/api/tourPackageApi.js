@@ -121,6 +121,11 @@ export async function addItineraryItem(packageId, payload) {
   return unwrap(response)
 }
 
+export async function updateItineraryItem(packageId, itemId, payload) {
+  const response = await axiosClient.patch(`/v1/tour-packages/${packageId}/itinerary-items/${itemId}`, payload)
+  return unwrap(response)
+}
+
 export async function removeItineraryItem(packageId, itemId) {
   const response = await axiosClient.delete(`/v1/tour-packages/${packageId}/itinerary-items/${itemId}`)
   return unwrap(response, null)

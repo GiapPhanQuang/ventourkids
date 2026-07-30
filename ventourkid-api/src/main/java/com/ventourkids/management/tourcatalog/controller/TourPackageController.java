@@ -11,6 +11,7 @@ import com.ventourkids.management.tourcatalog.dto.TagResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageItineraryItemResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageImageResponse;
 import com.ventourkids.management.tourcatalog.dto.TourPackageResponse;
+import com.ventourkids.management.tourcatalog.dto.UpdateItineraryItemRequest;
 import com.ventourkids.management.tourcatalog.dto.UpdateTourPackageRequest;
 import com.ventourkids.management.tourcatalog.entity.TourPackageStatus;
 import com.ventourkids.management.tourcatalog.service.TourPackageService;
@@ -144,6 +145,16 @@ public class TourPackageController {
         TourPackageItineraryItemResponse response = tourPackageService.addItineraryItem(id, req,
                 actorAccountId(authentication));
         return ResponseEntity.status(201).body(ApiResponse.success("Itinerary item added successfully", response));
+    }
+
+    @PatchMapping("/tour-packages/{id}/itinerary-items/{itemId}")
+    @PreAuthorize("hasAuthority('TOURPACKAGE_MANAGE')")
+    public ResponseEntity<ApiResponse<TourPackageItineraryItemResponse>> updateItineraryItem(@PathVariable UUID id,
+            @PathVariable UUID itemId, @Valid @RequestBody UpdateItineraryItemRequest req,
+            Authentication authentication) {
+        TourPackageItineraryItemResponse response = tourPackageService.updateItineraryItem(id, itemId, req,
+                actorAccountId(authentication));
+        return ResponseEntity.ok(ApiResponse.success("Itinerary item updated successfully", response));
     }
 
     @DeleteMapping("/tour-packages/{id}/itinerary-items/{itemId}")

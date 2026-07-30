@@ -17,8 +17,8 @@ function AiAssistantPublicHeader() {
       }}
     >
       <Container maxWidth="lg">
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ minHeight: 64 }}>
-          <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', minHeight: 64 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
             <Button
               color="inherit"
               component={RouterLink}
@@ -27,7 +27,7 @@ function AiAssistantPublicHeader() {
             >
               Trang chủ
             </Button>
-            <Typography color="#0D1B2A" fontWeight={800} variant="h6">
+            <Typography color="#0D1B2A" variant="h6" sx={{ fontWeight: 800 }}>
               VentourKids
             </Typography>
           </Stack>

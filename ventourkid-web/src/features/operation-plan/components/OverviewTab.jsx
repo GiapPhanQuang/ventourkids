@@ -1,74 +1,119 @@
-import { Bus, ListChecks, MapPin, Users } from 'lucide-react'
+import { Bus, ClipboardCheck, ListChecks, MapPin, Users } from 'lucide-react'
 
 import Card from '../../../shared/components/ui/Card'
+import OpPlanMetricCard from './OpPlanMetricCard'
 
-/** Tổng quan — số HS ở đây là ROSTER THỰC TẾ (đã nhập), khác số cam kết ban đầu ở BookingSummaryHeader phía trên (ước tính lúc chốt đề xuất). */
-function OverviewTab({ plan, booking, students }) {
-  const unassignedStudents = students.filter((s) => !s.operationVehicleId).length
+/** Tổng quan — số HS dùng totalActive từ API (không đếm theo trang hiện tại). */
+function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
+  const assignedOnVehicles = plan.vehicles.reduce((sum, v) => sum + (v.studentCount || 0), 0)
+  const unassignedStudents = Math.max(0, studentTotalActive - assignedOnVehicles)
   const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
   const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE').length
   const donePrepTasks = plan.prepTasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length
   const committedCount = booking?.expectedStudentCount
-  const countDiffers = committedCount != null && committedCount !== students.length
+  const countDiffers = committedCount != null && committedCount !== studentTotalActive
+  const missingCoords = plan.checkpoints.some((c) => c.latitude == null)
 
   const cards = [
     {
       icon: MapPin,
       label: 'Lịch trình',
       value: `${plan.checkpoints.length} checkpoint`,
-      hint: plan.checkpoints.some((c) => c.latitude == null) ? 'Có checkpoint chưa có toạ độ' : 'Đã có toạ độ đầy đủ',
+      hint: missingCoords ? 'Có checkpoint chưa có toạ độ' : 'Đã có toạ độ đầy đủ',
+      tone: missingCoords ? 'warning' : 'success',
+      tab: 'Lịch trình',
     },
     {
       icon: Bus,
-      label: 'Xe',
-      value: `${plan.vehicles.length} dòng xe`,
-      hint: `${linkedVehicles}/${plan.vehicles.length} đã gán xe thật từ registry`,
+      label: 'Phân xe',
+      value: `${plan.vehicles.length} xe`,
+      hint: `${linkedVehicles}/${plan.vehicles.length} đã gán xe registry`,
+      tone: plan.vehicles.length === 0 ? 'warning' : 'neutral',
+      tab: 'Danh sách phân xe',
     },
     {
       icon: Users,
-      label: 'Học sinh (roster thực tế)',
-      value: `${students.length} em`,
+      label: 'Học sinh',
+      value: `${studentTotalActive} em`,
       hint: countDiffers
-        ? `Khác số cam kết ban đầu (${committedCount} em) — kiểm tra lại nếu chưa chủ đích`
+        ? `Khác cam kết (${committedCount} em)`
         : unassignedStudents > 0
-          ? `${unassignedStudents} em chưa xếp xe`
-          : 'Đã xếp xe đầy đủ',
+          ? `${unassignedStudents} em chưa phân xe`
+          : studentTotalActive > 0
+            ? 'Đã phân xe đầy đủ'
+            : 'Chưa có học sinh',
+      tone: unassignedStudents > 0 || countDiffers ? 'warning' : studentTotalActive > 0 ? 'success' : 'neutral',
+      tab: 'Danh sách phân xe',
     },
     {
       icon: ListChecks,
       label: 'Chuẩn bị',
-      value: `${donePrepTasks}/${plan.prepTasks.length} việc xong`,
+      value: `${donePrepTasks}/${plan.prepTasks.length}`,
       hint: importantPending > 0 ? `${importantPending} việc quan trọng chưa xong` : 'Không còn việc quan trọng tồn đọng',
+      tone: importantPending > 0 ? 'danger' : 'success',
+      tab: 'Chuẩn bị',
     },
   ]
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {cards.map(({ icon: Icon, label, value, hint }) => (
-        <Card key={label}>
-          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
-            <Icon size={13} /> {label}
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map(({ icon, label, value, hint, tone, tab }) => (
+          <OpPlanMetricCard
+            key={label}
+            icon={icon}
+            label={label}
+            value={value}
+            hint={hint}
+            tone={tone}
+            onClick={onNavigateTab ? () => onNavigateTab(tab) : undefined}
+          />
+        ))}
+      </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <ClipboardCheck size={13} />
+            Tóm tắt xe
           </p>
-          <p className="mt-3 text-lg font-semibold text-neutral-900">{value}</p>
-          <p className="mt-1 text-xs text-neutral-500">{hint}</p>
-        </Card>
-      ))}
-      <Card className="sm:col-span-2 lg:col-span-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">Xe</p>
+          {onNavigateTab ? (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('Danh sách phân xe')}
+              className="cursor-pointer text-xs font-medium text-blue-600 hover:underline"
+            >
+              Mở danh sách phân xe →
+            </button>
+          ) : null}
+        </div>
         {plan.vehicles.length > 0 ? (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {plan.vehicles.map((v) => (
-              <div key={v.id} className="rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-                <p className="font-medium text-neutral-900">{v.vehicleType}</p>
-                <p className="text-xs text-neutral-500">
-                  {v.studentCount} học sinh · {v.tourGuideFullName || 'chưa có HDV'} ·{' '}
-                  {v.trackerDeviceCode || 'chưa gán tracker'}
-                </p>
+              <div
+                key={v.id}
+                className="rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-3 text-sm transition-colors hover:border-blue-200 hover:bg-white"
+              >
+                <p className="font-semibold text-slate-900">{v.externalLabel || v.vehicleType}</p>
+                <dl className="mt-2 space-y-1 text-xs text-slate-600">
+                  <div className="flex justify-between gap-2">
+                    <dt>Học sinh</dt>
+                    <dd className="font-medium tabular-nums text-slate-800">{v.studentCount ?? 0}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>HDV</dt>
+                    <dd className="truncate text-right">{v.tourGuideFullName || '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Tracker</dt>
+                    <dd className="truncate text-right">{v.trackerDeviceCode || '—'}</dd>
+                  </div>
+                </dl>
               </div>
             ))}
           </div>
         ) : (
-          <p className="mt-2 text-sm text-neutral-500">Chưa tạo dòng xe nào — sang tab "Xe" để bắt đầu.</p>
+          <p className="mt-3 text-sm text-slate-500">Chưa có xe — import danh sách hoặc thêm thủ công ở tab phân xe.</p>
         )}
       </Card>
     </div>

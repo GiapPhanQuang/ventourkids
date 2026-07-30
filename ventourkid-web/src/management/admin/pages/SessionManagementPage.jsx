@@ -45,7 +45,7 @@ function SessionManagementPage() {
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, size, active])
@@ -63,7 +63,7 @@ function SessionManagementPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>Session Management</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Session Management</Typography>
         <Typography color="text.secondary">Xem va invalidate refresh sessions dang hoat dong.</Typography>
       </Box>
 
@@ -100,7 +100,7 @@ function SessionManagementPage() {
             ) : rows.length ? rows.map((row) => (
               <TableRow key={row.sessionId} hover>
                 <TableCell>
-                  <Typography fontWeight={700}>{row.accountName}</Typography>
+                  <Typography sx={{ fontWeight: 700 }}>{row.accountName}</Typography>
                   <Typography color="text.secondary" variant="caption">{row.email || row.accountId}</Typography>
                 </TableCell>
                 <TableCell>{row.deviceId || 'Unknown'}</TableCell>

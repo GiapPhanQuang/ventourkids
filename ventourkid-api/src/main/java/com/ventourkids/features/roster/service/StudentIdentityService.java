@@ -167,12 +167,21 @@ public class StudentIdentityService {
 
     private String sha256(byte[] bytes) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = SHA256.get();
+            digest.reset();
             return HexFormat.of().formatHex(digest.digest(bytes));
         } catch (Exception exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
         }
     }
+
+    private static final ThreadLocal<MessageDigest> SHA256 = ThreadLocal.withInitial(() -> {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (Exception exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    });
 
     private String normalize(String value) {
         return value == null ? "" : value.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);

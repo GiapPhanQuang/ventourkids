@@ -64,6 +64,10 @@ class ParentDashboardLocalDataSourceImpl
         kind: ParentQuickActionKind.aiAssistant,
         label: 'Trợ lý Ventour',
       ),
+      ParentQuickAction(
+        kind: ParentQuickActionKind.faceEnroll,
+        label: 'Đăng ký khuôn mặt',
+      ),
     ],
     recentAlerts: [
       ParentAlert(
@@ -83,6 +87,7 @@ class ParentDashboardLocalDataSourceImpl
       ),
     ],
     child: ParentChildSummary(
+      operationPlanId: '00000000-0000-0000-0000-000000000000',
       name: 'Nguyễn Minh Khôi',
       statusLabel: 'Đã liên kết với phụ huynh',
       schoolName: 'Trường Tiểu học Đống Đa',

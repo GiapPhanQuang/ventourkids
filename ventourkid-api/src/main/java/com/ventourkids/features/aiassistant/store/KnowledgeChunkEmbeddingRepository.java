@@ -84,6 +84,40 @@ public class KnowledgeChunkEmbeddingRepository {
         }
     }
 
+    public void clearEmbeddings(List<String> chunkKeys) {
+        if (chunkKeys == null || chunkKeys.isEmpty()) {
+            return;
+        }
+        for (String chunkKey : chunkKeys) {
+            jdbcTemplate.update("""
+                    UPDATE ai_knowledge_chunk
+                    SET embedding = NULL,
+                        embedding_model = NULL,
+                        embedding_content_hash = NULL,
+                        updated_at = NOW()
+                    WHERE chunk_key = ?
+                    """,
+                    chunkKey
+            );
+        }
+    }
+
+    /**
+     * After a partial embed, stamp the global content hash on every indexed row so startup
+     * {@code isIndexCurrent} remains valid without re-embedding untouched chunks.
+     */
+    public void stampContentHash(String contentHash, String embeddingModel) {
+        jdbcTemplate.update("""
+                UPDATE ai_knowledge_chunk
+                SET embedding_content_hash = ?,
+                    embedding_model = ?
+                WHERE embedding IS NOT NULL
+                """,
+                contentHash,
+                embeddingModel
+        );
+    }
+
     public List<ScoredChunk> search(float[] queryEmbedding, int topK, double minScore) {
         String vectorLiteral = PgVectorCodec.toSqlLiteral(queryEmbedding);
         String placeholderClause = aiProperties.knowledgeBase().excludePlaceholders()

@@ -51,6 +51,16 @@ function isTerminalStatus(importStatus) {
   return ['SUCCESS', 'PARTIAL_SUCCESS', 'FAILED', 'REJECTED'].includes(importStatus)
 }
 
+function notifyResult(finalStatus, scopeLabel) {
+  if (finalStatus === STATUS.FAILED) {
+    toast.error(`Import ${scopeLabel} thất bại — xem chi tiết lỗi từng dòng bên dưới.`)
+  } else if (finalStatus === STATUS.PARTIAL_SUCCESS) {
+    toast.warning(`Import ${scopeLabel} chỉ thành công một phần — xem chi tiết lỗi từng dòng bên dưới.`)
+  } else {
+    toast.success(`Import ${scopeLabel} hoàn tất.`)
+  }
+}
+
 function delay(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -65,31 +75,33 @@ function formatFileSize(bytes) {
   return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`
 }
 
-function reimportModes(importScope) {
-  const isAccompanying = importScope === 'ACCOMPANYING'
-  const entity = isAccompanying ? 'giáo viên / phụ huynh đi kèm' : 'học sinh'
-  return [
-    {
-      value: 'SKIP_EXISTING',
-      title: 'Bỏ qua bản ghi đã có (Khuyến nghị)',
-      desc: `Chỉ thêm mới ${entity} chưa tồn tại trong roster của Booking.`,
-    },
-    {
-      value: 'UPDATE_EXISTING',
-      title: 'Cập nhật thông tin đã có',
-      desc: `Thêm mới và cập nhật ${entity} nếu đã tồn tại (theo mã định danh).`,
-    },
-    {
-      value: 'REPLACE',
-      title: isAccompanying ? 'Ghi đè danh sách GV / PH đi kèm' : 'Ghi đè danh sách học sinh',
-      desc: isAccompanying
-        ? 'Xóa toàn bộ giáo viên và phụ huynh đi kèm hiện tại rồi thay bằng file mới. Danh sách học sinh không bị ảnh hưởng.'
-        : 'Xóa toàn bộ học sinh hiện tại rồi thay bằng file mới. Danh sách GV / PH đi kèm không bị ảnh hưởng.',
-    },
-  ]
-}
+// Một luồng import duy nhất: danh sách HS (+ Số xe / Loại Xe) → tạo xe & gán.
+const REIMPORT_MODES = [
+  {
+    value: 'SKIP_EXISTING',
+    title: 'Bỏ qua bản ghi đã có (Khuyến nghị)',
+    desc: 'Chỉ thêm mới học sinh chưa tồn tại trong roster của Booking.',
+  },
+  {
+    value: 'UPDATE_EXISTING',
+    title: 'Cập nhật thông tin đã có',
+    desc: 'Thêm mới và cập nhật học sinh nếu đã tồn tại (theo mã định danh).',
+  },
+  {
+    value: 'REPLACE',
+    title: 'Ghi đè toàn bộ danh sách',
+    desc: 'Xóa toàn bộ học sinh hiện tại rồi thay bằng đúng những gì có trong file mới.',
+  },
+]
 
-function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope = 'STUDENTS', onImported }) {
+function RosterImportModal({
+  open,
+  onClose,
+  bookingId,
+  bookingLabel,
+  onImported,
+  importScope = 'STUDENTS',
+}) {
   const [status, setStatus] = useState(STATUS.IDLE)
   const [file, setFile] = useState(null)
   const [reImportMode, setReImportMode] = useState('SKIP_EXISTING')
@@ -98,10 +110,9 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
   const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef(null)
 
-  const isAccompanying = importScope === 'ACCOMPANYING'
-  const scopeLabel = isAccompanying ? 'giáo viên / phụ huynh đi kèm' : 'học sinh'
-  const title = isAccompanying ? 'Import giáo viên, phụ huynh đi kèm' : 'Import học sinh'
-  const modes = reimportModes(importScope)
+  const scopeLabel = 'danh sách phân xe'
+  const title = 'Import danh sách học sinh & phân xe'
+  const modes = REIMPORT_MODES
 
   const resetState = () => {
     setStatus(STATUS.IDLE)
@@ -156,15 +167,16 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
         await pollImportStatus(response.importBatchId)
         return
       }
-      setStatus(resultStatus(response.status))
-      onImported?.(response, importScope)
-      toast.success(`Import ${scopeLabel} hoàn tất.`)
+      const finalStatus = resultStatus(response.status)
+      setStatus(finalStatus)
+      onImported?.(response)
+      notifyResult(finalStatus, scopeLabel)
     } catch (error) {
       const details = error?.details
       const responseDetails = details?.data ?? details
       setStatus(STATUS.FAILED)
       setResult(responseDetails || null)
-      setErrorMsg(error?.message || 'Không thể upload file danh sách. Vui lòng kiểm tra lại file.')
+      setErrorMsg(error?.message || 'Không thể upload file. Vui lòng kiểm tra lại file.')
       toast.error(error?.message || `Import ${scopeLabel} thất bại.`)
     }
   }
@@ -178,9 +190,10 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
       const response = await rosterApi.getImportStatus(bookingId, batchId)
       setResult(response)
       if (isTerminalStatus(response?.status)) {
-        setStatus(resultStatus(response.status))
-        onImported?.(response, importScope)
-        toast.success(`Import ${scopeLabel} hoàn tất.`)
+        const finalStatus = resultStatus(response.status)
+        setStatus(finalStatus)
+        onImported?.(response)
+        notifyResult(finalStatus, scopeLabel)
         return
       }
     }
@@ -201,33 +214,19 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
         }}
       >
         <Typography variant="subtitle2" fontWeight={700} color="info.dark">
-          {isAccompanying ? 'Cấu trúc file giáo viên / phụ huynh đi kèm' : 'Cấu trúc file học sinh'}
+          Cấu trúc file — một lần import tạo học sinh và phân xe
         </Typography>
-        {isAccompanying ? (
-          <>
-            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-              Cột bắt buộc: Họ tên (fullName), Vai trò (participantRole), SĐT (phone).
-            </Typography>
-            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-              Vai trò chính: TEACHER (GV) hoặc ACCOMPANYING_PARENT (PH đi cùng). Có thể thêm TOUR_GUIDE / MEDICAL_STAFF
-              nếu cần. Cột tùy chọn: Lớp phụ trách (assignedClassName).
-            </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-              Hỗ trợ Excel (.xlsx) hoặc CSV. File này không import học sinh.
-            </Typography>
-          </>
-        ) : (
-          <>
-            <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-              Cột bắt buộc: Họ tên (fullName), Ngày sinh (dateOfBirth), Lớp (className), SĐT phụ huynh (parentPhone),
-              Mã định danh (identityNumber), Mã HS (studentCode), Giới tính (gender).
-            </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-              Hỗ trợ Excel (.xlsx) / CSV. identityNumber có thể để trống theo dòng. Cột tùy chọn: parentName, notes.
-              File này không import giáo viên / phụ huynh đi kèm.
-            </Typography>
-          </>
-        )}
+        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh, Lưu ý đặc biệt,{' '}
+          <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe và gán từng học sinh.
+        </Typography>
+        <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
+          &quot;Lưu ý đặc biệt&quot; lưu vào ghi chú học sinh. Chi tiết y tế cấu trúc (dị ứng / mức độ) quản lý ở tab
+          Lưu ý đặc biệt — không bắt buộc thêm cột y tế trên file trường.
+        </Typography>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+          Hỗ trợ Excel (.xlsx) và CSV.
+        </Typography>
       </Alert>
 
       <Box>
@@ -280,7 +279,7 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
 
       <Box>
         <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.25 }}>
-          2. Chọn file danh sách {scopeLabel}
+          2. Chọn file {scopeLabel}
         </Typography>
         {!file ? (
           <Box
@@ -441,18 +440,19 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
                 Tổng số <b>{result?.totalRows ?? 0}</b> dòng • Thành công: <b>{result?.successCount ?? 0}</b> • Lỗi:{' '}
                 <b>{result?.failedCount ?? 0}</b>
               </Typography>
-              {!isAccompanying && (
-                <Typography variant="caption" color="text.secondary">
-                  Thêm mới: {result?.insertedCount ?? 0} • Cập nhật: {result?.updatedCount ?? 0} • Bỏ qua:{' '}
-                  {result?.skippedCount ?? 0}
-                </Typography>
-              )}
-              {isAccompanying && (
+              <Typography variant="caption" color="text.secondary" display="block">
+                Học sinh: thêm mới {result?.insertedCount ?? 0} • cập nhật {result?.updatedCount ?? 0} • bỏ qua{' '}
+                {result?.skippedCount ?? 0}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" display="block">
+                GV / PH: {result?.accompanyingSuccessCount ?? 0}/{result?.accompanyingTotalRows ?? 0} thành công
+                (thêm {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} •
+                bỏ qua {result?.accompanyingSkippedCount ?? 0})
+              </Typography>
+              {(result?.vehiclesCreated > 0 || result?.vehicleAssignmentsApplied > 0) && (
                 <Typography variant="caption" color="text.secondary" display="block">
-                  GV / PH: {result?.accompanyingSuccessCount ?? result?.successCount ?? 0}/
-                  {result?.accompanyingTotalRows ?? result?.totalRows ?? 0} thành công (thêm{' '}
-                  {result?.accompanyingInsertedCount ?? 0} • cập nhật {result?.accompanyingUpdatedCount ?? 0} • bỏ qua{' '}
-                  {result?.accompanyingSkippedCount ?? 0})
+                  Xe từ file trường: tạo mới {result?.vehiclesCreated ?? 0} • gán {result?.vehicleAssignmentsApplied ?? 0}{' '}
+                  chỗ (HS / GV-PH)
                 </Typography>
               )}
             </Box>
@@ -460,6 +460,35 @@ function RosterImportModal({ open, onClose, bookingId, bookingLabel, importScope
         </Paper>
 
         {errorMsg && <Alert severity="error">{errorMsg}</Alert>}
+
+        {result?.vehicleLabelWarnings?.length > 0 && (
+          <Alert severity="warning" sx={{ borderRadius: 2 }}>
+            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              Cảnh báo nhãn xe
+            </Typography>
+            {result.vehicleLabelWarnings.slice(0, 8).map((w) => (
+              <Typography key={w} variant="body2">
+                {w}
+              </Typography>
+            ))}
+          </Alert>
+        )}
+
+        {result?.softFieldWarnings?.length > 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              Thiếu cột tùy chọn (vẫn import được)
+            </Typography>
+            {result.softFieldWarnings.slice(0, 8).map((w) => (
+              <Typography key={w} variant="body2">
+                {w}
+              </Typography>
+            ))}
+            {result.softFieldWarnings.length > 8 ? (
+              <Typography variant="caption">… và {result.softFieldWarnings.length - 8} dòng khác</Typography>
+            ) : null}
+          </Alert>
+        )}
 
         {result?.missingHeaders?.length > 0 && (
           <Alert severity="error" sx={{ borderRadius: 2 }}>

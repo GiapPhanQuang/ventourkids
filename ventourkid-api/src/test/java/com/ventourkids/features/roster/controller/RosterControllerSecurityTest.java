@@ -3,9 +3,11 @@ package com.ventourkids.features.roster.controller;
 import com.ventourkids.features.roster.dto.RosterImportResponse;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.service.AccompanyingQueryService;
+import com.ventourkids.features.roster.service.BookingRosterAccompanyingService;
 import com.ventourkids.features.roster.service.RosterAuthorizationService;
 import com.ventourkids.features.roster.service.RosterImportService;
 import com.ventourkids.features.roster.service.RosterStudentQueryService;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.common.exception.CustomErrorResponseWriter;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.identity.repository.AccountRepository;
@@ -50,10 +52,16 @@ class RosterControllerSecurityTest {
     private AccompanyingQueryService accompanyingQueryService;
 
     @MockBean
-    private BookingRepository bookingRepository;
+    private BookingRosterAccompanyingService accompanyingService;
 
     @MockBean
-    private com.ventourkids.management.operationplan.repository.OperationPlanRepository operationPlanRepository;
+    private com.ventourkids.features.roster.service.RosterStudentMedicalService rosterStudentMedicalService;
+
+    @MockBean
+    private OperationPlanRepository operationPlanRepository;
+
+    @MockBean
+    private BookingRepository bookingRepository;
 
     @MockBean
     private AccountRepository accountRepository;
@@ -63,6 +71,12 @@ class RosterControllerSecurityTest {
 
     @MockBean
     private com.ventourkids.security.jwt.JwtBlacklistService jwtBlacklistService;
+
+    @MockBean
+    private com.ventourkids.features.identity.repository.AccountPermissionRepository accountPermissionRepository;
+
+    @MockBean
+    private com.ventourkids.features.identity.repository.AccountRoleAssignmentRepository accountRoleAssignmentRepository;
 
     @MockBean
     private CustomErrorResponseWriter customErrorResponseWriter;

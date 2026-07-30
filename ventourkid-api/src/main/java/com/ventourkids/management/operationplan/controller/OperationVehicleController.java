@@ -3,6 +3,7 @@ package com.ventourkids.management.operationplan.controller;
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
+import com.ventourkids.management.operationplan.dto.AutoAssignVehicleResponse;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -91,6 +92,15 @@ public class OperationVehicleController {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Guide assigned",
                 vehicleService.assignGuide(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
+    }
+
+    @PostMapping("/auto-assign")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<AutoAssignVehicleResponse>> autoAssign(@PathVariable UUID planId,
+            Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Auto-assigned students by class",
+                vehicleService.autoAssignByClass(planId, actor.accountId(), actor.isManagerOrAdmin())));
     }
 
     @PatchMapping("/{vehicleRowId}/tracker")

@@ -14,6 +14,7 @@ import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.dto.FaceStatusResponse;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
+import com.ventourkids.features.facevector.dto.OfflineFaceTemplateResponse;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
 import com.ventourkids.features.media.service.InsightFaceClient;
@@ -33,6 +34,10 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -47,6 +52,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -73,6 +79,7 @@ public class FaceVectorService {
     private final String expectedFaceModelName;
     private final String expectedFaceModelVersion;
     private final int expectedEmbeddingDimension;
+    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     public FaceVectorService(
             DocumentMetadataRepository documentMetadataRepository,
@@ -84,7 +91,8 @@ public class FaceVectorService {
             KafkaEventPublisher kafkaEventPublisher,
             @Value("${media.insightface.embedding-model-name:InsightFace}") String expectedFaceModelName,
             @Value("${media.insightface.embedding-model-version:buffalo_l}") String expectedFaceModelVersion,
-            @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension) {
+            @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension,
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
@@ -98,7 +106,10 @@ public class FaceVectorService {
         this.expectedFaceModelVersion = StringUtils.hasText(expectedFaceModelVersion)
                 ? expectedFaceModelVersion.trim()
                 : DEFAULT_FACE_MODEL_VERSION;
-        this.expectedEmbeddingDimension = Math.max(1, expectedEmbeddingDimension);
+        this.expectedEmbeddingDimension = expectedEmbeddingDimension > 0
+                ? expectedEmbeddingDimension
+                : 512;
+        this.consentGateService = consentGateService;
     }
 
     @Transactional(readOnly = true)
@@ -110,6 +121,7 @@ public class FaceVectorService {
     public FaceEnrollmentResponse enroll(UUID actorId, FaceEnrollmentRequest request) {
         boolean accepted = request.accepted() == null || request.accepted();
         RosterFaceRow roster = resolveRosterStudent(request.studentId(), request.schoolId());
+        assertFaceAttendanceAuthorized(actorId, roster);
         if (accepted) {
             updateRosterProfileImage(roster.rosterStudentId(), request.imageUrl(), request.capturedAt());
         }
@@ -171,7 +183,11 @@ public class FaceVectorService {
     public FaceImageUploadResponse uploadEnrollmentImage(UUID studentId, MultipartFile file) {
         PreparedFaceUpload prepared = prepareFaceUpload(studentId, file, "FRONTAL");
         StoredFaceImage stored = storeFaceImage(studentId, prepared);
-        FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(prepared.bytes(), prepared.safeName());
+        FaceEmbeddingProbe embeddingProbe = extractFirstEmbedding(
+                prepared.bytes(),
+                prepared.safeName(),
+                "face enrollment upload",
+                false);
         InsightFaceEmbeddingResponse.DetectedFace firstFace = embeddingProbe.firstFace();
         return new FaceImageUploadResponse(
                 stored.documentMetadataId(),
@@ -211,7 +227,7 @@ public class FaceVectorService {
         String resolvedModelVersion = StringUtils.hasText(modelVersion) ? modelVersion : expectedFaceModelVersion;
         FaceEnrollmentRequest request = new FaceEnrollmentRequest(
                 studentId,
-                schoolId,
+                schoolId == null ? null : schoolId.toString(),
                 consentRecordId,
                 upload.imageUrl(),
                 upload.documentMetadataId(),
@@ -268,6 +284,7 @@ public class FaceVectorService {
             MultipartFile down,
             boolean updateExisting) {
         RosterFaceRow roster = resolveRosterStudent(studentId, schoolId);
+        assertFaceAttendanceAuthorized(actorId, roster);
         if (updateExisting && countEmbeddings(roster.rosterStudentId()) == 0) {
             throw new AppException(
                     "FACE-018",
@@ -286,7 +303,11 @@ public class FaceVectorService {
 
         List<MultiAngleEmbedding> poseEmbeddings = new ArrayList<>();
         for (PreparedFaceUpload prepared : preparedUploads) {
-            FaceEmbeddingProbe probe = extractFirstEmbedding(prepared.bytes(), prepared.safeName());
+            FaceEmbeddingProbe probe = extractFirstEmbedding(
+                    prepared.bytes(),
+                    prepared.safeName(),
+                    "multi-angle face enrollment upload",
+                    false);
             InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
             List<Double> embedding = null;
             if (firstFace != null && firstFace.embedding() != null && !firstFace.embedding().isEmpty()) {
@@ -426,9 +447,50 @@ public class FaceVectorService {
         return searchSimilar(request.schoolId(), validateEmbedding(request.embedding()), normalizeTopK(request.topK()));
     }
 
+    @Transactional(readOnly = true)
+    public List<OfflineFaceTemplateResponse> listOfflineFaceTemplates(UUID actorId, UUID tourId) {
+        ensureManagedActiveTour(actorId, tourId);
+        String modelNameSelect = hasColumn("public", "face_embedding", "model_name")
+                ? "COALESCE(NULLIF(fe.model_name, ''), ?) AS model_name"
+                : "? AS model_name";
+        String modelVersionSelect = hasColumn("public", "face_embedding", "model_version")
+                ? "COALESCE(NULLIF(fe.model_version, ''), ?) AS model_version"
+                : "? AS model_version";
+        return jdbcTemplate.query("""
+                SELECT
+                    brs.id AS roster_student_id,
+                    fe.id AS embedding_id,
+                    %s,
+                    %s,
+                    fe.quality_score,
+                    fe.embedding::text AS embedding
+                FROM face_embedding fe
+                JOIN booking_roster_students brs ON brs.id = fe.roster_student_id
+                WHERE brs.operation_plan_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                  AND fe.status = 'ACTIVE'
+                  AND fe.is_primary = true
+                ORDER BY brs.row_number NULLS LAST, brs.id
+                """.formatted(modelNameSelect, modelVersionSelect),
+                (rs, rowNum) -> new OfflineFaceTemplateResponse(
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getObject("embedding_id", UUID.class),
+                        rs.getString("model_name"),
+                        rs.getString("model_version"),
+                        scale(rs.getBigDecimal("quality_score")),
+                        parseVector(rs.getString("embedding"))),
+                expectedFaceModelName,
+                expectedFaceModelVersion,
+                tourId);
+    }
+
     @Transactional
     public FaceAttendanceCaptureResponse captureAttendance(UUID actorId, FaceAttendanceCaptureRequest request) {
-        assertAttendanceSessionOpen(request.attendanceSessionId());
+        UUID effectiveAttendanceSessionId = resolveAttendanceSessionForCapture(
+                request.attendanceSessionId(),
+                request.tourId(),
+                request.checkpointId());
+        assertAttendanceSessionOpen(effectiveAttendanceSessionId);
         UUID schoolId = resolveSchoolIdForTour(request.tourId(), request.schoolId());
         Instant startedAt = Instant.now();
         List<FaceSearchResult> candidates = List.of();
@@ -469,6 +531,7 @@ public class FaceVectorService {
         int elapsedMs = (int) Math.min(Integer.MAX_VALUE, Duration.between(startedAt, Instant.now()).toMillis());
         UUID logId = insertAttendanceMatchLog(
                 request,
+                effectiveAttendanceSessionId,
                 schoolId,
                 detectedRosterStudentId,
                 matchedRosterStudentId,
@@ -477,7 +540,7 @@ public class FaceVectorService {
                 actorId,
                 elapsedMs);
         updateAttendanceRecordFromCapture(
-                request.attendanceSessionId(),
+                effectiveAttendanceSessionId,
                 request.checkpointId(),
                 detectedRosterStudentId,
                 logId,
@@ -490,7 +553,7 @@ public class FaceVectorService {
         attendancePayload.put("schoolId", schoolId);
         attendancePayload.put("groupId", request.groupId());
         attendancePayload.put("checkpointId", request.checkpointId());
-        attendancePayload.put("attendanceSessionId", request.attendanceSessionId());
+        attendancePayload.put("attendanceSessionId", effectiveAttendanceSessionId);
         attendancePayload.put("result", result);
         attendancePayload.put("detectedRosterStudentId", detectedRosterStudentId);
         attendancePayload.put("matchedRosterStudentId", matchedRosterStudentId);
@@ -520,12 +583,19 @@ public class FaceVectorService {
             Integer topK,
             MultipartFile file) {
         validateFaceImageFile(file);
-        byte[] bytes = readUpload(file);
-        String safeName = sanitizeFilename(file.getOriginalFilename());
-        FaceEmbeddingProbe probe = extractFirstEmbedding(bytes, safeName);
+        byte[] originalBytes = readUpload(file);
+        String safeName = asJpegFilename(sanitizeFilename(file.getOriginalFilename()));
+        FaceEmbeddingProbe probe = extractFirstEmbedding(originalBytes, safeName, "attendance image", false);
+        if (probe.firstFace() == null) {
+            byte[] bytes = normalizeImageForInsightFace(originalBytes);
+            probe = extractFirstEmbedding(bytes, safeName, "attendance image", true);
+        }
         InsightFaceEmbeddingResponse.DetectedFace firstFace = probe.firstFace();
         if (firstFace == null || firstFace.embedding() == null || firstFace.embedding().isEmpty()) {
-            throw new AppException("FACE-020", "No face detected in attendance image", HttpStatus.BAD_REQUEST);
+            throw new AppException(
+                    "FACE-020",
+                    "Không phát hiện khuôn mặt trong ảnh điểm danh",
+                    HttpStatus.BAD_REQUEST);
         }
 
         return captureAttendance(actorId, new FaceAttendanceCaptureRequest(
@@ -556,6 +626,46 @@ public class FaceVectorService {
             }
         } catch (EmptyResultDataAccessException exception) {
             throw new AppException("ATT-001", "Attendance session not found", HttpStatus.NOT_FOUND);
+        }
+    }
+
+    private UUID resolveAttendanceSessionForCapture(UUID requestedSessionId, UUID tourId, UUID checkpointId) {
+        if (requestedSessionId != null || tourId == null) {
+            return requestedSessionId;
+        }
+
+        List<Object> params = new ArrayList<>();
+        params.add(tourId);
+        String checkpointFilter = "";
+        if (checkpointId != null) {
+            List<String> checkpointClauses = new ArrayList<>();
+            if (hasColumn("public", "attendance_sessions", "checkpoint_id")) {
+                checkpointClauses.add("checkpoint_id = ?");
+                params.add(checkpointId);
+            }
+            if (hasColumn("public", "attendance_sessions", "operation_checkpoint_id")) {
+                checkpointClauses.add("operation_checkpoint_id = ?");
+                params.add(checkpointId);
+            }
+            if (!checkpointClauses.isEmpty()) {
+                checkpointFilter = " AND (" + String.join(" OR ", checkpointClauses) + ")";
+            }
+        }
+
+        try {
+            return jdbcTemplate.queryForObject("""
+                    SELECT id
+                    FROM attendance_sessions
+                    WHERE tour_id = ?
+                      AND status = 'OPEN'
+                    %s
+                    ORDER BY started_at DESC NULLS LAST, created_at DESC NULLS LAST
+                    LIMIT 1
+                    """.formatted(checkpointFilter),
+                    UUID.class,
+                    params.toArray());
+        } catch (EmptyResultDataAccessException exception) {
+            return null;
         }
     }
 
@@ -600,6 +710,7 @@ public class FaceVectorService {
 
     private UUID insertAttendanceMatchLog(
             FaceAttendanceCaptureRequest request,
+            UUID attendanceSessionId,
             UUID schoolId,
             UUID detectedRosterStudentId,
             UUID matchedRosterStudentId,
@@ -614,7 +725,7 @@ public class FaceVectorService {
         payload.put("schoolId", schoolId != null ? schoolId.toString() : null);
         payload.put("checkpointId", request.checkpointId() != null ? request.checkpointId().toString() : null);
         payload.put("attendanceSessionId",
-                request.attendanceSessionId() != null ? request.attendanceSessionId().toString() : null);
+                attendanceSessionId != null ? attendanceSessionId.toString() : null);
         payload.put("inputImageUrl", request.inputImageUrl());
         payload.put("detectedRosterStudentId",
                 detectedRosterStudentId != null ? detectedRosterStudentId.toString() : null);
@@ -722,7 +833,7 @@ public class FaceVectorService {
         }
         try {
             UUID checkpointId = jdbcTemplate.queryForObject(
-                    "SELECT checkpoint_id FROM attendance_sessions WHERE id = ?",
+                    "SELECT operation_checkpoint_id FROM attendance_sessions WHERE id = ?",
                     UUID.class,
                     attendanceSessionId);
             if (checkpointId != null) {
@@ -962,7 +1073,7 @@ public class FaceVectorService {
             params.add(schoolId);
         }
         List<RosterFaceRow> rows = jdbcTemplate.query("""
-                SELECT id, school_id, %s, %s
+                SELECT id, school_id, operation_plan_id, %s, %s
                 FROM booking_roster_students
                 WHERE %s
                   AND roster_status = 'ACTIVE'
@@ -973,6 +1084,7 @@ public class FaceVectorService {
                 (rs, rowNum) -> new RosterFaceRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject("school_id", UUID.class),
+                        rs.getObject("operation_plan_id", UUID.class),
                         rs.getString("profile_image_url"),
                         rs.getTimestamp("profile_image_uploaded_at") == null
                                 ? null
@@ -982,6 +1094,53 @@ public class FaceVectorService {
             throw new AppException("FACE-001", "Roster student not found", HttpStatus.NOT_FOUND);
         }
         return rows.get(0);
+    }
+
+    private void assertFaceAttendanceAuthorized(UUID actorId, RosterFaceRow roster) {
+        if (roster.operationPlanId() == null) {
+            return;
+        }
+        if (actorHasActiveParentTripLink(actorId, roster)) {
+            return;
+        }
+        if (!consentGateService.isAuthorized(
+                roster.operationPlanId(),
+                roster.rosterStudentId(),
+                com.ventourkids.features.authorization.entity.AuthorizationScope.FACE_ATTENDANCE)) {
+            throw new AppException(
+                    "FACE-AUTHZ-001",
+                    "Student is not authorized for FACE_ATTENDANCE on this tour",
+                    HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private boolean actorHasActiveParentTripLink(UUID actorId, RosterFaceRow roster) {
+        if (actorId == null || roster.operationPlanId() == null) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM parent_links ptl
+                WHERE ptl.roster_student_id = ?
+                  AND ptl.operation_plan_id = ?
+                  AND ptl.status = 'ACTIVE'
+                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                  AND (
+                      ptl.parent_user_id = ?
+                      OR ptl.parent_profile_id IN (
+                          SELECT up.id
+                          FROM user_profiles up
+                          WHERE up.account_id = ?
+                            AND up.role_type = 'PARENT'
+                      )
+                  )
+                """,
+                Integer.class,
+                roster.rosterStudentId(),
+                roster.operationPlanId(),
+                actorId,
+                actorId);
+        return count != null && count > 0;
     }
 
     private List<FaceSearchResult> searchSimilar(UUID schoolId, List<Double> embedding, int topK) {
@@ -1055,6 +1214,7 @@ public class FaceVectorService {
     private record RosterFaceRow(
             UUID rosterStudentId,
             UUID schoolId,
+            UUID operationPlanId,
             String profileImageUrl,
             Instant profileImageUploadedAt
     ) {
@@ -1241,6 +1401,51 @@ public class FaceVectorService {
         return null;
     }
 
+    private void ensureManagedActiveTour(UUID actorId, UUID tourId) {
+        try {
+            Boolean active = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM operation_plans op
+                        JOIN bookings b ON b.id = op.booking_id
+                        WHERE op.id = ?
+                          AND (
+                              b.status = 'ONGOING'
+                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                          )
+                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                          AND (
+                              EXISTS (
+                                  SELECT 1
+                                  FROM user_profiles guide
+                                  JOIN operation_vehicles ov
+                                    ON ov.tour_guide_profile_id = guide.id
+                                   AND ov.operation_plan_id = op.id
+                                  WHERE guide.account_id = ?
+                                    AND guide.role_type = 'TOUR_GUIDE'
+                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                              )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
+                                  WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
+                                    AND COALESCE((staff_entry->>'active')::boolean, true)
+                              )
+                          )
+                    )
+                    """,
+                    Boolean.class,
+                    tourId,
+                    actorId,
+                    actorId);
+            if (!Boolean.TRUE.equals(active)) {
+                throw new AppException("FACE-023", "Active tour not found", HttpStatus.NOT_FOUND);
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException("FACE-023", "Active tour not found", HttpStatus.NOT_FOUND);
+        }
+    }
+
     private boolean hasColumn(String schema, String table, String column) {
         Boolean exists = jdbcTemplate.queryForObject("""
                 SELECT EXISTS (
@@ -1313,7 +1518,44 @@ public class FaceVectorService {
         }
     }
 
-    private FaceEmbeddingProbe extractFirstEmbedding(byte[] bytes, String filename) {
+    private byte[] normalizeImageForInsightFace(byte[] bytes) {
+        try {
+            BufferedImage decoded = ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+            if (decoded == null) {
+                throw new AppException(
+                        "FACE-022",
+                        "Không đọc được ảnh camera. Vui lòng chụp lại ảnh rõ hơn.",
+                        HttpStatus.BAD_REQUEST);
+            }
+
+            BufferedImage rgb = new BufferedImage(
+                    decoded.getWidth(),
+                    decoded.getHeight(),
+                    BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = rgb.createGraphics();
+            try {
+                graphics.drawImage(decoded, 0, 0, null);
+            } finally {
+                graphics.dispose();
+            }
+
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            if (!ImageIO.write(rgb, "jpg", output)) {
+                throw new AppException(
+                        "FACE-023",
+                        "Không chuẩn hóa được ảnh camera để gửi InsightFace.",
+                        HttpStatus.BAD_REQUEST);
+            }
+            return output.toByteArray();
+        } catch (IOException exception) {
+            throw new AppException(
+                    "FACE-022",
+                    "Không đọc được ảnh camera. Vui lòng chụp lại ảnh rõ hơn.",
+                    HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private FaceEmbeddingProbe extractFirstEmbedding(byte[] bytes, String filename, String context, boolean required) {
         try {
             List<InsightFaceEmbeddingResponse.DetectedFace> faces = insightFaceClient.embed(bytes, filename).safeFaces();
             InsightFaceEmbeddingResponse.DetectedFace firstFace = faces.stream()
@@ -1322,7 +1564,13 @@ public class FaceVectorService {
                     .orElse(null);
             return new FaceEmbeddingProbe(faces.size(), firstFace);
         } catch (InsightFaceUnavailableException exception) {
-            log.warn("InsightFace embedding skipped for face enrollment upload: {}", exception.getMessage());
+            log.warn("InsightFace embedding skipped for {}: {}", context, exception.getMessage());
+            if (required) {
+                throw new AppException(
+                        "FACE-021",
+                        "Dịch vụ InsightFace chưa xử lý được ảnh điểm danh. Vui lòng thử lại hoặc dùng điểm danh offline.",
+                        HttpStatus.SERVICE_UNAVAILABLE);
+            }
             return new FaceEmbeddingProbe(0, null);
         }
     }
@@ -1381,6 +1629,13 @@ public class FaceVectorService {
         return filename.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
+    private String asJpegFilename(String filename) {
+        if (!StringUtils.hasText(filename)) {
+            return "attendance-scan.jpg";
+        }
+        return filename.replaceFirst("(?i)\\.(jpeg|jpg|png|webp)$", "") + ".jpg";
+    }
+
     private String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
@@ -1400,6 +1655,27 @@ public class FaceVectorService {
         return builder.append(']').toString();
     }
 
+    private List<Double> parseVector(String vector) {
+        if (!StringUtils.hasText(vector)) {
+            return List.of();
+        }
+        String trimmed = vector.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        if (!StringUtils.hasText(trimmed)) {
+            return List.of();
+        }
+        List<Double> values = new ArrayList<>();
+        for (String part : trimmed.split(",")) {
+            String value = part.trim();
+            if (StringUtils.hasText(value)) {
+                values.add(Double.parseDouble(value));
+            }
+        }
+        return values;
+    }
+
     private BigDecimal scale(BigDecimal value) {
         return value == null ? null : value.setScale(6, RoundingMode.HALF_UP);
     }
@@ -1414,5 +1690,51 @@ public class FaceVectorService {
         cleanPayload.put("aggregateType", aggregateType);
         cleanPayload.put("aggregateId", aggregateId);
         kafkaEventPublisher.publishElasticsearchSyncEvent(eventType, cleanPayload);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<FaceSearchResult> findBestTourMediaMatch(
+            UUID tourId,
+            UUID groupId,
+            List<Double> embedding,
+            BigDecimal candidateMinConfidence) {
+        if (tourId == null) {
+            return Optional.empty();
+        }
+        UUID schoolId = resolveSchoolIdForTour(tourId, null);
+        List<FaceSearchResult> results = searchSimilar(
+                schoolId,
+                tourId,
+                groupId,
+                validateEmbedding(embedding),
+                1);
+        if (results.isEmpty()) {
+            return Optional.empty();
+        }
+        FaceSearchResult best = results.get(0);
+        if (candidateMinConfidence != null
+                && best.confidence() != null
+                && best.confidence().compareTo(candidateMinConfidence) < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(best);
+    }
+
+    @Transactional(readOnly = true)
+    public String lookupRosterStudentDisplayName(UUID rosterStudentId) {
+        if (rosterStudentId == null) {
+            return null;
+        }
+        try {
+            return jdbcTemplate.queryForObject("""
+                    SELECT COALESCE(brs.full_name_masked, 'Student ' || brs.row_number)
+                    FROM booking_roster_students brs
+                    WHERE brs.id = ?
+                    """,
+                    String.class,
+                    rosterStudentId);
+        } catch (EmptyResultDataAccessException exception) {
+            return null;
+        }
     }
 }

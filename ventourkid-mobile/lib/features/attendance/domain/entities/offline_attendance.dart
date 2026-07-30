@@ -42,6 +42,50 @@ class AttendanceTour {
   }
 }
 
+class AttendanceCheckpoint {
+  const AttendanceCheckpoint({
+    required this.planItemId,
+    required this.checkpointId,
+    required this.name,
+    required this.sortOrder,
+    required this.kind,
+    this.plannedStart,
+    this.plannedEnd,
+  });
+
+  final String planItemId;
+  final String checkpointId;
+  final String name;
+  final int sortOrder;
+  final String kind;
+  final DateTime? plannedStart;
+  final DateTime? plannedEnd;
+
+  factory AttendanceCheckpoint.fromJson(Map<String, dynamic> json) {
+    return AttendanceCheckpoint(
+      planItemId: json['planItemId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Checkpoint',
+      sortOrder: int.tryParse(json['sortOrder']?.toString() ?? '') ?? 0,
+      kind: json['kind']?.toString() ?? 'NORMAL',
+      plannedStart: _parseDate(json['plannedStart']),
+      plannedEnd: _parseDate(json['plannedEnd']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'planItemId': planItemId,
+      'checkpointId': checkpointId,
+      'name': name,
+      'sortOrder': sortOrder,
+      'kind': kind,
+      'plannedStart': plannedStart?.toIso8601String(),
+      'plannedEnd': plannedEnd?.toIso8601String(),
+    };
+  }
+}
+
 class AttendanceStudent {
   const AttendanceStudent({
     required this.rosterStudentId,
@@ -51,6 +95,7 @@ class AttendanceStudent {
     this.gender,
     this.classId,
     this.className,
+    this.operationVehicleId,
   });
 
   final String rosterStudentId;
@@ -60,6 +105,7 @@ class AttendanceStudent {
   final String? gender;
   final String? classId;
   final String? className;
+  final String? operationVehicleId;
 
   factory AttendanceStudent.fromJson(Map<String, dynamic> json) {
     return AttendanceStudent(
@@ -70,6 +116,7 @@ class AttendanceStudent {
       gender: json['gender']?.toString(),
       classId: json['classId']?.toString(),
       className: json['className']?.toString(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
     );
   }
 
@@ -82,6 +129,7 @@ class AttendanceStudent {
       'gender': gender,
       'classId': classId,
       'className': className,
+      'operationVehicleId': operationVehicleId,
     };
   }
 }
@@ -89,40 +137,99 @@ class AttendanceStudent {
 class AttendanceSessionDraft {
   const AttendanceSessionDraft({
     required this.sessionId,
+    required this.planItemId,
     required this.tourId,
     required this.checkpointId,
+    required this.operationVehicleId,
     required this.status,
     required this.studentCount,
     required this.startedAt,
+    this.sessionName,
+    this.sessionType,
   });
 
   final String sessionId;
+  final String planItemId;
   final String tourId;
   final String checkpointId;
+  final String operationVehicleId;
   final String status;
   final int studentCount;
   final DateTime startedAt;
+  final String? sessionName;
+  final String? sessionType;
 
   factory AttendanceSessionDraft.fromJson(Map<String, dynamic> json) {
     return AttendanceSessionDraft(
       sessionId: json['sessionId']?.toString() ?? '',
+      planItemId: json['planItemId']?.toString() ?? '',
       tourId: json['tourId']?.toString() ?? '',
       checkpointId: json['checkpointId']?.toString() ?? '',
+      operationVehicleId: json['operationVehicleId']?.toString() ?? '',
       status: json['status']?.toString() ?? 'OPEN',
       studentCount: int.tryParse(json['studentCount']?.toString() ?? '') ?? 0,
       startedAt: _parseDate(json['startedAt']) ?? DateTime.now().toUtc(),
+      sessionName: json['sessionName']?.toString(),
+      sessionType: json['sessionType']?.toString(),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'sessionId': sessionId,
+      'planItemId': planItemId,
       'tourId': tourId,
       'checkpointId': checkpointId,
+      'operationVehicleId': operationVehicleId,
       'status': status,
       'studentCount': studentCount,
       'startedAt': startedAt.toUtc().toIso8601String(),
+      'sessionName': sessionName,
+      'sessionType': sessionType,
     };
+  }
+}
+
+class AttendanceSessionSummary {
+  const AttendanceSessionSummary({
+    required this.sessionId,
+    required this.checkpointId,
+    required this.status,
+    required this.summary,
+    this.sessionName,
+    this.sessionType,
+    this.startedAt,
+    this.closedAt,
+  });
+
+  final String sessionId;
+  final String checkpointId;
+  final String status;
+  final Map<String, int> summary;
+  final String? sessionName;
+  final String? sessionType;
+  final DateTime? startedAt;
+  final DateTime? closedAt;
+
+  factory AttendanceSessionSummary.fromJson(Map<String, dynamic> json) {
+    final summary = json['summary'];
+    return AttendanceSessionSummary(
+      sessionId: json['sessionId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'OPEN',
+      sessionName: json['sessionName']?.toString(),
+      sessionType: json['sessionType']?.toString(),
+      startedAt: _parseDate(json['startedAt']),
+      closedAt: _parseDate(json['closedAt']),
+      summary: summary is Map
+          ? summary.map(
+              (key, value) => MapEntry(
+                key.toString(),
+                int.tryParse(value?.toString() ?? '') ?? 0,
+              ),
+            )
+          : const {},
+    );
   }
 }
 
@@ -130,6 +237,7 @@ class OfflineAttendanceMark {
   const OfflineAttendanceMark({
     required this.localId,
     required this.attendanceSessionId,
+    required this.planItemId,
     required this.rosterStudentId,
     required this.finalStatus,
     required this.recordedAt,
@@ -142,6 +250,7 @@ class OfflineAttendanceMark {
 
   final String localId;
   final String attendanceSessionId;
+  final String planItemId;
   final String rosterStudentId;
   final String finalStatus;
   final DateTime recordedAt;
@@ -159,6 +268,7 @@ class OfflineAttendanceMark {
     return OfflineAttendanceMark(
       localId: json['localId']?.toString() ?? '',
       attendanceSessionId: json['attendanceSessionId']?.toString() ?? '',
+      planItemId: json['planItemId']?.toString() ?? '',
       rosterStudentId: json['rosterStudentId']?.toString() ?? '',
       finalStatus: json['finalStatus']?.toString() ?? 'PRESENT',
       recordedAt: _parseDate(json['recordedAt']) ?? DateTime.now().toUtc(),
@@ -174,6 +284,7 @@ class OfflineAttendanceMark {
     return OfflineAttendanceMark(
       localId: localId,
       attendanceSessionId: attendanceSessionId,
+      planItemId: planItemId,
       rosterStudentId: rosterStudentId,
       finalStatus: finalStatus,
       recordedAt: recordedAt,
@@ -189,6 +300,7 @@ class OfflineAttendanceMark {
     return {
       'localId': localId,
       'attendanceSessionId': attendanceSessionId,
+      'planItemId': planItemId,
       'rosterStudentId': rosterStudentId,
       'finalStatus': finalStatus,
       'recordedAt': recordedAt.toUtc().toIso8601String(),
@@ -203,6 +315,7 @@ class OfflineAttendanceMark {
   Map<String, dynamic> toSyncJson() {
     return {
       'attendanceSessionId': attendanceSessionId,
+      'planItemId': planItemId,
       'rosterStudentId': rosterStudentId,
       'finalStatus': finalStatus,
       'recordedAt': recordedAt.toUtc().toIso8601String(),
@@ -237,6 +350,69 @@ class OfflineSyncSummary {
                 .map(OfflineSyncRecordResult.fromJson)
                 .toList()
           : const [],
+    );
+  }
+}
+
+class AttendanceSessionResults {
+  const AttendanceSessionResults({
+    required this.sessionId,
+    required this.status,
+    required this.summary,
+    required this.records,
+  });
+
+  final String sessionId;
+  final String status;
+  final Map<String, int> summary;
+  final List<AttendanceRecordItem> records;
+
+  factory AttendanceSessionResults.fromJson(Map<String, dynamic> json) {
+    final summary = json['summary'];
+    final records = json['records'];
+    return AttendanceSessionResults(
+      sessionId: json['sessionId']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'UNKNOWN',
+      summary: summary is Map
+          ? summary.map(
+              (key, value) => MapEntry(
+                key.toString(),
+                int.tryParse(value?.toString() ?? '') ?? 0,
+              ),
+            )
+          : const {},
+      records: records is List
+          ? records
+                .whereType<Map<String, dynamic>>()
+                .map(AttendanceRecordItem.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class AttendanceRecordItem {
+  const AttendanceRecordItem({
+    required this.rosterStudentId,
+    required this.status,
+    this.checkpointId,
+    this.studentName,
+    this.method,
+  });
+
+  final String rosterStudentId;
+  final String status;
+  final String? checkpointId;
+  final String? studentName;
+  final String? method;
+
+  factory AttendanceRecordItem.fromJson(Map<String, dynamic> json) {
+    return AttendanceRecordItem(
+      rosterStudentId: json['rosterStudentId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString(),
+      studentName: json['studentName']?.toString(),
+      status: json['status']?.toString() ?? 'PENDING',
+      method: json['method']?.toString(),
     );
   }
 }

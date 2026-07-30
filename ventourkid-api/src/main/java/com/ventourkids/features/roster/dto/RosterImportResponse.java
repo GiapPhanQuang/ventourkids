@@ -7,25 +7,6 @@ import java.util.UUID;
 
 /**
  * Result returned by a roster import request.
- *
- * @param importBatchId           import batch identifier
- * @param status                  final import status
- * @param totalRows               number of parsed data rows (students + accompanying)
- * @param successCount            number of accepted rows (insert + update + skip)
- * @param failedCount             number of rejected rows
- * @param insertedCount           newly inserted student rows
- * @param updatedCount            updated student rows
- * @param skippedCount            skipped student rows
- * @param accompanyingTotalRows   accompanying adult rows parsed
- * @param accompanyingSuccessCount accompanying adult rows accepted
- * @param accompanyingFailedCount accompanying adult rows rejected
- * @param accompanyingInsertedCount newly inserted accompanying rows
- * @param accompanyingUpdatedCount updated accompanying rows
- * @param accompanyingSkippedCount skipped accompanying rows
- * @param classSummary            PII-free per-class counters (students)
- * @param roleSummary             PII-free per-role counters (accompanying)
- * @param errors                  PII-free row errors
- * @param missingHeaders          missing required template headers
  */
 public record RosterImportResponse(
         UUID importBatchId,
@@ -42,10 +23,47 @@ public record RosterImportResponse(
         int accompanyingInsertedCount,
         int accompanyingUpdatedCount,
         int accompanyingSkippedCount,
+        int vehiclesCreated,
+        int vehicleAssignmentsApplied,
         List<ClassImportSummary> classSummary,
         List<RoleImportSummary> roleSummary,
         List<RosterRowError> errors,
-        List<String> missingHeaders) {
+        List<String> missingHeaders,
+        List<String> vehicleLabelWarnings,
+        List<String> softFieldWarnings) {
+
+    public RosterImportResponse {
+        classSummary = classSummary == null ? List.of() : List.copyOf(classSummary);
+        roleSummary = roleSummary == null ? List.of() : List.copyOf(roleSummary);
+        errors = errors == null ? List.of() : List.copyOf(errors);
+        missingHeaders = missingHeaders == null ? List.of() : List.copyOf(missingHeaders);
+        vehicleLabelWarnings = vehicleLabelWarnings == null ? List.of() : List.copyOf(vehicleLabelWarnings);
+        softFieldWarnings = softFieldWarnings == null ? List.of() : List.copyOf(softFieldWarnings);
+    }
+
+    public RosterImportResponse(UUID importBatchId,
+                                RosterImportStatus status,
+                                int totalRows,
+                                int successCount,
+                                int failedCount,
+                                int insertedCount,
+                                int updatedCount,
+                                int skippedCount,
+                                int accompanyingTotalRows,
+                                int accompanyingSuccessCount,
+                                int accompanyingFailedCount,
+                                int accompanyingInsertedCount,
+                                int accompanyingUpdatedCount,
+                                int accompanyingSkippedCount,
+                                List<ClassImportSummary> classSummary,
+                                List<RoleImportSummary> roleSummary,
+                                List<RosterRowError> errors,
+                                List<String> missingHeaders) {
+        this(importBatchId, status, totalRows, successCount, failedCount, insertedCount, updatedCount, skippedCount,
+                accompanyingTotalRows, accompanyingSuccessCount, accompanyingFailedCount, accompanyingInsertedCount,
+                accompanyingUpdatedCount, accompanyingSkippedCount, 0, 0, classSummary, roleSummary, errors,
+                missingHeaders, List.of(), List.of());
+    }
 
     public RosterImportResponse(UUID importBatchId,
                                 RosterImportStatus status,

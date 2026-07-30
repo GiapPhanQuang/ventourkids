@@ -3,6 +3,7 @@ package com.ventourkids.config.security;
 import com.ventourkids.security.AccountStatusFilter;
 import com.ventourkids.security.jwt.JwtAuthenticationFilter;
 import com.ventourkids.security.permission.AccountPermission;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,6 +59,10 @@ public class SecurityConfig {
                                                 .authenticationEntryPoint(authenticationEntryPoint)
                                                 .accessDeniedHandler(accessDeniedHandler))
                                 .authorizeHttpRequests(auth -> auth
+                                                // SSE/async dispatch re-enters the filter chain without JWT filter;
+                                                // initial REQUEST was already authenticated.
+                                                .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR)
+                                                .permitAll()
                                                 .requestMatchers(
                                                                 "/swagger-ui.html",
                                                                 "/swagger-ui/**",
@@ -75,8 +80,6 @@ public class SecurityConfig {
                                                                 "/api/v1/auth/logout",
                                                                 "/api/v1/auth/school-representative-requests",
                                                                 "/api/v1/auth/school-representative-requests/phone-verification",
-                                                                "/api/v1/auth/school-representative-requests/revision/otp/request",
-                                                                "/api/v1/auth/school-representative-requests/revision/otp/verify",
                                                                 // Invitation activation — public; auth is via challenge JWT claim, not Bearer
                                                                 "/api/v1/auth/invitations/accept",
                                                                 "/api/v1/auth/invitations/set-password",
@@ -88,6 +91,8 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/v1/auth/school-representative-requests/*/status",
+                                                                "/api/v1/auth/school-representative-requests/place/autocomplete",
+                                                                "/api/v1/auth/school-representative-requests/place/details",
                                                                 "/api/v1/auth/schools/search")
                                                 .permitAll()
                                                 // BR-69: public-facing tour package browsing must not
@@ -98,8 +103,6 @@ public class SecurityConfig {
                                                 .permitAll()
                                                 .requestMatchers("/api/v1/admin/accounts/**")
                                                 .hasAuthority(AccountPermission.ACCOUNT_MANAGE.authority())
-                                                .requestMatchers("/api/v1/admin/school-registrations/**")
-                                                .hasAuthority("APPROVAL_VIEW")
                                                 .requestMatchers("/api/v1/admin/dashboard")
                                                 .hasAuthority("DASHBOARD_ADMIN_VIEW")
                                                 .requestMatchers("/api/v1/admin/roles/**", "/api/v1/admin/permissions/**")
@@ -136,28 +139,28 @@ public class SecurityConfig {
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/stream")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/api/v1/tracking/raw-telemetry")
-                                                .hasRole("TOUR_MANAGER")
+                                                .hasAnyAuthority("TRACKING_VIEW", "TRACKING_ALERT_MANAGE")
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/tracking/devices",
                                                                 "/api/v1/tracking/devices/register")
-                                                .hasRole("ADMIN")
+                                                .hasAuthority("GPS_DEVICE_MANAGE")
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/tracking/assignments/*/replace-device",
                                                                 "/api/v1/tracking/assignments/*/replacement-preview",
                                                                 "/api/v1/tracking/assignments/replace")
-                                                .hasAnyRole("TOUR_GUIDE", "TOUR_OPERATOR_STAFF", "ADMIN")
+                                                .hasAuthority("TRACKING_REPLACE")
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/assignments")
-                                                .hasAnyRole("TOUR_OPERATOR_STAFF", "ADMIN")
+                                                .hasAuthority("TRACKING_ASSIGN")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/v1/tracking/devices/*/credential")
-                                                .hasRole("ADMIN")
+                                                .hasAuthority("GPS_DEVICE_MANAGE")
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/v1/tracking/devices/*/broker-sync/retry",
                                                                 "/api/v1/tracking/devices/*/revoke")
-                                                .hasRole("ADMIN")
+                                                .hasAuthority("GPS_DEVICE_MANAGE")
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/v1/tracking/devices",
                                                                 "/api/v1/tracking/devices/**")
-                                                .hasRole("ADMIN")
+                                                .hasAuthority("GPS_DEVICE_MANAGE")
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/tracking/realtime-tickets")
                                                 .authenticated()
                                                 .requestMatchers("/api/v1/tracking/**").authenticated()

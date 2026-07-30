@@ -4,10 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
-
-
 
 class ParentDashboardPage extends ConsumerWidget {
   const ParentDashboardPage({super.key});
@@ -47,6 +46,55 @@ class ParentDashboardPage extends ConsumerWidget {
       return;
     }
     context.push('/media/timeline?tourId=$tourId');
+  }
+
+  void _openNewsfeed(BuildContext context, ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    final queryParameters = <String, String>{'title': 'Newsfeed phụ huynh'};
+    queryParameters['actor'] = 'Phụ huynh';
+    if (tourId != null) {
+      queryParameters['tourId'] = tourId;
+    }
+    final uri = Uri(path: '/newsfeed', queryParameters: queryParameters);
+    context.push(uri.toString());
+  }
+
+  void _openFaceEnroll(BuildContext context, ParentDashboardData data) {
+    final child = data.child;
+    if (child == null) {
+      _showMessage(
+        context,
+        'Vui lòng liên kết học sinh trước khi đăng ký khuôn mặt.',
+      );
+      return;
+    }
+    final studentId = child.rosterStudentId;
+    if (studentId == null || studentId.isEmpty) {
+      _showMessage(
+        context,
+        'Chưa có mã học sinh từ hệ thống. Vui lòng liên kết lại.',
+      );
+      return;
+    }
+    final operationPlanId = child.operationPlanId ?? data.trip?.tourId;
+    if (operationPlanId == null || operationPlanId.isEmpty) {
+      _showMessage(
+        context,
+        'Chua xac dinh duoc tour cua hoc sinh. Vui long lien ket lai chuyen di.',
+      );
+      return;
+    }
+    Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ParentFaceEnrollPage(
+          studentId: studentId,
+          // schoolId omitted – backend resolves from rosterStudentId
+          schoolId: '',
+          operationPlanId: operationPlanId,
+          studentName: child.name,
+        ),
+      ),
+    );
   }
 
   void _selectNavigation(
@@ -94,10 +142,14 @@ class ParentDashboardPage extends ConsumerWidget {
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
         _openMediaTimeline(context, data);
+      case ParentQuickActionKind.newsfeed:
+        _openNewsfeed(context, data);
       case ParentQuickActionKind.trackingMap:
         context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
         _showComingSoon(context, action.label);
+      case ParentQuickActionKind.faceEnroll:
+        _openFaceEnroll(context, data);
     }
   }
 
@@ -476,8 +528,9 @@ class ParentDashboardPage extends ConsumerWidget {
     String? tourIdFilter,
   }) async {
     try {
-      final sessions =
-          await ref.read(livestreamRepositoryProvider).getParentActiveLivestreams();
+      final sessions = await ref
+          .read(livestreamRepositoryProvider)
+          .getParentActiveLivestreams();
       if (!context.mounted) return;
       final selected = await showParentLivestreamPicker(
         context,
@@ -557,10 +610,13 @@ class ParentDashboardPage extends ConsumerWidget {
             onPressed: liveAllowed && _resolveTourId(data) != null
                 ? () {
                     Navigator.pop(context);
-                    context.push('/livestream/replay', extra: {
-                      'tourId': _resolveTourId(data),
-                      'title': data.trip?.tourName ?? 'Livestream',
-                    });
+                    context.push(
+                      '/livestream/replay',
+                      extra: {
+                        'tourId': _resolveTourId(data),
+                        'title': data.trip?.tourName ?? 'Livestream',
+                      },
+                    );
                   }
                 : null,
             icon: const Icon(Icons.replay_rounded),
@@ -732,12 +788,17 @@ class ParentDashboardPage extends ConsumerWidget {
               ),
               const SizedBox(height: 20),
               _QuickAccessSection(
-                actions: data.quickActions,
-                onPressed: (action) => _openQuickAction(context, ref, data, action),
+                actions: _withNewsfeedAction(data.quickActions),
+                onPressed: (action) =>
+                    _openQuickAction(context, ref, data, action),
               ),
               const SizedBox(height: 20),
               _ChildProfileSummary(
                 child: data.child,
+                children: data.children,
+                onSelectChild: (rosterStudentId) => ref
+                    .read(parentDashboardViewModelProvider.notifier)
+                    .selectChild(rosterStudentId),
                 onTap: () => _showChildProfile(context, data),
                 onLink: () => _showLinkChild(context, data),
               ),
@@ -983,6 +1044,20 @@ class _QuickAccessSection extends StatelessWidget {
   }
 }
 
+List<ParentQuickAction> _withNewsfeedAction(List<ParentQuickAction> actions) {
+  final hasNewsfeed = actions.any(
+    (action) => action.kind == ParentQuickActionKind.newsfeed,
+  );
+  if (hasNewsfeed) return actions;
+  return [
+    const ParentQuickAction(
+      kind: ParentQuickActionKind.newsfeed,
+      label: 'Newsfeed',
+    ),
+    ...actions,
+  ];
+}
+
 class _QuickAccessButton extends StatelessWidget {
   const _QuickAccessButton({required this.action, required this.onPressed});
 
@@ -1000,8 +1075,10 @@ class _QuickAccessButton extends StatelessWidget {
     ParentQuickActionKind.livestream => Icons.videocam_outlined,
     ParentQuickActionKind.postTourHistory => Icons.history_outlined,
     ParentQuickActionKind.media => Icons.photo_library_outlined,
+    ParentQuickActionKind.newsfeed => Icons.dynamic_feed_outlined,
     ParentQuickActionKind.trackingMap => Icons.map_outlined,
     ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
+    ParentQuickActionKind.faceEnroll => Icons.face_retouching_natural_rounded,
   };
 
   @override
@@ -1044,11 +1121,15 @@ class _QuickAccessButton extends StatelessWidget {
 class _ChildProfileSummary extends StatelessWidget {
   const _ChildProfileSummary({
     required this.child,
+    required this.children,
+    required this.onSelectChild,
     required this.onTap,
     required this.onLink,
   });
 
   final ParentChildSummary? child;
+  final List<ParentChildSummary> children;
+  final ValueChanged<String> onSelectChild;
   final VoidCallback onTap;
   final VoidCallback onLink;
 
@@ -1057,7 +1138,36 @@ class _ChildProfileSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitle(title: 'Hồ sơ cua con'),
+        _SectionTitle(
+          title: children.length > 1
+              ? 'Học sinh đã liên kết (${children.length})'
+              : 'Hồ sơ cua con',
+        ),
+        if (children.length > 1) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: children.length,
+              separatorBuilder: (context, index) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final item = children[index];
+                final selected = child?.rosterStudentId == item.rosterStudentId;
+                return ChoiceChip(
+                  label: Text(item.name),
+                  selected: selected,
+                  onSelected: (_) {
+                    final rosterStudentId = item.rosterStudentId;
+                    if (rosterStudentId != null && rosterStudentId.isNotEmpty) {
+                      onSelectChild(rosterStudentId);
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         _DashboardCard(
           primaryBorder: true,
@@ -1090,7 +1200,9 @@ class _ChildProfileSummary extends StatelessWidget {
                       child!.name,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
-                    subtitle: Text('${child!.className} - ${child!.schoolName}'),
+                    subtitle: Text(
+                      '${child!.className} - ${child!.schoolName}',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                   ),
                 ),

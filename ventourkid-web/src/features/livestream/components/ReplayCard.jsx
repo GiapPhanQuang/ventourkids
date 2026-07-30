@@ -195,7 +195,7 @@ export default function ReplayCard({ session, tourId }) {
           </Typography>
         )}
 
-        <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mt: 'auto' }}>
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 'auto' }}>
           <AccessTimeOutlinedIcon sx={{ color: 'text.disabled', fontSize: 13 }} />
           <Typography sx={{ color: 'text.disabled', fontSize: 12 }}>
             {formattedDate}

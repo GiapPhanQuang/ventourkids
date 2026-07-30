@@ -18,8 +18,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Ensures system roles exist and their permissions jsonb lists are seeded.
- * Permission catalog lives in code; DB stores only codes on {@code roles.permissions}.
+ * Ensures system roles exist. New roles are seeded with default {@code ROLE_GRANTS}.
+ * Existing {@code roles.permissions} are merged additively with missing default grants
+ * (never removes admin customizations). {@link PermissionCatalog} is metadata only.
  */
 @Component
 public class RbacBootstrapRunner implements ApplicationRunner {
@@ -35,15 +36,22 @@ public class RbacBootstrapRunner implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         for (AccountRole accountRole : AccountRole.values()) {
+            Set<String> defaults = ROLE_GRANTS.getOrDefault(accountRole, Set.of());
             Role role = roleRepository.findByCode(accountRole.name())
                     .orElseGet(() -> roleRepository.save(newRole(accountRole)));
-            Set<String> desired = ROLE_GRANTS.getOrDefault(accountRole, Set.of());
-            List<String> current = role.getPermissions() != null ? role.getPermissions() : List.of();
-            if (!new LinkedHashSet<>(current).equals(desired)) {
-                role.setPermissions(new ArrayList<>(desired));
-                roleRepository.save(role);
-            }
+            mergeMissingPermissions(role, defaults);
         }
+    }
+
+    private void mergeMissingPermissions(Role role, Set<String> defaults) {
+        LinkedHashSet<String> merged = new LinkedHashSet<>(role.getPermissions());
+        int before = merged.size();
+        merged.addAll(defaults);
+        if (merged.size() == before) {
+            return;
+        }
+        role.setPermissions(new ArrayList<>(merged));
+        roleRepository.save(role);
     }
 
     private Role newRole(AccountRole accountRole) {
@@ -72,7 +80,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "TOUR_REQUEST_VIEW_ASSIGNED",
                 "TOUR_REQUEST_REVIEW", "ROSTER_VIEW", "DOCUMENT_REVIEW", "TEACHER_VIEW",
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
-                "CONTRACT_VIEW", "CONTRACT_MANAGE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
+                "CONTRACT_VIEW", "CONTRACT_MANAGE", "CONTRACT_APPROVE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
                 "MEDIA_VIEW", "MEDIA_MODERATE",
                 // ADR-05 catalog/registry/operation-plan permissions (§ tourcatalog, resource-management,
@@ -84,47 +92,60 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "TRANSPORT_PROVIDER_MANAGE",
                 "VEHICLE_VIEW", "VEHICLE_MANAGE", "TRACKER_VIEW", "TRACKER_MANAGE",
                 "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE", "OPERATIONPLAN_APPROVE",
-                "AI_CHATBOT_MANAGE", "BLOG_MANAGE", "MEDIA_MANAGE"));
+                "AI_CHATBOT_MANAGE", "BLOG_MANAGE", "MEDIA_MANAGE",
+                "ATTENDANCE_OPERATE",
+                "INCIDENT_REPORT", "INCIDENT_VIEW", "INCIDENT_VIEW_CHILD", "INCIDENT_MANAGE"));
         grants.put(AccountRole.PARENT, union(base,
-                "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
+                "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
+                "INCIDENT_VIEW_CHILD", "ATTENDANCE_OPERATE"));
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,
                 "DASHBOARD_SCHOOL_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "TOUR_REQUEST_CREATE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
-                "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW"));
+                "TEACHER_VIEW", "MESSAGE_VIEW", "LIVESTREAM_VIEW", "ATTENDANCE_OPERATE"));
         // TOURPACKAGE_VIEW: sale cần tham chiếu gói tour có sẵn khi tạo booking OFFLINE (ADR-ALT-01).
+        // ACTIVITY_VIEW + DESTINATION_VIEW: sale cần xem catalog hoạt động/điểm đến khi tạo đề xuất.
         grants.put(AccountRole.SALES_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TOUR_REQUEST_VIEW_ASSIGNED",
-                "BOOKING_VIEW", "CONTRACT_VIEW", "LIVESTREAM_VIEW", "TOURPACKAGE_VIEW"));
+                "BOOKING_VIEW", "BOOKING_MANAGE", "CONTRACT_VIEW", "CONTRACT_MANAGE",
+                "LIVESTREAM_VIEW", "ROSTER_VIEW",
+                "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW"));
         // Đủ VIEW registry (V46) + full catalog quản lý (V39) + duyệt Operation Plan (V44, APPROVE
         // không MANAGE — operator giữ MANAGE) — TM không tự tay quản lý guide/provider/vehicle/tracker.
         grants.put(AccountRole.TOUR_MANAGER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "APPROVAL_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "TOUR_REQUEST_REVIEW", "BOOKING_VIEW",
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
+                "CONTRACT_APPROVE",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "INCIDENT_VIEW", "INCIDENT_MANAGE",
                 "DATA_RETENTION_MANAGE", "TRACKING_ALERT_MANAGE", "TRACKING_POLICY_MANAGE",
-                "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE",
+                "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE", "ROSTER_VIEW",
                 "DESTINATION_VIEW", "DESTINATION_MANAGE", "ACTIVITY_VIEW", "ACTIVITY_MANAGE",
                 "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
                 "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "TRACKER_VIEW",
-                "OPERATIONPLAN_VIEW", "OPERATIONPLAN_APPROVE"));
+                "OPERATIONPLAN_VIEW", "OPERATIONPLAN_APPROVE", "ATTENDANCE_OPERATE"));
         // VEHICLE_MANAGE/TRACKER_MANAGE riêng cho operator (V46 — tự đăng ký xe/tracker mới không
         // chờ admin); OPERATIONPLAN_MANAGE (không APPROVE — TM giữ duyệt).
+        // TOURGUIDE_MANAGE (2026-07-24): operator cần tự thêm HDV không thuộc biên chế công ty
+        // (đăng ký nhanh tên+SĐT) ngay trong Operation Plan — không chờ Admin, cùng tinh thần
+        // VEHICLE_MANAGE/TRACKER_MANAGE tự phục vụ đã có sẵn ở dòng dưới.
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
                 "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "TRACKING_ASSIGN",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
-                "TOURGUIDE_VIEW", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
-                "TRACKER_VIEW", "TRACKER_MANAGE", "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE"));
+                "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
+                "TRACKER_VIEW", "TRACKER_MANAGE", "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE",
+                "ATTENDANCE_OPERATE", "INCIDENT_VIEW"));
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
-                "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW"));
+                "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
+                "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         grants.put(AccountRole.TOUR_GUIDE, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",
                 "TRACKING_REPLACE", "TRACKING_ALERT_MANAGE", "TRACKING_INCIDENT_MANAGE",
-                "ATTENDANCE_OPERATE"));
+                "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         return grants;
     }
 

@@ -8,20 +8,23 @@ class ParentDashboardMapper {
   static ParentDashboardData mergeRemote({
     required ParentDashboardData base,
     LinkedChildModel? child,
+    List<ParentChildSummary> children = const [],
     ParentCurrentTourModel? currentTour,
     List<ParentActiveLivestream> activeLivestreams = const [],
   }) {
     if (child == null) {
-      return base.copyWith(clearTrip: true, child: null);
+      return base.copyWith(clearTrip: true, child: null, children: children);
     }
 
     final tourId = currentTour?.tourId;
-    final hasLive = tourId != null &&
+    final hasLive =
+        tourId != null &&
         activeLivestreams.any((session) => session.tourId == tourId);
 
     return base.copyWith(
       updatedLabel: 'Vừa cập nhật',
       child: mapChild(child),
+      children: children,
       currentJourney: mapJourney(currentTour, child, base.currentJourney),
       trip: currentTour == null
           ? null
@@ -37,6 +40,7 @@ class ParentDashboardMapper {
   static ParentChildSummary mapChild(LinkedChildModel child) {
     return ParentChildSummary(
       rosterStudentId: child.rosterStudentId,
+      operationPlanId: child.operationPlanId,
       name: child.displayLabel,
       statusLabel: _tripLinkStatusLabel(child.tripLinkStatus),
       schoolName: child.schoolName ?? '—',
@@ -48,7 +52,8 @@ class ParentDashboardMapper {
       medicalNote: child.medicalNotes?.trim().isNotEmpty == true
           ? child.medicalNotes!.trim()
           : 'Chưa có ghi chú y tế.',
-      linkedAtLabel: 'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
+      linkedAtLabel:
+          'Liên kết tour: ${_tripLinkStatusLabel(child.tripLinkStatus)}',
     );
   }
 
@@ -69,7 +74,8 @@ class ParentDashboardMapper {
 
     return ParentJourneySummary(
       name: currentTour.tourName,
-      statusLabel: currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE',
+      statusLabel:
+          currentTour.planStatus ?? currentTour.bookingStatus ?? 'ACTIVE',
       remainingDistance: fallback.remainingDistance,
       estimatedArrival: fallback.estimatedArrival,
       punctualityLabel: fallback.punctualityLabel,
@@ -88,7 +94,8 @@ class ParentDashboardMapper {
       tourName: currentTour.tourName,
       tourDate: _formatDate(currentTour.plannedDate),
       vehicleLabel: fallback?.vehicleLabel ?? '—',
-      locationSummary: fallback?.locationSummary ??
+      locationSummary:
+          fallback?.locationSummary ??
           'Vị trí chi tiết sẽ hiển thị khi tour đang diễn ra.',
       currentCheckpoint: fallback?.currentCheckpoint ?? '—',
       nextCheckpoint: fallback?.nextCheckpoint ?? '—',
@@ -104,6 +111,7 @@ class ParentDashboardMapper {
   static String _tripLinkStatusLabel(String? status) {
     switch (status?.toUpperCase()) {
       case 'ACTIVE':
+      case 'VERIFIED':
         return 'Đã liên kết với phụ huynh';
       case 'PENDING':
         return 'Chờ xác thực';

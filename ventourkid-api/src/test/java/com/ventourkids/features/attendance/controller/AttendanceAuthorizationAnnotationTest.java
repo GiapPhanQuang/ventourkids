@@ -1,5 +1,6 @@
 package com.ventourkids.features.attendance.controller;
 
+import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.facevector.controller.FaceVectorController;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -11,22 +12,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AttendanceAuthorizationAnnotationTest {
 
     @Test
-    void attendanceSessionControllerRequiresTourGuideRole() {
+    void attendanceSessionControllerRequiresAttendanceOperatePermission() {
         PreAuthorize annotation = AttendanceSessionController.class.getAnnotation(PreAuthorize.class);
 
         assertThat(annotation).isNotNull();
-        assertThat(annotation.value()).isEqualTo("hasRole('TOUR_GUIDE')");
+        assertThat(annotation.value()).isEqualTo(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE);
     }
 
     @Test
-    void faceAttendanceCaptureEndpointsRequireTourGuideRole() throws NoSuchMethodException {
+    void faceAttendanceCaptureEndpointsRequireAttendanceOperatePermission() throws NoSuchMethodException {
         assertThat(FaceVectorController.class
                 .getMethod("captureAttendance",
                         com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest.class,
                         org.springframework.security.core.Authentication.class)
                 .getAnnotation(PreAuthorize.class)
                 .value())
-                .isEqualTo("hasRole('TOUR_GUIDE')");
+                .isEqualTo(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE);
 
         assertThat(FaceVectorController.class
                 .getMethod("captureAttendanceImage",
@@ -41,6 +42,6 @@ class AttendanceAuthorizationAnnotationTest {
                         org.springframework.security.core.Authentication.class)
                 .getAnnotation(PreAuthorize.class)
                 .value())
-                .isEqualTo("hasRole('TOUR_GUIDE')");
+                .isEqualTo(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE);
     }
 }

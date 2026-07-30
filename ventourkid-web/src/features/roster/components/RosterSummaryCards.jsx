@@ -45,16 +45,19 @@ function countActiveByRole(adults, role) {
   return adults.filter((a) => a.rosterStatus === 'ACTIVE' && a.participantRole === role).length
 }
 
-export function RosterSummaryCards({ selectedBooking, students, adults = [], classOptions, latestResult }) {
+export function RosterSummaryCards({ selectedBooking, students, adults = [], classOptions, latestResult, activeStudentsCount }) {
   const [showErrors, setShowErrors] = useState(false)
 
-  const activeStudentsCount = students.filter((s) => s.rosterStatus === 'ACTIVE').length
+  const activeStudentsCountResolved =
+    typeof activeStudentsCount === 'number'
+      ? activeStudentsCount
+      : students.filter((s) => s.rosterStatus === 'ACTIVE').length
   const activeTeacherCount = countActiveByRole(adults, 'TEACHER')
   const activeParentCount = countActiveByRole(adults, 'ACCOMPANYING_PARENT')
   const expectedCount = selectedBooking?.expectedStudentCount
   const completionRate =
     expectedCount && expectedCount > 0
-      ? Math.min(Math.round((activeStudentsCount / expectedCount) * 100), 100)
+      ? Math.min(Math.round((activeStudentsCountResolved / expectedCount) * 100), 100)
       : null
 
   const topClassesText =
@@ -118,7 +121,7 @@ export function RosterSummaryCards({ selectedBooking, students, adults = [], cla
               <Box>
                 <Stack direction="row" alignItems="baseline" spacing={1}>
                   <Typography variant="h5" fontWeight={800} color="text.primary">
-                    {activeStudentsCount}
+                    {activeStudentsCountResolved}
                   </Typography>
                   <Typography variant="body2" color="text.secondary" fontWeight={500}>
                     / {expectedCount ?? '—'} dự kiến

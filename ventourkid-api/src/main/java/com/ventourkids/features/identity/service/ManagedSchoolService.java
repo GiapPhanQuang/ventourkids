@@ -6,6 +6,8 @@ import com.ventourkids.features.identity.entity.SchoolRepresentativeProfile;
 import com.ventourkids.features.identity.entity.SchoolStatus;
 import com.ventourkids.features.identity.repository.SchoolRepository;
 import com.ventourkids.features.identity.repository.SchoolRepresentativeProfileRepository;
+import com.ventourkids.features.identity.service.SchoolDedupeService.SchoolCandidate;
+import com.ventourkids.features.identity.service.SchoolDedupeService.SchoolDuplicateMatch;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,22 +18,30 @@ import java.util.UUID;
 /**
  * Trường "managed" (ADR-ALT-01, THỬ NGHIỆM — chờ auth-dev sign-off vì ghi vào bảng của
  * Identity context): trường KHÔNG dùng hệ thống, do Sales tạo cùng người liên hệ để phục vụ
- * booking kênh OFFLINE. Người liên hệ = SchoolRepresentativeProfile với account = null;
- * khi trường onboard sau này chỉ cần gắn account vào profile có sẵn (không migrate dữ liệu).
+ * booking kênh OFFLINE. Người liên hệ = SchoolRepresentativeProfile với account = null.
+ *
+ * <p><b>Phase 3 (DEFERRED)</b> — claim/onboarding: khi trường đăng ký và admin duyệt, luồng
+ * registration phải tìm profile managed trùng trường/SĐT rồi gắn {@code account_id} (không tạo
+ * profile mới). Chưa implement; cho đến khi có claim, booking OFFLINE vẫn an toàn nhờ
+ * {@code Booking.channel} guards (accept/reject/cancel school-web bị chặn — ADR-ALT-02).
  */
 @Service
 public class ManagedSchoolService {
 
     private final SchoolRepository schoolRepository;
     private final SchoolRepresentativeProfileRepository profileRepository;
+    private final SchoolDedupeService schoolDedupeService;
 
     public ManagedSchoolService(SchoolRepository schoolRepository,
-            SchoolRepresentativeProfileRepository profileRepository) {
+            SchoolRepresentativeProfileRepository profileRepository,
+            SchoolDedupeService schoolDedupeService) {
         this.schoolRepository = schoolRepository;
         this.profileRepository = profileRepository;
+        this.schoolDedupeService = schoolDedupeService;
     }
 
     public record CreateManagedSchoolRequest(String name, String addressLine, String phone, String email,
+            Double latitude, Double longitude,
             String contactFullName, String contactPositionTitle, String contactPhone, String contactEmail) {
     }
 
@@ -47,19 +57,28 @@ public class ManagedSchoolService {
         requireText(req.contactFullName(), "Họ tên người liên hệ");
         requireText(req.contactPhone(), "SĐT người liên hệ");
 
-        // Chống trùng đơn giản theo tên (chuẩn hoá dedupe key đầy đủ để Phase 2).
-        schoolRepository.findFirstByNameIgnoreCase(req.name().trim()).ifPresent(existing -> {
-            throw new AppException("IAM_SCHOOL_DUPLICATE",
-                    "Trường \"" + existing.getName() + "\" đã tồn tại (id: " + existing.getId()
-                            + ") — hãy chọn trường có sẵn thay vì tạo mới.",
-                    HttpStatus.CONFLICT);
-        });
+        SchoolCandidate candidate = new SchoolCandidate(
+                req.name(), req.addressLine(), req.phone(), req.latitude(), req.longitude());
+        List<SchoolDuplicateMatch> matches = schoolDedupeService.findMatches(candidate);
+        SchoolDuplicateMatch hard = matches.stream()
+                .filter(m -> SchoolDedupeService.STRENGTH_HARD.equals(m.matchStrength()))
+                .findFirst()
+                .orElse(null);
+        if (hard != null) {
+            throw new AppException(
+                    "IAM_SCHOOL_DUPLICATE",
+                    "Trường \"" + hard.name() + "\" đã tồn tại — hãy chọn trường có sẵn thay vì tạo mới.",
+                    HttpStatus.CONFLICT,
+                    schoolDedupeService.toDetails(hard, matches));
+        }
 
         School school = new School();
         school.setName(req.name().trim());
         school.setAddressLine(req.addressLine().trim());
         school.setPhone(req.phone().trim());
         school.setEmail(blankToNull(req.email()));
+        school.setLatitude(req.latitude());
+        school.setLongitude(req.longitude());
         school.setStatus(SchoolStatus.PENDING_VERIFICATION);
         school = schoolRepository.save(school);
 
@@ -75,6 +94,11 @@ public class ManagedSchoolService {
         profile = profileRepository.save(profile);
 
         return toResponse(school, profile);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SchoolDuplicateMatch> checkDuplicates(SchoolCandidate candidate) {
+        return schoolDedupeService.findMatches(candidate);
     }
 
     /** Tìm trường theo tên (mọi status) kèm danh sách người liên hệ — màn chọn-trước-tạo-sau. */

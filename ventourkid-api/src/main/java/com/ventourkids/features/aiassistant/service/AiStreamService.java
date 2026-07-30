@@ -66,18 +66,40 @@ public class AiStreamService {
 
             AiQueryPipelineResult.Llm llm = (AiQueryPipelineResult.Llm) pipelineResult;
             StringBuilder answerBuilder = new StringBuilder();
-            openAiChatClient.streamGenerate(
-                    llm.systemPrompt(),
-                    llm.history(),
-                    llm.userPrompt(),
-                    token -> {
-                        if (!StringUtils.hasText(token)) {
-                            return;
+            try {
+                openAiChatClient.streamGenerate(
+                        llm.systemPrompt(),
+                        llm.history(),
+                        llm.userPrompt(),
+                        token -> {
+                            if (!StringUtils.hasText(token)) {
+                                return;
+                            }
+                            answerBuilder.append(token);
+                            sendEvent(emitter, "token", Map.of("text", token));
                         }
-                        answerBuilder.append(token);
-                        sendEvent(emitter, "token", Map.of("text", token));
-                    }
-            );
+                );
+            } catch (AppException exception) {
+                if (isRecoverableAiInfrastructureError(exception)) {
+                    emitInstant(
+                            conversationId,
+                            question,
+                            context,
+                            emitter,
+                            new AiQueryPipelineResult.Instant(
+                                    aiQueryService.finalizeLlmAnswer(
+                                            question,
+                                            chatbotConfigService.getFallbackMessage(),
+                                            List.of()
+                                    ).response(),
+                                    AiChatResponseType.FALLBACK
+                            ),
+                            startedAt
+                    );
+                    return;
+                }
+                throw exception;
+            }
 
             AiQueryService.QueryResult finalized = aiQueryService.finalizeLlmAnswer(
                     question,
@@ -148,5 +170,10 @@ public class AiStreamService {
         } catch (IOException exception) {
             throw new AppException("AI_STREAM_FAILED", "Failed to send stream event", HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private boolean isRecoverableAiInfrastructureError(AppException exception) {
+        return "AI_KB_NOT_LOADED".equals(exception.getCode())
+                || "AI_SERVICE_UNAVAILABLE".equals(exception.getCode());
     }
 }

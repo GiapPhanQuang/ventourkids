@@ -13,14 +13,20 @@ import java.time.Instant;
  * @param message   A descriptive message providing details about the error.
  * @param status    The original HTTP status represented in the response body.
  * @param timestamp The timestamp indicating when the error occurred.
+ * @param details   Optional structured payload (e.g. duplicate school match).
  */
 public record ErrorResponse(
         boolean success,
         String code,
         String message,
         int status,
-        Instant timestamp) {
+        Instant timestamp,
+        Object details) {
     public static ErrorResponse of(String code, String message, HttpStatus status) {
-        return new ErrorResponse(false, code, message, status.value(), Instant.now());
+        return of(code, message, status, null);
+    }
+
+    public static ErrorResponse of(String code, String message, HttpStatus status, Object details) {
+        return new ErrorResponse(false, code, message, status.value(), Instant.now(), details);
     }
 }

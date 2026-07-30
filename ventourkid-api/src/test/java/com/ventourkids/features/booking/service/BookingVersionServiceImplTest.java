@@ -4,6 +4,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.dto.BookingVersionResponse;
 import com.ventourkids.features.booking.dto.CreateProposalRequest;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingChannel;
 import com.ventourkids.features.booking.entity.BookingItineraryItem;
 import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.BookingVersion;
@@ -19,8 +20,11 @@ import com.ventourkids.management.activity.entity.ActivityStatus;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.destination.entity.Destination;
 import com.ventourkids.management.destination.entity.DestinationStatus;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.entity.TourPackageItineraryItem;
 import com.ventourkids.management.tourcatalog.repository.TourPackageItineraryItemRepository;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
+import com.ventourkids.management.operationplan.service.OperationPlanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +69,8 @@ class BookingVersionServiceImplTest {
     private TourPackageRepository tourPackageRepository;
     @Mock
     private TourPackageItineraryItemRepository tourPackageItineraryItemRepository;
+    @Mock
+    private OperationPlanService operationPlanService;
 
     private BookingVersionService bookingVersionService;
 
@@ -72,7 +78,8 @@ class BookingVersionServiceImplTest {
     void setUp() {
         bookingVersionService = new BookingVersionServiceImpl(bookingRepository, bookingVersionRepository,
                 activityRepository, bookingStateMachine,
-                schoolRepresentativeProfileRepository, tourPackageRepository, tourPackageItineraryItemRepository);
+                schoolRepresentativeProfileRepository, tourPackageRepository, tourPackageItineraryItemRepository,
+                operationPlanService);
     }
 
     private Booking bookingWithStatus(BookingStatus status) {
@@ -107,8 +114,6 @@ class BookingVersionServiceImplTest {
     private CreateProposalRequest validRequest() {
         CreateProposalRequest req = new CreateProposalRequest();
         req.setNumberOfStudents(80);
-        req.setNumberOfVehicles(2);
-        req.setVehicleType("Xe 45 chỗ");
         req.setPricePerStudent(new BigDecimal("850000"));
         req.setDepositPercent(new BigDecimal("30"));
         req.setOtherInfo("Giá bao gồm ăn trưa, không bao gồm bảo hiểm nâng cao");
@@ -246,7 +251,6 @@ class BookingVersionServiceImplTest {
         assertThat(schoolSlots).allMatch(item -> item.getActivityId() == null);
     }
 
-    // === deposit computed from percent: 850000 × 80 × 30% = 20,400,000 ===
     @Test
     void createProposal_shouldComputeDepositAmountFromPercent() {
         Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
@@ -261,6 +265,32 @@ class BookingVersionServiceImplTest {
 
         assertThat(response.depositAmount()).isEqualByComparingTo(new BigDecimal("20400000.00"));
         assertThat(response.depositPercent()).isEqualByComparingTo(new BigDecimal("30"));
+    }
+
+    /** Xe / HDV / tracker không còn thuộc proposal Sales — luôn lưu 0/rỗng; Ops xử lý sau. */
+    @Test
+    void createProposal_shouldNotPersistVehiclesGuidesOrTrackers() {
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
+        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        BookingVersionResponse response = bookingVersionService.createProposal(BOOKING_ID, validRequest(),
+                SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        BookingVersion saved = captor.getValue();
+        assertThat(saved.getNumberOfTourGuides()).isZero();
+        assertThat(saved.getNumberOfTrackers()).isZero();
+        assertThat(saved.getNumberOfVehicles()).isZero();
+        assertThat(saved.getVehicleType()).isNull();
+        assertThat(saved.getVehicles()).isEmpty();
+        assertThat(response.numberOfTourGuides()).isZero();
+        assertThat(response.numberOfTrackers()).isZero();
+        assertThat(response.numberOfVehicles()).isZero();
+        assertThat(response.vehicles()).isEmpty();
     }
 
     // === accept() — BR-112 ===
@@ -333,6 +363,76 @@ class BookingVersionServiceImplTest {
     }
 
     @Test
+    void createProposal_whenOnlySchoolSlotsAndBookingHasPackage_shouldSeedItineraryFromPackage() {
+        UUID packageId = UUID.randomUUID();
+        UUID museumActivityId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.IN_CONSULTATION);
+        booking.setTourPackageId(packageId);
+        booking.setDesiredTourDate(java.time.LocalDate.of(2026, 7, 30));
+
+        TourPackage tourPackage = new TourPackage();
+        tourPackage.setId(packageId);
+
+        Activity museum = activityWithStatuses(ActivityStatus.ACTIVE, DestinationStatus.ACTIVE);
+        museum.setId(museumActivityId);
+        museum.setName("Bảo tàng Dân tộc học");
+
+        TourPackageItineraryItem pickup = packageStop(ActivityKind.PICKUP, null, "Đón tại trường", 0,
+                java.time.LocalTime.of(7, 0));
+        TourPackageItineraryItem normal = packageStop(ActivityKind.NORMAL, museum, "Bảo tàng", 1,
+                java.time.LocalTime.of(8, 30));
+        TourPackageItineraryItem dropoff = packageStop(ActivityKind.DROPOFF, null, "Trả về trường", 2,
+                java.time.LocalTime.of(16, 30));
+
+        CreateProposalRequest req = validRequest();
+        CreateProposalRequest.ItineraryItem pickupReq = new CreateProposalRequest.ItineraryItem();
+        pickupReq.setKind(ActivityKind.PICKUP);
+        pickupReq.setStartDatetime(java.time.Instant.parse("2026-07-30T00:30:00Z"));
+        CreateProposalRequest.ItineraryItem dropoffReq = new CreateProposalRequest.ItineraryItem();
+        dropoffReq.setKind(ActivityKind.DROPOFF);
+        dropoffReq.setStartDatetime(java.time.Instant.parse("2026-07-30T09:30:00Z"));
+        req.setItineraryItems(List.of(pickupReq, dropoffReq));
+
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingVersionRepository.findByBooking_IdAndStatus(BOOKING_ID, BookingVersionStatus.SENT))
+                .thenReturn(Optional.empty());
+        when(bookingVersionRepository.findByBooking_IdOrderByVersionNoDesc(BOOKING_ID)).thenReturn(List.of());
+        when(tourPackageRepository.findById(packageId)).thenReturn(Optional.of(tourPackage));
+        when(tourPackageItineraryItemRepository.findByTourPackage_IdOrderBySortOrderAscDayNoAscTimeOfDayAsc(packageId))
+                .thenReturn(List.of(pickup, normal, dropoff));
+        when(activityRepository.findById(museumActivityId)).thenReturn(Optional.of(museum));
+        when(activityRepository.findAllById(any())).thenReturn(List.of(museum));
+
+        org.mockito.ArgumentCaptor<BookingVersion> captor = org.mockito.ArgumentCaptor.forClass(BookingVersion.class);
+        when(bookingVersionRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+
+        bookingVersionService.createProposal(BOOKING_ID, req, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
+
+        List<BookingItineraryItem> saved = captor.getValue().getItineraryItems();
+        assertThat(saved).hasSize(3);
+        assertThat(saved.get(0).getKind()).isEqualTo(ActivityKind.PICKUP);
+        assertThat(saved.get(0).getStartDatetime()).isEqualTo(pickupReq.getStartDatetime());
+        assertThat(saved.get(1).getKind()).isEqualTo(ActivityKind.NORMAL);
+        assertThat(saved.get(1).getActivityId()).isEqualTo(museumActivityId);
+        assertThat(saved.get(1).getTitle()).isEqualTo("Bảo tàng");
+        assertThat(saved.get(2).getKind()).isEqualTo(ActivityKind.DROPOFF);
+        assertThat(saved.get(2).getStartDatetime()).isEqualTo(dropoffReq.getStartDatetime());
+        assertThat(saved).extracting(BookingItineraryItem::getSortOrder).containsExactly(0, 1, 2);
+    }
+
+    private TourPackageItineraryItem packageStop(ActivityKind kind, Activity activity, String title, int sortOrder,
+            java.time.LocalTime timeOfDay) {
+        TourPackageItineraryItem item = new TourPackageItineraryItem();
+        item.setKind(kind);
+        item.setActivity(activity);
+        item.setTitle(title);
+        item.setDayNo(1);
+        item.setTimeOfDay(timeOfDay);
+        item.setSortOrder(sortOrder);
+        return item;
+    }
+
+    @Test
     void accept_whenAlreadyAccepted_shouldThrowNotMutable() {
         Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
         BookingVersion version = new BookingVersion();
@@ -363,6 +463,7 @@ class BookingVersionServiceImplTest {
         assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.ACCEPTED);
         verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
                 java.util.Set.of("SCHOOL_REPRESENTATIVE"), ACTOR_ACCOUNT_ID, null);
+        verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
     // === reject() — BR-110 ===
@@ -453,6 +554,45 @@ class BookingVersionServiceImplTest {
         assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
         verify(bookingVersionRepository, never()).save(any());
         verify(bookingRepository, never()).save(any());
+        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
+    }
+
+    // === accept/reject — ADR-ALT-02: kênh OFFLINE không quyết định trên web ===
+    @Test
+    void accept_onOfflineBooking_shouldThrowChannelInvalid() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setChannel(BookingChannel.OFFLINE);
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.accept(VERSION_ID, SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
+        verify(bookingVersionRepository, never()).save(any());
+        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void reject_onOfflineBooking_shouldThrowChannelInvalid() {
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setChannel(BookingChannel.OFFLINE);
+        BookingVersion version = new BookingVersion();
+        version.setId(VERSION_ID);
+        version.setStatus(BookingVersionStatus.SENT);
+        version.setBooking(booking);
+        when(bookingVersionRepository.findById(VERSION_ID)).thenReturn(Optional.of(version));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                bookingVersionService.reject(VERSION_ID, "Giá cao", SCHOOL_REP_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CHANNEL_INVALID");
+        assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.SENT);
+        verify(bookingVersionRepository, never()).save(any());
         verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
     }
 }

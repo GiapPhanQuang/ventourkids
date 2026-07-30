@@ -138,7 +138,7 @@ public class ParentTripLinkService {
                   AND d.latitude IS NOT NULL
                   AND d.longitude IS NOT NULL
                 GROUP BY d.id, d.destination_name, d.latitude, d.longitude
-                ORDER BY MIN(item.sort_order) ASC, MIN(item.start_time) ASC
+                ORDER BY MIN(item.sort_order) ASC, MIN(item.day_no) ASC, MIN(item.time_of_day) ASC
                 """,
                 (rs, rowNum) -> new ParentTourPackagePreviewResponse.Destination(
                         rs.getString("name"), rs.getDouble("latitude"), rs.getDouble("longitude")),

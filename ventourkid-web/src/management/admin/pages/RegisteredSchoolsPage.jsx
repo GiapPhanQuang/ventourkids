@@ -49,7 +49,7 @@ function RegisteredSchoolsPage() {
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+     
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, size])
@@ -57,7 +57,7 @@ function RegisteredSchoolsPage() {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
-        <Typography variant="h4" fontWeight={800}>Registered Schools</Typography>
+        <Typography variant="h4" sx={{ fontWeight: 800 }}>Registered Schools</Typography>
         <Typography color="text.secondary">Danh sach truong hoc da dang ky tren he thong.</Typography>
       </Box>
 
@@ -102,7 +102,7 @@ function RegisteredSchoolsPage() {
             ) : rows.length ? rows.map((row) => (
               <TableRow key={row.schoolId} hover>
                 <TableCell>
-                  <Typography fontWeight={700}>{row.name}</Typography>
+                  <Typography sx={{ fontWeight: 700 }}>{row.name}</Typography>
                   <Typography color="text.secondary" variant="caption">{row.websiteUrl}</Typography>
                 </TableCell>
                 <TableCell>

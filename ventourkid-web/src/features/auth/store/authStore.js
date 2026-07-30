@@ -33,6 +33,19 @@ export const useAuthStore = create((set) => ({
       set({ user: null, isAuthenticated: false, isInitialized: true })
     }
   },
+  /** Re-read effective permissions from DB-backed /auth/session (menu/RBAC UI). */
+  refreshSession: async () => {
+    const cachedUser = getUser()
+    if (!cachedUser) return null
+    try {
+      const user = await getSession({ skipAuthRefresh: true })
+      persistUser(user, isUserRemembered())
+      set({ user, isAuthenticated: true, isInitialized: true })
+      return user
+    } catch {
+      return null
+    }
+  },
   logout: async () => {
     try {
       await revokeSession()

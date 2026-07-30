@@ -93,6 +93,7 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
     double? longitude,
     List<String>? affectedStudentIds,
     bool offlineCreated = false,
+    List<Map<String, dynamic>>? evidences,
   }) async {
     state = state.copyWith(isSubmitting: true, submitSuccess: false, errorMessage: null);
     try {
@@ -110,6 +111,7 @@ class IncidentViewModel extends StateNotifier<IncidentViewState> {
         longitude: longitude,
         affectedStudentIds: affectedStudentIds,
         offlineCreated: offlineCreated,
+        evidences: evidences,
       );
       // Prepend to list so it appears at the top.
       state = state.copyWith(
