@@ -49,6 +49,7 @@ function OperationPlanWorkspacePage() {
   const [booking, setBooking] = useState(null)
   const [accompanying, setAccompanying] = useState([])
   const [studentTotalActive, setStudentTotalActive] = useState(0)
+  const [faceEnrolledCount, setFaceEnrolledCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -64,8 +65,14 @@ function OperationPlanWorkspacePage() {
         getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
         rosterApi
           .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
-          .then((page) => setStudentTotalActive(page?.totalActive ?? 0))
-          .catch(() => setStudentTotalActive(0))
+          .then((page) => {
+            setStudentTotalActive(page?.totalActive ?? 0)
+            setFaceEnrolledCount(page?.faceEnrolledCount ?? 0)
+          })
+          .catch(() => {
+            setStudentTotalActive(0)
+            setFaceEnrolledCount(0)
+          })
         rosterApi
           .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
           .then(setAccompanying)
@@ -185,7 +192,11 @@ function OperationPlanWorkspacePage() {
     canVerify: canVerifyInsurance,
     canOverrideCompletion: canVerifyInsurance,
     studentTotalActive,
-    onStatsChange: ({ totalActive }) => setStudentTotalActive(totalActive ?? 0),
+    faceEnrolledCount,
+    onStatsChange: ({ totalActive, faceEnrolledCount: enrolled }) => {
+      if (totalActive != null) setStudentTotalActive(totalActive)
+      if (enrolled != null) setFaceEnrolledCount(enrolled)
+    },
     onNavigateTab: setTab,
   }
 

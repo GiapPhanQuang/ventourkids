@@ -1,6 +1,7 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.facevector.service.FaceEnrollmentStatusQuery;
 import com.ventourkids.features.roster.dto.RosterStudentNoteResponse;
 import com.ventourkids.features.roster.dto.RosterStudentPageResponse;
 import com.ventourkids.features.roster.dto.RosterStudentResponse;
@@ -34,15 +35,18 @@ public class RosterStudentQueryService {
     private final OperationPlanRepository operationPlanRepository;
     private final OperationVehicleRosterRepository vehicleRosterRepository;
     private final StudentIdentityService studentIdentityService;
+    private final FaceEnrollmentStatusQuery faceEnrollmentStatusQuery;
 
     public RosterStudentQueryService(BookingRosterStudentRepository bookingRosterStudentRepository,
             OperationPlanRepository operationPlanRepository,
             OperationVehicleRosterRepository vehicleRosterRepository,
-            StudentIdentityService studentIdentityService) {
+            StudentIdentityService studentIdentityService,
+            FaceEnrollmentStatusQuery faceEnrollmentStatusQuery) {
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.studentIdentityService = studentIdentityService;
+        this.faceEnrollmentStatusQuery = faceEnrollmentStatusQuery;
     }
 
     /**
@@ -85,13 +89,21 @@ public class RosterStudentQueryService {
                 .collect(Collectors.toMap(OperationVehicleRoster::getRosterStudentId,
                         OperationVehicleRoster::getOperationVehicleId, (a, b) -> a));
 
+        Map<UUID, String> faceStatusByStudentId = faceEnrollmentStatusQuery.statusesFor(
+                result.getContent().stream().map(BookingRosterStudentRepository.StudentListRow::getId).toList());
+
         List<RosterStudentResponse> content = result.getContent().stream()
-                .map(row -> toMaskedResponse(bookingId, row, vehicleIdByStudentId.get(row.getId())))
+                .map(row -> toMaskedResponse(
+                        bookingId,
+                        row,
+                        vehicleIdByStudentId.get(row.getId()),
+                        faceStatusByStudentId.getOrDefault(row.getId(), FaceEnrollmentStatusQuery.NOT_ENROLLED)))
                 .toList();
 
         List<String> classNames = bookingRosterStudentRepository.findDistinctClassNames(operationPlanId, status);
         long totalActive = bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(
                 operationPlanId, RosterStatus.ACTIVE);
+        long faceEnrolledCount = faceEnrollmentStatusQuery.countEnrolledActive(operationPlanId);
 
         return new RosterStudentPageResponse(
                 content,
@@ -100,7 +112,8 @@ public class RosterStudentQueryService {
                 result.getTotalElements(),
                 result.getTotalPages(),
                 classNames,
-                totalActive);
+                totalActive,
+                faceEnrolledCount);
     }
 
     /**
@@ -128,7 +141,7 @@ public class RosterStudentQueryService {
                 .findFirst()
                 .orElse(null);
 
-        return toDetailResponse(student, vehicleId);
+        return toDetailResponse(student, vehicleId, faceEnrollmentStatusQuery.statusFor(studentId));
     }
 
     /**
@@ -162,7 +175,8 @@ public class RosterStudentQueryService {
 
     private RosterStudentResponse toMaskedResponse(UUID bookingId,
                                                    BookingRosterStudentRepository.StudentListRow row,
-                                                   UUID operationVehicleId) {
+                                                   UUID operationVehicleId,
+                                                   String faceEnrollmentStatus) {
         return new RosterStudentResponse(
                 row.getId(),
                 bookingId,
@@ -181,10 +195,13 @@ public class RosterStudentQueryService {
                 row.getRosterStatus(),
                 row.getCreatedAt(),
                 row.getUpdatedAt(),
-                operationVehicleId);
+                operationVehicleId,
+                faceEnrollmentStatus);
     }
 
-    private RosterStudentResponse toDetailResponse(BookingRosterStudent student, UUID operationVehicleId) {
+    private RosterStudentResponse toDetailResponse(BookingRosterStudent student,
+                                                   UUID operationVehicleId,
+                                                   String faceEnrollmentStatus) {
         return new RosterStudentResponse(
                 student.getId(),
                 student.getBookingId(),
@@ -203,13 +220,14 @@ public class RosterStudentQueryService {
                 student.getRosterStatus(),
                 student.getCreatedAt(),
                 student.getUpdatedAt(),
-                operationVehicleId);
+                operationVehicleId,
+                faceEnrollmentStatus);
     }
 
     private RosterStudentPageResponse emptyPage(int page, int size) {
         int pageNumber = Math.max(0, page);
         int pageSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
-        return new RosterStudentPageResponse(List.of(), pageNumber, pageSize, 0, 0, List.of(), 0);
+        return new RosterStudentPageResponse(List.of(), pageNumber, pageSize, 0, 0, List.of(), 0, 0);
     }
 
     private String blankToNull(String value) {

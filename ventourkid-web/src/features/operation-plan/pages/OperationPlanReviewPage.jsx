@@ -44,6 +44,7 @@ function OperationPlanReviewPage() {
   const [booking, setBooking] = useState(null)
   const [accompanying, setAccompanying] = useState([])
   const [studentTotalActive, setStudentTotalActive] = useState(0)
+  const [faceEnrolledCount, setFaceEnrolledCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [returnNote, setReturnNote] = useState('')
   const [showReturnForm, setShowReturnForm] = useState(false)
@@ -57,8 +58,14 @@ function OperationPlanReviewPage() {
         getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
         rosterApi
           .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
-          .then((page) => setStudentTotalActive(page?.totalActive ?? 0))
-          .catch(() => setStudentTotalActive(0))
+          .then((page) => {
+            setStudentTotalActive(page?.totalActive ?? 0)
+            setFaceEnrolledCount(page?.faceEnrolledCount ?? 0)
+          })
+          .catch(() => {
+            setStudentTotalActive(0)
+            setFaceEnrolledCount(0)
+          })
         rosterApi
           .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
           .then(setAccompanying)
@@ -112,7 +119,11 @@ function OperationPlanReviewPage() {
     canEdit: false,
     canVerify: canVerifyInsurance,
     studentTotalActive,
-    onStatsChange: ({ totalActive }) => setStudentTotalActive(totalActive ?? 0),
+    faceEnrolledCount,
+    onStatsChange: ({ totalActive, faceEnrolledCount: enrolled }) => {
+      if (totalActive != null) setStudentTotalActive(totalActive)
+      if (enrolled != null) setFaceEnrolledCount(enrolled)
+    },
   }
   const isInReview = plan.status === 'IN_REVIEW'
 

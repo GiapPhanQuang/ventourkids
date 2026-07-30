@@ -22,6 +22,7 @@ import { parentInvitationApi, fieldInvitationApi } from '../../roster/api/parent
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import InviteParentDialog from '../../roster/components/InviteParentDialog'
 import RecordAuthorizationDialog from './RecordAuthorizationDialog'
+import FaceEnrollmentBadge from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
 
@@ -119,6 +120,7 @@ function StudentRow({
             {gpsAssignment?.deviceCode ? ` · GPS ${gpsAssignment.deviceCode}` : ''}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
+            <FaceEnrollmentBadge status={student.faceEnrollmentStatus} compact />
             {inviteOutcome ? (
               <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
                 {INVITE_OUTCOME_LABEL[inviteOutcome] || inviteOutcome}
@@ -358,7 +360,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       setTotalActive(0)
       setTotalPages(0)
       setLoading(false)
-      onStatsChange?.({ totalActive: 0, totalElements: 0 })
+      onStatsChange?.({ totalActive: 0, totalElements: 0, faceEnrolledCount: 0 })
       return
     }
     setLoading(true)
@@ -376,6 +378,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       onStatsChange?.({
         totalActive: data.totalActive ?? 0,
         totalElements: data.totalElements ?? 0,
+        faceEnrolledCount: data.faceEnrolledCount ?? 0,
       })
     } catch (error) {
       toast.error(error?.message || 'Không tải được danh sách học sinh.')

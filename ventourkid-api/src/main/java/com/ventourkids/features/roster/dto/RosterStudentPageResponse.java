@@ -14,5 +14,9 @@ public record RosterStudentPageResponse(
         /** Distinct class names for filter dropdown (status-scoped, not query-scoped). */
         List<String> classNames,
         /** Active student count for summary badges (ignores class/query filters). */
-        long totalActive) {
+        long totalActive,
+        /**
+         * Active students with a primary ACTIVE face embedding (plan-scoped, ignores list filters).
+         */
+        long faceEnrolledCount) {
 }

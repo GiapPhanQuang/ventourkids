@@ -1,10 +1,16 @@
-import { Bus, ClipboardCheck, ListChecks, MapPin, Users } from 'lucide-react'
+import { Bus, ClipboardCheck, ListChecks, MapPin, ScanFace, Users } from 'lucide-react'
 
 import Card from '../../../shared/components/ui/Card'
 import OpPlanMetricCard from './OpPlanMetricCard'
 
 /** Tổng quan — số HS dùng totalActive từ API (không đếm theo trang hiện tại). */
-function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
+function OverviewTab({
+  plan,
+  booking,
+  studentTotalActive = 0,
+  faceEnrolledCount = 0,
+  onNavigateTab,
+}) {
   const assignedOnVehicles = plan.vehicles.reduce((sum, v) => sum + (v.studentCount || 0), 0)
   const unassignedStudents = Math.max(0, studentTotalActive - assignedOnVehicles)
   const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
@@ -13,6 +19,8 @@ function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
   const committedCount = booking?.expectedStudentCount
   const countDiffers = committedCount != null && committedCount !== studentTotalActive
   const missingCoords = plan.checkpoints.some((c) => c.latitude == null)
+  const faceMissing = Math.max(0, studentTotalActive - faceEnrolledCount)
+  const faceComplete = studentTotalActive > 0 && faceMissing === 0
 
   const cards = [
     {
@@ -46,6 +54,18 @@ function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
       tab: 'Danh sách phân xe',
     },
     {
+      icon: ScanFace,
+      label: 'Khuôn mặt',
+      value: studentTotalActive > 0 ? `${faceEnrolledCount}/${studentTotalActive}` : '0/0',
+      hint: studentTotalActive === 0
+        ? 'Chưa có học sinh'
+        : faceComplete
+          ? 'Đủ dữ liệu khuôn mặt'
+          : `${faceMissing} em còn thiếu`,
+      tone: studentTotalActive === 0 ? 'neutral' : faceComplete ? 'success' : 'warning',
+      tab: 'Danh sách phân xe',
+    },
+    {
       icon: ListChecks,
       label: 'Chuẩn bị',
       value: `${donePrepTasks}/${plan.prepTasks.length}`,
@@ -57,7 +77,7 @@ function OverviewTab({ plan, booking, studentTotalActive = 0, onNavigateTab }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {cards.map(({ icon, label, value, hint, tone, tab }) => (
           <OpPlanMetricCard
             key={label}

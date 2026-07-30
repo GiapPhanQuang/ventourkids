@@ -31,6 +31,7 @@ export const rosterApi = {
         totalPages: 0,
         classNames: [],
         totalActive: 0,
+        faceEnrolledCount: 0,
       }
     }
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students`, {
@@ -50,6 +51,7 @@ export const rosterApi = {
       totalPages: 0,
       classNames: [],
       totalActive: 0,
+      faceEnrolledCount: 0,
     })
   },
 

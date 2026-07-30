@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Bus, Navigation, ShieldCheck, Trash2, Upload, UserCog, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Bus, Navigation, ScanFace, ShieldCheck, Trash2, Upload, UserCog, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
@@ -26,6 +26,7 @@ import {
 import { listPlanTrackerAssignments, unassignTracker } from '../api/opPlanTrackingApi'
 import { listVehicles } from '../../resource/api/vehicleApi'
 import { listTrackers } from '../../resource/api/trackerApi'
+import FaceEnrollmentBadge, { isFaceEnrollmentComplete } from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
 import RecordAuthorizationDialog from './RecordAuthorizationDialog'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
@@ -620,17 +621,25 @@ function VehicleDetail({
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-sm font-semibold text-neutral-900">Học sinh trên xe</h4>
-          {canRecordAuth ? (
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<ShieldCheck size={14} />}
-              disabled={selectedIds.size === 0}
-              onClick={() => setAuthDialogOpen(true)}
-            >
-              Ghi ủy quyền ({selectedIds.size})
-            </Button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {students.length > 0 ? (
+              <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
+                <ScanFace size={12} />
+                {students.filter((s) => isFaceEnrollmentComplete(s.faceEnrollmentStatus)).length}/{students.length} đủ KM
+              </span>
+            ) : null}
+            {canRecordAuth ? (
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<ShieldCheck size={14} />}
+                disabled={selectedIds.size === 0}
+                onClick={() => setAuthDialogOpen(true)}
+              >
+                Ghi ủy quyền ({selectedIds.size})
+              </Button>
+            ) : null}
+          </div>
         </div>
         {loadingStudents ? (
           <p className="mt-3 text-sm text-neutral-500">Đang tải danh sách...</p>
@@ -654,6 +663,7 @@ function VehicleDetail({
                   <th className="py-2 pr-3 font-medium">Họ tên</th>
                   <th className="py-2 pr-3 font-medium">Lớp</th>
                   <th className="py-2 pr-3 font-medium">SĐT PH</th>
+                  <th className="py-2 pr-3 font-medium">Khuôn mặt</th>
                   <th className="py-2 pr-3 font-medium">Ghi chú</th>
                   <th className="py-2 pr-3 font-medium">Ủy quyền</th>
                   <th className="py-2 font-medium">GPS cá nhân</th>
@@ -678,6 +688,9 @@ function VehicleDetail({
                       <td className="py-2 pr-3 text-neutral-900">{s.fullName || s.fullNameMasked || '—'}</td>
                       <td className="py-2 pr-3 text-neutral-600">{s.className || '—'}</td>
                       <td className="py-2 pr-3 text-neutral-600">{s.parentPhoneMasked || s.parentPhone || '—'}</td>
+                      <td className="py-2 pr-3">
+                        <FaceEnrollmentBadge status={s.faceEnrollmentStatus} />
+                      </td>
                       <td className="py-2 pr-3 text-neutral-500">{s.notes || '—'}</td>
                       <td className="py-2 pr-3">
                         {authBadges.length === 0 ? (
@@ -736,8 +749,9 @@ function VehicleDetail({
           </div>
         )}
         <p className="mt-2 text-[11px] text-neutral-400">
-          Chọn HS → Ghi ủy quyền (Face, Media, Live, GPS). GPS cá nhân cần scope GPS + lý do khi gán.
-          Tracker xe gán ở phần trên. Booking: {bookingLabel(booking) || plan.bookingId}
+          Cột Khuôn mặt = dữ liệu enroll (Đủ/Thiếu), khác badge Ủy quyền Face. Chọn HS → Ghi ủy quyền
+          (Face, Media, Live, GPS). GPS cá nhân cần scope GPS + lý do khi gán. Tracker xe gán ở phần trên.
+          Booking: {bookingLabel(booking) || plan.bookingId}
         </p>
       </Card>
 
@@ -767,7 +781,15 @@ function VehicleDetail({
   )
 }
 
-function VehiclesTab({ plan, booking, accompanying = [], studentTotalActive = 0, canEdit, reload }) {
+function VehiclesTab({
+  plan,
+  booking,
+  accompanying = [],
+  studentTotalActive = 0,
+  faceEnrolledCount = 0,
+  canEdit,
+  reload,
+}) {
   const [registryVehicles, setRegistryVehicles] = useState([])
   const [trackers, setTrackers] = useState([])
   const [loadingTrackers, setLoadingTrackers] = useState(true)
@@ -801,6 +823,7 @@ function VehiclesTab({ plan, booking, accompanying = [], studentTotalActive = 0,
   const assigned = (plan.vehicles || []).reduce((sum, v) => sum + (v.studentCount || 0), 0)
   const seatsShort = plan.vehicles?.length > 0 && studentTotalActive > 0 && totalSeats < studentTotalActive
   const unassigned = Math.max(0, (studentTotalActive || 0) - assigned)
+  const faceMissing = Math.max(0, (studentTotalActive || 0) - (faceEnrolledCount || 0))
 
   const handleCreate = async () => {
     if (!newType.trim()) return
@@ -845,6 +868,9 @@ function VehiclesTab({ plan, booking, accompanying = [], studentTotalActive = 0,
         <p className="text-xs text-neutral-500">
           {(plan.vehicles || []).length} xe · {studentTotalActive || 0} học sinh ACTIVE
           {unassigned > 0 ? ` · ${unassigned} chưa phân xe` : ''}
+          {studentTotalActive > 0
+            ? ` · ${faceEnrolledCount || 0}/${studentTotalActive} đủ khuôn mặt`
+            : ''}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <LockRosterButton
@@ -878,6 +904,14 @@ function VehiclesTab({ plan, booking, accompanying = [], studentTotalActive = 0,
       {unassigned > 0 ? (
         <div className="rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
           Có {unassigned} học sinh chưa được gán xe — kiểm tra cột &quot;Số xe&quot; trong file import.
+        </div>
+      ) : null}
+
+      {faceMissing > 0 ? (
+        <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+          <ScanFace size={14} className="shrink-0" />
+          {faceMissing} học sinh còn thiếu dữ liệu khuôn mặt ({faceEnrolledCount}/{studentTotalActive} đã đủ).
+          Mở từng xe để xem chi tiết từng em.
         </div>
       ) : null}
 
