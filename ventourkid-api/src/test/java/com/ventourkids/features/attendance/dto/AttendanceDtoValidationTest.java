@@ -25,6 +25,7 @@ class AttendanceDtoValidationTest {
                 UUID.randomUUID(),
                 null,
                 null,
+                "Điểm danh đầu tour",
                 "CHECKPOINT",
                 null,
                 null);
@@ -32,6 +33,7 @@ class AttendanceDtoValidationTest {
                 null,
                 UUID.randomUUID(),
                 null,
+                "Điểm danh đầu tour",
                 "CHECKPOINT",
                 null,
                 null);

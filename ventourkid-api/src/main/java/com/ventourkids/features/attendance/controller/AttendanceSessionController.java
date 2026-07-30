@@ -2,6 +2,7 @@ package com.ventourkids.features.attendance.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
@@ -67,6 +68,16 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Active tour checkpoints retrieved",
                 attendanceSessionService.listActiveTourCheckpoints(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "List attendance sessions for an active attendance tour")
+    @GetMapping("/attendance/active-tours/{tourId}/sessions")
+    public ApiResponse<List<ActiveAttendanceSessionResponse>> listActiveTourSessions(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Active tour attendance sessions retrieved",
+                attendanceSessionService.listActiveTourSessions(actorId(authentication), tourId));
     }
 
     @Operation(summary = "Start a checkpoint attendance session")

@@ -9,6 +9,7 @@ public record StartAttendanceSessionRequest(
         @NotNull UUID planItemId,
         UUID tourId,
         UUID checkpointId,
+        String sessionName,
         String sessionType,
         List<UUID> groupIds,
         /** When set, session is scoped to this vehicle and operators join the same OPEN session. */

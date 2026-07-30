@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
+import com.ventourkids.features.attendance.dto.ActiveAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceStudentResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
@@ -197,6 +198,42 @@ public class AttendanceSessionService {
                 tourId);
     }
 
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceSessionResponse> listActiveTourSessions(UUID actorId, UUID tourId) {
+        ensureManagedActiveTour(actorId, tourId);
+        String sessionNameSelect = hasAttendanceSessionNameColumn()
+                ? "s.session_name"
+                : "NULL::text";
+        return jdbcTemplate.query("""
+                SELECT
+                    s.id AS session_id,
+                    s.operation_checkpoint_id AS checkpoint_id,
+                    %s AS session_name,
+                    s.session_type,
+                    s.status,
+                    s.started_at,
+                    s.closed_at
+                FROM attendance_sessions s
+                WHERE s.tour_id = ?
+                ORDER BY s.started_at DESC
+                """.formatted(sessionNameSelect),
+                (rs, rowNum) -> {
+                    UUID sessionId = rs.getObject("session_id", UUID.class);
+                    Timestamp startedAt = rs.getTimestamp("started_at");
+                    Timestamp closedAt = rs.getTimestamp("closed_at");
+                    return new ActiveAttendanceSessionResponse(
+                            sessionId,
+                            rs.getObject("checkpoint_id", UUID.class),
+                            rs.getString("session_name"),
+                            rs.getString("session_type"),
+                            rs.getString("status"),
+                            startedAt == null ? null : startedAt.toInstant(),
+                            closedAt == null ? null : closedAt.toInstant(),
+                            summarize(sessionId));
+                },
+                tourId);
+    }
+
     @Transactional
     public StartAttendanceSessionResponse startSession(UUID actorId, StartAttendanceSessionRequest request) {
         PlannedAttendanceItem item = loadPlannedAttendanceItem(request.planItemId());
@@ -314,9 +351,19 @@ public class AttendanceSessionService {
                     ON CONFLICT %s DO NOTHING
                     """.formatted(recordColumns, recordValues, conflictTarget),
                         UUID.randomUUID(),
-                        sessionId,
-                        student.rosterStudentId());
+                sessionId,
+                student.rosterStudentId());
             }
+        }
+
+        if (hasAttendanceSessionNameColumn() && StringUtils.hasText(request.sessionName())) {
+            jdbcTemplate.update("""
+                    UPDATE attendance_sessions
+                    SET session_name = ?, updated_at = now()
+                    WHERE id = ?
+                    """,
+                    request.sessionName().trim(),
+                    sessionId);
         }
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -324,6 +371,7 @@ public class AttendanceSessionService {
         payload.put("tourId", operationPlanId);
         payload.put("planItemId", request.planItemId());
         payload.put("checkpointId", checkpointId);
+        payload.put("sessionName", request.sessionName());
         payload.put("operationVehicleId", operationVehicleId);
         payload.put("schoolId", schoolId);
         payload.put("studentCount", students.size());
@@ -604,13 +652,23 @@ public class AttendanceSessionService {
     @Transactional
     public CloseAttendanceSessionResponse closeSession(UUID actorId, UUID sessionId) {
         assertSessionOpen(sessionId);
-        Integer pending = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM attendance_records WHERE session_id = ? AND final_status = 'PENDING'",
-                Integer.class,
+        jdbcTemplate.update("""
+                UPDATE attendance_records
+                SET final_status = 'ABSENT',
+                    method = CASE
+                        WHEN method = 'MANUAL_REQUIRED' THEN 'MANUAL_OVERRIDE'
+                        ELSE method
+                    END,
+                    override_reason = COALESCE(override_reason, 'Auto absent when attendance session closed'),
+                    overridden_by = COALESCE(overridden_by, ?),
+                    overridden_at = COALESCE(overridden_at, now()),
+                    recorded_at = COALESCE(recorded_at, now()),
+                    updated_at = now()
+                WHERE session_id = ?
+                  AND final_status = 'PENDING'
+                """,
+                actorId,
                 sessionId);
-        if (pending != null && pending > 0) {
-            throw new AppException("ATT-005", "Attendance session still has pending records", HttpStatus.CONFLICT);
-        }
 
         Map<String, Integer> summary = summarize(sessionId);
         Instant closedAt = Instant.now();
@@ -938,6 +996,10 @@ public class AttendanceSessionService {
 
     private boolean hasAttendanceRecordCheckpointColumn() {
         return hasColumn("public", "attendance_records", "checkpoint_id");
+    }
+
+    private boolean hasAttendanceSessionNameColumn() {
+        return hasColumn("public", "attendance_sessions", "session_name");
     }
 
     private String attendanceRecordConflictTarget(String studentColumn) {

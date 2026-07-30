@@ -36,6 +36,7 @@ class AttendanceSessionControllerTest {
                 UUID.randomUUID(),
                 tourId,
                 checkpointId,
+                "Morning checkpoint",
                 "CHECKPOINT",
                 null,
                 null);
