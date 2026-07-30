@@ -1,6 +1,5 @@
 package com.ventourkids.features.media.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
@@ -14,12 +13,14 @@ import com.ventourkids.features.media.entity.FaceProcessingStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
 import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
+import com.ventourkids.features.media.entity.MediaFaceMatch;
 import com.ventourkids.features.media.entity.MediaStatus;
 import com.ventourkids.features.media.entity.MediaType;
 import com.ventourkids.features.media.entity.TourMedia;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
+import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -32,6 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,6 +53,7 @@ import static org.mockito.Mockito.when;
 
 class TourMediaServiceTest {
     private final TourMediaRepository tourMediaRepository = mock(TourMediaRepository.class);
+    private final MediaFaceMatchRepository mediaFaceMatchRepository = mock(MediaFaceMatchRepository.class);
     private final AuditLogRepository auditLogRepository = mock(AuditLogRepository.class);
     private final DocumentMetadataRepository documentMetadataRepository = mock(DocumentMetadataRepository.class);
     private final MediaStorageService mediaStorageService = mock(MediaStorageService.class);
@@ -57,18 +61,20 @@ class TourMediaServiceTest {
     private final FaceVectorService faceVectorService = mock(FaceVectorService.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
-    private final ObjectMapper objectMapper = new ObjectMapper();
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
+    private final List<MediaFaceMatch> savedFaceMatches = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         com.ventourkids.features.authorization.service.ConsentGateService consentGateService =
                 mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
         when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
+        savedFaceMatches.clear();
         service = new TourMediaService(
                 tourMediaRepository,
+                mediaFaceMatchRepository,
                 auditLogRepository,
                 documentMetadataRepository,
                 mediaStorageService,
@@ -81,7 +87,6 @@ class TourMediaServiceTest {
                 kafkaEventPublisher,
                 new MediaMetrics(meterRegistry),
                 jdbcTemplate,
-                objectMapper,
                 false,
                 true,
                 consentGateService);
@@ -100,6 +105,32 @@ class TourMediaServiceTest {
             TourMedia media = savedMedia.get();
             return media != null && mediaId.equals(media.getId()) ? Optional.of(media) : Optional.empty();
         });
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(UUID.class))).thenReturn(1);
+        when(mediaFaceMatchRepository.save(any(MediaFaceMatch.class))).thenAnswer(invocation -> {
+            MediaFaceMatch match = invocation.getArgument(0);
+            if (match.getId() == null) {
+                match.setId(UUID.randomUUID());
+            }
+            savedFaceMatches.add(match);
+            return match;
+        });
+        when(mediaFaceMatchRepository.findByMediaId(any(UUID.class))).thenAnswer(invocation -> {
+            UUID mediaId = invocation.getArgument(0);
+            return savedFaceMatches.stream()
+                    .filter(match -> mediaId.equals(match.getMediaId()))
+                    .toList();
+        });
+        when(mediaFaceMatchRepository.countByMediaId(any(UUID.class))).thenAnswer(invocation -> {
+            UUID mediaId = invocation.getArgument(0);
+            return savedFaceMatches.stream()
+                    .filter(match -> mediaId.equals(match.getMediaId()))
+                    .count();
+        });
+        doAnswer(invocation -> {
+            UUID mediaId = invocation.getArgument(0);
+            savedFaceMatches.removeIf(match -> mediaId.equals(match.getMediaId()));
+            return null;
+        }).when(mediaFaceMatchRepository).deleteByMediaId(any(UUID.class));
     }
 
     @Test
@@ -414,13 +445,13 @@ class TourMediaServiceTest {
         service.processUploadedMediaFaces(mediaId);
 
         assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.COMPLETED);
-        assertThat(savedMedia.get().getFaceMatches())
-                .extracting(m -> m.get("matchStatus"))
+        assertThat(savedFaceMatches)
+                .extracting(MediaFaceMatch::getMatchStatus)
                 .containsExactly(
-                        FaceMatchStatus.UNKNOWN.name(),
-                        FaceMatchStatus.MATCHED.name(),
-                        FaceMatchStatus.LOW_CONFIDENCE.name());
-        assertThat(new java.math.BigDecimal(savedMedia.get().getFaceMatches().get(1).get("confidence").toString()))
+                        FaceMatchStatus.UNKNOWN,
+                        FaceMatchStatus.MATCHED,
+                        FaceMatchStatus.LOW_CONFIDENCE);
+        assertThat(savedFaceMatches.get(1).getConfidence())
                 .isEqualByComparingTo("0.72");
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());
     }
@@ -441,7 +472,7 @@ class TourMediaServiceTest {
         service.processUploadedMediaFaces(mediaId);
 
         assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.NOT_REQUIRED);
-        assertThat(savedMedia.get().getFaceMatches()).isEmpty();
+        assertThat(savedFaceMatches).isEmpty();
         verify(mediaStorageService, never()).download(media.getDocumentMetadataId());
         verify(insightFaceClient, never()).embed(any(byte[].class), anyString());
         verify(kafkaEventPublisher).publishMediaEvent(eq("MEDIA_FACE_PROCESSED"), any());

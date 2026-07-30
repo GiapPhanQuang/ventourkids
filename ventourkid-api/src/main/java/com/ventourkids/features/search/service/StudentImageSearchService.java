@@ -472,18 +472,7 @@ public class StudentImageSearchService {
                 : "LEFT JOIN booking_roster_students brs ON brs.id = mfm.student_id\n";
         String mediaFaceMatchFrom = """
                 FROM tour_media tm
-                JOIN LATERAL (
-                    SELECT
-                        CASE
-                            WHEN COALESCE(face.value->>'studentId', face.value->>'student_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-                            THEN COALESCE(face.value->>'studentId', face.value->>'student_id')::uuid
-                            ELSE NULL
-                        END AS student_id,
-                        COALESCE(face.value->>'studentDisplayName', face.value->>'student_display_name') AS student_display_name,
-                        COALESCE(NULLIF(face.value->>'confidence', '')::numeric, 0) AS confidence,
-                        COALESCE(face.value->>'matchStatus', face.value->>'match_status') AS match_status
-                    FROM jsonb_array_elements(COALESCE(tm.face_matches, '[]'::jsonb)) AS face(value)
-                ) mfm ON true
+                JOIN media_face_matches mfm ON mfm.media_id = tm.id
                 %s
                 LEFT JOIN operation_plans op ON op.id = tm.tour_id
                 LEFT JOIN bookings b ON b.id = op.booking_id

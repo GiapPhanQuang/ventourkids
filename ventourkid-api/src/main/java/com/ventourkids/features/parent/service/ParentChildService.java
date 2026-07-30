@@ -864,8 +864,9 @@ public class ParentChildService {
                       AND tm.status = 'APPROVED'
                       AND EXISTS (
                           SELECT 1
-                          FROM jsonb_array_elements(tm.face_matches) AS mfm
-                          WHERE (mfm->>'student_id')::uuid = brs.id
+                          FROM media_face_matches mfm
+                          WHERE mfm.media_id = tm.id
+                            AND mfm.student_id = brs.id
                       )
                 ) media_counts ON true
                 WHERE ptl.parent_profile_id = ?
@@ -894,8 +895,9 @@ public class ParentChildService {
                 JOIN document_metadata dm ON dm.id = tm.document_metadata_id
                 WHERE EXISTS (
                       SELECT 1
-                      FROM jsonb_array_elements(tm.face_matches) AS mfm
-                      WHERE (mfm->>'student_id')::uuid = ?
+                      FROM media_face_matches mfm
+                      WHERE mfm.media_id = tm.id
+                        AND mfm.student_id = ?
                   )
                   AND tm.status = 'APPROVED'
                   AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
@@ -934,8 +936,9 @@ public class ParentChildService {
                 FROM tour_media tm
                 WHERE EXISTS (
                       SELECT 1
-                      FROM jsonb_array_elements(tm.face_matches) AS mfm
-                      WHERE (mfm->>'student_id')::uuid = ?
+                      FROM media_face_matches mfm
+                      WHERE mfm.media_id = tm.id
+                        AND mfm.student_id = ?
                   )
                   AND tm.status = 'APPROVED'
                   AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
