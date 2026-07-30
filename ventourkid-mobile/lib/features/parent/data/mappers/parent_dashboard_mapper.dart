@@ -13,7 +13,11 @@ class ParentDashboardMapper {
     List<ParentActiveLivestream> activeLivestreams = const [],
   }) {
     if (child == null) {
-      return base.copyWith(clearTrip: true, child: null, children: children);
+      return base.copyWith(
+        clearTrip: true,
+        clearChild: true,
+        children: children,
+      );
     }
 
     final tourId = currentTour?.tourId;
@@ -26,6 +30,7 @@ class ParentDashboardMapper {
       child: mapChild(child),
       children: children,
       currentJourney: mapJourney(currentTour, child, base.currentJourney),
+      clearTrip: currentTour == null,
       trip: currentTour == null
           ? null
           : mapTrip(

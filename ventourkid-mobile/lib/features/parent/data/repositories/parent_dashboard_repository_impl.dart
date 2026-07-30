@@ -10,9 +10,9 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
     required ParentDashboardLocalDataSource localDataSource,
     required ParentDashboardRemoteDataSource remoteDataSource,
     required LivestreamRemoteDataSource livestreamRemoteDataSource,
-  })  : _localDataSource = localDataSource,
-        _remoteDataSource = remoteDataSource,
-        _livestreamRemoteDataSource = livestreamRemoteDataSource;
+  }) : _localDataSource = localDataSource,
+       _remoteDataSource = remoteDataSource,
+       _livestreamRemoteDataSource = livestreamRemoteDataSource;
 
   final ParentDashboardLocalDataSource _localDataSource;
   final ParentDashboardRemoteDataSource _remoteDataSource;
@@ -27,7 +27,19 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
     try {
       final children = await _remoteDataSource.getLinkedChildren();
       if (children.isEmpty) {
-        return base.copyWith(clearTrip: true, child: null, children: const []);
+        return base.copyWith(
+          clearTrip: true,
+          clearChild: true,
+          children: const [],
+          recentAlerts: const [],
+          documents: const [],
+          authorizations: const [],
+          incidents: const [],
+          mediaSubmissions: const [],
+          postTourHistory: const [],
+          isAccompanyingParent: false,
+          schoolAllowsWelfareNote: false,
+        );
       }
 
       final selectedChild = children.firstWhere(
@@ -37,8 +49,8 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
       final currentTour = await _remoteDataSource.getCurrentTour(
         rosterStudentId: selectedChild.rosterStudentId,
       );
-      final activeLivestreams =
-          await _livestreamRemoteDataSource.getParentActiveLivestreams();
+      final activeLivestreams = await _livestreamRemoteDataSource
+          .getParentActiveLivestreams();
 
       return ParentDashboardMapper.mergeRemote(
         base: base,
@@ -50,8 +62,16 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
     } catch (_) {
       return base.copyWith(
         clearTrip: true,
-        child: null,
+        clearChild: true,
         children: const [],
+        recentAlerts: const [],
+        documents: const [],
+        authorizations: const [],
+        incidents: const [],
+        mediaSubmissions: const [],
+        postTourHistory: const [],
+        isAccompanyingParent: false,
+        schoolAllowsWelfareNote: false,
       );
     }
   }

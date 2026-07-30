@@ -6,6 +6,7 @@ import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 
 class GuideDashboardPage extends ConsumerStatefulWidget {
@@ -65,6 +66,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: const Text(
           'Bảng điều khiển Hướng dẫn viên',
           style: TextStyle(fontWeight: FontWeight.w700),

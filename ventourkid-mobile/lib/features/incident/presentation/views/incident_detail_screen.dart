@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../../domain/entities/incident_report.dart';
 import '../../domain/entities/incident_severity.dart';
@@ -36,8 +37,9 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     if (_rosterLoaded || tourId.isEmpty) return;
     _rosterLoaded = true;
     try {
-      final students =
-          await ref.read(attendanceRemoteDataSourceProvider).listStudents(tourId);
+      final students = await ref
+          .read(attendanceRemoteDataSourceProvider)
+          .listStudents(tourId);
       if (mounted) setState(() => _rosterStudents = students);
     } catch (_) {
       _rosterLoaded = false;
@@ -71,6 +73,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0F1117),
       appBar: AppBar(
+        leading: buildAppBackLeading(context, color: Colors.white),
         backgroundColor: const Color(0xFF1A1D27),
         title: const Text(
           'Chi tiết sự cố',
@@ -83,175 +86,163 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
               child: CircularProgressIndicator(color: Color(0xFF7C3AED)),
             )
           : state.errorMessage != null && incident == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          state.errorMessage!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white70),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () => ref
-                              .read(incidentViewModelProvider.notifier)
-                              .loadIncidentDetail(widget.incidentId),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF7C3AED),
-                          ),
-                          child: const Text('Thử lại'),
-                        ),
-                      ],
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70),
                     ),
-                  ),
-                )
-              : incident == null
-                  ? const Center(
-                      child: Text(
-                        'Không tìm thấy sự cố.',
-                        style: TextStyle(color: Colors.white54),
-                      ),
-                    )
-                  : RefreshIndicator(
-                      color: const Color(0xFF7C3AED),
-                      onRefresh: () => ref
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () => ref
                           .read(incidentViewModelProvider.notifier)
                           .loadIncidentDetail(widget.incidentId),
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(20),
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  incident.title,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              IncidentStatusBadge(status: incident.status),
-                            ],
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF7C3AED),
+                      ),
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : incident == null
+          ? const Center(
+              child: Text(
+                'Không tìm thấy sự cố.',
+                style: TextStyle(color: Colors.white54),
+              ),
+            )
+          : RefreshIndicator(
+              color: const Color(0xFF7C3AED),
+              onRefresh: () => ref
+                  .read(incidentViewModelProvider.notifier)
+                  .loadIncidentDetail(widget.incidentId),
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(20),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          incident.title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
                           ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              _Chip(
-                                label: incident.incidentType.label,
-                                color: const Color(0xFF7C3AED),
-                              ),
-                              _Chip(
-                                label: incident.severity.label,
-                                color: incident.severity.color,
-                              ),
-                              if (incident.offlineCreated)
-                                const _Chip(
-                                  label: 'Offline',
-                                  color: Color(0xFFFF9800),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 20),
-                          _InfoCard(
-                            children: [
-                              _InfoRow(
-                                label: 'Thời gian',
-                                value: _formatDateTime(incident.incidentTime),
-                              ),
-                              _InfoRow(
-                                label: 'Vị trí',
-                                value: incident.locationText ?? 'Không rõ',
-                              ),
-                              if (incident.latitude != null &&
-                                  incident.longitude != null)
-                                _InfoRow(
-                                  label: 'GPS',
-                                  value:
-                                      '${incident.latitude!.toStringAsFixed(5)}, ${incident.longitude!.toStringAsFixed(5)}',
-                                ),
-                              if (incident.acknowledgedAt != null)
-                                _InfoRow(
-                                  label: 'Tiếp nhận lúc',
-                                  value: _formatDateTime(incident.acknowledgedAt!),
-                                ),
-                              if (incident.resolvedAt != null)
-                                _InfoRow(
-                                  label: 'Giải quyết lúc',
-                                  value: _formatDateTime(incident.resolvedAt!),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _buildStudentsSection(incident),
-                          if (incident.description != null &&
-                              incident.description!.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            const Text(
-                              'Mô tả',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              incident.description!,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                          if (incident.resolutionNote != null &&
-                              incident.resolutionNote!.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            const Text(
-                              'Ghi chú giải quyết',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              incident.resolutionNote!,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          _buildEvidenceSection(incident),
-                          if (incident.severity == IncidentSeverity.critical) ...[
-                            const SizedBox(height: 24),
-                            Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF7B0000)
-                                    .withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: const Color(0xFFF44336),
-                                ),
-                              ),
-                              child: const Text(
-                                'Sự cố mức khẩn cấp. Tiếp tục theo dõi và chờ hướng dẫn từ Tour Manager.',
-                                style: TextStyle(color: Color(0xFFFFAB91)),
-                              ),
-                            ),
-                          ],
-                        ],
+                        ),
+                      ),
+                      IncidentStatusBadge(status: incident.status),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _Chip(
+                        label: incident.incidentType.label,
+                        color: const Color(0xFF7C3AED),
+                      ),
+                      _Chip(
+                        label: incident.severity.label,
+                        color: incident.severity.color,
+                      ),
+                      if (incident.offlineCreated)
+                        const _Chip(label: 'Offline', color: Color(0xFFFF9800)),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  _InfoCard(
+                    children: [
+                      _InfoRow(
+                        label: 'Thời gian',
+                        value: _formatDateTime(incident.incidentTime),
+                      ),
+                      _InfoRow(
+                        label: 'Vị trí',
+                        value: incident.locationText ?? 'Không rõ',
+                      ),
+                      if (incident.latitude != null &&
+                          incident.longitude != null)
+                        _InfoRow(
+                          label: 'GPS',
+                          value:
+                              '${incident.latitude!.toStringAsFixed(5)}, ${incident.longitude!.toStringAsFixed(5)}',
+                        ),
+                      if (incident.acknowledgedAt != null)
+                        _InfoRow(
+                          label: 'Tiếp nhận lúc',
+                          value: _formatDateTime(incident.acknowledgedAt!),
+                        ),
+                      if (incident.resolvedAt != null)
+                        _InfoRow(
+                          label: 'Giải quyết lúc',
+                          value: _formatDateTime(incident.resolvedAt!),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _buildStudentsSection(incident),
+                  if (incident.description != null &&
+                      incident.description!.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Mô tả',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Text(
+                      incident.description!,
+                      style: const TextStyle(color: Colors.white, height: 1.4),
+                    ),
+                  ],
+                  if (incident.resolutionNote != null &&
+                      incident.resolutionNote!.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Ghi chú giải quyết',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      incident.resolutionNote!,
+                      style: const TextStyle(color: Colors.white, height: 1.4),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  _buildEvidenceSection(incident),
+                  if (incident.severity == IncidentSeverity.critical) ...[
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF7B0000).withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFF44336)),
+                      ),
+                      child: const Text(
+                        'Sự cố mức khẩn cấp. Tiếp tục theo dõi và chờ hướng dẫn từ Tour Manager.',
+                        style: TextStyle(color: Color(0xFFFFAB91)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 
@@ -292,7 +283,11 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.person_outline, color: Color(0xFF7C3AED), size: 18),
+                  const Icon(
+                    Icons.person_outline,
+                    color: Color(0xFF7C3AED),
+                    size: 18,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -335,7 +330,8 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
           )
         else
           ...incident.evidences.map((evidence) {
-            final isImage = evidence.evidenceType == 'IMAGE' &&
+            final isImage =
+                evidence.evidenceType == 'IMAGE' &&
                 evidence.fileUrl != null &&
                 evidence.fileUrl!.isNotEmpty;
             return Container(

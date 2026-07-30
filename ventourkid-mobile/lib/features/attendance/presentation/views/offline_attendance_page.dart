@@ -15,6 +15,7 @@ import '../../../face_attendance/data/services/mobile_face_embedding_service.dar
 import '../../../face_attendance/domain/entities/mobile_face_embedding.dart';
 import '../../../face_attendance/presentation/widgets/live_face_capture_panel.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/offline_attendance.dart';
 
 enum OfflineAttendanceMode { face, manual }
@@ -970,6 +971,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: Text(_hasConnection ? 'Điểm danh' : 'Điểm danh offline'),
         actions: [
           IconButton(

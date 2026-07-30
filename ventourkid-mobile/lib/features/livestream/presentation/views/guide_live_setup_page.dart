@@ -11,6 +11,7 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/models/livestream_setup_models.dart';
 
 class GuideLiveSetupPage extends ConsumerStatefulWidget {
@@ -241,6 +242,7 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
+        leading: buildAppBackLeading(context, color: Colors.white),
         title: const Text(
           'Chuẩn bị Livestream',
           style: TextStyle(color: Colors.white),

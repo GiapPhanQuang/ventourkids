@@ -320,10 +320,18 @@ class ParentDashboardPage extends ConsumerWidget {
                 'Trạng thái nay do nha truong xac nhan bang quy trinh giay. Phụ huynh không thay đổi uy quyen trong MVP.',
           ),
           const SizedBox(height: 12),
-          for (final item in data.authorizations) ...[
-            _AuthorizationTile(item: item),
-            const SizedBox(height: 10),
-          ],
+          if (data.authorizations.isEmpty)
+            const _EmptyPanel(
+              icon: Icons.verified_user_outlined,
+              title: 'Chưa có dữ liệu ủy quyền',
+              description:
+                  'Thông tin ủy quyền sẽ hiển thị khi nhà trường xác nhận hồ sơ.',
+            )
+          else
+            for (final item in data.authorizations) ...[
+              _AuthorizationTile(item: item),
+              const SizedBox(height: 10),
+            ],
         ],
       ),
     );
@@ -782,10 +790,13 @@ class ParentDashboardPage extends ConsumerWidget {
             children: [
               _DashboardHeader(updatedLabel: data.updatedLabel),
               const SizedBox(height: 18),
-              _JourneyCard(
-                journey: data.currentJourney,
-                onTap: () => _showTripInfo(context, ref, data),
-              ),
+              if (data.trip == null)
+                const _NoActiveTourCard()
+              else
+                _JourneyCard(
+                  journey: data.currentJourney,
+                  onTap: () => _showTripInfo(context, ref, data),
+                ),
               const SizedBox(height: 20),
               _QuickAccessSection(
                 actions: _withNewsfeedAction(data.quickActions),
@@ -802,16 +813,20 @@ class ParentDashboardPage extends ConsumerWidget {
                 onTap: () => _showChildProfile(context, data),
                 onLink: () => _showLinkChild(context, data),
               ),
-              const SizedBox(height: 20),
-              _AuthorizationPreview(
-                items: data.authorizations,
-                onTap: () => _showAuthorizations(context, data),
-              ),
-              const SizedBox(height: 20),
-              _RecentAlertsSection(
-                alerts: data.recentAlerts,
-                onViewAll: () => _showAlerts(context, data),
-              ),
+              if (data.authorizations.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _AuthorizationPreview(
+                  items: data.authorizations,
+                  onTap: () => _showAuthorizations(context, data),
+                ),
+              ],
+              if (data.recentAlerts.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _RecentAlertsSection(
+                  alerts: data.recentAlerts,
+                  onViewAll: () => _showAlerts(context, data),
+                ),
+              ],
             ],
           ),
         ),
@@ -891,6 +906,61 @@ class _DashboardHeader extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _NoActiveTourCard extends StatelessWidget {
+  const _NoActiveTourCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return _DashboardCard(
+      emphasized: true,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppTheme.secondaryContainer.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.route_outlined,
+                color: AppTheme.secondary,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Không có tour nào đang diễn ra',
+                    style: textTheme.titleMedium?.copyWith(
+                      color: AppTheme.onSurface,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Tour hiện tại sẽ tự động hiển thị khi hệ thống có dữ liệu đang hoạt động.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1141,7 +1211,7 @@ class _ChildProfileSummary extends StatelessWidget {
         _SectionTitle(
           title: children.length > 1
               ? 'Học sinh đã liên kết (${children.length})'
-              : 'Hồ sơ cua con',
+              : 'Hồ sơ của con',
         ),
         if (children.length > 1) ...[
           const SizedBox(height: 12),
@@ -1179,8 +1249,17 @@ class _ChildProfileSummary extends StatelessWidget {
                       const _ChildAvatar(),
                       const SizedBox(height: 12),
                       const Text(
-                        'Bạn chưa liên kết với hồ sơ học sinh.',
+                        'Chưa có học sinh nào',
                         textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Liên kết hồ sơ học sinh để xem tour, điểm danh và thông báo liên quan.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.onSurfaceVariant,
+                          height: 1.35,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       FilledButton.icon(

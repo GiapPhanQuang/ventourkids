@@ -41,11 +41,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Bảng điều khiển phụ huynh'), findsOneWidget);
-    expect(find.text('HÀNH TRÌNH ĐANG DIỄN RA'), findsOneWidget);
+    expect(find.text('Không có tour nào đang diễn ra'), findsOneWidget);
+    expect(find.text('Cảnh báo gần đây'), findsNothing);
     expect(find.text('Liên kết con'), findsOneWidget);
     expect(find.text('Ủy quyền'), findsOneWidget);
     expect(find.text('Chuyến đi'), findsOneWidget);
     expect(find.text('Livestream'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Chưa có học sinh nào'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Chưa có học sinh nào'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Ủy quyền'));
     await tester.pump();
@@ -54,8 +62,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Trạng thái uy quyen'), findsOneWidget);
-    expect(find.text('Điểm danh khuôn mặt'), findsOneWidget);
-    expect(find.text('Tracker cá nhân'), findsOneWidget);
+    expect(find.text('Chưa có dữ liệu ủy quyền'), findsOneWidget);
     expect(find.textContaining('Phụ huynh không thay đổi'), findsOneWidget);
   });
 }

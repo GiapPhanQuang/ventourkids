@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
@@ -21,7 +22,10 @@ class ProfilePage extends ConsumerWidget {
     final authState = ref.watch(authViewModelProvider);
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(title: const Text('Hồ sơ')),
+      appBar: AppBar(
+        leading: buildAppBackLeading(context),
+        title: const Text('Hồ sơ'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

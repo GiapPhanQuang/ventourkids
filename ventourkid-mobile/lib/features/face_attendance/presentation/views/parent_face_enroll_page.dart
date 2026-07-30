@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/services/mobile_face_embedding_service.dart';
 import '../../domain/entities/mobile_face_embedding.dart';
 import '../widgets/live_face_capture_panel.dart';
@@ -145,6 +146,7 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

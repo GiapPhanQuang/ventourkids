@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../providers.dart';
 
 class ReplacementScannerScreen extends ConsumerStatefulWidget {
@@ -10,11 +11,15 @@ class ReplacementScannerScreen extends ConsumerStatefulWidget {
   final String assignmentId;
 
   @override
-  ConsumerState<ReplacementScannerScreen> createState() => _ReplacementScannerScreenState();
+  ConsumerState<ReplacementScannerScreen> createState() =>
+      _ReplacementScannerScreenState();
 }
 
-class _ReplacementScannerScreenState extends ConsumerState<ReplacementScannerScreen> {
-  final _scanner = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+class _ReplacementScannerScreenState
+    extends ConsumerState<ReplacementScannerScreen> {
+  final _scanner = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+  );
   final _reasonController = TextEditingController();
   String? _qrPayload;
   Map<String, dynamic>? _preview;
@@ -30,22 +35,40 @@ class _ReplacementScannerScreenState extends ConsumerState<ReplacementScannerScr
 
   Future<void> _detected(BarcodeCapture capture) async {
     if (_busy || _qrPayload != null) return;
-    final value = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
+    final value = capture.barcodes.isEmpty
+        ? null
+        : capture.barcodes.first.rawValue;
     if (value == null || value.isEmpty) return;
     await _scanner.stop();
-    setState(() { _busy = true; _error = null; _qrPayload = value; });
+    setState(() {
+      _busy = true;
+      _error = null;
+      _qrPayload = value;
+    });
     try {
       final preview = await ref
           .read(trackingRemoteDataSourceProvider)
           .previewReplacement(widget.assignmentId, value);
-      if (mounted) setState(() { _preview = preview; _busy = false; });
+      if (mounted)
+        setState(() {
+          _preview = preview;
+          _busy = false;
+        });
     } catch (error) {
-      if (mounted) setState(() { _error = error.toString(); _busy = false; });
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _busy = false;
+        });
     }
   }
 
   Future<void> _scanAgain() async {
-    setState(() { _qrPayload = null; _preview = null; _error = null; });
+    setState(() {
+      _qrPayload = null;
+      _preview = null;
+      _error = null;
+    });
     await _scanner.start();
   }
 
@@ -53,23 +76,31 @@ class _ReplacementScannerScreenState extends ConsumerState<ReplacementScannerScr
     final payload = _qrPayload;
     final reason = _reasonController.text.trim();
     if (payload == null || _preview == null || reason.isEmpty) return;
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      await ref.read(trackingRemoteDataSourceProvider).replaceDevice(
-            widget.assignmentId,
-            payload,
-            reason,
-          );
+      await ref
+          .read(trackingRemoteDataSourceProvider)
+          .replaceDevice(widget.assignmentId, payload, reason);
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) setState(() { _error = error.toString(); _busy = false; });
+      if (mounted)
+        setState(() {
+          _error = error.toString();
+          _busy = false;
+        });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Thay thiết bị GPS')),
+      appBar: AppBar(
+        leading: buildAppBackLeading(context),
+        title: const Text('Thay thiết bị GPS'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -95,13 +126,22 @@ class _ReplacementScannerScreenState extends ConsumerState<ReplacementScannerScr
               ),
             ),
           ),
-          if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: LinearProgressIndicator(),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: MaterialBanner(
                 content: Text(_error!),
-                actions: [TextButton(onPressed: _scanAgain, child: const Text('Quét lại'))],
+                actions: [
+                  TextButton(
+                    onPressed: _scanAgain,
+                    child: const Text('Quét lại'),
+                  ),
+                ],
               ),
             ),
           if (_preview != null) ...[
@@ -117,7 +157,10 @@ class _ReplacementScannerScreenState extends ConsumerState<ReplacementScannerScr
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Xác nhận thiết bị', style: TextStyle(fontWeight: FontWeight.w700)),
+                    const Text(
+                      'Xác nhận thiết bị',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                     const SizedBox(height: 10),
                     Text('Thiết bị cũ: ${_preview!['oldDeviceCode']}'),
                     Text('Thiết bị mới: ${_preview!['newDeviceCode']}'),
@@ -141,7 +184,9 @@ class _ReplacementScannerScreenState extends ConsumerState<ReplacementScannerScr
             ),
             const SizedBox(height: 8),
             FilledButton.icon(
-              onPressed: _busy || _reasonController.text.trim().isEmpty ? null : _confirm,
+              onPressed: _busy || _reasonController.text.trim().isEmpty
+                  ? null
+                  : _confirm,
               icon: const Icon(Icons.swap_horiz),
               label: const Text('Xác nhận thay thiết bị'),
             ),

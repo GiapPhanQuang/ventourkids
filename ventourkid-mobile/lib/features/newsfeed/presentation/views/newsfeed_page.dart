@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/newsfeed_item.dart';
 import '../../domain/entities/newsfeed_metadata.dart';
 
@@ -150,6 +151,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: Text(widget.title ?? 'Newsfeed'),
         backgroundColor: AppTheme.surface,
         elevation: 0,

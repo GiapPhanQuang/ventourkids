@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/models/livestream_replay_models.dart';
 
 /// Phát VOD một phiên livestream — W-LS-04 mobile.
@@ -28,7 +29,8 @@ class ParentReplayPlayerPage extends ConsumerStatefulWidget {
       _ParentReplayPlayerPageState();
 }
 
-class _ParentReplayPlayerPageState extends ConsumerState<ParentReplayPlayerPage> {
+class _ParentReplayPlayerPageState
+    extends ConsumerState<ParentReplayPlayerPage> {
   VideoPlayerController? _controller;
   LivestreamReplayUrl? _replay;
   String? _errorMessage;
@@ -57,9 +59,9 @@ class _ParentReplayPlayerPageState extends ConsumerState<ParentReplayPlayerPage>
     });
 
     try {
-      final replay = await ref.read(livestreamRepositoryProvider).getReplayPresignedUrl(
-            sessionId: widget.sessionId,
-          );
+      final replay = await ref
+          .read(livestreamRepositoryProvider)
+          .getReplayPresignedUrl(sessionId: widget.sessionId);
       final controller = VideoPlayerController.networkUrl(
         Uri.parse(replay.presignedUrl),
       );
@@ -120,6 +122,7 @@ class _ParentReplayPlayerPageState extends ConsumerState<ParentReplayPlayerPage>
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: Text(widget.title ?? replay?.title ?? 'Xem lại'),
       ),
       body: _loading
@@ -200,7 +203,9 @@ class _ParentReplayPlayerPageState extends ConsumerState<ParentReplayPlayerPage>
                         if (replay.startedAt != null)
                           Text(
                             'Phát sóng: ${_formatDate(replay.startedAt!)}',
-                            style: const TextStyle(color: AppTheme.onSurfaceVariant),
+                            style: const TextStyle(
+                              color: AppTheme.onSurfaceVariant,
+                            ),
                           ),
                         if (replay.expiresAt != null)
                           Padding(
@@ -231,7 +236,9 @@ class _ParentReplayPlayerPageState extends ConsumerState<ParentReplayPlayerPage>
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              _isRecordingMissing ? Icons.hourglass_empty_rounded : Icons.error_outline_rounded,
+              _isRecordingMissing
+                  ? Icons.hourglass_empty_rounded
+                  : Icons.error_outline_rounded,
               size: 56,
               color: AppTheme.onSurfaceVariant,
             ),
@@ -244,7 +251,10 @@ class _ParentReplayPlayerPageState extends ConsumerState<ParentReplayPlayerPage>
             Text(
               _errorMessage!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppTheme.onSurfaceVariant, height: 1.5),
+              style: const TextStyle(
+                color: AppTheme.onSurfaceVariant,
+                height: 1.5,
+              ),
             ),
             const SizedBox(height: 20),
             if (!_isRecordingMissing)

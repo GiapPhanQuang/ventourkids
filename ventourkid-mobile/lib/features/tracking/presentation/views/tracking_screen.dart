@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/datasources/tracking_remote_data_source.dart';
 import '../../domain/models/tracker_location_view_model.dart';
 import '../../providers.dart';
@@ -38,7 +39,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   String? _selectedAssignmentId;
   int _reconnectAttempt = 0;
 
-  TrackingRemoteDataSource get _remote => ref.read(trackingRemoteDataSourceProvider);
+  TrackingRemoteDataSource get _remote =>
+      ref.read(trackingRemoteDataSourceProvider);
 
   @override
   void initState() {
@@ -64,7 +66,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   }
 
   Future<void> _loadSnapshot({bool background = false}) async {
-    if (!background && mounted) setState(() { _loading = true; _error = null; });
+    if (!background && mounted)
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
     try {
       final snapshot = await _remote.getSnapshot(widget.operationPlanId);
       if (!mounted) return;
@@ -72,18 +78,27 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
         _snapshot = snapshot;
         _loading = false;
         _error = null;
-        _selectedAssignmentId ??= snapshot.locations.isEmpty ? null : snapshot.locations.first.assignmentId;
+        _selectedAssignmentId ??= snapshot.locations.isEmpty
+            ? null
+            : snapshot.locations.first.assignmentId;
       });
       unawaited(ref.read(trackingOfflineOutboxProvider).flush(_remote));
     } catch (error) {
-      if (mounted) setState(() { _loading = false; _error = error.toString(); });
+      if (mounted)
+        setState(() {
+          _loading = false;
+          _error = error.toString();
+        });
     }
   }
 
   Future<void> _connectRealtime() async {
     await _realtimeSubscription?.cancel();
     if (!mounted) return;
-    setState(() => _connection = _reconnectAttempt == 0 ? 'CONNECTING' : 'RECONNECTING');
+    setState(
+      () =>
+          _connection = _reconnectAttempt == 0 ? 'CONNECTING' : 'RECONNECTING',
+    );
     _realtimeSubscription = _remote
         .openRealtime(widget.operationPlanId, lastEventId: _lastEventId)
         .listen(
@@ -98,7 +113,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     if (!mounted) return;
     if (message.id != null && message.id != '0') _lastEventId = message.id;
     if (message.type == 'stream.ready') {
-      setState(() { _connection = 'LIVE'; _reconnectAttempt = 0; _error = null; });
+      setState(() {
+        _connection = 'LIVE';
+        _reconnectAttempt = 0;
+        _error = null;
+      });
       return;
     }
     if (message.type == 'stream.reset') {
@@ -113,18 +132,22 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       final assignmentId = message.data['assignmentId']?.toString();
       if (assignmentId == null) return;
       final locations = [..._snapshot.locations];
-      final index = locations.indexWhere((item) => item.assignmentId == assignmentId);
+      final index = locations.indexWhere(
+        (item) => item.assignmentId == assignmentId,
+      );
       try {
         if (index >= 0) {
           locations[index] = locations[index].mergeRealtime(message.data);
         } else {
           locations.add(TrackerLocationViewModel.fromJson(message.data));
         }
-        setState(() => _snapshot = TrackingSnapshotViewModel(
-              locations: locations,
-              checkpoints: _snapshot.checkpoints,
-              alerts: _snapshot.alerts,
-            ));
+        setState(
+          () => _snapshot = TrackingSnapshotViewModel(
+            locations: locations,
+            checkpoints: _snapshot.checkpoints,
+            alerts: _snapshot.alerts,
+          ),
+        );
       } on FormatException {
         unawaited(_loadSnapshot(background: true));
       }
@@ -134,24 +157,34 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       final assignmentId = message.data['assignmentId']?.toString();
       final state = message.data['state']?.toString();
       if (assignmentId == null || state == null) return;
-      setState(() => _snapshot = TrackingSnapshotViewModel(
-            locations: _snapshot.locations
-                .map((item) => item.assignmentId == assignmentId ? item.copyWith(trackerState: state) : item)
-                .toList(growable: false),
-            checkpoints: _snapshot.checkpoints,
-            alerts: _snapshot.alerts,
-          ));
+      setState(
+        () => _snapshot = TrackingSnapshotViewModel(
+          locations: _snapshot.locations
+              .map(
+                (item) => item.assignmentId == assignmentId
+                    ? item.copyWith(trackerState: state)
+                    : item,
+              )
+              .toList(growable: false),
+          checkpoints: _snapshot.checkpoints,
+          alerts: _snapshot.alerts,
+        ),
+      );
       return;
     }
     if (message.type == 'alert.updated') {
       final next = TrackingAlertViewModel.fromJson(message.data);
-      final alerts = [..._snapshot.alerts]..removeWhere((item) => item.id == next.id);
-      if (next.status != 'RESOLVED' && next.status != 'SUPPRESSED') alerts.insert(0, next);
-      setState(() => _snapshot = TrackingSnapshotViewModel(
-            locations: _snapshot.locations,
-            checkpoints: _snapshot.checkpoints,
-            alerts: alerts,
-          ));
+      final alerts = [..._snapshot.alerts]
+        ..removeWhere((item) => item.id == next.id);
+      if (next.status != 'RESOLVED' && next.status != 'SUPPRESSED')
+        alerts.insert(0, next);
+      setState(
+        () => _snapshot = TrackingSnapshotViewModel(
+          locations: _snapshot.locations,
+          checkpoints: _snapshot.checkpoints,
+          alerts: alerts,
+        ),
+      );
     }
   }
 
@@ -176,11 +209,16 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   Future<void> _replaceDevice() async {
     final selected = _selectedLocation;
     if (selected == null) return;
-    final replaced = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => ReplacementScannerScreen(assignmentId: selected.assignmentId),
-    ));
+    final replaced = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ReplacementScannerScreen(assignmentId: selected.assignmentId),
+      ),
+    );
     if (replaced == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã thay thiết bị GPS.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã thay thiết bị GPS.')));
       await _loadSnapshot();
     }
   }
@@ -189,10 +227,23 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     final selected = _selectedLocation;
     if (selected == null) return;
     try {
-      await _remote.sendSos(widget.operationPlanId, selected.assignmentId, 'SOS từ hướng dẫn viên');
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('SOS đã được gửi.')));
+      await _remote.sendSos(
+        widget.operationPlanId,
+        selected.assignmentId,
+        'SOS từ hướng dẫn viên',
+      );
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('SOS đã được gửi.')));
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('SOS chưa gửi được: $error'), backgroundColor: Colors.red));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('SOS chưa gửi được: $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
     }
   }
 
@@ -205,10 +256,20 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       } else {
         await _remote.confirmArrival(widget.operationPlanId, vehicleId);
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(departure ? 'Đã xác nhận khởi hành.' : 'Đã xác nhận đến nơi.')));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              departure ? 'Đã xác nhận khởi hành.' : 'Đã xác nhận đến nơi.',
+            ),
+          ),
+        );
       await _loadSnapshot(background: true);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
     }
   }
 
@@ -217,7 +278,10 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       await _remote.acknowledgeAlert(widget.operationPlanId, alert.id);
       await _loadSnapshot(background: true);
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
     }
   }
 
@@ -239,14 +303,26 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     };
     try {
       await _remote.createIncident(widget.operationPlanId, payload);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã tạo báo cáo sự cố.')));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Đã tạo báo cáo sự cố.')));
     } catch (error) {
       final status = ApiException.maybeFrom(error)?.statusCode;
       if (status == null || status >= 500) {
-        await ref.read(trackingOfflineOutboxProvider).enqueueIncident(widget.operationPlanId, payload);
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mất kết nối. Báo cáo đã được lưu để gửi bù.')));
+        await ref
+            .read(trackingOfflineOutboxProvider)
+            .enqueueIncident(widget.operationPlanId, payload);
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Mất kết nối. Báo cáo đã được lưu để gửi bù.'),
+            ),
+          );
       } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
       }
     }
   }
@@ -269,20 +345,42 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 items: const [
                   DropdownMenuItem(value: 'INFO', child: Text('Thông tin')),
                   DropdownMenuItem(value: 'WARNING', child: Text('Cảnh báo')),
-                  DropdownMenuItem(value: 'CRITICAL', child: Text('Nghiêm trọng')),
+                  DropdownMenuItem(
+                    value: 'CRITICAL',
+                    child: Text('Nghiêm trọng'),
+                  ),
                 ],
-                onChanged: (value) => setDialogState(() => severity = value ?? severity),
+                onChanged: (value) =>
+                    setDialogState(() => severity = value ?? severity),
               ),
-              TextField(controller: titleController, decoration: const InputDecoration(labelText: 'Tiêu đề'), maxLength: 300),
-              TextField(controller: descriptionController, decoration: const InputDecoration(labelText: 'Mô tả'), minLines: 2, maxLines: 4, maxLength: 5000),
+              TextField(
+                controller: titleController,
+                decoration: const InputDecoration(labelText: 'Tiêu đề'),
+                maxLength: 300,
+              ),
+              TextField(
+                controller: descriptionController,
+                decoration: const InputDecoration(labelText: 'Mô tả'),
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 5000,
+              ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Hủy'),
+            ),
             FilledButton(
               onPressed: () {
                 final title = titleController.text.trim();
-                if (title.isNotEmpty) Navigator.pop(context, (severity, title, descriptionController.text.trim()));
+                if (title.isNotEmpty)
+                  Navigator.pop(context, (
+                    severity,
+                    title,
+                    descriptionController.text.trim(),
+                  ));
               },
               child: const Text('Lưu báo cáo'),
             ),
@@ -300,23 +398,48 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     final selected = _selectedLocation;
     return Scaffold(
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: const Text('Theo dõi an toàn'),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Chip(
-              avatar: Icon(_connection == 'LIVE' ? Icons.sensors : Icons.sync_problem, size: 17),
-              label: Text(_connection == 'LIVE' ? 'Realtime' : _connection == 'POLLING' ? 'Polling' : 'Đang nối'),
+              avatar: Icon(
+                _connection == 'LIVE' ? Icons.sensors : Icons.sync_problem,
+                size: 17,
+              ),
+              label: Text(
+                _connection == 'LIVE'
+                    ? 'Realtime'
+                    : _connection == 'POLLING'
+                    ? 'Polling'
+                    : 'Đang nối',
+              ),
               visualDensity: VisualDensity.compact,
             ),
           ),
-          IconButton(onPressed: () => _loadSnapshot(), icon: const Icon(Icons.refresh), tooltip: 'Làm mới'),
+          IconButton(
+            onPressed: () => _loadSnapshot(),
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Làm mới',
+          ),
         ],
       ),
       body: Stack(
         children: [
-          Positioned.fill(child: Map4dMapPanel(locations: _snapshot.locations, checkpoints: _snapshot.checkpoints)),
-          if (_loading) const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator()),
+          Positioned.fill(
+            child: Map4dMapPanel(
+              locations: _snapshot.locations,
+              checkpoints: _snapshot.checkpoints,
+            ),
+          ),
+          if (_loading)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(),
+            ),
           if (_error != null)
             Positioned(
               top: 10,
@@ -324,7 +447,12 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
               right: 12,
               child: MaterialBanner(
                 content: Text(_error!),
-                actions: [TextButton(onPressed: () => _loadSnapshot(), child: const Text('Thử lại'))],
+                actions: [
+                  TextButton(
+                    onPressed: () => _loadSnapshot(),
+                    child: const Text('Thử lại'),
+                  ),
+                ],
               ),
             ),
           DraggableScrollableSheet(
@@ -333,28 +461,55 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
             maxChildSize: 0.76,
             builder: (context, controller) => Material(
               elevation: 12,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(8),
+              ),
               clipBehavior: Clip.antiAlias,
               color: Theme.of(context).colorScheme.surface,
               child: ListView(
                 controller: controller,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                 children: [
-                  Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2)))),
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).dividerColor,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 12),
-                  Text('Xe và thiết bị', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    'Xe và thiết bị',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   RadioGroup<String>(
                     groupValue: selected?.assignmentId,
-                    onChanged: (value) => setState(() => _selectedAssignmentId = value),
+                    onChanged: (value) =>
+                        setState(() => _selectedAssignmentId = value),
                     child: Column(
-                      children: _snapshot.locations.map((location) => RadioListTile<String>(
-                            value: location.assignmentId,
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(location.targetType == 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : 'Xe tour'),
-                            subtitle: Text('${location.trackerState} · Pin ${location.batteryLevel ?? '-'}% · ${location.speedKph?.toStringAsFixed(1) ?? '-'} km/h'),
-                          )).toList(growable: false),
+                      children: _snapshot.locations
+                          .map(
+                            (location) => RadioListTile<String>(
+                              value: location.assignmentId,
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                location.targetType == 'SELECTED_STUDENT'
+                                    ? 'Thiết bị học sinh'
+                                    : 'Xe tour',
+                              ),
+                              subtitle: Text(
+                                '${location.trackerState} · Pin ${location.batteryLevel ?? '-'}% · ${location.speedKph?.toStringAsFixed(1) ?? '-'} km/h',
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
                     ),
                   ),
                   if (_isGuide && selected != null) ...[
@@ -363,10 +518,26 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        OutlinedButton.icon(onPressed: _replaceDevice, icon: const Icon(Icons.qr_code_scanner), label: const Text('Thay GPS')),
-                        OutlinedButton.icon(onPressed: () => _confirmJourney(true), icon: const Icon(Icons.play_arrow), label: const Text('Khởi hành')),
-                        OutlinedButton.icon(onPressed: () => _confirmJourney(false), icon: const Icon(Icons.flag_outlined), label: const Text('Đến nơi')),
-                        OutlinedButton.icon(onPressed: _createIncident, icon: const Icon(Icons.report_outlined), label: const Text('Sự cố')),
+                        OutlinedButton.icon(
+                          onPressed: _replaceDevice,
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: const Text('Thay GPS'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _confirmJourney(true),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Khởi hành'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _confirmJourney(false),
+                          icon: const Icon(Icons.flag_outlined),
+                          label: const Text('Đến nơi'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _createIncident,
+                          icon: const Icon(Icons.report_outlined),
+                          label: const Text('Sự cố'),
+                        ),
                         Semantics(
                           button: true,
                           label: 'Giữ để gửi SOS',
@@ -374,9 +545,28 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                             onLongPress: _sendSos,
                             borderRadius: BorderRadius.circular(6),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(color: Theme.of(context).colorScheme.error, borderRadius: BorderRadius.circular(6)),
-                              child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.sos, color: Colors.white), SizedBox(width: 8), Text('Giữ để SOS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))]),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.error,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.sos, color: Colors.white),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Giữ để SOS',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -384,27 +574,62 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                     ),
                   ],
                   const Divider(height: 28),
-                  Text('Checkpoint', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                  ..._snapshot.checkpoints.map((checkpoint) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(checkpoint.checkpointType == 'SCHOOL' ? Icons.school_outlined : Icons.location_on_outlined),
-                        title: Text(checkpoint.name),
-                        subtitle: Text(checkpoint.checkpointType == 'SCHOOL' ? 'Điểm xuất phát từ trường' : checkpoint.address ?? checkpoint.checkpointType),
-                      )),
+                  Text(
+                    'Checkpoint',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  ..._snapshot.checkpoints.map(
+                    (checkpoint) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        checkpoint.checkpointType == 'SCHOOL'
+                            ? Icons.school_outlined
+                            : Icons.location_on_outlined,
+                      ),
+                      title: Text(checkpoint.name),
+                      subtitle: Text(
+                        checkpoint.checkpointType == 'SCHOOL'
+                            ? 'Điểm xuất phát từ trường'
+                            : checkpoint.address ?? checkpoint.checkpointType,
+                      ),
+                    ),
+                  ),
                   const Divider(height: 28),
-                  Text('Cảnh báo', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                  if (_snapshot.alerts.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Không có cảnh báo đang mở.')),
-                  ..._snapshot.alerts.map((alert) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.warning_amber, color: alert.severity == 'CRITICAL' ? Colors.red : Colors.orange),
-                        title: Text(alert.title),
-                        subtitle: Text(alert.message),
-                        trailing: _isGuide && alert.status == 'OPEN'
-                            ? IconButton(onPressed: () => _acknowledge(alert), icon: const Icon(Icons.done), tooltip: 'Xác nhận')
-                            : null,
-                      )),
+                  Text(
+                    'Cảnh báo',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (_snapshot.alerts.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('Không có cảnh báo đang mở.'),
+                    ),
+                  ..._snapshot.alerts.map(
+                    (alert) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.warning_amber,
+                        color: alert.severity == 'CRITICAL'
+                            ? Colors.red
+                            : Colors.orange,
+                      ),
+                      title: Text(alert.title),
+                      subtitle: Text(alert.message),
+                      trailing: _isGuide && alert.status == 'OPEN'
+                          ? IconButton(
+                              onPressed: () => _acknowledge(alert),
+                              icon: const Icon(Icons.done),
+                              tooltip: 'Xác nhận',
+                            )
+                          : null,
+                    ),
+                  ),
                 ],
               ),
             ),

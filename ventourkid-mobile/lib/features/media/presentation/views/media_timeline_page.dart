@@ -4,12 +4,12 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/media_activity_record.dart';
 import '../../domain/entities/tour_media_item.dart';
 import '../widgets/media_activity_panel.dart';
@@ -281,10 +281,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
         backgroundColor: AppTheme.surfaceLight,
         appBar: AppBar(
           title: const Text('Thư viện ảnh chuyến đi'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.pop(),
-          ),
+          leading: buildAppBackLeading(context),
           actions: [
             IconButton(
               tooltip: 'Làm mới',

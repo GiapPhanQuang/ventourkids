@@ -8,15 +8,12 @@ import 'package:intl/intl.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/models/livestream_replay_models.dart';
 
 /// Danh sách VOD replay của một tour — W-LS-03 mobile.
 class ParentReplayHistoryPage extends ConsumerStatefulWidget {
-  const ParentReplayHistoryPage({
-    super.key,
-    required this.tourId,
-    this.title,
-  });
+  const ParentReplayHistoryPage({super.key, required this.tourId, this.title});
 
   final String tourId;
   final String? title;
@@ -26,7 +23,8 @@ class ParentReplayHistoryPage extends ConsumerStatefulWidget {
       _ParentReplayHistoryPageState();
 }
 
-class _ParentReplayHistoryPageState extends ConsumerState<ParentReplayHistoryPage> {
+class _ParentReplayHistoryPageState
+    extends ConsumerState<ParentReplayHistoryPage> {
   late Future<List<LivestreamReplaySession>> _sessionsFuture;
 
   @override
@@ -51,6 +49,7 @@ class _ParentReplayHistoryPageState extends ConsumerState<ParentReplayHistoryPag
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -121,12 +120,12 @@ class _ParentReplayHistoryPageState extends ConsumerState<ParentReplayHistoryPag
                         session: session,
                         onTap: session.hasRecording
                             ? () => context.push(
-                                  '/livestream/replay/${session.id}',
-                                  extra: {
-                                    'tourId': widget.tourId,
-                                    'title': session.displayTitle,
-                                  },
-                                )
+                                '/livestream/replay/${session.id}',
+                                extra: {
+                                  'tourId': widget.tourId,
+                                  'title': session.displayTitle,
+                                },
+                              )
                             : null,
                       );
                     },
@@ -182,7 +181,10 @@ class _ReplaySessionCard extends StatelessWidget {
                       right: 8,
                       bottom: 8,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black87,
                           borderRadius: BorderRadius.circular(6),
@@ -203,7 +205,10 @@ class _ReplaySessionCard extends StatelessWidget {
                       left: 8,
                       top: 8,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.black87,
                           borderRadius: BorderRadius.circular(6),
@@ -249,7 +254,11 @@ class _ReplaySessionCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(Icons.schedule_rounded, size: 14, color: AppTheme.onSurfaceVariant),
+                      const Icon(
+                        Icons.schedule_rounded,
+                        size: 14,
+                        color: AppTheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         dateLabel,
@@ -307,7 +316,11 @@ class _ReplayThumbnailPlaceholder extends StatelessWidget {
         ),
       ),
       child: const Center(
-        child: Icon(Icons.ondemand_video_rounded, color: Colors.white24, size: 48),
+        child: Icon(
+          Icons.ondemand_video_rounded,
+          color: Colors.white24,
+          size: 48,
+        ),
       ),
     );
   }
@@ -346,7 +359,10 @@ class _ReplayMessage extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppTheme.onSurfaceVariant, height: 1.5),
+            style: const TextStyle(
+              color: AppTheme.onSurfaceVariant,
+              height: 1.5,
+            ),
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 20),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/incident_status.dart';
 import '../widgets/incident_card.dart';
 
@@ -53,6 +54,7 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
     return Scaffold(
       backgroundColor: const Color(0xFF0F1117),
       appBar: AppBar(
+        leading: buildAppBackLeading(context, color: Colors.white),
         backgroundColor: const Color(0xFF1A1D27),
         title: const Text(
           'Quản lý sự cố',
@@ -66,12 +68,11 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
           unselectedLabelColor: Colors.grey,
           indicatorColor: const Color(0xFF7C3AED),
           tabs: _tabs
-              .map((t) => Tab(
-                    child: Text(
-                      t.label,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ))
+              .map(
+                (t) => Tab(
+                  child: Text(t.label, style: const TextStyle(fontSize: 13)),
+                ),
+              )
               .toList(),
         ),
       ),
@@ -85,10 +86,12 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
           : TabBarView(
               controller: _tabController,
               children: _tabs
-                  .map((t) => _IncidentTabBody(
-                        statusFilter: t.status,
-                        onRefresh: _loadIncidents,
-                      ))
+                  .map(
+                    (t) => _IncidentTabBody(
+                      statusFilter: t.status,
+                      onRefresh: _loadIncidents,
+                    ),
+                  )
                   .toList(),
             ),
       floatingActionButton: widget.tourId.isEmpty
@@ -98,19 +101,20 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
                   context.push('/incident/create?tourId=${widget.tourId}'),
               backgroundColor: const Color(0xFF7C3AED),
               icon: const Icon(Icons.add_alert_rounded, color: Colors.white),
-              label: const Text('Báo cáo sự cố',
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold)),
+              label: const Text(
+                'Báo cáo sự cố',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
     );
   }
 }
 
 class _IncidentTabBody extends ConsumerWidget {
-  const _IncidentTabBody({
-    required this.statusFilter,
-    required this.onRefresh,
-  });
+  const _IncidentTabBody({required this.statusFilter, required this.onRefresh});
 
   final IncidentStatus? statusFilter;
   final Future<void> Function() onRefresh;
@@ -154,8 +158,8 @@ class _IncidentTabBody extends ConsumerWidget {
     final incidents = statusFilter == null
         ? state.incidents
         : state.incidents
-            .where((incident) => incident.status == statusFilter)
-            .toList();
+              .where((incident) => incident.status == statusFilter)
+              .toList();
 
     if (incidents.isEmpty) {
       return RefreshIndicator(

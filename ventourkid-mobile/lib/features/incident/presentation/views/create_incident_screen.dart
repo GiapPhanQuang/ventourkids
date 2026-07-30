@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../../domain/entities/incident_severity.dart';
 import '../../domain/entities/incident_type.dart';
@@ -75,10 +76,12 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     });
     try {
       final results = await Future.wait([
-        ref.read(attendanceRemoteDataSourceProvider).listStudents(widget.tourId),
-        ref.read(livestreamRepositoryProvider).getGuideSetupOptions(
-              tourId: widget.tourId,
-            ),
+        ref
+            .read(attendanceRemoteDataSourceProvider)
+            .listStudents(widget.tourId),
+        ref
+            .read(livestreamRepositoryProvider)
+            .getGuideSetupOptions(tourId: widget.tourId),
       ]);
       if (!mounted) return;
       setState(() {
@@ -112,13 +115,14 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   }
 
   List<String> get _classOptions {
-    final classes = _rosterStudents
-        .map((s) => s.className?.trim())
-        .whereType<String>()
-        .where((name) => name.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    final classes =
+        _rosterStudents
+            .map((s) => s.className?.trim())
+            .whereType<String>()
+            .where((name) => name.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
     return classes;
   }
 
@@ -159,10 +163,12 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     );
     if (file == null) return;
     setState(() {
-      _pendingImages.add(_PendingImage(
-        path: file.path,
-        name: file.name.isNotEmpty ? file.name : 'evidence.jpg',
-      ));
+      _pendingImages.add(
+        _PendingImage(
+          path: file.path,
+          name: file.name.isNotEmpty ? file.name : 'evidence.jpg',
+        ),
+      );
     });
   }
 
@@ -211,26 +217,28 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         });
       }
 
-      final success =
-          await ref.read(incidentViewModelProvider.notifier).createIncident(
-                tourId: widget.tourId,
-                tourInstanceId: widget.tourId,
-                reporterRole: 'TOUR_GUIDE',
-                incidentType: _selectedType,
-                severity: _selectedSeverity,
-                title: _titleController.text.trim(),
-                description: _descriptionController.text.trim().isEmpty
-                    ? null
-                    : _descriptionController.text.trim(),
-                incidentTime: _incidentTime,
-                locationText: _locationController.text.trim().isEmpty
-                    ? null
-                    : _locationController.text.trim(),
-                affectedStudentIds: !_hasAffectedStudents || _selectedStudentIds.isEmpty
-                    ? null
-                    : _selectedStudentIds.toList(),
-                evidences: evidences.isEmpty ? null : evidences,
-              );
+      final success = await ref
+          .read(incidentViewModelProvider.notifier)
+          .createIncident(
+            tourId: widget.tourId,
+            tourInstanceId: widget.tourId,
+            reporterRole: 'TOUR_GUIDE',
+            incidentType: _selectedType,
+            severity: _selectedSeverity,
+            title: _titleController.text.trim(),
+            description: _descriptionController.text.trim().isEmpty
+                ? null
+                : _descriptionController.text.trim(),
+            incidentTime: _incidentTime,
+            locationText: _locationController.text.trim().isEmpty
+                ? null
+                : _locationController.text.trim(),
+            affectedStudentIds:
+                !_hasAffectedStudents || _selectedStudentIds.isEmpty
+                ? null
+                : _selectedStudentIds.toList(),
+            evidences: evidences.isEmpty ? null : evidences,
+          );
 
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -269,6 +277,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0F1117),
       appBar: AppBar(
+        leading: buildAppBackLeading(context, color: Colors.white),
         backgroundColor: const Color(0xFF1A1D27),
         title: const Text(
           'Báo cáo sự cố',
@@ -494,8 +503,8 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
           onDeleted: _isSubmitting
               ? null
               : () => setState(
-                    () => _selectedStudentIds.remove(student.rosterStudentId),
-                  ),
+                  () => _selectedStudentIds.remove(student.rosterStudentId),
+                ),
           backgroundColor: const Color(0xFF7C3AED).withValues(alpha: 0.25),
           side: BorderSide(
             color: const Color(0xFF7C3AED).withValues(alpha: 0.5),
@@ -564,12 +573,17 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
           decoration: InputDecoration(
             hintText: 'Tìm theo tên hoặc mã học sinh',
             hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
-            prefixIcon:
-                const Icon(Icons.search, color: Colors.white38, size: 20),
+            prefixIcon: const Icon(
+              Icons.search,
+              color: Colors.white38,
+              size: 20,
+            ),
             filled: true,
             fillColor: const Color(0xFF0F1117),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
               borderSide: const BorderSide(color: Color(0xFF2A2F45)),
@@ -701,8 +715,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
             ),
             itemBuilder: (context, index) {
               final student = students[index];
-              final selected =
-                  _selectedStudentIds.contains(student.rosterStudentId);
+              final selected = _selectedStudentIds.contains(
+                student.rosterStudentId,
+              );
               final classLabel = student.className?.isNotEmpty == true
                   ? student.className!
                   : '—';
@@ -714,12 +729,12 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                   onTap: _isSubmitting
                       ? null
                       : () => setState(() {
-                            if (selected) {
-                              _selectedStudentIds.remove(student.rosterStudentId);
-                            } else {
-                              _selectedStudentIds.add(student.rosterStudentId);
-                            }
-                          }),
+                          if (selected) {
+                            _selectedStudentIds.remove(student.rosterStudentId);
+                          } else {
+                            _selectedStudentIds.add(student.rosterStudentId);
+                          }
+                        }),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -804,9 +819,17 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _isSubmitting ? null : () => _pickImage(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_outlined, color: Colors.white70),
-                label: const Text('Chụp ảnh', style: TextStyle(color: Colors.white70)),
+                onPressed: _isSubmitting
+                    ? null
+                    : () => _pickImage(ImageSource.camera),
+                icon: const Icon(
+                  Icons.photo_camera_outlined,
+                  color: Colors.white70,
+                ),
+                label: const Text(
+                  'Chụp ảnh',
+                  style: TextStyle(color: Colors.white70),
+                ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Color(0xFF3A3F55)),
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -816,9 +839,17 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _isSubmitting ? null : () => _pickImage(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined, color: Colors.white70),
-                label: const Text('Thư viện', style: TextStyle(color: Colors.white70)),
+                onPressed: _isSubmitting
+                    ? null
+                    : () => _pickImage(ImageSource.gallery),
+                icon: const Icon(
+                  Icons.photo_library_outlined,
+                  color: Colors.white70,
+                ),
+                label: const Text(
+                  'Thư viện',
+                  style: TextStyle(color: Colors.white70),
+                ),
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Color(0xFF3A3F55)),
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -863,14 +894,20 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                         child: GestureDetector(
                           onTap: _isSubmitting
                               ? null
-                              : () => setState(() => _pendingImages.removeAt(index)),
+                              : () => setState(
+                                  () => _pendingImages.removeAt(index),
+                                ),
                           child: Container(
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.6),
                               shape: BoxShape.circle,
                             ),
                             padding: const EdgeInsets.all(2),
-                            child: const Icon(Icons.close, color: Colors.white, size: 16),
+                            child: const Icon(
+                              Icons.close,
+                              color: Colors.white,
+                              size: 16,
+                            ),
                           ),
                         ),
                       ),
@@ -885,65 +922,65 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   }
 
   Widget _buildLabel(String text) => Text(
-        text,
-        style: const TextStyle(
-          color: Colors.white70,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
-      );
+    text,
+    style: const TextStyle(
+      color: Colors.white70,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    ),
+  );
 
   Widget _buildTextField({
     required TextEditingController controller,
     required String hint,
     String? Function(String?)? validator,
     int maxLines = 1,
-  }) =>
-      TextFormField(
-        controller: controller,
-        maxLines: maxLines,
-        validator: validator,
-        style: const TextStyle(color: Colors.white),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(color: Colors.white38),
-          filled: true,
-          fillColor: const Color(0xFF1E2130),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: Color(0xFF7C3AED)),
-          ),
-        ),
-      );
+  }) => TextFormField(
+    controller: controller,
+    maxLines: maxLines,
+    validator: validator,
+    style: const TextStyle(color: Colors.white),
+    decoration: InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: Colors.white38),
+      filled: true,
+      fillColor: const Color(0xFF1E2130),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFF7C3AED)),
+      ),
+    ),
+  );
 
   Widget _buildDropdown<T>({
     required T value,
     required List<T> items,
     required String Function(T) label,
     required void Function(T?) onChanged,
-  }) =>
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1E2130),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: DropdownButton<T>(
-          value: value,
-          isExpanded: true,
-          dropdownColor: const Color(0xFF1E2130),
-          underline: const SizedBox(),
-          style: const TextStyle(color: Colors.white),
-          onChanged: onChanged,
-          items: items
-              .map((item) => DropdownMenuItem(value: item, child: Text(label(item))))
-              .toList(),
-        ),
-      );
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    decoration: BoxDecoration(
+      color: const Color(0xFF1E2130),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: DropdownButton<T>(
+      value: value,
+      isExpanded: true,
+      dropdownColor: const Color(0xFF1E2130),
+      underline: const SizedBox(),
+      style: const TextStyle(color: Colors.white),
+      onChanged: onChanged,
+      items: items
+          .map(
+            (item) => DropdownMenuItem(value: item, child: Text(label(item))),
+          )
+          .toList(),
+    ),
+  );
 }
 
 class _EmergencyBanner extends StatelessWidget {
@@ -1025,8 +1062,9 @@ class _SeveritySelector extends StatelessWidget {
                     s.label,
                     style: TextStyle(
                       color: isSelected ? s.color : Colors.white54,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       fontSize: 12,
                     ),
                   ),
@@ -1041,7 +1079,10 @@ class _SeveritySelector extends StatelessWidget {
 }
 
 class _DateTimePicker extends StatelessWidget {
-  const _DateTimePicker({required this.initialDateTime, required this.onChanged});
+  const _DateTimePicker({
+    required this.initialDateTime,
+    required this.onChanged,
+  });
   final DateTime initialDateTime;
   final void Function(DateTime) onChanged;
 
@@ -1067,7 +1108,9 @@ class _DateTimePicker extends StatelessWidget {
           initialTime: TimeOfDay.fromDateTime(initialDateTime),
         );
         if (time == null) return;
-        onChanged(DateTime(date.year, date.month, date.day, time.hour, time.minute));
+        onChanged(
+          DateTime(date.year, date.month, date.day, time.hour, time.minute),
+        );
       },
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -1077,7 +1120,11 @@ class _DateTimePicker extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.schedule_rounded, color: Color(0xFF7C3AED), size: 20),
+            const Icon(
+              Icons.schedule_rounded,
+              color: Color(0xFF7C3AED),
+              size: 20,
+            ),
             const SizedBox(width: 10),
             Text(
               '${initialDateTime.day.toString().padLeft(2, '0')}/'
