@@ -92,6 +92,18 @@ public class LivestreamSession {
     @Column(name = "s3_url")
     private String s3Url;
 
+    @Column(name = "recording_ready_at")
+    private Instant recordingReadyAt;
+
+    @Column(name = "recording_retention_expires_at")
+    private Instant recordingRetentionExpiresAt;
+
+    @Column(name = "recording_retention_days")
+    private Integer recordingRetentionDays;
+
+    @Column(name = "recording_retention_policy", length = 64)
+    private String recordingRetentionPolicy;
+
     /**
      * Số lượng viewer đang xem hiện tại (được cache và cập nhật realtime).
      * Không phải giá trị lịch sử chính xác — chỉ dùng cho hiển thị UI.
@@ -227,6 +239,28 @@ public class LivestreamSession {
 
     /** @param s3Url URL S3 cần lưu. */
     public void setS3Url(String s3Url) { this.s3Url = s3Url; }
+
+    public Instant getRecordingReadyAt() { return recordingReadyAt; }
+
+    public void setRecordingReadyAt(Instant recordingReadyAt) { this.recordingReadyAt = recordingReadyAt; }
+
+    public Instant getRecordingRetentionExpiresAt() { return recordingRetentionExpiresAt; }
+
+    public void setRecordingRetentionExpiresAt(Instant recordingRetentionExpiresAt) {
+        this.recordingRetentionExpiresAt = recordingRetentionExpiresAt;
+    }
+
+    public Integer getRecordingRetentionDays() { return recordingRetentionDays; }
+
+    public void setRecordingRetentionDays(Integer recordingRetentionDays) {
+        this.recordingRetentionDays = recordingRetentionDays;
+    }
+
+    public String getRecordingRetentionPolicy() { return recordingRetentionPolicy; }
+
+    public void setRecordingRetentionPolicy(String recordingRetentionPolicy) {
+        this.recordingRetentionPolicy = recordingRetentionPolicy;
+    }
 
     /** @return Số viewer đang xem. */
     public int getViewerCount() { return viewerCount; }

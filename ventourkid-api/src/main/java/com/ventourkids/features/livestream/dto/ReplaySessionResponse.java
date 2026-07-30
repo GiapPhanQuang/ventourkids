@@ -35,5 +35,9 @@ public record ReplaySessionResponse(
         Instant startedAt,
         Instant endedAt,
         long durationSeconds,
-        boolean hasRecording
+        boolean hasRecording,
+        Instant recordingReadyAt,
+        Instant recordingRetentionExpiresAt,
+        Integer recordingRetentionDays,
+        String recordingRetentionPolicy
 ) {}

@@ -1,6 +1,10 @@
 package com.ventourkids.features.livestream.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.livestream.config.LiveKitConfig;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.repository.AccountRepository;
@@ -54,6 +58,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import javax.crypto.SecretKey;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,6 +66,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +103,7 @@ import java.util.concurrent.CompletableFuture;
 public class LivestreamService {
 
     private static final Logger log = LoggerFactory.getLogger(LivestreamService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final int EGRESS_POLL_ATTEMPTS = 12;
     private static final long EGRESS_POLL_INTERVAL_MS = 5_000L;
 
@@ -125,6 +132,15 @@ public class LivestreamService {
 
     @Value("${aws.bucket-name}")
     private String awsBucketName;
+
+    @Value("${livestream.recording.retention-days:30}")
+    private int recordingRetentionDays;
+
+    @Value("${livestream.recording.retention-policy:DELETE_AFTER_RETENTION}")
+    private String recordingRetentionPolicy;
+
+    @Value("${livestream.recording.presigned-url-ttl-minutes:120}")
+    private long replayUrlTtlMinutes;
 
     /**
      * Constructor injection — tất cả dependency bắt buộc.
@@ -251,9 +267,6 @@ public class LivestreamService {
         session.setGuideId(guideId);
         session.setLivekitRoomId(roomName);
         session.setEgressId(egressId);
-        if (!LiveKitAdminClient.isPlaceholderEgressId(egressId)) {
-            session.setS3Url(s3Key);
-        }
         session.setStatus(LivestreamStatus.LIVE);
         session.setStartedAt(Instant.now());
         session.setViewerCount(0);
@@ -287,10 +300,10 @@ public class LivestreamService {
      * @return {@link LivestreamTokenResponse} chứa subscribe token.
      * @throws AppException {@code LIV-004 404} nếu không tìm thấy stream đang phát.
      */
-    @Transactional(readOnly = true)
     public LivestreamTokenResponse getViewerToken(UUID tourId, UUID userId, UUID sessionId) {
         LivestreamSession session = resolveWatchableSession(tourId, userId, sessionId);
         String token = buildToken(userId.toString(), session.getLivekitRoomId(), false, true);
+        recordLivestreamAudit(session, userId, "VIEWER_TOKEN_ISSUED", liveViewerAuditPayload(session));
         return new LivestreamTokenResponse(session.getId(), token, liveKitAdminClient.getServerUrl(), null);
     }
 
@@ -368,12 +381,20 @@ public class LivestreamService {
      */
     public void handleEgressEndedWebhook(String egressId, String s3Url) {
         sessionRepository.findByEgressId(egressId).ifPresent(session -> {
-            session.setS3Url(s3Url);
+            String s3Key = normalizeRecordingKey(s3Url);
+            Instant now = Instant.now();
+            int retentionDays = normalizedRetentionDays();
+            session.setS3Url(s3Key);
+            session.setRecordingReadyAt(now);
+            session.setRecordingRetentionDays(retentionDays);
+            session.setRecordingRetentionPolicy(normalizedRetentionPolicy());
+            session.setRecordingRetentionExpiresAt(now.plus(Duration.ofDays(retentionDays)));
             if (session.getStatus() != LivestreamStatus.ENDED) {
                 session.setStatus(LivestreamStatus.ENDED);
-                session.setEndedAt(Instant.now());
+                session.setEndedAt(now);
             }
             sessionRepository.save(session);
+            recordLivestreamAudit(session, session.getGuideId(), "RECORDING_READY", recordingReadyAuditPayload(session, s3Key));
         });
     }
 
@@ -486,9 +507,7 @@ public class LivestreamService {
             return Map.of();
         }
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper().readValue(
-                    raw,
-                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+            return JSON.readValue(raw, new TypeReference<Map<String, Object>>() {});
         } catch (Exception exception) {
             throw new AppException(
                     "LIV_PLAN_ITEM_INCOMPLETE",
@@ -513,14 +532,12 @@ public class LivestreamService {
 
     private void writeScheduleAudit(
             LivestreamSession session, UUID planItemId, String scheduleWarning) {
-        String payload = """
-                {"planItemId":"%s","operationPlanId":"%s","checkpointId":"%s","operationVehicleId":"%s","scheduleWarning":"%s"}
-                """.formatted(
-                planItemId,
-                session.getTourId(),
-                session.getCheckpointId(),
-                session.getOperationVehicleId(),
-                scheduleWarning).trim();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("planItemId", planItemId);
+        payload.put("operationPlanId", session.getTourId());
+        payload.put("checkpointId", session.getCheckpointId());
+        payload.put("operationVehicleId", session.getOperationVehicleId());
+        payload.put("scheduleWarning", scheduleWarning);
         jdbcTemplate.update("""
                 INSERT INTO audit_logs
                     (id, domain, action, actor_account_id, target_id, target_type, payload, created_at)
@@ -529,7 +546,7 @@ public class LivestreamService {
                 UUID.randomUUID(),
                 session.getGuideId(),
                 session.getId(),
-                payload);
+                toJson(payload));
     }
 
     private void validateLegacyLivestreamFields(
@@ -682,7 +699,6 @@ public class LivestreamService {
      * @throws AppException {@code LIV-007 404} nếu session không tồn tại.
      * @throws AppException {@code LIV-008 404} nếu recording chưa sẵn sàng (s3Url chưa có).
      */
-    @Transactional(readOnly = true)
     public ReplayUrlResponse getReplayPresignedUrl(UUID sessionId, UUID accountId) {
         LivestreamSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new AppException(
@@ -694,9 +710,11 @@ public class LivestreamService {
             throw new AppException(
                     "LIV-008", "Recording is not ready yet. Please try again later.", HttpStatus.NOT_FOUND);
         }
+        s3Key = normalizeRecordingKey(s3Key);
+        ensureRecordingNotExpired(session);
 
         // Sinh presigned URL qua AWS SDK v2 S3Presigner
-        Duration expiry = Duration.ofHours(2);
+        Duration expiry = Duration.ofMinutes(normalizedReplayUrlTtlMinutes());
         Instant expiresAt = Instant.now().plus(expiry);
 
         AwsBasicCredentials credentials = AwsBasicCredentials.create(awsAccessKey, awsSecretKey);
@@ -723,6 +741,9 @@ public class LivestreamService {
 
             log.info("[LivestreamService] Generated presigned URL for session {}, expires at {}", sessionId, expiresAt);
 
+            recordLivestreamAudit(session, accountId, "REPLAY_URL_ISSUED",
+                    replayUrlAuditPayload(session, s3Key, expiresAt, expiry));
+
             return new ReplayUrlResponse(
                     session.getId(),
                     presignedUrl,
@@ -730,7 +751,11 @@ public class LivestreamService {
                     session.getTitle(),
                     session.getStartedAt(),
                     session.getEndedAt(),
-                    durationSec
+                    durationSec,
+                    session.getRecordingReadyAt(),
+                    session.getRecordingRetentionExpiresAt(),
+                    session.getRecordingRetentionDays(),
+                    session.getRecordingRetentionPolicy()
             );
         }
     }
@@ -756,8 +781,158 @@ public class LivestreamService {
                 session.getStartedAt(),
                 session.getEndedAt(),
                 durationSec,
-                session.getS3Url() != null && !session.getS3Url().isBlank()
+                session.getS3Url() != null && !session.getS3Url().isBlank(),
+                session.getRecordingReadyAt(),
+                session.getRecordingRetentionExpiresAt(),
+                session.getRecordingRetentionDays(),
+                session.getRecordingRetentionPolicy()
         );
+    }
+
+    private String normalizeRecordingKey(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            throw new AppException(
+                    "LIV_RECORDING_KEY_INVALID",
+                    "Recording object key is missing",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        String key = raw.trim().replace('\\', '/');
+        if (key.startsWith("s3://")) {
+            URI uri = URI.create(key);
+            if (StringUtils.hasText(uri.getHost())
+                    && StringUtils.hasText(awsBucketName)
+                    && !awsBucketName.equals(uri.getHost())) {
+                throw new AppException(
+                        "LIV_RECORDING_BUCKET_MISMATCH",
+                        "Recording object belongs to a different S3 bucket",
+                        HttpStatus.BAD_REQUEST);
+            }
+            key = trimLeadingSlash(uri.getPath());
+        } else if (key.startsWith("http://") || key.startsWith("https://")) {
+            URI uri = URI.create(key);
+            key = trimLeadingSlash(uri.getPath());
+            if (StringUtils.hasText(awsBucketName) && key.startsWith(awsBucketName + "/")) {
+                key = key.substring(awsBucketName.length() + 1);
+            }
+        } else {
+            key = trimLeadingSlash(key);
+        }
+
+        if (!key.startsWith("recordings/")
+                || key.contains("..")
+                || !key.toLowerCase().endsWith(".mp4")) {
+            throw new AppException(
+                    "LIV_RECORDING_KEY_INVALID",
+                    "Recording object key is outside the livestream recording namespace",
+                    HttpStatus.BAD_REQUEST);
+        }
+        return key;
+    }
+
+    private String trimLeadingSlash(String value) {
+        String out = value == null ? "" : value.trim();
+        while (out.startsWith("/")) {
+            out = out.substring(1);
+        }
+        return out;
+    }
+
+    private void ensureRecordingNotExpired(LivestreamSession session) {
+        Instant expiresAt = session.getRecordingRetentionExpiresAt();
+        if (expiresAt != null && Instant.now().isAfter(expiresAt)) {
+            throw new AppException(
+                    "LIV_RECORDING_EXPIRED",
+                    "Recording retention window has expired",
+                    HttpStatus.GONE);
+        }
+    }
+
+    private int normalizedRetentionDays() {
+        return recordingRetentionDays > 0 ? recordingRetentionDays : 30;
+    }
+
+    private long normalizedReplayUrlTtlMinutes() {
+        return replayUrlTtlMinutes > 0 ? replayUrlTtlMinutes : 120L;
+    }
+
+    private String normalizedRetentionPolicy() {
+        return StringUtils.hasText(recordingRetentionPolicy)
+                ? recordingRetentionPolicy.trim()
+                : "DELETE_AFTER_RETENTION";
+    }
+
+    private Map<String, Object> liveViewerAuditPayload(LivestreamSession session) {
+        Map<String, Object> payload = baseSessionAuditPayload(session);
+        payload.put("viewerMode", "LIVE");
+        payload.put("livekitRoomId", session.getLivekitRoomId());
+        return payload;
+    }
+
+    private Map<String, Object> recordingReadyAuditPayload(LivestreamSession session, String s3Key) {
+        Map<String, Object> payload = baseSessionAuditPayload(session);
+        payload.put("recordingKeySha256", HashUtils.sha256(s3Key));
+        payload.put("retentionProof", true);
+        return payload;
+    }
+
+    private Map<String, Object> replayUrlAuditPayload(
+            LivestreamSession session, String s3Key, Instant urlExpiresAt, Duration ttl) {
+        Map<String, Object> payload = baseSessionAuditPayload(session);
+        payload.put("viewerMode", "REPLAY");
+        payload.put("urlExpiresAt", urlExpiresAt.toString());
+        payload.put("urlTtlSeconds", ttl.toSeconds());
+        payload.put("recordingKeySha256", HashUtils.sha256(s3Key));
+        return payload;
+    }
+
+    private Map<String, Object> baseSessionAuditPayload(LivestreamSession session) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sessionId", session.getId());
+        payload.put("tourId", session.getTourId());
+        payload.put("operationPlanItemId", session.getOperationPlanItemId());
+        payload.put("operationVehicleId", session.getOperationVehicleId());
+        payload.put("checkpointId", session.getCheckpointId());
+        payload.put("audienceScope", session.getAudienceScope() == null ? null : session.getAudienceScope().name());
+        payload.put("status", session.getStatus() == null ? null : session.getStatus().name());
+        putInstant(payload, "startedAt", session.getStartedAt());
+        putInstant(payload, "endedAt", session.getEndedAt());
+        putInstant(payload, "recordingReadyAt", session.getRecordingReadyAt());
+        putInstant(payload, "recordingRetentionExpiresAt", session.getRecordingRetentionExpiresAt());
+        payload.put("recordingRetentionDays", session.getRecordingRetentionDays());
+        payload.put("recordingRetentionPolicy", session.getRecordingRetentionPolicy());
+        return payload;
+    }
+
+    private void putInstant(Map<String, Object> payload, String key, Instant value) {
+        if (value != null) {
+            payload.put(key, value.toString());
+        }
+    }
+
+    private void recordLivestreamAudit(
+            LivestreamSession session, UUID actorAccountId, String action, Map<String, Object> payload) {
+        jdbcTemplate.update("""
+                INSERT INTO audit_logs
+                    (id, domain, action, actor_account_id, target_id, target_type, payload, created_at)
+                VALUES (?, 'LIVESTREAM', ?, ?, ?, 'LIVESTREAM_SESSION', ?::jsonb, now())
+                """,
+                UUID.randomUUID(),
+                action,
+                actorAccountId,
+                session.getId(),
+                toJson(payload));
+    }
+
+    private String toJson(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new AppException(
+                    "LIV_AUDIT_PAYLOAD_INVALID",
+                    "Unable to serialize livestream audit payload",
+                    HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     private LivestreamSession resolveWatchableSession(UUID tourId, UUID userId, UUID sessionId) {
