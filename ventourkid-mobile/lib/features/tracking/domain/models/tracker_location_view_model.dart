@@ -6,6 +6,9 @@ class TrackerLocationViewModel {
     required this.longitude,
     required this.signalStatus,
     this.deviceStatus,
+    this.vehicleLabel,
+    this.driverName,
+    this.driverPhone,
     required this.recordedAt,
     this.targetId,
     this.deviceId,
@@ -30,6 +33,9 @@ class TrackerLocationViewModel {
   final String? qualityStatus;
   final String signalStatus;
   final String? deviceStatus;
+  final String? vehicleLabel;
+  final String? driverName;
+  final String? driverPhone;
   final int? batteryLevel;
   final int? signalQuality;
   final String? sourceType;
@@ -57,6 +63,9 @@ class TrackerLocationViewModel {
       qualityStatus: json['qualityStatus'] as String?,
       signalStatus: json['signalStatus'] as String? ?? 'UNKNOWN',
       deviceStatus: json['deviceStatus'] as String?,
+      vehicleLabel: json['vehicleLabel'] as String?,
+      driverName: json['driverName'] as String?,
+      driverPhone: json['driverPhone'] as String?,
       batteryLevel: (json['batteryLevel'] as num?)?.toInt(),
       signalQuality: (json['signalQuality'] as num?)?.toInt(),
       sourceType: json['sourceType'] as String?,
@@ -79,6 +88,9 @@ class TrackerLocationViewModel {
       qualityStatus: qualityStatus,
       signalStatus: signalStatus ?? this.signalStatus,
       deviceStatus: deviceStatus,
+      vehicleLabel: vehicleLabel,
+      driverName: driverName,
+      driverPhone: driverPhone,
       batteryLevel: batteryLevel,
       signalQuality: signalQuality,
       sourceType: sourceType,
@@ -101,6 +113,9 @@ class TrackerLocationViewModel {
       'qualityStatus': qualityStatus,
       'signalStatus': signalStatus,
       'deviceStatus': deviceStatus,
+      'vehicleLabel': vehicleLabel,
+      'driverName': driverName,
+      'driverPhone': driverPhone,
       'batteryLevel': batteryLevel,
       'signalQuality': signalQuality,
       'sourceType': sourceType,

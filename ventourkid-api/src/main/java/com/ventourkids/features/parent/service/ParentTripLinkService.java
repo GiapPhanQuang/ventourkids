@@ -89,7 +89,7 @@ public class ParentTripLinkService {
                   AND ptl.id IS NULL
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
-                  AND b.status IN ('CONFIRMED', 'COMPLETED')
+                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 GROUP BY op.id, b.id, sch.name, tp.name, b.desired_tour_date
                 ORDER BY b.desired_tour_date ASC, MAX(brs.updated_at) DESC NULLS LAST
@@ -282,7 +282,7 @@ public class ParentTripLinkService {
                   AND brs.parent_phone_hash = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
-                  AND b.status IN ('CONFIRMED', 'COMPLETED')
+                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY b.desired_tour_date ASC, brs.updated_at DESC NULLS LAST
                 LIMIT 1
@@ -354,7 +354,7 @@ public class ParentTripLinkService {
                   AND brs.parent_phone_hash = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
-                  AND b.status IN ('CONFIRMED', 'COMPLETED')
+                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                   AND (brs.identity_number_hash = ? OR brs.fallback_key_hash = ?)
                 ORDER BY b.desired_tour_date ASC, brs.updated_at DESC NULLS LAST
@@ -408,7 +408,7 @@ public class ParentTripLinkService {
                   AND ptl.id IS NULL
                   AND brs.roster_status = 'ACTIVE'
                   AND brs.anonymized_at IS NULL
-                  AND b.status IN ('CONFIRMED', 'COMPLETED')
+                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY brs.updated_at DESC NULLS LAST
                 LIMIT 1

@@ -102,13 +102,14 @@ function TrackerRow({ location, eta, selected, onSelect }) {
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 750 }}>
-            {location.targetType === 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : 'Xe tour'}
+            {location.targetType === 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : (location.vehicleLabel || 'Xe chưa có thông tin')}
           </Typography>
           <Typography variant="caption" sx={{ color: state.color, fontWeight: 700 }}>{state.label}</Typography>
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
           {location.deviceCode || location.assignmentId?.slice(0, 8) || 'Chưa có mã'} · {location.latitude == null || location.longitude == null ? 'Chưa nhận vị trí' : formatTime(location.recordedAt)}
         </Typography>
+        {location.targetType === 'VEHICLE' && (location.driverName || location.driverPhone) && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{location.driverName || 'Chưa rõ tài xế'}{location.driverPhone ? ` · ${location.driverPhone}` : ''}</Typography>}
         {eta?.estimatedArrivalAt && (
           <Typography variant="caption" color={eta.delayed ? 'warning.main' : 'text.secondary'}>
             ETA {formatTime(eta.estimatedArrivalAt)}

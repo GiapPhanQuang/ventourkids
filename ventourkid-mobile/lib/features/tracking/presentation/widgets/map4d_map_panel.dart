@@ -54,7 +54,7 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         zIndex: 100 + index.toDouble(),
         consumeTapEvents: true,
         infoWindow: MFInfoWindow(
-          title: location.targetType == 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : 'Xe tour',
+          title: location.targetType == 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : (location.vehicleLabel ?? 'Xe chưa có thông tin'),
           snippet: '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}%',
         ),
         onTap: () => setState(() => _selectedLocation = location),

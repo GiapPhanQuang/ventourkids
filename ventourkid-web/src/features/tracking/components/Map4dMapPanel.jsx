@@ -58,6 +58,19 @@ function timeLabel(value) {
     .format(new Date(value))
 }
 
+function checkpointMarker(checkpoint, index) {
+  switch (checkpoint?.kind) {
+    case 'PICKUP':
+      return { label: 'Đ', title: 'Điểm đón' }
+    case 'DROPOFF':
+      return { label: 'T', title: 'Điểm trả' }
+    case 'MEAL':
+      return { label: 'Ă', title: 'Điểm ăn' }
+    default:
+      return { label: String(index + 1), title: `Điểm đến ${index + 1}` }
+  }
+}
+
 export default function Map4dMapPanel({ locations = [], checkpoints = [], selectedId, onSelectLocation, style }) {
   const nodeRef = useRef(null)
   const mapRef = useRef(null)
@@ -122,11 +135,12 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
     const map = mapRef.current
 
     validCheckpoints.forEach((checkpoint, index) => {
+      const markerInfo = checkpointMarker(checkpoint, index)
       const marker = new map4d.Marker({
         map,
         position: coordinateOf(checkpoint),
-        title: `${index === 0 ? 'Trường xuất phát' : `Điểm ${index + 1}`}: ${checkpoint.name}`,
-        label: index === 0 || checkpoint.checkpointType === 'SCHOOL' ? 'T' : String(index + 1),
+        title: `${markerInfo.title}: ${checkpoint.name}`,
+        label: markerInfo.label,
         zIndex: 5 + index,
       })
       marker.setMap?.(map)
