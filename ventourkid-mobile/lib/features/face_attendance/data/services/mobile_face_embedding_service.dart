@@ -66,7 +66,7 @@ class MobileFaceEmbeddingService {
 
   static const defaultModelAssetPath = 'assets/models/insightface_mobile.onnx';
   static const modelName = 'InsightFace';
-  static const modelVersion = 'buffalo_l';
+  static const modelVersion = 'buffalo_l-mobile-onnx-v1';
   static const _inputWidth = 112;
   static const _inputHeight = 112;
   static const _inputChannels = 3;
@@ -538,17 +538,19 @@ class MobileFaceEmbeddingService {
         pose: pose,
       );
     }
-    final offCenter = centerOffsetX > maxOffsetX || switch (pose) {
-      MobileFacePose.up when relaxed =>
-        normalizedCenterY > 0.14 || normalizedCenterY < -0.44,
-      MobileFacePose.up =>
-        normalizedCenterY > 0.10 || normalizedCenterY < -0.36,
-      MobileFacePose.down when relaxed =>
-        normalizedCenterY < -0.14 || normalizedCenterY > 0.44,
-      MobileFacePose.down =>
-        normalizedCenterY < -0.10 || normalizedCenterY > 0.36,
-      _ => centerOffsetY > maxOffsetY,
-    };
+    final offCenter =
+        centerOffsetX > maxOffsetX ||
+        switch (pose) {
+          MobileFacePose.up when relaxed =>
+            normalizedCenterY > 0.14 || normalizedCenterY < -0.44,
+          MobileFacePose.up =>
+            normalizedCenterY > 0.10 || normalizedCenterY < -0.36,
+          MobileFacePose.down when relaxed =>
+            normalizedCenterY < -0.14 || normalizedCenterY > 0.44,
+          MobileFacePose.down =>
+            normalizedCenterY < -0.10 || normalizedCenterY > 0.36,
+          _ => centerOffsetY > maxOffsetY,
+        };
     if (offCenter) {
       return MobileFaceDetectionResult(
         ready: false,
@@ -581,8 +583,7 @@ class MobileFaceEmbeddingService {
         'Quay mặt nhẹ sang phải.',
       MobileFacePose.left when yaw > (relaxed ? -2 : -8) =>
         'Quay mặt nhẹ sang trái.',
-      MobileFacePose.up when pitch < (relaxed ? 4 : 8) =>
-        'Ngẩng mặt nhẹ lên.',
+      MobileFacePose.up when pitch < (relaxed ? 4 : 8) => 'Ngẩng mặt nhẹ lên.',
       MobileFacePose.down when pitch > (relaxed ? -4 : -8) =>
         'Cúi mặt nhẹ xuống.',
       _ => null,

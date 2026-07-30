@@ -180,12 +180,11 @@ public class ElasticsearchSyncService {
                 mediaId);
         List<Map<String, Object>> matches = jdbcTemplate.queryForList("""
                 SELECT
-                    NULLIF(COALESCE(fm->>'studentId', fm->>'student_id'), '') AS student_id,
-                    NULLIF(COALESCE(fm->>'studentDisplayName', fm->>'student_display_name'), '') AS student_display_name
-                FROM tour_media tm,
-                     jsonb_array_elements(COALESCE(tm.face_matches, '[]'::jsonb)) AS fm
-                WHERE tm.id = ?
-                  AND NULLIF(COALESCE(fm->>'studentId', fm->>'student_id'), '') IS NOT NULL
+                    mfm.student_id,
+                    mfm.student_display_name
+                FROM media_face_matches mfm
+                WHERE mfm.media_id = ?
+                  AND mfm.student_id IS NOT NULL
                 """,
                 mediaId);
         doc.put("taggedStudents", matches.stream()

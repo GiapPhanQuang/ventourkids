@@ -1246,8 +1246,10 @@ public class FaceVectorService {
     }
 
     private void validateEmbeddingModel(String modelName, String modelVersion) {
+        String trimmedModelVersion = trimToEmpty(modelVersion);
         if (!expectedFaceModelName.equalsIgnoreCase(trimToEmpty(modelName))
-                || !expectedFaceModelVersion.equalsIgnoreCase(trimToEmpty(modelVersion))) {
+                || (!expectedFaceModelVersion.equalsIgnoreCase(trimmedModelVersion)
+                && !(expectedFaceModelVersion + "-mobile-onnx-v1").equalsIgnoreCase(trimmedModelVersion))) {
             throw new AppException(
                     "FACE-021",
                     "Face embedding model must be " + expectedFaceModelName + "/" + expectedFaceModelVersion,

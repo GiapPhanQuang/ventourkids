@@ -8,13 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -80,10 +75,6 @@ public class TourMedia {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "face_matches", nullable = false, columnDefinition = "jsonb")
-    private List<java.util.Map<String, Object>> faceMatches = new ArrayList<>();
-
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();
@@ -97,10 +88,6 @@ public class TourMedia {
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
-    }
-
-    public void addFaceMatch(Map<String, Object> match) {
-        faceMatches.add(match);
     }
 
     public UUID getId() {
@@ -247,11 +234,4 @@ public class TourMedia {
         return updatedAt;
     }
 
-    public List<Map<String, Object>> getFaceMatches() {
-        return faceMatches;
-    }
-
-    public void setFaceMatches(List<Map<String, Object>> faceMatches) {
-        this.faceMatches = faceMatches != null ? faceMatches : new ArrayList<>();
-    }
 }
