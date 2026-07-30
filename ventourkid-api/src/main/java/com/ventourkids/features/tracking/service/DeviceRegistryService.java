@@ -213,8 +213,8 @@ public class DeviceRegistryService {
         return device;
     }
 
-    public Page<GpsDevice> search(String keyword, String credentialStatus, String trackerState, Pageable pageable) {
-        return gpsDeviceRepository.search(keyword, credentialStatus, trackerState, pageable);
+    public Page<GpsDevice> search(String keyword, String credentialStatus, String deviceStatus, Pageable pageable) {
+        return gpsDeviceRepository.search(keyword, credentialStatus, deviceStatus, pageable);
     }
 
     public GpsDevice getDeviceByCode(String deviceCode) {

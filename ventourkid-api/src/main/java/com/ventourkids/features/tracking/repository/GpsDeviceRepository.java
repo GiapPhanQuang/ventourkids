@@ -23,10 +23,10 @@ public interface GpsDeviceRepository extends JpaRepository<GpsDevice, UUID> {
                    OR LOWER(d.deviceCode) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%'))
                    OR LOWER(d.credentialRef) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
               AND (:credentialStatus IS NULL OR d.credentialStatus = CAST(:credentialStatus AS string))
-              AND (:trackerState IS NULL OR d.trackerState = CAST(:trackerState AS string))
+              AND (:deviceStatus IS NULL OR d.deviceStatus = CAST(:deviceStatus AS string))
             """)
     Page<GpsDevice> search(@Param("keyword") String keyword,
             @Param("credentialStatus") String credentialStatus,
-            @Param("trackerState") String trackerState,
+            @Param("deviceStatus") String deviceStatus,
             Pageable pageable);
 }
