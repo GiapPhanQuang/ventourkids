@@ -9,6 +9,7 @@ enum ParentQuickActionKind {
   livestream,
   postTourHistory,
   media,
+  newsfeed,
   trackingMap,
   aiAssistant,
   faceEnroll,

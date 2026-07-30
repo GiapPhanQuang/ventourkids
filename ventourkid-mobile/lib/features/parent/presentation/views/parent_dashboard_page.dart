@@ -48,6 +48,17 @@ class ParentDashboardPage extends ConsumerWidget {
     context.push('/media/timeline?tourId=$tourId');
   }
 
+  void _openNewsfeed(BuildContext context, ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    final queryParameters = <String, String>{'title': 'Newsfeed phụ huynh'};
+    queryParameters['actor'] = 'Phụ huynh';
+    if (tourId != null) {
+      queryParameters['tourId'] = tourId;
+    }
+    final uri = Uri(path: '/newsfeed', queryParameters: queryParameters);
+    context.push(uri.toString());
+  }
+
   void _openFaceEnroll(BuildContext context, ParentDashboardData data) {
     final child = data.child;
     if (child == null) {
@@ -131,6 +142,8 @@ class ParentDashboardPage extends ConsumerWidget {
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
         _openMediaTimeline(context, data);
+      case ParentQuickActionKind.newsfeed:
+        _openNewsfeed(context, data);
       case ParentQuickActionKind.trackingMap:
         context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
@@ -775,7 +788,7 @@ class ParentDashboardPage extends ConsumerWidget {
               ),
               const SizedBox(height: 20),
               _QuickAccessSection(
-                actions: data.quickActions,
+                actions: _withNewsfeedAction(data.quickActions),
                 onPressed: (action) =>
                     _openQuickAction(context, ref, data, action),
               ),
@@ -1031,6 +1044,20 @@ class _QuickAccessSection extends StatelessWidget {
   }
 }
 
+List<ParentQuickAction> _withNewsfeedAction(List<ParentQuickAction> actions) {
+  final hasNewsfeed = actions.any(
+    (action) => action.kind == ParentQuickActionKind.newsfeed,
+  );
+  if (hasNewsfeed) return actions;
+  return [
+    const ParentQuickAction(
+      kind: ParentQuickActionKind.newsfeed,
+      label: 'Newsfeed',
+    ),
+    ...actions,
+  ];
+}
+
 class _QuickAccessButton extends StatelessWidget {
   const _QuickAccessButton({required this.action, required this.onPressed});
 
@@ -1048,6 +1075,7 @@ class _QuickAccessButton extends StatelessWidget {
     ParentQuickActionKind.livestream => Icons.videocam_outlined,
     ParentQuickActionKind.postTourHistory => Icons.history_outlined,
     ParentQuickActionKind.media => Icons.photo_library_outlined,
+    ParentQuickActionKind.newsfeed => Icons.dynamic_feed_outlined,
     ParentQuickActionKind.trackingMap => Icons.map_outlined,
     ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
     ParentQuickActionKind.faceEnroll => Icons.face_retouching_natural_rounded,
@@ -1122,7 +1150,7 @@ class _ChildProfileSummary extends StatelessWidget {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: children.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (context, index) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final item = children[index];
                 final selected = child?.rosterStudentId == item.rosterStudentId;

@@ -21,6 +21,8 @@ import '../features/livestream/presentation/viewmodels/livestream_view_model.dar
 import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
 import '../features/media/data/datasources/media_activity_local_data_source.dart';
 import '../features/media/data/datasources/media_remote_data_source.dart';
+import '../features/newsfeed/data/datasources/newsfeed_metadata_local_data_source.dart';
+import '../features/newsfeed/data/datasources/newsfeed_remote_data_source.dart';
 
 import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
 import '../features/parent/data/datasources/parent_dashboard_remote_data_source.dart';
@@ -129,6 +131,17 @@ final mediaActivityLocalDataSourceProvider =
       return const MediaActivityLocalDataSourceImpl();
     });
 
+final newsfeedRemoteDataSourceProvider = Provider<NewsfeedRemoteDataSource>((
+  ref,
+) {
+  return NewsfeedRemoteDataSourceImpl(ref.watch(dioClientProvider));
+});
+
+final newsfeedMetadataLocalDataSourceProvider =
+    Provider<NewsfeedMetadataLocalDataSource>((ref) {
+      return const NewsfeedMetadataLocalDataSourceImpl();
+    });
+
 final attendanceRemoteDataSourceProvider = Provider<AttendanceRemoteDataSource>(
   (ref) {
     return AttendanceRemoteDataSourceImpl(ref.watch(dioClientProvider));
@@ -173,5 +186,5 @@ final incidentRepositoryProvider = Provider<IncidentRepository>(
 
 final incidentViewModelProvider =
     StateNotifierProvider<IncidentViewModel, IncidentViewState>(
-  (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
-);
+      (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
+    );

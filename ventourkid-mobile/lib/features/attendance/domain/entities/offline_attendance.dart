@@ -144,6 +144,8 @@ class AttendanceSessionDraft {
     required this.status,
     required this.studentCount,
     required this.startedAt,
+    this.sessionName,
+    this.sessionType,
   });
 
   final String sessionId;
@@ -154,6 +156,8 @@ class AttendanceSessionDraft {
   final String status;
   final int studentCount;
   final DateTime startedAt;
+  final String? sessionName;
+  final String? sessionType;
 
   factory AttendanceSessionDraft.fromJson(Map<String, dynamic> json) {
     return AttendanceSessionDraft(
@@ -165,6 +169,8 @@ class AttendanceSessionDraft {
       status: json['status']?.toString() ?? 'OPEN',
       studentCount: int.tryParse(json['studentCount']?.toString() ?? '') ?? 0,
       startedAt: _parseDate(json['startedAt']) ?? DateTime.now().toUtc(),
+      sessionName: json['sessionName']?.toString(),
+      sessionType: json['sessionType']?.toString(),
     );
   }
 
@@ -178,7 +184,52 @@ class AttendanceSessionDraft {
       'status': status,
       'studentCount': studentCount,
       'startedAt': startedAt.toUtc().toIso8601String(),
+      'sessionName': sessionName,
+      'sessionType': sessionType,
     };
+  }
+}
+
+class AttendanceSessionSummary {
+  const AttendanceSessionSummary({
+    required this.sessionId,
+    required this.checkpointId,
+    required this.status,
+    required this.summary,
+    this.sessionName,
+    this.sessionType,
+    this.startedAt,
+    this.closedAt,
+  });
+
+  final String sessionId;
+  final String checkpointId;
+  final String status;
+  final Map<String, int> summary;
+  final String? sessionName;
+  final String? sessionType;
+  final DateTime? startedAt;
+  final DateTime? closedAt;
+
+  factory AttendanceSessionSummary.fromJson(Map<String, dynamic> json) {
+    final summary = json['summary'];
+    return AttendanceSessionSummary(
+      sessionId: json['sessionId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'OPEN',
+      sessionName: json['sessionName']?.toString(),
+      sessionType: json['sessionType']?.toString(),
+      startedAt: _parseDate(json['startedAt']),
+      closedAt: _parseDate(json['closedAt']),
+      summary: summary is Map
+          ? summary.map(
+              (key, value) => MapEntry(
+                key.toString(),
+                int.tryParse(value?.toString() ?? '') ?? 0,
+              ),
+            )
+          : const {},
+    );
   }
 }
 

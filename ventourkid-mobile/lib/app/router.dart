@@ -20,6 +20,7 @@ import '../features/livestream/presentation/views/parent_livestream_viewer_page.
 import '../features/livestream/presentation/views/parent_replay_history_page.dart';
 import '../features/livestream/presentation/views/parent_replay_player_page.dart';
 import '../features/media/presentation/views/media_timeline_page.dart';
+import '../features/newsfeed/presentation/views/newsfeed_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
@@ -255,6 +256,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               state.uri.queryParameters['tourId'] ??
               '';
           return MediaTimelinePage(tourId: tourId);
+        },
+      ),
+      GoRoute(
+        path: '/newsfeed',
+        builder: (context, state) {
+          final tourId =
+              state.extra as String? ??
+              state.uri.queryParameters['tourId'] ??
+              '';
+          return NewsfeedPage(
+            tourId: tourId.isEmpty ? null : tourId,
+            title: state.uri.queryParameters['title'],
+            actorLabel: state.uri.queryParameters['actor'],
+          );
         },
       ),
       GoRoute(

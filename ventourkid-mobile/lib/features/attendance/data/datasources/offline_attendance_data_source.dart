@@ -11,6 +11,8 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId);
 
+  Future<List<AttendanceSessionSummary>> listSessions(String tourId);
+
   Future<List<AttendanceStudent>> listStudents(String tourId);
 
   Future<AttendanceSessionDraft> startSession({
@@ -18,9 +20,12 @@ abstract interface class AttendanceRemoteDataSource {
     required String tourId,
     required String checkpointId,
     required String operationVehicleId,
+    String? sessionName,
     String sessionType = 'MANUAL',
     List<String> groupIds = const [],
   });
+
+  Future<AttendanceSessionResults> closeSession(String sessionId);
 
   Future<List<OfflineFaceTemplate>> listFaceTemplates(String tourId);
 
@@ -59,6 +64,16 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<List<AttendanceSessionSummary>> listSessions(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/sessions',
+    );
+    return _dataList(
+      response.data,
+    ).map(AttendanceSessionSummary.fromJson).toList();
+  }
+
+  @override
   Future<List<AttendanceStudent>> listStudents(String tourId) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours/$tourId/students',
@@ -72,6 +87,7 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
     required String tourId,
     required String checkpointId,
     required String operationVehicleId,
+    String? sessionName,
     String sessionType = 'MANUAL',
     List<String> groupIds = const [],
   }) async {
@@ -82,6 +98,8 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
         'tourId': tourId,
         'checkpointId': checkpointId,
         'operationVehicleId': operationVehicleId,
+        if (sessionName != null && sessionName.trim().isNotEmpty)
+          'sessionName': sessionName.trim(),
         'sessionType': sessionType,
         if (groupIds.isNotEmpty) 'groupIds': groupIds,
       },
@@ -95,8 +113,18 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       'planItemId': planItemId,
       'tourId': tourId,
       'operationVehicleId': operationVehicleId,
+      'sessionName': sessionName,
+      'sessionType': sessionType,
       'startedAt': DateTime.now().toUtc().toIso8601String(),
     });
+  }
+
+  @override
+  Future<AttendanceSessionResults> closeSession(String sessionId) async {
+    await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/sessions/$sessionId/close',
+    );
+    return getSessionResults(sessionId);
   }
 
   @override
@@ -421,6 +449,10 @@ class OfflineAttendanceRepository {
     return checkpoints;
   }
 
+  Future<List<AttendanceSessionSummary>> refreshSessions(String tourId) {
+    return _remote.listSessions(tourId);
+  }
+
   Future<List<AttendanceStudent>> getCachedStudents(String tourId) {
     return _local.getCachedStudents(tourId);
   }
@@ -440,6 +472,7 @@ class OfflineAttendanceRepository {
     required String tourId,
     required String checkpointId,
     required String operationVehicleId,
+    String? sessionName,
     String sessionType = 'MANUAL',
   }) async {
     AttendanceSessionDraft session;
@@ -449,6 +482,7 @@ class OfflineAttendanceRepository {
         tourId: tourId,
         checkpointId: checkpointId,
         operationVehicleId: operationVehicleId,
+        sessionName: sessionName,
         sessionType: sessionType,
       );
     } on Object catch (error) {
@@ -464,6 +498,8 @@ class OfflineAttendanceRepository {
         status: 'OPEN',
         studentCount: students.length,
         startedAt: now,
+        sessionName: sessionName,
+        sessionType: sessionType,
       );
     }
     await _local.saveActiveSession(session);
@@ -482,6 +518,10 @@ class OfflineAttendanceRepository {
 
   Future<AttendanceSessionResults> getSessionResults(String sessionId) {
     return _remote.getSessionResults(sessionId);
+  }
+
+  Future<AttendanceSessionResults> closeSession(String sessionId) {
+    return _remote.closeSession(sessionId);
   }
 
   Future<AttendanceRecordItem> overrideRecord({

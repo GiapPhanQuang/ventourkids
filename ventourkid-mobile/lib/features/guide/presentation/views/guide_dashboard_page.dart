@@ -1,4 +1,3 @@
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -120,7 +119,8 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    onTap: () => _showAttendanceOptions(context),
+                    onTap: () =>
+                        _openTourScopedRoute(context, '/attendance/offline'),
                   ),
                   _buildActionCard(
                     title: 'Phát sóng Livestream',
@@ -143,6 +143,16 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                     ),
                     onTap: () =>
                         _openTourScopedRoute(context, '/media/timeline'),
+                  ),
+                  _buildActionCard(
+                    title: 'Newsfeed',
+                    icon: Icons.newspaper_outlined,
+                    gradient: LinearGradient(
+                      colors: [Colors.teal.shade400, Colors.blueGrey.shade700],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => _openNewsfeed(context),
                   ),
                   _buildActionCard(
                     title: 'Quản lý lịch trình',
@@ -190,88 +200,25 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     context.push('$route?tourId=$tourId');
   }
 
-  Future<void> _showAttendanceOptions(BuildContext context) {
+  void _openNewsfeed(BuildContext context) {
     final tourId = _activeTourId;
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppTheme.surfaceLowest,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Chọn kiểu điểm danh',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                leading: const Icon(Icons.face_retouching_natural_outlined),
-                title: const Text('Khuôn mặt'),
-                subtitle: const Text(
-                  'Có mạng quét qua server, mất mạng tự dùng ONNX offline',
-                ),
-                onTap: () async {
-                  Navigator.of(sheetContext).pop();
-                  if (tourId == null || tourId.isEmpty) {
-                    _showNoActiveTour(context);
-                    return;
-                  }
-                  final connection = await Connectivity().checkConnectivity();
-                  final isOnline = connection.any(
-                    (result) => result != ConnectivityResult.none,
-                  );
-                  if (!context.mounted) return;
-                  final route = isOnline
-                      ? Uri(
-                          path: '/face-attendance',
-                          queryParameters: {'tourId': tourId},
-                        ).toString()
-                      : Uri(
-                          path: '/attendance/offline',
-                          queryParameters: {'mode': 'face', 'tourId': tourId},
-                        ).toString();
-                  context.push(route);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.fact_check_outlined),
-                title: const Text('Thủ công'),
-                subtitle: const Text(
-                  'Xem danh sách học sinh và cập nhật trạng thái',
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  if (tourId == null || tourId.isEmpty) {
-                    _showNoActiveTour(context);
-                    return;
-                  }
-                  context.push(
-                    Uri(
-                      path: '/attendance/offline',
-                      queryParameters: {'mode': 'manual', 'tourId': tourId},
-                    ).toString(),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+    if (tourId == null || tourId.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Chưa có tour đang quản lý.')),
+        );
+      return;
+    }
+    final uri = Uri(
+      path: '/newsfeed',
+      queryParameters: {
+        'tourId': tourId,
+        'title': 'Newsfeed tour guide',
+        'actor': 'Tour guide',
+      },
     );
-  }
-
-  void _showNoActiveTour(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Chưa có tour đang hoạt động.')),
-      );
+    context.push(uri.toString());
   }
 
   Widget _buildTourSection() {

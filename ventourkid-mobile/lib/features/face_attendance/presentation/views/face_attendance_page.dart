@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -258,15 +258,25 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       final result = await _captureAttendance(file, tour, checkpointId);
       if (!mounted) return;
       final accepted = _isAttendanceAccepted(result);
+      final matchedStudent = _studentForResult(result);
       setState(() {
         _attendanceResult = accepted ? result : null;
-        _message = accepted ? 'Điểm danh thành công.' : null;
+        _message = accepted
+            ? '${matchedStudent?.fullName ?? 'Học sinh'}${matchedStudent?.className == null ? '' : ' - lớp ${matchedStudent!.className}'} đã quét thành công. Chuẩn bị quét học sinh tiếp theo.'
+            : null;
         _error = accepted ? null : _attendanceResultMessage(result);
         if (!accepted) {
           _capturedFile = null;
           _scanRound += 1;
         }
       });
+      if (accepted) {
+        Future<void>.delayed(const Duration(milliseconds: 1400), () {
+          if (mounted && !_processing) {
+            _resetScan();
+          }
+        });
+      }
       if (!accepted) {
         await _deleteQuietly(file.path);
       }

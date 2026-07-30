@@ -38,9 +38,11 @@ class OfflineAttendancePage extends ConsumerStatefulWidget {
 
 class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   final _searchController = TextEditingController();
+  final _sessionNameController = TextEditingController();
 
   List<AttendanceTour> _tours = const [];
   List<AttendanceCheckpoint> _checkpoints = const [];
+  List<AttendanceSessionSummary> _sessions = const [];
   List<AttendanceStudent> _students = const [];
   List<OfflineFaceTemplate> _faceTemplates = const [];
   List<OfflineAttendanceMark> _queue = const [];
@@ -54,10 +56,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   XFile? _lastFaceFile;
   bool _loading = true;
   bool _loadingCheckpoints = false;
+  bool _loadingSessions = false;
   bool _loadingStudents = false;
   bool _loadingFaceTemplates = false;
   bool _loadingResults = false;
   bool _startingSession = false;
+  bool _closingSession = false;
   bool _processingFace = false;
   bool _syncing = false;
   bool _hasConnection = true;
@@ -85,6 +89,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   void dispose() {
     _connectivitySubscription?.cancel();
     _searchController.dispose();
+    _sessionNameController.dispose();
     super.dispose();
   }
 
@@ -192,6 +197,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       if (selectedTourId != null) {
         await Future.wait([
           _loadCheckpoints(selectedTourId, refresh: true),
+          _loadSessions(selectedTourId),
           _loadStudents(selectedTourId, refresh: true),
           _loadFaceTemplates(selectedTourId, refresh: true),
         ]);
@@ -314,6 +320,37 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
   }
 
+  Future<void> _loadSessions(String tourId) async {
+    if (!_hasConnection) {
+      if (mounted) {
+        setState(() => _sessions = const []);
+      }
+      return;
+    }
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    setState(() {
+      _loadingSessions = true;
+      _error = null;
+    });
+    try {
+      final sessions = await repository.refreshSessions(tourId);
+      if (!mounted) return;
+      setState(() => _sessions = sessions);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = _friendlyError(
+          error,
+          fallback: 'Chưa tải được danh sách session điểm danh.',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _loadingSessions = false);
+      }
+    }
+  }
+
   Future<void> _loadFaceTemplates(
     String tourId, {
     required bool refresh,
@@ -399,6 +436,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
             tourId: tourId,
             checkpointId: checkpointId,
             operationVehicleId: vehicleId,
+            sessionName: _sessionNameController.text,
             sessionType: _sessionType(mode ?? _mode),
           );
       final queue = await ref
@@ -416,6 +454,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
             'Đã mở phiên điểm danh cho ${session.studentCount} học sinh.';
       });
       if (_hasConnection) {
+        await _loadSessions(tourId);
         await _loadSessionResults();
       }
     } on Object catch (error) {
@@ -425,6 +464,97 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     } finally {
       if (mounted) {
         setState(() => _startingSession = false);
+      }
+    }
+  }
+
+  Future<void> _selectSession(AttendanceSessionSummary summary) async {
+    final tourId = _selectedTourId;
+    if (tourId == null) return;
+    final checkpoint = _checkpoints
+        .where((item) => item.checkpointId == summary.checkpointId)
+        .firstOrNull;
+    final session = AttendanceSessionDraft(
+      sessionId: summary.sessionId,
+      planItemId: checkpoint?.planItemId ?? _selectedPlanItemId ?? '',
+      tourId: tourId,
+      checkpointId: summary.checkpointId,
+      operationVehicleId: _selectedVehicleId ?? '',
+      status: summary.status,
+      studentCount: _students.length,
+      startedAt: summary.startedAt ?? DateTime.now().toUtc(),
+      sessionName: summary.sessionName,
+      sessionType: summary.sessionType,
+    );
+    try {
+      final results = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getSessionResults(summary.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _activeSession = session;
+        _selectedPlanItemId = checkpoint?.planItemId ?? _selectedPlanItemId;
+        _selectedCheckpointId = summary.checkpointId;
+        _sessionResults = results;
+        _mode = (summary.sessionType ?? '').toUpperCase() == 'FACE'
+            ? OfflineAttendanceMode.face
+            : OfflineAttendanceMode.manual;
+        _contentView = _AttendanceContentView.students;
+        _message = summary.status.toUpperCase() == 'CLOSED'
+            ? 'Session đã kết thúc. Danh sách bên dưới là kết quả đã chốt.'
+            : 'Đã chọn session điểm danh.';
+        _error = null;
+      });
+    } on Object catch (error) {
+      _setError(
+        _friendlyError(error, fallback: 'Chưa tải được session điểm danh.'),
+      );
+    }
+  }
+
+  Future<void> _closeSession() async {
+    final session = _activeSession;
+    if (session == null || session.sessionId.isEmpty) {
+      _setError('Chọn hoặc mở session trước khi kết thúc.');
+      return;
+    }
+    if (session.sessionId.startsWith('local-')) {
+      _setError('Session offline cần đồng bộ trước khi kết thúc trên server.');
+      return;
+    }
+    setState(() {
+      _closingSession = true;
+      _message = null;
+      _error = null;
+    });
+    try {
+      final results = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .closeSession(session.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _sessionResults = results;
+        _activeSession = AttendanceSessionDraft(
+          sessionId: session.sessionId,
+          planItemId: session.planItemId,
+          tourId: session.tourId,
+          checkpointId: session.checkpointId,
+          operationVehicleId: session.operationVehicleId,
+          status: 'CLOSED',
+          studentCount: session.studentCount,
+          startedAt: session.startedAt,
+          sessionName: session.sessionName,
+          sessionType: session.sessionType,
+        );
+        _message =
+            'Đã kết thúc session. Học sinh chưa điểm danh được tự động đánh vắng.';
+      });
+      await _loadSessions(session.tourId);
+    } on Object catch (error) {
+      _setError(_friendlyError(error, fallback: 'Chưa kết thúc được session.'));
+    } finally {
+      if (mounted) {
+        setState(() => _closingSession = false);
       }
     }
   }
@@ -588,8 +718,16 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       setState(() {
         _queue = queue;
         _lastFaceStudent = student;
-        _message = 'Điểm danh offline thành công. Sẽ đồng bộ khi có mạng.';
+        _message =
+            '${student.fullName}${student.className == null ? '' : ' - lớp ${student.className}'} đã điểm danh thành công. Chuẩn bị quét học sinh tiếp theo.';
         _error = null;
+      });
+      Future<void>.delayed(const Duration(milliseconds: 1400), () {
+        if (mounted &&
+            _mode == OfflineAttendanceMode.face &&
+            !_processingFace) {
+          _resetFaceScan();
+        }
       });
     } on Object catch (error) {
       if (!mounted) return;
@@ -726,6 +864,14 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     };
   }
 
+  List<AttendanceSessionSummary> get _sessionsForSelectedCheckpoint {
+    final checkpointId = _selectedCheckpointId;
+    if (checkpointId == null || checkpointId.isEmpty) return const [];
+    return _sessions
+        .where((session) => session.checkpointId == checkpointId)
+        .toList();
+  }
+
   int get _pendingCount =>
       _queue.where((record) => record.isPendingSync).length;
 
@@ -743,7 +889,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   }
 
   bool get _canMark =>
-      _activeSession != null && _activeSession!.tourId == _selectedTourId;
+      _activeSession != null &&
+      _activeSession!.tourId == _selectedTourId &&
+      _activeSession!.status.toUpperCase() == 'OPEN';
 
   bool get _canFaceScan =>
       _mode == OfflineAttendanceMode.face &&
@@ -896,6 +1044,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                   if (tourId == null) return;
                                   Future.wait([
                                     _loadCheckpoints(tourId, refresh: true),
+                                    _loadSessions(tourId),
                                     _loadStudents(tourId, refresh: true),
                                     _loadFaceTemplates(tourId, refresh: true),
                                   ]);
@@ -952,6 +1101,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                     _selectedPlanItemId = planItemId;
                                     _selectedCheckpointId =
                                         selected?.checkpointId;
+                                    _sessionResults = null;
                                   });
                                 },
                         ),
@@ -983,6 +1133,50 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                     _selectedVehicleId = vehicleId;
                                   });
                                 },
+                        ),
+                        const SizedBox(height: 10),
+                        _CheckpointSessionList(
+                          loading: _loadingSessions,
+                          sessions: _sessionsForSelectedCheckpoint,
+                          activeSessionId: _activeSession?.sessionId,
+                          onSessionSelected: _selectSession,
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _sessionNameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Tên session',
+                            prefixIcon: Icon(Icons.edit_note_outlined),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<OfflineAttendanceMode>(
+                            selected: {_mode},
+                            onSelectionChanged: (values) {
+                              if (values.isEmpty) return;
+                              setState(() {
+                                _mode = values.first;
+                                _contentView =
+                                    _mode == OfflineAttendanceMode.face
+                                    ? _AttendanceContentView.scanner
+                                    : _AttendanceContentView.students;
+                              });
+                            },
+                            segments: const [
+                              ButtonSegment(
+                                value: OfflineAttendanceMode.face,
+                                icon: Icon(Icons.face_retouching_natural),
+                                label: Text('Khuôn mặt'),
+                              ),
+                              ButtonSegment(
+                                value: OfflineAttendanceMode.manual,
+                                icon: Icon(Icons.fact_check_outlined),
+                                label: Text('Thủ công'),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 10),
                         Row(
@@ -1031,6 +1225,21 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                     : const Icon(Icons.play_circle_outline),
                                 label: const Text('Mở phiên'),
                               ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton.outlined(
+                              tooltip: 'Kết thúc session',
+                              onPressed: (_closingSession || !_canMark)
+                                  ? null
+                                  : _closeSession,
+                              icon: _closingSession
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.stop_circle_outlined),
                             ),
                           ],
                         ),
@@ -1146,6 +1355,180 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckpointSessionList extends StatelessWidget {
+  const _CheckpointSessionList({
+    required this.loading,
+    required this.sessions,
+    required this.activeSessionId,
+    required this.onSessionSelected,
+  });
+
+  final bool loading;
+  final List<AttendanceSessionSummary> sessions;
+  final String? activeSessionId;
+  final ValueChanged<AttendanceSessionSummary> onSessionSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const LinearProgressIndicator();
+    }
+    if (sessions.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const Text('Checkpoint này chưa có session điểm danh.'),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Session trong checkpoint',
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final session in sessions) ...[
+          _AttendanceSessionTile(
+            session: session,
+            selected: session.sessionId == activeSessionId,
+            onTap: () => onSessionSelected(session),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+}
+
+class _AttendanceSessionTile extends StatelessWidget {
+  const _AttendanceSessionTile({
+    required this.session,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AttendanceSessionSummary session;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = session.summary;
+    final title = (session.sessionName ?? '').trim().isEmpty
+        ? '${_attendanceMethodLabel(session.sessionType)} - ${session.status}'
+        : session.sessionName!.trim();
+    return Material(
+      color: selected ? AppTheme.neutral950 : AppTheme.surfaceLowest,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? AppTheme.neutral950 : AppTheme.outlineVariant,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: selected ? Colors.white : AppTheme.onSurface,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _TinyBadge(
+                    label: session.status,
+                    selected: selected,
+                    color: session.status.toUpperCase() == 'OPEN'
+                        ? AppTheme.accentGreen
+                        : AppTheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _TinyBadge(
+                    label: 'Có ${summary['PRESENT'] ?? 0}',
+                    selected: selected,
+                    color: AppTheme.accentGreen,
+                  ),
+                  _TinyBadge(
+                    label: 'Vắng ${summary['ABSENT'] ?? 0}',
+                    selected: selected,
+                    color: AppTheme.accentRed,
+                  ),
+                  _TinyBadge(
+                    label: 'Chờ ${summary['PENDING'] ?? 0}',
+                    selected: selected,
+                    color: AppTheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TinyBadge extends StatelessWidget {
+  const _TinyBadge({
+    required this.label,
+    required this.selected,
+    required this.color,
+  });
+
+  final String label;
+  final bool selected;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: selected
+            ? Colors.white.withValues(alpha: 0.16)
+            : color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: selected ? Colors.white : color,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );
@@ -1728,6 +2111,15 @@ String _sessionType(OfflineAttendanceMode mode) {
   return switch (mode) {
     OfflineAttendanceMode.face => 'FACE',
     OfflineAttendanceMode.manual => 'MANUAL',
+  };
+}
+
+String _attendanceMethodLabel(String? value) {
+  return switch ((value ?? '').toUpperCase()) {
+    'FACE' => 'Khuôn mặt',
+    'MANUAL' => 'Thủ công',
+    'MIXED' => 'Kết hợp',
+    _ => 'Session',
   };
 }
 
