@@ -18,10 +18,18 @@ class FaceAttendancePage extends ConsumerStatefulWidget {
     super.key,
     this.initialTourId,
     this.initialCheckpointId,
+    this.initialVehicleId,
+    this.initialTourName,
+    this.initialCheckpointLabel,
+    this.initialVehicleLabel,
   });
 
   final String? initialTourId;
   final String? initialCheckpointId;
+  final String? initialVehicleId;
+  final String? initialTourName;
+  final String? initialCheckpointLabel;
+  final String? initialVehicleLabel;
 
   @override
   ConsumerState<FaceAttendancePage> createState() => _FaceAttendancePageState();
@@ -31,9 +39,15 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   List<AttendanceTour> _tours = const [];
   List<AttendanceCheckpoint> _checkpoints = const [];
   List<AttendanceStudent> _students = const [];
+  List<AttendanceSessionSummary> _sessions = const [];
   AttendanceSessionDraft? _activeSession;
   String? _selectedTourId;
   String? _selectedCheckpointId;
+  String? _selectedVehicleId;
+  String _tourDisplayName = '';
+  String _checkpointDisplayLabel = '';
+  String _vehicleDisplayLabel = '';
+  int _selectionEpoch = 0;
   XFile? _capturedFile;
   bool _loadingTours = true;
   bool _loadingCheckpoints = false;
@@ -47,7 +61,40 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_loadTours);
+    _tourDisplayName = widget.initialTourName?.trim() ?? '';
+    _checkpointDisplayLabel = widget.initialCheckpointLabel?.trim() ?? '';
+    _vehicleDisplayLabel = widget.initialVehicleLabel?.trim() ?? '';
+    _selectedTourId = widget.initialTourId;
+    _selectedCheckpointId = widget.initialCheckpointId;
+    _selectedVehicleId = widget.initialVehicleId;
+    Future.microtask(_bootstrap);
+  }
+
+  Future<void> _bootstrap() async {
+    if ((widget.initialTourId ?? '').isEmpty ||
+        (widget.initialCheckpointId ?? '').isEmpty ||
+        (widget.initialVehicleId ?? '').isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _loadingTours = false;
+        _error =
+            'Chưa có thông tin phiên điểm danh. Quay lại tab thủ công để chọn tour, lịch và xe trước.';
+      });
+      return;
+    }
+    await _loadTours();
+  }
+
+  Future<void> _reloadRoster() async {
+    final tourId = _selectedTourId;
+    if (tourId == null || tourId.isEmpty) return;
+    final epoch = ++_selectionEpoch;
+    await Future.wait([
+      _loadStudents(tourId, refresh: true, epoch: epoch),
+      _loadSessions(tourId, epoch: epoch),
+    ]);
+    if (!mounted || epoch != _selectionEpoch) return;
+    await _syncActiveSessionForSelection(epoch: epoch);
   }
 
   Future<void> _loadTours() async {
@@ -69,6 +116,12 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         _activeSession = activeSession;
         _tours = tours;
         _selectedTourId = selectedTourId;
+        _selectedCheckpointId ??=
+            widget.initialCheckpointId ?? activeSession?.checkpointId;
+        _selectedVehicleId = widget.initialVehicleId ??
+            activeSession?.operationVehicleId ??
+            _selectedVehicleId;
+        _resolveDisplayLabels();
         _message = null;
       });
       if (selectedTourId != null) {
@@ -86,6 +139,12 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         _activeSession = activeSession;
         _tours = cachedTours;
         _selectedTourId = selectedTourId;
+        _selectedCheckpointId ??=
+            widget.initialCheckpointId ?? activeSession?.checkpointId;
+        _selectedVehicleId = widget.initialVehicleId ??
+            activeSession?.operationVehicleId ??
+            _selectedVehicleId;
+        _resolveDisplayLabels();
         _message = cachedTours.isNotEmpty
             ? 'Đang dùng danh sách tour đã lưu trên máy.'
             : null;
@@ -106,14 +165,110 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     }
   }
 
-  Future<void> _selectTour(String tourId, {required bool refresh}) {
-    return Future.wait([
-      _loadCheckpoints(tourId, refresh: refresh),
-      _loadStudents(tourId, refresh: refresh),
+  Future<void> _selectTour(String tourId, {required bool refresh}) async {
+    final epoch = ++_selectionEpoch;
+    await Future.wait([
+      _loadCheckpoints(tourId, refresh: refresh, epoch: epoch),
+      _loadStudents(tourId, refresh: refresh, epoch: epoch),
+      _loadSessions(tourId, epoch: epoch),
     ]);
+    if (!mounted || epoch != _selectionEpoch) return;
+    await _syncActiveSessionForSelection(epoch: epoch);
   }
 
-  Future<void> _loadCheckpoints(String tourId, {required bool refresh}) async {
+  void _resolveDisplayLabels() {
+    final tour = _selectedTour;
+    if (_tourDisplayName.isEmpty && tour != null) {
+      _tourDisplayName = tour.tourName;
+    }
+
+    if (_checkpointDisplayLabel.isEmpty && _selectedCheckpointId != null) {
+      final checkpoint = _checkpoints
+          .where((item) => item.checkpointId == _selectedCheckpointId)
+          .firstOrNull;
+      if (checkpoint != null) {
+        _checkpointDisplayLabel =
+            '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})';
+      }
+    }
+
+    if (_vehicleDisplayLabel.isEmpty && _selectedVehicleId != null) {
+      final vehicleId = _selectedVehicleId!;
+      if (vehicleId.isNotEmpty) {
+        _vehicleDisplayLabel = vehicleId.length >= 8
+            ? 'Xe ${vehicleId.substring(0, 8)}'
+            : 'Xe $vehicleId';
+      }
+    }
+  }
+
+  Future<void> _loadSessions(String tourId, {required int epoch}) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    try {
+      final sessions = await repository.refreshSessions(tourId);
+      if (!mounted || epoch != _selectionEpoch) return;
+      setState(() => _sessions = sessions);
+    } on Object {
+      if (!mounted || epoch != _selectionEpoch) return;
+      setState(() => _sessions = const []);
+    }
+  }
+
+  Future<void> _syncActiveSessionForSelection({required int epoch}) async {
+    final tourId = _selectedTourId;
+    final checkpointId = _selectedCheckpointId;
+    if (tourId == null || checkpointId == null || checkpointId.isEmpty) {
+      return;
+    }
+
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    final localSession = await repository.getActiveSession();
+    if (!mounted || epoch != _selectionEpoch) return;
+
+    final checkpoint = _checkpoints
+        .where((item) => item.checkpointId == checkpointId)
+        .firstOrNull;
+    final openSession = _sessions
+        .where(
+          (session) =>
+              session.checkpointId == checkpointId &&
+              session.status.toUpperCase() == 'OPEN',
+        )
+        .firstOrNull;
+
+    AttendanceSessionDraft? session;
+    if (openSession != null) {
+      session = AttendanceSessionDraft(
+        sessionId: openSession.sessionId,
+        planItemId: checkpoint?.planItemId ?? '',
+        tourId: tourId,
+        checkpointId: checkpointId,
+        operationVehicleId: _selectedVehicleId ?? '',
+        status: openSession.status,
+        studentCount: _studentsForVehicle.length,
+        startedAt: openSession.startedAt ?? DateTime.now().toUtc(),
+        sessionName: openSession.sessionName,
+        sessionType: openSession.sessionType,
+      );
+    } else if (localSession != null &&
+        localSession.tourId == tourId &&
+        localSession.checkpointId == checkpointId) {
+      session = localSession;
+      if ((_selectedVehicleId ?? '').isEmpty &&
+          localSession.operationVehicleId.isNotEmpty) {
+        _selectedVehicleId = localSession.operationVehicleId;
+      }
+    }
+
+    if (!mounted || epoch != _selectionEpoch) return;
+    setState(() => _activeSession = session);
+  }
+
+  Future<void> _loadCheckpoints(
+    String tourId, {
+    required bool refresh,
+    required int epoch,
+  }) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
     final previousTourId = _selectedTourId;
     setState(() {
@@ -124,7 +279,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           : (_activeSession?.tourId == tourId
                 ? _activeSession?.checkpointId
                 : widget.initialCheckpointId);
-      _checkpoints = const [];
+      if (previousTourId != tourId) {
+        _checkpoints = const [];
+      }
       _error = null;
       _attendanceResult = null;
       _capturedFile = null;
@@ -132,21 +289,23 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     });
 
     final cachedCheckpoints = await repository.getCachedCheckpoints(tourId);
-    if (mounted && cachedCheckpoints.isNotEmpty) {
+    if (mounted && epoch == _selectionEpoch && cachedCheckpoints.isNotEmpty) {
       setState(() {
         _checkpoints = cachedCheckpoints;
         _selectedCheckpointId = _checkpointOrFirst(
           _selectedCheckpointId ??
+              widget.initialCheckpointId ??
               (_activeSession?.tourId == tourId
                   ? _activeSession?.checkpointId
-                  : widget.initialCheckpointId),
+                  : null),
           cachedCheckpoints,
         );
+        _resolveDisplayLabels();
       });
     }
 
     if (!refresh) {
-      if (mounted) {
+      if (mounted && epoch == _selectionEpoch) {
         setState(() => _loadingCheckpoints = false);
       }
       return;
@@ -154,19 +313,21 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
 
     try {
       final checkpoints = await repository.refreshCheckpoints(tourId);
-      if (!mounted) return;
+      if (!mounted || epoch != _selectionEpoch) return;
       setState(() {
         _checkpoints = checkpoints;
         _selectedCheckpointId = _checkpointOrFirst(
           _selectedCheckpointId ??
+              widget.initialCheckpointId ??
               (_activeSession?.tourId == tourId
                   ? _activeSession?.checkpointId
-                  : widget.initialCheckpointId),
+                  : null),
           checkpoints,
         );
+        _resolveDisplayLabels();
       });
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _selectionEpoch) return;
       setState(() {
         _message = cachedCheckpoints.isNotEmpty
             ? 'Đang dùng checkpoint đã lưu trên máy.'
@@ -176,39 +337,59 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             : null;
       });
     } finally {
-      if (mounted) {
+      if (mounted && epoch == _selectionEpoch) {
         setState(() => _loadingCheckpoints = false);
       }
     }
   }
 
-  Future<void> _loadStudents(String tourId, {required bool refresh}) async {
+  Future<void> _loadStudents(
+    String tourId, {
+    required bool refresh,
+    required int epoch,
+  }) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
+    final vehicleId = _selectedVehicleId;
     setState(() {
       _loadingStudents = true;
       _selectedTourId = tourId;
-      _students = const [];
+      if (refresh) {
+        _students = const [];
+      }
       _error = null;
     });
 
-    final cachedStudents = await repository.getCachedStudents(tourId);
-    if (mounted && cachedStudents.isNotEmpty) {
-      setState(() => _students = cachedStudents);
+    final cachedStudents = await repository.getCachedStudents(
+      tourId,
+      operationVehicleId: vehicleId,
+    );
+    if (mounted && epoch == _selectionEpoch && cachedStudents.isNotEmpty) {
+      setState(() {
+        _students = cachedStudents;
+        _selectedVehicleId = _vehicleOrFirst(_selectedVehicleId, cachedStudents);
+      });
     }
 
     if (!refresh) {
-      if (mounted) {
+      if (mounted && epoch == _selectionEpoch) {
         setState(() => _loadingStudents = false);
       }
       return;
     }
 
     try {
-      final students = await repository.refreshStudents(tourId);
-      if (!mounted) return;
-      setState(() => _students = students);
+      final students = await repository.refreshStudents(
+        tourId,
+        operationVehicleId: vehicleId,
+      );
+      if (!mounted || epoch != _selectionEpoch) return;
+      setState(() {
+        _students = students;
+        _selectedVehicleId = _vehicleOrFirst(_selectedVehicleId, students);
+        _message = 'Đã tải roster ${students.length} học sinh.';
+      });
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _selectionEpoch) return;
       setState(() {
         _message = cachedStudents.isNotEmpty
             ? 'Đang dùng roster đã lưu trên máy.'
@@ -218,7 +399,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             : null;
       });
     } finally {
-      if (mounted) {
+      if (mounted && epoch == _selectionEpoch) {
         setState(() => _loadingStudents = false);
       }
     }
@@ -236,12 +417,12 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     final tour = _selectedTour;
     final checkpointId = _selectedCheckpointId;
     if (tour == null) {
-      _setError('Chọn tour trước khi điểm danh.');
+      _setError('Thiếu thông tin tour. Quay lại tab thủ công để chọn lại.');
       await _deleteQuietly(file.path);
       return;
     }
     if (checkpointId == null || checkpointId.isEmpty) {
-      _setError('Chọn checkpoint trước khi điểm danh.');
+      _setError('Thiếu thông tin checkpoint. Quay lại tab thủ công để chọn lại.');
       await _deleteQuietly(file.path);
       return;
     }
@@ -403,7 +584,7 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       ],
     }.where((id) => id.trim().isNotEmpty).toSet();
 
-    for (final student in _students) {
+    for (final student in _studentsForVehicle) {
       if (ids.contains(student.rosterStudentId)) return student;
     }
     return null;
@@ -434,6 +615,14 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     });
   }
 
+  List<AttendanceStudent> get _studentsForVehicle {
+    final vehicleId = _selectedVehicleId;
+    if (vehicleId == null || vehicleId.isEmpty) return _students;
+    return _students
+        .where((student) => student.operationVehicleId == vehicleId)
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final canScan =
@@ -453,9 +642,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         title: const Text('Điểm danh khuôn mặt'),
         actions: [
           IconButton(
-            tooltip: 'Tải lại tour',
-            onPressed: _loadingTours || _processing ? null : _loadTours,
-            icon: _loadingTours
+            tooltip: 'Tải lại roster',
+            onPressed: _loadingStudents || _processing ? null : _reloadRoster,
+            icon: _loadingStudents
                 ? const SizedBox.square(
                     dimension: 20,
                     child: CircularProgressIndicator(strokeWidth: 2),
@@ -472,25 +661,11 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                _TourCheckpointPanel(
-                  tours: _tours,
-                  checkpoints: _checkpoints,
-                  selectedTourId: _selectedTourId,
-                  selectedCheckpointId: _selectedCheckpointId,
-                  loadingTours: _loadingTours,
+                _AttendanceContextPanel(
+                  tourLabel: _tourDisplayName,
+                  checkpointLabel: _checkpointDisplayLabel,
+                  vehicleLabel: _vehicleDisplayLabel,
                   loadingCheckpoints: _loadingCheckpoints,
-                  onTourChanged: (tourId) {
-                    if (tourId == null) return;
-                    _selectTour(tourId, refresh: true);
-                  },
-                  onCheckpointChanged: (checkpointId) {
-                    setState(() {
-                      _selectedCheckpointId = checkpointId;
-                      _attendanceResult = null;
-                      _capturedFile = null;
-                      _scanRound += 1;
-                    });
-                  },
                 ),
                 const SizedBox(height: 16),
                 if (_attendanceResult == null && !_processing)
@@ -541,26 +716,18 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   }
 }
 
-class _TourCheckpointPanel extends StatelessWidget {
-  const _TourCheckpointPanel({
-    required this.tours,
-    required this.checkpoints,
-    required this.selectedTourId,
-    required this.selectedCheckpointId,
-    required this.loadingTours,
+class _AttendanceContextPanel extends StatelessWidget {
+  const _AttendanceContextPanel({
+    required this.tourLabel,
+    required this.checkpointLabel,
+    required this.vehicleLabel,
     required this.loadingCheckpoints,
-    required this.onTourChanged,
-    required this.onCheckpointChanged,
   });
 
-  final List<AttendanceTour> tours;
-  final List<AttendanceCheckpoint> checkpoints;
-  final String? selectedTourId;
-  final String? selectedCheckpointId;
-  final bool loadingTours;
+  final String tourLabel;
+  final String checkpointLabel;
+  final String vehicleLabel;
   final bool loadingCheckpoints;
-  final ValueChanged<String?> onTourChanged;
-  final ValueChanged<String?> onCheckpointChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -574,84 +741,71 @@ class _TourCheckpointPanel extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              key: ValueKey(
-                'face-tour-${selectedTourId ?? 'none'}-${tours.length}',
-              ),
-              initialValue:
-                  selectedTourId != null &&
-                      tours.any((tour) => tour.tourId == selectedTourId)
-                  ? selectedTourId
-                  : null,
-              decoration: InputDecoration(
-                labelText: 'Tour đang quản lý',
-                prefixIcon: loadingTours
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : const Icon(Icons.route_outlined),
-              ),
-              items: tours
-                  .map(
-                    (tour) => DropdownMenuItem(
-                      value: tour.tourId,
-                      child: Text(
-                        [
-                          tour.tourName,
-                          if (tour.schoolName != null) tour.schoolName!,
-                        ].join(' - '),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: loadingTours ? null : onTourChanged,
+            _ReadOnlyContextField(
+              label: 'Tour',
+              value: tourLabel,
+              icon: Icons.route_outlined,
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              key: ValueKey(
-                'face-checkpoint-${selectedCheckpointId ?? 'none'}-${checkpoints.length}',
-              ),
-              initialValue:
-                  selectedCheckpointId != null &&
-                      checkpoints.any(
-                        (checkpoint) =>
-                            checkpoint.checkpointId == selectedCheckpointId,
-                      )
-                  ? selectedCheckpointId
-                  : null,
-              decoration: InputDecoration(
-                labelText: 'Checkpoint',
-                prefixIcon: loadingCheckpoints
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : const Icon(Icons.place_outlined),
-              ),
-              items: checkpoints
-                  .map(
-                    (checkpoint) => DropdownMenuItem(
-                      value: checkpoint.checkpointId,
-                      child: Text(
-                        '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: loadingCheckpoints ? null : onCheckpointChanged,
+            _ReadOnlyContextField(
+              label: 'Lịch điểm danh',
+              value: checkpointLabel,
+              icon: Icons.place_outlined,
+              loading: loadingCheckpoints,
+            ),
+            const SizedBox(height: 10),
+            _ReadOnlyContextField(
+              label: 'Xe điểm danh',
+              value: vehicleLabel,
+              icon: Icons.directions_bus_outlined,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReadOnlyContextField extends StatelessWidget {
+  const _ReadOnlyContextField({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.loading = false,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final displayValue = value.trim().isEmpty ? '—' : value.trim();
+
+    return IgnorePointer(
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: loading
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : Icon(icon),
+          enabled: false,
+        ),
+        child: Text(
+          displayValue,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.bodyLarge?.copyWith(
+            color: textTheme.bodyLarge?.color?.withValues(alpha: 0.72),
+          ),
         ),
       ),
     );
@@ -844,6 +998,21 @@ class _ResultDetails extends StatelessWidget {
       ),
     );
   }
+}
+
+String? _vehicleOrFirst(
+  String? vehicleId,
+  List<AttendanceStudent> students,
+) {
+  if (vehicleId != null &&
+      students.any((student) => student.operationVehicleId == vehicleId)) {
+    return vehicleId;
+  }
+  for (final student in students) {
+    final id = student.operationVehicleId;
+    if (id != null && id.isNotEmpty) return id;
+  }
+  return vehicleId;
 }
 
 String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {

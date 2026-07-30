@@ -7,6 +7,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
+import '../widgets/parent_link_child_flow.dart';
 
 class ParentDashboardPage extends ConsumerWidget {
   const ParentDashboardPage({super.key});
@@ -105,7 +106,7 @@ class ParentDashboardPage extends ConsumerWidget {
   ) {
     switch (index) {
       case 1:
-        _showChildProfile(context, data);
+        _showChildProfile(context, ref, data);
       case 2:
         _showTripInfo(context, ref, data);
       case 3:
@@ -123,9 +124,9 @@ class ParentDashboardPage extends ConsumerWidget {
   ) {
     switch (action.kind) {
       case ParentQuickActionKind.linkChild:
-        _showLinkChild(context, data);
+        _showLinkChild(context, ref, data);
       case ParentQuickActionKind.childProfile:
-        _showChildProfile(context, data);
+        _showChildProfile(context, ref, data);
       case ParentQuickActionKind.documents:
         _showDocuments(context, data);
       case ParentQuickActionKind.authorizations:
@@ -199,18 +200,22 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _showLinkChild(BuildContext context, ParentDashboardData data) {
+  Future<void> _showLinkChild(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) {
     return _showPanel(
       context,
       title: 'Liên kết học sinh',
-      child: _LinkChildForm(
+      child: ParentLinkChildFlow(
         linkedChild: data.child,
-        onSuccess: () {
+        onLinked: () {
           Navigator.of(context).pop();
-          _showMessage(
-            context,
-            'Đã đối chiếu thành công với danh sách nhà trường.',
+          ref.read(parentDashboardViewModelProvider.notifier).load(
+            selectedRosterStudentId: data.child?.rosterStudentId,
           );
+          _showMessage(context, 'Liên kết học sinh thành công.');
         },
       ),
     );
@@ -218,6 +223,7 @@ class ParentDashboardPage extends ConsumerWidget {
 
   Future<void> _showChildProfile(
     BuildContext context,
+    WidgetRef ref,
     ParentDashboardData data,
   ) {
     final child = data.child;
@@ -229,11 +235,11 @@ class ParentDashboardPage extends ConsumerWidget {
               icon: Icons.child_care_outlined,
               title: 'Chưa liên kết học sinh',
               description:
-                  'Hãy liên kết bằng CCCD học sinh hoặc mã học sinh, ngày sinh và số điện thoại đã đăng ký.',
+                  'Hãy liên kết bằng mã định danh học sinh hoặc họ tên kèm ngày sinh đúng roster, sau đó xác thực OTP.',
               actionLabel: 'Liên kết ngay',
               onPressed: () {
                 Navigator.of(context).pop();
-                _showLinkChild(context, data);
+                _showLinkChild(context, ref, data);
               },
             )
           : Column(
@@ -810,8 +816,8 @@ class ParentDashboardPage extends ConsumerWidget {
                 onSelectChild: (rosterStudentId) => ref
                     .read(parentDashboardViewModelProvider.notifier)
                     .selectChild(rosterStudentId),
-                onTap: () => _showChildProfile(context, data),
-                onLink: () => _showLinkChild(context, data),
+                onTap: () => _showChildProfile(context, ref, data),
+                onLink: () => _showLinkChild(context, ref, data),
               ),
               if (data.authorizations.isNotEmpty) ...[
                 const SizedBox(height: 20),
@@ -1393,142 +1399,6 @@ class _AlertCard extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _LinkChildForm extends StatefulWidget {
-  const _LinkChildForm({required this.linkedChild, required this.onSuccess});
-
-  final ParentChildSummary? linkedChild;
-  final VoidCallback onSuccess;
-
-  @override
-  State<_LinkChildForm> createState() => _LinkChildFormState();
-}
-
-class _LinkChildFormState extends State<_LinkChildForm> {
-  final _formKey = GlobalKey<FormState>();
-  final _identifierController = TextEditingController();
-  final _studentCodeController = TextEditingController();
-  final _birthDateController = TextEditingController();
-  final _phoneController = TextEditingController();
-  bool _useIdentifier = true;
-
-  @override
-  void dispose() {
-    _identifierController.dispose();
-    _studentCodeController.dispose();
-    _birthDateController.dispose();
-    _phoneController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.linkedChild != null) ...[
-            _PolicyBanner(
-              icon: Icons.info_outline,
-              text:
-                  'Đang có học sinh đã liên kết: ${widget.linkedChild!.name}. Bạn vẫn có thể đối chiếu thêm hồ sơ nếu được phép.',
-            ),
-            const SizedBox(height: 12),
-          ],
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(
-                value: true,
-                icon: Icon(Icons.badge_outlined),
-                label: Text('CCCD'),
-              ),
-              ButtonSegment(
-                value: false,
-                icon: Icon(Icons.school_outlined),
-                label: Text('Mã HS'),
-              ),
-            ],
-            selected: {_useIdentifier},
-            onSelectionChanged: (value) {
-              setState(() => _useIdentifier = value.first);
-            },
-          ),
-          const SizedBox(height: 14),
-          if (_useIdentifier)
-            TextFormField(
-              controller: _identifierController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Số CCCD/định danh học sinh',
-                prefixIcon: Icon(Icons.badge_outlined),
-              ),
-              validator: (value) {
-                final text = value?.trim() ?? '';
-                if (text.length < 9) {
-                  return 'Nhập tối thiểu 9 chữ số định danh';
-                }
-                return null;
-              },
-            )
-          else ...[
-            TextFormField(
-              controller: _studentCodeController,
-              decoration: const InputDecoration(
-                labelText: 'Mã học sinh noi bo',
-                prefixIcon: Icon(Icons.school_outlined),
-              ),
-              validator: _required,
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _birthDateController,
-              decoration: const InputDecoration(
-                labelText: 'Ngày sinh',
-                hintText: 'dd/mm/yyyy',
-                prefixIcon: Icon(Icons.calendar_today_outlined),
-              ),
-              validator: _required,
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Số điện thoại phụ huynh đã đăng ký',
-                prefixIcon: Icon(Icons.phone_outlined),
-              ),
-              validator: _required,
-            ),
-          ],
-          const SizedBox(height: 14),
-          const _PolicyBanner(
-            icon: Icons.privacy_tip_outlined,
-            text:
-                'Hệ thống đối chiếu với roster nhà trường. Nếu không khớp, không có bản ghi nào được thay đổi.',
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: () {
-              if (_formKey.currentState?.validate() ?? false) {
-                widget.onSuccess();
-              }
-            },
-            icon: const Icon(Icons.link_rounded),
-            label: const Text('Xác nhận liên kết'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String? _required(String? value) {
-    if ((value ?? '').trim().isEmpty) {
-      return 'Thông tin bắt buộc';
-    }
-    return null;
   }
 }
 

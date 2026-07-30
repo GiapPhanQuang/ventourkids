@@ -50,7 +50,7 @@ class TelemetryIngestServiceTest {
         sampleDevice = GpsDevice.builder()
                 .id(UUID.randomUUID())
                 .deviceCode("DEV-1001")
-                .trackerState("UNASSIGNED")
+                .deviceStatus("UNASSIGNED")
                 .provisioningStatus("READY")
                 .build();
         credential = GpsDeviceCredential.builder()

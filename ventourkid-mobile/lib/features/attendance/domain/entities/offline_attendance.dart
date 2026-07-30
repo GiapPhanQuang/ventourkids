@@ -439,6 +439,180 @@ class OfflineSyncRecordResult {
   }
 }
 
+class GuideTourVehicle {
+  const GuideTourVehicle({required this.id, required this.label});
+
+  final String id;
+  final String label;
+
+  factory GuideTourVehicle.fromJson(Map<String, dynamic> json) {
+    return GuideTourVehicle(
+      id: json['id']?.toString() ?? '',
+      label: json['label']?.toString() ?? 'Xe',
+    );
+  }
+}
+
+class GuideTourItineraryCheckpoint {
+  const GuideTourItineraryCheckpoint({
+    required this.id,
+    required this.sortOrder,
+    required this.kind,
+    required this.name,
+    this.activityId,
+    this.plannedStart,
+    this.activityName,
+    this.destinationName,
+  });
+
+  final String id;
+  final int sortOrder;
+  final String kind;
+  final String name;
+  final String? activityId;
+  final DateTime? plannedStart;
+  final String? activityName;
+  final String? destinationName;
+
+  factory GuideTourItineraryCheckpoint.fromJson(Map<String, dynamic> json) {
+    return GuideTourItineraryCheckpoint(
+      id: json['id']?.toString() ?? '',
+      sortOrder: int.tryParse(json['sortOrder']?.toString() ?? '') ?? 0,
+      kind: json['kind']?.toString() ?? 'NORMAL',
+      name: json['name']?.toString() ?? 'Địa điểm',
+      activityId: json['activityId']?.toString(),
+      plannedStart: _parseDate(json['plannedStart']),
+      activityName: json['activityName']?.toString(),
+      destinationName: json['destinationName']?.toString(),
+    );
+  }
+}
+
+class GuideTourItineraryItem {
+  const GuideTourItineraryItem({
+    required this.planItemId,
+    required this.itemKind,
+    required this.title,
+    required this.sortOrder,
+    required this.required,
+    required this.executionStatus,
+    required this.completed,
+    this.checkpointId,
+    this.checkpointName,
+    this.checkpointKind,
+    this.operationVehicleId,
+    this.vehicleLabel,
+    this.plannedStart,
+    this.plannedEnd,
+    this.activityId,
+    this.activityName,
+    this.destinationName,
+  });
+
+  final String planItemId;
+  final String itemKind;
+  final String title;
+  final int sortOrder;
+  final bool required;
+  final String executionStatus;
+  final bool completed;
+  final String? checkpointId;
+  final String? checkpointName;
+  final String? checkpointKind;
+  final String? operationVehicleId;
+  final String? vehicleLabel;
+  final DateTime? plannedStart;
+  final DateTime? plannedEnd;
+  final String? activityId;
+  final String? activityName;
+  final String? destinationName;
+
+  factory GuideTourItineraryItem.fromJson(Map<String, dynamic> json) {
+    final executionStatus =
+        json['executionStatus']?.toString() ?? 'NOT_STARTED';
+    return GuideTourItineraryItem(
+      planItemId: json['planItemId']?.toString() ?? '',
+      itemKind: json['itemKind']?.toString() ?? 'ATTENDANCE',
+      title: json['title']?.toString() ?? 'Hoạt động',
+      sortOrder: int.tryParse(json['sortOrder']?.toString() ?? '') ?? 0,
+      required: json['required'] == true,
+      executionStatus: executionStatus,
+      completed: json['completed'] == true ||
+          executionStatus.toUpperCase() == 'COMPLETED',
+      checkpointId: json['checkpointId']?.toString(),
+      checkpointName: json['checkpointName']?.toString(),
+      checkpointKind: json['checkpointKind']?.toString(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
+      plannedStart: _parseDate(json['plannedStart']),
+      plannedEnd: _parseDate(json['plannedEnd']),
+      activityId: json['activityId']?.toString(),
+      activityName: json['activityName']?.toString(),
+      destinationName: json['destinationName']?.toString(),
+    );
+  }
+
+  String get itemKindLabel => switch (itemKind.toUpperCase()) {
+    'LIVESTREAM' => 'Livestream',
+    'ATTENDANCE' => 'Điểm danh',
+    _ => itemKind,
+  };
+
+  String get executionStatusLabel => switch (executionStatus.toUpperCase()) {
+    'COMPLETED' => 'Hoàn thành',
+    'IN_PROGRESS' => 'Đang thực hiện',
+    'PARTIAL' => 'Một phần',
+    'FAILED' => 'Chưa đạt',
+    _ => 'Chưa bắt đầu',
+  };
+}
+
+class GuideTourItinerary {
+  const GuideTourItinerary({
+    required this.tourId,
+    required this.myVehicleIds,
+    required this.vehicles,
+    required this.checkpoints,
+    required this.items,
+  });
+
+  final String tourId;
+  final List<String> myVehicleIds;
+  final List<GuideTourVehicle> vehicles;
+  final List<GuideTourItineraryCheckpoint> checkpoints;
+  final List<GuideTourItineraryItem> items;
+
+  factory GuideTourItinerary.fromJson(Map<String, dynamic> json) {
+    return GuideTourItinerary(
+      tourId: json['tourId']?.toString() ?? '',
+      myVehicleIds: (json['myVehicleIds'] as List<dynamic>? ?? [])
+          .map((value) => value.toString())
+          .toList(),
+      vehicles: (json['vehicles'] as List<dynamic>? ?? [])
+          .map(
+            (value) => GuideTourVehicle.fromJson(
+              Map<String, dynamic>.from(value as Map),
+            ),
+          )
+          .toList(),
+      checkpoints: (json['checkpoints'] as List<dynamic>? ?? [])
+          .map(
+            (value) => GuideTourItineraryCheckpoint.fromJson(
+              Map<String, dynamic>.from(value as Map),
+            ),
+          )
+          .toList(),
+      items: (json['items'] as List<dynamic>? ?? [])
+          .map(
+            (value) => GuideTourItineraryItem.fromJson(
+              Map<String, dynamic>.from(value as Map),
+            ),
+          )
+          .toList(),
+    );
+  }
+}
+
 DateTime? _parseDate(Object? value) {
   if (value == null) return null;
   return DateTime.tryParse(value.toString());

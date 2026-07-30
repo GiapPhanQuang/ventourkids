@@ -112,7 +112,7 @@ export function useTracking(operationPlanId) {
         setSnapshot((current) => ({
           ...current,
           locations: current.locations.map((item) => item.assignmentId === value.assignmentId
-            ? { ...item, trackerState: value.state }
+            ? { ...item, signalStatus: value.signalStatus }
             : item),
         }))
       } else if (eventType === 'eta.updated') {

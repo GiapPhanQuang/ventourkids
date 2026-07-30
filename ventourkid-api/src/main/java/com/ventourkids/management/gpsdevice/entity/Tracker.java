@@ -28,8 +28,8 @@ public class Tracker {
     @Column(name = "device_code", nullable = false, unique = true, length = 80)
     private String deviceCode;
 
-    @Convert(converter = TrackerStatusConverter.class)
-    @Column(name = "tracker_state", nullable = false, length = 20)
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "device_status", nullable = false, length = 20)
     private TrackerStatus status = TrackerStatus.AVAILABLE;
 
     @Column(name = "credential_ref", nullable = false, length = 160)

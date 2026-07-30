@@ -222,7 +222,7 @@ public class OperationPlanReadyValidator {
         List<String> problems = new ArrayList<>();
         for (OperationPlanItem item : items) {
             if (item.getAnchorCheckpointId() == null || item.getPlannedStart() == null) {
-                problems.add(item.getTitle() + " chÆ°a cĂ³ checkpoint/thá»i gian.");
+                problems.add(item.getTitle() + " chưa có checkpoint/thời gian.");
                 continue;
             }
             if ("ATTENDANCE".equals(item.getItemKind()) && item.isRequired()) {
@@ -230,7 +230,7 @@ public class OperationPlanReadyValidator {
                         .anyMatch(v -> vehicleRosterRepository
                                 .countByOperationVehicleIdAndActiveTrue(v.getId()) > 0);
                 if (!hasRosteredVehicle) {
-                    problems.add(item.getTitle() + " chÆ°a cĂ³ xe Ä‘Æ°á»£c phĂ¢n há»c sinh.");
+                    problems.add(item.getTitle() + " chưa có xe được phân học sinh.");
                 }
             }
             if ("LIVESTREAM".equals(item.getItemKind())) {
@@ -241,7 +241,7 @@ public class OperationPlanReadyValidator {
                                 .orElse(null);
                 validateLivestreamAudience(item, vehicles, problems);
                 if (vehicle == null || vehicle.getTourGuideProfileId() == null) {
-                    problems.add(item.getTitle() + " chÆ°a cĂ³ xe/HDV phá»¥ trĂ¡ch.");
+                    problems.add(item.getTitle() + " chưa có xe/HDV phụ trách.");
                 }
             }
         }

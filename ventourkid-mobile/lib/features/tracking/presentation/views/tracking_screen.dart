@@ -162,7 +162,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
           locations: _snapshot.locations
               .map(
                 (item) => item.assignmentId == assignmentId
-                    ? item.copyWith(trackerState: state)
+                    ? item.copyWith(signalStatus: state)
                     : item,
               )
               .toList(growable: false),
@@ -505,7 +505,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                                     : 'Xe tour',
                               ),
                               subtitle: Text(
-                                '${location.trackerState} · Pin ${location.batteryLevel ?? '-'}% · ${location.speedKph?.toStringAsFixed(1) ?? '-'} km/h',
+                                '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}% · ${location.speedKph?.toStringAsFixed(1) ?? '-'} km/h',
                               ),
                             ),
                           )

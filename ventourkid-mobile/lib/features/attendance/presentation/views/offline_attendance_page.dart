@@ -27,10 +27,22 @@ class OfflineAttendancePage extends ConsumerStatefulWidget {
     super.key,
     this.initialTourId,
     this.initialMode = OfflineAttendanceMode.manual,
+    this.initialPlanItemId,
+    this.initialCheckpointId,
+    this.initialVehicleId,
+    this.initialSessionName,
+    this.autoStartSession = false,
+    this.fromItinerary = false,
   });
 
   final String? initialTourId;
   final OfflineAttendanceMode initialMode;
+  final String? initialPlanItemId;
+  final String? initialCheckpointId;
+  final String? initialVehicleId;
+  final String? initialSessionName;
+  final bool autoStartSession;
+  final bool fromItinerary;
 
   @override
   ConsumerState<OfflineAttendancePage> createState() =>
@@ -57,7 +69,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   XFile? _lastFaceFile;
   bool _loading = true;
   bool _loadingCheckpoints = false;
-  bool _loadingSessions = false;
   bool _loadingStudents = false;
   bool _loadingFaceTemplates = false;
   bool _loadingResults = false;
@@ -98,12 +109,85 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     await _refreshConnectivity();
     await _loadLocalSnapshot();
     await _refreshTours(showSuccess: false);
+    if (widget.fromItinerary) {
+      await _prepareItineraryLaunch();
+    }
     final sessionId = _activeSession?.sessionId;
     if (_hasConnection && sessionId != null && sessionId.isNotEmpty) {
       await _loadSessionResults();
     }
     if (mounted) {
       setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _prepareItineraryLaunch() async {
+    final tourId = widget.initialTourId;
+    final planItemId = widget.initialPlanItemId;
+    if (tourId == null ||
+        tourId.isEmpty ||
+        planItemId == null ||
+        planItemId.isEmpty) {
+      return;
+    }
+
+    if ((widget.initialSessionName ?? '').trim().isNotEmpty) {
+      _sessionNameController.text = widget.initialSessionName!.trim();
+    }
+
+    setState(() {
+      _selectedTourId = tourId;
+      _selectedPlanItemId = planItemId;
+      _selectedCheckpointId = widget.initialCheckpointId;
+      _selectedVehicleId = widget.initialVehicleId;
+    });
+
+    await Future.wait([
+      _loadCheckpoints(tourId, refresh: true),
+      _loadStudents(tourId, refresh: true),
+      _loadSessions(tourId),
+    ]);
+
+    if (!mounted) return;
+
+    final checkpoint = _checkpoints
+        .where((item) => item.planItemId == planItemId)
+        .firstOrNull;
+    setState(() {
+      _selectedPlanItemId = planItemId;
+      _selectedCheckpointId =
+          widget.initialCheckpointId ?? checkpoint?.checkpointId;
+      if (widget.initialVehicleId != null &&
+          widget.initialVehicleId!.isNotEmpty) {
+        _selectedVehicleId = widget.initialVehicleId;
+      } else {
+        _selectedVehicleId = _vehicleOrFirst(_selectedVehicleId, _students);
+      }
+      if (_sessionNameController.text.trim().isEmpty) {
+        _sessionNameController.text = checkpoint?.name ?? 'Phiên điểm danh';
+      }
+    });
+
+    if (!widget.autoStartSession) return;
+
+    final existingOpen = _sessionsForSelectedCheckpoint
+        .where((session) => session.status.toUpperCase() == 'OPEN')
+        .firstOrNull;
+    if (existingOpen != null) {
+      await _selectSession(existingOpen);
+      if (mounted) {
+        setState(() {
+          _message = 'Phiên điểm danh đang mở theo lịch trình.';
+        });
+      }
+      return;
+    }
+
+    await _startSession();
+    if (mounted && _activeSession?.status.toUpperCase() == 'OPEN') {
+      setState(() {
+        _message = 'Phiên điểm danh đang mở theo lịch trình.';
+      });
     }
   }
 
@@ -155,9 +239,16 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
             .where((item) => item.planItemId == selectedPlanItemId)
             .firstOrNull
             ?.checkpointId;
+    final vehicleId =
+        activeSession?.operationVehicleId ??
+        widget.initialVehicleId ??
+        _selectedVehicleId;
     final students = selectedTourId == null
         ? const <AttendanceStudent>[]
-        : await repository.getCachedStudents(selectedTourId);
+        : await repository.getCachedStudents(
+            selectedTourId,
+            operationVehicleId: vehicleId,
+          );
     final faceTemplates = selectedTourId == null
         ? const <OfflineFaceTemplate>[]
         : await repository.getCachedFaceTemplates(selectedTourId);
@@ -272,13 +363,17 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   Future<void> _loadStudents(String tourId, {required bool refresh}) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
+    final vehicleId = _selectedVehicleId;
     setState(() {
       _loadingStudents = true;
       _selectedTourId = tourId;
       _error = null;
     });
 
-    final cachedStudents = await repository.getCachedStudents(tourId);
+    final cachedStudents = await repository.getCachedStudents(
+      tourId,
+      operationVehicleId: vehicleId,
+    );
     if (mounted) {
       setState(() {
         _students = cachedStudents;
@@ -297,7 +392,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
 
     try {
-      final students = await repository.refreshStudents(tourId);
+      final students = await repository.refreshStudents(
+        tourId,
+        operationVehicleId: vehicleId,
+      );
       final queue = await repository.getQueue();
       if (!mounted) return;
       setState(() {
@@ -329,10 +427,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       return;
     }
     final repository = ref.read(offlineAttendanceRepositoryProvider);
-    setState(() {
-      _loadingSessions = true;
-      _error = null;
-    });
     try {
       final sessions = await repository.refreshSessions(tourId);
       if (!mounted) return;
@@ -345,10 +439,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           fallback: 'Chưa tải được danh sách session điểm danh.',
         );
       });
-    } finally {
-      if (mounted) {
-        setState(() => _loadingSessions = false);
-      }
     }
   }
 
@@ -482,7 +572,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       checkpointId: summary.checkpointId,
       operationVehicleId: _selectedVehicleId ?? '',
       status: summary.status,
-      studentCount: _students.length,
+      studentCount: _filteredStudents.length,
       startedAt: summary.startedAt ?? DateTime.now().toUtc(),
       sessionName: summary.sessionName,
       sessionType: summary.sessionType,
@@ -761,14 +851,41 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _setError('Chọn tour trước khi quét khuôn mặt.');
       return;
     }
+    if (_selectedCheckpointId == null || _selectedCheckpointId!.isEmpty) {
+      _setError('Chọn lịch điểm danh trước khi quét khuôn mặt.');
+      return;
+    }
+    if (_selectedVehicleId == null || _selectedVehicleId!.isEmpty) {
+      _setError('Chọn xe điểm danh trước khi quét khuôn mặt.');
+      return;
+    }
+
+    AttendanceTour? selectedTour;
+    for (final tour in _tours) {
+      if (tour.tourId == tourId) {
+        selectedTour = tour;
+        break;
+      }
+    }
+    final checkpoint = _checkpoints
+        .where((item) => item.checkpointId == _selectedCheckpointId)
+        .firstOrNull;
+    final vehicleId = _selectedVehicleId!;
+
     await context.push(
       Uri(
         path: '/face-attendance',
         queryParameters: {
           'tourId': tourId,
-          if (_selectedCheckpointId != null &&
-              _selectedCheckpointId!.isNotEmpty)
-            'checkpointId': _selectedCheckpointId!,
+          'tourName': selectedTour?.tourName ?? '',
+          'checkpointId': _selectedCheckpointId!,
+          if (checkpoint != null)
+            'checkpointLabel':
+                '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
+          'vehicleId': vehicleId,
+          'vehicleLabel': vehicleId.length >= 8
+              ? 'Xe ${vehicleId.substring(0, 8)}'
+              : 'Xe $vehicleId',
         },
       ).toString(),
     );
@@ -837,9 +954,16 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   }
 
   List<AttendanceStudent> get _filteredStudents {
+    final vehicleId = _selectedVehicleId;
+    Iterable<AttendanceStudent> source = _students;
+    if (vehicleId != null && vehicleId.isNotEmpty) {
+      source = source.where(
+        (student) => student.operationVehicleId == vehicleId,
+      );
+    }
     final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _students;
-    return _students.where((student) {
+    if (query.isEmpty) return source.toList();
+    return source.where((student) {
       final haystack = [
         student.fullName,
         student.studentCode ?? '',
@@ -906,6 +1030,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   bool get _showFaceControls => _mode == OfflineAttendanceMode.face;
 
+  bool get _itinerarySessionOpen =>
+      widget.fromItinerary && _activeSession?.status.toUpperCase() == 'OPEN';
+
   String _statusForStudent(AttendanceStudent student) {
     final localMark = _marksByStudent[student.rosterStudentId];
     if (localMark != null && localMark.isPendingSync) {
@@ -941,12 +1068,21 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     return best;
   }
 
-  List<String> get _vehicleIds => _students
-      .map((student) => student.operationVehicleId)
-      .whereType<String>()
-      .where((id) => id.isNotEmpty)
-      .toSet()
-      .toList();
+  List<String> get _vehicleIds {
+    final ids = _students
+        .map((student) => student.operationVehicleId)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    final selected = _selectedVehicleId;
+    if (selected != null &&
+        selected.isNotEmpty &&
+        !ids.contains(selected)) {
+      ids.insert(0, selected);
+    }
+    return ids;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1002,9 +1138,17 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                     pendingCount: _pendingCount,
                     conflictCount: _conflictCount,
                     markedCount: _markedCount,
-                    studentCount: _students.length,
+                    studentCount: filteredStudents.length,
                   ),
                   const SizedBox(height: 12),
+                  if (_itinerarySessionOpen) ...[
+                    _ItinerarySessionBanner(
+                      sessionName: _sessionNameController.text.trim().isEmpty
+                          ? 'Phiên điểm danh'
+                          : _sessionNameController.text.trim(),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   _ConnectionModeBanner(
                     hasConnection: _hasConnection,
                     pendingCount: _pendingCount,
@@ -1040,7 +1184,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 ),
                               )
                               .toList(),
-                          onChanged: _loading
+                          onChanged: _loading || widget.fromItinerary
                               ? null
                               : (tourId) {
                                   if (tourId == null) return;
@@ -1091,7 +1235,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 ),
                               )
                               .toList(),
-                          onChanged: _loadingCheckpoints
+                          onChanged: _loadingCheckpoints || widget.fromItinerary
                               ? null
                               : (planItemId) {
                                   final selected = _checkpoints
@@ -1128,24 +1272,22 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 ),
                               )
                               .toList(),
-                          onChanged: _loadingStudents
+                          onChanged: _loadingStudents || widget.fromItinerary
                               ? null
                               : (vehicleId) {
                                   setState(() {
                                     _selectedVehicleId = vehicleId;
                                   });
+                                  final tourId = _selectedTourId;
+                                  if (tourId != null && vehicleId != null) {
+                                    _loadStudents(tourId, refresh: true);
+                                  }
                                 },
-                        ),
-                        const SizedBox(height: 10),
-                        _CheckpointSessionList(
-                          loading: _loadingSessions,
-                          sessions: _sessionsForSelectedCheckpoint,
-                          activeSessionId: _activeSession?.sessionId,
-                          onSessionSelected: _selectSession,
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _sessionNameController,
+                          readOnly: widget.fromItinerary,
                           decoration: const InputDecoration(
                             labelText: 'Tên session',
                             prefixIcon: Icon(Icons.edit_note_outlined),
@@ -1212,37 +1354,56 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: _startingSession
+                            if (!_itinerarySessionOpen)
+                              Expanded(
+                                child: FilledButton.icon(
+                                  onPressed: _startingSession
+                                      ? null
+                                      : () => _startSession(mode: _mode),
+                                  icon: _startingSession
+                                      ? const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.play_circle_outline),
+                                  label: const Text('Mở phiên'),
+                                ),
+                              ),
+                            if (!_itinerarySessionOpen) const SizedBox(width: 8),
+                            if (_itinerarySessionOpen || _canMark)
+                              Expanded(
+                                child: FilledButton.icon(
+                                  onPressed: (_closingSession || !_canMark)
+                                      ? null
+                                      : _closeSession,
+                                  icon: _closingSession
+                                      ? const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.stop_circle_outlined),
+                                  label: const Text('Đóng phiên'),
+                                ),
+                              )
+                            else
+                              IconButton.outlined(
+                                tooltip: 'Kết thúc session',
+                                onPressed: (_closingSession || !_canMark)
                                     ? null
-                                    : () => _startSession(mode: _mode),
-                                icon: _startingSession
+                                    : _closeSession,
+                                icon: _closingSession
                                     ? const SizedBox.square(
                                         dimension: 18,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
                                         ),
                                       )
-                                    : const Icon(Icons.play_circle_outline),
-                                label: const Text('Mở phiên'),
+                                    : const Icon(Icons.stop_circle_outlined),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton.outlined(
-                              tooltip: 'Kết thúc session',
-                              onPressed: (_closingSession || !_canMark)
-                                  ? null
-                                  : _closeSession,
-                              icon: _closingSession
-                                  ? const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.stop_circle_outlined),
-                            ),
                           ],
                         ),
                       ],
@@ -1363,180 +1524,6 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   }
 }
 
-class _CheckpointSessionList extends StatelessWidget {
-  const _CheckpointSessionList({
-    required this.loading,
-    required this.sessions,
-    required this.activeSessionId,
-    required this.onSessionSelected,
-  });
-
-  final bool loading;
-  final List<AttendanceSessionSummary> sessions;
-  final String? activeSessionId;
-  final ValueChanged<AttendanceSessionSummary> onSessionSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    if (loading) {
-      return const LinearProgressIndicator();
-    }
-    if (sessions.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: const Text('Checkpoint này chưa có session điểm danh.'),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Session trong checkpoint',
-            style: Theme.of(
-              context,
-            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        const SizedBox(height: 8),
-        for (final session in sessions) ...[
-          _AttendanceSessionTile(
-            session: session,
-            selected: session.sessionId == activeSessionId,
-            onTap: () => onSessionSelected(session),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ],
-    );
-  }
-}
-
-class _AttendanceSessionTile extends StatelessWidget {
-  const _AttendanceSessionTile({
-    required this.session,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final AttendanceSessionSummary session;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final summary = session.summary;
-    final title = (session.sessionName ?? '').trim().isEmpty
-        ? '${_attendanceMethodLabel(session.sessionType)} - ${session.status}'
-        : session.sessionName!.trim();
-    return Material(
-      color: selected ? AppTheme.neutral950 : AppTheme.surfaceLowest,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: selected ? AppTheme.neutral950 : AppTheme.outlineVariant,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: selected ? Colors.white : AppTheme.onSurface,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _TinyBadge(
-                    label: session.status,
-                    selected: selected,
-                    color: session.status.toUpperCase() == 'OPEN'
-                        ? AppTheme.accentGreen
-                        : AppTheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _TinyBadge(
-                    label: 'Có ${summary['PRESENT'] ?? 0}',
-                    selected: selected,
-                    color: AppTheme.accentGreen,
-                  ),
-                  _TinyBadge(
-                    label: 'Vắng ${summary['ABSENT'] ?? 0}',
-                    selected: selected,
-                    color: AppTheme.accentRed,
-                  ),
-                  _TinyBadge(
-                    label: 'Chờ ${summary['PENDING'] ?? 0}',
-                    selected: selected,
-                    color: AppTheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TinyBadge extends StatelessWidget {
-  const _TinyBadge({
-    required this.label,
-    required this.selected,
-    required this.color,
-  });
-
-  final String label;
-  final bool selected;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: selected
-            ? Colors.white.withValues(alpha: 0.16)
-            : color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: selected ? Colors.white : color,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
 class _StatusPanel extends StatelessWidget {
   const _StatusPanel({
     required this.session,
@@ -1605,6 +1592,40 @@ class _StatusPanel extends StatelessWidget {
               _MetricChip(label: 'Chờ đồng bộ', value: '$pendingCount'),
               _MetricChip(label: 'Xung đột', value: '$conflictCount'),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItinerarySessionBanner extends StatelessWidget {
+  const _ItinerarySessionBanner({required this.sessionName});
+
+  final String sessionName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.accentGreen.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.accentGreen.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.play_circle_fill, color: AppTheme.accentGreen),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Phiên điểm danh đang mở theo lịch trình: $sessionName',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                height: 1.4,
+              ),
+            ),
           ),
         ],
       ),
@@ -2113,15 +2134,6 @@ String _sessionType(OfflineAttendanceMode mode) {
   return switch (mode) {
     OfflineAttendanceMode.face => 'FACE',
     OfflineAttendanceMode.manual => 'MANUAL',
-  };
-}
-
-String _attendanceMethodLabel(String? value) {
-  return switch ((value ?? '').toUpperCase()) {
-    'FACE' => 'Khuôn mặt',
-    'MANUAL' => 'Thủ công',
-    'MIXED' => 'Kết hợp',
-    _ => 'Session',
   };
 }
 

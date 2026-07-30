@@ -211,7 +211,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         Tracker tracker = trackerRepository.findByDeviceCode(code)
                 .orElseThrow(() -> new AppException("TRK_DEVICE_NOT_FOUND",
                         "Tracker not found", HttpStatus.NOT_FOUND));
-        if (tracker.getStatus() != TrackerStatus.AVAILABLE && tracker.getStatus() != TrackerStatus.IN_USE) {
+        if (tracker.getStatus() != TrackerStatus.AVAILABLE) {
             throw new AppException("TRK_DEVICE_NOT_AVAILABLE",
                     "Cannot reserve a tracker that is unavailable for operation", HttpStatus.UNPROCESSABLE_ENTITY);
         }

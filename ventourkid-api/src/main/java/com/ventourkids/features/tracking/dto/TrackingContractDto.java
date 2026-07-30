@@ -42,12 +42,16 @@ public class TrackingContractDto {
         private UUID targetId;
         private UUID deviceId;
         private String deviceCode;
+        private String vehicleLabel;
+        private String driverName;
+        private String driverPhone;
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
         private BigDecimal speedKph;
         private String qualityStatus;
-        private String trackerState;
+        private String signalStatus;
+        private String deviceStatus;
         private Integer batteryLevel;
         private Integer signalQuality;
         private Instant recordedAt;

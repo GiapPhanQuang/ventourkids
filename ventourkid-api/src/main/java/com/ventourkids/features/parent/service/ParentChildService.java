@@ -213,7 +213,7 @@ public class ParentChildService {
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
                 %s
                   AND brs.roster_status = 'ACTIVE'
-                  AND b.status IN ('CONFIRMED', 'COMPLETED')
+                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY full_name ASC, brs.updated_at DESC NULLS LAST
                 LIMIT ?
@@ -1163,7 +1163,7 @@ public class ParentChildService {
                 JOIN bookings b ON b.id = op.booking_id
                 WHERE brs.parent_phone_hash = ?
                   AND brs.roster_status = 'ACTIVE'
-                  AND b.status IN ('CONFIRMED', 'COMPLETED')
+                  AND b.status IN ('CONFIRMED', 'ONGOING', 'COMPLETED')
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                 %s
                 ORDER BY b.desired_tour_date ASC, brs.updated_at DESC NULLS LAST

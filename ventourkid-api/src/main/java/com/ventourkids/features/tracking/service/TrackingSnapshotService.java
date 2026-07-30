@@ -8,8 +8,11 @@ import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.entity.TrackingAlert;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.management.activity.entity.Activity;
+import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,8 +22,10 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -30,16 +35,25 @@ public class TrackingSnapshotService {
 
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final GpsDeviceRepository gpsDeviceRepository;
+    private final ActivityRepository activityRepository;
     private final OperationCheckpointRepository operationCheckpointRepository;
+    private final OperationVehicleRepository operationVehicleRepository;
     private final TrackingAlertRepository trackingAlertRepository;
     private final ObjectMapper objectMapper;
 
     public TrackingSnapshotResponse snapshot(UUID operationPlanId) {
         List<TrackerLocationView> locations = locationsForPlan(operationPlanId);
-        List<CheckpointView> checkpoints = operationCheckpointRepository
-                .findByOperationPlanIdOrderBySortOrderAsc(operationPlanId)
-                .stream()
-                .map(this::toCheckpoint)
+        List<OperationCheckpoint> planCheckpoints = operationCheckpointRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(operationPlanId);
+        Map<UUID, Activity> activitiesById = new HashMap<>();
+        activityRepository.findAllById(planCheckpoints.stream()
+                        .map(OperationCheckpoint::getActivityId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList())
+                .forEach(activity -> activitiesById.put(activity.getId(), activity));
+        List<CheckpointView> checkpoints = planCheckpoints.stream()
+                .map(checkpoint -> toCheckpoint(checkpoint, activitiesById.get(checkpoint.getActivityId())))
                 .toList();
         List<AlertView> alerts = trackingAlertRepository
                 .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
@@ -80,7 +94,6 @@ public class TrackingSnapshotService {
     public List<TrackerLocationView> locationsForPlan(UUID operationPlanId) {
         return trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId).stream()
                 .map(this::toLocation)
-                .filter(view -> view.getLatitude() != null && view.getLongitude() != null)
                 .toList();
     }
 
@@ -116,16 +129,23 @@ public class TrackingSnapshotService {
                 : assignment.getRosterStudentId() != null
                 ? assignment.getRosterStudentId()
                 : assignment.getTargetId();
+        var vehicle = assignment.getOperationVehicleId() == null ? null
+                : operationVehicleRepository.findById(assignment.getOperationVehicleId()).orElse(null);
         return TrackerLocationView.builder()
                 .assignmentId(assignment.getId())
                 .targetType(assignment.getTargetType())
                 .targetId(targetId)
                 .deviceId(assignment.getDeviceId())
                 .deviceCode(device != null ? device.getDeviceCode() : null)
+                .vehicleLabel(vehicle == null ? null : (vehicle.getPlateNumber() != null && !vehicle.getPlateNumber().isBlank()
+                        ? vehicle.getPlateNumber() : vehicle.getExternalLabel() != null ? vehicle.getExternalLabel() : vehicle.getVehicleType()))
+                .driverName(vehicle == null ? null : vehicle.getDriverName())
+                .driverPhone(vehicle == null ? null : vehicle.getDriverPhone())
                 .latitude(lat)
                 .longitude(lng)
                 .speedKph(speed)
-                .trackerState(device != null ? device.getTrackerState() : null)
+                .signalStatus(device != null ? device.getSignalStatus() : "UNKNOWN")
+                .deviceStatus(device != null ? device.getDeviceStatus() : null)
                 .batteryLevel(battery != null ? battery : (device != null ? device.getBatteryLevel() : null))
                 .signalQuality(device != null ? device.getSignalQuality() : null)
                 .recordedAt(recordedAt)
@@ -133,14 +153,27 @@ public class TrackingSnapshotService {
                 .build();
     }
 
-    private CheckpointView toCheckpoint(OperationCheckpoint checkpoint) {
+    /**
+     * Older plans were seeded before checkpoint coordinates were persisted.  Keep
+     * the plan's explicitly saved coordinate authoritative, but expose the
+     * activity destination as a read-only fallback so those planned stops still
+     * appear on the tracking map.
+     */
+    private CheckpointView toCheckpoint(OperationCheckpoint checkpoint, Activity activity) {
+        Double latitude = checkpoint.getLatitude();
+        Double longitude = checkpoint.getLongitude();
+        if ((latitude == null || longitude == null)
+                && activity != null && activity.getDestination() != null) {
+            latitude = activity.getDestination().getLatitude();
+            longitude = activity.getDestination().getLongitude();
+        }
         return CheckpointView.builder()
                 .id(checkpoint.getId())
                 .sortOrder(checkpoint.getSortOrder())
                 .kind(checkpoint.getKind())
                 .name(checkpoint.getName())
-                .latitude(checkpoint.getLatitude())
-                .longitude(checkpoint.getLongitude())
+                .latitude(latitude)
+                .longitude(longitude)
                 .plannedStart(checkpoint.getPlannedStart())
                 .build();
     }

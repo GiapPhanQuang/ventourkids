@@ -11,9 +11,14 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId);
 
+  Future<GuideTourItinerary> getTourItinerary(String tourId);
+
   Future<List<AttendanceSessionSummary>> listSessions(String tourId);
 
-  Future<List<AttendanceStudent>> listStudents(String tourId);
+  Future<List<AttendanceStudent>> listStudents(
+    String tourId, {
+    String? operationVehicleId,
+  });
 
   Future<AttendanceSessionDraft> startSession({
     required String planItemId,
@@ -64,6 +69,18 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<GuideTourItinerary> getTourItinerary(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/itinerary',
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException('Invalid itinerary response');
+    }
+    return GuideTourItinerary.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
   Future<List<AttendanceSessionSummary>> listSessions(String tourId) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours/$tourId/sessions',
@@ -74,9 +91,16 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   }
 
   @override
-  Future<List<AttendanceStudent>> listStudents(String tourId) async {
+  Future<List<AttendanceStudent>> listStudents(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours/$tourId/students',
+      queryParameters: {
+        if (operationVehicleId != null && operationVehicleId.isNotEmpty)
+          'operationVehicleId': operationVehicleId,
+      },
     );
     return _dataList(response.data).map(AttendanceStudent.fromJson).toList();
   }
@@ -211,9 +235,16 @@ abstract interface class AttendanceLocalDataSource {
     List<AttendanceCheckpoint> checkpoints,
   );
 
-  Future<List<AttendanceStudent>> getCachedStudents(String tourId);
+  Future<List<AttendanceStudent>> getCachedStudents(
+    String tourId, {
+    String? operationVehicleId,
+  });
 
-  Future<void> saveStudents(String tourId, List<AttendanceStudent> students);
+  Future<void> saveStudents(
+    String tourId,
+    List<AttendanceStudent> students, {
+    String? operationVehicleId,
+  });
 
   Future<List<OfflineFaceTemplate>> getCachedFaceTemplates(String tourId);
 
@@ -275,19 +306,30 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
     );
   }
 
+  String _studentsCacheKey(String tourId, String? operationVehicleId) {
+    if (operationVehicleId == null || operationVehicleId.isEmpty) {
+      return '$_studentsPrefix$tourId';
+    }
+    return '$_studentsPrefix$tourId::$operationVehicleId';
+  }
+
   @override
-  Future<List<AttendanceStudent>> getCachedStudents(String tourId) async {
-    final rows = await _readList('$_studentsPrefix$tourId');
+  Future<List<AttendanceStudent>> getCachedStudents(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
+    final rows = await _readList(_studentsCacheKey(tourId, operationVehicleId));
     return rows.map(AttendanceStudent.fromJson).toList();
   }
 
   @override
   Future<void> saveStudents(
     String tourId,
-    List<AttendanceStudent> students,
-  ) async {
+    List<AttendanceStudent> students, {
+    String? operationVehicleId,
+  }) async {
     await _writeList(
-      '$_studentsPrefix$tourId',
+      _studentsCacheKey(tourId, operationVehicleId),
       students.map((student) => student.toJson()).toList(),
     );
   }
@@ -449,17 +491,37 @@ class OfflineAttendanceRepository {
     return checkpoints;
   }
 
+  Future<GuideTourItinerary> getTourItinerary(String tourId) {
+    return _remote.getTourItinerary(tourId);
+  }
+
   Future<List<AttendanceSessionSummary>> refreshSessions(String tourId) {
     return _remote.listSessions(tourId);
   }
 
-  Future<List<AttendanceStudent>> getCachedStudents(String tourId) {
-    return _local.getCachedStudents(tourId);
+  Future<List<AttendanceStudent>> getCachedStudents(
+    String tourId, {
+    String? operationVehicleId,
+  }) {
+    return _local.getCachedStudents(
+      tourId,
+      operationVehicleId: operationVehicleId,
+    );
   }
 
-  Future<List<AttendanceStudent>> refreshStudents(String tourId) async {
-    final students = await _remote.listStudents(tourId);
-    await _local.saveStudents(tourId, students);
+  Future<List<AttendanceStudent>> refreshStudents(
+    String tourId, {
+    String? operationVehicleId,
+  }) async {
+    final students = await _remote.listStudents(
+      tourId,
+      operationVehicleId: operationVehicleId,
+    );
+    await _local.saveStudents(
+      tourId,
+      students,
+      operationVehicleId: operationVehicleId,
+    );
     return students;
   }
 
@@ -487,7 +549,10 @@ class OfflineAttendanceRepository {
       );
     } on Object catch (error) {
       if (!_looksOffline(error)) rethrow;
-      final students = await _local.getCachedStudents(tourId);
+      final students = await _local.getCachedStudents(
+        tourId,
+        operationVehicleId: operationVehicleId,
+      );
       final now = DateTime.now().toUtc();
       session = AttendanceSessionDraft(
         sessionId: 'local-${now.microsecondsSinceEpoch}',

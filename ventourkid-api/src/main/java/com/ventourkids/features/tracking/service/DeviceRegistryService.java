@@ -43,7 +43,8 @@ public class DeviceRegistryService {
                 .deviceCode(deviceCode)
                 .credentialRef(credentialRef)
                 .credentialStatus("ACTIVE")
-                .trackerState("UNASSIGNED")
+                .signalStatus("UNKNOWN")
+                .deviceStatus("AVAILABLE")
                 .provisioningStatus(brokerEnabled ? "PROVISIONING" : "READY")
                 .build();
         device = gpsDeviceRepository.save(device);
@@ -212,8 +213,8 @@ public class DeviceRegistryService {
         return device;
     }
 
-    public Page<GpsDevice> search(String keyword, String credentialStatus, String trackerState, Pageable pageable) {
-        return gpsDeviceRepository.search(keyword, credentialStatus, trackerState, pageable);
+    public Page<GpsDevice> search(String keyword, String credentialStatus, String deviceStatus, Pageable pageable) {
+        return gpsDeviceRepository.search(keyword, credentialStatus, deviceStatus, pageable);
     }
 
     public GpsDevice getDeviceByCode(String deviceCode) {
