@@ -19,6 +19,7 @@ import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
+import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -294,6 +295,51 @@ class OperationVehicleServiceImplTest {
         assertThatThrownBy(() -> service.assignTracker(plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("code", "TRK_DEVICE_NOT_AVAILABLE");
+    }
+
+    @Test
+    void link_whenVehicleAlreadyLinkedInSamePlan_throwsConflict() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle slot = makeVehicle(plan.getId());
+        com.ventourkids.management.transportsupplier.entity.Vehicle registryVehicle =
+                new com.ventourkids.management.transportsupplier.entity.Vehicle();
+        registryVehicle.setId(UUID.randomUUID());
+        registryVehicle.setStatus(com.ventourkids.management.transportsupplier.entity.VehicleStatus.ACTIVE);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
+        when(registryVehicleRepository.findById(registryVehicle.getId())).thenReturn(Optional.of(registryVehicle));
+        when(vehicleRepository.existsByOperationPlanIdAndVehicleIdAndIdNot(
+                plan.getId(), registryVehicle.getId(), slot.getId())).thenReturn(true);
+
+        LinkVehicleRequest req = new LinkVehicleRequest();
+        req.setVehicleId(registryVehicle.getId());
+
+        assertThatThrownBy(() -> service.link(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_VEHICLE_ALREADY_LINKED");
+        verify(vehicleRepository, never()).save(any());
+    }
+
+    @Test
+    void assignTracker_whenTrackerAlreadyReservedInSamePlan_throwsConflict() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle slot = makeVehicle(plan.getId());
+        Tracker tracker = new Tracker();
+        tracker.setDeviceCode("VTK-0001");
+        tracker.setStatus(TrackerStatus.AVAILABLE);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(slot.getId())).thenReturn(Optional.of(slot));
+        when(trackerRepository.findByDeviceCode("VTK-0001")).thenReturn(Optional.of(tracker));
+        when(vehicleRepository.existsOtherByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
+                plan.getId(), "VTK-0001", slot.getId())).thenReturn(true);
+
+        AssignVehicleTrackerRequest req = new AssignVehicleTrackerRequest();
+        req.setDeviceCode("vtk-0001");
+
+        assertThatThrownBy(() -> service.assignTracker(plan.getId(), slot.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_TRACKER_ALREADY_ASSIGNED");
+        verify(vehicleRepository, never()).save(any());
     }
 
     // OPPLAN-TC-133 — sĩ số xe đọc qua operation_vehicle_rosters active (F2).

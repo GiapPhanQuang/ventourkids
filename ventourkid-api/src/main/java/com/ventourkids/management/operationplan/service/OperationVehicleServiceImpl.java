@@ -156,6 +156,12 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             throw new AppException("VHC_VEHICLE_NOT_ACTIVE",
                     "Cannot link an inactive vehicle", HttpStatus.UNPROCESSABLE_ENTITY);
         }
+        if (vehicleRepository.existsByOperationPlanIdAndVehicleIdAndIdNot(
+                planId, registryVehicle.getId(), vehicle.getId())) {
+            throw new AppException("OPPLAN_VEHICLE_ALREADY_LINKED",
+                    "This vehicle is already linked to another vehicle slot in this operation plan",
+                    HttpStatus.CONFLICT);
+        }
         resourceAvailabilityService.validateVehicle(planId, registryVehicle.getId());
         vehicle.setVehicleId(registryVehicle.getId());
         vehicle.setPlateNumber(registryVehicle.getPlateNumber());
@@ -208,6 +214,12 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         if (tracker.getStatus() != TrackerStatus.AVAILABLE && tracker.getStatus() != TrackerStatus.IN_USE) {
             throw new AppException("TRK_DEVICE_NOT_AVAILABLE",
                     "Cannot reserve a tracker that is unavailable for operation", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        if (vehicleRepository.existsOtherByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
+                planId, code, vehicle.getId())) {
+            throw new AppException("OPPLAN_TRACKER_ALREADY_ASSIGNED",
+                    "This tracker is already assigned to another vehicle slot in this operation plan",
+                    HttpStatus.CONFLICT);
         }
         resourceAvailabilityService.validateTracker(planId, code);
         // This is a reservation only. The live tracker assignment is created when the plan reaches READY.
