@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Bus, Navigation, ScanFace, ShieldCheck, Trash2, Upload, UserCog, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Bus, Navigation, Pencil, Plus, ScanFace, ShieldCheck, Trash2, Upload, UserCog, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
@@ -10,6 +10,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { canRecordAuthorizationsAsStaff } from '../../auth/accessControl'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import { rosterApi } from '../../roster/api/rosterApi'
+import { assignStudentToVehicle } from '../api/operationPlanApi'
 import {
   AUTHORIZATION_SCOPE_LABELS,
   listAuthorizationRecords,
@@ -30,6 +31,7 @@ import FaceEnrollmentBadge, { isFaceEnrollmentComplete } from './FaceEnrollmentB
 import LockRosterButton from './LockRosterButton'
 import RecordAuthorizationDialog from './RecordAuthorizationDialog'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
+import RosterStudentFormDialog from '../../roster/components/RosterStudentFormDialog'
 
 const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
@@ -130,6 +132,8 @@ function VehicleDetail({
   const [authRecords, setAuthRecords] = useState([])
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [authDialogOpen, setAuthDialogOpen] = useState(false)
+  const [studentForm, setStudentForm] = useState({ open: false, mode: 'create', studentId: null })
+  const canEditRoster = Boolean(canEdit && plan.bookingId && !plan.rosterLockedAt)
 
   const user = useAuthStore((state) => state.user)
   const canRecordAuth = canRecordAuthorizationsAsStaff(user)
@@ -264,6 +268,34 @@ function VehicleDetail({
       active = false
     }
   }, [plan.bookingId, vehicle.id, vehicle.studentCount])
+
+  const reloadStudents = useCallback(async () => {
+    if (!plan.bookingId) return
+    try {
+      const page = await rosterApi.listStudents(plan.bookingId, {
+        status: 'ACTIVE',
+        page: 0,
+        size: 2000,
+      })
+      setStudents((page?.content || []).filter((s) => s.operationVehicleId === vehicle.id))
+    } catch {
+      setStudents([])
+    }
+  }, [plan.bookingId, vehicle.id])
+
+  const handleDeleteStudent = async (student) => {
+    if (!plan.bookingId || !student?.id) return
+    const name = student.fullName || student.fullNameMasked || 'học sinh này'
+    if (!window.confirm(`Xoá ${name} khỏi danh sách?`)) return
+    try {
+      await rosterApi.deleteStudent(plan.bookingId, student.id)
+      toast.success('Đã xoá học sinh.')
+      await reloadStudents()
+      reload?.()
+    } catch (error) {
+      toast.error(error?.message || 'Không xoá được học sinh.')
+    }
+  }
 
   const dirty =
     Number(draft.seatCapacity || 0) !== Number(vehicle.seatCapacity ?? 0) ||
@@ -628,6 +660,16 @@ function VehicleDetail({
                 {students.filter((s) => isFaceEnrollmentComplete(s.faceEnrollmentStatus)).length}/{students.length} đủ KM
               </span>
             ) : null}
+            {canEditRoster ? (
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<Plus size={14} />}
+                onClick={() => setStudentForm({ open: true, mode: 'create', studentId: null })}
+              >
+                Thêm HS
+              </Button>
+            ) : null}
             {canRecordAuth ? (
               <Button
                 size="sm"
@@ -666,7 +708,8 @@ function VehicleDetail({
                   <th className="py-2 pr-3 font-medium">Khuôn mặt</th>
                   <th className="py-2 pr-3 font-medium">Ghi chú</th>
                   <th className="py-2 pr-3 font-medium">Ủy quyền</th>
-                  <th className="py-2 font-medium">GPS cá nhân</th>
+                  <th className="py-2 pr-3 font-medium">GPS cá nhân</th>
+                  {canEditRoster ? <th className="py-2 font-medium">Thao tác</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -741,6 +784,28 @@ function VehicleDetail({
                           <span className="text-xs text-neutral-400">—</span>
                         )}
                       </td>
+                      {canEditRoster ? (
+                        <td className="py-2">
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon={<Pencil size={12} />}
+                              onClick={() => setStudentForm({ open: true, mode: 'edit', studentId: s.id })}
+                            >
+                              Sửa
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon={<Trash2 size={12} />}
+                              onClick={() => handleDeleteStudent(s)}
+                            >
+                              Xoá
+                            </Button>
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   )
                 })}
@@ -776,6 +841,25 @@ function VehicleDetail({
         plan={plan}
         onClose={() => setGpsTarget(null)}
         onDone={() => void loadGps()}
+      />
+
+      <RosterStudentFormDialog
+        open={studentForm.open}
+        mode={studentForm.mode}
+        bookingId={plan.bookingId}
+        studentId={studentForm.studentId}
+        onClose={() => setStudentForm({ open: false, mode: 'create', studentId: null })}
+        onSaved={async (saved) => {
+          if (studentForm.mode === 'create' && saved?.id) {
+            try {
+              await assignStudentToVehicle(plan.id, saved.id, { operationVehicleId: vehicle.id })
+            } catch (error) {
+              toast.error(error?.message || 'Đã thêm HS nhưng chưa gán được vào xe này.')
+            }
+          }
+          await reloadStudents()
+          reload?.()
+        }}
       />
     </div>
   )

@@ -29,6 +29,9 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import SendIcon from '@mui/icons-material/Send'
 import ReplayIcon from '@mui/icons-material/Replay'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
+import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined'
 import IconButton from '@mui/material/IconButton'
 import TablePagination from '@mui/material/TablePagination'
 
@@ -91,6 +94,10 @@ export function RosterTable({
   onPageChange,
   onPageSizeChange,
   onViewDetail,
+  canEditRoster = false,
+  onAddStudent,
+  onEditStudent,
+  onDeleteStudent,
 }) {
   const selectableStudents = visibleStudents.filter((s) => s.rosterStatus === 'ACTIVE')
   const allSelected =
@@ -147,6 +154,19 @@ export function RosterTable({
               </Typography>
             </Box>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+              {canEditRoster && onAddStudent ? (
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="secondary"
+                  startIcon={<PersonAddAlt1OutlinedIcon />}
+                  disabled={!selectedBookingId || studentsLoading}
+                  onClick={onAddStudent}
+                  sx={{ fontWeight: 700, textTransform: 'none' }}
+                >
+                  Thêm học sinh
+                </Button>
+              ) : null}
               {/* Invite/Resend buttons — shown only when operationPlanId available */}
               {showInviteFeature && (
                 <>
@@ -289,7 +309,9 @@ export function RosterTable({
                 {showInviteFeature && (
                   <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>Lời mời</TableCell>
                 )}
-                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3, width: 72 }}>Chi tiết</TableCell>
+                <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50', pr: 3, width: canEditRoster ? 140 : 72 }}>
+                  Thao tác
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -430,18 +452,43 @@ export function RosterTable({
                     )}
 
                     <TableCell sx={{ pr: 2 }}>
-                      {onViewDetail && (
-                        <Tooltip title="Xem chi tiết (giải mã PII)">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            onClick={() => onViewDetail(student.id)}
-                            aria-label="Xem chi tiết học sinh"
-                          >
-                            <VisibilityOutlinedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
+                      <Stack direction="row" spacing={0.25} justifyContent="flex-end">
+                        {onViewDetail ? (
+                          <Tooltip title="Xem chi tiết">
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              onClick={() => onViewDetail(student.id)}
+                              aria-label="Xem chi tiết học sinh"
+                            >
+                              <VisibilityOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null}
+                        {canEditRoster && isActive && onEditStudent ? (
+                          <Tooltip title="Sửa">
+                            <IconButton
+                              size="small"
+                              onClick={() => onEditStudent(student)}
+                              aria-label="Sửa học sinh"
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null}
+                        {canEditRoster && isActive && onDeleteStudent ? (
+                          <Tooltip title="Xoá">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() => onDeleteStudent(student)}
+                              aria-label="Xoá học sinh"
+                            >
+                              <DeleteOutlineOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null}
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 )

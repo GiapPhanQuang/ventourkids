@@ -26,6 +26,7 @@ import UploadFileIcon from '@mui/icons-material/UploadFile'
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import { toast } from 'sonner'
@@ -108,6 +109,7 @@ function RosterImportModal({
   const [result, setResult] = useState(null)
   const [errorMsg, setErrorMsg] = useState('')
   const [isDragOver, setIsDragOver] = useState(false)
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false)
   const fileInputRef = useRef(null)
 
   const scopeLabel = 'danh sách phân xe'
@@ -227,6 +229,28 @@ function RosterImportModal({
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
           Hỗ trợ Excel (.xlsx) và CSV.
         </Typography>
+        <Button
+          size="small"
+          variant="outlined"
+          color="info"
+          startIcon={<DownloadOutlinedIcon />}
+          disabled={!bookingId || downloadingTemplate}
+          sx={{ mt: 1.25, fontWeight: 700, textTransform: 'none' }}
+          onClick={async () => {
+            if (!bookingId) return
+            setDownloadingTemplate(true)
+            try {
+              await rosterApi.downloadTemplate(bookingId)
+              toast.success('Đã tải template Excel.')
+            } catch (error) {
+              toast.error(error?.message || 'Không tải được template.')
+            } finally {
+              setDownloadingTemplate(false)
+            }
+          }}
+        >
+          {downloadingTemplate ? 'Đang tải…' : 'Tải template Excel mẫu'}
+        </Button>
       </Alert>
 
       <Box>

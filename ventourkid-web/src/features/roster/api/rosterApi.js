@@ -61,6 +61,39 @@ export const rosterApi = {
     return unwrap(response)
   },
 
+  createStudent: async (bookingId, payload) => {
+    const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/students`, payload)
+    return unwrap(response)
+  },
+
+  updateStudent: async (bookingId, studentId, payload) => {
+    const response = await axiosClient.put(`/v1/bookings/${bookingId}/rosters/students/${studentId}`, payload)
+    return unwrap(response)
+  },
+
+  deleteStudent: async (bookingId, studentId) => {
+    const response = await axiosClient.delete(`/v1/bookings/${bookingId}/rosters/students/${studentId}`)
+    return unwrap(response)
+  },
+
+  downloadTemplate: async (bookingId) => {
+    if (!bookingId) throw new Error('Chọn booking trước khi tải template.')
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/template`, {
+      responseType: 'blob',
+    })
+    const blob = new Blob([response.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const url = window.URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'ventourkids-roster-template.xlsx'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    window.URL.revokeObjectURL(url)
+  },
+
   listStudentNotes: async (bookingId) => {
     if (!bookingId) return []
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/students/notes`)
@@ -120,6 +153,12 @@ export const rosterApi = {
     const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/operation-plan`)
     const data = unwrap(response, null)
     return data?.operationPlanId || data?.id || null
+  },
+
+  getOperationPlanRef: async (bookingId) => {
+    if (!bookingId) return null
+    const response = await axiosClient.get(`/v1/bookings/${bookingId}/rosters/operation-plan`)
+    return unwrap(response, null)
   },
 
   uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING', importScope = 'STUDENTS') => {

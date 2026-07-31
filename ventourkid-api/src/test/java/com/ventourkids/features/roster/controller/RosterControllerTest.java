@@ -50,6 +50,12 @@ class RosterControllerTest {
     private RosterStudentQueryService rosterStudentQueryService;
 
     @MockBean
+    private com.ventourkids.features.roster.service.RosterStudentCommandService rosterStudentCommandService;
+
+    @MockBean
+    private com.ventourkids.features.roster.service.RosterTemplateDownloadService rosterTemplateDownloadService;
+
+    @MockBean
     private AccompanyingQueryService accompanyingQueryService;
 
     @MockBean

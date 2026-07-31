@@ -57,6 +57,13 @@ public interface BookingRosterStudentRepository extends JpaRepository<BookingRos
 
     long countByOperationPlan_IdAndRosterStatus(UUID operationPlanId, RosterStatus rosterStatus);
 
+    @Query("""
+            select coalesce(max(student.rowNumber), 0)
+              from BookingRosterStudent student
+             where student.operationPlan.id = :operationPlanId
+            """)
+    Integer findMaxRowNumberByOperationPlanId(@Param("operationPlanId") UUID operationPlanId);
+
     Optional<BookingRosterStudent> findByIdAndOperationPlan_Id(UUID id, UUID operationPlanId);
 
     boolean existsByIdAndOperationPlan_Id(UUID id, UUID operationPlanId);

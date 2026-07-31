@@ -18,6 +18,7 @@ import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
 import BookmarkBorderOutlinedIcon from '@mui/icons-material/BookmarkBorderOutlined'
 import { toast } from 'sonner'
 
@@ -37,6 +38,7 @@ import RosterImportModal from '../components/RosterImportModal'
 import RosterSummaryCards from '../components/RosterSummaryCards'
 import RosterTable from '../components/RosterTable'
 import RosterStudentDetailModal from '../components/RosterStudentDetailModal'
+import RosterStudentFormDialog from '../components/RosterStudentFormDialog'
 import InviteParentDialog from '../components/InviteParentDialog'
 import InviteFieldAdultDialog from '../components/InviteFieldAdultDialog'
 import RecordAuthorizationDialog from '../../operation-plan/components/RecordAuthorizationDialog'
@@ -93,6 +95,8 @@ function StudentRosterPage() {
 
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [latestResult, setLatestResult] = useState(null)
+  const [studentForm, setStudentForm] = useState({ open: false, mode: 'create', studentId: null })
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false)
 
   const [operationPlan, setOperationPlan] = useState(null)
   
@@ -115,6 +119,10 @@ function StudentRosterPage() {
   const canRecordAuthOnSelected =
     canRecordAuthStaff ||
     (canRecordAuthSchool && selectedBooking?.channel !== 'OFFLINE')
+  const canEditRoster =
+    Boolean(selectedBookingId) &&
+    selectedBooking?.status === 'CONFIRMED' &&
+    !operationPlan?.rosterLockedAt
 
   const fetchBookings = useCallback(async () => {
     try {
@@ -247,10 +255,12 @@ function StudentRosterPage() {
 
       setStudentsLoading(true)
       try {
-        const [planId, studentsPage] = await Promise.all([
-          rosterApi.getOperationPlanId(selectedBookingId).catch(() =>
+        const [planRef, studentsPage] = await Promise.all([
+          rosterApi.getOperationPlanRef(selectedBookingId).catch(() =>
             getOperationPlanByBooking(selectedBookingId)
-              .then((plan) => plan?.id || null)
+              .then((plan) => (plan?.id
+                ? { operationPlanId: plan.id, rosterLockedAt: plan.rosterLockedAt || null }
+                : null))
               .catch(() => null),
           ),
           rosterApi.listStudents(selectedBookingId, {
@@ -263,7 +273,9 @@ function StudentRosterPage() {
         ])
 
         if (!cancelled) {
-          const plan = planId ? { id: planId } : null
+          const plan = planRef?.operationPlanId
+            ? { id: planRef.operationPlanId, rosterLockedAt: planRef.rosterLockedAt || null }
+            : null
           setOperationPlan(plan)
           setStudents(studentsPage.content || [])
           setStudentTotalElements(studentsPage.totalElements ?? 0)
@@ -466,13 +478,39 @@ function StudentRosterPage() {
     [selectedStudentIds, selectedStudentsById],
   )
 
-  const canImport = Boolean(selectedBookingId)
+  const canImport = Boolean(selectedBookingId) && !operationPlan?.rosterLockedAt
+
+  const handleDownloadTemplate = async () => {
+    if (!selectedBookingId) return
+    setDownloadingTemplate(true)
+    try {
+      await rosterApi.downloadTemplate(selectedBookingId)
+      toast.success('Đã tải template Excel.')
+    } catch (error) {
+      toast.error(error?.message || 'Không tải được template.')
+    } finally {
+      setDownloadingTemplate(false)
+    }
+  }
+
+  const handleDeleteStudent = async (student) => {
+    if (!selectedBookingId || !student?.id) return
+    const name = student.fullName || student.fullNameMasked || 'học sinh này'
+    if (!window.confirm(`Xoá ${name} khỏi danh sách?`)) return
+    try {
+      await rosterApi.deleteStudent(selectedBookingId, student.id)
+      toast.success('Đã xoá học sinh.')
+      await refreshRosterLists(selectedBookingId)
+    } catch (error) {
+      toast.error(error?.message || 'Không xoá được học sinh.')
+    }
+  }
 
   return (
     <Stack spacing={3.5}>
       <AppPageHeader
         title="Quản lý Roster chuyến đi"
-        description="Nhập và theo dõi danh sách học sinh, giáo viên đi kèm và phụ huynh đi kèm theo từng Booking. Dữ liệu PII được mã hóa và áp dụng chính sách lưu trữ."
+        description="Nhập và theo dõi danh sách học sinh, giáo viên đi kèm và phụ huynh đi kèm theo từng Booking. Sau khi import có thể thêm/sửa/xoá trực tiếp nếu chưa chốt danh sách."
         action={
           <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
             <Button
@@ -483,6 +521,15 @@ function StudentRosterPage() {
               sx={{ borderRadius: 2, fontWeight: 600 }}
             >
               Làm mới
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<DownloadOutlinedIcon />}
+              onClick={handleDownloadTemplate}
+              disabled={!selectedBookingId || downloadingTemplate || loading}
+              sx={{ borderRadius: 2, fontWeight: 600 }}
+            >
+              {downloadingTemplate ? 'Đang tải…' : 'Tải template Excel'}
             </Button>
             <Button
               variant="contained"
@@ -662,6 +709,12 @@ function StudentRosterPage() {
           />
         </Tabs>
 
+        {operationPlan?.rosterLockedAt ? (
+          <Alert severity="warning" sx={{ mb: 2, borderRadius: 2 }}>
+            Danh sách đã được chốt — không thể import / thêm / sửa / xoá học sinh. Liên hệ Ops nếu cần mở lại.
+          </Alert>
+        ) : null}
+
         {canInvite && selectedBookingId && !operationPlan && !studentsLoading && (
           <Alert severity="info" sx={{ mb: 2, borderRadius: 2 }}>
             Không lấy được operation plan cho booking này.
@@ -703,6 +756,10 @@ function StudentRosterPage() {
               setStudentPage(0)
             }}
             onViewDetail={setDetailStudentId}
+            canEditRoster={canEditRoster}
+            onAddStudent={() => setStudentForm({ open: true, mode: 'create', studentId: null })}
+            onEditStudent={(student) => setStudentForm({ open: true, mode: 'edit', studentId: student.id })}
+            onDeleteStudent={handleDeleteStudent}
           />
         )}
 
@@ -732,6 +789,15 @@ function StudentRosterPage() {
         bookingId={selectedBookingId}
         bookingLabel={bookingLabel(selectedBooking)}
         onImported={handleImported}
+      />
+
+      <RosterStudentFormDialog
+        open={studentForm.open}
+        mode={studentForm.mode}
+        bookingId={selectedBookingId}
+        studentId={studentForm.studentId}
+        onClose={() => setStudentForm({ open: false, mode: 'create', studentId: null })}
+        onSaved={() => refreshRosterLists(selectedBookingId)}
       />
 
       <RosterStudentDetailModal
