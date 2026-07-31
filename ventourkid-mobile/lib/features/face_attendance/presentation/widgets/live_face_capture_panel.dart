@@ -41,10 +41,13 @@ class LiveFaceCapturePanel extends StatefulWidget {
 class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
   CameraController? _controller;
   Timer? _timer;
+  List<CameraDescription> _cameras = const [];
+  int? _selectedCameraIndex;
   bool _initializing = true;
   bool _analyzingFrame = false;
   bool _capturing = false;
   bool _completed = false;
+  bool _switchingCamera = false;
   int _cameraStartToken = 0;
   int _stableFrames = 0;
   DateTime _lastFrameScanAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -91,10 +94,10 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
       if (cameras.isEmpty) {
         throw CameraException('NO_CAMERA', 'Không tìm thấy camera trên máy.');
       }
-      final frontCamera = cameras.firstWhere(
-        (camera) => camera.lensDirection == CameraLensDirection.front,
-        orElse: () => cameras.first,
-      );
+      _cameras = cameras;
+      final cameraIndex = _resolveCameraIndex(cameras);
+      _selectedCameraIndex = cameraIndex;
+      final selectedCamera = cameras[cameraIndex];
       CameraController? controller;
       Object? lastError;
       for (final preset in const [
@@ -102,7 +105,7 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         ResolutionPreset.medium,
       ]) {
         controller = CameraController(
-          frontCamera,
+          selectedCamera,
           preset,
           enableAudio: false,
           imageFormatGroup: Platform.isAndroid
@@ -187,6 +190,36 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
         }
       }),
     );
+  }
+
+  int _resolveCameraIndex(List<CameraDescription> cameras) {
+    final selected = _selectedCameraIndex;
+    if (selected != null && selected >= 0 && selected < cameras.length) {
+      return selected;
+    }
+    final frontIndex = cameras.indexWhere(
+      (camera) => camera.lensDirection == CameraLensDirection.front,
+    );
+    return frontIndex >= 0 ? frontIndex : 0;
+  }
+
+  Future<void> _switchCamera() async {
+    if (_switchingCamera || _cameras.length < 2) return;
+    setState(() {
+      _switchingCamera = true;
+      _completed = false;
+      _stableFrames = 0;
+      _selectedCameraIndex =
+          ((_selectedCameraIndex ?? _resolveCameraIndex(_cameras)) + 1) %
+          _cameras.length;
+    });
+    try {
+      await _startCamera();
+    } finally {
+      if (mounted) {
+        setState(() => _switchingCamera = false);
+      }
+    }
   }
 
   void _onCameraImage(CameraImage image) {
@@ -432,6 +465,26 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
                       )
                     else
                       CameraPreview(controller),
+                    if (_cameras.length > 1)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: IconButton.filledTonal(
+                          tooltip: 'Đổi camera',
+                          onPressed:
+                              _initializing || _capturing || _switchingCamera
+                              ? null
+                              : _switchCamera,
+                          icon: _switchingCamera
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.flip_camera_ios_rounded),
+                        ),
+                      ),
                     Center(
                       child: FractionallySizedBox(
                         widthFactor: 0.72,
@@ -456,11 +509,12 @@ class _LiveFaceCapturePanelState extends State<LiveFaceCapturePanel> {
                         child: Text(
                           _status,
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            height: 1.35,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                height: 1.35,
+                              ),
                         ),
                       ),
                     ),

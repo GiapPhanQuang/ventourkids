@@ -9,6 +9,25 @@ export function resolveNotificationStreamUrl() {
   return `${window.location.origin}/api/v1/notifications/stream`
 }
 
+function resolveAuthRefreshUrl() {
+  if (typeof window === 'undefined') {
+    return '/api/v1/auth/refresh'
+  }
+  return `${window.location.origin}/api/v1/auth/refresh`
+}
+
+async function refreshNotificationSession() {
+  const response = await fetch(resolveAuthRefreshUrl(), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Accept-Language': 'vi' },
+  })
+  if (!response.ok) {
+    throw new Error('Notification stream session refresh failed')
+  }
+  window.dispatchEvent(new Event('auth:session-refreshed'))
+}
+
 /**
  * Connects to the notification SSE stream.
  * @param {(message: object) => void} onMessage
@@ -34,6 +53,21 @@ export function connectNotificationStream(onMessage) {
     } catch {
       // ignore malformed frames
     }
+  }
+
+  const reconnect = async () => {
+    try {
+      await refreshNotificationSession()
+      attempt = 0
+    } catch {
+      closed = true
+      return
+    }
+
+    if (closed) return
+    const delay = Math.min(30_000, 1000 * (2 ** Math.min(attempt, 4)))
+    attempt += 1
+    reconnectTimer = window.setTimeout(connect, delay)
   }
 
   const connect = () => {
@@ -73,9 +107,7 @@ export function connectNotificationStream(onMessage) {
         // ignore
       }
       source = null
-      const delay = Math.min(30_000, 1000 * (2 ** Math.min(attempt, 4)))
-      attempt += 1
-      reconnectTimer = window.setTimeout(connect, delay)
+      void reconnect()
     }
   }
 

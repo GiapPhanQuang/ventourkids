@@ -714,9 +714,7 @@ class _NestedItemsColumn extends StatelessWidget {
           _NestedPlanItemTile(
             item: items[i],
             timeLabel: formatWindow(items[i]),
-            onStart: items[i].completed
-                ? null
-                : () => onStartItem(items[i]),
+            onStart: () => onStartItem(items[i]),
           ),
         ],
       ],
@@ -738,12 +736,24 @@ class _NestedPlanItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLivestream = item.itemKind.toUpperCase() == 'LIVESTREAM';
+    final isAttendance = item.itemKind.toUpperCase() == 'ATTENDANCE';
     final isCompleted = item.completed;
+    final inProgress =
+        item.executionStatus.toUpperCase() == 'IN_PROGRESS' && !isCompleted;
+    final canRetryAttendance = isAttendance && isCompleted;
+    final showAction = !isCompleted || canRetryAttendance;
     final accent = isCompleted
         ? AppTheme.accentGreen
         : isLivestream
         ? Colors.red.shade600
         : AppTheme.accentGreen;
+
+    String actionLabel() {
+      if (isLivestream) return 'Bắt đầu phát sóng';
+      if (canRetryAttendance) return 'Mở phiên mới';
+      if (inProgress) return 'Tiếp tục điểm danh';
+      return 'Bắt đầu điểm danh';
+    }
 
     return Container(
       width: double.infinity,
@@ -838,29 +848,53 @@ class _NestedPlanItemTile extends StatelessWidget {
               ],
             ],
           ),
-          if (!isCompleted) ...[
+          if (showAction) ...[
+            if (canRetryAttendance) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Có thể mở phiên điểm danh mới để cập nhật hoặc bổ sung.',
+                style: TextStyle(
+                  color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
+                  fontSize: 11,
+                  height: 1.4,
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onStart,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(42),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                icon: Icon(
-                  isLivestream
-                      ? Icons.play_arrow_rounded
-                      : Icons.fact_check_outlined,
-                  size: 18,
-                ),
-                label: Text(
-                  isLivestream
-                      ? 'Bắt đầu phát sóng'
-                      : 'Bắt đầu điểm danh',
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ),
+              child: canRetryAttendance
+                  ? OutlinedButton.icon(
+                      onPressed: onStart,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(42),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        foregroundColor: AppTheme.secondary,
+                        side: const BorderSide(color: AppTheme.neutral300),
+                      ),
+                      icon: const Icon(Icons.replay_rounded, size: 18),
+                      label: Text(
+                        actionLabel(),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    )
+                  : FilledButton.icon(
+                      onPressed: onStart,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(42),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      icon: Icon(
+                        isLivestream
+                            ? Icons.play_arrow_rounded
+                            : Icons.fact_check_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        actionLabel(),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
             ),
           ],
         ],

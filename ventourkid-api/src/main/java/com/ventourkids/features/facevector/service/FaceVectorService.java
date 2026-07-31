@@ -528,6 +528,12 @@ public class FaceVectorService {
             }
         }
 
+        if (isRecognizedAttendanceResult(result)
+                && !studentBelongsToAttendanceSessionVehicle(effectiveAttendanceSessionId, detectedRosterStudentId)) {
+            result = "OUT_OF_VEHICLE";
+            matchedRosterStudentId = null;
+        }
+
         int elapsedMs = (int) Math.min(Integer.MAX_VALUE, Duration.between(startedAt, Instant.now()).toMillis());
         UUID logId = insertAttendanceMatchLog(
                 request,
@@ -539,13 +545,15 @@ public class FaceVectorService {
                 result,
                 actorId,
                 elapsedMs);
-        updateAttendanceRecordFromCapture(
-                effectiveAttendanceSessionId,
-                request.checkpointId(),
-                detectedRosterStudentId,
-                logId,
-                result,
-                confidence);
+        if (!"OUT_OF_VEHICLE".equals(result)) {
+            updateAttendanceRecordFromCapture(
+                    effectiveAttendanceSessionId,
+                    request.checkpointId(),
+                    detectedRosterStudentId,
+                    logId,
+                    result,
+                    confidence);
+        }
 
         Map<String, Object> attendancePayload = new LinkedHashMap<>();
         attendancePayload.put("logId", logId);
@@ -706,6 +714,41 @@ public class FaceVectorService {
                         HttpStatus.BAD_REQUEST);
             }
         }
+    }
+
+    private boolean isRecognizedAttendanceResult(String result) {
+        return "MATCHED".equals(result) || "LOW_CONFIDENCE".equals(result);
+    }
+
+    private boolean studentBelongsToAttendanceSessionVehicle(UUID attendanceSessionId, UUID rosterStudentId) {
+        if (attendanceSessionId == null || rosterStudentId == null) {
+            return true;
+        }
+        if (!hasColumn("public", "attendance_sessions", "operation_vehicle_id")
+                || !hasTable("public", "operation_vehicle_rosters")) {
+            return true;
+        }
+        Boolean belongs = jdbcTemplate.queryForObject("""
+                SELECT COALESCE((
+                    SELECT CASE
+                        WHEN s.operation_vehicle_id IS NULL THEN true
+                        ELSE EXISTS (
+                            SELECT 1
+                            FROM operation_vehicle_rosters ovr
+                            WHERE ovr.operation_plan_id = s.tour_id
+                              AND ovr.operation_vehicle_id = s.operation_vehicle_id
+                              AND ovr.roster_student_id = ?
+                              AND ovr.active = true
+                        )
+                    END
+                    FROM attendance_sessions s
+                    WHERE s.id = ?
+                ), true)
+                """,
+                Boolean.class,
+                rosterStudentId,
+                attendanceSessionId);
+        return Boolean.TRUE.equals(belongs);
     }
 
     private UUID insertAttendanceMatchLog(

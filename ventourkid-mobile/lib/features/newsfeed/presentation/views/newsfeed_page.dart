@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../app/providers.dart';
-import '../../../../core/config/app_config.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/newsfeed_item.dart';
 import '../../domain/entities/newsfeed_metadata.dart';
@@ -98,7 +98,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   }
 
   Future<void> _shareItem(NewsfeedItem item) async {
-    final url = item.imageUrl == null ? null : _resolveMediaUrl(item.imageUrl!);
+    final url = item.imageUrl == null ? null : resolveMediaUrl(item.imageUrl!);
     await SharePlus.instance.share(
       ShareParams(
         subject: item.title,
@@ -275,10 +275,7 @@ class _NewsfeedCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (item.imageUrl != null && item.imageUrl!.isNotEmpty)
-              _FeedImage(
-                url: _resolveMediaUrl(item.imageUrl!),
-                isVideo: isVideo,
-              )
+              _FeedImage(url: resolveMediaUrl(item.imageUrl!), isVideo: isVideo)
             else if (isVideo)
               const _VideoPlaceholder(),
             Padding(
@@ -656,6 +653,10 @@ class _FeedImage extends StatelessWidget {
           Image.network(
             url,
             fit: BoxFit.cover,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return const _ImageLoading();
+            },
             errorBuilder: (context, error, stackTrace) =>
                 const _ImageFallback(),
           ),
@@ -696,6 +697,23 @@ class _ImageFallback extends StatelessWidget {
     return const ColoredBox(
       color: Colors.black12,
       child: Center(child: Icon(Icons.broken_image_outlined)),
+    );
+  }
+}
+
+class _ImageLoading extends StatelessWidget {
+  const _ImageLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Colors.black12,
+      child: Center(
+        child: SizedBox.square(
+          dimension: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
     );
   }
 }
@@ -782,15 +800,6 @@ class _EmptyNewsfeed extends StatelessWidget {
       ),
     );
   }
-}
-
-String _resolveMediaUrl(String value) {
-  final uri = Uri.tryParse(value);
-  if (uri == null) return value;
-  if (uri.hasScheme) return value;
-  final base = Uri.parse(AppConfig.apiBaseUrl);
-  final origin = base.replace(path: '', query: '', fragment: '');
-  return origin.resolve(value).toString();
 }
 
 String _dateLabel(DateTime? value) {

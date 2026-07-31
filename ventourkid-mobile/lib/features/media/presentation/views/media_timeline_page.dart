@@ -1,5 +1,6 @@
-import 'dart:io';
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -9,15 +10,25 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/media_activity_record.dart';
 import '../../domain/entities/tour_media_item.dart';
 import '../widgets/media_activity_panel.dart';
 
 class MediaTimelinePage extends ConsumerStatefulWidget {
-  const MediaTimelinePage({super.key, required this.tourId});
+  const MediaTimelinePage({
+    super.key,
+    required this.tourId,
+    this.studentId,
+    this.studentName,
+    this.activityId,
+  });
 
   final String tourId;
+  final String? studentId;
+  final String? studentName;
+  final String? activityId;
 
   @override
   ConsumerState<MediaTimelinePage> createState() => _MediaTimelinePageState();
@@ -35,7 +46,10 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     'webm',
   ];
   final _picker = ImagePicker();
+  final _tourIdController = TextEditingController();
+  final _activityIdFilterController = TextEditingController();
   final _studentNameController = TextEditingController();
+  final _searchController = TextEditingController();
   final _captionController = TextEditingController();
   Timer? _studentSearchDebounce;
   String _filter = 'ALL';
@@ -48,13 +62,38 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   String? _selectedActivityId;
   _SelectedMediaFile? _selectedFile;
 
+  String? get _linkedStudentId {
+    final value = widget.studentId?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  String? get _linkedStudentName {
+    final value = widget.studentName?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  String get _activeTourId => _tourIdController.text.trim();
+  String get _activityFilterId => _activityIdFilterController.text.trim();
   String get _studentFilterName => _studentNameController.text.trim();
+  String get _searchTerm => _searchController.text.trim().toLowerCase();
   bool get _hasValidTourId =>
-      _isValidUuid(widget.tourId) && !_isZeroUuid(widget.tourId);
+      _isValidUuid(_activeTourId) && !_isZeroUuid(_activeTourId);
 
   @override
   void initState() {
     super.initState();
+    _tourIdController.text = widget.tourId.trim();
+    final initialActivityId = widget.activityId?.trim();
+    if (initialActivityId != null && initialActivityId.isNotEmpty) {
+      _activityIdFilterController.text = initialActivityId;
+    }
+    final linkedStudentName = _linkedStudentName;
+    if (linkedStudentName != null) {
+      _studentNameController.text = linkedStudentName;
+    }
+    if (_linkedStudentId != null || linkedStudentName != null) {
+      _filter = 'MY_CHILD';
+    }
     _future = _load();
     Future.microtask(_loadUploadContext);
   }
@@ -62,7 +101,10 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   @override
   void dispose() {
     _studentSearchDebounce?.cancel();
+    _tourIdController.dispose();
+    _activityIdFilterController.dispose();
     _studentNameController.dispose();
+    _searchController.dispose();
     _captionController.dispose();
     super.dispose();
   }
@@ -71,15 +113,21 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     if (!_hasValidTourId) {
       return Future.value(const []);
     }
-    if (_filter == 'MY_CHILD' && _studentFilterName.isEmpty) {
+    if (_filter == 'MY_CHILD' &&
+        _linkedStudentId == null &&
+        _studentFilterName.isEmpty) {
       return Future.value(const []);
     }
     return ref
         .read(mediaRemoteDataSourceProvider)
         .getTimeline(
-          tourId: widget.tourId,
+          tourId: _activeTourId,
+          activityId: _activityFilterId.isEmpty ? null : _activityFilterId,
           filter: _filter,
-          studentName: _filter == 'MY_CHILD' ? _studentFilterName : null,
+          studentId: _filter == 'MY_CHILD' ? _linkedStudentId : null,
+          studentName: _filter == 'MY_CHILD' && _linkedStudentId == null
+              ? _studentFilterName
+              : null,
         );
   }
 
@@ -97,6 +145,56 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     });
   }
 
+  void _scheduleTimelineReload({bool refreshUploadContext = false}) {
+    _studentSearchDebounce?.cancel();
+    _studentSearchDebounce = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      _reload();
+      if (refreshUploadContext) {
+        unawaited(_loadUploadContext());
+      }
+    });
+  }
+
+  List<TourMediaItem> _applyLocalSearch(List<TourMediaItem> items) {
+    final activityId = _activityFilterId.toLowerCase();
+    final query = _searchTerm;
+    if (query.isEmpty && activityId.isEmpty) return items;
+    return items.where((item) {
+      if (activityId.isNotEmpty &&
+          item.activityId?.toLowerCase() != activityId) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      final values = <String?>[
+        item.caption,
+        item.tourId,
+        item.activityId,
+        item.checkpointId,
+        item.groupId,
+        item.mediaType,
+        item.faceProcessingStatus,
+        _dateLabel(item.createdAt),
+        ...item.faceMatches.map(
+          (match) => match.studentDisplayName ?? match.studentId ?? '',
+        ),
+      ];
+      return values.any(
+        (value) => value?.toLowerCase().contains(query) == true,
+      );
+    }).toList();
+  }
+
+  Future<void> _openMediaDetail(TourMediaItem item) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.black,
+      builder: (context) => _MediaDetailSheet(item: item),
+    );
+  }
+
   Future<void> _loadUploadContext() async {
     if (!_hasValidTourId) {
       return;
@@ -106,16 +204,16 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     final activityLocal = ref.read(mediaActivityLocalDataSourceProvider);
     try {
       var checkpoints = await attendanceRepository.getCachedCheckpoints(
-        widget.tourId,
+        _activeTourId,
       );
       try {
         checkpoints = await attendanceRepository.refreshCheckpoints(
-          widget.tourId,
+          _activeTourId,
         );
       } catch (_) {
         // Cached checkpoints are still useful for tagging uploads.
       }
-      final activities = await activityLocal.getRecords(widget.tourId);
+      final activities = await activityLocal.getRecords(_activeTourId);
       final selectableActivities = activities
           .where((activity) => _isUuid(activity.id))
           .toList();
@@ -233,7 +331,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       await ref
           .read(mediaRemoteDataSourceProvider)
           .upload(
-            tourId: widget.tourId,
+            tourId: _activeTourId,
             path: file.path,
             filename: file.name,
             caption: _captionController.text.trim(),
@@ -303,7 +401,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
               child: TabBarView(
                 children: [
                   _buildLibraryTab(),
-                  MediaActivityPanel(tourId: widget.tourId),
+                  MediaActivityPanel(tourId: _activeTourId),
                 ],
               ),
             ),
@@ -318,7 +416,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       future: _future,
       builder: (context, snapshot) {
         final isWaiting = snapshot.connectionState == ConnectionState.waiting;
-        final items = snapshot.data ?? const <TourMediaItem>[];
+        final allItems = snapshot.data ?? const <TourMediaItem>[];
+        final items = _applyLocalSearch(allItems);
         return RefreshIndicator(
           onRefresh: _refreshTimeline,
           child: CustomScrollView(
@@ -329,8 +428,13 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                 child: _Toolbar(
                   filters: _filters,
                   selected: _filter,
+                  tourIdController: _tourIdController,
+                  activityIdFilterController: _activityIdFilterController,
                   studentNameController: _studentNameController,
+                  searchController: _searchController,
                   captionController: _captionController,
+                  linkedStudentName: _linkedStudentName,
+                  hasLinkedStudent: _linkedStudentId != null,
                   selectedFile: _selectedFile,
                   checkpoints: _checkpoints,
                   activities: _activities,
@@ -343,6 +447,10 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                     _reload();
                   },
                   onStudentChanged: _scheduleStudentSearch,
+                  onSearchChanged: () => setState(() {}),
+                  onTourChanged: () =>
+                      _scheduleTimelineReload(refreshUploadContext: true),
+                  onActivityFilterChanged: _scheduleTimelineReload,
                   onCheckpointChanged: (value) =>
                       setState(() => _selectedCheckpointId = value),
                   onActivityChanged: (value) =>
@@ -368,7 +476,9 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
-                        _filter == 'MY_CHILD' && _studentFilterName.isEmpty
+                        _filter == 'MY_CHILD' &&
+                                _linkedStudentId == null &&
+                                _studentFilterName.isEmpty
                             ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
                             : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
                         textAlign: TextAlign.center,
@@ -388,8 +498,10 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                           childAspectRatio: 0.78,
                         ),
                     itemCount: items.length,
-                    itemBuilder: (context, index) =>
-                        _MediaTile(item: items[index]),
+                    itemBuilder: (context, index) => _MediaTile(
+                      item: items[index],
+                      onTap: () => _openMediaDetail(items[index]),
+                    ),
                   ),
                 ),
             ],
@@ -404,8 +516,13 @@ class _Toolbar extends StatelessWidget {
   const _Toolbar({
     required this.filters,
     required this.selected,
+    required this.tourIdController,
+    required this.activityIdFilterController,
     required this.studentNameController,
+    required this.searchController,
     required this.captionController,
+    required this.linkedStudentName,
+    required this.hasLinkedStudent,
     required this.selectedFile,
     required this.checkpoints,
     required this.activities,
@@ -415,6 +532,9 @@ class _Toolbar extends StatelessWidget {
     required this.loadingUploadContext,
     required this.onFilterChanged,
     required this.onStudentChanged,
+    required this.onSearchChanged,
+    required this.onTourChanged,
+    required this.onActivityFilterChanged,
     required this.onCheckpointChanged,
     required this.onActivityChanged,
     required this.onRefreshUploadContext,
@@ -427,8 +547,13 @@ class _Toolbar extends StatelessWidget {
 
   final List<String> filters;
   final String selected;
+  final TextEditingController tourIdController;
+  final TextEditingController activityIdFilterController;
   final TextEditingController studentNameController;
+  final TextEditingController searchController;
   final TextEditingController captionController;
+  final String? linkedStudentName;
+  final bool hasLinkedStudent;
   final _SelectedMediaFile? selectedFile;
   final List<AttendanceCheckpoint> checkpoints;
   final List<MediaActivityRecord> activities;
@@ -438,6 +563,9 @@ class _Toolbar extends StatelessWidget {
   final bool loadingUploadContext;
   final ValueChanged<String> onFilterChanged;
   final VoidCallback onStudentChanged;
+  final VoidCallback onSearchChanged;
+  final VoidCallback onTourChanged;
+  final VoidCallback onActivityFilterChanged;
   final ValueChanged<String?> onCheckpointChanged;
   final ValueChanged<String?> onActivityChanged;
   final VoidCallback onRefreshUploadContext;
@@ -464,19 +592,35 @@ class _Toolbar extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Column(
           children: [
-            SegmentedButton<String>(
-              segments: filters
-                  .map(
-                    (filter) => ButtonSegment<String>(
-                      value: filter,
-                      label: Text(_filterLabel(filter)),
-                    ),
-                  )
-                  .toList(),
-              selected: {selected},
-              onSelectionChanged: (values) => onFilterChanged(values.first),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: filters
+                    .map(
+                      (filter) => ChoiceChip(
+                        label: Text(_filterLabel(filter)),
+                        selected: selected == filter,
+                        onSelected: (_) => onFilterChanged(filter),
+                      ),
+                    )
+                    .toList(),
+              ),
             ),
-            if (selected == 'MY_CHILD') ...[
+            if (selected == 'MY_CHILD' &&
+                hasLinkedStudent &&
+                linkedStudentName != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Chip(
+                  avatar: const Icon(Icons.verified_user_outlined, size: 18),
+                  label: Text(linkedStudentName!),
+                ),
+              ),
+            ],
+            if (selected == 'MY_CHILD' && !hasLinkedStudent) ...[
               const SizedBox(height: 10),
               TextField(
                 controller: studentNameController,
@@ -491,6 +635,35 @@ class _Toolbar extends StatelessWidget {
                 onSubmitted: (_) => onStudentChanged(),
               ),
             ],
+            const SizedBox(height: 10),
+            TextField(
+              controller: tourIdController,
+              decoration: const InputDecoration(
+                labelText: 'Tour ID',
+                prefixIcon: Icon(Icons.route_outlined),
+              ),
+              onChanged: (_) => onTourChanged(),
+              onSubmitted: (_) => onTourChanged(),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: activityIdFilterController,
+              decoration: const InputDecoration(
+                labelText: 'Activity ID',
+                prefixIcon: Icon(Icons.directions_run_outlined),
+              ),
+              onChanged: (_) => onActivityFilterChanged(),
+              onSubmitted: (_) => onActivityFilterChanged(),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: searchController,
+              decoration: const InputDecoration(
+                labelText: 'TÃ¬m media',
+                prefixIcon: Icon(Icons.search_rounded),
+              ),
+              onChanged: (_) => onSearchChanged(),
+            ),
             const SizedBox(height: 10),
             TextField(
               controller: captionController,
@@ -731,70 +904,333 @@ class _SelectedMediaPreview extends StatelessWidget {
   }
 }
 
-class _MediaTile extends StatelessWidget {
-  const _MediaTile({required this.item});
+class _MediaDetailSheet extends StatelessWidget {
+  const _MediaDetailSheet({required this.item});
 
   final TourMediaItem item;
 
   @override
   Widget build(BuildContext context) {
-    final bestMatch = item.faceMatches.isEmpty ? null : item.faceMatches.first;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceLowest,
-          border: Border.all(color: AppTheme.outlineVariant),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: item.mediaType == 'VIDEO'
-                  ? const ColoredBox(
-                      color: Colors.black12,
-                      child: Icon(Icons.play_circle_outline_rounded, size: 48),
-                    )
-                  : Image.network(
-                      item.fileUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const ColoredBox(
-                            color: Colors.black12,
-                            child: Icon(Icons.broken_image_outlined),
-                          ),
+    final isVideo = item.mediaType.toUpperCase() == 'VIDEO';
+    final title = item.caption?.trim().isNotEmpty == true
+        ? item.caption!.trim()
+        : isVideo
+        ? 'Video chuyến đi'
+        : 'Ảnh chuyến đi';
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.94,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
                     ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Đóng',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.caption?.isNotEmpty == true
-                        ? item.caption!
-                        : item.mediaType == 'VIDEO'
-                        ? 'Video chuyến đi'
-                        : 'Ảnh chuyến đi',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    bestMatch == null
-                        ? _faceStatusLabel(item.faceProcessingStatus)
-                        : '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppTheme.onSurfaceVariant,
+          ),
+          Expanded(
+            child: isVideo
+                ? const Center(
+                    child: Icon(
+                      Icons.play_circle_outline_rounded,
+                      color: Colors.white70,
+                      size: 72,
                     ),
+                  )
+                : _FaceOverlayImage(
+                    url: resolveMediaUrl(item.fileUrl),
+                    matches: item.faceMatches,
                   ),
-                ],
+          ),
+          if (item.faceMatches.isNotEmpty)
+            Flexible(
+              flex: 0,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                child: Row(
+                  children: item.faceMatches
+                      .map(
+                        (match) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Chip(
+                            side: BorderSide(
+                              color: _faceBoxColor(match.matchStatus),
+                            ),
+                            label: Text(_matchLabel(match)),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
               ),
             ),
-          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FaceOverlayImage extends StatefulWidget {
+  const _FaceOverlayImage({required this.url, required this.matches});
+
+  final String url;
+  final List<TourMediaFaceMatch> matches;
+
+  @override
+  State<_FaceOverlayImage> createState() => _FaceOverlayImageState();
+}
+
+class _FaceOverlayImageState extends State<_FaceOverlayImage> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  Size? _imageSize;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveImage();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FaceOverlayImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _resolveImage();
+    }
+  }
+
+  @override
+  void dispose() {
+    final listener = _listener;
+    if (listener != null) {
+      _stream?.removeListener(listener);
+    }
+    super.dispose();
+  }
+
+  void _resolveImage() {
+    final listener = _listener;
+    if (listener != null) {
+      _stream?.removeListener(listener);
+    }
+    final provider = NetworkImage(widget.url);
+    final stream = provider.resolve(const ImageConfiguration());
+    final nextListener = ImageStreamListener((info, _) {
+      if (!mounted) return;
+      setState(() {
+        _imageSize = Size(
+          info.image.width.toDouble(),
+          info.image.height.toDouble(),
+        );
+      });
+    });
+    _stream = stream;
+    _listener = nextListener;
+    stream.addListener(nextListener);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InteractiveViewer(
+      minScale: 1,
+      maxScale: 4,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.network(
+            widget.url,
+            fit: BoxFit.contain,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return const _ImageLoading(color: Colors.white70);
+            },
+            errorBuilder: (context, error, stackTrace) =>
+                const _ImageFallback(color: Colors.white70),
+          ),
+          if (_imageSize != null)
+            CustomPaint(
+              painter: _FaceBoxPainter(
+                matches: widget.matches,
+                imageSize: _imageSize!,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FaceBoxPainter extends CustomPainter {
+  const _FaceBoxPainter({required this.matches, required this.imageSize});
+
+  final List<TourMediaFaceMatch> matches;
+  final Size imageSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fitted = applyBoxFit(BoxFit.contain, imageSize, size);
+    final output = Alignment.center.inscribe(
+      fitted.destination,
+      Offset.zero & size,
+    );
+    for (final match in matches) {
+      final normalized = _parseFaceBox(match.boundingBox, imageSize);
+      if (normalized == null) continue;
+      final color = _faceBoxColor(match.matchStatus);
+      final rect = Rect.fromLTRB(
+        output.left + normalized.left * output.width,
+        output.top + normalized.top * output.height,
+        output.left + normalized.right * output.width,
+        output.top + normalized.bottom * output.height,
+      );
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = color;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(10)),
+        paint,
+      );
+      _drawLabel(canvas, size, rect, match, color);
+    }
+  }
+
+  void _drawLabel(
+    Canvas canvas,
+    Size size,
+    Rect rect,
+    TourMediaFaceMatch match,
+    Color color,
+  ) {
+    final label = _matchLabel(match);
+    final span = TextSpan(
+      text: label,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+    final painter = TextPainter(
+      text: span,
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: size.width * 0.72);
+    final labelSize = Size(painter.width + 16, painter.height + 8);
+    final hasTopRoom = rect.top >= labelSize.height + 6;
+    final dy = hasTopRoom ? rect.top - labelSize.height - 6 : rect.bottom + 6;
+    final left = rect.left.clamp(6.0, size.width - labelSize.width - 6);
+    final top = dy.clamp(6.0, size.height - labelSize.height - 6);
+    final background = RRect.fromRectAndRadius(
+      Rect.fromLTWH(left, top, labelSize.width, labelSize.height),
+      const Radius.circular(8),
+    );
+    canvas.drawRRect(
+      background,
+      Paint()..color = color.withValues(alpha: 0.92),
+    );
+    painter.paint(canvas, Offset(left + 8, top + 4));
+  }
+
+  @override
+  bool shouldRepaint(covariant _FaceBoxPainter oldDelegate) {
+    return oldDelegate.matches != matches || oldDelegate.imageSize != imageSize;
+  }
+}
+
+class _MediaTile extends StatelessWidget {
+  const _MediaTile({required this.item, required this.onTap});
+
+  final TourMediaItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bestMatch = item.faceMatches.isEmpty ? null : item.faceMatches.first;
+    return Material(
+      color: AppTheme.surfaceLowest,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppTheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: item.mediaType == 'VIDEO'
+                    ? const ColoredBox(
+                        color: Colors.black12,
+                        child: Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 48,
+                        ),
+                      )
+                    : Image.network(
+                        resolveMediaUrl(item.fileUrl),
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) {
+                          if (progress == null) return child;
+                          return const _ImageLoading();
+                        },
+                        errorBuilder: (context, error, stackTrace) =>
+                            const _ImageFallback(),
+                      ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.caption?.isNotEmpty == true
+                          ? item.caption!
+                          : item.mediaType == 'VIDEO'
+                          ? 'Video chuyến đi'
+                          : 'Ảnh chuyến đi',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      bestMatch == null
+                          ? _faceStatusLabel(item.faceProcessingStatus)
+                          : '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -806,6 +1242,182 @@ class _MediaTile extends StatelessWidget {
     'FAILED' => 'Không phân loại được khuôn mặt',
     _ => 'Chưa yêu cầu phân loại',
   };
+}
+
+class _ImageLoading extends StatelessWidget {
+  const _ImageLoading({this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.black12,
+      child: Center(
+        child: SizedBox.square(
+          dimension: 22,
+          child: CircularProgressIndicator(strokeWidth: 2, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImageFallback extends StatelessWidget {
+  const _ImageFallback({this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.black12,
+      child: Center(child: Icon(Icons.broken_image_outlined, color: color)),
+    );
+  }
+}
+
+Color _faceBoxColor(String status) => switch (status) {
+  'MATCHED' => AppTheme.accentGreen,
+  'LOW_CONFIDENCE' => Colors.amber,
+  _ => Colors.white70,
+};
+
+String _matchLabel(TourMediaFaceMatch match) {
+  final name = match.studentDisplayName?.trim().isNotEmpty == true
+      ? match.studentDisplayName!.trim()
+      : match.studentId?.trim().isNotEmpty == true
+      ? match.studentId!.trim()
+      : 'Unknown';
+  final confidence = match.confidence > 0
+      ? ' ${(match.confidence * 100).round()}%'
+      : '';
+  return '$name$confidence';
+}
+
+Rect? _parseFaceBox(String? value, Size imageSize) {
+  final raw = _parseRawFaceBox(value);
+  if (raw == null) return null;
+  final values = [raw.left, raw.top, raw.right, raw.bottom];
+  final isNormalized = values.every((item) => item >= 0 && item <= 1);
+  final imageWidth = isNormalized ? 1.0 : imageSize.width;
+  final imageHeight = isNormalized ? 1.0 : imageSize.height;
+  if (imageWidth <= 0 || imageHeight <= 0) return null;
+
+  final rawLeft = raw.left < raw.right ? raw.left : raw.right;
+  final rawTop = raw.top < raw.bottom ? raw.top : raw.bottom;
+  final rawRight = raw.left > raw.right ? raw.left : raw.right;
+  final rawBottom = raw.top > raw.bottom ? raw.top : raw.bottom;
+  final clampedLeft = rawLeft.clamp(0.0, imageWidth).toDouble();
+  final clampedTop = rawTop.clamp(0.0, imageHeight).toDouble();
+  final clampedRight = rawRight.clamp(0.0, imageWidth).toDouble();
+  final clampedBottom = rawBottom.clamp(0.0, imageHeight).toDouble();
+  final rawWidth = clampedRight - clampedLeft;
+  final rawHeight = clampedBottom - clampedTop;
+  if (rawWidth <= 0 || rawHeight <= 0) return null;
+
+  final horizontalPadding = rawWidth * 0.22 > imageWidth * 0.008
+      ? rawWidth * 0.22
+      : imageWidth * 0.008;
+  final verticalPadding = rawHeight * 0.22 > imageHeight * 0.01
+      ? rawHeight * 0.22
+      : imageHeight * 0.01;
+  final left = (clampedLeft - horizontalPadding)
+      .clamp(0.0, imageWidth)
+      .toDouble();
+  final top = (clampedTop - verticalPadding).clamp(0.0, imageHeight).toDouble();
+  final right = (clampedRight + horizontalPadding)
+      .clamp(0.0, imageWidth)
+      .toDouble();
+  final bottom = (clampedBottom + verticalPadding)
+      .clamp(0.0, imageHeight)
+      .toDouble();
+  if (right <= left || bottom <= top) return null;
+
+  return Rect.fromLTRB(
+    left / imageWidth,
+    top / imageHeight,
+    right / imageWidth,
+    bottom / imageHeight,
+  );
+}
+
+Rect? _parseRawFaceBox(String? value) {
+  if (value == null || value.trim().isEmpty) return null;
+  final trimmed = value.trim();
+  Object? parsed;
+  try {
+    parsed = jsonDecode(trimmed);
+  } catch (_) {
+    final numbers = RegExp(r'-?\d+(?:\.\d+)?')
+        .allMatches(trimmed)
+        .map((match) => double.tryParse(match.group(0)!))
+        .toList();
+    if (numbers.length < 4 || numbers.take(4).any((item) => item == null)) {
+      return null;
+    }
+    parsed = numbers.take(4).cast<double>().toList();
+  }
+
+  if (parsed is List && parsed.length >= 4) {
+    final first = _asDouble(parsed[0]);
+    final second = _asDouble(parsed[1]);
+    final third = _asDouble(parsed[2]);
+    final fourth = _asDouble(parsed[3]);
+    if (first == null || second == null || third == null || fourth == null) {
+      return null;
+    }
+    if (third > first && fourth > second) {
+      return Rect.fromLTRB(first, second, third, fourth);
+    }
+    return Rect.fromLTRB(first, second, first + third, second + fourth);
+  }
+
+  if (parsed is Map<String, dynamic>) {
+    final left =
+        _asDouble(parsed['x1']) ??
+        _asDouble(parsed['left']) ??
+        _asDouble(parsed['xMin']) ??
+        _asDouble(parsed['x_min']) ??
+        _asDouble(parsed['x']);
+    final top =
+        _asDouble(parsed['y1']) ??
+        _asDouble(parsed['top']) ??
+        _asDouble(parsed['yMin']) ??
+        _asDouble(parsed['y_min']) ??
+        _asDouble(parsed['y']);
+    final right =
+        _asDouble(parsed['x2']) ??
+        _asDouble(parsed['right']) ??
+        _asDouble(parsed['xMax']) ??
+        _asDouble(parsed['x_max']);
+    final bottom =
+        _asDouble(parsed['y2']) ??
+        _asDouble(parsed['bottom']) ??
+        _asDouble(parsed['yMax']) ??
+        _asDouble(parsed['y_max']);
+    final width = _asDouble(parsed['width']) ?? _asDouble(parsed['w']);
+    final height = _asDouble(parsed['height']) ?? _asDouble(parsed['h']);
+    if (left == null || top == null) return null;
+    if (right != null && bottom != null) {
+      return Rect.fromLTRB(left, top, right, bottom);
+    }
+    if (width != null && height != null) {
+      return Rect.fromLTRB(left, top, left + width, top + height);
+    }
+  }
+  return null;
+}
+
+double? _asDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse(value?.toString() ?? '');
+}
+
+String _dateLabel(DateTime? value) {
+  if (value == null) return '';
+  final local = value.toLocal();
+  return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
 }
 
 String? _keepOrFirst(String? current, Iterable<String> values) {

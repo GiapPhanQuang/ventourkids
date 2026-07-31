@@ -55,6 +55,19 @@ const isMissingParentProfileError = (error) => {
   return raw.includes('Parent profile not found for account') || raw.includes('PAR-014')
 }
 
+const MEDIA_PAGE_SIZE = 12
+
+function normalizeMediaSummary(raw) {
+  if (Array.isArray(raw)) {
+    return { total: raw.length, media: raw }
+  }
+  if (raw && typeof raw === 'object') {
+    const media = Array.isArray(raw.media) ? raw.media : []
+    return { total: raw.total ?? media.length, media }
+  }
+  return { total: 0, media: [] }
+}
+
 function ParentDashboardPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
@@ -87,6 +100,11 @@ function ParentDashboardPage() {
   const [tourHistory, setTourHistory] = useState([])
   const [mediaSummary, setMediaSummary] = useState({ total: 0, media: [] })
   const [detailLoading, setDetailLoading] = useState(false)
+  const [mediaLoading, setMediaLoading] = useState(false)
+  const [mediaLoadingMore, setMediaLoadingMore] = useState(false)
+  const [mediaPage, setMediaPage] = useState(0)
+  const [mediaTourId, setMediaTourId] = useState('')
+  const [mediaSearchTerm, setMediaSearchTerm] = useState('')
 
   const selectedChild = useMemo(
     () => children.find((child) => child.childLinkKey === selectedChildKey) || children[0] || null,
@@ -170,7 +188,6 @@ function ParentDashboardPage() {
       const timer = setTimeout(() => {
         setCurrentTour(null)
         setTourHistory([])
-        setMediaSummary({ total: 0, media: [] })
       }, 0)
       return () => clearTimeout(timer)
     }
@@ -182,9 +199,8 @@ function ParentDashboardPage() {
     Promise.allSettled([
       getChildCurrentTour(selectedChild.rosterStudentId),
       getChildTourHistory(selectedChild.rosterStudentId),
-      getChildMedia(selectedChild.rosterStudentId, { page: 0, size: 6 }),
     ])
-      .then(([tourResult, historyResult, mediaResult]) => {
+      .then(([tourResult, historyResult]) => {
         if (!active) return
 
         setCurrentTour(
@@ -198,22 +214,6 @@ function ParentDashboardPage() {
             ? historyResult.value
             : [],
         )
-
-        if (mediaResult.status === 'fulfilled') {
-          const raw = mediaResult.value
-          if (Array.isArray(raw)) {
-            setMediaSummary({ total: raw.length, media: raw })
-          } else if (raw && typeof raw === 'object') {
-            setMediaSummary({
-              total: raw.total ?? (Array.isArray(raw.media) ? raw.media.length : 0),
-              media: Array.isArray(raw.media) ? raw.media : [],
-            })
-          } else {
-            setMediaSummary({ total: 0, media: [] })
-          }
-        } else {
-          setMediaSummary({ total: 0, media: [] })
-        }
       })
       .finally(() => {
         if (active) setDetailLoading(false)
@@ -223,6 +223,66 @@ function ParentDashboardPage() {
       active = false
     }
   }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
+    setMediaTourId('')
+    setMediaSearchTerm('')
+  }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
+    if (!selectedChild?.rosterStudentId) {
+      const timer = setTimeout(() => {
+        setMediaSummary({ total: 0, media: [] })
+        setMediaPage(0)
+      }, 0)
+      return () => clearTimeout(timer)
+    }
+
+    let active = true
+    setMediaLoading(true)
+    setMediaPage(0)
+    getChildMedia(selectedChild.rosterStudentId, {
+      tourId: mediaTourId || undefined,
+      page: 0,
+      size: MEDIA_PAGE_SIZE,
+    })
+      .then((raw) => {
+        if (active) setMediaSummary(normalizeMediaSummary(raw))
+      })
+      .catch(() => {
+        if (active) setMediaSummary({ total: 0, media: [] })
+      })
+      .finally(() => {
+        if (active) setMediaLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [mediaTourId, selectedChild?.rosterStudentId])
+
+  const handleLoadMoreMedia = useCallback(async () => {
+    if (!selectedChild?.rosterStudentId || mediaLoadingMore) return
+    const nextPage = mediaPage + 1
+    setMediaLoadingMore(true)
+    try {
+      const raw = await getChildMedia(selectedChild.rosterStudentId, {
+        tourId: mediaTourId || undefined,
+        page: nextPage,
+        size: MEDIA_PAGE_SIZE,
+      })
+      const next = normalizeMediaSummary(raw)
+      setMediaSummary((current) => ({
+        total: next.total,
+        media: [...(current.media || []), ...next.media],
+      }))
+      setMediaPage(nextPage)
+    } catch (error) {
+      setToastMessage(error.message || 'Không thể tải thêm ảnh.')
+    } finally {
+      setMediaLoadingMore(false)
+    }
+  }, [mediaLoadingMore, mediaPage, mediaTourId, selectedChild])
 
   const handleOpenLinkModal = async () => {
     setCheckingProfile(true)
@@ -409,7 +469,19 @@ function ParentDashboardPage() {
 
             <Grid item xs={12} lg={5}>
               <ApprovedMediaGallery
+                children={children}
+                currentTour={currentTour}
+                hasMore={(mediaSummary.media || []).length < (mediaSummary.total || 0)}
+                loading={mediaLoading}
+                loadingMore={mediaLoadingMore}
                 mediaList={mediaSummary.media || []}
+                onLoadMore={handleLoadMoreMedia}
+                onSearchTermChange={setMediaSearchTerm}
+                onSelectChild={setSelectedChildKey}
+                onTourChange={setMediaTourId}
+                searchTerm={mediaSearchTerm}
+                selectedChildKey={selectedChild?.childLinkKey || ''}
+                selectedTourId={mediaTourId}
                 totalCount={mediaSummary.total}
               />
             </Grid>

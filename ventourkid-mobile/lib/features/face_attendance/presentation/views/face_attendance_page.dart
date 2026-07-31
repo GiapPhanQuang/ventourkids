@@ -36,6 +36,9 @@ class FaceAttendancePage extends ConsumerStatefulWidget {
 }
 
 class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
+  static const String _outOfVehicleAttendanceMessage =
+      'Học sinh được nhận diện không thuộc xe đang điểm danh. Vui lòng chọn đúng xe hoặc quét học sinh trong xe này.';
+
   List<AttendanceTour> _tours = const [];
   List<AttendanceCheckpoint> _checkpoints = const [];
   List<AttendanceStudent> _students = const [];
@@ -118,7 +121,8 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         _selectedTourId = selectedTourId;
         _selectedCheckpointId ??=
             widget.initialCheckpointId ?? activeSession?.checkpointId;
-        _selectedVehicleId = widget.initialVehicleId ??
+        _selectedVehicleId =
+            widget.initialVehicleId ??
             activeSession?.operationVehicleId ??
             _selectedVehicleId;
         _resolveDisplayLabels();
@@ -141,7 +145,8 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         _selectedTourId = selectedTourId;
         _selectedCheckpointId ??=
             widget.initialCheckpointId ?? activeSession?.checkpointId;
-        _selectedVehicleId = widget.initialVehicleId ??
+        _selectedVehicleId =
+            widget.initialVehicleId ??
             activeSession?.operationVehicleId ??
             _selectedVehicleId;
         _resolveDisplayLabels();
@@ -366,7 +371,10 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     if (mounted && epoch == _selectionEpoch && cachedStudents.isNotEmpty) {
       setState(() {
         _students = cachedStudents;
-        _selectedVehicleId = _vehicleOrFirst(_selectedVehicleId, cachedStudents);
+        _selectedVehicleId = _vehicleOrFirst(
+          _selectedVehicleId,
+          cachedStudents,
+        );
       });
     }
 
@@ -422,7 +430,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       return;
     }
     if (checkpointId == null || checkpointId.isEmpty) {
-      _setError('Thiếu thông tin checkpoint. Quay lại tab thủ công để chọn lại.');
+      _setError(
+        'Thiếu thông tin checkpoint. Quay lại tab thủ công để chọn lại.',
+      );
       await _deleteQuietly(file.path);
       return;
     }
@@ -439,14 +449,18 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
     try {
       final result = await _captureAttendance(file, tour, checkpointId);
       if (!mounted) return;
-      final accepted = _isAttendanceAccepted(result);
       final matchedStudent = _studentForResult(result);
+      final recognized = _isAttendanceAccepted(result);
+      final accepted = recognized && matchedStudent != null;
+      final errorMessage = recognized && matchedStudent == null
+          ? _outOfVehicleAttendanceMessage
+          : _attendanceResultMessage(result);
       setState(() {
         _attendanceResult = accepted ? result : null;
         _message = accepted
-            ? '${matchedStudent?.fullName ?? 'Học sinh'}${matchedStudent?.className == null ? '' : ' - lớp ${matchedStudent!.className}'} đã quét thành công. Chuẩn bị quét học sinh tiếp theo.'
+            ? '${matchedStudent.fullName}${matchedStudent.className == null ? '' : ' - lớp ${matchedStudent.className}'} đã quét thành công. Chuẩn bị quét học sinh tiếp theo.'
             : null;
-        _error = accepted ? null : _attendanceResultMessage(result);
+        _error = accepted ? null : errorMessage;
         if (!accepted) {
           _capturedFile = null;
           _scanRound += 1;
@@ -598,6 +612,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
 
   String _attendanceResultMessage(FaceAttendanceCaptureResult result) {
     final value = result.result.toUpperCase();
+    if (value == 'OUT_OF_VEHICLE') {
+      return _outOfVehicleAttendanceMessage;
+    }
     if (value == 'LOW_CONFIDENCE') {
       return 'Khuôn mặt gần giống học sinh trong roster nhưng chưa đủ chắc chắn để điểm danh. Vui lòng quét lại với mặt rõ hơn.';
     }
@@ -1000,10 +1017,7 @@ class _ResultDetails extends StatelessWidget {
   }
 }
 
-String? _vehicleOrFirst(
-  String? vehicleId,
-  List<AttendanceStudent> students,
-) {
+String? _vehicleOrFirst(String? vehicleId, List<AttendanceStudent> students) {
   if (vehicleId != null &&
       students.any((student) => student.operationVehicleId == vehicleId)) {
     return vehicleId;

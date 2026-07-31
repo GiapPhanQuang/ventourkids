@@ -239,7 +239,7 @@ public class TourMediaService {
             MediaTimelineFilter filter,
             UUID studentId,
             Pageable pageable) {
-        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, null, pageable);
+        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, null, null, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -250,6 +250,7 @@ public class TourMediaService {
             MediaTimelineFilter filter,
             UUID studentId,
             String studentName,
+            UUID activityId,
             Pageable pageable) {
         accessPolicyService.assertCanViewTourMedia(actorId, authorities, tourId);
         MediaTimelineFilter effectiveFilter = filter == null ? MediaTimelineFilter.ALL : filter;
@@ -258,16 +259,30 @@ public class TourMediaService {
         String normalizedStudentName = normalizeStudentName(studentName);
 
         Page<TourMedia> page = switch (effectiveFilter) {
-            case PHOTOS -> tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
-                    tourId,
-                    MediaType.IMAGE,
-                    visibleStatuses,
-                    pageable);
-            case VIDEOS -> tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
-                    tourId,
-                    MediaType.VIDEO,
-                    visibleStatuses,
-                    pageable);
+            case PHOTOS -> activityId == null
+                    ? tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
+                            tourId,
+                            MediaType.IMAGE,
+                            visibleStatuses,
+                            pageable)
+                    : tourMediaRepository.findByTourIdAndActivityIdAndMediaTypeAndStatusIn(
+                            tourId,
+                            activityId,
+                            MediaType.IMAGE,
+                            visibleStatuses,
+                            pageable);
+            case VIDEOS -> activityId == null
+                    ? tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
+                            tourId,
+                            MediaType.VIDEO,
+                            visibleStatuses,
+                            pageable)
+                    : tourMediaRepository.findByTourIdAndActivityIdAndMediaTypeAndStatusIn(
+                            tourId,
+                            activityId,
+                            MediaType.VIDEO,
+                            visibleStatuses,
+                            pageable);
             case MY_CHILD -> {
                 accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
                 if (studentId != null) {
@@ -283,6 +298,7 @@ public class TourMediaService {
                     yield tourMediaRepository.findVisibleMediaForStudent(
                             tourId,
                             studentId,
+                            activityId,
                             visibleStatusNames,
                             matchThreshold,
                             pageable);
@@ -290,11 +306,14 @@ public class TourMediaService {
                 yield tourMediaRepository.findVisibleMediaForStudentName(
                         tourId,
                         normalizedStudentName,
+                        activityId,
                         visibleStatusNames,
                         matchThreshold,
                         pageable);
             }
-            case ALL -> tourMediaRepository.findByTourIdAndStatusIn(tourId, visibleStatuses, pageable);
+            case ALL -> activityId == null
+                    ? tourMediaRepository.findByTourIdAndStatusIn(tourId, visibleStatuses, pageable)
+                    : tourMediaRepository.findByTourIdAndActivityIdAndStatusIn(tourId, activityId, visibleStatuses, pageable);
         };
 
         return page.map(this::toItemResponse);
