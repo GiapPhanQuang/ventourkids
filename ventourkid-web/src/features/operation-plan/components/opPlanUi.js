@@ -1,6 +1,7 @@
 import {
   Bus,
   ClipboardCheck,
+  Flag,
   LayoutDashboard,
   MapPin,
   Shield,
@@ -27,7 +28,7 @@ export const WORKFLOW_STEPS = [
 ]
 
 /** Workspace tabs with icons + logical grouping (divider between groups). */
-export function buildWorkspaceTabs({ includeInsurance }) {
+export function buildWorkspaceTabs({ includeInsurance, includeClosing }) {
   const tabs = [
     { id: 'Tổng quan', icon: LayoutDashboard, group: 'start' },
     { id: 'Lịch trình', icon: MapPin, group: 'route' },
@@ -41,6 +42,9 @@ export function buildWorkspaceTabs({ includeInsurance }) {
     tabs.push({ id: 'Bảo hiểm', icon: Shield, group: 'launch' })
   }
   tabs.push({ id: 'Sẵn sàng', icon: ClipboardCheck, group: 'launch' })
+  if (includeClosing) {
+    tabs.push({ id: 'Đóng tour', icon: Flag, group: 'close' })
+  }
   return tabs
 }
 

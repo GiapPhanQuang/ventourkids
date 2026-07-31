@@ -43,6 +43,7 @@ import '../features/incident/data/repositories/incident_repository_impl.dart';
 import '../features/incident/domain/repositories/incident_repository.dart';
 import '../features/incident/presentation/viewmodels/incident_view_model.dart';
 import '../features/incident/presentation/viewmodels/incident_view_state.dart';
+import '../features/tour_closing/data/datasources/tour_closing_remote_data_source.dart';
 import 'route_guards.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) {
@@ -210,5 +211,9 @@ final incidentRepositoryProvider = Provider<IncidentRepository>(
 
 final incidentViewModelProvider =
     StateNotifierProvider<IncidentViewModel, IncidentViewState>(
-      (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
-    );
+  (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
+);
+
+final tourClosingRemoteDataSourceProvider = Provider<TourClosingRemoteDataSource>(
+  (ref) => TourClosingRemoteDataSource(ref.watch(dioClientProvider)),
+);

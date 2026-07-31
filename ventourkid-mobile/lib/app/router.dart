@@ -14,6 +14,7 @@ import '../features/face_attendance/presentation/views/face_attendance_page.dart
 import '../features/face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/guide/presentation/views/guide_itinerary_page.dart';
+import '../features/tour_closing/presentation/views/tour_closing_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
 import '../features/livestream/presentation/views/guide_stream_summary_page.dart';
@@ -46,6 +47,8 @@ bool _isPublicAuthRoute(String path) {
 String _homeForRole(String? role) {
   switch (role) {
     case 'TOUR_GUIDE':
+      return '/guide/dashboard';
+    case 'TEACHER':
       return '/guide/dashboard';
     case 'ADMIN':
     case 'TOUR_MANAGER':
@@ -141,6 +144,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final tourId = state.uri.queryParameters['tourId'] ?? '';
           return GuideItineraryPage(tourId: tourId);
+        },
+      ),
+      GoRoute(
+        path: '/closing',
+        builder: (context, state) {
+          final tourId = state.uri.queryParameters['tourId'] ?? '';
+          return TourClosingPage(tourId: tourId);
         },
       ),
       GoRoute(

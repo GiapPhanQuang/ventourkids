@@ -21,9 +21,11 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -176,6 +178,132 @@ class BlogPostServiceImplTest {
 
         assertEquals(BlogPostStatus.PUBLISHED, response.status());
         assertNotNull(response.publishedAt());
+    }
+
+    @Test
+    void publishRejectsAlreadyPublishedPost() {
+        BlogPost post = post(BlogPostStatus.PUBLISHED);
+        when(repository.findById(post.getId())).thenReturn(Optional.of(post));
+
+        AppException error = assertThrows(AppException.class, () -> service.publish(post.getId()));
+
+        assertEquals("BLOG_ALREADY_PUBLISHED", error.getCode());
+    }
+
+    @Test
+    void archiveChangesStatusToArchived() {
+        BlogPost post = post(BlogPostStatus.PUBLISHED);
+        when(repository.findById(post.getId())).thenReturn(Optional.of(post));
+        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.archive(post.getId());
+
+        assertEquals(BlogPostStatus.ARCHIVED, response.status());
+    }
+
+    @Test
+    void archiveRejectsAlreadyArchivedPost() {
+        BlogPost post = post(BlogPostStatus.ARCHIVED);
+        when(repository.findById(post.getId())).thenReturn(Optional.of(post));
+
+        AppException error = assertThrows(AppException.class, () -> service.archive(post.getId()));
+
+        assertEquals("BLOG_ALREADY_ARCHIVED", error.getCode());
+    }
+
+    @Test
+    void updateRejectsArchivedPost() {
+        BlogPost post = post(BlogPostStatus.ARCHIVED);
+        when(repository.findById(post.getId())).thenReturn(Optional.of(post));
+
+        AppException error = assertThrows(AppException.class, () -> service.update(post.getId(), request("Mới")));
+
+        assertEquals("BLOG_ARCHIVED_READ_ONLY", error.getCode());
+    }
+
+    @Test
+    void updateAppliesTrimAndNullifiesBlankCoverImage() {
+        BlogPost post = post(BlogPostStatus.DRAFT);
+        when(repository.findById(post.getId())).thenReturn(Optional.of(post));
+        when(blogHtmlSanitizer.sanitize(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = service.update(post.getId(), new UpsertBlogPostRequest(
+                "  Tiêu đề mới  ",
+                "  Tóm tắt mới  ",
+                "<p>Nội dung mới</p>",
+                "   ",
+                BlogPostCategory.ANNOUNCEMENT));
+
+        assertEquals("Tiêu đề mới", response.title());
+        assertEquals("Tóm tắt mới", response.excerpt());
+        assertEquals(BlogPostCategory.ANNOUNCEMENT, response.category());
+        assertNull(response.coverImageUrl());
+    }
+
+    @Test
+    void findPublishedBySlugReturnsPublishedPost() {
+        BlogPost post = post(BlogPostStatus.PUBLISHED);
+        post.setSlug("tin-moi");
+        when(repository.findBySlugAndStatus("tin-moi", BlogPostStatus.PUBLISHED)).thenReturn(Optional.of(post));
+
+        var response = service.findPublishedBySlug("tin-moi");
+
+        assertEquals("tin-moi", response.slug());
+        assertEquals(BlogPostStatus.PUBLISHED, response.status());
+    }
+
+    @Test
+    void findAdminByIdThrowsWhenPostMissing() {
+        UUID id = UUID.randomUUID();
+        when(repository.findById(id)).thenReturn(Optional.empty());
+
+        AppException error = assertThrows(AppException.class, () -> service.findAdminById(id));
+
+        assertEquals("BLOG_POST_NOT_FOUND", error.getCode());
+    }
+
+    @Test
+    void findAdminFiltersByStatusAndKeywordAccentInsensitive() {
+        BlogPost draft = post(BlogPostStatus.DRAFT);
+        draft.setTitle("Thông báo nội bộ");
+        draft.setExcerpt("Dùng cho quản trị");
+
+        BlogPost published = post(BlogPostStatus.PUBLISHED);
+        published.setTitle("Lịch khởi hành");
+        published.setExcerpt("Thông báo phụ huynh");
+
+        when(repository.findAllByOrderByUpdatedAtDesc()).thenReturn(List.of(draft, published));
+
+        var filtered = service.findAdmin(BlogPostStatus.DRAFT, "thong bao");
+
+        assertEquals(1, filtered.size());
+        assertEquals(BlogPostStatus.DRAFT, filtered.get(0).status());
+    }
+
+    @Test
+    void findPublishedByCategoryUsesCategoryQuery() {
+        BlogPost post = post(BlogPostStatus.PUBLISHED);
+        post.setCategory(BlogPostCategory.NEWS);
+        post.setTitle("Tin khởi hành");
+        post.setExcerpt("Thông tin mới");
+        when(repository.findByStatusAndCategoryOrderByPublishedAtDesc(BlogPostStatus.PUBLISHED, BlogPostCategory.NEWS))
+                .thenReturn(List.of(post));
+
+        var result = service.findPublished(BlogPostCategory.NEWS, "khoi hanh");
+
+        verify(repository).findByStatusAndCategoryOrderByPublishedAtDesc(BlogPostStatus.PUBLISHED, BlogPostCategory.NEWS);
+        assertEquals(1, result.size());
+    }
+
+    @Test
+    void publishThrowsWhenPostMissing() {
+        UUID id = UUID.randomUUID();
+        when(repository.findById(id)).thenReturn(Optional.empty());
+
+        AppException error = assertThrows(AppException.class, () -> service.publish(id));
+
+        assertEquals("BLOG_POST_NOT_FOUND", error.getCode());
     }
 
     @Test

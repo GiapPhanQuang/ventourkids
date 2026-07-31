@@ -9,7 +9,6 @@ import StatusPill from '../../../shared/components/ui/StatusPill'
 import { useAuthStore } from '../../auth/store/authStore'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import {
-  completeOperationPlan,
   getOperationPlan,
   startOperationPlan,
   submitOperationPlanForReview,
@@ -32,6 +31,7 @@ import NotesTab from '../components/NotesTab'
 import PrepTasksTab from '../components/PrepTasksTab'
 import InsuranceTab from '../components/InsuranceTab'
 import ReadyCheckTab from '../components/ReadyCheckTab'
+import ClosingTab from '../components/ClosingTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
 import OpPlanTabs from '../components/OpPlanTabs'
@@ -54,7 +54,6 @@ function OperationPlanWorkspacePage() {
   const [refreshing, setRefreshing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [starting, setStarting] = useState(false)
-  const [completing, setCompleting] = useState(false)
   const [contractDrawerOpen, setContractDrawerOpen] = useState(false)
 
   const reload = useCallback(async () => {
@@ -130,46 +129,19 @@ function OperationPlanWorkspacePage() {
     }
   }
 
-  const handleComplete = async () => {
-    if (!window.confirm('Xác nhận hoàn tất chuyến? Trạng thái sẽ chuyển sang COMPLETED.')) return
-    setCompleting(true)
-    try {
-      await completeOperationPlan(id, { reason: 'Hoàn tất thủ công từ workspace' })
-      toast.success('Đã hoàn tất chuyến (COMPLETED).')
-      reload()
-    } catch (error) {
-      if (
-        canVerifyInsurance &&
-        error?.details?.code === 'OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE'
-      ) {
-        const reason = window.prompt(
-          'Còn điểm danh bắt buộc chưa hoàn thành. Nhập lý do manager override:',
-        )
-        if (reason?.trim()) {
-          try {
-            await completeOperationPlan(id, {
-              reason: reason.trim(),
-              overrideRequiredItems: true,
-            })
-            toast.success('Đã hoàn tất chuyến bằng manager override.')
-            reload()
-            return
-          } catch (overrideError) {
-            toast.error(overrideError?.message || 'Manager override không thành công.')
-            return
-          }
-        }
-      }
-      toast.error(error?.message || 'Không hoàn tất được chuyến.')
-    } finally {
-      setCompleting(false)
-    }
+  const handleComplete = () => {
+    setTab('Đóng tour')
+    toast.message('Mở tab Đóng tour — hoàn tất qua closing checklist (WF5).')
   }
 
   const workspaceTabs = useMemo(() => {
     if (!plan) return []
     const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE' && t.status !== 'NOT_APPLICABLE').length
-    return buildWorkspaceTabs({ includeInsurance: Boolean(plan.rosterLockedAt) }).map((t) =>
+    const includeClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
+    return buildWorkspaceTabs({
+      includeInsurance: Boolean(plan.rosterLockedAt),
+      includeClosing,
+    }).map((t) =>
       t.id === 'Chuẩn bị' && importantPending > 0 ? { ...t, badge: importantPending } : t,
     )
   }, [plan])
@@ -180,7 +152,7 @@ function OperationPlanWorkspacePage() {
 
   const canEdit = plan.status === 'PLANNING'
   const canStart = plan.status === 'READY'
-  const canComplete = plan.status === 'IN_PROGRESS'
+  const showClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
   const showOpsLinks = ['READY', 'IN_PROGRESS', 'COMPLETED'].includes(plan.status)
 
   const tabProps = {
@@ -231,9 +203,9 @@ function OperationPlanWorkspacePage() {
                 {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
               </Button>
             ) : null}
-            {canComplete ? (
-              <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
-                {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
+            {showClosing ? (
+              <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete}>
+                Đóng tour
               </Button>
             ) : null}
           </>
@@ -288,14 +260,13 @@ function OperationPlanWorkspacePage() {
                 Bắt đầu chuyến
               </button>
             ) : null}
-            {canComplete ? (
+            {showClosing ? (
               <button
                 type="button"
                 className="font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleComplete}
-                disabled={completing}
               >
-                Hoàn tất chuyến
+                Đóng tour
               </button>
             ) : null}
           </span>
@@ -314,6 +285,7 @@ function OperationPlanWorkspacePage() {
         {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
         {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
         {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+        {tab === 'Đóng tour' && <ClosingTab {...tabProps} />}
       </div>
 
       <ContractDrawer

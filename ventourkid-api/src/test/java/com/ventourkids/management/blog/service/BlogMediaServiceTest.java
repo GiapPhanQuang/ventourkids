@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -87,6 +88,36 @@ class BlogMediaServiceTest {
     }
 
     @Test
+    void uploadRejectsOversizedImage() {
+        byte[] bytes = new byte[10 * 1024 * 1024 + 1];
+        bytes[0] = (byte) 0x89;
+        bytes[1] = 0x50;
+        bytes[2] = 0x4E;
+        bytes[3] = 0x47;
+        bytes[4] = 0x0D;
+        bytes[5] = 0x0A;
+        bytes[6] = 0x1A;
+        bytes[7] = 0x0A;
+        MockMultipartFile file = new MockMultipartFile("file", "cover.png", "image/png", bytes);
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.upload(file, BlogMediaUsage.COVER, UUID.randomUUID()));
+
+        assertEquals("BLOG_MEDIA_TOO_LARGE", error.getCode());
+    }
+
+    @Test
+    void uploadRejectsFileSignatureMismatch() {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "cover.png", "image/png", "not-a-png".getBytes());
+
+        AppException error = assertThrows(AppException.class,
+                () -> service.upload(file, BlogMediaUsage.CONTENT, UUID.randomUUID()));
+
+        assertEquals("BLOG_MEDIA_SIGNATURE_INVALID", error.getCode());
+    }
+
+    @Test
     void uploadStoresImageOnS3AndReturnsStableAssetUrl() {
         UUID actorId = UUID.randomUUID();
         UUID metadataId = UUID.randomUUID();
@@ -118,6 +149,21 @@ class BlogMediaServiceTest {
         assertEquals(metadataId, assetCaptor.getValue().documentMetadataId());
         assertEquals(actorId, assetCaptor.getValue().uploadedBy());
         assertEquals(response.id(), assetCaptor.getValue().id());
+    }
+
+    @Test
+    void uploadDeletesS3ObjectWhenPersistenceFails() {
+        UUID actorId = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "cover.png", "image/png", minimalPngBytes());
+        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenReturn(PutObjectResponse.builder().eTag("etag-1").build());
+        when(documentMetadataRepository.save(any(DocumentMetadata.class)))
+                .thenThrow(new RuntimeException("db down"));
+
+        assertThrows(RuntimeException.class, () -> service.upload(file, BlogMediaUsage.COVER, actorId));
+
+        verify(s3Client).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
