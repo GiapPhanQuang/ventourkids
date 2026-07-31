@@ -19,12 +19,6 @@ export const env = {
     import.meta.env.WEB_MAP4D_API_KEY ||
     import.meta.env.MAP4D_WEB_API_KEY ||
     '',
-  /** Direct APK download URL for sideloaded Android distribution (not Play Store). */
-  apkDownloadUrl:
-    runtimeEnv.APK_DOWNLOAD_URL ||
-    runtimeEnv.VITE_APK_DOWNLOAD_URL ||
-    import.meta.env.VITE_APK_DOWNLOAD_URL ||
-    '',
 }
 
 if (!env.apiBaseUrl) {

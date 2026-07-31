@@ -4,7 +4,7 @@ import { motion } from 'motion/react'
 import { Link as RouterLink, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
-import { env } from '../../../core/config/env'
+import { getPublicAppDistribution } from '../../../management/admin/api/adminManagementApi'
 
 const heroVideo = '/videos/home-banner.mp4'
 
@@ -23,6 +23,8 @@ const fadeUp = {
 function InviteLandingPage() {
   const { token } = useParams()
   const [copied, setCopied] = useState(false)
+  const [apkUrl, setApkUrl] = useState('')
+  const [apkLoading, setApkLoading] = useState(true)
 
   const inviteUrl = useMemo(() => {
     if (typeof window === 'undefined') return ''
@@ -34,7 +36,12 @@ function InviteLandingPage() {
     [token],
   )
 
-  const apkUrl = env.apkDownloadUrl
+  useEffect(() => {
+    getPublicAppDistribution()
+      .then((config) => setApkUrl(config?.apkDownloadUrl || ''))
+      .catch(() => setApkUrl(''))
+      .finally(() => setApkLoading(false))
+  }, [])
 
   useEffect(() => {
     if (!token || !appDeepLink) return
@@ -151,11 +158,11 @@ function InviteLandingPage() {
                 <Download className="h-4 w-4" />
                 Tải APK VentourKids
               </a>
-            ) : (
+            ) : !apkLoading ? (
               <p className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-                Chưa cấu hình link tải APK (`VITE_APK_DOWNLOAD_URL`). Liên hệ nhà trường / vận hành để nhận file cài đặt.
+                Chưa cấu hình link tải APK. Liên hệ nhà trường / vận hành để nhận file cài đặt.
               </p>
-            )}
+            ) : null}
             <button
               type="button"
               onClick={handleCopy}
