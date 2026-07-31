@@ -56,6 +56,7 @@ function NotificationsPage() {
   const [loading, setLoading] = useState(true)
   const [markingAll, setMarkingAll] = useState(false)
   const [creatingDemo, setCreatingDemo] = useState(false)
+  const [streamReady, setStreamReady] = useState(false)
 
   const broadcastUnread = useCallback((count) => {
     window.dispatchEvent(new CustomEvent('notifications-unread-updated', {
@@ -65,10 +66,12 @@ function NotificationsPage() {
 
   const load = useCallback(() => {
     setLoading(true)
-    listNotifications({ filter, page: 0, size: 30 })
+    setStreamReady(false)
+    return listNotifications({ filter, page: 0, size: 30 })
       .then((nextPage) => {
         setPage(nextPage)
         broadcastUnread(nextPage?.unreadCount ?? 0)
+        setStreamReady(true)
       })
       .catch((error) => toast.error(error?.message || 'Không tải được thông báo.'))
       .finally(() => setLoading(false))
@@ -79,6 +82,7 @@ function NotificationsPage() {
   }, [load])
 
   useEffect(() => {
+    if (!streamReady) return undefined
     const stream = connectNotificationStream((message) => {
       if (typeof message?.unreadCount === 'number') {
         broadcastUnread(message.unreadCount)
@@ -88,7 +92,7 @@ function NotificationsPage() {
       }
     })
     return () => stream.disconnect()
-  }, [broadcastUnread, load])
+  }, [broadcastUnread, load, streamReady])
 
   const handleOpen = async (item) => {
     if (!item.read) {

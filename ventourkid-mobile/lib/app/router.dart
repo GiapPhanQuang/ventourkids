@@ -156,8 +156,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return GuideLiveSetupPage(
             tourId: tourId,
             initialPlanItemId: state.uri.queryParameters['planItemId'],
-            fromItinerary:
-                state.uri.queryParameters['fromItinerary'] == 'true',
+            fromItinerary: state.uri.queryParameters['fromItinerary'] == 'true',
           );
         },
       ),
@@ -268,7 +267,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               state.extra as String? ??
               state.uri.queryParameters['tourId'] ??
               '';
-          return MediaTimelinePage(tourId: tourId);
+          return MediaTimelinePage(
+            tourId: tourId,
+            studentId: state.uri.queryParameters['studentId'],
+            studentName: state.uri.queryParameters['studentName'],
+            activityId: state.uri.queryParameters['activityId'],
+          );
         },
       ),
       GoRoute(

@@ -17,8 +17,21 @@ import java.util.UUID;
 public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
     Page<TourMedia> findByTourIdAndStatusIn(UUID tourId, Collection<MediaStatus> statuses, Pageable pageable);
 
+    Page<TourMedia> findByTourIdAndActivityIdAndStatusIn(
+            UUID tourId,
+            UUID activityId,
+            Collection<MediaStatus> statuses,
+            Pageable pageable);
+
     Page<TourMedia> findByTourIdAndMediaTypeAndStatusIn(
             UUID tourId,
+            MediaType mediaType,
+            Collection<MediaStatus> statuses,
+            Pageable pageable);
+
+    Page<TourMedia> findByTourIdAndActivityIdAndMediaTypeAndStatusIn(
+            UUID tourId,
+            UUID activityId,
             MediaType mediaType,
             Collection<MediaStatus> statuses,
             Pageable pageable);
@@ -29,8 +42,9 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
 
     @Query(value = """
             SELECT m.*
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
+              FROM tour_media m
+              WHERE m.tour_id = :tourId
+              AND (:activityId IS NULL OR m.activity_id = :activityId)
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
@@ -42,8 +56,9 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
             """,
             countQuery = """
             SELECT count(*)
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
+              FROM tour_media m
+              WHERE m.tour_id = :tourId
+              AND (:activityId IS NULL OR m.activity_id = :activityId)
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
@@ -57,14 +72,16 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
     Page<TourMedia> findVisibleMediaForStudent(
             @Param("tourId") UUID tourId,
             @Param("studentId") UUID studentId,
+            @Param("activityId") UUID activityId,
             @Param("statuses") Collection<String> statuses,
             @Param("threshold") java.math.BigDecimal threshold,
             Pageable pageable);
 
     @Query(value = """
             SELECT m.*
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
+              FROM tour_media m
+              WHERE m.tour_id = :tourId
+              AND (:activityId IS NULL OR m.activity_id = :activityId)
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
@@ -76,8 +93,9 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
             """,
             countQuery = """
             SELECT count(*)
-            FROM tour_media m
-            WHERE m.tour_id = :tourId
+              FROM tour_media m
+              WHERE m.tour_id = :tourId
+              AND (:activityId IS NULL OR m.activity_id = :activityId)
               AND m.status IN :statuses
               AND EXISTS (
                   SELECT 1
@@ -91,6 +109,7 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
     Page<TourMedia> findVisibleMediaForStudentName(
             @Param("tourId") UUID tourId,
             @Param("studentName") String studentName,
+            @Param("activityId") UUID activityId,
             @Param("statuses") Collection<String> statuses,
             @Param("threshold") java.math.BigDecimal threshold,
             Pageable pageable);

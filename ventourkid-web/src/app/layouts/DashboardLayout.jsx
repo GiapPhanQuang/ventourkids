@@ -400,9 +400,16 @@ function DashboardLayout() {
 
   useEffect(() => {
     let cancelled = false
+    let stream = null
     getUnreadNotificationCount()
       .then((data) => {
-        if (!cancelled) setUnreadCount(data?.unreadCount ?? 0)
+        if (cancelled) return
+        setUnreadCount(data?.unreadCount ?? 0)
+        stream = connectNotificationStream((message) => {
+          if (typeof message?.unreadCount === 'number') {
+            setUnreadCount(message.unreadCount)
+          }
+        })
       })
       .catch(() => {
         if (!cancelled) setUnreadCount(0)
@@ -413,16 +420,10 @@ function DashboardLayout() {
     }
     window.addEventListener('notifications-unread-updated', onUnreadEvent)
 
-    const stream = connectNotificationStream((message) => {
-      if (typeof message?.unreadCount === 'number') {
-        setUnreadCount(message.unreadCount)
-      }
-    })
-
     return () => {
       cancelled = true
       window.removeEventListener('notifications-unread-updated', onUnreadEvent)
-      stream.disconnect()
+      stream?.disconnect()
     }
   }, [])
 

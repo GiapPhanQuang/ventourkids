@@ -133,29 +133,12 @@ const mockTripMediaTourContexts = [
     ],
   },
 ]
-
-function isMuseumDiscoveryTourName(value = '') {
-  const normalized = value.toLowerCase()
-  return normalized.includes('museum') && normalized.includes('discovery')
-}
+const MOCK_TRIP_MEDIA_TOUR_IDS = new Set(mockTripMediaTourContexts.map((tour) => tour.tourId))
 
 function resolveTripMediaTourContext(tourId, activeTours = []) {
   const directContext = mockTripMediaTourContexts.find((tour) => tour.tourId === tourId)
-  if (directContext) return directContext
-
-  const activeTour = activeTours.find((tour) => tour.tourId === tourId)
-  if (!activeTour || !isMuseumDiscoveryTourName(activeTour.tourName || '')) return null
-
-  const museumContext = mockTripMediaTourContexts[0]
-  return {
-    ...museumContext,
-    tourId: activeTour.tourId,
-    tourName: activeTour.tourName || museumContext.tourName,
-    schoolId: activeTour.schoolId || museumContext.schoolId,
-    schoolName: activeTour.schoolName || museumContext.schoolName,
-    status: activeTour.status || museumContext.status,
-    rosterCount: activeTour.rosterCount ?? museumContext.rosterCount,
-  }
+  if (directContext && !activeTours.some((tour) => tour.tourId === tourId)) return directContext
+  return null
 }
 
 function compactParams(params) {
@@ -519,10 +502,8 @@ function FaceOpsConsolePage() {
   const canSearchSelectedStudentMedia = Boolean(mediaSearchForm.studentId.trim())
   const tripMediaTourOptions = useMemo(() => {
     const byId = new Map()
-    mockTripMediaTourContexts.forEach((tour) => byId.set(tour.tourId, { ...tour, mocked: true }))
     activeTours.forEach((tour) => {
-      const context = resolveTripMediaTourContext(tour.tourId, [tour])
-      byId.set(tour.tourId, context ? { ...tour, mocked: true } : tour)
+      byId.set(tour.tourId, tour)
     })
     return Array.from(byId.values())
   }, [activeTours])
@@ -1338,6 +1319,12 @@ function FaceOpsConsolePage() {
 
   const submitTripMediaUpload = () => runRequest('Upload trip media', async () => {
     requireValue(tripMediaUploadForm.tourId, 'Tour ID')
+    if (MOCK_TRIP_MEDIA_TOUR_IDS.has(tripMediaUploadForm.tourId.trim())) {
+      throw makeFormError(
+        'Tour ID này chỉ là dữ liệu demo trên UI và không tồn tại trong operation_plans. Hãy chọn active tour thật từ danh sách.',
+        ['Tour ID'],
+      )
+    }
     if (!tripMediaFile) {
       throw makeFormError('Trip image or video file is required', ['Trip media file'])
     }
@@ -2486,7 +2473,7 @@ function FaceOpsConsolePage() {
               <MenuItem value="">Manual Tour ID</MenuItem>
               {tripMediaTourOptions.map((tour) => (
                 <MenuItem key={tour.tourId} value={tour.tourId}>
-                  {tour.tourName} - {tour.schoolName || 'Unknown school'} - {tour.status}{tour.mocked ? ' - mock' : ''}
+                  {tour.tourName} - {tour.schoolName || 'Unknown school'} - {tour.status}
                 </MenuItem>
               ))}
             </TextField>

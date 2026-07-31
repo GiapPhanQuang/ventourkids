@@ -121,13 +121,15 @@ function PublicBlogDetailPage() {
         {post.coverImageUrl ? (
           <img
             alt={`Ảnh đại diện: ${post.title}`}
-            className="mt-8 max-h-[480px] w-full rounded-[18px] object-cover"
+            className="mt-8 h-auto max-h-[60vh] w-full rounded-[18px] bg-neutral-100 object-contain sm:max-h-[480px] sm:object-cover"
+            decoding="async"
+            loading="eager"
             src={resolveBlogMediaUrl(post.coverImageUrl)}
           />
         ) : null}
 
         <div
-          className="blog-content mt-9 space-y-5 text-[17px] leading-8 text-neutral-700 [&_a]:font-semibold [&_a]:!text-neutral-950 [&_blockquote]:border-l-4 [&_blockquote]:border-neutral-200 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:text-neutral-950 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-neutral-950 [&_img]:max-h-[480px] [&_img]:w-full [&_img]:rounded-[18px] [&_img]:object-cover [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-6 [&_video]:w-full [&_video]:rounded-[18px]"
+          className="blog-content mt-9 space-y-5 overflow-hidden text-[17px] leading-8 text-neutral-700 [&_a]:font-semibold [&_a]:!text-neutral-950 [&_blockquote]:border-l-4 [&_blockquote]:border-neutral-200 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:text-2xl [&_h2]:font-semibold [&_h2]:text-neutral-950 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-neutral-950 [&_img]:h-auto [&_img]:max-h-[60vh] [&_img]:w-full [&_img]:rounded-[18px] [&_img]:bg-neutral-100 [&_img]:object-contain sm:[&_img]:max-h-[480px] sm:[&_img]:object-cover [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-6 [&_video]:w-full [&_video]:rounded-[18px]"
           dangerouslySetInnerHTML={{ __html: post.content }}
         />
 

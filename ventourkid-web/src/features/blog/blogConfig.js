@@ -23,7 +23,9 @@ export function formatBlogDate(value) {
 export function resolveBlogMediaUrl(url = '') {
   if (!url) return ''
   if (/^https?:\/\//i.test(url)) return url
-  if (url.startsWith('/')) return `${window.location.origin}${url}`
+  if (url.startsWith('/')) {
+    return typeof window === 'undefined' ? url : `${window.location.origin}${url}`
+  }
   return url
 }
 

@@ -81,7 +81,13 @@ class BlogPostPreview {
       title: json['title']?.toString() ?? 'Bài viết',
       excerpt: json['excerpt']?.toString(),
       content: json['content']?.toString(),
-      coverImageUrl: json['coverImageUrl']?.toString(),
+      coverImageUrl:
+          json['coverImageUrl']?.toString() ??
+          json['cover_image_url']?.toString() ??
+          json['coverUrl']?.toString() ??
+          json['thumbnailUrl']?.toString() ??
+          json['imageUrl']?.toString() ??
+          json['fileUrl']?.toString(),
       authorName: json['authorName']?.toString(),
       category: json['category']?.toString(),
       publishedAt: DateTime.tryParse(json['publishedAt']?.toString() ?? ''),

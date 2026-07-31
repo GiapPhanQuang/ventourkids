@@ -2,6 +2,9 @@ class TourMediaItem {
   const TourMediaItem({
     required this.id,
     required this.tourId,
+    this.activityId,
+    this.checkpointId,
+    this.groupId,
     required this.fileUrl,
     required this.mediaType,
     required this.status,
@@ -13,6 +16,9 @@ class TourMediaItem {
 
   final String id;
   final String tourId;
+  final String? activityId;
+  final String? checkpointId;
+  final String? groupId;
   final String fileUrl;
   final String mediaType;
   final String status;
@@ -33,6 +39,9 @@ class TourMediaItem {
     return TourMediaItem(
       id: json['id']?.toString() ?? '',
       tourId: json['tourId']?.toString() ?? '',
+      activityId: json['activityId']?.toString(),
+      checkpointId: json['checkpointId']?.toString(),
+      groupId: json['groupId']?.toString(),
       fileUrl: json['fileUrl']?.toString() ?? '',
       mediaType: json['mediaType']?.toString() ?? 'IMAGE',
       status: json['status']?.toString() ?? 'PENDING_REVIEW',
@@ -59,18 +68,25 @@ class TourMediaFaceMatch {
     required this.studentId,
     required this.confidence,
     required this.matchStatus,
+    this.id,
     this.studentDisplayName,
+    this.boundingBox,
   });
 
+  final String? id;
   final String? studentId;
   final String? studentDisplayName;
+  final String? boundingBox;
   final double confidence;
   final String matchStatus;
 
   factory TourMediaFaceMatch.fromJson(Map<String, dynamic> json) {
     return TourMediaFaceMatch(
+      id: json['id']?.toString(),
       studentId: json['studentId']?.toString(),
       studentDisplayName: json['studentDisplayName']?.toString(),
+      boundingBox:
+          json['boundingBox']?.toString() ?? json['bounding_box']?.toString(),
       confidence: double.tryParse(json['confidence']?.toString() ?? '') ?? 0,
       matchStatus: json['matchStatus']?.toString() ?? 'UNKNOWN',
     );

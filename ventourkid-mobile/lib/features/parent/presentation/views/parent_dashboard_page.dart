@@ -18,6 +18,23 @@ class ParentDashboardPage extends ConsumerWidget {
     return tourId;
   }
 
+  Uri? _mediaTimelineUri(ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    if (tourId == null) return null;
+    final child = data.child;
+    final studentId = child?.rosterStudentId?.trim();
+    final studentName = child?.name.trim();
+    return Uri(
+      path: '/media/timeline',
+      queryParameters: {
+        'tourId': tourId,
+        if (studentId != null && studentId.isNotEmpty) 'studentId': studentId,
+        if (studentName != null && studentName.isNotEmpty)
+          'studentName': studentName,
+      },
+    );
+  }
+
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
     final success = await ref.read(authViewModelProvider.notifier).logout();
     if (context.mounted && success) {
@@ -41,12 +58,12 @@ class ParentDashboardPage extends ConsumerWidget {
   }
 
   void _openMediaTimeline(BuildContext context, ParentDashboardData data) {
-    final tourId = _resolveTourId(data);
-    if (tourId == null) {
+    final uri = _mediaTimelineUri(data);
+    if (uri == null) {
       _showMessage(context, 'Chưa có tour đang hoạt động để mở media.');
       return;
     }
-    context.push('/media/timeline?tourId=$tourId');
+    context.push(uri.toString());
   }
 
   void _openNewsfeed(BuildContext context, ParentDashboardData data) {
@@ -212,9 +229,9 @@ class ParentDashboardPage extends ConsumerWidget {
         linkedChild: data.child,
         onLinked: () {
           Navigator.of(context).pop();
-          ref.read(parentDashboardViewModelProvider.notifier).load(
-            selectedRosterStudentId: data.child?.rosterStudentId,
-          );
+          ref
+              .read(parentDashboardViewModelProvider.notifier)
+              .load(selectedRosterStudentId: data.child?.rosterStudentId);
           _showMessage(context, 'Liên kết học sinh thành công.');
         },
       ),
@@ -256,6 +273,15 @@ class ParentDashboardPage extends ConsumerWidget {
                     _InfoRow(label: 'Trạng thái', value: child.statusLabel),
                     _InfoRow(label: 'Liên kết', value: child.linkedAtLabel),
                   ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    _openMediaTimeline(context, data);
+                  },
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Xem media của con'),
                 ),
                 const SizedBox(height: 12),
                 _InfoCard(
@@ -507,8 +533,8 @@ class ParentDashboardPage extends ConsumerWidget {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () {
-                final tourId = _resolveTourId(data);
-                if (tourId == null) {
+                final uri = _mediaTimelineUri(data);
+                if (uri == null) {
                   _showMessage(
                     context,
                     'Chưa có tour đang hoạt động để gửi media.',
@@ -516,7 +542,7 @@ class ParentDashboardPage extends ConsumerWidget {
                   return;
                 }
                 Navigator.of(context).pop();
-                context.push('/media/timeline?tourId=$tourId');
+                context.push(uri.toString());
               },
               icon: const Icon(Icons.upload_file_outlined),
               label: const Text('Chọn ảnh/video'),
@@ -818,6 +844,7 @@ class ParentDashboardPage extends ConsumerWidget {
                     .selectChild(rosterStudentId),
                 onTap: () => _showChildProfile(context, ref, data),
                 onLink: () => _showLinkChild(context, ref, data),
+                onViewMedia: () => _openMediaTimeline(context, data),
               ),
               if (data.authorizations.isNotEmpty) ...[
                 const SizedBox(height: 20),
@@ -1201,6 +1228,7 @@ class _ChildProfileSummary extends StatelessWidget {
     required this.onSelectChild,
     required this.onTap,
     required this.onLink,
+    required this.onViewMedia,
   });
 
   final ParentChildSummary? child;
@@ -1208,6 +1236,7 @@ class _ChildProfileSummary extends StatelessWidget {
   final ValueChanged<String> onSelectChild;
   final VoidCallback onTap;
   final VoidCallback onLink;
+  final VoidCallback onViewMedia;
 
   @override
   Widget build(BuildContext context) {
@@ -1276,19 +1305,35 @@ class _ChildProfileSummary extends StatelessWidget {
                     ],
                   ),
                 )
-              : Material(
-                  color: Colors.transparent,
-                  child: ListTile(
-                    onTap: onTap,
-                    leading: const _ChildAvatar(),
-                    title: Text(
-                      child!.name,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    subtitle: Text(
-                      '${child!.className} - ${child!.schoolName}',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Material(
+                        color: Colors.transparent,
+                        child: ListTile(
+                          onTap: onTap,
+                          leading: const _ChildAvatar(),
+                          title: Text(
+                            child!.name,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          subtitle: Text(
+                            '${child!.className} - ${child!.schoolName}',
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: OutlinedButton.icon(
+                          onPressed: onViewMedia,
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('Xem media của con'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
         ),

@@ -45,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -344,6 +345,7 @@ class TourMediaServiceTest {
         when(tourMediaRepository.findVisibleMediaForStudentName(
                 eq(tourId),
                 eq("nguyen"),
+                isNull(),
                 any(),
                 eq(new BigDecimal("0.72")),
                 eq(pageable)))
@@ -356,11 +358,13 @@ class TourMediaServiceTest {
                 MediaTimelineFilter.MY_CHILD,
                 null,
                 " Nguyen ",
+                null,
                 pageable);
 
         verify(tourMediaRepository).findVisibleMediaForStudentName(
                 eq(tourId),
                 eq("nguyen"),
+                isNull(),
                 any(),
                 eq(new BigDecimal("0.72")),
                 eq(pageable));

@@ -98,7 +98,8 @@ function PublicBlogListPage() {
                 {post.coverImageUrl ? (
                   <img
                     alt={`Ảnh đại diện: ${post.title}`}
-                    className="h-[200px] w-full object-cover transition duration-500 group-hover:scale-[1.03] sm:h-[220px]"
+                    className="h-[190px] w-full bg-neutral-100 object-cover transition duration-500 group-hover:scale-[1.03] sm:h-[220px]"
+                    decoding="async"
                     loading="lazy"
                     src={resolveBlogMediaUrl(post.coverImageUrl)}
                   />
