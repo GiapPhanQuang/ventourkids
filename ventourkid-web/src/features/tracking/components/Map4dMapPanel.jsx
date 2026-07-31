@@ -5,7 +5,7 @@ import MyLocationOutlinedIcon from '@mui/icons-material/MyLocationOutlined'
 import { env } from '../../../core/config/env'
 import { getStateMeta } from '../utils/trackerState'
 
-const DEFAULT_CENTER = { lat: 10.762622, lng: 106.660172 }
+const DEFAULT_CENTER = { lat: 21.028511, lng: 105.804817 }
 const MAP4D_SDK_ID = 'map4d-web-sdk'
 const MAP4D_CALLBACK = '__ventourKidsMap4dLoaded'
 let map4dSdkPromise
@@ -76,6 +76,8 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
   const mapRef = useRef(null)
   const map4dRef = useRef(null)
   const overlaysRef = useRef([])
+  const overlayTimerRef = useRef(null)
+  const onSelectLocationRef = useRef(onSelectLocation)
   const initialFitDoneRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState('')
@@ -92,6 +94,10 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
     () => [...validLocations, ...validCheckpoints].map(coordinateOf),
     [validCheckpoints, validLocations],
   )
+
+  useEffect(() => {
+    onSelectLocationRef.current = onSelectLocation
+  }, [onSelectLocation])
 
   useEffect(() => {
     if (!nodeRef.current || mapRef.current) return undefined
@@ -113,6 +119,7 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
 
     return () => {
       disposed = true
+      window.clearTimeout(overlayTimerRef.current)
       overlaysRef.current.forEach((overlay) => overlay.setMap?.(null))
       overlaysRef.current = []
       mapRef.current?.destroy?.()
@@ -129,38 +136,49 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
 
   useEffect(() => {
     if (!mapReady || !mapRef.current || !map4dRef.current) return
+    window.clearTimeout(overlayTimerRef.current)
     overlaysRef.current.forEach((overlay) => overlay.setMap?.(null))
     overlaysRef.current = []
-    const map4d = map4dRef.current
-    const map = mapRef.current
+    // Map4D can silently drop overlays that are added before its container has
+    // finished laying out.  Draw after the map's resize tick instead.
+    overlayTimerRef.current = window.setTimeout(() => {
+      const map4d = map4dRef.current
+      const map = mapRef.current
+      if (!map4d || !map) return
+      map.resize?.()
 
-    validCheckpoints.forEach((checkpoint, index) => {
-      const markerInfo = checkpointMarker(checkpoint, index)
-      const marker = new map4d.Marker({
-        map,
-        position: coordinateOf(checkpoint),
-        title: `${markerInfo.title}: ${checkpoint.name}`,
-        label: markerInfo.label,
-        zIndex: 5 + index,
+      validCheckpoints.forEach((checkpoint, index) => {
+        const markerInfo = checkpointMarker(checkpoint, index)
+        const marker = new map4d.Marker({
+          map,
+          position: coordinateOf(checkpoint),
+          title: `${markerInfo.title}: ${checkpoint.name}`,
+          label: markerInfo.label,
+          zIndex: 5 + index,
+        })
+        marker.setMap?.(map)
+        overlaysRef.current.push(marker)
       })
-      marker.setMap?.(map)
-      overlaysRef.current.push(marker)
-    })
 
-    validLocations.forEach((location, index) => {
-      const state = getStateMeta(location.signalStatus)
-      const marker = new map4d.Marker({
-        map,
-        position: coordinateOf(location),
-        title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
-        label: location.targetType === 'SELECTED_STUDENT' ? 'H' : `X${index + 1}`,
-        zIndex: 100 + index,
+      validLocations.forEach((location, index) => {
+        const state = getStateMeta(location.signalStatus)
+        const marker = new map4d.Marker({
+          map,
+          position: coordinateOf(location),
+          title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
+          label: location.targetType === 'SELECTED_STUDENT' ? 'H' : `X${index + 1}`,
+          zIndex: 100 + index,
+        })
+        marker.setMap?.(map)
+        marker.addListener?.('click', () => onSelectLocationRef.current?.(location))
+        overlaysRef.current.push(marker)
       })
-      marker.setMap?.(map)
-      marker.addListener?.('click', () => onSelectLocation?.(location))
-      overlaysRef.current.push(marker)
-    })
-  }, [mapReady, onSelectLocation, validCheckpoints, validLocations])
+    }, 250)
+
+    return () => {
+      window.clearTimeout(overlayTimerRef.current)
+    }
+  }, [mapReady, validCheckpoints, validLocations])
 
   useEffect(() => {
     if (!mapReady || !selectedId) return
