@@ -38,15 +38,18 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final NotificationRecipientRepository notificationRecipientRepository;
     private final NotificationRealtimePublisher realtimePublisher;
+    private final FcmPushService fcmPushService;
     private final boolean demoEnabled;
 
     public NotificationService(NotificationRepository notificationRepository,
                                NotificationRecipientRepository notificationRecipientRepository,
                                NotificationRealtimePublisher realtimePublisher,
+                               FcmPushService fcmPushService,
                                @Value("${notification.demo.enabled:true}") boolean demoEnabled) {
         this.notificationRepository = notificationRepository;
         this.notificationRecipientRepository = notificationRecipientRepository;
         this.realtimePublisher = realtimePublisher;
+        this.fcmPushService = fcmPushService;
         this.demoEnabled = demoEnabled;
     }
 
@@ -203,7 +206,9 @@ public class NotificationService {
     private void notifyRecipients(List<NotificationRecipient> recipients) {
         for (NotificationRecipient recipient : recipients) {
             long unread = notificationRecipientRepository.countByAccountIdAndReadAtIsNull(recipient.getAccountId());
-            realtimePublisher.publishCreated(recipient.getAccountId(), toResponse(recipient), unread);
+            NotificationResponse response = toResponse(recipient);
+            realtimePublisher.publishCreated(recipient.getAccountId(), response, unread);
+            fcmPushService.pushToAccounts(Set.of(recipient.getAccountId()), response);
         }
     }
 

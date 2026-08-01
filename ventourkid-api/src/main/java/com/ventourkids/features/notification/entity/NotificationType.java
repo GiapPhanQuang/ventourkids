@@ -8,5 +8,7 @@ public enum NotificationType {
     TRACKER_ALERT,
     MEDIA_APPROVED,
     PAYMENT_UPDATE,
+    /** Operation plan locked to READY — assigned tour guides notified. */
+    TOUR_READY,
     SYSTEM
 }

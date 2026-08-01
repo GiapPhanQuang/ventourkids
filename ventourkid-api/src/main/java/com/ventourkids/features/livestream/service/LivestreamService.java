@@ -104,7 +104,8 @@ public class LivestreamService {
 
     private static final Logger log = LoggerFactory.getLogger(LivestreamService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final int EGRESS_POLL_ATTEMPTS = 12;
+    /** ~3 minutes — S3 upload after stop can exceed 60s on LiveKit Cloud. */
+    private static final int EGRESS_POLL_ATTEMPTS = 36;
     private static final long EGRESS_POLL_INTERVAL_MS = 5_000L;
 
     private final LivestreamSessionRepository sessionRepository;
@@ -366,7 +367,17 @@ public class LivestreamService {
                             attempt, EGRESS_POLL_ATTEMPTS, egressId, e.getMessage());
                 }
             }
-            log.warn("[LivestreamService] Timed out waiting for egress {} to upload recording to S3", egressId);
+            log.warn("[LivestreamService] Timed out waiting for egress {} to upload recording to S3 "
+                            + "(~{}s). Check LiveKit Cloud egress status and AWS IAM PutObject on bucket '{}'.",
+                    egressId,
+                    (EGRESS_POLL_ATTEMPTS * EGRESS_POLL_INTERVAL_MS) / 1000,
+                    System.getenv().getOrDefault("AWS_BUCKET_NAME", "AWS_BUCKET_NAME"));
+            // One final fetch to surface FAILED/ABORTED in logs.
+            try {
+                liveKitAdminClient.fetchCompletedEgressS3Key(egressId);
+            } catch (Exception ignored) {
+                // already logged inside client
+            }
         });
     }
 

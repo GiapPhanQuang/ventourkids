@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/theme/app_theme.dart';
+import 'providers.dart';
 import 'router.dart';
 
 /// Listens for HTTPS invitation App Links and routes into `/invite/:token`.
@@ -15,14 +16,72 @@ class VentourKidApp extends ConsumerStatefulWidget {
   ConsumerState<VentourKidApp> createState() => _VentourKidAppState();
 }
 
-class _VentourKidAppState extends ConsumerState<VentourKidApp> {
+class _VentourKidAppState extends ConsumerState<VentourKidApp>
+    with WidgetsBindingObserver {
   StreamSubscription<Uri>? _linkSub;
   final _appLinks = AppLinks();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initDeepLinks();
+    Future.microtask(_bootstrapNotifications);
+  }
+
+  Future<void> _bootstrapNotifications() async {
+    final push = ref.read(pushNotificationServiceProvider);
+    push.onNotificationTap = _handlePushTap;
+    await push.initialize();
+
+    final authenticated = await ref.read(routeGuardsProvider).isAuthenticated;
+    if (!authenticated) {
+      await ref.read(notificationRealtimeProvider.notifier).stop();
+      return;
+    }
+    await ref.read(notificationRealtimeProvider.notifier).start();
+    await push.syncTokenWithBackend();
+  }
+
+  Future<void> _ensureNotificationStream() async {
+    final authenticated = await ref.read(routeGuardsProvider).isAuthenticated;
+    if (!authenticated) {
+      await ref.read(notificationRealtimeProvider.notifier).stop();
+      return;
+    }
+    await ref.read(notificationRealtimeProvider.notifier).start();
+    await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
+  }
+
+  void _handlePushTap(Map<String, dynamic> data) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final router = ref.read(appRouterProvider);
+      final mobilePath = data['mobileActionPath']?.toString();
+      if (mobilePath != null &&
+          mobilePath.startsWith('/') &&
+          (mobilePath.startsWith('/guide/') ||
+              mobilePath.startsWith('/livestream/') ||
+              mobilePath.startsWith('/attendance/') ||
+              mobilePath.startsWith('/incident') ||
+              mobilePath.startsWith('/notifications'))) {
+        router.push(mobilePath);
+        return;
+      }
+      final tourId =
+          data['tourId']?.toString() ?? data['operationPlanId']?.toString();
+      if (tourId != null && tourId.isNotEmpty) {
+        router.push('/guide/itinerary?tourId=$tourId');
+        return;
+      }
+      router.push('/notifications');
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_ensureNotificationStream());
+    }
   }
 
   Future<void> _initDeepLinks() async {
@@ -69,6 +128,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _linkSub?.cancel();
     super.dispose();
   }

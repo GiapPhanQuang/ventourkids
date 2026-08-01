@@ -28,6 +28,7 @@ Recent reference scripts for the DB refactor:
 - `V52__blog_media_library_policy.sql` — seeds `system_policies` `MEDIA_LIBRARY` (blog media catalog JSON); migrates `blog_media_assets` when present
 - `V53__ai_message_fk_conversation.sql` — FK `ai_message.conversation_id` → `ai_conversation(id)` CASCADE; FK `ai_conversation.account_id` → `accounts(id)` SET NULL
 - `database/sql-reference/V54__notification_core.sql` — in-app notification basic: `notifications`, `notification_recipients` (ADR-01 §5.7; SSE delivery is runtime-only)
+- `database/sql-reference/V60__device_tokens.sql` — FCM device tokens (`device_tokens`) for system push
 
 - `V56__face_embedding_source_metadata.sql` - stores source `image_id`/`face_sample_id`, model info, and metadata on `face_embedding`
 - `V67__ai_knowledge_chunk_document_metadata.sql` - links RAG knowledge chunks directly to `document_metadata`

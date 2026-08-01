@@ -22,6 +22,7 @@ plugins {
     id("com.android.application") version "8.11.1" apply false
     // Version catalog for plugins that still apply KGP; app module itself does not apply it.
     id("org.jetbrains.kotlin.android") version "2.2.20" apply false
+    id("com.google.gms.google-services") version "4.4.2" apply false
 }
 
 include(":app")
