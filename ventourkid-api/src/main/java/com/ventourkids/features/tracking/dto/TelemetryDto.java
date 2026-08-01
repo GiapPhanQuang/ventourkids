@@ -37,6 +37,10 @@ public class TelemetryDto {
         private String firmwareVersion;
         private Boolean buffered;
         private Instant recordedAt;
+        private Integer cellMcc;
+        private Integer cellMnc;
+        private Long cellTac;
+        private Long cellId;
         private String nonce;
         private String signature;
     }
