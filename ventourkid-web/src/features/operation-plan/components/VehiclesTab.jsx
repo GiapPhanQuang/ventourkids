@@ -40,6 +40,11 @@ const AUTH_SCOPE_SHORT = {
   INDIVIDUAL_TRACKER: 'GPS',
 }
 
+const ACCOMPANYING_ROLE_LABELS = {
+  TEACHER: 'Giáo viên',
+  ACCOMPANYING_PARENT: 'Phụ huynh đi kèm',
+}
+
 function bookingLabel(booking) {
   if (!booking) return ''
   return booking.code || booking.bookingCode || booking.id || ''
@@ -153,6 +158,12 @@ function VehicleDetail({
   const guidesWithProfile = useMemo(
     () => guidesOnVehicle.filter((g) => g.userProfileId),
     [guidesOnVehicle],
+  )
+  const accompanyingOnVehicle = useMemo(
+    () => accompanying.filter(
+      (person) => person.participantRole !== 'TOUR_GUIDE' && person.operationVehicleId === vehicle.id,
+    ),
+    [accompanying, vehicle.id],
   )
 
   const loadAuthRecords = useCallback(async () => {
@@ -559,6 +570,33 @@ function VehicleDetail({
       </Card>
 
       <Card>
+        <div className="flex items-center gap-1.5">
+          <Users size={15} className="text-sky-600" />
+          <h4 className="text-sm font-semibold text-neutral-900">Giáo viên & phụ huynh đi cùng xe</h4>
+        </div>
+        {accompanyingOnVehicle.length === 0 ? (
+          <p className="mt-3 text-sm text-neutral-500">Chưa có giáo viên hoặc phụ huynh đi kèm được xếp lên xe này.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {accompanyingOnVehicle.map((person) => (
+              <li key={person.id} className="rounded-lg border border-neutral-100 px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <p className="text-sm font-medium text-neutral-900">{person.fullName || person.fullNameMasked || '—'}</p>
+                  <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
+                    {ACCOMPANYING_ROLE_LABELS[person.participantRole] || person.participantRole}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  {person.assignedClassName ? `Phụ trách: ${person.assignedClassName}` : '—'}
+                  {person.phone || person.phoneMasked ? ` · ${person.phone || person.phoneMasked}` : ''}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
             <UserCog size={15} className="text-violet-600" />
@@ -872,6 +910,7 @@ function VehiclesTab({
   studentTotalActive = 0,
   faceEnrolledCount = 0,
   canEdit,
+  canImport = canEdit,
   reload,
 }) {
   const [registryVehicles, setRegistryVehicles] = useState([])
@@ -964,7 +1003,7 @@ function VehiclesTab({
             studentCount={studentTotalActive}
             reload={reload}
           />
-          {canEdit && !plan.rosterLockedAt ? (
+          {canImport && !plan.rosterLockedAt ? (
             <Button
               variant="dark"
               size="sm"
@@ -1036,7 +1075,7 @@ function VehiclesTab({
           title="Chưa có danh sách phân xe"
           description="Import một file danh sách học sinh có cột Số xe / Loại Xe — hệ thống tạo xe và gán học sinh."
           action={
-            canEdit && !plan.rosterLockedAt ? (
+            canImport && !plan.rosterLockedAt ? (
               <Button
                 variant="dark"
                 size="sm"
