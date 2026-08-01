@@ -107,6 +107,9 @@ notification:
     enabled: ${NOTIFICATION_SSE_ENABLED:true}
   demo:
     enabled: ${NOTIFICATION_DEMO_ENABLED:true}
+  fcm:
+    enabled: ${NOTIFICATION_FCM_ENABLED:false}
+    credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
 
 app:
   encryption-key: ${APP_ENCRYPTION_KEY:}

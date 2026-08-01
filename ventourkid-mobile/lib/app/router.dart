@@ -15,6 +15,7 @@ import '../features/face_attendance/presentation/views/parent_face_enroll_page.d
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/guide/presentation/views/guide_itinerary_page.dart';
 import '../features/tour_closing/presentation/views/tour_closing_page.dart';
+import '../features/notification/presentation/views/notifications_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
 import '../features/livestream/presentation/views/guide_stream_summary_page.dart';
@@ -138,6 +139,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/guide/dashboard',
         builder: (context, state) => const GuideDashboardPage(),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationsPage(),
       ),
       GoRoute(
         path: '/guide/itinerary',

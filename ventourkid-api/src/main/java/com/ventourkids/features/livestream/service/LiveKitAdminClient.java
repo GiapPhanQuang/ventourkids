@@ -227,18 +227,35 @@ public class LiveKitAdminClient {
                     .listEgress(null, egressId, null)
                     .execute();
             if (!response.isSuccessful() || response.body() == null || response.body().isEmpty()) {
+                log.debug("[LiveKit] Egress {} list empty/unsuccessful (HTTP {})",
+                        egressId, response.code());
                 return Optional.empty();
             }
 
             LivekitEgress.EgressInfo info = response.body().get(0);
-            if (info.getStatus() != LivekitEgress.EgressStatus.EGRESS_COMPLETE) {
+            LivekitEgress.EgressStatus status = info.getStatus();
+            if (status == LivekitEgress.EgressStatus.EGRESS_FAILED
+                    || status == LivekitEgress.EgressStatus.EGRESS_ABORTED) {
+                log.error("[LiveKit] Egress {} ended as {} — error={}",
+                        egressId, status, info.getError());
+                return Optional.empty();
+            }
+            if (status != LivekitEgress.EgressStatus.EGRESS_COMPLETE) {
+                log.debug("[LiveKit] Egress {} still {} (fileResults={})",
+                        egressId, status, info.getFileResultsCount());
                 return Optional.empty();
             }
             if (info.getFileResultsCount() == 0) {
+                log.warn("[LiveKit] Egress {} COMPLETE but no fileResults", egressId);
                 return Optional.empty();
             }
             String filename = info.getFileResults(0).getFilename();
-            return filename == null || filename.isBlank() ? Optional.empty() : Optional.of(filename);
+            if (filename == null || filename.isBlank()) {
+                log.warn("[LiveKit] Egress {} COMPLETE but filename blank", egressId);
+                return Optional.empty();
+            }
+            log.info("[LiveKit] Egress {} COMPLETE → {}", egressId, filename);
+            return Optional.of(filename);
         } catch (IOException exception) {
             log.warn("[LiveKit] Failed to fetch egress {}: {}", egressId, exception.getMessage());
             return Optional.empty();

@@ -5,12 +5,15 @@ import com.ventourkids.features.notification.dto.CreateDemoNotificationRequest;
 import com.ventourkids.features.notification.dto.NotificationFilter;
 import com.ventourkids.features.notification.dto.NotificationPageResponse;
 import com.ventourkids.features.notification.dto.NotificationResponse;
+import com.ventourkids.features.notification.dto.RegisterDeviceTokenRequest;
 import com.ventourkids.features.notification.dto.UnreadCountResponse;
+import com.ventourkids.features.notification.service.DeviceTokenService;
 import com.ventourkids.features.notification.service.NotificationRealtimePublisher;
 import com.ventourkids.features.notification.service.NotificationService;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,11 +33,14 @@ public class NotificationController {
 
     private final NotificationService notificationService;
     private final NotificationRealtimePublisher realtimePublisher;
+    private final DeviceTokenService deviceTokenService;
 
     public NotificationController(NotificationService notificationService,
-                                  NotificationRealtimePublisher realtimePublisher) {
+                                  NotificationRealtimePublisher realtimePublisher,
+                                  DeviceTokenService deviceTokenService) {
         this.notificationService = notificationService;
         this.realtimePublisher = realtimePublisher;
+        this.deviceTokenService = deviceTokenService;
     }
 
     @GetMapping
@@ -81,6 +87,24 @@ public class NotificationController {
                                                         Authentication authentication) {
         return ApiResponse.success("Demo notification created",
                 notificationService.createDemo(accountId(authentication), authentication, request));
+    }
+
+    @PostMapping("/device-tokens")
+    public ApiResponse<Map<String, Object>> registerDeviceToken(
+            Authentication authentication,
+            @Valid @RequestBody RegisterDeviceTokenRequest request) {
+        var saved = deviceTokenService.register(accountId(authentication), request);
+        return ApiResponse.success("Device token registered", Map.of(
+                "id", saved.getId(),
+                "platform", saved.getPlatform()));
+    }
+
+    @DeleteMapping("/device-tokens")
+    public ApiResponse<Map<String, Object>> unregisterDeviceToken(
+            Authentication authentication,
+            @RequestParam String token) {
+        deviceTokenService.unregister(accountId(authentication), token);
+        return ApiResponse.success("Device token removed", Map.of("removed", true));
     }
 
     private UUID accountId(Authentication authentication) {

@@ -25,7 +25,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_loadTours);
+    Future.microtask(() async {
+      await ref.read(notificationRealtimeProvider.notifier).start();
+      await _loadTours();
+    });
   }
 
   Future<void> _loadTours() async {
@@ -63,6 +66,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    final unreadNotifications =
+        ref.watch(notificationRealtimeProvider).unreadCount;
+
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
@@ -74,7 +80,19 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         elevation: 0,
         backgroundColor: AppTheme.surface,
         actions: [
-          IconButton(icon: const Icon(Iconsax.notification), onPressed: () {}),
+          IconButton(
+            icon: Badge(
+              isLabelVisible: unreadNotifications > 0,
+              label: Text(
+                unreadNotifications > 99 ? '99+' : '$unreadNotifications',
+                style: const TextStyle(fontSize: 10),
+              ),
+              child: const Icon(Iconsax.notification),
+            ),
+            onPressed: () async {
+              await context.push('/notifications');
+            },
+          ),
           IconButton(
             icon: const Icon(Iconsax.profile_circle),
             onPressed: () {},
@@ -86,7 +104,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadTours,
+        onRefresh: () async {
+          await Future.wait([
+            _loadTours(),
+            ref.read(notificationRealtimeProvider.notifier).refreshUnread(),
+          ]);
+        },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16.0),
@@ -422,6 +445,8 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    await ref.read(pushNotificationServiceProvider).clearTokenOnLogout();
+    await ref.read(notificationRealtimeProvider.notifier).stop();
     final success = await ref.read(authViewModelProvider.notifier).logout();
     if (context.mounted && success) {
       context.go('/login');
