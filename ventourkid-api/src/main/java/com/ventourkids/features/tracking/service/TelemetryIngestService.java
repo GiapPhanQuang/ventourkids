@@ -38,6 +38,7 @@ public class TelemetryIngestService {
     private final TelemetrySyncProcessor telemetrySyncProcessor;
     private final TelemetrySignatureVerifier signatureVerifier;
     private final DeviceCredentialCryptoService credentialCryptoService;
+    private final UnwiredLabsLocationService unwiredLabsLocationService;
 
     @Transactional
     public TelemetryIngestResponse ingestTelemetry(TelemetryIngestRequest request) {
@@ -63,6 +64,14 @@ public class TelemetryIngestService {
         String secret = credentialCryptoService.decryptSecret(credential.getEncryptedSecret());
         if (!signatureVerifier.verify(request, secret)) {
             throw new AppException("INVALID_DEVICE_CREDENTIAL", "Invalid signature", HttpStatus.UNAUTHORIZED);
+        }
+
+        // LBS is server-side: never expose the Unwired token to the tracker.
+        if (request.getLatitude() == null || request.getLongitude() == null) {
+            unwiredLabsLocationService.locate(request).ifPresent(location -> {
+                request.setLatitude(location.latitude()); request.setLongitude(location.longitude());
+                request.setAccuracyMeters(location.accuracyMeters()); request.setSourceType("LBS"); request.setEventType("POSITION");
+            });
         }
 
         String eventType = normalizeEventType(request.getEventType());
