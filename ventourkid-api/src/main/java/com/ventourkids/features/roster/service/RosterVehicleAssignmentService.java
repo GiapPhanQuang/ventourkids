@@ -22,6 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Ensures operation vehicles from school bus labels and assigns roster people after import.
@@ -29,6 +31,9 @@ import java.util.UUID;
  */
 @Service
 public class RosterVehicleAssignmentService {
+
+    private static final Pattern SEAT_CAPACITY_IN_TYPE = Pattern.compile("\\b(\\d{1,3})\\s*ch(?:o|ỗ)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final String DEFAULT_VEHICLE_TYPE = "Xe 45 chỗ";
 
@@ -61,6 +66,16 @@ public class RosterVehicleAssignmentService {
             int vehiclesCreated,
             int vehicleAssignmentsApplied,
             List<String> vehicleLabelWarnings) {
+    }
+
+    /** Clears active student-to-vehicle rows before a roster REPLACE creates new student IDs. */
+    @Transactional
+    public void clearActiveStudentAssignments(UUID planId, Instant unassignedAt) {
+        List<OperationVehicleRoster> active = vehicleRosterRepository.findByOperationPlanIdAndActiveTrue(planId);
+        active.forEach(assignment -> assignment.unassign(unassignedAt));
+        if (!active.isEmpty()) {
+            vehicleRosterRepository.saveAll(active);
+        }
     }
 
     @Transactional
@@ -136,6 +151,7 @@ public class RosterVehicleAssignmentService {
                 continue;
             }
             if (vehiclesByCanonical.containsKey(canonical)) {
+                applyInferredCapacityIfMissing(vehiclesByCanonical.get(canonical), person.vehicleType());
                 continue;
             }
             String type = StringUtils.hasText(person.vehicleType())
@@ -152,6 +168,7 @@ public class RosterVehicleAssignmentService {
                 continue;
             }
             if (vehiclesByCanonical.containsKey(canonical)) {
+                applyInferredCapacityIfMissing(vehiclesByCanonical.get(canonical), mapping.vehicleType());
                 continue;
             }
             String type = StringUtils.hasText(mapping.vehicleType())
@@ -340,7 +357,23 @@ public class RosterVehicleAssignmentService {
         OperationVehicle vehicle = new OperationVehicle();
         vehicle.setOperationPlanId(planId);
         vehicle.setVehicleType(vehicleType);
+        applyInferredCapacityIfMissing(vehicle, vehicleType);
         vehicle.setExternalLabel(SchoolBusLabelNormalizer.displayLabel(canonical));
         return vehicle;
+    }
+
+    /** Extracts capacity from a Vietnamese type label, for example "Xe 45 chỗ". */
+    private void applyInferredCapacityIfMissing(OperationVehicle vehicle, String vehicleType) {
+        if (vehicle == null || vehicle.getSeatCapacity() != null || !StringUtils.hasText(vehicleType)) {
+            return;
+        }
+        Matcher matcher = SEAT_CAPACITY_IN_TYPE.matcher(vehicleType.trim());
+        if (!matcher.find()) {
+            return;
+        }
+        int capacity = Integer.parseInt(matcher.group(1));
+        if (capacity > 0) {
+            vehicle.setSeatCapacity(capacity);
+        }
     }
 }

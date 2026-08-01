@@ -3,6 +3,8 @@ package com.ventourkids.features.roster.service;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -17,47 +19,29 @@ import java.io.IOException;
 @Service
 public class RosterTemplateDownloadService {
     private static final String[] STUDENT_HEADERS = {
-            "Họ tên",
+            "TT",
+            "Họ và tên HS",
             "Ngày sinh",
             "Lớp",
-            "SĐT phụ huynh",
             "Mã định danh",
-            "Mã HS",
-            "Giới tính",
             "Tên phụ huynh",
-            "Ghi chú",
+            "SĐT phụ huynh",
+            "Lưu ý đặc biệt",
             "Số xe",
-            "Loại xe"
+            "Loại Xe"
     };
 
-    private static final String[] STUDENT_EXAMPLE = {
-            "Nguyễn Văn An",
-            "15/03/2015",
-            "5A",
-            "0912345678",
-            "001234567890",
-            "HS001",
-            "Nam",
-            "Nguyễn Thị Bình",
-            "Dị ứng hải sản nhẹ",
-            "Xe 01",
-            "Xe 45 chỗ"
+    // Một sheet gộp: dòng có "Ngày sinh" = PH/GVCN/GV được parser nhận là người đi kèm.
+    private static final String[][] SAMPLE_ROWS = {
+            { "1", "Nguyễn Văn An", "15/03/2015", "5A", "001234567890", "Nguyễn Thị Bình", "0912345678", "Dị ứng hải sản nhẹ", "Xe 01", "Xe 45 chỗ" },
+            { "2", "Trần Thị Bích", "20/07/2015", "5A", "001234567891", "Trần Văn Nam", "0987654321", "", "Xe 01", "Xe 45 chỗ" },
+            { "3", "Lê Thị Hoa", "PH", "5A", "", "", "0901234567", "Phụ huynh đi kèm lớp 5A", "Xe 01", "Xe 45 chỗ" },
+            { "4", "Võ Thị Minh", "GVCN", "5A", "", "", "0911222333", "Giáo viên chủ nhiệm đi cùng", "Xe 01", "Xe 45 chỗ" },
+            { "5", "Phạm Văn Long", "GV", "5B", "", "", "0933444555", "Giáo viên đi cùng", "Xe 02", "Xe 29 chỗ" }
     };
 
-    private static final String[] ACCOMPANYING_HEADERS = {
-            "Họ tên",
-            "Vai trò",
-            "SĐT",
-            "Lớp phụ trách",
-            "Số xe"
-    };
-
-    private static final String[] ACCOMPANYING_EXAMPLE = {
-            "Trần Văn Cường",
-            "GVCN",
-            "0987654321",
-            "5A",
-            "Xe 01"
+    private static final int[] COLUMN_WIDTHS = {
+            8, 28, 16, 14, 20, 26, 20, 32, 18, 20
     };
 
     public byte[] buildStudentRosterTemplate() {
@@ -65,37 +49,21 @@ public class RosterTemplateDownloadService {
             CellStyle headerStyle = workbook.createCellStyle();
             Font headerFont = workbook.createFont();
             headerFont.setBold(true);
+            headerFont.setColor(IndexedColors.WHITE.getIndex());
             headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
-            Sheet students = workbook.createSheet("HocSinh");
+            Sheet students = workbook.createSheet("Danh sách học sinh");
             writeHeader(students, STUDENT_HEADERS, headerStyle);
-            writeRow(students, 1, STUDENT_EXAMPLE);
+            for (int i = 0; i < SAMPLE_ROWS.length; i++) {
+                writeRow(students, i + 1, SAMPLE_ROWS[i]);
+            }
             for (int i = 0; i < STUDENT_HEADERS.length; i++) {
-                students.autoSizeColumn(i);
+                students.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
-
-            Sheet accompanying = workbook.createSheet("NguoiDiKem");
-            writeHeader(accompanying, ACCOMPANYING_HEADERS, headerStyle);
-            writeRow(accompanying, 1, ACCOMPANYING_EXAMPLE);
-            for (int i = 0; i < ACCOMPANYING_HEADERS.length; i++) {
-                accompanying.autoSizeColumn(i);
-            }
-
-            Sheet guide = workbook.createSheet("HuongDan");
-            String[] notes = {
-                    "Hướng dẫn điền file import danh sách học sinh VentourKids",
-                    "1. Sheet HocSinh: bắt buộc có Họ tên, Ngày sinh, Lớp, SĐT phụ huynh, Mã định danh.",
-                    "2. Ngày sinh dùng định dạng dd/MM/yyyy (ví dụ 15/03/2015).",
-                    "3. Số xe / Loại xe (tuỳ chọn) giúp hệ thống tạo dòng xe và gán học sinh khi import.",
-                    "4. Sheet NguoiDiKem (tuỳ chọn): Họ tên, Vai trò (PH/GVCN/HDV/...), SĐT.",
-                    "5. Xoá dòng mẫu trước khi import dữ liệu thật (hoặc giữ và sửa thành dữ liệu thật).",
-                    "6. Sau khi import có thể thêm/sửa/xoá từng học sinh trên web nếu danh sách chưa chốt."
-            };
-            for (int i = 0; i < notes.length; i++) {
-                Row row = guide.createRow(i);
-                row.createCell(0).setCellValue(notes[i]);
-            }
-            guide.autoSizeColumn(0);
+            students.createFreezePane(0, 1);
+            students.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(0, 0, 0, STUDENT_HEADERS.length - 1));
 
             workbook.write(out);
             return out.toByteArray();

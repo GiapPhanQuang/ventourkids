@@ -141,6 +141,10 @@ public class RosterImportBatch {
         return uploadedByAccountId;
     }
 
+    public String getFileHash() {
+        return fileHash;
+    }
+
     public RosterImportStatus getStatus() {
         return status;
     }
