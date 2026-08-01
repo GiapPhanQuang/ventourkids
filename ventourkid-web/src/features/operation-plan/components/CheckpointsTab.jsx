@@ -276,8 +276,9 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   })
   const [saving, setSaving] = useState(false)
   const isAttendance = item.itemKind === 'ATTENDANCE'
+  const isVehicleInspection = item.itemKind === 'VEHICLE_INSPECTION'
   const missingTime = !item.plannedStart
-  const Icon = isAttendance ? UserCheck : Radio
+  const Icon = isAttendance || isVehicleInspection ? UserCheck : Radio
 
   const handleSave = async () => {
     setSaving(true)
@@ -351,6 +352,12 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
           </div>
           <p className="mt-0.5 truncate text-sm text-neutral-800">{item.title}</p>
           <p className="text-xs text-neutral-500">{formatTime(item.plannedStart)} – {formatTime(item.plannedEnd)}</p>
+          {isVehicleInspection && (
+            <p className="mt-1 text-xs leading-relaxed text-amber-800">
+              Giáo viên phụ trách kiểm tra theo từng xe: camera, cảnh báo chống bỏ quên, dây đai/ghế,
+              người quản lý và sĩ số không vượt sức chứa.
+            </p>
+          )}
         </div>
       </button>
 
@@ -387,7 +394,7 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
               />
             </label>
           </div>
-          {!isAttendance && (
+          {!isAttendance && !isVehicleInspection && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs text-neutral-500">
                 Xe livestream
@@ -455,6 +462,12 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
                 ? ` · ${item.executionSummary.completedVehicles}/${item.executionSummary.totalVehicles} xe`
                 : ''}
             </p>
+          )}
+          {isVehicleInspection && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+              <p className="font-semibold">Bắt buộc trước khi điểm danh lên xe</p>
+              <p className="mt-1">Giáo viên xác nhận tình trạng xe cho từng xe chở học sinh trước khi mở phiên điểm danh.</p>
+            </div>
           )}
           {canEdit && (
             <div className="flex justify-end gap-2">

@@ -22,9 +22,13 @@ public class OperationPlanExecutionService {
 
     @Transactional(readOnly = true)
     public PlanItemExecutionSummary summarize(OperationPlanItem item) {
-        return "ATTENDANCE".equals(item.getItemKind())
-                ? summarizeAttendance(item)
-                : summarizeLivestream(item);
+        if ("ATTENDANCE".equals(item.getItemKind())) {
+            return summarizeAttendance(item);
+        }
+        if ("VEHICLE_INSPECTION".equals(item.getItemKind())) {
+            return PlanItemExecutionSummary.notStarted(0);
+        }
+        return summarizeLivestream(item);
     }
 
     @Transactional(readOnly = true)
