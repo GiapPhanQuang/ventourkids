@@ -287,6 +287,16 @@ ventourkids:
       telemetry-retention-days: ${TRACKING_TELEMETRY_RETENTION_DAYS:30}
       ingestion-log-retention-days: ${TRACKING_INGESTION_LOG_RETENTION_DAYS:14}
       batch-size: ${TRACKING_RETENTION_BATCH_SIZE:1000}
+    lbs:
+      unwired-labs:
+        # Enable only after UNWIRED_LABS_TOKEN is present in the deployment environment.
+        enabled: ${TRACKING_LBS_UNWIRED_LABS_ENABLED:false}
+        token: ${UNWIRED_LABS_TOKEN:}
+        # Asia Pacific endpoint is closest to the deployed TDM2421 fleet in Vietnam.
+        base-url: ${UNWIRED_LABS_BASE_URL:https://ap1.unwiredlabs.com/v2/process}
+        timeout-seconds: ${UNWIRED_LABS_TIMEOUT_SECONDS:10}
+        # Avoid spending one provider lookup for every 15-second heartbeat.
+        minimum-lookup-interval: ${UNWIRED_LABS_MINIMUM_LOOKUP_INTERVAL:5m}
 
 ai:
   knowledge-base:
