@@ -1,9 +1,5 @@
 /// Roles được phép đăng nhập trên ứng dụng mobile VentourKids.
-const Set<String> kMobileAllowedRoles = {
-  'PARENT',
-  'TEACHER',
-  'TOUR_GUIDE',
-};
+const Set<String> kMobileAllowedRoles = {'PARENT', 'TEACHER', 'TOUR_GUIDE'};
 
 const Map<String, String> kRoleLabels = {
   'ADMIN': 'Quản trị viên',
@@ -32,6 +28,7 @@ String mobileRoleBlockedMessage(String? role) {
 }
 
 String homePathForMobileRole(String? role) {
-  if (role == 'TOUR_GUIDE' || role == 'TEACHER') return '/guide/dashboard';
+  if (role == 'TEACHER') return '/teacher/dashboard';
+  if (role == 'TOUR_GUIDE') return '/guide/dashboard';
   return '/parent/dashboard';
 }

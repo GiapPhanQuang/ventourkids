@@ -8,10 +8,13 @@ import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
-import '../../../livestream/data/models/livestream_setup_models.dart';
+
+enum GuideDashboardRole { guide, teacher }
 
 class GuideDashboardPage extends ConsumerStatefulWidget {
-  const GuideDashboardPage({super.key});
+  const GuideDashboardPage({super.key, this.role = GuideDashboardRole.guide});
+
+  final GuideDashboardRole role;
 
   @override
   ConsumerState<GuideDashboardPage> createState() => _GuideDashboardPageState();
@@ -74,6 +77,24 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     return null;
   }
 
+  bool get _isTeacher => widget.role == GuideDashboardRole.teacher;
+
+  String get _dashboardTitle => _isTeacher
+      ? 'Bảng điều khiển Giáo viên'
+      : 'Bảng điều khiển Hướng dẫn viên';
+
+  String get _newsfeedTitle =>
+      _isTeacher ? 'Newsfeed giáo viên' : 'Newsfeed tour guide';
+
+  String get _newsfeedActor => _isTeacher ? 'Giáo viên' : 'Tour guide';
+
+  String get _tourSectionTitle =>
+      _isTeacher ? 'Tour được phân công' : 'Tour đang quản lý';
+
+  String get _noTourMessage => _isTeacher
+      ? 'Chưa có tour được phân công.'
+      : 'Chưa có tour đang quản lý.';
+
   @override
   Widget build(BuildContext context) {
     final unreadNotifications = ref
@@ -84,9 +105,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
         leading: buildAppBackLeading(context),
-        title: const Text(
-          'Bảng điều khiển Hướng dẫn viên',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        title: Text(
+          _dashboardTitle,
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         elevation: 0,
         backgroundColor: AppTheme.surface,
@@ -128,9 +149,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Tour đang quản lý',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Text(
+                _tourSectionTitle,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 16),
               _buildTourSection(),
@@ -146,31 +170,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 crossAxisCount: 2,
                 mainAxisSpacing: 16,
                 crossAxisSpacing: 16,
-                // Taller tiles so 2-line titles (e.g. livestream / face enroll)
-                // do not overflow on compact phones.
+                // Taller tiles so 2-line titles do not overflow on compact phones.
                 childAspectRatio: 1.05,
                 children: [
-                  _buildActionCard(
-                    title: 'Điểm danh',
-                    icon: Iconsax.user_tick,
-                    gradient: LinearGradient(
-                      colors: [Colors.blue.shade400, Colors.blue.shade700],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    onTap: () =>
-                        _openTourScopedRoute(context, '/attendance/offline'),
-                  ),
-                  _buildActionCard(
-                    title: 'Phát sóng Livestream',
-                    icon: Iconsax.video_play,
-                    gradient: LinearGradient(
-                      colors: [Colors.red.shade400, Colors.pink.shade600],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    onTap: () => _openLivestream(context, ref),
-                  ),
                   _buildActionCard(
                     title: 'Đăng ký khuôn mặt',
                     icon: Icons.face_retouching_natural_rounded,
@@ -254,100 +256,16 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     if (tourId == null || tourId.isEmpty) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Chưa có tour đang quản lý.')),
-        );
+        ..showSnackBar(SnackBar(content: Text(_noTourMessage)));
       return;
     }
     context.push('$route?tourId=$tourId');
   }
 
-  Future<String> _mobileActorRole(WidgetRef ref) async {
-    final role = await ref.read(routeGuardsProvider).userRole;
-    return role == 'TEACHER' ? 'TEACHER' : 'TOUR_GUIDE';
-  }
-
-  Future<void> _openLivestream(BuildContext context, WidgetRef ref) async {
-    final role = await _mobileActorRole(ref);
-    if (!context.mounted) return;
-    if (role == 'TEACHER') {
-      await _openTeacherLivestream(context, ref);
-      return;
-    }
-    _openTourScopedRoute(context, '/livestream/setup');
-  }
-
-  Future<void> _openTeacherLivestream(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final tourId = _activeTourId;
-    if (tourId == null || tourId.isEmpty) {
-      _showMessage(context, 'Chưa có tour đang quản lý.');
-      return;
-    }
-    try {
-      final sessions = await ref
-          .read(livestreamRepositoryProvider)
-          .getActiveLivestreams(tourId: tourId);
-      if (!context.mounted) return;
-      if (sessions.isEmpty) {
-        _showMessage(context, 'Tour này chưa có livestream đang phát.');
-        return;
-      }
-      if (sessions.length == 1) {
-        _openLivestreamSession(context, sessions.first);
-        return;
-      }
-      final selected = await showModalBottomSheet<ParentActiveLivestream>(
-        context: context,
-        showDragHandle: true,
-        builder: (sheetContext) => SafeArea(
-          child: ListView.separated(
-            shrinkWrap: true,
-            itemCount: sessions.length,
-            separatorBuilder: (context, index) => const Divider(height: 1),
-            itemBuilder: (_, index) {
-              final session = sessions[index];
-              return ListTile(
-                leading: const Icon(Iconsax.video_play),
-                title: Text(session.title ?? session.tourName),
-                subtitle: Text(session.subtitle),
-                onTap: () => Navigator.of(sheetContext).pop(session),
-              );
-            },
-          ),
-        ),
-      );
-      if (!context.mounted || selected == null) return;
-      _openLivestreamSession(context, selected);
-    } on Object catch (_) {
-      if (context.mounted) {
-        _showMessage(context, 'Không thể tải livestream đang phát.');
-      }
-    }
-  }
-
-  void _openLivestreamSession(
-    BuildContext context,
-    ParentActiveLivestream session,
-  ) {
-    context.push(
-      '/livestream/watch',
-      extra: {
-        'tourId': session.tourId,
-        'sessionId': session.sessionId,
-        'title': session.title ?? session.tourName,
-        'viewerRole': 'TEACHER',
-        'viewerName': 'Giáo viên',
-      },
-    );
-  }
-
   Future<void> _openFaceEnroll(BuildContext context, WidgetRef ref) async {
     final tour = _activeTour;
     if (tour == null || tour.tourId.isEmpty) {
-      _showMessage(context, 'Chưa có tour đang quản lý.');
+      _showMessage(context, _noTourMessage);
       return;
     }
     try {
@@ -409,17 +327,15 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     if (tourId == null || tourId.isEmpty) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Chưa có tour đang quản lý.')),
-        );
+        ..showSnackBar(SnackBar(content: Text(_noTourMessage)));
       return;
     }
     final uri = Uri(
       path: '/newsfeed',
       queryParameters: {
         'tourId': tourId,
-        'title': 'Newsfeed tour guide',
-        'actor': 'Tour guide',
+        'title': _newsfeedTitle,
+        'actor': _newsfeedActor,
       },
     );
     context.push(uri.toString());
@@ -455,7 +371,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           children: [
             const Icon(Icons.route_outlined, color: AppTheme.onSurfaceVariant),
             const SizedBox(width: 10),
-            Expanded(child: Text(_tourError ?? 'Chưa có tour đang quản lý.')),
+            Expanded(child: Text(_tourError ?? _noTourMessage)),
             IconButton(
               tooltip: 'Tải lại',
               onPressed: _loadTours,
