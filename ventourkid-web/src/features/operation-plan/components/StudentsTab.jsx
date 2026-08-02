@@ -47,7 +47,7 @@ const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
   MEDIA_VISIBILITY: 'Media',
   LIVESTREAM_ACCESS: 'Live',
-  INDIVIDUAL_TRACKER: 'GPS',
+  GPS_TRACKING: 'GPS',
 }
 
 function bookingLabel(booking) {

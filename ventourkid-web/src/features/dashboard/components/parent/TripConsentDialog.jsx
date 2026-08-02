@@ -4,7 +4,7 @@ import { sendTripConsentOtp, submitTripConsents } from '../../api/parentDashboar
 
 const SCOPES = [
   ['FACE_ATTENDANCE', 'Điểm danh khuôn mặt', 'Từ chối: giáo viên điểm danh thủ công.'],
-  ['VEHICLE_GPS_TRACKING', 'Hiển thị vị trí xe', 'Chỉ hiển thị vị trí xe trong thời gian tour.'],
+  ['GPS_TRACKING', 'Vị trí GPS (xe và cá nhân)', 'Theo dõi vị trí xe và thiết bị GPS cá nhân trong thời gian tour.'],
   ['MEDIA_VISIBILITY', 'Ảnh và video', 'Cho phép chụp, lưu và chia sẻ trong phạm vi đã thông báo.'],
   ['LIVESTREAM_ACCESS', 'Livestream', 'Cho phép con xuất hiện trong buổi phát trực tiếp của tour.'],
 ]

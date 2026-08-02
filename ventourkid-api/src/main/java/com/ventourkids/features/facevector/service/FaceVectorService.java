@@ -1116,7 +1116,7 @@ public class FaceVectorService {
         }
         String schoolFilter = "";
         if (schoolId != null) {
-            schoolFilter = " AND school_id = ?";
+            schoolFilter = "AND school_id = ?";
             params.add(schoolId);
         }
         List<RosterFaceRow> rows = jdbcTemplate.query("""
@@ -1124,10 +1124,10 @@ public class FaceVectorService {
                 FROM booking_roster_students
                 WHERE %s
                   AND roster_status = 'ACTIVE'
-                """.formatted(profileImageSelect, profileImageUploadedAtSelect, lookupCondition) + schoolFilter + """
+                  %s
                 ORDER BY updated_at DESC NULLS LAST
                 LIMIT 1
-                """,
+                """.formatted(profileImageSelect, profileImageUploadedAtSelect, lookupCondition, schoolFilter),
                 (rs, rowNum) -> new RosterFaceRow(
                         rs.getObject("id", UUID.class),
                         rs.getObject("school_id", UUID.class),

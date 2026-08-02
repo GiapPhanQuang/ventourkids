@@ -7,21 +7,18 @@ import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.dto.ConsentPackageRequest;
 import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
+import com.ventourkids.features.authorization.event.ConsentDeliveryRequestedEvent;
 import com.ventourkids.features.identity.config.AuthProperties;
-import com.ventourkids.features.notification.entity.NotificationCategory;
-import com.ventourkids.features.notification.entity.NotificationPriority;
-import com.ventourkids.features.notification.entity.NotificationType;
-import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
-import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -29,7 +26,6 @@ import org.springframework.util.StringUtils;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +37,7 @@ import java.util.UUID;
 public class ParentConsentInvitationService {
     private static final String OTP_PREFIX = "public-consent:otp:";
     private static final String ATTEMPT_PREFIX = "public-consent:attempt:";
-    private static final Set<String> SCOPES = Set.of("FACE_ATTENDANCE", "VEHICLE_GPS_TRACKING", "MEDIA_VISIBILITY", "LIVESTREAM_ACCESS");
+    private static final Set<String> SCOPES = Set.of("FACE_ATTENDANCE", "GPS_TRACKING", "MEDIA_VISIBILITY", "LIVESTREAM_ACCESS");
 
     private final OperationPlanRepository planRepository;
     private final BookingRosterStudentRepository studentRepository;
@@ -50,21 +46,20 @@ public class ParentConsentInvitationService {
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redis;
     private final AuthProperties authProperties;
-    private final EmailClient emailClient;
     private final SmsClient smsClient;
-    private final NotificationService notificationService;
+    private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom random = new SecureRandom();
     private final ConsentConfigurationService consentConfigurationService;
 
     public ParentConsentInvitationService(OperationPlanRepository planRepository,
             BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
             JdbcTemplate jdbc, ObjectMapper objectMapper, StringRedisTemplate redis, AuthProperties authProperties,
-            EmailClient emailClient, SmsClient smsClient, NotificationService notificationService,
+            SmsClient smsClient, ApplicationEventPublisher eventPublisher,
             ConsentConfigurationService consentConfigurationService) {
         this.planRepository = planRepository; this.studentRepository = studentRepository;
         this.authorizationService = authorizationService; this.jdbc = jdbc; this.objectMapper = objectMapper;
-        this.redis = redis; this.authProperties = authProperties; this.emailClient = emailClient;
-        this.smsClient = smsClient; this.notificationService = notificationService;
+        this.redis = redis; this.authProperties = authProperties;
+        this.smsClient = smsClient; this.eventPublisher = eventPublisher;
         this.consentConfigurationService = consentConfigurationService;
     }
 
@@ -80,42 +75,77 @@ public class ParentConsentInvitationService {
         plan.setParentConsentPackage(consentPackage); planRepository.save(plan);
 
         String publicBaseUrl = consentConfigurationService.publicBaseUrl();
-        List<BookingRosterStudent> students = studentRepository.findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
-        int sent = 0, skipped = 0;
-        for (BookingRosterStudent student : students) {
-            List<LinkRow> links = findLinks(planId, student.getId());
-            if (links.isEmpty()) { skipped++; continue; }
-            for (LinkRow link : links) {
-                String rawToken = token();
-                String url = publicBaseUrl + "/consent/" + rawToken;
-                List<String> channels = deliver(link, student, url, planId);
-                Map<String, Object> patch = new LinkedHashMap<>();
-                patch.put("consentTokenHash", HashUtils.sha256(rawToken)); patch.put("consentPackageSnapshot", consentPackage);
-                patch.put("consentDeliveryChannels", channels); patch.put("consentSentAt", Instant.now().toString());
-                patch.put("consentStatus", "PENDING"); patch.put("consentRespondedAt", null);
-                updateAttrs(link.id(), patch); sent++;
-            }
+        List<BookingRosterStudent> activeStudents = studentRepository.findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
+        Set<UUID> requestedIds = request.rosterStudentIds();
+        List<BookingRosterStudent> students = activeStudents.stream()
+                .filter(student -> requestedIds.contains(student.getId()))
+                .toList();
+        if (students.size() != requestedIds.size()) {
+            throw new AppException("CONSENT_RECIPIENTS_INVALID",
+                    "One or more selected students are not active members of this roster", HttpStatus.UNPROCESSABLE_ENTITY);
         }
-        return Map.of("version", request.version(), "sent", sent, "skippedWithoutParentLink", skipped);
+        int linksCreated = 0;
+        String tourName = tourName(planId);
+        for (BookingRosterStudent student : students) {
+            ResolvedLink resolved = findOrCreateLink(planId, student);
+            LinkRow link = resolved.link();
+            if (resolved.created()) linksCreated++;
+            String rawToken = token();
+            String url = publicBaseUrl + "/consent/" + rawToken;
+            Map<String, Object> patch = new LinkedHashMap<>();
+            patch.put("consentTokenHash", HashUtils.sha256(rawToken)); patch.put("consentPackageSnapshot", consentPackage);
+            patch.put("consentDeliveryStatus", "QUEUED"); patch.put("consentDeliveryChannels", List.of());
+            patch.put("consentQueuedAt", Instant.now().toString()); patch.put("consentSentAt", Instant.now().toString());
+            patch.put("consentStatus", "PENDING"); patch.put("consentRespondedAt", null);
+            updateAttrs(link.id(), patch);
+            eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(link.id(), link.accountId(), student.getId(),
+                    planId, student.getParentEmail(), student.getParentPhone(), student.getFullName(), tourName, url));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("version", request.version());
+        result.put("totalStudents", students.size());
+        result.put("queued", students.size());
+        result.put("sent", 0);
+        result.put("linksCreated", linksCreated);
+        result.put("skippedWithoutParentLink", 0);
+        return result;
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> statuses(UUID planId) {
         requirePlan(planId);
         return jdbc.query("""
-                SELECT brs.id, brs.full_name_masked, brs.class_name,
+                SELECT brs.id, brs.full_name_encrypted, brs.full_name_masked, brs.class_name,
+                       (NULLIF(brs.parent_email_encrypted, '') IS NOT NULL) has_parent_email,
+                       (NULLIF(brs.parent_phone_encrypted, '') IS NOT NULL) has_parent_phone,
                        COALESCE(pl.attrs->>'consentStatus','PENDING') consent_status,
-                       pl.attrs->>'consentSentAt' sent_at, pl.attrs->>'consentRespondedAt' responded_at
-                FROM booking_roster_students brs LEFT JOIN parent_links pl
-                  ON pl.operation_plan_id=brs.operation_plan_id AND pl.roster_student_id=brs.id
-                 AND pl.link_type='TRIP' AND pl.status='ACTIVE'
+                       pl.attrs->>'consentSentAt' sent_at, pl.attrs->>'consentRespondedAt' responded_at,
+                       pl.attrs->>'consentDeliveryStatus' delivery_status,
+                       pl.attrs->>'consentDeliveryChannels' delivery_channels
+                FROM booking_roster_students brs
+                LEFT JOIN LATERAL (
+                    SELECT candidate.attrs
+                    FROM parent_links candidate
+                    WHERE candidate.operation_plan_id=brs.operation_plan_id
+                      AND candidate.roster_student_id=brs.id
+                      AND candidate.link_type='TRIP' AND candidate.status='ACTIVE'
+                    ORDER BY candidate.updated_at DESC
+                    LIMIT 1
+                ) pl ON true
                 WHERE brs.operation_plan_id=? AND brs.roster_status='ACTIVE'
                 ORDER BY brs.class_name, brs.row_number
-                """, (rs, n) -> Map.of(
-                "rosterStudentId", rs.getObject("id", UUID.class), "studentName", String.valueOf(value(rs.getString("full_name_masked"))),
-                "className", rs.getString("class_name") == null ? "" : rs.getString("class_name"),
-                "status", rs.getString("consent_status"), "sentAt", value(rs.getString("sent_at")),
-                "respondedAt", value(rs.getString("responded_at"))), planId);
+                """, (rs, n) -> {
+                    String fullName = decrypt(rs.getString("full_name_encrypted"));
+                    if (!StringUtils.hasText(fullName)) fullName = rs.getString("full_name_masked");
+                    return Map.of(
+                            "rosterStudentId", rs.getObject("id", UUID.class), "studentName", String.valueOf(value(fullName)),
+                            "className", rs.getString("class_name") == null ? "" : rs.getString("class_name"),
+                            "hasParentEmail", rs.getBoolean("has_parent_email"), "hasParentPhone", rs.getBoolean("has_parent_phone"),
+                            "status", rs.getString("consent_status"), "sentAt", value(rs.getString("sent_at")),
+                            "respondedAt", value(rs.getString("responded_at")),
+                            "deliveryStatus", value(rs.getString("delivery_status")),
+                            "deliveryChannels", value(rs.getString("delivery_channels")));
+                }, planId);
     }
 
     @Transactional(readOnly = true)
@@ -160,7 +190,6 @@ public class ParentConsentInvitationService {
             if (attempts != null && attempts >= authProperties.otp().maxAttempts()) redis.delete(OTP_PREFIX + key);
             throw new AppException("CONSENT_OTP_INVALID", "Consent OTP is incorrect", HttpStatus.BAD_REQUEST);
         }
-        redis.delete(OTP_PREFIX + key); redis.delete(ATTEMPT_PREFIX + key);
         Map<String, Object> proof = Map.of("otpTransactionId", UUID.randomUUID().toString(), "tokenHash", key,
                 "noticeSnapshot", link.snapshot(), "verifiedAt", Instant.now().toString());
         List<AuthorizationRecordResponse> result = authorizationService.recordParentTripConsents(
@@ -168,33 +197,28 @@ public class ParentConsentInvitationService {
         boolean declined = request.scopes().values().stream().anyMatch(v -> !Boolean.TRUE.equals(v));
         updateAttrs(link.linkId(), Map.of("consentStatus", declined ? "DECLINED" : "CONFIRMED",
                 "consentRespondedAt", Instant.now().toString()));
+        redis.delete(OTP_PREFIX + key); redis.delete(ATTEMPT_PREFIX + key);
         return result;
     }
 
-    private List<String> deliver(LinkRow link, BookingRosterStudent student, String url, UUID planId) {
-        List<String> channels = new ArrayList<>();
-        String tourName = tourName(planId);
-        if (StringUtils.hasText(student.getParentEmail())) {
-            try { emailClient.sendConsentInvitation(student.getParentEmail(), student.getFullNameMasked(), tourName, url); channels.add("EMAIL"); }
-            catch (RuntimeException ignored) { if (StringUtils.hasText(student.getParentPhone())) { smsClient.sendText(student.getParentPhone(), "VentourKids: Xác nhận đồng thuận cho " + student.getFullNameMasked() + ": " + url); channels.add("SMS_FALLBACK"); } }
-        } else if (StringUtils.hasText(student.getParentPhone())) {
-            smsClient.sendText(student.getParentPhone(), "VentourKids: Xác nhận đồng thuận cho " + student.getFullNameMasked() + ": " + url); channels.add("SMS_FALLBACK");
-        }
-        if (link.accountId() != null) {
-            notificationService.createInApp(NotificationType.SYSTEM, NotificationPriority.HIGH, NotificationCategory.ACTIVITY,
-                    "Cần xác nhận đồng thuận dữ liệu", "Vui lòng xác nhận từng lựa chọn cho " + student.getFullNameMasked(),
-                    planId, "OPERATION_PLAN", Map.of("actionPath", "/consent/" + url.substring(url.lastIndexOf('/') + 1)),
-                    "PARENT_CONSENT_REQUESTED", Set.of(link.accountId())); channels.add("IN_APP");
-        }
-        return channels;
-    }
-
-    private List<LinkRow> findLinks(UUID planId, UUID studentId) {
-        return jdbc.query("""
+    private ResolvedLink findOrCreateLink(UUID planId, BookingRosterStudent student) {
+        List<LinkRow> links = jdbc.query("""
                 SELECT pl.id, COALESCE(up.account_id,pl.parent_user_id) account_id FROM parent_links pl
                 LEFT JOIN user_profiles up ON up.id=pl.parent_profile_id
                 WHERE pl.operation_plan_id=? AND pl.roster_student_id=? AND pl.link_type='TRIP' AND pl.status='ACTIVE'
-                """, (rs,n)->new LinkRow(rs.getObject("id",UUID.class),rs.getObject("account_id",UUID.class)), planId, studentId);
+                ORDER BY CASE WHEN COALESCE(up.account_id,pl.parent_user_id) IS NULL THEN 1 ELSE 0 END, pl.updated_at DESC
+                LIMIT 1
+                """, (rs,n)->new LinkRow(rs.getObject("id",UUID.class),rs.getObject("account_id",UUID.class)), planId, student.getId());
+        if (!links.isEmpty()) return new ResolvedLink(links.get(0), false);
+
+        UUID linkId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO parent_links
+                    (id, link_type, roster_student_id, operation_plan_id, school_id, status,
+                     student_display_name, linked_at, verified_by_system, attrs, created_at, updated_at)
+                VALUES (?, 'TRIP', ?, ?, ?, 'ACTIVE', ?, now(), false, '{}'::jsonb, now(), now())
+                """, linkId, student.getId(), planId, student.getSchoolId(), student.getFullName());
+        return new ResolvedLink(new LinkRow(linkId, null), true);
     }
 
     private PublicLink requireLink(String token) {
@@ -202,16 +226,19 @@ public class ParentConsentInvitationService {
         List<PublicLink> rows = jdbc.query("""
                 SELECT pl.id,pl.operation_plan_id,pl.roster_student_id,COALESCE(up.account_id,pl.parent_user_id) account_id,
                        pl.attrs,COALESCE(pl.attrs->>'consentStatus','PENDING') consent_status,
-                       brs.full_name_masked,brs.parent_phone_encrypted,brs.parent_phone_masked,COALESCE(tp.name,'Hoạt động trải nghiệm') tour_name
+                       brs.full_name_encrypted,brs.full_name_masked,brs.parent_phone_encrypted,brs.parent_phone_masked,
+                       COALESCE(tp.name,'Hoạt động trải nghiệm') tour_name
                 FROM parent_links pl JOIN booking_roster_students brs ON brs.id=pl.roster_student_id
                 LEFT JOIN user_profiles up ON up.id=pl.parent_profile_id JOIN operation_plans op ON op.id=pl.operation_plan_id
                 JOIN bookings b ON b.id=op.booking_id LEFT JOIN tour_packages tp ON tp.id=b.tour_package_id
                 WHERE pl.attrs->>'consentTokenHash'=? AND pl.status='ACTIVE'
                 """, (rs,n)-> {
                     Map<String,Object> attrs = readMap(rs.getString("attrs"));
+                    String fullName = decrypt(rs.getString("full_name_encrypted"));
+                    if (!StringUtils.hasText(fullName)) fullName = rs.getString("full_name_masked");
                     return new PublicLink(rs.getObject("id",UUID.class),rs.getObject("operation_plan_id",UUID.class),
                             rs.getObject("roster_student_id",UUID.class),rs.getObject("account_id",UUID.class),
-                            rs.getString("full_name_masked"),decrypt(rs.getString("parent_phone_encrypted")),rs.getString("parent_phone_masked"),
+                            fullName,decrypt(rs.getString("parent_phone_encrypted")),rs.getString("parent_phone_masked"),
                             rs.getString("tour_name"),rs.getString("consent_status"), map(attrs.get("consentPackageSnapshot")));
                 }, hash);
         if (rows.isEmpty()) throw new AppException("CONSENT_LINK_INVALID", "Consent link is invalid or expired", HttpStatus.NOT_FOUND);
@@ -226,7 +253,6 @@ public class ParentConsentInvitationService {
                 // Older packages may not have an ISO deadline; keep them readable.
             }
         }
-        if(link.accountId()==null) throw new AppException("CONSENT_PARENT_ACCOUNT_REQUIRED","Parent account is not linked",HttpStatus.CONFLICT);
         return link;
     }
 
@@ -241,5 +267,6 @@ public class ParentConsentInvitationService {
     private String otp(){int length=authProperties.otp().length(),bound=(int)Math.pow(10,length),floor=bound/10;return String.valueOf(floor+random.nextInt(bound-floor));}
     private Object value(String s){return s==null?"":s;}
     private record LinkRow(UUID id,UUID accountId){}
+    private record ResolvedLink(LinkRow link, boolean created){}
     private record PublicLink(UUID linkId,UUID planId,UUID studentId,UUID accountId,String studentName,String phone,String phoneMasked,String tourName,String status,Map<String,Object> snapshot){}
 }

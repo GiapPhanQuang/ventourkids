@@ -6,13 +6,13 @@ import { getPublicConsent, sendPublicConsentOtp, submitPublicConsent } from '../
 
 const DEFAULT_SCOPES = {
   FACE_ATTENDANCE: false,
-  VEHICLE_GPS_TRACKING: false,
+  GPS_TRACKING: false,
   MEDIA_VISIBILITY: false,
   LIVESTREAM_ACCESS: false,
 }
 const FALLBACK_LABELS = {
   FACE_ATTENDANCE: 'Điểm danh khuôn mặt',
-  VEHICLE_GPS_TRACKING: 'Hiển thị vị trí xe',
+  GPS_TRACKING: 'Vị trí GPS (xe và cá nhân)',
   MEDIA_VISIBILITY: 'Chụp, lưu và chia sẻ ảnh/video',
   LIVESTREAM_ACCESS: 'Livestream',
 }
