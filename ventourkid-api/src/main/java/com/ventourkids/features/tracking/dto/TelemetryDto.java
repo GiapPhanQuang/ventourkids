@@ -27,7 +27,6 @@ public class TelemetryDto {
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
-        private BigDecimal speedKph;
         private BigDecimal headingDegrees;
         private BigDecimal altitudeMeters;
         private Integer batteryLevel;

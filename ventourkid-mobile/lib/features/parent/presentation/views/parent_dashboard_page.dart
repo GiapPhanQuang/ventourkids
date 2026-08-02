@@ -6,7 +6,6 @@ import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../consent/presentation/trip_consent_page.dart';
-import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../widgets/parent_link_child_flow.dart';
 
@@ -176,10 +175,8 @@ class ParentDashboardPage extends ConsumerWidget {
       case 1:
         _showChildProfile(context, ref, data);
       case 2:
-        _showTripInfo(context, ref, data);
+        _showTripInfo(context, data);
       case 3:
-        _showLivestream(context, ref, data);
-      case 4:
         context.push('/profile');
     }
   }
@@ -200,13 +197,13 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.authorizations:
         _showAuthorizations(context, ref, data);
       case ParentQuickActionKind.tripInfo:
-        _showTripInfo(context, ref, data);
+        _showTripInfo(context, data);
       case ParentQuickActionKind.incidents:
         _showIncidents(context, ref, data);
       case ParentQuickActionKind.mediaUpload:
         _showMediaUpload(context, data);
       case ParentQuickActionKind.livestream:
-        _showLivestream(context, ref, data);
+        _showMessage(context, 'Livestream đã được ẩn khỏi dashboard.');
       case ParentQuickActionKind.postTourHistory:
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
@@ -447,11 +444,7 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _showTripInfo(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) {
+  Future<void> _showTripInfo(BuildContext context, ParentDashboardData data) {
     final trip = data.trip;
     return _showPanel(
       context,
@@ -478,10 +471,6 @@ class ParentDashboardPage extends ConsumerWidget {
                     _InfoRow(
                       label: 'Checkpoint tiếp theo',
                       value: trip.nextCheckpoint,
-                    ),
-                    _InfoRow(
-                      label: 'Điểm danh',
-                      value: '${trip.attendanceLabel} - ${trip.attendanceTime}',
                     ),
                   ],
                 ),
@@ -519,28 +508,12 @@ class ParentDashboardPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _InfoCard(
-                  title: 'Media va livestream',
+                  title: 'Media',
                   children: [
                     _InfoRow(
                       label: 'Media đã duyệt',
                       value: '${trip.approvedMediaCount} ảnh/video',
                     ),
-                    _InfoRow(
-                      label: 'Livestream',
-                      value: trip.livestreamActive
-                          ? 'Đang có phiên live'
-                          : 'Không có phiên live',
-                    ),
-                    if (trip.livestreamActive)
-                      FilledButton.icon(
-                        onPressed: () => _openParentLivestream(
-                          context,
-                          ref,
-                          tourIdFilter: trip.tourId,
-                        ),
-                        icon: const Icon(Icons.play_circle_outline),
-                        label: const Text('Mở livestream'),
-                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -646,116 +619,6 @@ class ParentDashboardPage extends ConsumerWidget {
               const SizedBox(height: 8),
             ],
           ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openParentLivestream(
-    BuildContext context,
-    WidgetRef ref, {
-    String? tourIdFilter,
-  }) async {
-    try {
-      final sessions = await ref
-          .read(livestreamRepositoryProvider)
-          .getParentActiveLivestreams();
-      if (!context.mounted) return;
-      final selected = await showParentLivestreamPicker(
-        context,
-        sessions,
-        tourIdFilter: tourIdFilter,
-      );
-      if (selected == null || !context.mounted) return;
-      final actorRole = await _mobileActorRole(ref);
-      final actorLabel = await _mobileActorLabel(ref);
-      if (!context.mounted) return;
-      context.push(
-        '/livestream/watch',
-        extra: {
-          'tourId': selected.tourId,
-          'sessionId': selected.sessionId,
-          'title': selected.title ?? selected.tourName,
-          'viewerRole': actorRole,
-          'viewerName': actorLabel,
-        },
-      );
-    } catch (e) {
-      if (context.mounted) {
-        _showMessage(context, 'Không thể tải danh sách livestream: $e');
-      }
-    }
-  }
-
-  Future<void> _showLivestream(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) {
-    final liveAllowed = data.authorizations.any(
-      (item) =>
-          item.kind == ParentAuthorizationKind.livestream &&
-          item.status == ParentAuthorizationStatus.authorized,
-    );
-    final canStart =
-        data.isAccompanyingParent &&
-        liveAllowed &&
-        (data.trip?.livestreamActive ?? false);
-    return _showPanel(
-      context,
-      title: 'Livestream phụ huynh đi cùng',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _PolicyBanner(
-            icon: canStart ? Icons.videocam_outlined : Icons.lock_outline,
-            text: canStart
-                ? 'Bạn được gán là phụ huynh đi cùng. Hệ thống sẽ tạo phiên live sau khi xác nhận lịch và chính sách.'
-                : 'Không đủ điều kiện bắt đầu livestream: cần phụ huynh đi cùng, tour đang live và ủy quyền livestream.',
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: canStart
-                ? () => _showMessage(
-                    context,
-                    'Phiên livestream đã được khởi tạo ở trạng thái đang hoạt động.',
-                  )
-                : null,
-            icon: const Icon(Icons.videocam_outlined),
-            label: const Text('Bắt đầu livestream'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: liveAllowed
-                ? () {
-                    Navigator.pop(context);
-                    _openParentLivestream(
-                      context,
-                      ref,
-                      tourIdFilter: _resolveTourId(data),
-                    );
-                  }
-                : null,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Xem livestream'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: liveAllowed && _resolveTourId(data) != null
-                ? () {
-                    Navigator.pop(context);
-                    context.push(
-                      '/livestream/replay',
-                      extra: {
-                        'tourId': _resolveTourId(data),
-                        'title': data.trip?.tourName ?? 'Livestream',
-                      },
-                    );
-                  }
-                : null,
-            icon: const Icon(Icons.replay_rounded),
-            label: const Text('Xem lại livestream (VOD)'),
-          ),
         ],
       ),
     );
@@ -921,11 +784,11 @@ class ParentDashboardPage extends ConsumerWidget {
               else
                 _JourneyCard(
                   journey: data.currentJourney,
-                  onTap: () => _showTripInfo(context, ref, data),
+                  onTap: () => _showTripInfo(context, data),
                 ),
               const SizedBox(height: 20),
               _QuickAccessSection(
-                actions: _withNewsfeedAction(data.quickActions),
+                actions: _dashboardQuickActions(data.quickActions),
                 onPressed: (action) =>
                     _openQuickAction(context, ref, data, action),
               ),
@@ -981,11 +844,6 @@ class ParentDashboardPage extends ConsumerWidget {
             selectedIcon: Icon(Icons.route_rounded),
             icon: Icon(Icons.route_outlined),
             label: 'Chuyến',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.play_circle_filled_rounded),
-            icon: Icon(Icons.play_circle_outline_rounded),
-            label: 'Video', // Tab xem VOD / Livestream
           ),
           NavigationDestination(
             selectedIcon: Icon(Icons.person_rounded),
@@ -1239,6 +1097,14 @@ class _QuickAccessSection extends StatelessWidget {
       ],
     );
   }
+}
+
+List<ParentQuickAction> _dashboardQuickActions(
+  List<ParentQuickAction> actions,
+) {
+  return _withNewsfeedAction(actions)
+      .where((action) => action.kind != ParentQuickActionKind.livestream)
+      .toList(growable: false);
 }
 
 List<ParentQuickAction> _withNewsfeedAction(List<ParentQuickAction> actions) {

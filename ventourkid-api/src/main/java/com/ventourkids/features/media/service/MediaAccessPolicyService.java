@@ -67,6 +67,14 @@ public class MediaAccessPolicyService {
         }
     }
 
+    /**
+     * Ai được tìm media theo bất kỳ học sinh nào trong tour (giáo viên, HDV, điều hành).
+     * Phụ huynh không có quyền này nên chỉ tra cứu được con mình.
+     */
+    public boolean canSearchAllStudents(Set<String> authorities) {
+        return hasAuthority(authorities, "MEDIA_SEARCH_ALL_STUDENTS");
+    }
+
     public void assertCanModerate(UUID actorId) {
         if (actorId == null) {
             throw new AppException("MED-001", "Authenticated actor is required", HttpStatus.UNAUTHORIZED);
@@ -77,6 +85,13 @@ public class MediaAccessPolicyService {
         requireActor(actorId);
         if (!hasAuthority(authorities, "MEDIA_MODERATE")) {
             throw new AppException("MED-011", "Actor is not allowed to moderate tour media", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    public void assertCanManage(UUID actorId, Set<String> authorities) {
+        requireActor(actorId);
+        if (!hasAuthority(authorities, "MEDIA_MANAGE")) {
+            throw new AppException("MED-028", "Actor is not allowed to manage media", HttpStatus.FORBIDDEN);
         }
     }
 

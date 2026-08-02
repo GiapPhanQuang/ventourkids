@@ -138,6 +138,15 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<void> completeCheckpoint({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<AttendanceSessionResults> getSessionResults(String sessionId) {
     throw UnimplementedError();
   }

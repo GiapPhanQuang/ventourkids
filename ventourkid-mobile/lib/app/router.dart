@@ -64,7 +64,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (isAuthenticated) {
         final role = await routeGuards.userRole;
         if (!isMobileAllowedRole(role)) {
-          await ref.read(authViewModelProvider.notifier).rejectIfMobileRoleBlocked();
+          await ref
+              .read(authViewModelProvider.notifier)
+              .rejectIfMobileRoleBlocked();
           return '/login';
         }
         if (isAuthRoute || path == '/home') {
@@ -78,7 +80,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (isAuthenticated &&
           (path == '/face-attendance' || path == '/attendance/offline')) {
         final role = await routeGuards.userRole;
-        if (role != 'TOUR_GUIDE') {
+        if (role != 'TOUR_GUIDE' && role != 'TEACHER') {
           return homePathForMobileRole(role);
         }
       }
@@ -138,6 +140,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/guide/dashboard',
         builder: (context, state) => const GuideDashboardPage(),
+      ),
+      GoRoute(
+        path: '/teacher/dashboard',
+        builder: (context, state) =>
+            const GuideDashboardPage(role: GuideDashboardRole.teacher),
       ),
       GoRoute(
         path: '/notifications',

@@ -2,6 +2,7 @@ package com.ventourkids.features.media.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.media.dto.MediaItemResponse;
+import com.ventourkids.features.media.dto.MediaInteractionResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
@@ -89,6 +90,7 @@ class TourMediaControllerTest {
         UUID tourId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
         UUID activityId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
         Page<MediaItemResponse> serviceResponse = new PageImpl<>(List.of(sampleItem()), pageable, 1);
         when(tourMediaService.getTourTimeline(
@@ -99,6 +101,7 @@ class TourMediaControllerTest {
                 studentId,
                 " Nguyen ",
                 activityId,
+                checkpointId,
                 pageable))
                 .thenReturn(serviceResponse);
 
@@ -108,6 +111,7 @@ class TourMediaControllerTest {
                 studentId,
                 " Nguyen ",
                 activityId,
+                checkpointId,
                 pageable,
                 authentication(actorId, "MEDIA_VIEW"));
 
@@ -121,6 +125,7 @@ class TourMediaControllerTest {
                 studentId,
                 " Nguyen ",
                 activityId,
+                checkpointId,
                 pageable);
     }
 
@@ -231,6 +236,7 @@ class TourMediaControllerTest {
                 null,
                 Instant.parse("2026-08-02T01:00:00Z"),
                 Instant.parse("2026-08-02T01:01:00Z"),
-                List.of());
+                List.of(),
+                new MediaInteractionResponse(0, 0, false, List.of()));
     }
 }

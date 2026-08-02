@@ -98,7 +98,6 @@ class TelemetryIngestServiceTest {
                 .signature("sig")
                 .latitude(new BigDecimal("10.762622"))
                 .longitude(new BigDecimal("106.660172"))
-                .speedKph(new BigDecimal("35.5"))
                 .batteryLevel(85)
                 .recordedAt(Instant.now())
                 .build();

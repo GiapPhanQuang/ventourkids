@@ -26,7 +26,7 @@ public class HttpInsightFaceClient implements InsightFaceClient {
 
     public HttpInsightFaceClient(
             RestClient.Builder restClientBuilder,
-            @Value("${media.insightface.enabled:false}") boolean enabled,
+            @Value("${media.insightface.enabled:true}") boolean enabled,
             @Value("${media.insightface.base-url:}") String baseUrl,
             @Value("${media.insightface.api-key:}") String apiKey) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();

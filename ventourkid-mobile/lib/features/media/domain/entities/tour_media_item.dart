@@ -11,6 +11,7 @@ class TourMediaItem {
     required this.faceProcessingStatus,
     required this.createdAt,
     required this.faceMatches,
+    required this.interactions,
     this.caption,
   });
 
@@ -26,6 +27,7 @@ class TourMediaItem {
   final DateTime? createdAt;
   final String? caption;
   final List<TourMediaFaceMatch> faceMatches;
+  final TourMediaInteractions interactions;
 
   factory TourMediaItem.fromJson(Map<String, dynamic> json) {
     final matches = json['faceMatches'] ?? json['face_matches'];
@@ -67,6 +69,11 @@ class TourMediaItem {
         ]),
       ),
       faceMatches: sortedMatches,
+      interactions: TourMediaInteractions.fromJson(
+        json['interactions'] is Map<String, dynamic>
+            ? json['interactions'] as Map<String, dynamic>
+            : const <String, dynamic>{},
+      ),
     );
   }
 }
@@ -123,6 +130,71 @@ class TourMediaFaceMatch {
           json['boundingBox']?.toString() ?? json['bounding_box']?.toString(),
       confidence: double.tryParse(json['confidence']?.toString() ?? '') ?? 0,
       matchStatus: json['matchStatus']?.toString() ?? 'UNKNOWN',
+    );
+  }
+}
+
+class TourMediaInteractions {
+  const TourMediaInteractions({
+    required this.likeCount,
+    required this.commentCount,
+    required this.likedByCurrentUser,
+    required this.comments,
+  });
+
+  final int likeCount;
+  final int commentCount;
+  final bool likedByCurrentUser;
+  final List<TourMediaComment> comments;
+
+  factory TourMediaInteractions.fromJson(Map<String, dynamic> json) {
+    final commentsJson = json['comments'];
+    final comments = commentsJson is List
+        ? commentsJson
+              .whereType<Map<String, dynamic>>()
+              .map(TourMediaComment.fromJson)
+              .toList()
+        : const <TourMediaComment>[];
+    return TourMediaInteractions(
+      likeCount:
+          int.tryParse(json['likeCount']?.toString() ?? '') ??
+          int.tryParse(json['like_count']?.toString() ?? '') ??
+          0,
+      commentCount:
+          int.tryParse(json['commentCount']?.toString() ?? '') ??
+          int.tryParse(json['comment_count']?.toString() ?? '') ??
+          comments.length,
+      likedByCurrentUser:
+          json['likedByCurrentUser'] == true ||
+          json['liked_by_current_user'] == true ||
+          json['likedByCurrentUser']?.toString().toLowerCase() == 'true' ||
+          json['liked_by_current_user']?.toString().toLowerCase() == 'true',
+      comments: comments,
+    );
+  }
+}
+
+class TourMediaComment {
+  const TourMediaComment({
+    required this.id,
+    required this.accountId,
+    required this.content,
+    this.createdAt,
+  });
+
+  final String id;
+  final String accountId;
+  final String content;
+  final DateTime? createdAt;
+
+  factory TourMediaComment.fromJson(Map<String, dynamic> json) {
+    return TourMediaComment(
+      id: _firstString(json, ['id']),
+      accountId: _firstString(json, ['accountId', 'account_id']),
+      content: _firstString(json, ['content']),
+      createdAt: DateTime.tryParse(
+        _firstString(json, ['createdAt', 'created_at']),
+      ),
     );
   }
 }
