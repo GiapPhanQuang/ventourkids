@@ -534,6 +534,8 @@ public class AttendanceSessionService {
 
         UUID operationVehicleId = request.operationVehicleId();
         ensureVehicleOnPlan(operationPlanId, operationVehicleId);
+        checkpointProgressService.assertCheckpointActionsOpen(
+                operationPlanId, operationVehicleId, checkpointId);
         if (operationVehicleId != null
                 && !tripFieldGrantService.hasActive(
                         actorId, operationPlanId, TripFieldGrantService.CAP_ATTENDANCE_OPERATE, operationVehicleId)

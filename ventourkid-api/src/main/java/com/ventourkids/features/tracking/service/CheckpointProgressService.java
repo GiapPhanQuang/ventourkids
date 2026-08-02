@@ -56,6 +56,25 @@ public class CheckpointProgressService {
         return buildProgress(tourId, operationVehicleId, journey);
     }
 
+    /**
+     * After a guide ticks a checkpoint complete, attendance/livestream must not reopen at that stop.
+     */
+    @Transactional(readOnly = true)
+    public void assertCheckpointActionsOpen(UUID tourId, UUID operationVehicleId, UUID checkpointId) {
+        if (tourId == null || operationVehicleId == null || checkpointId == null) {
+            return;
+        }
+        CheckpointProgressResponse progress = getProgress(tourId, operationVehicleId);
+        boolean completed = progress.checkpoints().stream()
+                .anyMatch(c -> checkpointId.equals(c.id()) && "COMPLETED".equals(c.status()));
+        if (completed) {
+            throw new AppException(
+                    "CP_ACTIONS_LOCKED",
+                    "Mốc này đã hoàn thành — không mở lại điểm danh/livestream",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
     @Transactional
     public CompleteCheckpointResponse completeCheckpoint(
             UUID actorId,

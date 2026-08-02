@@ -655,7 +655,8 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           sessionType: session.sessionType,
         );
         _message =
-            'Đã kết thúc session. Học sinh chưa điểm danh được tự động đánh vắng.';
+            'Đã đóng phiên. Học sinh chưa điểm danh được đánh vắng tự động. '
+            'Danh sách bên dưới là kết quả đã chốt.';
       });
       await _loadSessions(session.tourId);
     } on Object catch (error) {
@@ -671,6 +672,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final session = _activeSession;
     if (session == null || session.tourId != _selectedTourId) {
       _setError('Mở phiên điểm danh cho tour này trước.');
+      return;
+    }
+    if (session.status.toUpperCase() == 'CLOSED') {
+      _setError(
+        'Phiên đã đóng — không thể sửa Có/Vắng/Trễ. Mở phiên mới nếu cần cập nhật.',
+      );
       return;
     }
 
@@ -1048,6 +1055,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _activeSession!.tourId == _selectedTourId &&
       _activeSession!.status.toUpperCase() == 'OPEN';
 
+  bool get _sessionClosed =>
+      _activeSession != null &&
+      _activeSession!.tourId == _selectedTourId &&
+      _activeSession!.status.toUpperCase() == 'CLOSED';
+
   bool get _canFaceScan =>
       _mode == OfflineAttendanceMode.face &&
       !_hasConnection &&
@@ -1397,7 +1409,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                           ),
                                         )
                                       : const Icon(Icons.play_circle_outline),
-                                  label: const Text('Mở phiên'),
+                                  label: Text(
+                                    _sessionClosed
+                                        ? 'Mở phiên mới'
+                                        : 'Mở phiên',
+                                  ),
                                 ),
                               ),
                             if (!_itinerarySessionOpen)
@@ -1525,17 +1541,43 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                     else ...[
                       if (!_canMark) ...[
                         Material(
-                          color: const Color(0xFFFFF7ED),
+                          color: _sessionClosed
+                              ? AppTheme.accentGreen.withValues(alpha: 0.10)
+                              : const Color(0xFFFFF7ED),
                           borderRadius: BorderRadius.circular(12),
-                          child: const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: Text(
-                              'Chưa có phiên OPEN cho tour/xe này — nhấn «Mở phiên» ở trên rồi mới chọn Có / Vắng / Trễ.',
-                              style: TextStyle(
-                                color: Color(0xFF9A3412),
-                                fontSize: 13,
-                                height: 1.35,
-                              ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  _sessionClosed
+                                      ? Icons.lock_outline_rounded
+                                      : Icons.info_outline_rounded,
+                                  size: 18,
+                                  color: _sessionClosed
+                                      ? AppTheme.accentGreen
+                                      : const Color(0xFF9A3412),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _sessionClosed
+                                        ? 'Phiên đã đóng — đang xem kết quả đã chốt. '
+                                            'Không thể sửa Có / Vắng / Trễ trên phiên này.'
+                                        : 'Chưa có phiên đang mở — nhấn «Mở phiên» ở trên '
+                                            'rồi mới chọn Có / Vắng / Trễ.',
+                                    style: TextStyle(
+                                      color: _sessionClosed
+                                          ? const Color(0xFF047857)
+                                          : const Color(0xFF9A3412),
+                                      fontSize: 13,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

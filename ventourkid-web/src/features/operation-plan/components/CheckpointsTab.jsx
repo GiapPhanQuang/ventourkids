@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, UserCheck } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, ShieldCheck, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
@@ -286,7 +286,11 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   const isAttendance = item.itemKind === 'ATTENDANCE'
   const isVehicleInspection = item.itemKind === 'VEHICLE_INSPECTION'
   const missingTime = !item.plannedStart
-  const Icon = isAttendance || isVehicleInspection ? UserCheck : Radio
+  const Icon = isVehicleInspection
+    ? ShieldCheck
+    : isAttendance
+      ? UserCheck
+      : Radio
 
   const handleSave = async () => {
     setSaving(true)
