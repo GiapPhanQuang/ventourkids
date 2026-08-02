@@ -14,6 +14,10 @@ class SchoolBusLabelNormalizerTest {
                 .isEqualTo("XE_SO_02");
         assertThat(SchoolBusLabelNormalizer.canonicalize("XE SỐ 003 — lớp 5A"))
                 .isEqualTo("XE_SO_03");
+        assertThat(SchoolBusLabelNormalizer.canonicalize("Xe 01"))
+                .isEqualTo("XE_SO_01");
+        assertThat(SchoolBusLabelNormalizer.canonicalize("xe02"))
+                .isEqualTo("XE_SO_02");
     }
 
     @Test

@@ -21,6 +21,7 @@ export const CHECKPOINT_KIND_LABELS = {
 
 export const PLAN_ITEM_KIND_LABELS = {
   ATTENDANCE: 'Điểm danh',
+  VEHICLE_INSPECTION: 'Kiểm tra xe',
   LIVESTREAM: 'Livestream',
 }
 

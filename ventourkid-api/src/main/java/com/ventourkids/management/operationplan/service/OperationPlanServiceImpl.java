@@ -72,6 +72,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String KIND_ATTENDANCE = "ATTENDANCE";
     private static final String KIND_LIVESTREAM = "LIVESTREAM";
+    private static final String KIND_VEHICLE_INSPECTION = "VEHICLE_INSPECTION";
     public static final String ROSTER_CONFIRM_SCHOOL_ONLINE = "SCHOOL_ONLINE";
     public static final String ROSTER_CONFIRM_PHONE_PROXY = "PHONE_PROXY";
 
@@ -839,7 +840,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     /**
-     * Seed ATTENDANCE bắt buộc mỗi chân chuyển điểm (PICKUP→dest, dest→dest, dest→DROPOFF).
+     * Seed các bước an toàn bắt buộc: điểm danh lên xe ở mỗi chân chuyển điểm và kiểm soát
+     * sĩ số khi xuống xe tại mỗi điểm đến/trả học sinh.  HEADCOUNT dùng phiên điểm danh thủ
+     * công; không yêu cầu quét khuôn mặt.
      * Idempotent theo từng anchor checkpoint.
      */
     private void seedBoardingAttendanceIfEmpty(OperationPlan plan) {
@@ -849,13 +852,59 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             return;
         }
         Map<UUID, ActivityMeta> meta = loadActivityMeta(checkpoints);
-        Set<UUID> anchorsWithAttendance = operationPlanItemRepository
-                .findByOperationPlanIdAndItemKindOrderBySortOrderAsc(plan.getId(), KIND_ATTENDANCE)
-                .stream()
+        List<OperationPlanItem> allItems = operationPlanItemRepository
+                .findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        List<OperationPlanItem> attendanceItems = allItems.stream()
+                .filter(item -> KIND_ATTENDANCE.equals(item.getItemKind()))
+                .toList();
+        Set<UUID> anchorsWithAttendance = attendanceItems.stream()
+                .map(OperationPlanItem::getAnchorCheckpointId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<UUID> anchorsWithAlightingHeadcount = attendanceItems.stream()
+                .filter(item -> "ALIGHTING".equals(readConfig(item.getConfig()).get("legType")))
                 .map(OperationPlanItem::getAnchorCheckpointId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         List<OperationPlanItem> toSave = new ArrayList<>();
+        // Backfill old plans: restore the original boarding item then create the separate required
+        // inspection activity.  The UI orders inspection before boarding at the same checkpoint.
+        checkpoints.stream()
+                .filter(cp -> "PICKUP".equalsIgnoreCase(cp.getKind()))
+                .findFirst()
+                .ifPresent(pickup -> {
+                    attendanceItems.stream()
+                        .filter(item -> pickup.getId().equals(item.getAnchorCheckpointId()))
+                        .filter(OperationPlanItem::isRequired)
+                        .findFirst()
+                        .ifPresent(item -> {
+                            Map<String, Object> config = new HashMap<>(readConfig(item.getConfig()));
+                            if (config.remove("vehicleInspectionRequired") != null
+                                    || config.remove("vehicleInspectionItems") != null) {
+                                item.setConfig(writeConfig(config));
+                                if (item.getTitle().startsWith("Giáo viên kiểm tra xe")) {
+                                    item.setTitle("Điểm danh lên xe — đón tại trường");
+                                }
+                                toSave.add(item);
+                            }
+                        });
+                    boolean inspectionExists = allItems.stream().anyMatch(item ->
+                            KIND_VEHICLE_INSPECTION.equals(item.getItemKind())
+                                    && pickup.getId().equals(item.getAnchorCheckpointId()));
+                    if (!inspectionExists) {
+                        OperationPlanItem inspection = new OperationPlanItem();
+                        inspection.setOperationPlanId(plan.getId());
+                        inspection.setItemKind(KIND_VEHICLE_INSPECTION);
+                        inspection.setAnchorCheckpointId(pickup.getId());
+                        inspection.setRequired(true);
+                        inspection.setTitle("Giáo viên kiểm tra tình trạng xe");
+                        inspection.setPlannedStart(pickup.getPlannedStart());
+                        inspection.setSortOrder(-1);
+                        inspection.setConfig(writeConfig(Map.of("perVehicle", true,
+                                "checklist", List.of("camera", "antiForgetAlarm", "seatBelts", "vehicleManager", "safeCapacity"))));
+                        toSave.add(inspection);
+                    }
+                });
         int order = nextPlanItemSortOrder(plan.getId());
         int i = 0;
         while (i < checkpoints.size()) {
@@ -879,14 +928,44 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     item.setTitle(boardingTitle(anchor, meta));
                     item.setPlannedStart(anchor.getPlannedStart());
                     item.setSortOrder(order++);
-                    item.setConfig(writeConfig(Map.of(
-                            "perVehicle", true,
-                            "legType", "BOARDING")));
+                    Map<String, Object> boardingConfig = new HashMap<>();
+                    boardingConfig.put("perVehicle", true);
+                    boardingConfig.put("legType", "BOARDING");
+                    boardingConfig.put("attendanceMode", "BOARDING");
+                    item.setConfig(writeConfig(boardingConfig));
                     toSave.add(item);
                     anchorsWithAttendance.add(anchor.getId());
                 }
             }
             i = j + 1;
+        }
+
+        // Khi đến một địa điểm mới (kể cả DROPOFF), giáo viên chỉ cần kiểm soát sĩ số xuống xe.
+        // Neo tại checkpoint đầu tiên của địa điểm để không tạo lặp cho các activity cùng điểm đến.
+        for (int index = 1; index < checkpoints.size(); index++) {
+            OperationCheckpoint arrival = checkpoints.get(index);
+            if (placeKey(arrival, meta).equals(placeKey(checkpoints.get(index - 1), meta))) {
+                continue;
+            }
+            if (anchorsWithAlightingHeadcount.contains(arrival.getId())) {
+                continue;
+            }
+            OperationPlanItem item = new OperationPlanItem();
+            item.setOperationPlanId(plan.getId());
+            item.setItemKind(KIND_ATTENDANCE);
+            item.setAnchorCheckpointId(arrival.getId());
+            item.setActivityId(arrival.getActivityId());
+            item.setRequired(true);
+            item.setTitle("Kiểm soát sĩ số xuống xe");
+            item.setPlannedStart(arrival.getPlannedStart());
+            item.setSortOrder(order++);
+            item.setConfig(writeConfig(Map.of(
+                    "perVehicle", true,
+                    "legType", "ALIGHTING",
+                    "attendanceMode", "HEADCOUNT",
+                    "faceRecognitionRequired", false)));
+            toSave.add(item);
+            anchorsWithAlightingHeadcount.add(arrival.getId());
         }
         if (!toSave.isEmpty()) {
             operationPlanItemRepository.saveAll(toSave);

@@ -161,14 +161,14 @@ export const rosterApi = {
     return unwrap(response, null)
   },
 
-  uploadRoster: async (bookingId, file, reImportMode = 'SKIP_EXISTING', importScope = 'STUDENTS') => {
+  uploadRoster: async (bookingId, file, replaceAll = false, importScope = 'STUDENTS') => {
     if (!bookingId) {
       throw new Error('Please select a booking before importing.')
     }
 
     const formData = new FormData()
     formData.append('file', file)
-    formData.append('reImportMode', reImportMode)
+    formData.append('replaceAll', String(replaceAll))
     formData.append('importScope', importScope)
 
     const response = await axiosClient.post(`/v1/bookings/${bookingId}/rosters/import`, formData, {
