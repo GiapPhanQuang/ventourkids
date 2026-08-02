@@ -265,6 +265,11 @@ abstract interface class AttendanceLocalDataSource {
 
   Future<void> upsertMark(OfflineAttendanceMark mark);
 
+  Future<void> replacePendingSessionId({
+    required String localSessionId,
+    required AttendanceSessionDraft serverSession,
+  });
+
   Future<void> applySyncSummary(OfflineSyncSummary summary);
 }
 
@@ -414,6 +419,27 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
       queue.add(mark);
     }
     await _saveQueue(queue);
+  }
+
+  @override
+  Future<void> replacePendingSessionId({
+    required String localSessionId,
+    required AttendanceSessionDraft serverSession,
+  }) async {
+    final queue = await getQueue();
+    final next = queue.map((record) {
+      if (record.attendanceSessionId != localSessionId ||
+          !record.isPendingSync) {
+        return record;
+      }
+      return record.copyWith(attendanceSessionId: serverSession.sessionId);
+    }).toList();
+    await _saveQueue(next);
+
+    final activeSession = await getActiveSession();
+    if (activeSession?.sessionId == localSessionId) {
+      await saveActiveSession(serverSession);
+    }
   }
 
   @override
@@ -634,10 +660,71 @@ class OfflineAttendanceRepository {
   }
 
   Future<OfflineSyncSummary> syncPending({String? sessionId}) async {
-    final records = await _local.getPendingQueue(sessionId: sessionId);
+    final effectiveSessionId = await _materializeLocalSessionsBeforeSync(
+      sessionId: sessionId,
+    );
+    final records = await _local.getPendingQueue(sessionId: effectiveSessionId);
     final summary = await _remote.syncOffline(records);
     await _local.applySyncSummary(summary);
     return summary;
+  }
+
+  Future<String?> _materializeLocalSessionsBeforeSync({
+    String? sessionId,
+  }) async {
+    var records = await _local.getPendingQueue(sessionId: sessionId);
+    final localSessionIds = records
+        .map((record) => record.attendanceSessionId)
+        .where((id) => id.startsWith('local-'))
+        .toSet();
+    if (localSessionIds.isEmpty) {
+      return sessionId;
+    }
+
+    String? remappedRequestedSessionId = sessionId;
+    for (final localSessionId in localSessionIds) {
+      final localSession = await _resolveLocalSessionForSync(localSessionId);
+      final serverSession = await _remote.startSession(
+        planItemId: localSession.planItemId,
+        tourId: localSession.tourId,
+        checkpointId: localSession.checkpointId,
+        operationVehicleId: localSession.operationVehicleId,
+        sessionName: localSession.sessionName,
+        sessionType: localSession.sessionType ?? 'MANUAL',
+      );
+      await _local.replacePendingSessionId(
+        localSessionId: localSessionId,
+        serverSession: serverSession,
+      );
+      if (sessionId == localSessionId) {
+        remappedRequestedSessionId = serverSession.sessionId;
+      }
+    }
+
+    records = await _local.getPendingQueue(
+      sessionId: remappedRequestedSessionId,
+    );
+    if (records.any(
+      (record) => record.attendanceSessionId.startsWith('local-'),
+    )) {
+      throw StateError(
+        'Some offline attendance sessions could not be prepared for sync.',
+      );
+    }
+    return remappedRequestedSessionId;
+  }
+
+  Future<AttendanceSessionDraft> _resolveLocalSessionForSync(
+    String localSessionId,
+  ) async {
+    final activeSession = await _local.getActiveSession();
+    if (activeSession != null && activeSession.sessionId == localSessionId) {
+      return activeSession;
+    }
+    throw StateError(
+      'Offline session $localSessionId is missing its local session metadata. '
+      'Open that cached tour/checkpoint again before syncing.',
+    );
   }
 }
 

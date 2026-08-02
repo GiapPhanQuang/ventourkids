@@ -280,10 +280,13 @@ class OfflineAttendanceMark {
     );
   }
 
-  OfflineAttendanceMark copyWith({String? syncResult}) {
+  OfflineAttendanceMark copyWith({
+    String? attendanceSessionId,
+    String? syncResult,
+  }) {
     return OfflineAttendanceMark(
       localId: localId,
-      attendanceSessionId: attendanceSessionId,
+      attendanceSessionId: attendanceSessionId ?? this.attendanceSessionId,
       planItemId: planItemId,
       rosterStudentId: rosterStudentId,
       finalStatus: finalStatus,
@@ -537,7 +540,8 @@ class GuideTourItineraryItem {
       sortOrder: int.tryParse(json['sortOrder']?.toString() ?? '') ?? 0,
       required: json['required'] == true,
       executionStatus: executionStatus,
-      completed: json['completed'] == true ||
+      completed:
+          json['completed'] == true ||
           executionStatus.toUpperCase() == 'COMPLETED',
       checkpointId: json['checkpointId']?.toString(),
       checkpointName: json['checkpointName']?.toString(),
