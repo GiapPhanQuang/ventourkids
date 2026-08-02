@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../domain/mobile_roles.dart';
 import '../widgets/auth_scaffold.dart';
 
 /// Step 2 of invitation activation: choose password and enter full session.
@@ -85,22 +86,19 @@ class _SetPasswordFromInvitePageState
       if (!mounted) return;
       final role = await ref.read(authRepositoryProvider).getUserRole();
       if (!mounted) return;
-      switch (role) {
-        case 'TOUR_GUIDE':
-          context.go('/guide/dashboard');
-          return;
-        case 'TEACHER':
-          context.go('/guide/dashboard');
-          return;
-        case 'ADMIN':
-        case 'TOUR_MANAGER':
-        case 'TOUR_OPERATOR_STAFF':
-          context.go('/tracking');
-          return;
-        default:
-          context.go('/parent/dashboard');
-          return;
+      if (!mounted) return;
+      if (!isMobileAllowedRole(role)) {
+        final message = await ref
+            .read(authViewModelProvider.notifier)
+            .rejectIfMobileRoleBlocked();
+        if (!mounted) return;
+        setState(() {
+          _submitting = false;
+          _serverError = message ?? mobileRoleBlockedMessage(role);
+        });
+        return;
       }
+      context.go(homePathForMobileRole(role));
     } on Object catch (error) {
       if (!mounted) return;
       final api = ApiException.maybeFrom(error);
