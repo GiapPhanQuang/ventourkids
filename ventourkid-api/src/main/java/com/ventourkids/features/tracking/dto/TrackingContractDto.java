@@ -48,7 +48,6 @@ public class TrackingContractDto {
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;
-        private BigDecimal speedKph;
         private String qualityStatus;
         private String signalStatus;
         private String deviceStatus;

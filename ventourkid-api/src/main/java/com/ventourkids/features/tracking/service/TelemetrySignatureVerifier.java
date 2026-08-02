@@ -89,7 +89,6 @@ public class TelemetrySignatureVerifier {
                 canonicalDecimal(request.getLongitude()),
                 canonicalDecimal(request.getAccuracyMeters()),
                 safe(request.getSourceType()).toUpperCase(Locale.ROOT),
-                canonicalDecimal(request.getSpeedKph()),
                 canonicalDecimal(request.getHeadingDegrees()),
                 canonicalDecimal(request.getAltitudeMeters()),
                 request.getBatteryLevel() == null ? "" : request.getBatteryLevel().toString(),

@@ -104,7 +104,6 @@ public class TelemetryIngestService {
                 .filteredLatitude(request.getLatitude())
                 .filteredLongitude(request.getLongitude())
                 .accuracyMeters(request.getAccuracyMeters())
-                .speedKph(request.getSpeedKph())
                 .headingDegrees(request.getHeadingDegrees())
                 .altitudeMeters(request.getAltitudeMeters())
                 .batteryLevel(request.getBatteryLevel())

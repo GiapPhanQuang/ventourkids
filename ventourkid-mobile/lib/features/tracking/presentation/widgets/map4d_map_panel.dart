@@ -168,8 +168,7 @@ class _LocationPanel extends StatelessWidget {
                 children: [
                   Text(location.signalStatus, style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(
-                    'Pin ${location.batteryLevel ?? '-'}% · '
-                    '${location.speedKph?.toStringAsFixed(1) ?? '-'} km/h',
+                    '${location.signalStatus} · ${location.batteryLevel ?? '-'}%',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
