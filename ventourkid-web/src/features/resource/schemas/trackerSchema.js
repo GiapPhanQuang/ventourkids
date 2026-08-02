@@ -7,6 +7,7 @@ export const registerTrackerSchema = z.object({
 
 export const TRACKER_STATUS_LABELS = {
   AVAILABLE: 'Sẵn sàng',
+  IN_USE: 'Đang sử dụng',
   MAINTENANCE: 'Đang bảo trì',
   LOST: 'Bị mất',
   RETIRED: 'Đã thanh lý',

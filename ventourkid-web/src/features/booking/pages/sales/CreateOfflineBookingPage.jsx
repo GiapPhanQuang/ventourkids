@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
+import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import { createBooking } from '../../api/bookingApi'
 import {
@@ -350,7 +351,14 @@ function CreateOfflineBookingPage() {
             </div>
             <div className="mt-5 flex gap-2">
               <Button type="submit" disabled={submitting}>
-                Tạo booking
+                {submitting ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang tạo…
+                  </>
+                ) : (
+                  'Tạo booking'
+                )}
               </Button>
               <Button to="/sales/bookings" variant="ghost">
                 Huỷ

@@ -30,6 +30,7 @@ import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
+import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -74,6 +75,7 @@ public class ParentChildService {
     private final MediaStorageService mediaStorageService;
     private final StudentIdentityService studentIdentityService;
     private final ParentTripLinkService parentTripLinkService;
+    private final CheckpointProgressService checkpointProgressService;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
@@ -85,7 +87,8 @@ public class ParentChildService {
             StudentImageSearchService studentImageSearchService,
             MediaStorageService mediaStorageService,
             StudentIdentityService studentIdentityService,
-            ParentTripLinkService parentTripLinkService) {
+            ParentTripLinkService parentTripLinkService,
+            CheckpointProgressService checkpointProgressService) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -95,6 +98,7 @@ public class ParentChildService {
         this.mediaStorageService = mediaStorageService;
         this.studentIdentityService = studentIdentityService;
         this.parentTripLinkService = parentTripLinkService;
+        this.checkpointProgressService = checkpointProgressService;
     }
 
     @Transactional
@@ -854,11 +858,20 @@ public class ParentChildService {
                        op.status AS plan_status,
                        b.status AS booking_status,
                        b.desired_tour_date AS planned_date,
-                       ptl.status AS trip_link_status
+                       ptl.status AS trip_link_status,
+                       ovr.operation_vehicle_id AS operation_vehicle_id
                 FROM parent_links ptl
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                LEFT JOIN LATERAL (
+                    SELECT ovr.operation_vehicle_id
+                    FROM operation_vehicle_rosters ovr
+                    WHERE ovr.roster_student_id = ptl.roster_student_id
+                      AND ovr.active = true
+                    ORDER BY ovr.assigned_at DESC NULLS LAST
+                    LIMIT 1
+                ) ovr ON true
                 WHERE ptl.id = ?
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
@@ -867,7 +880,24 @@ public class ParentChildService {
                 LIMIT 1
                 """,
                 access.linkId());
-        return rows.isEmpty() ? Map.of() : rows.get(0);
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> tour = new LinkedHashMap<>(rows.get(0));
+        Object vehicleIdObj = tour.get("operation_vehicle_id");
+        Object tourIdObj = tour.get("tour_id");
+        if (vehicleIdObj instanceof UUID vehicleId && tourIdObj instanceof UUID tourId) {
+            try {
+                var progress = checkpointProgressService.getProgress(tourId, vehicleId);
+                tour.put("current_checkpoint_id", progress.currentCheckpointId());
+                tour.put("current_checkpoint_name", progress.currentCheckpointName());
+                tour.put("next_checkpoint_id", progress.nextCheckpointId());
+                tour.put("next_checkpoint_name", progress.nextCheckpointName());
+            } catch (Exception ignored) {
+                // Parent view stays available even if progress lookup fails.
+            }
+        }
+        return tour;
     }
 
     @Transactional(readOnly = true)

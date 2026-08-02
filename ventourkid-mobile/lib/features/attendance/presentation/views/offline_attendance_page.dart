@@ -135,7 +135,24 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _sessionNameController.text = widget.initialSessionName!.trim();
     }
 
+    // Drop stale local OPEN session from another tour/checkpoint/vehicle so
+    // itinerary UI does not pretend marks are allowed.
+    final stale = _activeSession;
+    final staleMismatch = stale != null &&
+        (stale.tourId != tourId ||
+            stale.planItemId != planItemId ||
+            (widget.initialCheckpointId != null &&
+                widget.initialCheckpointId!.isNotEmpty &&
+                stale.checkpointId != widget.initialCheckpointId) ||
+            (widget.initialVehicleId != null &&
+                widget.initialVehicleId!.isNotEmpty &&
+                stale.operationVehicleId != widget.initialVehicleId) ||
+            stale.status.toUpperCase() != 'OPEN');
+
     setState(() {
+      if (staleMismatch) {
+        _activeSession = null;
+      }
       _selectedTourId = tourId;
       _selectedPlanItemId = planItemId;
       _selectedCheckpointId = widget.initialCheckpointId;
@@ -935,6 +952,15 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         _message =
             'Đã sync ${summary.synced} bản ghi, ${summary.conflicts} conflict.';
       });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đồng bộ xong: ${summary.synced} OK'
+            '${summary.conflicts > 0 ? ', ${summary.conflicts} conflict' : ''}.',
+          ),
+        ),
+      );
     } on Object catch (error) {
       _setError(
         _friendlyError(
@@ -1034,8 +1060,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   bool get _showFaceControls => _mode == OfflineAttendanceMode.face;
 
-  bool get _itinerarySessionOpen =>
-      widget.fromItinerary && _activeSession?.status.toUpperCase() == 'OPEN';
+  /// Itinerary "session open" UI must match [_canMark], otherwise Có/Vắng stay
+  /// disabled while "Mở phiên" is hidden (stale OPEN session from another tour).
+  bool get _itinerarySessionOpen => widget.fromItinerary && _canMark;
 
   String _statusForStudent(AttendanceStudent student) {
     final localMark = _marksByStudent[student.rosterStudentId];
@@ -1495,7 +1522,25 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                       const _LoadingBlock()
                     else if (filteredStudents.isEmpty)
                       const _EmptyBlock()
-                    else
+                    else ...[
+                      if (!_canMark) ...[
+                        Material(
+                          color: const Color(0xFFFFF7ED),
+                          borderRadius: BorderRadius.circular(12),
+                          child: const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Text(
+                              'Chưa có phiên OPEN cho tour/xe này — nhấn «Mở phiên» ở trên rồi mới chọn Có / Vắng / Trễ.',
+                              style: TextStyle(
+                                color: Color(0xFF9A3412),
+                                fontSize: 13,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       ListView.separated(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -1516,6 +1561,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                           );
                         },
                       ),
+                    ],
                   ],
                 ],
               ),

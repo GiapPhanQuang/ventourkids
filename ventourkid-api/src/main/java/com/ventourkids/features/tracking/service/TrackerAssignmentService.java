@@ -61,12 +61,9 @@ public class TrackerAssignmentService {
             }
         }
 
-        // Deactivate previous active assignment for this device if exists (legacy rows).
-        trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId())
-                .ifPresent(existing -> {
-                    existing.setActive(false);
-                    trackerAssignmentRepository.save(existing);
-                });
+        // Deactivate any prior active row for this device and flush BEFORE insert so the
+        // partial unique index uq_tracker_assignments_active_device is free in this transaction.
+        trackerAssignmentRepository.deactivateActiveByDeviceId(device.getId(), Instant.now());
 
         TrackerAssignment assignment = TrackerAssignment.builder()
                 .deviceId(device.getId())
@@ -87,7 +84,7 @@ public class TrackerAssignmentService {
                 .etaByCheckpoint("{}")
                 .build();
 
-        assignment = trackerAssignmentRepository.save(assignment);
+        assignment = trackerAssignmentRepository.saveAndFlush(assignment);
 
         return mapToResponse(assignment, device.getDeviceCode());
     }

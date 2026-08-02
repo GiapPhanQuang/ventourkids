@@ -13,7 +13,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { listTrackers } from '../api/trackerApi'
 import { TRACKER_STATUS_LABELS } from '../schemas/trackerSchema'
 
-const STATUS_OPTIONS = ['AVAILABLE', 'MAINTENANCE', 'LOST', 'RETIRED']
+const STATUS_OPTIONS = ['AVAILABLE', 'IN_USE', 'MAINTENANCE', 'LOST', 'RETIRED']
 
 function TrackerListPage() {
   const navigate = useNavigate()

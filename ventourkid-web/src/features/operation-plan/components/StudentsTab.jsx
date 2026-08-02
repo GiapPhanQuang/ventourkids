@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, MessageSquare, Navigation, Upload, Users } f
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import { useAuthStore } from '../../auth/store/authStore'
 import { canInviteParents } from '../../auth/accessControl'
 import { assignStudentToVehicle } from '../api/operationPlanApi'
@@ -176,6 +177,7 @@ function StudentRow({
             </option>
           ))}
         </select>
+        {assigningVehicle ? <InlineSpinner size={12} /> : null}
       </div>
     </div>
   )

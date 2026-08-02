@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
@@ -48,7 +49,16 @@ function RegisterForm({ onRegistered }) {
         <input className={inputClasses} placeholder="VD: VTK-0042" {...register('deviceCode')} />
       </Field>
       <div>
-        <Button type="submit" disabled={saving}>Đăng ký thiết bị</Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? (
+            <>
+              <InlineSpinner size={12} className="border-t-white" />
+              Đang đăng ký…
+            </>
+          ) : (
+            'Đăng ký thiết bị'
+          )}
+        </Button>
       </div>
     </form>
   )
@@ -165,7 +175,16 @@ function TrackerDetailPage() {
               <textarea className={inputClasses} rows={3} {...register('reason')} />
             </Field>
             <div>
-              <Button type="submit" disabled={saving || !selectedStatus}>Cập nhật trạng thái</Button>
+              <Button type="submit" disabled={saving || !selectedStatus}>
+                {saving ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang cập nhật…
+                  </>
+                ) : (
+                  'Cập nhật trạng thái'
+                )}
+              </Button>
             </div>
           </form>
         )}

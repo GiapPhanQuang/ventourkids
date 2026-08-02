@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { FileText, Flag, Play } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { useAuthStore } from '../../auth/store/authStore'
@@ -240,16 +241,33 @@ function OperationPlanWorkspacePage() {
             </Button>
             {canEdit ? (
               <Button size="sm" onClick={handleSubmit} disabled={submitting}>
-                {submitting ? 'Đang gửi…' : 'Gửi duyệt'}
+                {submitting ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang gửi…
+                  </>
+                ) : (
+                  'Gửi duyệt'
+                )}
               </Button>
             ) : null}
             {canStart ? (
-              <Button size="sm" icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
+              <Button
+                size="sm"
+                icon={starting ? <InlineSpinner size={14} className="border-t-white" /> : <Play size={14} />}
+                onClick={handleStart}
+                disabled={starting}
+              >
                 {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
               </Button>
             ) : null}
             {canComplete ? (
-              <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
+              <Button
+                size="sm"
+                icon={completing ? <InlineSpinner size={14} className="border-t-white" /> : <Flag size={14} />}
+                onClick={handleComplete}
+                disabled={completing}
+              >
                 {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
               </Button>
             ) : null}
@@ -300,21 +318,23 @@ function OperationPlanWorkspacePage() {
             {canStart ? (
               <button
                 type="button"
-                className="font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleStart}
                 disabled={starting}
               >
-                Bắt đầu chuyến
+                {starting ? <InlineSpinner size={12} /> : null}
+                {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
               </button>
             ) : null}
             {canComplete ? (
               <button
                 type="button"
-                className="font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleComplete}
                 disabled={completing}
               >
-                Hoàn tất chuyến
+                {completing ? <InlineSpinner size={12} /> : null}
+                {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
               </button>
             ) : null}
           </span>

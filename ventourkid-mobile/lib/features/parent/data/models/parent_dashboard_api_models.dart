@@ -56,6 +56,8 @@ class ParentCurrentTourModel {
     this.bookingStatus,
     this.plannedDate,
     this.tripLinkStatus,
+    this.currentCheckpointName,
+    this.nextCheckpointName,
   });
 
   factory ParentCurrentTourModel.fromJson(Map<String, dynamic> json) {
@@ -74,6 +76,10 @@ class ParentCurrentTourModel {
       tripLinkStatus:
           json['trip_link_status'] as String? ??
           json['tripLinkStatus'] as String?,
+      currentCheckpointName: json['current_checkpoint_name'] as String? ??
+          json['currentCheckpointName'] as String?,
+      nextCheckpointName: json['next_checkpoint_name'] as String? ??
+          json['nextCheckpointName'] as String?,
     );
   }
 
@@ -83,6 +89,8 @@ class ParentCurrentTourModel {
   final String? bookingStatus;
   final String? plannedDate;
   final String? tripLinkStatus;
+  final String? currentCheckpointName;
+  final String? nextCheckpointName;
 
   bool get isEmpty => tourId.isEmpty;
 }

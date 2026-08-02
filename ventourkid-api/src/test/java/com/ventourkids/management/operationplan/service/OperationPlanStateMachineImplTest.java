@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 import java.util.Set;
@@ -47,13 +48,16 @@ class OperationPlanStateMachineImplTest {
     @Mock
     private OperationVehicleService operationVehicleService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private OperationPlanStateMachine stateMachine;
 
     @BeforeEach
     void setUp() {
         stateMachine = new OperationPlanStateMachineImpl(
                 auditLogRepository, bookingRepository, bookingStateMachine, tripFieldGrantService,
-                operationVehicleService);
+                operationVehicleService, eventPublisher);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {

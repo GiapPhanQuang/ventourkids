@@ -170,6 +170,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             tourId: tourId,
             initialPlanItemId: state.uri.queryParameters['planItemId'],
             fromItinerary: state.uri.queryParameters['fromItinerary'] == 'true',
+            retryStream: state.uri.queryParameters['retryStream'] == 'true',
           );
         },
       ),
