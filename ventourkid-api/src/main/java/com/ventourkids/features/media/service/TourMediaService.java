@@ -246,7 +246,7 @@ public class TourMediaService {
             MediaTimelineFilter filter,
             UUID studentId,
             Pageable pageable) {
-        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, null, null, pageable);
+        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, null, null, null, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -258,44 +258,39 @@ public class TourMediaService {
             UUID studentId,
             String studentName,
             UUID activityId,
+            UUID checkpointId,
             Pageable pageable) {
         accessPolicyService.assertCanViewTourMedia(actorId, authorities, tourId);
         MediaTimelineFilter effectiveFilter = filter == null ? MediaTimelineFilter.ALL : filter;
         List<MediaStatus> visibleStatuses = List.of(MediaStatus.APPROVED);
-        List<String> visibleStatusNames = visibleStatuses.stream().map(Enum::name).toList();
         String normalizedStudentName = normalizeStudentName(studentName);
 
         Page<TourMedia> page = switch (effectiveFilter) {
-            case PHOTOS -> activityId == null
-                    ? tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            MediaType.IMAGE,
-                            visibleStatuses,
-                            pageable)
-                    : tourMediaRepository.findByTourIdAndActivityIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            activityId,
-                            MediaType.IMAGE,
-                            visibleStatuses,
-                            pageable);
-            case VIDEOS -> activityId == null
-                    ? tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            MediaType.VIDEO,
-                            visibleStatuses,
-                            pageable)
-                    : tourMediaRepository.findByTourIdAndActivityIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            activityId,
-                            MediaType.VIDEO,
-                            visibleStatuses,
-                            pageable);
+            case PHOTOS -> tourMediaRepository.findTimeline(
+                    tourId,
+                    MediaType.IMAGE,
+                    activityId,
+                    checkpointId,
+                    visibleStatuses,
+                    pageable);
+            case VIDEOS -> tourMediaRepository.findTimeline(
+                    tourId,
+                    MediaType.VIDEO,
+                    activityId,
+                    checkpointId,
+                    visibleStatuses,
+                    pageable);
             case MY_CHILD -> {
                 accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
-                if (studentId != null) {
-                    if (!consentGateService.isAuthorized(
+                UUID scopedStudentId = resolveSearchableStudentId(actorId, authorities, tourId, studentId, normalizedStudentName);
+                if (scopedStudentId != null) {
+                    // Giáo viên/HDV/điều hành đi cùng đoàn tra cứu được mọi học sinh trong tour,
+                    // nên không chặn bởi consent gate — nếu chặn thì hai đường tìm (id và tên)
+                    // sẽ cho kết quả khác nhau cho cùng một actor. Phụ huynh vẫn phải có ủy quyền.
+                    if (!accessPolicyService.canSearchAllStudents(authorities)
+                            && !consentGateService.isAuthorized(
                             tourId,
-                            studentId,
+                            scopedStudentId,
                             com.ventourkids.features.authorization.entity.AuthorizationScope.MEDIA_VISIBILITY)) {
                         throw new AppException(
                                 "MED-AUTHZ-001",
@@ -304,26 +299,102 @@ public class TourMediaService {
                     }
                     yield tourMediaRepository.findVisibleMediaForStudent(
                             tourId,
-                            studentId,
+                            scopedStudentId,
+                            null,
                             activityId,
-                            visibleStatusNames,
+                            checkpointId,
+                            visibleStatuses,
                             matchThreshold,
                             pageable);
                 }
                 yield tourMediaRepository.findVisibleMediaForStudentName(
                         tourId,
                         normalizedStudentName,
+                        null,
                         activityId,
-                        visibleStatusNames,
+                        checkpointId,
+                        visibleStatuses,
                         matchThreshold,
                         pageable);
             }
-            case ALL -> activityId == null
-                    ? tourMediaRepository.findByTourIdAndStatusIn(tourId, visibleStatuses, pageable)
-                    : tourMediaRepository.findByTourIdAndActivityIdAndStatusIn(tourId, activityId, visibleStatuses, pageable);
+            case ALL -> tourMediaRepository.findTimeline(
+                    tourId,
+                    null,
+                    activityId,
+                    checkpointId,
+                    visibleStatuses,
+                    pageable);
         };
 
         return page.map(this::toItemResponse);
+    }
+
+    /**
+     * Giáo viên/HDV/điều hành (có MEDIA_SEARCH_ALL_STUDENTS) tìm được mọi học sinh trong tour.
+     * Phụ huynh chỉ được tìm chính con mình: studentId phải nằm trong danh sách con đã liên kết,
+     * và nếu không truyền studentId thì tự suy ra khi phụ huynh chỉ có một con trong chuyến đi.
+     */
+    private UUID resolveSearchableStudentId(
+            UUID actorId,
+            Set<String> authorities,
+            UUID tourId,
+            UUID studentId,
+            String studentName) {
+        if (accessPolicyService.canSearchAllStudents(authorities)) {
+            return studentId;
+        }
+        List<UUID> linkedStudentIds = findLinkedRosterStudentIds(actorId, tourId);
+        if (linkedStudentIds.isEmpty()) {
+            throw new AppException(
+                    "MED-022",
+                    "Actor can only search media of their own child on this tour",
+                    HttpStatus.FORBIDDEN);
+        }
+        if (studentId != null) {
+            if (!linkedStudentIds.contains(studentId)) {
+                throw new AppException(
+                        "MED-022",
+                        "Actor can only search media of their own child on this tour",
+                        HttpStatus.FORBIDDEN);
+            }
+            return studentId;
+        }
+        if (linkedStudentIds.size() == 1) {
+            return linkedStudentIds.get(0);
+        }
+        throw new AppException(
+                "MED-023",
+                "studentId is required because several linked children join this tour"
+                        + (StringUtils.hasText(studentName) ? "; searching by name is not allowed here" : ""),
+                HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * roster student id (booking_roster_students.id) của các con đã liên kết với tài khoản trong tour.
+     * parent_links liên kết con qua roster_student_id (đường đang dùng thực tế); cột student_id là
+     * đường cũ và hiện rỗng — entity ParentChildLink chỉ map student_id nên đừng dựa vào nó.
+     * Trạng thái chấp nhận cả VERIFIED lẫn ACTIVE vì dữ liệu đang tồn tại dùng cả hai.
+     */
+    private List<UUID> findLinkedRosterStudentIds(UUID actorId, UUID tourId) {
+        return jdbcTemplate.queryForList("""
+                SELECT DISTINCT brs.id
+                FROM booking_roster_students brs
+                JOIN parent_links pl
+                    ON (pl.roster_student_id = brs.id
+                        OR (pl.student_id IS NOT NULL AND pl.student_id = brs.student_id))
+                   AND pl.link_type = 'CHILD'
+                   AND COALESCE(pl.status, 'VERIFIED') IN ('VERIFIED', 'ACTIVE')
+                   AND COALESCE(pl.link_status, 'ACTIVE') = 'ACTIVE'
+                   AND pl.revoked_at IS NULL
+                LEFT JOIN user_profiles up
+                    ON up.id = pl.parent_profile_id
+                WHERE brs.operation_plan_id = ?
+                  AND (up.account_id = ? OR pl.parent_user_id = ?)
+                """,
+                UUID.class,
+                tourId,
+                actorId,
+                actorId);
     }
 
     @Transactional(readOnly = true)

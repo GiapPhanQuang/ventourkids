@@ -66,13 +66,13 @@ class TourMediaServiceTest {
     private final NotificationService notificationService = mock(NotificationService.class);
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
+    private com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
     private final List<MediaFaceMatch> savedFaceMatches = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        com.ventourkids.features.authorization.service.ConsentGateService consentGateService =
-                mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
+        consentGateService = mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
         when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
         savedFaceMatches.clear();
         service = new TourMediaService(
@@ -344,14 +344,150 @@ class TourMediaServiceTest {
     void myChildTimelineCanSearchByStudentName() {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
         when(tourMediaRepository.findVisibleMediaForStudentName(
                 eq(tourId),
                 eq("nguyen"),
                 isNull(),
+                isNull(),
+                eq(checkpointId),
                 any(),
                 eq(new BigDecimal("0.72")),
                 eq(pageable)))
+                .thenReturn(Page.empty(pageable));
+
+        service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                null,
+                " Nguyen ",
+                null,
+                checkpointId,
+                pageable);
+
+        verify(tourMediaRepository).findVisibleMediaForStudentName(
+                eq(tourId),
+                eq("nguyen"),
+                isNull(),
+                isNull(),
+                eq(checkpointId),
+                any(),
+                eq(new BigDecimal("0.72")),
+                eq(pageable));
+    }
+
+    @Test
+    void myChildTimelineSkipsConsentGateForSearchAllStudentsActor() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(false);
+        when(tourMediaRepository.findVisibleMediaForStudent(
+                eq(tourId), eq(studentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable)))
+                .thenReturn(Page.empty(pageable));
+
+        service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                studentId,
+                null,
+                null,
+                null,
+                pageable);
+
+        verify(tourMediaRepository).findVisibleMediaForStudent(
+                eq(tourId), eq(studentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable));
+    }
+
+    @Test
+    void myChildTimelineStillEnforcesConsentGateForParents() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID linkedStudentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(false);
+        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+                .thenReturn(List.of(linkedStudentId));
+
+        assertThatThrownBy(() -> service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                linkedStudentId,
+                null,
+                null,
+                null,
+                pageable))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("MEDIA_VISIBILITY");
+    }
+
+    @Test
+    void myChildTimelineRejectsNameSearchWithoutSearchAllStudents() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+
+        assertThatThrownBy(() -> service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                null,
+                "Nguyen",
+                null,
+                null,
+                pageable))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("own child");
+
+        verify(tourMediaRepository, never()).findVisibleMediaForStudentName(
+                any(), anyString(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void myChildTimelineRejectsStudentThatIsNotALinkedChild() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID otherStudentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+                .thenReturn(List.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                otherStudentId,
+                null,
+                null,
+                null,
+                pageable))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("own child");
+    }
+
+    @Test
+    void myChildTimelineResolvesTheSingleLinkedChildForAParent() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID linkedStudentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+                .thenReturn(List.of(linkedStudentId));
+        when(tourMediaRepository.findVisibleMediaForStudent(
+                eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable)))
                 .thenReturn(Page.empty(pageable));
 
         service.getTourTimeline(
@@ -360,17 +496,14 @@ class TourMediaServiceTest {
                 tourId,
                 MediaTimelineFilter.MY_CHILD,
                 null,
-                " Nguyen ",
+                "Bat ky ten nao",
+                null,
                 null,
                 pageable);
 
-        verify(tourMediaRepository).findVisibleMediaForStudentName(
-                eq(tourId),
-                eq("nguyen"),
-                isNull(),
-                any(),
-                eq(new BigDecimal("0.72")),
-                eq(pageable));
+        verify(tourMediaRepository).findVisibleMediaForStudent(
+                eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable));
     }
 
     @Test

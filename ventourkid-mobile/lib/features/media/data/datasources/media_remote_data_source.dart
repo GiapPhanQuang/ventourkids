@@ -12,6 +12,7 @@ abstract interface class MediaRemoteDataSource {
     String? studentId,
     String? studentName,
     String? activityId,
+    String? checkpointId,
   });
 
   Future<void> upload({
@@ -37,6 +38,7 @@ class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
     String? studentId,
     String? studentName,
     String? activityId,
+    String? checkpointId,
   }) async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/media/tours/$tourId',
@@ -47,6 +49,8 @@ class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
           'studentName': studentName,
         if (activityId != null && activityId.isNotEmpty)
           'activityId': activityId,
+        if (checkpointId != null && checkpointId.isNotEmpty)
+          'checkpointId': checkpointId,
       },
     );
     final data = response.data?['data'];

@@ -103,6 +103,8 @@ public final class PermissionCatalog {
         put(map, "TOURPACKAGE_MANAGE", "Manage tour packages", "Create and update tour packages");
         put(map, "MEDIA_UPLOAD", "Upload tour media", "Upload tour photos and videos for moderation");
         put(map, "MEDIA_VIEW", "View tour media", "View approved tour media timeline");
+        put(map, "MEDIA_SEARCH_ALL_STUDENTS", "Search media of any student",
+                "Filter tour media by any student on the roster; without it an account only sees its own child");
         put(map, "MEDIA_MANAGE", "Manage media storage", "Manage stored media objects");
         put(map, "MEDIA_MODERATE", "Moderate tour media", "Review, approve, or reject uploaded tour media");
         put(map, "FACE_ENROLLMENT_CAPTURE", "Capture face enrollment", "Register student face images for attendance");

@@ -74,6 +74,7 @@ public class TourMediaController {
             @RequestParam(required = false) UUID studentId,
             @RequestParam(required = false) String studentName,
             @RequestParam(required = false) UUID activityId,
+            @RequestParam(required = false) UUID checkpointId,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
             Authentication authentication) {
         Page<MediaItemResponse> response = tourMediaService.getTourTimeline(
@@ -84,6 +85,7 @@ public class TourMediaController {
                 studentId,
                 studentName,
                 activityId,
+                checkpointId,
                 pageable);
         return ApiResponse.success("Media timeline retrieved", response);
     }
