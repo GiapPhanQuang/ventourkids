@@ -22,6 +22,7 @@ public record RosterStudentResponse(
         String parentName,
         String parentPhone,
         String parentPhoneMasked,
+        String parentEmail,
         String notes,
         RosterStatus rosterStatus,
         Instant createdAt,

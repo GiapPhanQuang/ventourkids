@@ -107,6 +107,7 @@ export function RosterStudentDetailModal({ open, onClose, bookingId, studentId }
               <DetailRow label="Ngày sinh" value={student.dateOfBirth} />
               <DetailRow label="Phụ huynh" value={student.parentName} />
               <DetailRow label="SĐT phụ huynh" value={student.parentPhone || student.parentPhoneMasked} />
+              <DetailRow label="Email phụ huynh" value={student.parentEmail} />
             </Box>
 
             <DetailRow label="Ghi chú" value={student.notes} />

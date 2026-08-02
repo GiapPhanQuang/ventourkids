@@ -500,6 +500,7 @@ public class RosterFileParser {
                 values.getOrDefault("gender", ""),
                 values.getOrDefault("parentName", ""),
                 values.getOrDefault("parentPhone", ""),
+                values.getOrDefault("parentEmail", ""),
                 values.getOrDefault("className", ""),
                 values.getOrDefault("notes", ""),
                 values.getOrDefault("foodAllergies", ""),

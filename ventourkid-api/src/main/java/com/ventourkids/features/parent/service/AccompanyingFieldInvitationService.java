@@ -47,11 +47,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Handles Track B (Field Adult) invitations for TEACHER and ACCOMPANYING_PARENT rows
+ * Handles Track B (Field Adult) invitations for TEACHER, HOMEROOM_TEACHER, and ACCOMPANYING_PARENT rows
  * in {@code booking_roster_accompanying}.
  *
  * <p>After account provisioning, seeds {@code trip_field_grants} with:
- * LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD.</p>
+ * LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD; a homeroom teacher
+ * additionally receives FACE_ENROLLMENT_CAPTURE scoped to their assigned class.</p>
  *
  * <p>Sets {@code booking_roster_accompanying.account_id}, {@code user_profile_id},
  * and {@code account_provision_status} upon success.</p>
@@ -64,6 +65,7 @@ public class AccompanyingFieldInvitationService {
     /** Only these roles are invited in MVP Track B (D12). */
     private static final Set<AccompanyingParticipantRole> INVITABLE_ROLES = Set.of(
             AccompanyingParticipantRole.TEACHER,
+            AccompanyingParticipantRole.HOMEROOM_TEACHER,
             AccompanyingParticipantRole.ACCOMPANYING_PARENT
     );
 
@@ -73,6 +75,8 @@ public class AccompanyingFieldInvitationService {
 
     private static final String DEFAULT_FIELD_CAPABILITIES =
             "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\"]";
+    private static final String HOMEROOM_FIELD_CAPABILITIES =
+            "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
 
     private final InvitationAuthorizationService authorizationService;
     private final AccountRepository accountRepository;
@@ -242,7 +246,7 @@ public class AccompanyingFieldInvitationService {
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
 
-        // Role filter: only TEACHER / ACCOMPANYING_PARENT
+        // Role filter: only TEACHER / HOMEROOM_TEACHER / ACCOMPANYING_PARENT
         if (!INVITABLE_ROLES.contains(row.getParticipantRole())) {
             return new FieldInvitationItemResult(
                     accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
@@ -270,7 +274,8 @@ public class AccompanyingFieldInvitationService {
         }
 
         // Determine required account role based on participant role
-        AccountRole requiredRole = row.getParticipantRole() == AccompanyingParticipantRole.TEACHER
+        AccountRole requiredRole = (row.getParticipantRole() == AccompanyingParticipantRole.TEACHER
+                || row.getParticipantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER)
                 ? AccountRole.TEACHER : AccountRole.PARENT;
 
         // Find or create account
@@ -402,13 +407,19 @@ public class AccompanyingFieldInvitationService {
         return tripFieldGrantRepository.findActiveByAccompanyingId(accompanyingId)
                 .map(existing -> {
                     // Update vehicle scope if vehicle was assigned since last invite
+                    boolean changed = false;
                     if (vehicleId != null && existing.getOperationVehicleId() == null) {
                         existing.setOperationVehicleId(vehicleId);
                         existing.setVehicleScope(TripFieldGrant.SCOPE_ASSIGNED_VEHICLE);
-                        existing.setExpiresAt(expiresAt);
-                        return tripFieldGrantRepository.save(existing);
+                        changed = true;
                     }
-                    return existing;
+                    String capabilities = capabilitiesFor(role);
+                    if (!capabilities.equals(existing.getCapabilities())) {
+                        existing.setCapabilities(capabilities);
+                        changed = true;
+                    }
+                    existing.setExpiresAt(expiresAt);
+                    return changed ? tripFieldGrantRepository.save(existing) : existing;
                 })
                 .orElseGet(() -> {
                     TripFieldGrant grant = new TripFieldGrant();
@@ -420,12 +431,18 @@ public class AccompanyingFieldInvitationService {
                     grant.setVehicleScope(vehicleId != null
                             ? TripFieldGrant.SCOPE_ASSIGNED_VEHICLE
                             : TripFieldGrant.SCOPE_ALL_PLAN);
-                    grant.setCapabilities(DEFAULT_FIELD_CAPABILITIES);
+                    grant.setCapabilities(capabilitiesFor(role));
                     grant.setStatus(TripFieldGrant.STATUS_ACTIVE);
                     grant.setExpiresAt(expiresAt);
                     grant.setInvitationId(invitationId);
                     return tripFieldGrantRepository.save(grant);
                 });
+    }
+
+    private String capabilitiesFor(AccompanyingParticipantRole role) {
+        return role == AccompanyingParticipantRole.HOMEROOM_TEACHER
+                ? HOMEROOM_FIELD_CAPABILITIES
+                : DEFAULT_FIELD_CAPABILITIES;
     }
 
     private Instant fieldGrantExpiresAt(LocalDate tourDate) {
