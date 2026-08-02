@@ -568,6 +568,7 @@ class GuideTourItineraryItem {
   String get itemKindLabel => switch (itemKind.toUpperCase()) {
     'LIVESTREAM' => 'Livestream',
     'ATTENDANCE' => 'Điểm danh',
+    'VEHICLE_INSPECTION' => 'Kiểm tra xe',
     _ => itemKind,
   };
 
@@ -576,8 +577,16 @@ class GuideTourItineraryItem {
     'IN_PROGRESS' => 'Đang thực hiện',
     'PARTIAL' => 'Một phần',
     'FAILED' => 'Chưa đạt',
+    'WAITING_TEACHER' => 'Chờ giáo viên xác nhận',
     _ => 'Chưa bắt đầu',
   };
+
+  bool get isVehicleInspection =>
+      itemKind.toUpperCase() == 'VEHICLE_INSPECTION';
+
+  bool get isAttendance => itemKind.toUpperCase() == 'ATTENDANCE';
+
+  bool get isLivestream => itemKind.toUpperCase() == 'LIVESTREAM';
 }
 
 class GuideTourItinerary {
@@ -639,6 +648,41 @@ class GuideTourItinerary {
       nextCheckpointName: json['nextCheckpointName']?.toString(),
     );
   }
+
+  GuideTourItineraryCheckpoint? checkpointById(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final checkpoint in checkpoints) {
+      if (checkpoint.id == id) return checkpoint;
+    }
+    return null;
+  }
+
+  /// True when the stop is marked COMPLETED, or progress has already moved past it.
+  bool isCheckpointCompleted(String? id) {
+    final checkpoint = checkpointById(id);
+    if (checkpoint == null) return false;
+    if (checkpoint.isCompleted) return true;
+
+    final current = checkpointById(currentCheckpointId);
+    if (current != null && checkpoint.sortOrder < current.sortOrder) {
+      return true;
+    }
+
+    // No current stop left and this one isn't CURRENT → tour progressed past it.
+    if ((currentCheckpointId == null || currentCheckpointId!.isEmpty) &&
+        !checkpoint.isCurrent &&
+        checkpoints.any((c) => c.isCompleted)) {
+      return true;
+    }
+    return false;
+  }
+
+  bool isItemActionsLocked(GuideTourItineraryItem item) =>
+      isCheckpointCompleted(item.checkpointId);
+
+  bool isCheckpointCurrent(String? id) =>
+      checkpointById(id)?.isCurrent ??
+      (id != null && id.isNotEmpty && id == currentCheckpointId);
 }
 
 DateTime? _parseDate(Object? value) {

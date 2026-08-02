@@ -896,11 +896,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         inspection.setOperationPlanId(plan.getId());
                         inspection.setItemKind(KIND_VEHICLE_INSPECTION);
                         inspection.setAnchorCheckpointId(pickup.getId());
-                        inspection.setRequired(true);
+                        inspection.setRequired(false);
                         inspection.setTitle("Giáo viên kiểm tra tình trạng xe");
                         inspection.setPlannedStart(pickup.getPlannedStart());
                         inspection.setSortOrder(-1);
-                        inspection.setConfig(writeConfig(Map.of("perVehicle", true,
+                        inspection.setConfig(writeConfig(Map.of(
+                                "perVehicle", true,
+                                "actorRole", "TEACHER",
+                                "guideVisibility", "WAIT_ONLY",
                                 "checklist", List.of("camera", "antiForgetAlarm", "seatBelts", "vehicleManager", "safeCapacity"))));
                         toSave.add(inspection);
                     }

@@ -31,6 +31,7 @@ import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
@@ -121,6 +122,7 @@ public class LivestreamService {
     private final KafkaEventPublisher kafkaEventPublisher;
     private final NotificationService notificationService;
     private final JdbcTemplate jdbcTemplate;
+    private final CheckpointProgressService checkpointProgressService;
 
     @Value("${aws.access-key}")
     private String awsAccessKey;
@@ -163,7 +165,8 @@ public class LivestreamService {
             AccountRepository accountRepository,
             KafkaEventPublisher kafkaEventPublisher,
             NotificationService notificationService,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            CheckpointProgressService checkpointProgressService) {
         this.sessionRepository = sessionRepository;
         this.audienceRepository = audienceRepository;
         this.liveKitConfig = liveKitConfig;
@@ -177,6 +180,7 @@ public class LivestreamService {
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.notificationService = notificationService;
         this.jdbcTemplate = jdbcTemplate;
+        this.checkpointProgressService = checkpointProgressService;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -214,6 +218,7 @@ public class LivestreamService {
         accessService.assertCanStartGuide(guideId, tourId, operationVehicleId);
         accessService.validateCheckpointOnTour(tourId, checkpointId);
         accessService.validateAudienceVehicles(tourId, operationVehicleId, audienceScope, audienceVehicleIds);
+        checkpointProgressService.assertCheckpointActionsOpen(tourId, operationVehicleId, checkpointId);
 
         Optional<LivestreamSession> existing = sessionRepository
                 .findFirstByTourIdAndOperationVehicleIdAndStatusOrderByStartedAtDesc(
