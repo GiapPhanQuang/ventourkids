@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, UserCheck } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, MapPin, Radio, ShieldCheck, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import EmptyState from '../../../shared/components/ui/EmptyState'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import {
   createOperationPlanItem,
   deleteOperationPlanItem,
@@ -221,7 +222,14 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
           {canEdit && (
             <div className="flex justify-end">
               <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
-                Lưu
+                {saving ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang lưu…
+                  </>
+                ) : (
+                  'Lưu'
+                )}
               </Button>
             </div>
           )}
@@ -278,7 +286,11 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   const isAttendance = item.itemKind === 'ATTENDANCE'
   const isVehicleInspection = item.itemKind === 'VEHICLE_INSPECTION'
   const missingTime = !item.plannedStart
-  const Icon = isAttendance || isVehicleInspection ? UserCheck : Radio
+  const Icon = isVehicleInspection
+    ? ShieldCheck
+    : isAttendance
+      ? UserCheck
+      : Radio
 
   const handleSave = async () => {
     setSaving(true)
@@ -473,11 +485,18 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
             <div className="flex justify-end gap-2">
               {!item.required && (
                 <Button size="sm" variant="ghost" disabled={saving} onClick={handleDelete}>
-                  Xoá
+                  {saving ? '…' : 'Xoá'}
                 </Button>
               )}
               <Button size="sm" disabled={saving} onClick={handleSave}>
-                Lưu
+                {saving ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang lưu…
+                  </>
+                ) : (
+                  'Lưu'
+                )}
               </Button>
             </div>
           )}
@@ -543,7 +562,14 @@ function AddLivestreamButton({ plan, activityId, anchorCheckpointId, canEdit, re
                 Hủy
               </Button>
               <Button size="sm" disabled={adding || !operationVehicleId} onClick={handleCreate}>
-                {adding ? 'Đang tạo...' : 'Tạo livestream'}
+                {adding ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang tạo…
+                  </>
+                ) : (
+                  'Tạo livestream'
+                )}
               </Button>
             </div>
           </div>

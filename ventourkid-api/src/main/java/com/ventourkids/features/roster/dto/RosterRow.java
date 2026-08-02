@@ -21,6 +21,7 @@ public record RosterRow(
         String gender,
         String parentName,
         String parentPhone,
+        String parentEmail,
         String className,
         String notes,
         String foodAllergies,
@@ -41,7 +42,7 @@ public record RosterRow(
             String parentPhone,
             String className,
             String notes) {
-        this(rowNumber, fullName, studentCode, identityNumber, dateOfBirth, gender, parentName, parentPhone,
+        this(rowNumber, fullName, studentCode, identityNumber, dateOfBirth, gender, parentName, parentPhone, null,
                 className, notes, null, null, null, null, null);
     }
 
@@ -60,7 +61,7 @@ public record RosterRow(
             String foodAllergies,
             String medicalSeverity,
             String dietaryRestrictions) {
-        this(rowNumber, fullName, studentCode, identityNumber, dateOfBirth, gender, parentName, parentPhone,
+        this(rowNumber, fullName, studentCode, identityNumber, dateOfBirth, gender, parentName, parentPhone, null,
                 className, notes, foodAllergies, medicalSeverity, dietaryRestrictions, null, null);
     }
 
@@ -80,7 +81,7 @@ public record RosterRow(
             String medicalSeverity,
             String dietaryRestrictions,
             String vehicleLabel) {
-        this(rowNumber, fullName, studentCode, identityNumber, dateOfBirth, gender, parentName, parentPhone,
+        this(rowNumber, fullName, studentCode, identityNumber, dateOfBirth, gender, parentName, parentPhone, null,
                 className, notes, foodAllergies, medicalSeverity, dietaryRestrictions, vehicleLabel, null);
     }
 }

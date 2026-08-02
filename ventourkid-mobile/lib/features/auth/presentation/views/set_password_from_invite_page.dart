@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../domain/mobile_roles.dart';
 import '../widgets/auth_scaffold.dart';
 
 /// Step 2 of invitation activation: choose password and enter full session.
@@ -75,7 +76,9 @@ class _SetPasswordFromInvitePageState
 
     setState(() => _submitting = true);
     try {
-      await ref.read(authRepositoryProvider).setInvitationPassword(
+      await ref
+          .read(authRepositoryProvider)
+          .setInvitationPassword(
             challengeToken: widget.challengeToken,
             newPassword: _passwordController.text,
             confirmPassword: _confirmController.text,
@@ -83,19 +86,19 @@ class _SetPasswordFromInvitePageState
       if (!mounted) return;
       final role = await ref.read(authRepositoryProvider).getUserRole();
       if (!mounted) return;
-      switch (role) {
-        case 'TOUR_GUIDE':
-          context.go('/guide/dashboard');
-          return;
-        case 'ADMIN':
-        case 'TOUR_MANAGER':
-        case 'TOUR_OPERATOR_STAFF':
-          context.go('/tracking');
-          return;
-        default:
-          context.go('/parent/dashboard');
-          return;
+      if (!mounted) return;
+      if (!isMobileAllowedRole(role)) {
+        final message = await ref
+            .read(authViewModelProvider.notifier)
+            .rejectIfMobileRoleBlocked();
+        if (!mounted) return;
+        setState(() {
+          _submitting = false;
+          _serverError = message ?? mobileRoleBlockedMessage(role);
+        });
+        return;
       }
+      context.go(homePathForMobileRole(role));
     } on Object catch (error) {
       if (!mounted) return;
       final api = ApiException.maybeFrom(error);
@@ -112,7 +115,8 @@ class _SetPasswordFromInvitePageState
   Widget build(BuildContext context) {
     final passwordError = _submitted ? _passwordError() : null;
     final confirmError = _submitted ? _confirmError() : null;
-    final greeting = (widget.fullName != null && widget.fullName!.trim().isNotEmpty)
+    final greeting =
+        (widget.fullName != null && widget.fullName!.trim().isNotEmpty)
         ? 'Xin chào ${widget.fullName}'
         : 'Tạo mật khẩu đăng nhập';
 
@@ -144,8 +148,8 @@ class _SetPasswordFromInvitePageState
                           ? '****'
                           : widget.phoneNumberMasked,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     TextField(
@@ -198,8 +202,8 @@ class _SetPasswordFromInvitePageState
                       Text(
                         _serverError!,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Colors.red.shade700,
-                            ),
+                          color: Colors.red.shade700,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 20),

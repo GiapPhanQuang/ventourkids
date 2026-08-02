@@ -22,11 +22,15 @@ class ParentLivestreamViewerPage extends ConsumerStatefulWidget {
     required this.tourId,
     required this.sessionId,
     this.title,
+    this.viewerRole,
+    this.viewerName,
   });
 
   final String tourId;
   final String sessionId;
   final String? title;
+  final String? viewerRole;
+  final String? viewerName;
 
   @override
   ConsumerState<ParentLivestreamViewerPage> createState() =>
@@ -51,6 +55,15 @@ class _ParentLivestreamViewerPageState
   final List<Map<String, dynamic>> _messages = [];
   final List<Map<String, dynamic>> _floatingReactions = [];
   final TextEditingController _chatController = TextEditingController();
+
+  String get _viewerRole =>
+      widget.viewerRole == 'TEACHER' ? 'TEACHER' : 'PARENT';
+
+  String get _viewerName {
+    final explicit = widget.viewerName?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return _viewerRole == 'TEACHER' ? 'Giáo viên' : 'Phụ huynh';
+  }
 
   static const _reactions = {
     'heart': '❤️',
@@ -81,7 +94,9 @@ class _ParentLivestreamViewerPageState
 
   Future<void> _connect() async {
     if (widget.tourId.isEmpty || widget.sessionId.isEmpty) {
-      _setError('Thiếu thông tin phiên livestream. Vui lòng quay lại và chọn lại.');
+      _setError(
+        'Thiếu thông tin phiên livestream. Vui lòng quay lại và chọn lại.',
+      );
       return;
     }
 
@@ -92,10 +107,9 @@ class _ParentLivestreamViewerPageState
     });
 
     try {
-      final tokenModel = await ref.read(livestreamRepositoryProvider).getViewerToken(
-            tourId: widget.tourId,
-            sessionId: widget.sessionId,
-          );
+      final tokenModel = await ref
+          .read(livestreamRepositoryProvider)
+          .getViewerToken(tourId: widget.tourId, sessionId: widget.sessionId);
 
       final room = Room();
       await room.connect(tokenModel.wsUrl, tokenModel.token);
@@ -243,8 +257,8 @@ class _ParentLivestreamViewerPageState
     final sessionId = _resolvedSessionId;
     if (text.isEmpty || _room == null || sessionId == null) return;
 
-    const senderName = 'Phụ huynh';
-    const senderRole = 'PARENT';
+    final senderName = _viewerName;
+    final senderRole = _viewerRole;
     final payload = {
       'id': 'local-${DateTime.now().millisecondsSinceEpoch}',
       'type': 'CHAT',
@@ -262,7 +276,9 @@ class _ParentLivestreamViewerPageState
     } catch (_) {}
 
     unawaited(
-      ref.read(livestreamRepositoryProvider).sendInteraction(
+      ref
+          .read(livestreamRepositoryProvider)
+          .sendInteraction(
             sessionId: sessionId,
             type: 'CHAT',
             payload: text,
@@ -289,8 +305,8 @@ class _ParentLivestreamViewerPageState
       'id': 'local-${DateTime.now().millisecondsSinceEpoch}',
       'type': 'REACTION',
       'payload': emoji,
-      'senderName': 'Phụ huynh',
-      'senderRole': 'PARENT',
+      'senderName': _viewerName,
+      'senderRole': _viewerRole,
       'timeLabel': _formatClock(DateTime.now()),
     };
 
@@ -302,12 +318,14 @@ class _ParentLivestreamViewerPageState
     } catch (_) {}
 
     unawaited(
-      ref.read(livestreamRepositoryProvider).sendInteraction(
+      ref
+          .read(livestreamRepositoryProvider)
+          .sendInteraction(
             sessionId: sessionId,
             type: 'REACTION',
             payload: reactionKey,
-            senderName: 'Phụ huynh',
-            senderRole: 'PARENT',
+            senderName: _viewerName,
+            senderRole: _viewerRole,
           ),
     );
   }
@@ -358,10 +376,7 @@ class _ParentLivestreamViewerPageState
     if (track == null) {
       return const ColoredBox(color: Color(0xFF0A0E1A));
     }
-    return VideoTrackRenderer(
-      track,
-      fit: VideoViewFit.cover,
-    );
+    return VideoTrackRenderer(track, fit: VideoViewFit.cover);
   }
 
   Widget _buildConnectingOverlay() {
@@ -428,7 +443,11 @@ class _ParentLivestreamViewerPageState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.videocam_off_outlined, color: Colors.white38, size: 56),
+              const Icon(
+                Icons.videocam_off_outlined,
+                color: Colors.white38,
+                size: 56,
+              ),
               const SizedBox(height: 16),
               const Text(
                 'Livestream đã kết thúc',
@@ -448,10 +467,13 @@ class _ParentLivestreamViewerPageState
               if (widget.tourId.isNotEmpty)
                 FilledButton.icon(
                   onPressed: () {
-                    context.pushReplacement('/livestream/replay', extra: {
-                      'tourId': widget.tourId,
-                      'title': widget.title ?? 'Livestream',
-                    });
+                    context.pushReplacement(
+                      '/livestream/replay',
+                      extra: {
+                        'tourId': widget.tourId,
+                        'title': widget.title ?? 'Livestream',
+                      },
+                    );
                   },
                   icon: const Icon(Icons.replay_rounded),
                   label: const Text('Xem lại (VOD)'),
@@ -485,13 +507,20 @@ class _ParentLivestreamViewerPageState
                 alignment: Alignment.centerLeft,
                 child: IconButton(
                   onPressed: () => context.pop(),
-                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white70),
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    color: Colors.white70,
+                  ),
                 ),
               ),
               const Spacer(),
               Icon(
-                _isForbidden ? Icons.lock_outline_rounded : Icons.wifi_off_rounded,
-                color: _isForbidden ? AppTheme.accentOrange : AppTheme.accentRed,
+                _isForbidden
+                    ? Icons.lock_outline_rounded
+                    : Icons.wifi_off_rounded,
+                color: _isForbidden
+                    ? AppTheme.accentOrange
+                    : AppTheme.accentRed,
                 size: 56,
               ),
               const SizedBox(height: 16),
@@ -507,7 +536,11 @@ class _ParentLivestreamViewerPageState
               Text(
                 _errorMessage ?? 'Đã xảy ra lỗi không xác định.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white60, fontSize: 14, height: 1.5),
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 14,
+                  height: 1.5,
+                ),
               ),
               const SizedBox(height: 28),
               if (!_isForbidden)
@@ -543,7 +576,10 @@ class _ParentLivestreamViewerPageState
               children: [
                 IconButton(
                   onPressed: () => context.pop(),
-                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                  icon: const Icon(
+                    Icons.arrow_back_rounded,
+                    color: Colors.white,
+                  ),
                 ),
                 Expanded(
                   child: Text(
@@ -640,7 +676,10 @@ class _ParentLivestreamViewerPageState
                     const Spacer(),
                     IconButton(
                       onPressed: () => setState(() => _chatVisible = false),
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70),
+                      icon: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: Colors.white70,
+                      ),
                     ),
                   ],
                 ),
@@ -655,7 +694,10 @@ class _ParentLivestreamViewerPageState
                       )
                     : ListView.builder(
                         reverse: true,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         itemCount: _messages.length,
                         itemBuilder: (context, index) {
                           final msg = _messages[index];
@@ -663,20 +705,28 @@ class _ParentLivestreamViewerPageState
                           final isGuide = role == 'TOUR_GUIDE';
                           return Container(
                             margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: RichText(
                               text: TextSpan(
-                                style: const TextStyle(fontSize: 13, height: 1.35),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                ),
                                 children: [
                                   TextSpan(
                                     text: '${_senderLabel(msg)}: ',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
-                                      color: isGuide ? Colors.redAccent : Colors.white70,
+                                      color: isGuide
+                                          ? Colors.redAccent
+                                          : Colors.white70,
                                     ),
                                   ),
                                   TextSpan(
@@ -702,7 +752,10 @@ class _ParentLivestreamViewerPageState
                     Expanded(
                       child: TextField(
                         controller: _chatController,
-                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                        ),
                         textInputAction: TextInputAction.send,
                         onSubmitted: (_) => _sendChat(),
                         decoration: InputDecoration(
@@ -714,7 +767,10 @@ class _ParentLivestreamViewerPageState
                             borderRadius: BorderRadius.circular(24),
                             borderSide: BorderSide.none,
                           ),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
                         ),
                       ),
                     ),
@@ -748,13 +804,17 @@ class _ParentLivestreamViewerPageState
               child: Opacity(opacity: 1 - value, child: child),
             );
           },
-          child: Text(reaction['emoji'] as String, style: const TextStyle(fontSize: 42)),
+          child: Text(
+            reaction['emoji'] as String,
+            style: const TextStyle(fontSize: 42),
+          ),
         ),
       );
     }).toList();
   }
 
   String _senderLabel(Map<String, dynamic> msg) {
+    if (msg['senderRole'] == 'TEACHER') return 'Giáo viên';
     if (msg['senderRole'] == 'TOUR_GUIDE') return 'Hướng dẫn viên';
     if (msg['senderRole'] == 'ADMIN') return 'Quản trị viên';
     return msg['senderName']?.toString() ?? 'Khán giả';
@@ -790,7 +850,11 @@ class _LiveBadge extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             duration,
-            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -815,7 +879,11 @@ class _ViewerBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.remove_red_eye_outlined, color: Colors.white70, size: 14),
+          const Icon(
+            Icons.remove_red_eye_outlined,
+            color: Colors.white70,
+            size: 14,
+          ),
           const SizedBox(width: 4),
           Text(
             '$count',

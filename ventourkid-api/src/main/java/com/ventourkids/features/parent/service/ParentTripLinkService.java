@@ -38,6 +38,9 @@ public class ParentTripLinkService {
     private static final String OTP_PREFIX = "parent-trip-link:otp:";
     private static final String ATTEMPT_PREFIX = "parent-trip-link:attempt:";
     private static final String COOLDOWN_PREFIX = "parent-trip-link:cooldown:";
+    private static final String CONSENT_OTP_PREFIX = "parent-trip-consent:otp:";
+    private static final String CONSENT_ATTEMPT_PREFIX = "parent-trip-consent:attempt:";
+    private static final String CONSENT_COOLDOWN_PREFIX = "parent-trip-consent:cooldown:";
 
     private final JdbcTemplate jdbcTemplate;
     private final StringRedisTemplate redisTemplate;
@@ -160,6 +163,51 @@ public class ParentTripLinkService {
         CandidateRow candidate = requireCandidateByIdentity(parent, operationPlanId, request);
 
         return sendOtp(parent, candidate);
+    }
+
+    /** Sends a second-factor code for a consent decision. This is deliberately
+     * separate from the code used to create a trip link, so a consumed linking
+     * code cannot be replayed to change privacy choices. */
+    @Transactional(readOnly = true)
+    public ParentTripLinkOtpResponse sendConsentOtp(UUID parentAccountId, UUID operationPlanId, UUID rosterStudentId) {
+        ParentContext parent = parentContext(parentAccountId, true);
+        assertActiveLink(parent.profileId(), operationPlanId, rosterStudentId);
+        String key = otpKey(parent.profileId(), rosterStudentId) + ":" + operationPlanId;
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(CONSENT_COOLDOWN_PREFIX + key))) {
+            throw new AppException("PAR_CONSENT_OTP_RESEND_TOO_SOON", "OTP resend cooldown is active", HttpStatus.TOO_MANY_REQUESTS);
+        }
+        if (!StringUtils.hasText(parent.phoneNumber())) {
+            throw new AppException("PAR_CONSENT_PARENT_PHONE_MISSING", "Parent phone is missing", HttpStatus.BAD_REQUEST);
+        }
+        String otp = generateOtp(authProperties.otp().length());
+        Duration ttl = Duration.ofSeconds(authProperties.otp().ttlSeconds());
+        redisTemplate.opsForValue().set(CONSENT_OTP_PREFIX + key, hashOtp("consent:" + key, otp), ttl);
+        redisTemplate.delete(CONSENT_ATTEMPT_PREFIX + key);
+        redisTemplate.opsForValue().set(CONSENT_COOLDOWN_PREFIX + key, "locked",
+                Duration.ofSeconds(authProperties.otp().resendCooldownSeconds()));
+        smsClient.sendOtp(parent.phoneNumber(), otp);
+        return new ParentTripLinkOtpResponse(rosterStudentId, maskPhone(parent.phoneNumber()), ttl.toSeconds());
+    }
+
+    @Transactional
+    public void verifyConsentOtp(UUID parentAccountId, UUID operationPlanId, UUID rosterStudentId, String otpCode) {
+        ParentContext parent = parentContext(parentAccountId, true);
+        assertActiveLink(parent.profileId(), operationPlanId, rosterStudentId);
+        String key = otpKey(parent.profileId(), rosterStudentId) + ":" + operationPlanId;
+        String storedHash = redisTemplate.opsForValue().get(CONSENT_OTP_PREFIX + key);
+        if (storedHash == null) {
+            throw new AppException("PAR_CONSENT_OTP_EXPIRED", "Consent OTP expired", HttpStatus.BAD_REQUEST);
+        }
+        if (!storedHash.equals(hashOtp("consent:" + key, otpCode))) {
+            Long attempts = redisTemplate.opsForValue().increment(CONSENT_ATTEMPT_PREFIX + key);
+            redisTemplate.expire(CONSENT_ATTEMPT_PREFIX + key, Duration.ofSeconds(authProperties.otp().ttlSeconds()));
+            if (attempts != null && attempts >= authProperties.otp().maxAttempts()) {
+                clearConsentOtp(key);
+                throw new AppException("PAR_CONSENT_OTP_LOCKED", "Too many consent OTP attempts", HttpStatus.TOO_MANY_REQUESTS);
+            }
+            throw new AppException("PAR_CONSENT_OTP_INVALID", "Consent OTP is incorrect", HttpStatus.BAD_REQUEST);
+        }
+        clearConsentOtp(key);
     }
 
     private ParentTripLinkOtpResponse sendOtp(ParentContext parent, CandidateRow candidate) {
@@ -511,6 +559,30 @@ public class ParentTripLinkService {
     private void clearOtp(String key) {
         redisTemplate.delete(OTP_PREFIX + key);
         redisTemplate.delete(ATTEMPT_PREFIX + key);
+    }
+
+    private void clearConsentOtp(String key) {
+        redisTemplate.delete(CONSENT_OTP_PREFIX + key);
+        redisTemplate.delete(CONSENT_ATTEMPT_PREFIX + key);
+    }
+
+    private void assertActiveLink(UUID parentProfileId, UUID operationPlanId, UUID rosterStudentId) {
+        Boolean active = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM parent_links
+                    WHERE parent_profile_id = ? AND operation_plan_id = ? AND roster_student_id = ?
+                      AND link_type = 'TRIP' AND status = 'ACTIVE'
+                      AND (expires_at IS NULL OR expires_at > now())
+                )
+                """, Boolean.class, parentProfileId, operationPlanId, rosterStudentId);
+        if (!Boolean.TRUE.equals(active)) {
+            throw new AppException("PAR_CONSENT_LINK_REQUIRED", "An active trip link is required", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private String maskPhone(String phone) {
+        String digits = phone.replaceAll("\\D", "");
+        return digits.length() < 4 ? "***" : "***" + digits.substring(digits.length() - 4);
     }
 
     private record ParentContext(UUID accountId, UUID profileId, String phoneNumber, String phoneHash) {

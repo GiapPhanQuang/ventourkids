@@ -49,9 +49,7 @@ public class RosterStudentQueryService {
         this.faceEnrollmentStatusQuery = faceEnrollmentStatusQuery;
     }
 
-    /**
-     * Paginated masked list — does not load encrypted columns, so AES decrypt is skipped.
-     */
+    /** Paginated internal list with decrypted PII for authorized roster/operation users. */
     @Transactional(readOnly = true)
     public RosterStudentPageResponse list(UUID bookingId,
                                           RosterStatus status,
@@ -75,8 +73,8 @@ public class RosterStudentQueryService {
             phoneHash = studentIdentityService.phoneLookupHash(normalizedQuery);
         }
 
-        Page<BookingRosterStudentRepository.StudentListRow> result =
-                bookingRosterStudentRepository.searchMaskedPage(
+        Page<BookingRosterStudent> result =
+                bookingRosterStudentRepository.searchInternalPage(
                         operationPlanId,
                         status,
                         normalizedClass,
@@ -90,14 +88,13 @@ public class RosterStudentQueryService {
                         OperationVehicleRoster::getOperationVehicleId, (a, b) -> a));
 
         Map<UUID, String> faceStatusByStudentId = faceEnrollmentStatusQuery.statusesFor(
-                result.getContent().stream().map(BookingRosterStudentRepository.StudentListRow::getId).toList());
+                result.getContent().stream().map(BookingRosterStudent::getId).toList());
 
         List<RosterStudentResponse> content = result.getContent().stream()
-                .map(row -> toMaskedResponse(
-                        bookingId,
-                        row,
-                        vehicleIdByStudentId.get(row.getId()),
-                        faceStatusByStudentId.getOrDefault(row.getId(), FaceEnrollmentStatusQuery.NOT_ENROLLED)))
+                .map(student -> toListResponse(
+                        student,
+                        vehicleIdByStudentId.get(student.getId()),
+                        faceStatusByStudentId.getOrDefault(student.getId(), FaceEnrollmentStatusQuery.NOT_ENROLLED)))
                 .toList();
 
         List<String> classNames = bookingRosterStudentRepository.findDistinctClassNames(operationPlanId, status);
@@ -166,6 +163,7 @@ public class RosterStudentQueryService {
                 .filter(student -> StringUtils.hasText(student.getNotes()))
                 .map(student -> new RosterStudentNoteResponse(
                         student.getId(),
+                        student.getFullName(),
                         student.getFullNameMasked(),
                         student.getClassName(),
                         student.getNotes(),
@@ -173,28 +171,28 @@ public class RosterStudentQueryService {
                 .toList();
     }
 
-    private RosterStudentResponse toMaskedResponse(UUID bookingId,
-                                                   BookingRosterStudentRepository.StudentListRow row,
-                                                   UUID operationVehicleId,
-                                                   String faceEnrollmentStatus) {
+    private RosterStudentResponse toListResponse(BookingRosterStudent student,
+                                                 UUID operationVehicleId,
+                                                 String faceEnrollmentStatus) {
         return new RosterStudentResponse(
-                row.getId(),
-                bookingId,
-                row.getImportBatchId(),
-                row.getRowNumber(),
-                null,
-                row.getFullNameMasked(),
-                null,
-                row.getGender(),
-                row.getClassName(),
-                row.getNormalizedClassName(),
-                null,
-                null,
-                row.getParentPhoneMasked(),
-                null,
-                row.getRosterStatus(),
-                row.getCreatedAt(),
-                row.getUpdatedAt(),
+                student.getId(),
+                student.getBookingId(),
+                student.getImportBatch().getId(),
+                student.getRowNumber(),
+                student.getFullName(),
+                student.getFullNameMasked(),
+                student.getDateOfBirth(),
+                student.getGender(),
+                student.getClassName(),
+                student.getNormalizedClassName(),
+                student.getParentName(),
+                student.getParentPhone(),
+                student.getParentPhoneMasked(),
+                student.getParentEmail(),
+                student.getNotes(),
+                student.getRosterStatus(),
+                student.getCreatedAt(),
+                student.getUpdatedAt(),
                 operationVehicleId,
                 faceEnrollmentStatus);
     }
@@ -216,6 +214,7 @@ public class RosterStudentQueryService {
                 student.getParentName(),
                 student.getParentPhone(),
                 student.getParentPhoneMasked(),
+                student.getParentEmail(),
                 student.getNotes(),
                 student.getRosterStatus(),
                 student.getCreatedAt(),

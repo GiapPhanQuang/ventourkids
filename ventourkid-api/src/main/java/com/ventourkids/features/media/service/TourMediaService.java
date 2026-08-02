@@ -21,6 +21,10 @@ import com.ventourkids.features.media.event.MediaEventPayload;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
 import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
+import com.ventourkids.features.notification.entity.NotificationCategory;
+import com.ventourkids.features.notification.entity.NotificationPriority;
+import com.ventourkids.features.notification.entity.NotificationType;
+import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.service.FaceVectorService;
 import com.ventourkids.integration.insightface.InsightFaceImageNormalizer;
@@ -79,6 +83,7 @@ public class TourMediaService {
     private final KafkaEventPublisher kafkaEventPublisher;
     private final MediaMetrics mediaMetrics;
     private final JdbcTemplate jdbcTemplate;
+    private final NotificationService notificationService;
     private final boolean kafkaEnabled;
     private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
@@ -99,6 +104,7 @@ public class TourMediaService {
             KafkaEventPublisher kafkaEventPublisher,
             MediaMetrics mediaMetrics,
             JdbcTemplate jdbcTemplate,
+            NotificationService notificationService,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
             com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
@@ -116,6 +122,7 @@ public class TourMediaService {
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.mediaMetrics = mediaMetrics;
         this.jdbcTemplate = jdbcTemplate;
+        this.notificationService = notificationService;
         this.kafkaEnabled = kafkaEnabled;
         this.inlineFaceProcessingFallback = inlineFaceProcessingFallback;
         this.consentGateService = consentGateService;
@@ -380,8 +387,40 @@ public class TourMediaService {
                         .rejectionReason(saved.getRejectionReason())
                         .build());
         publishSearchOutbox(saved.getStatus() == MediaStatus.APPROVED ? "MEDIA_APPROVED" : "MEDIA_REJECTED", saved);
+        notifyUploaderModerationResult(saved);
 
         return toItemResponse(saved);
+    }
+
+    private void notifyUploaderModerationResult(TourMedia media) {
+        if (media.getUploaderAccountId() == null) {
+            return;
+        }
+        boolean approved = media.getStatus() == MediaStatus.APPROVED;
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mediaId", media.getId().toString());
+        payload.put("tourId", media.getTourId().toString());
+        payload.put("operationPlanId", media.getTourId().toString());
+        payload.put("status", media.getStatus().name());
+        payload.put("actionPath", "/management/media-review");
+        payload.put("mobileActionPath", "/notifications");
+        if (StringUtils.hasText(media.getRejectionReason())) {
+            payload.put("rejectionReason", media.getRejectionReason());
+        }
+
+        notificationService.createInApp(
+                approved ? NotificationType.MEDIA_APPROVED : NotificationType.MEDIA_REJECTED,
+                approved ? NotificationPriority.NORMAL : NotificationPriority.HIGH,
+                NotificationCategory.ACTIVITY,
+                approved ? "Media đã được duyệt" : "Media bị từ chối",
+                approved
+                        ? "Ảnh/video bạn gửi đã được duyệt và hiển thị trên tour."
+                        : "Ảnh/video bạn gửi bị từ chối. Lý do: " + media.getRejectionReason(),
+                media.getId(),
+                "MEDIA",
+                payload,
+                approved ? "media.approved" : "media.rejected",
+                Set.of(media.getUploaderAccountId()));
     }
 
     @Transactional

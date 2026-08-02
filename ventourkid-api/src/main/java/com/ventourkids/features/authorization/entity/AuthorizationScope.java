@@ -7,5 +7,5 @@ public enum AuthorizationScope {
     FACE_ATTENDANCE,
     MEDIA_VISIBILITY,
     LIVESTREAM_ACCESS,
-    INDIVIDUAL_TRACKER
+    GPS_TRACKING
 }

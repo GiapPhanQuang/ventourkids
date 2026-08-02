@@ -1,0 +1,272 @@
+package com.ventourkids.features.authorization.service;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.common.util.HashUtils;
+import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
+import com.ventourkids.features.authorization.dto.ConsentPackageRequest;
+import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
+import com.ventourkids.features.authorization.event.ConsentDeliveryRequestedEvent;
+import com.ventourkids.features.identity.config.AuthProperties;
+import com.ventourkids.features.roster.entity.BookingRosterStudent;
+import com.ventourkids.features.roster.entity.RosterStatus;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.integration.sms.SmsClient;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class ParentConsentInvitationService {
+    private static final String OTP_PREFIX = "public-consent:otp:";
+    private static final String ATTEMPT_PREFIX = "public-consent:attempt:";
+    private static final Set<String> SCOPES = Set.of("FACE_ATTENDANCE", "GPS_TRACKING", "MEDIA_VISIBILITY", "LIVESTREAM_ACCESS");
+
+    private final OperationPlanRepository planRepository;
+    private final BookingRosterStudentRepository studentRepository;
+    private final AuthorizationRecordService authorizationService;
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper objectMapper;
+    private final StringRedisTemplate redis;
+    private final AuthProperties authProperties;
+    private final SmsClient smsClient;
+    private final ApplicationEventPublisher eventPublisher;
+    private final SecureRandom random = new SecureRandom();
+    private final ConsentConfigurationService consentConfigurationService;
+
+    public ParentConsentInvitationService(OperationPlanRepository planRepository,
+            BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
+            JdbcTemplate jdbc, ObjectMapper objectMapper, StringRedisTemplate redis, AuthProperties authProperties,
+            SmsClient smsClient, ApplicationEventPublisher eventPublisher,
+            ConsentConfigurationService consentConfigurationService) {
+        this.planRepository = planRepository; this.studentRepository = studentRepository;
+        this.authorizationService = authorizationService; this.jdbc = jdbc; this.objectMapper = objectMapper;
+        this.redis = redis; this.authProperties = authProperties;
+        this.smsClient = smsClient; this.eventPublisher = eventPublisher;
+        this.consentConfigurationService = consentConfigurationService;
+    }
+
+    @Transactional
+    public Map<String, Object> createAndDispatch(UUID planId, ConsentPackageRequest request) {
+        OperationPlan plan = requirePlan(planId);
+        if (plan.getRosterLockedAt() == null) throw new AppException("CONSENT_ROSTER_NOT_LOCKED", "Roster must be locked before sending consent", HttpStatus.CONFLICT);
+        validateScopes(request.scopeDescriptions().keySet());
+        Map<String, Object> consentPackage = new LinkedHashMap<>();
+        consentPackage.put("version", request.version().trim()); consentPackage.put("title", request.title().trim());
+        consentPackage.put("noticeText", request.noticeText().trim()); consentPackage.put("deadlineAt", request.deadlineAt());
+        consentPackage.put("scopeDescriptions", request.scopeDescriptions()); consentPackage.put("createdAt", Instant.now().toString());
+        plan.setParentConsentPackage(consentPackage); planRepository.save(plan);
+
+        String publicBaseUrl = consentConfigurationService.publicBaseUrl();
+        List<BookingRosterStudent> activeStudents = studentRepository.findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
+        Set<UUID> requestedIds = request.rosterStudentIds();
+        List<BookingRosterStudent> students = activeStudents.stream()
+                .filter(student -> requestedIds.contains(student.getId()))
+                .toList();
+        if (students.size() != requestedIds.size()) {
+            throw new AppException("CONSENT_RECIPIENTS_INVALID",
+                    "One or more selected students are not active members of this roster", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        int linksCreated = 0;
+        String tourName = tourName(planId);
+        for (BookingRosterStudent student : students) {
+            ResolvedLink resolved = findOrCreateLink(planId, student);
+            LinkRow link = resolved.link();
+            if (resolved.created()) linksCreated++;
+            String rawToken = token();
+            String url = publicBaseUrl + "/consent/" + rawToken;
+            Map<String, Object> patch = new LinkedHashMap<>();
+            patch.put("consentTokenHash", HashUtils.sha256(rawToken)); patch.put("consentPackageSnapshot", consentPackage);
+            patch.put("consentDeliveryStatus", "QUEUED"); patch.put("consentDeliveryChannels", List.of());
+            patch.put("consentQueuedAt", Instant.now().toString()); patch.put("consentSentAt", Instant.now().toString());
+            patch.put("consentStatus", "PENDING"); patch.put("consentRespondedAt", null);
+            updateAttrs(link.id(), patch);
+            eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(link.id(), link.accountId(), student.getId(),
+                    planId, student.getParentEmail(), student.getParentPhone(), student.getFullName(), tourName, url));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("version", request.version());
+        result.put("totalStudents", students.size());
+        result.put("queued", students.size());
+        result.put("sent", 0);
+        result.put("linksCreated", linksCreated);
+        result.put("skippedWithoutParentLink", 0);
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> statuses(UUID planId) {
+        requirePlan(planId);
+        return jdbc.query("""
+                SELECT brs.id, brs.full_name_encrypted, brs.full_name_masked, brs.class_name,
+                       (NULLIF(brs.parent_email_encrypted, '') IS NOT NULL) has_parent_email,
+                       (NULLIF(brs.parent_phone_encrypted, '') IS NOT NULL) has_parent_phone,
+                       COALESCE(pl.attrs->>'consentStatus','PENDING') consent_status,
+                       pl.attrs->>'consentSentAt' sent_at, pl.attrs->>'consentRespondedAt' responded_at,
+                       pl.attrs->>'consentDeliveryStatus' delivery_status,
+                       pl.attrs->>'consentDeliveryChannels' delivery_channels
+                FROM booking_roster_students brs
+                LEFT JOIN LATERAL (
+                    SELECT candidate.attrs
+                    FROM parent_links candidate
+                    WHERE candidate.operation_plan_id=brs.operation_plan_id
+                      AND candidate.roster_student_id=brs.id
+                      AND candidate.link_type='TRIP' AND candidate.status='ACTIVE'
+                    ORDER BY candidate.updated_at DESC
+                    LIMIT 1
+                ) pl ON true
+                WHERE brs.operation_plan_id=? AND brs.roster_status='ACTIVE'
+                ORDER BY brs.class_name, brs.row_number
+                """, (rs, n) -> {
+                    String fullName = decrypt(rs.getString("full_name_encrypted"));
+                    if (!StringUtils.hasText(fullName)) fullName = rs.getString("full_name_masked");
+                    return Map.of(
+                            "rosterStudentId", rs.getObject("id", UUID.class), "studentName", String.valueOf(value(fullName)),
+                            "className", rs.getString("class_name") == null ? "" : rs.getString("class_name"),
+                            "hasParentEmail", rs.getBoolean("has_parent_email"), "hasParentPhone", rs.getBoolean("has_parent_phone"),
+                            "status", rs.getString("consent_status"), "sentAt", value(rs.getString("sent_at")),
+                            "respondedAt", value(rs.getString("responded_at")),
+                            "deliveryStatus", value(rs.getString("delivery_status")),
+                            "deliveryChannels", value(rs.getString("delivery_channels")));
+                }, planId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> statusesForSchool(UUID planId, UUID schoolRepresentativeProfileId) {
+        Boolean allowed = jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM operation_plans op JOIN bookings b ON b.id=op.booking_id
+                  JOIN school_representative_profiles srp ON srp.school_id=b.school_id
+                  WHERE op.id=? AND srp.id=?)
+                """, Boolean.class, planId, schoolRepresentativeProfileId);
+        if (!Boolean.TRUE.equals(allowed)) throw new AppException("CONSENT_STATUS_FORBIDDEN", "Operation plan does not belong to this school", HttpStatus.FORBIDDEN);
+        return statuses(planId);
+    }
+
+    @Transactional
+    public Map<String, Object> open(String token) {
+        PublicLink link = requireLink(token);
+        jdbc.update("UPDATE parent_links SET attrs=jsonb_set(attrs,'{consentOpenedAt}',to_jsonb(?::text),true),updated_at=now() WHERE id=?",
+                Instant.now().toString(), link.linkId());
+        Map<String, Object> out = new LinkedHashMap<>(link.snapshot());
+        out.put("studentName", link.studentName()); out.put("tourName", link.tourName()); out.put("phoneMasked", link.phoneMasked());
+        out.put("status", link.status());
+        return out;
+    }
+
+    public Map<String, Object> sendOtp(String token) {
+        PublicLink link = requireLink(token);
+        if (!StringUtils.hasText(link.phone())) throw new AppException("CONSENT_PHONE_MISSING", "Roster parent phone is missing", HttpStatus.BAD_REQUEST);
+        String key = HashUtils.sha256(token);
+        String otp = otp(); Duration ttl = Duration.ofSeconds(authProperties.otp().ttlSeconds());
+        redis.opsForValue().set(OTP_PREFIX + key, HashUtils.sha256(key + ":" + otp), ttl);
+        redis.delete(ATTEMPT_PREFIX + key); smsClient.sendOtp(link.phone(), otp);
+        return Map.of("phoneMasked", link.phoneMasked(), "ttlSeconds", ttl.toSeconds());
+    }
+
+    @Transactional
+    public List<AuthorizationRecordResponse> submit(String token, PublicConsentSubmitRequest request) {
+        PublicLink link = requireLink(token); validateScopes(request.scopes().keySet());
+        String key = HashUtils.sha256(token); String stored = redis.opsForValue().get(OTP_PREFIX + key);
+        if (stored == null) throw new AppException("CONSENT_OTP_EXPIRED", "Consent OTP expired", HttpStatus.BAD_REQUEST);
+        if (!stored.equals(HashUtils.sha256(key + ":" + request.otpCode()))) {
+            Long attempts = redis.opsForValue().increment(ATTEMPT_PREFIX + key);
+            if (attempts != null && attempts >= authProperties.otp().maxAttempts()) redis.delete(OTP_PREFIX + key);
+            throw new AppException("CONSENT_OTP_INVALID", "Consent OTP is incorrect", HttpStatus.BAD_REQUEST);
+        }
+        Map<String, Object> proof = Map.of("otpTransactionId", UUID.randomUUID().toString(), "tokenHash", key,
+                "noticeSnapshot", link.snapshot(), "verifiedAt", Instant.now().toString());
+        List<AuthorizationRecordResponse> result = authorizationService.recordParentTripConsents(
+                link.planId(), link.studentId(), link.accountId(), String.valueOf(link.snapshot().get("version")), request.scopes(), proof);
+        boolean declined = request.scopes().values().stream().anyMatch(v -> !Boolean.TRUE.equals(v));
+        updateAttrs(link.linkId(), Map.of("consentStatus", declined ? "DECLINED" : "CONFIRMED",
+                "consentRespondedAt", Instant.now().toString()));
+        redis.delete(OTP_PREFIX + key); redis.delete(ATTEMPT_PREFIX + key);
+        return result;
+    }
+
+    private ResolvedLink findOrCreateLink(UUID planId, BookingRosterStudent student) {
+        List<LinkRow> links = jdbc.query("""
+                SELECT pl.id, COALESCE(up.account_id,pl.parent_user_id) account_id FROM parent_links pl
+                LEFT JOIN user_profiles up ON up.id=pl.parent_profile_id
+                WHERE pl.operation_plan_id=? AND pl.roster_student_id=? AND pl.link_type='TRIP' AND pl.status='ACTIVE'
+                ORDER BY CASE WHEN COALESCE(up.account_id,pl.parent_user_id) IS NULL THEN 1 ELSE 0 END, pl.updated_at DESC
+                LIMIT 1
+                """, (rs,n)->new LinkRow(rs.getObject("id",UUID.class),rs.getObject("account_id",UUID.class)), planId, student.getId());
+        if (!links.isEmpty()) return new ResolvedLink(links.get(0), false);
+
+        UUID linkId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO parent_links
+                    (id, link_type, roster_student_id, operation_plan_id, school_id, status,
+                     student_display_name, linked_at, verified_by_system, attrs, created_at, updated_at)
+                VALUES (?, 'TRIP', ?, ?, ?, 'ACTIVE', ?, now(), false, '{}'::jsonb, now(), now())
+                """, linkId, student.getId(), planId, student.getSchoolId(), student.getFullName());
+        return new ResolvedLink(new LinkRow(linkId, null), true);
+    }
+
+    private PublicLink requireLink(String token) {
+        String hash = HashUtils.sha256(token);
+        List<PublicLink> rows = jdbc.query("""
+                SELECT pl.id,pl.operation_plan_id,pl.roster_student_id,COALESCE(up.account_id,pl.parent_user_id) account_id,
+                       pl.attrs,COALESCE(pl.attrs->>'consentStatus','PENDING') consent_status,
+                       brs.full_name_encrypted,brs.full_name_masked,brs.parent_phone_encrypted,brs.parent_phone_masked,
+                       COALESCE(tp.name,'Hoạt động trải nghiệm') tour_name
+                FROM parent_links pl JOIN booking_roster_students brs ON brs.id=pl.roster_student_id
+                LEFT JOIN user_profiles up ON up.id=pl.parent_profile_id JOIN operation_plans op ON op.id=pl.operation_plan_id
+                JOIN bookings b ON b.id=op.booking_id LEFT JOIN tour_packages tp ON tp.id=b.tour_package_id
+                WHERE pl.attrs->>'consentTokenHash'=? AND pl.status='ACTIVE'
+                """, (rs,n)-> {
+                    Map<String,Object> attrs = readMap(rs.getString("attrs"));
+                    String fullName = decrypt(rs.getString("full_name_encrypted"));
+                    if (!StringUtils.hasText(fullName)) fullName = rs.getString("full_name_masked");
+                    return new PublicLink(rs.getObject("id",UUID.class),rs.getObject("operation_plan_id",UUID.class),
+                            rs.getObject("roster_student_id",UUID.class),rs.getObject("account_id",UUID.class),
+                            fullName,decrypt(rs.getString("parent_phone_encrypted")),rs.getString("parent_phone_masked"),
+                            rs.getString("tour_name"),rs.getString("consent_status"), map(attrs.get("consentPackageSnapshot")));
+                }, hash);
+        if (rows.isEmpty()) throw new AppException("CONSENT_LINK_INVALID", "Consent link is invalid or expired", HttpStatus.NOT_FOUND);
+        PublicLink link=rows.get(0);
+        Object deadline = link.snapshot().get("deadlineAt");
+        if (deadline != null) {
+            try {
+                if (Instant.parse(String.valueOf(deadline)).isBefore(Instant.now())) {
+                    throw new AppException("CONSENT_LINK_EXPIRED", "Consent response deadline has passed", HttpStatus.GONE);
+                }
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // Older packages may not have an ISO deadline; keep them readable.
+            }
+        }
+        return link;
+    }
+
+    private void updateAttrs(UUID id, Map<String,Object> patch) { try { jdbc.update("UPDATE parent_links SET attrs=attrs || CAST(? AS jsonb),updated_at=now() WHERE id=?", objectMapper.writeValueAsString(patch), id); } catch(Exception e){ throw new IllegalStateException(e); } }
+    private Map<String,Object> readMap(String json) { try { return objectMapper.readValue(json,new TypeReference<>(){}); } catch(Exception e){ return new LinkedHashMap<>(); } }
+    @SuppressWarnings("unchecked") private Map<String,Object> map(Object value){ return value instanceof Map<?,?> m ? (Map<String,Object>)m : Map.of(); }
+    private String decrypt(String value){ if(!StringUtils.hasText(value)) return null; try{return new com.ventourkids.features.roster.service.AesStringConverter().convertToEntityAttribute(value);}catch(Exception e){return null;} }
+    private void validateScopes(Set<String> keys){ if(!keys.equals(SCOPES)) throw new AppException("CONSENT_SCOPES_INVALID","Exactly four consent scopes are required",HttpStatus.BAD_REQUEST); }
+    private OperationPlan requirePlan(UUID id){return planRepository.findById(id).orElseThrow(()->new AppException("OPPLAN_NOT_FOUND","Operation plan not found",HttpStatus.NOT_FOUND));}
+    private String tourName(UUID planId){return jdbc.queryForObject("SELECT COALESCE(tp.name,'Hoạt động trải nghiệm') FROM operation_plans op JOIN bookings b ON b.id=op.booking_id LEFT JOIN tour_packages tp ON tp.id=b.tour_package_id WHERE op.id=?",String.class,planId);}
+    private String token(){byte[] b=new byte[32];random.nextBytes(b);return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}
+    private String otp(){int length=authProperties.otp().length(),bound=(int)Math.pow(10,length),floor=bound/10;return String.valueOf(floor+random.nextInt(bound-floor));}
+    private Object value(String s){return s==null?"":s;}
+    private record LinkRow(UUID id,UUID accountId){}
+    private record ResolvedLink(LinkRow link, boolean created){}
+    private record PublicLink(UUID linkId,UUID planId,UUID studentId,UUID accountId,String studentName,String phone,String phoneMasked,String tourName,String status,Map<String,Object> snapshot){}
+}

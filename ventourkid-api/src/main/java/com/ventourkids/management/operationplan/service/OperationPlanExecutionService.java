@@ -166,6 +166,10 @@ public class OperationPlanExecutionService {
         if ("ATTENDANCE".equalsIgnoreCase(itemKind)) {
             return guideAttendanceStatus(planItemId, scope);
         }
+        if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
+            // Teacher-owned; guide UI only shows waiting state until teacher confirm exists.
+            return "WAITING_TEACHER";
+        }
         return guideLivestreamStatus(planItemId, scope);
     }
 

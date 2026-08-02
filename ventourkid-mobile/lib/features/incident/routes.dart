@@ -28,7 +28,13 @@ final incidentRoutes = [
     path: '/incident/create',
     builder: (context, state) {
       final tourId = state.uri.queryParameters['tourId'] ?? '';
-      return CreateIncidentScreen(tourId: tourId);
+      final reporterRole = state.uri.queryParameters['reporterRole'];
+      final studentId = state.uri.queryParameters['studentId'] ?? '';
+      return CreateIncidentScreen(
+        tourId: tourId,
+        reporterRole: reporterRole ?? 'TOUR_GUIDE',
+        initialAffectedStudentIds: studentId.isEmpty ? const [] : [studentId],
+      );
     },
   ),
   GoRoute(

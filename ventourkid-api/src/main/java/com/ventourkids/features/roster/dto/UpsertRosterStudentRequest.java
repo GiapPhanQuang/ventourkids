@@ -1,6 +1,7 @@
 package com.ventourkids.features.roster.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Email;
 
 /**
  * Manual create/update of one roster student (without re-importing Excel).
@@ -21,6 +22,8 @@ public class UpsertRosterStudentRequest {
 
     private String gender;
     private String parentName;
+    @Email
+    private String parentEmail;
     private String studentCode;
     /** Required on create unless studentCode is provided; optional on update (blank keeps existing). */
     private String identityNumber;
@@ -72,6 +75,14 @@ public class UpsertRosterStudentRequest {
 
     public void setParentName(String parentName) {
         this.parentName = parentName;
+    }
+
+    public String getParentEmail() {
+        return parentEmail;
+    }
+
+    public void setParentEmail(String parentEmail) {
+        this.parentEmail = parentEmail;
     }
 
     public String getStudentCode() {

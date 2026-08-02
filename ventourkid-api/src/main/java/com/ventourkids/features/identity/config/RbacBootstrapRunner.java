@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,9 +17,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Ensures system roles exist. New roles are seeded with default {@code ROLE_GRANTS}.
- * Existing {@code roles.permissions} are merged additively with missing default grants
- * (never removes admin customizations). {@link PermissionCatalog} is metadata only.
+ * Seeds system roles and their default {@code ROLE_GRANTS} only when the {@code roles}
+ * table is empty. Once roles exist, the database is the source of truth for RBAC grants;
+ * in particular, administrator changes must survive application restarts.
+ * {@link PermissionCatalog} is metadata only.
  */
 @Component
 public class RbacBootstrapRunner implements ApplicationRunner {
@@ -35,23 +35,12 @@ public class RbacBootstrapRunner implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        for (AccountRole accountRole : AccountRole.values()) {
-            Set<String> defaults = ROLE_GRANTS.getOrDefault(accountRole, Set.of());
-            Role role = roleRepository.findByCode(accountRole.name())
-                    .orElseGet(() -> roleRepository.save(newRole(accountRole)));
-            mergeMissingPermissions(role, defaults);
-        }
-    }
-
-    private void mergeMissingPermissions(Role role, Set<String> defaults) {
-        LinkedHashSet<String> merged = new LinkedHashSet<>(role.getPermissions());
-        int before = merged.size();
-        merged.addAll(defaults);
-        if (merged.size() == before) {
+        if (roleRepository.count() > 0) {
             return;
         }
-        role.setPermissions(new ArrayList<>(merged));
-        roleRepository.save(role);
+        for (AccountRole accountRole : AccountRole.values()) {
+            roleRepository.save(newRole(accountRole));
+        }
     }
 
     private Role newRole(AccountRole accountRole) {
@@ -61,7 +50,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         role.setName(roleName(accountRole));
         role.setDescription(roleName(accountRole) + " account role");
         role.setSystemRole(true);
-        role.setPermissions(new ArrayList<>(ROLE_GRANTS.getOrDefault(accountRole, Set.of())));
+        role.setPermissions(List.copyOf(ROLE_GRANTS.getOrDefault(accountRole, Set.of())));
         return role;
     }
 
@@ -97,7 +86,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "INCIDENT_REPORT", "INCIDENT_VIEW", "INCIDENT_VIEW_CHILD", "INCIDENT_MANAGE"));
         grants.put(AccountRole.PARENT, union(base,
                 "TRACKING_VIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
-                "INCIDENT_VIEW_CHILD", "ATTENDANCE_OPERATE"));
+                "INCIDENT_REPORT", "INCIDENT_VIEW_CHILD", "ATTENDANCE_OPERATE"));
         grants.put(AccountRole.SCHOOL_REPRESENTATIVE, union(base,
                 "DASHBOARD_SCHOOL_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "TOUR_REQUEST_CREATE",
                 "TOUR_REQUEST_VIEW", "TOUR_REQUEST_VIEW_OWN", "ROSTER_VIEW", "DOCUMENT_REVIEW",
@@ -140,7 +129,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
-                "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
+                "FACE_ENROLLMENT_CAPTURE", "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         grants.put(AccountRole.TOUR_GUIDE, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",

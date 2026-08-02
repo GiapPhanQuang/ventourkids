@@ -55,18 +55,15 @@ public class TrackerAssignmentService {
             if (!consentGateService.isAuthorized(
                     request.getOperationPlanId(),
                     rosterStudentId,
-                    com.ventourkids.features.authorization.entity.AuthorizationScope.INDIVIDUAL_TRACKER)) {
+                    com.ventourkids.features.authorization.entity.AuthorizationScope.GPS_TRACKING)) {
                 throw new IllegalArgumentException(
-                        "SELECTED_STUDENT requires INDIVIDUAL_TRACKER authorization record for this tour");
+                        "SELECTED_STUDENT requires GPS_TRACKING authorization record for this tour");
             }
         }
 
-        // Deactivate previous active assignment for this device if exists (legacy rows).
-        trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId())
-                .ifPresent(existing -> {
-                    existing.setActive(false);
-                    trackerAssignmentRepository.save(existing);
-                });
+        // Deactivate any prior active row for this device and flush BEFORE insert so the
+        // partial unique index uq_tracker_assignments_active_device is free in this transaction.
+        trackerAssignmentRepository.deactivateActiveByDeviceId(device.getId(), Instant.now());
 
         TrackerAssignment assignment = TrackerAssignment.builder()
                 .deviceId(device.getId())
@@ -87,7 +84,7 @@ public class TrackerAssignmentService {
                 .etaByCheckpoint("{}")
                 .build();
 
-        assignment = trackerAssignmentRepository.save(assignment);
+        assignment = trackerAssignmentRepository.saveAndFlush(assignment);
 
         return mapToResponse(assignment, device.getDeviceCode());
     }

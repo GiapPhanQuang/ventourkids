@@ -127,6 +127,11 @@ class AuthRepositoryImpl implements AuthRepository {
     return _tokenStorage.getUserRole();
   }
 
+  @override
+  Future<String?> getAccountId() async {
+    return _tokenStorage.getAccountId();
+  }
+
   Future<T> _guard<T>(
     Future<T> Function() action, {
     required String fallbackMessage,

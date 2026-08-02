@@ -125,7 +125,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
           activityId: _activityFilterId.isEmpty ? null : _activityFilterId,
           filter: _filter,
           studentId: _filter == 'MY_CHILD' ? _linkedStudentId : null,
-          studentName: _filter == 'MY_CHILD' && _linkedStudentId == null
+          studentName: _filter == 'MY_CHILD' && _studentFilterName.isNotEmpty
               ? _studentFilterName
               : null,
         );
@@ -912,6 +912,7 @@ class _MediaDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isVideo = item.mediaType.toUpperCase() == 'VIDEO';
+    final imageUrl = resolveMediaUrl(item.fileUrl);
     final title = item.caption?.trim().isNotEmpty == true
         ? item.caption!.trim()
         : isVideo
@@ -954,10 +955,7 @@ class _MediaDetailSheet extends StatelessWidget {
                       size: 72,
                     ),
                   )
-                : _FaceOverlayImage(
-                    url: resolveMediaUrl(item.fileUrl),
-                    matches: item.faceMatches,
-                  ),
+                : _FaceOverlayImage(url: imageUrl, matches: item.faceMatches),
           ),
           if (item.faceMatches.isNotEmpty)
             Flexible(
@@ -1031,6 +1029,12 @@ class _FaceOverlayImageState extends State<_FaceOverlayImage> {
     if (listener != null) {
       _stream?.removeListener(listener);
     }
+    if (!isViewableMediaUrl(widget.url)) {
+      setState(() => _imageSize = null);
+      _stream = null;
+      _listener = null;
+      return;
+    }
     final provider = NetworkImage(widget.url);
     final stream = provider.resolve(const ImageConfiguration());
     final nextListener = ImageStreamListener((info, _) {
@@ -1049,6 +1053,9 @@ class _FaceOverlayImageState extends State<_FaceOverlayImage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!isViewableMediaUrl(widget.url)) {
+      return const _ImageFallback(color: Colors.white70);
+    }
     return InteractiveViewer(
       minScale: 1,
       maxScale: 4,
@@ -1165,6 +1172,7 @@ class _MediaTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bestMatch = item.faceMatches.isEmpty ? null : item.faceMatches.first;
+    final imageUrl = resolveMediaUrl(item.fileUrl);
     return Material(
       color: AppTheme.surfaceLowest,
       borderRadius: BorderRadius.circular(8),
@@ -1189,8 +1197,9 @@ class _MediaTile extends StatelessWidget {
                           size: 48,
                         ),
                       )
-                    : Image.network(
-                        resolveMediaUrl(item.fileUrl),
+                    : isViewableMediaUrl(imageUrl)
+                    ? Image.network(
+                        imageUrl,
                         fit: BoxFit.cover,
                         loadingBuilder: (context, child, progress) {
                           if (progress == null) return child;
@@ -1198,7 +1207,8 @@ class _MediaTile extends StatelessWidget {
                         },
                         errorBuilder: (context, error, stackTrace) =>
                             const _ImageFallback(),
-                      ),
+                      )
+                    : const _ImageFallback(),
               ),
               Padding(
                 padding: const EdgeInsets.all(10),

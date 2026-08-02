@@ -76,6 +76,7 @@ class AccompanyingImportParseTest {
     void parsesVietnameseRoleAliases() {
         AccompanyingTemplateValidator validator = new AccompanyingTemplateValidator();
         assertThat(validator.parseRole("GV")).isEqualTo(AccompanyingParticipantRole.TEACHER);
+        assertThat(validator.parseRole("GVCN")).isEqualTo(AccompanyingParticipantRole.HOMEROOM_TEACHER);
         assertThat(validator.parseRole("PH đi cùng")).isEqualTo(AccompanyingParticipantRole.ACCOMPANYING_PARENT);
         assertThat(validator.parseRole("HDV")).isEqualTo(AccompanyingParticipantRole.TOUR_GUIDE);
         assertThat(validator.parseRole("Y tế")).isEqualTo(AccompanyingParticipantRole.MEDICAL_STAFF);

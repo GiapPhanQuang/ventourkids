@@ -32,6 +32,7 @@ Recent reference scripts for the DB refactor:
 
 - `V56__face_embedding_source_metadata.sql` - stores source `image_id`/`face_sample_id`, model info, and metadata on `face_embedding`
 - `V67__ai_knowledge_chunk_document_metadata.sql` - links RAG knowledge chunks directly to `document_metadata`
+- `V74__accompanying_homeroom_teacher_role.sql` - permits `HOMEROOM_TEACHER` (GVCN) in the roster accompanying-role constraint
 
 Consolidated storage (no dedicated tables):
 

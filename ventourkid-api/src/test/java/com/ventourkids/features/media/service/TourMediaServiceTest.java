@@ -22,6 +22,7 @@ import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
+import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -62,6 +63,7 @@ class TourMediaServiceTest {
     private final FaceVectorService faceVectorService = mock(FaceVectorService.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final NotificationService notificationService = mock(NotificationService.class);
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
@@ -88,6 +90,7 @@ class TourMediaServiceTest {
                 kafkaEventPublisher,
                 new MediaMetrics(meterRegistry),
                 jdbcTemplate,
+                notificationService,
                 false,
                 true,
                 consentGateService);

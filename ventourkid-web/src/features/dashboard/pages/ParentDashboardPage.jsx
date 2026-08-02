@@ -32,6 +32,7 @@ import PendingTripLinkSection from '../components/parent/PendingTripLinkSection'
 import TripLinkOtpDialog from '../components/parent/TripLinkOtpDialog'
 import ActivityStudentLinkDialog from '../components/parent/ActivityStudentLinkDialog'
 import FaceEnrollmentDialog from '../components/parent/FaceEnrollmentDialog'
+import TripConsentDialog from '../components/parent/TripConsentDialog'
 import ParentLivestreamPickerDialog from '../../livestream/components/ParentLivestreamPickerDialog'
 import { useParentActiveLivestreams } from '../../livestream/hooks/useParentActiveLivestreams'
 
@@ -92,6 +93,7 @@ function ParentDashboardPage() {
   const [checkingProfile, setCheckingProfile] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
   const [faceEnrollmentOpen, setFaceEnrollmentOpen] = useState(false)
+  const [tripConsentOpen, setTripConsentOpen] = useState(false)
   const [livePickerOpen, setLivePickerOpen] = useState(false)
   const [livePickerSessions, setLivePickerSessions] = useState([])
   const [openingLive, setOpeningLive] = useState(false)
@@ -105,6 +107,7 @@ function ParentDashboardPage() {
   const [mediaPage, setMediaPage] = useState(0)
   const [mediaTourId, setMediaTourId] = useState('')
   const [mediaSearchTerm, setMediaSearchTerm] = useState('')
+  const [debouncedMediaSearchTerm, setDebouncedMediaSearchTerm] = useState('')
 
   const selectedChild = useMemo(
     () => children.find((child) => child.childLinkKey === selectedChildKey) || children[0] || null,
@@ -227,7 +230,15 @@ function ParentDashboardPage() {
   useEffect(() => {
     setMediaTourId('')
     setMediaSearchTerm('')
+    setDebouncedMediaSearchTerm('')
   }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedMediaSearchTerm(mediaSearchTerm.trim())
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [mediaSearchTerm])
 
   useEffect(() => {
     if (!selectedChild?.rosterStudentId) {
@@ -243,6 +254,7 @@ function ParentDashboardPage() {
     setMediaPage(0)
     getChildMedia(selectedChild.rosterStudentId, {
       tourId: mediaTourId || undefined,
+      studentName: debouncedMediaSearchTerm || undefined,
       page: 0,
       size: MEDIA_PAGE_SIZE,
     })
@@ -259,7 +271,7 @@ function ParentDashboardPage() {
     return () => {
       active = false
     }
-  }, [mediaTourId, selectedChild?.rosterStudentId])
+  }, [debouncedMediaSearchTerm, mediaTourId, selectedChild?.rosterStudentId])
 
   const handleLoadMoreMedia = useCallback(async () => {
     if (!selectedChild?.rosterStudentId || mediaLoadingMore) return
@@ -268,6 +280,7 @@ function ParentDashboardPage() {
     try {
       const raw = await getChildMedia(selectedChild.rosterStudentId, {
         tourId: mediaTourId || undefined,
+        studentName: debouncedMediaSearchTerm || undefined,
         page: nextPage,
         size: MEDIA_PAGE_SIZE,
       })
@@ -282,7 +295,7 @@ function ParentDashboardPage() {
     } finally {
       setMediaLoadingMore(false)
     }
-  }, [mediaLoadingMore, mediaPage, mediaTourId, selectedChild])
+  }, [debouncedMediaSearchTerm, mediaLoadingMore, mediaPage, mediaTourId, selectedChild])
 
   const handleOpenLinkModal = async () => {
     setCheckingProfile(true)
@@ -463,6 +476,11 @@ function ParentDashboardPage() {
                 watchingLive={openingLive}
                 onWatchLive={handleWatchLive}
               />
+              {currentTour?.tour_id && (
+                <Button sx={{ mt: 2 }} variant="outlined" onClick={() => setTripConsentOpen(true)}>
+                  Xem và xác nhận đồng thuận dữ liệu
+                </Button>
+              )}
 
               <TourHistoryList history={tourHistory} />
             </Grid>
@@ -529,6 +547,7 @@ function ParentDashboardPage() {
           await refreshChildren()
         }}
       />
+      <TripConsentDialog open={tripConsentOpen} child={selectedChild} tour={currentTour} onClose={() => setTripConsentOpen(false)} onSaved={() => setToastMessage('Đã lưu đồng thuận dữ liệu.')} />
 
       <ParentLivestreamPickerDialog
         open={livePickerOpen}

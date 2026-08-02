@@ -47,7 +47,6 @@ class RosterImportServiceTest {
     private final RosterImportBatchService batchService = mock(RosterImportBatchService.class);
     private final RosterRowValidator rowValidator = mock(RosterRowValidator.class);
     private final AccompanyingRowValidator accompanyingRowValidator = mock(AccompanyingRowValidator.class);
-    private final RosterDuplicateDetector duplicateDetector = mock(RosterDuplicateDetector.class);
     private final AccompanyingDuplicateDetector accompanyingDuplicateDetector = mock(AccompanyingDuplicateDetector.class);
     private final BookingRosterService bookingRosterService = mock(BookingRosterService.class);
     private final BookingRosterAccompanyingService accompanyingService = mock(BookingRosterAccompanyingService.class);
@@ -80,7 +79,7 @@ class RosterImportServiceTest {
         batch = new RosterImportBatch(booking, schoolId, UUID.randomUUID(), "file.csv", "hash",
                 Instant.now().plusSeconds(86400));
         service = new RosterImportService(fileValidator, parser, identityService, bookingRepository, batchService,
-                rowValidator, accompanyingRowValidator, duplicateDetector, accompanyingDuplicateDetector,
+                rowValidator, accompanyingRowValidator, accompanyingDuplicateDetector,
                 new ClassNameNormalizer(), bookingRosterService, accompanyingService, auditService,
                 authorizationService, retentionProperties, transactionManager,
                 bookingVersionRepository, operationPlanRepository, operationPlanService,
@@ -97,9 +96,6 @@ class RosterImportServiceTest {
         when(batchService.createStartedBatch(eq(booking), eq(schoolId), any(), eq("file.csv"), any(), any()))
                 .thenReturn(batch);
         when(batchService.findById(batch.getId())).thenReturn(batch);
-        when(duplicateDetector.duplicateInFile(any(), any(), any(), any())).thenReturn(Optional.empty());
-        when(duplicateDetector.loadExistingActive(operationPlan.getId()))
-                .thenReturn(RosterDuplicateDetector.ExistingRosterIndex.empty());
         when(accompanyingDuplicateDetector.duplicateInFile(any(), any(), any())).thenReturn(Optional.empty());
         when(accompanyingDuplicateDetector.loadExistingActive(operationPlan.getId()))
                 .thenReturn(AccompanyingDuplicateDetector.ExistingAccompanyingIndex.empty());

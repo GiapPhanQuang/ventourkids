@@ -23,4 +23,6 @@ abstract interface class AuthRepository {
   Future<bool> isAuthenticated();
 
   Future<String?> getUserRole();
+
+  Future<String?> getAccountId();
 }

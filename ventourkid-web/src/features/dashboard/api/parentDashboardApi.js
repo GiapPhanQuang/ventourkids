@@ -41,6 +41,14 @@ export const getChildTourHistory = async (rosterStudentId, params = {}) =>
 export const getChildMedia = async (rosterStudentId, params = {}) =>
   unwrap(await axiosClient.get(`/v1/parents/children/${rosterStudentId}/media`, { params }))
 
+export const submitTripConsents = async (rosterStudentId, payload) =>
+  unwrap(await axiosClient.post(`/v1/parents/children/${rosterStudentId}/trip-consents`, payload))
+
+export const sendTripConsentOtp = async (rosterStudentId, operationPlanId) =>
+  unwrap(await axiosClient.post(`/v1/parents/children/${rosterStudentId}/trip-consents/otp`, null, {
+    params: { operationPlanId },
+  }))
+
 const buildFaceMultiAngleFormData = (rosterStudentId, captures = {}) => {
   const formData = new FormData()
   formData.append('studentId', rosterStudentId)

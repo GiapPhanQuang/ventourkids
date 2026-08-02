@@ -8,5 +8,10 @@ public record ActiveAttendanceItineraryResponse(
         List<UUID> myVehicleIds,
         List<ActiveAttendanceItineraryVehicleResponse> vehicles,
         List<ActiveAttendanceItineraryCheckpointResponse> checkpoints,
-        List<ActiveAttendanceItineraryItemResponse> items) {
+        List<ActiveAttendanceItineraryItemResponse> items,
+        UUID operationVehicleId,
+        UUID currentCheckpointId,
+        String currentCheckpointName,
+        UUID nextCheckpointId,
+        String nextCheckpointName) {
 }

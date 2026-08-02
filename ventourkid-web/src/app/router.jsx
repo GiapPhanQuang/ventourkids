@@ -1,3 +1,5 @@
+/* eslint-disable react-refresh/only-export-components -- route configuration intentionally owns lazy page components. */
+import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 
 import DashboardLayout from './layouts/DashboardLayout'
@@ -74,10 +76,22 @@ import VehicleListPage from '../features/resource/pages/VehicleListPage'
 import VehicleDetailPage from '../features/resource/pages/VehicleDetailPage'
 import TrackerListPage from '../features/resource/pages/TrackerListPage'
 import TrackerDetailPage from '../features/resource/pages/TrackerDetailPage'
-import OperationPlanQueuePage from '../features/operation-plan/pages/OperationPlanQueuePage'
-import OperationPlanWorkspacePage from '../features/operation-plan/pages/OperationPlanWorkspacePage'
-import OperationPlanReviewQueuePage from '../features/operation-plan/pages/OperationPlanReviewQueuePage'
-import OperationPlanReviewPage from '../features/operation-plan/pages/OperationPlanReviewPage'
+import PublicConsentPage from '../features/consent/pages/PublicConsentPage'
+const OperationPlanQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanQueuePage'))
+const OperationPlanWorkspacePage = lazy(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
+const OperationPlanReviewQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewQueuePage'))
+const OperationPlanReviewPage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewPage'))
+
+function OperationPlanRouteFallback() {
+  return (
+    <div className="flex min-h-56 items-center justify-center" role="status" aria-live="polite">
+      <span className="size-7 animate-spin rounded-full border-2 border-slate-200 border-t-blue-600" aria-hidden />
+      <span className="ml-3 text-sm font-medium text-slate-600">Đang mở kế hoạch vận hành…</span>
+    </div>
+  )
+}
+
+const operationPlanRoute = (page) => <Suspense fallback={<OperationPlanRouteFallback />}>{page}</Suspense>
 
 const schoolOnly = (element, permission) => (
   <AccessRoute
@@ -117,6 +131,10 @@ export const router = createBrowserRouter([
       {
         path: '/invite/:token',
         element: <InviteLandingPage />,
+      },
+      {
+        path: '/consent/:token',
+        element: <PublicConsentPage />,
       },
       {
         path: '/forgot-password',
@@ -388,19 +406,19 @@ export const router = createBrowserRouter([
               // === Operation Plan (ADR-OPPLAN-state-machine-and-seed — KTBMS-OPPLAN-EDS-003) ===
               {
                 path: '/operator/operation-plans',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}><OperationPlanQueuePage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<OperationPlanQueuePage />)}</AccessRoute>,
               },
               {
                 path: '/operator/operation-plans/:id',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}><OperationPlanWorkspacePage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<OperationPlanWorkspacePage />)}</AccessRoute>,
               },
               {
                 path: '/tour-manager/operation-plans',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}><OperationPlanReviewQueuePage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}>{operationPlanRoute(<OperationPlanReviewQueuePage />)}</AccessRoute>,
               },
               {
                 path: '/tour-manager/operation-plans/:id/review',
-                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}><OperationPlanReviewPage /></AccessRoute>,
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}>{operationPlanRoute(<OperationPlanReviewPage />)}</AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

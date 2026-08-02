@@ -63,6 +63,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
               mobilePath.startsWith('/livestream/') ||
               mobilePath.startsWith('/attendance/') ||
               mobilePath.startsWith('/incident') ||
+              mobilePath.startsWith('/tracking') ||
               mobilePath.startsWith('/notifications'))) {
         router.push(mobilePath);
         return;

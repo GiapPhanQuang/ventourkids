@@ -83,10 +83,69 @@ public class LivestreamAccessService {
                 .orElseThrow(() -> new AppException(
                         "LIV-007", "Tour guide profile not found for this account", HttpStatus.FORBIDDEN));
 
-        if (!guideProfile.getId().equals(vehicle.getTourGuideProfileId())) {
+        if (!guideProfile.getId().equals(vehicle.getTourGuideProfileId())
+                && !isAccompanyingGuideOnVehicle(guideAccountId, tourId, operationVehicleId)) {
             throw new AppException(
                     "LIV-007", "You are not assigned to broadcast for this vehicle", HttpStatus.FORBIDDEN);
         }
+    }
+
+    /** Guide ranked on vehicle via accompanying roster (not only tour_guide_profile_id). */
+    public boolean isAccompanyingGuideOnVehicle(UUID guideAccountId, UUID tourId, UUID operationVehicleId) {
+        Boolean match = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM booking_roster_accompanying bra
+                    JOIN user_profiles guide ON guide.id = bra.user_profile_id
+                    WHERE bra.operation_plan_id = ?
+                      AND bra.operation_vehicle_id = ?
+                      AND bra.participant_role = 'TOUR_GUIDE'
+                      AND bra.roster_status = 'ACTIVE'
+                      AND guide.account_id = ?
+                      AND guide.role_type = 'TOUR_GUIDE'
+                      AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                )
+                """,
+                Boolean.class,
+                tourId,
+                operationVehicleId,
+                guideAccountId);
+        return Boolean.TRUE.equals(match);
+    }
+
+    public List<UUID> findGuideVehicleIds(UUID guideAccountId, UUID tourId) {
+        return jdbcTemplate.query("""
+                SELECT ov.id
+                FROM operation_vehicles ov
+                WHERE ov.operation_plan_id = ?
+                  AND (
+                      EXISTS (
+                          SELECT 1
+                          FROM user_profiles guide
+                          WHERE guide.id = ov.tour_guide_profile_id
+                            AND guide.account_id = ?
+                            AND guide.role_type = 'TOUR_GUIDE'
+                            AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                      )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM booking_roster_accompanying bra
+                          JOIN user_profiles guide ON guide.id = bra.user_profile_id
+                          WHERE bra.operation_plan_id = ov.operation_plan_id
+                            AND bra.operation_vehicle_id = ov.id
+                            AND bra.participant_role = 'TOUR_GUIDE'
+                            AND bra.roster_status = 'ACTIVE'
+                            AND guide.account_id = ?
+                            AND guide.role_type = 'TOUR_GUIDE'
+                            AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                      )
+                  )
+                ORDER BY ov.created_at ASC
+                """,
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                tourId,
+                guideAccountId,
+                guideAccountId);
     }
 
     public void assertCanWatch(UUID accountId, LivestreamSession session) {
@@ -116,6 +175,10 @@ public class LivestreamAccessService {
                 session.getTourId(),
                 TripFieldGrantService.CAP_LIVESTREAM_VIEW,
                 session.getOperationVehicleId())) {
+            return true;
+        }
+
+        if (hasAuthority("LIVESTREAM_VIEW") && hasActiveTeacherAssignment(accountId, session)) {
             return true;
         }
 
@@ -218,6 +281,14 @@ public class LivestreamAccessService {
     }
 
     private boolean hasStaffOverride() {
+        return hasAnyAuthority(STAFF_OVERRIDE_AUTHORITIES);
+    }
+
+    private boolean hasAuthority(String authority) {
+        return hasAnyAuthority(Set.of(authority));
+    }
+
+    private boolean hasAnyAuthority(Set<String> requiredAuthorities) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null) {
             return false;
@@ -228,11 +299,38 @@ public class LivestreamAccessService {
         }
         return authorities.stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(STAFF_OVERRIDE_AUTHORITIES::contains);
+                .anyMatch(requiredAuthorities::contains);
     }
 
     private boolean isTourGuideAccount(UUID accountId) {
         return tourGuideProfileRepository.findByAccount_Id(accountId).isPresent();
+    }
+
+    private boolean hasActiveTeacherAssignment(UUID accountId, LivestreamSession session) {
+        if (accountId == null || session == null || session.getTourId() == null) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM booking_roster_accompanying accompanying
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.account_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND (
+                        ?::uuid IS NULL
+                     OR accompanying.operation_vehicle_id IS NULL
+                     OR accompanying.operation_vehicle_id = ?::uuid
+                     OR ? = 'TOUR'
+                  )
+                """,
+                Integer.class,
+                session.getTourId(),
+                accountId,
+                session.getOperationVehicleId(),
+                session.getOperationVehicleId(),
+                session.getAudienceScope() == null ? "VEHICLE" : session.getAudienceScope().name());
+        return count != null && count > 0;
     }
 
     private boolean hasActiveParentLink(UUID accountId, UUID tourId) {

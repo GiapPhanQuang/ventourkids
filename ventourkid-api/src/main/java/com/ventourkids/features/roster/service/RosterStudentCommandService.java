@@ -105,6 +105,7 @@ public class RosterStudentCommandService {
                 row.parentName(),
                 row.parentPhone(),
                 identityService.parentPhoneHash(ctx.schoolId(), row.parentPhone()),
+                row.parentEmail(),
                 identityService.identityNumberHash(ctx.schoolId(), row),
                 identityService.fallbackKeyHash(ctx.plan().getId(), row),
                 row.notes(),
@@ -138,8 +139,14 @@ public class RosterStudentCommandService {
                     row.gender(),
                     row.parentName(),
                     row.parentPhone(),
+                    row.parentEmail(),
                     row.className(),
-                    row.notes());
+                    row.notes(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
             validateRowOrThrow(validationRow);
         } else {
             validateRowOrThrow(row);
@@ -162,6 +169,7 @@ public class RosterStudentCommandService {
                 row.parentName(),
                 row.parentPhone(),
                 identityService.parentPhoneHash(ctx.schoolId(), row.parentPhone()),
+                row.parentEmail(),
                 hashes.identityNumberHash(),
                 identityService.fallbackKeyHash(ctx.plan().getId(), row),
                 row.notes(),
@@ -236,8 +244,14 @@ public class RosterStudentCommandService {
                 blankToNull(request.getGender()),
                 blankToNull(request.getParentName()),
                 blankToNull(request.getParentPhone()),
+                blankToNull(request.getParentEmail()),
                 blankToNull(request.getClassName()),
-                blankToNull(request.getNotes()));
+                blankToNull(request.getNotes()),
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     private LocalDate parseDateOfBirth(String raw) {

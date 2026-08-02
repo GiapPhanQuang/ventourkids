@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import {
   getOperationPlanReadyCheck,
   lockOperationPlan,
@@ -165,13 +166,29 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
       </Card>
 
       {plan.status === 'APPROVED' && (
-        <Button icon={<Lock size={14} />} onClick={handleLock} disabled={!check.ready || locking}>
-          {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
-        </Button>
+        <div className="relative">
+          {locking ? (
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <InlineSpinner size={12} />
+              Đang khoá kế hoạch & kích hoạt tracker — vui lòng chờ…
+            </div>
+          ) : null}
+          <Button
+            icon={locking ? <InlineSpinner size={14} className="border-t-white" /> : <Lock size={14} />}
+            onClick={handleLock}
+            disabled={!check.ready || locking}
+          >
+            {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
+          </Button>
+        </div>
       )}
       {plan.status === 'READY' && (
         <div className="flex flex-wrap gap-2">
-          <Button icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
+          <Button
+            icon={starting ? <InlineSpinner size={14} className="border-t-white" /> : <Play size={14} />}
+            onClick={handleStart}
+            disabled={starting}
+          >
             {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
           </Button>
           <Link
@@ -184,7 +201,11 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
       )}
       {plan.status === 'IN_PROGRESS' && (
         <div className="flex flex-wrap gap-2">
-          <Button icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
+          <Button
+            icon={completing ? <InlineSpinner size={14} className="border-t-white" /> : <Flag size={14} />}
+            onClick={handleComplete}
+            disabled={completing}
+          >
             {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
           </Button>
           <Link

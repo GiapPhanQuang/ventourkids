@@ -8,6 +8,7 @@ import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
+import '../../../livestream/data/models/livestream_setup_models.dart';
 
 class GuideDashboardPage extends ConsumerStatefulWidget {
   const GuideDashboardPage({super.key});
@@ -64,10 +65,20 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   String? get _activeTourId =>
       _selectedTourId ?? (_tours.isEmpty ? null : _tours.first.tourId);
 
+  AttendanceTour? get _activeTour {
+    final tourId = _activeTourId;
+    if (tourId == null || tourId.isEmpty) return null;
+    for (final tour in _tours) {
+      if (tour.tourId == tourId) return tour;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final unreadNotifications =
-        ref.watch(notificationRealtimeProvider).unreadCount;
+    final unreadNotifications = ref
+        .watch(notificationRealtimeProvider)
+        .unreadCount;
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -94,8 +105,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
             },
           ),
           IconButton(
+            tooltip: 'Hồ sơ',
             icon: const Icon(Iconsax.profile_circle),
-            onPressed: () {},
+            onPressed: () => context.push('/profile'),
           ),
           IconButton(
             icon: const Icon(Iconsax.logout),
@@ -134,7 +146,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 crossAxisCount: 2,
                 mainAxisSpacing: 16,
                 crossAxisSpacing: 16,
-                childAspectRatio: 1.2,
+                // Taller tiles so 2-line titles (e.g. livestream / face enroll)
+                // do not overflow on compact phones.
+                childAspectRatio: 1.05,
                 children: [
                   _buildActionCard(
                     title: 'Điểm danh',
@@ -155,8 +169,17 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    onTap: () =>
-                        _openTourScopedRoute(context, '/livestream/setup'),
+                    onTap: () => _openLivestream(context, ref),
+                  ),
+                  _buildActionCard(
+                    title: 'Đăng ký khuôn mặt',
+                    icon: Icons.face_retouching_natural_rounded,
+                    gradient: LinearGradient(
+                      colors: [Colors.purple.shade400, Colors.green.shade600],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => _openFaceEnroll(context, ref),
                   ),
                   _buildActionCard(
                     title: 'Ảnh chuyến đi',
@@ -178,6 +201,19 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                       end: Alignment.bottomRight,
                     ),
                     onTap: () => _openNewsfeed(context),
+                  ),
+                  _buildActionCard(
+                    title: 'Trợ lý AI',
+                    icon: Iconsax.message_question,
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.purple.shade400,
+                        Colors.deepPurple.shade700,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => context.push('/ai-assistant'),
                   ),
                   _buildActionCard(
                     title: 'Quản lý lịch trình',
@@ -236,6 +272,148 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     context.push('$route?tourId=$tourId');
   }
 
+  Future<String> _mobileActorRole(WidgetRef ref) async {
+    final role = await ref.read(routeGuardsProvider).userRole;
+    return role == 'TEACHER' ? 'TEACHER' : 'TOUR_GUIDE';
+  }
+
+  Future<void> _openLivestream(BuildContext context, WidgetRef ref) async {
+    final role = await _mobileActorRole(ref);
+    if (!context.mounted) return;
+    if (role == 'TEACHER') {
+      await _openTeacherLivestream(context, ref);
+      return;
+    }
+    _openTourScopedRoute(context, '/livestream/setup');
+  }
+
+  Future<void> _openTeacherLivestream(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final tourId = _activeTourId;
+    if (tourId == null || tourId.isEmpty) {
+      _showMessage(context, 'Chưa có tour đang quản lý.');
+      return;
+    }
+    try {
+      final sessions = await ref
+          .read(livestreamRepositoryProvider)
+          .getActiveLivestreams(tourId: tourId);
+      if (!context.mounted) return;
+      if (sessions.isEmpty) {
+        _showMessage(context, 'Tour này chưa có livestream đang phát.');
+        return;
+      }
+      if (sessions.length == 1) {
+        _openLivestreamSession(context, sessions.first);
+        return;
+      }
+      final selected = await showModalBottomSheet<ParentActiveLivestream>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: sessions.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (_, index) {
+              final session = sessions[index];
+              return ListTile(
+                leading: const Icon(Iconsax.video_play),
+                title: Text(session.title ?? session.tourName),
+                subtitle: Text(session.subtitle),
+                onTap: () => Navigator.of(sheetContext).pop(session),
+              );
+            },
+          ),
+        ),
+      );
+      if (!context.mounted || selected == null) return;
+      _openLivestreamSession(context, selected);
+    } on Object catch (_) {
+      if (context.mounted) {
+        _showMessage(context, 'Không thể tải livestream đang phát.');
+      }
+    }
+  }
+
+  void _openLivestreamSession(
+    BuildContext context,
+    ParentActiveLivestream session,
+  ) {
+    context.push(
+      '/livestream/watch',
+      extra: {
+        'tourId': session.tourId,
+        'sessionId': session.sessionId,
+        'title': session.title ?? session.tourName,
+        'viewerRole': 'TEACHER',
+        'viewerName': 'Giáo viên',
+      },
+    );
+  }
+
+  Future<void> _openFaceEnroll(BuildContext context, WidgetRef ref) async {
+    final tour = _activeTour;
+    if (tour == null || tour.tourId.isEmpty) {
+      _showMessage(context, 'Chưa có tour đang quản lý.');
+      return;
+    }
+    try {
+      final students = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .refreshStudents(tour.tourId);
+      if (!context.mounted) return;
+      if (students.isEmpty) {
+        _showMessage(context, 'Tour này chưa có danh sách học sinh.');
+        return;
+      }
+      final selected = await showModalBottomSheet<AttendanceStudent>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: students.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (_, index) {
+              final student = students[index];
+              return ListTile(
+                leading: const Icon(Icons.face_retouching_natural_rounded),
+                title: Text(student.fullName),
+                subtitle: Text(student.className ?? 'Học sinh trong tour'),
+                onTap: () => Navigator.of(sheetContext).pop(student),
+              );
+            },
+          ),
+        ),
+      );
+      if (!context.mounted || selected == null) return;
+      _openFaceEnrollForStudent(context, tour, selected);
+    } on Object catch (_) {
+      if (context.mounted) {
+        _showMessage(context, 'Không thể tải danh sách học sinh.');
+      }
+    }
+  }
+
+  void _openFaceEnrollForStudent(
+    BuildContext context,
+    AttendanceTour tour,
+    AttendanceStudent student,
+  ) {
+    context.push(
+      '/face-enroll',
+      extra: {
+        'studentId': student.rosterStudentId,
+        'schoolId': tour.schoolId ?? '',
+        'operationPlanId': tour.tourId,
+        'studentName': student.fullName,
+      },
+    );
+  }
+
   void _openNewsfeed(BuildContext context) {
     final tourId = _activeTourId;
     if (tourId == null || tourId.isEmpty) {
@@ -255,6 +433,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       },
     );
     context.push(uri.toString());
+  }
+
+  void _showMessage(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildTourSection() {
@@ -413,27 +597,32 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           highlightColor: Colors.white.withValues(alpha: 0.2),
           splashColor: Colors.white.withValues(alpha: 0.2),
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.25),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, size: 32, color: Colors.white),
+                  child: Icon(icon, size: 28, color: Colors.white),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: Colors.white,
-                    letterSpacing: 0,
+                const SizedBox(height: 10),
+                Flexible(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      height: 1.2,
+                      color: Colors.white,
+                      letterSpacing: 0,
+                    ),
                   ),
                 ),
               ],

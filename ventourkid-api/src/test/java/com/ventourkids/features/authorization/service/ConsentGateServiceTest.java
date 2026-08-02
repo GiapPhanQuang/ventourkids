@@ -62,11 +62,11 @@ class ConsentGateServiceTest {
         UUID studentId = UUID.randomUUID();
         AuthorizationRecord row = new AuthorizationRecord();
         when(authorizationRecordRepository.findAuthorizedStudents(
-                planId, List.of(studentId), AuthorizationScope.INDIVIDUAL_TRACKER))
+                planId, List.of(studentId), AuthorizationScope.GPS_TRACKING))
                 .thenReturn(List.of(row));
 
         assertThat(consentGateService.anyAuthorized(
-                planId, List.of(studentId), AuthorizationScope.INDIVIDUAL_TRACKER))
+                planId, List.of(studentId), AuthorizationScope.GPS_TRACKING))
                 .isTrue();
     }
 }

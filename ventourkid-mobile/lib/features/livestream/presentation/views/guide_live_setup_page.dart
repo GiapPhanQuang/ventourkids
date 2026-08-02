@@ -20,11 +20,13 @@ class GuideLiveSetupPage extends ConsumerStatefulWidget {
     required this.tourId,
     this.initialPlanItemId,
     this.fromItinerary = false,
+    this.retryStream = false,
   });
 
   final String tourId;
   final String? initialPlanItemId;
   final bool fromItinerary;
+  final bool retryStream;
 
   @override
   ConsumerState<GuideLiveSetupPage> createState() => _GuideLiveSetupPageState();
@@ -257,9 +259,11 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
       backgroundColor: Colors.black,
       appBar: AppBar(
         leading: buildAppBackLeading(context, color: Colors.white),
-        title: const Text(
-          'Chuẩn bị Livestream',
-          style: TextStyle(color: Colors.white),
+        title: Text(
+          widget.retryStream
+              ? 'Livestream lần 2+'
+              : 'Chuẩn bị Livestream',
+          style: const TextStyle(color: Colors.white),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -358,15 +362,45 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
                         color: Colors.blue,
                       ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'Chuẩn bị phát sóng',
+                    Text(
+                      widget.retryStream
+                          ? 'Phát sóng lại (phiên mới)'
+                          : 'Chuẩn bị phát sóng',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
                     ),
+                    if (widget.retryStream) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.deepOrange.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.deepOrange.shade200.withValues(
+                              alpha: 0.7,
+                            ),
+                          ),
+                        ),
+                        child: const Text(
+                          'Đây là livestream lần tiếp theo tại mốc lịch trình này — '
+                          'không phải tiếp tục phiên cũ.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -462,9 +496,11 @@ class _GuideLiveSetupPageState extends ConsumerState<GuideLiveSetupPage> {
               ),
               child: state.isLoading
                   ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text(
-                      'Bắt đầu phát',
-                      style: TextStyle(
+                  : Text(
+                      widget.retryStream
+                          ? 'Bắt đầu phát lần 2+'
+                          : 'Bắt đầu phát',
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),

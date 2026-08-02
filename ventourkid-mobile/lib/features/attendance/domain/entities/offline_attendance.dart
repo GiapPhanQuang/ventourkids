@@ -280,10 +280,13 @@ class OfflineAttendanceMark {
     );
   }
 
-  OfflineAttendanceMark copyWith({String? syncResult}) {
+  OfflineAttendanceMark copyWith({
+    String? attendanceSessionId,
+    String? syncResult,
+  }) {
     return OfflineAttendanceMark(
       localId: localId,
-      attendanceSessionId: attendanceSessionId,
+      attendanceSessionId: attendanceSessionId ?? this.attendanceSessionId,
       planItemId: planItemId,
       rosterStudentId: rosterStudentId,
       finalStatus: finalStatus,
@@ -463,6 +466,8 @@ class GuideTourItineraryCheckpoint {
     this.plannedStart,
     this.activityName,
     this.destinationName,
+    this.progressStatus = 'PENDING',
+    this.completedAt,
   });
 
   final String id;
@@ -473,6 +478,11 @@ class GuideTourItineraryCheckpoint {
   final DateTime? plannedStart;
   final String? activityName;
   final String? destinationName;
+  final String progressStatus;
+  final DateTime? completedAt;
+
+  bool get isCurrent => progressStatus.toUpperCase() == 'CURRENT';
+  bool get isCompleted => progressStatus.toUpperCase() == 'COMPLETED';
 
   factory GuideTourItineraryCheckpoint.fromJson(Map<String, dynamic> json) {
     return GuideTourItineraryCheckpoint(
@@ -484,6 +494,8 @@ class GuideTourItineraryCheckpoint {
       plannedStart: _parseDate(json['plannedStart']),
       activityName: json['activityName']?.toString(),
       destinationName: json['destinationName']?.toString(),
+      progressStatus: json['progressStatus']?.toString() ?? 'PENDING',
+      completedAt: _parseDate(json['completedAt']),
     );
   }
 }
@@ -537,7 +549,8 @@ class GuideTourItineraryItem {
       sortOrder: int.tryParse(json['sortOrder']?.toString() ?? '') ?? 0,
       required: json['required'] == true,
       executionStatus: executionStatus,
-      completed: json['completed'] == true ||
+      completed:
+          json['completed'] == true ||
           executionStatus.toUpperCase() == 'COMPLETED',
       checkpointId: json['checkpointId']?.toString(),
       checkpointName: json['checkpointName']?.toString(),
@@ -555,6 +568,7 @@ class GuideTourItineraryItem {
   String get itemKindLabel => switch (itemKind.toUpperCase()) {
     'LIVESTREAM' => 'Livestream',
     'ATTENDANCE' => 'Điểm danh',
+    'VEHICLE_INSPECTION' => 'Kiểm tra xe',
     _ => itemKind,
   };
 
@@ -563,8 +577,16 @@ class GuideTourItineraryItem {
     'IN_PROGRESS' => 'Đang thực hiện',
     'PARTIAL' => 'Một phần',
     'FAILED' => 'Chưa đạt',
+    'WAITING_TEACHER' => 'Chờ giáo viên xác nhận',
     _ => 'Chưa bắt đầu',
   };
+
+  bool get isVehicleInspection =>
+      itemKind.toUpperCase() == 'VEHICLE_INSPECTION';
+
+  bool get isAttendance => itemKind.toUpperCase() == 'ATTENDANCE';
+
+  bool get isLivestream => itemKind.toUpperCase() == 'LIVESTREAM';
 }
 
 class GuideTourItinerary {
@@ -574,6 +596,11 @@ class GuideTourItinerary {
     required this.vehicles,
     required this.checkpoints,
     required this.items,
+    this.operationVehicleId,
+    this.currentCheckpointId,
+    this.currentCheckpointName,
+    this.nextCheckpointId,
+    this.nextCheckpointName,
   });
 
   final String tourId;
@@ -581,6 +608,11 @@ class GuideTourItinerary {
   final List<GuideTourVehicle> vehicles;
   final List<GuideTourItineraryCheckpoint> checkpoints;
   final List<GuideTourItineraryItem> items;
+  final String? operationVehicleId;
+  final String? currentCheckpointId;
+  final String? currentCheckpointName;
+  final String? nextCheckpointId;
+  final String? nextCheckpointName;
 
   factory GuideTourItinerary.fromJson(Map<String, dynamic> json) {
     return GuideTourItinerary(
@@ -609,8 +641,48 @@ class GuideTourItinerary {
             ),
           )
           .toList(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
+      currentCheckpointId: json['currentCheckpointId']?.toString(),
+      currentCheckpointName: json['currentCheckpointName']?.toString(),
+      nextCheckpointId: json['nextCheckpointId']?.toString(),
+      nextCheckpointName: json['nextCheckpointName']?.toString(),
     );
   }
+
+  GuideTourItineraryCheckpoint? checkpointById(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final checkpoint in checkpoints) {
+      if (checkpoint.id == id) return checkpoint;
+    }
+    return null;
+  }
+
+  /// True when the stop is marked COMPLETED, or progress has already moved past it.
+  bool isCheckpointCompleted(String? id) {
+    final checkpoint = checkpointById(id);
+    if (checkpoint == null) return false;
+    if (checkpoint.isCompleted) return true;
+
+    final current = checkpointById(currentCheckpointId);
+    if (current != null && checkpoint.sortOrder < current.sortOrder) {
+      return true;
+    }
+
+    // No current stop left and this one isn't CURRENT → tour progressed past it.
+    if ((currentCheckpointId == null || currentCheckpointId!.isEmpty) &&
+        !checkpoint.isCurrent &&
+        checkpoints.any((c) => c.isCompleted)) {
+      return true;
+    }
+    return false;
+  }
+
+  bool isItemActionsLocked(GuideTourItineraryItem item) =>
+      isCheckpointCompleted(item.checkpointId);
+
+  bool isCheckpointCurrent(String? id) =>
+      checkpointById(id)?.isCurrent ??
+      (id != null && id.isNotEmpty && id == currentCheckpointId);
 }
 
 DateTime? _parseDate(Object? value) {
