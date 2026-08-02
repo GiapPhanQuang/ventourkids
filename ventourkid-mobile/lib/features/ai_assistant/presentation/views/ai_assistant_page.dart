@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/ai_chat.dart';
 
 class AiAssistantPage extends ConsumerStatefulWidget {
@@ -69,6 +70,7 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
+        leading: buildAppBackLeading(context),
         title: const Text(
           'Trợ lý VentourKids',
           style: TextStyle(fontWeight: FontWeight.w700),

@@ -105,8 +105,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
             },
           ),
           IconButton(
+            tooltip: 'Hồ sơ',
             icon: const Icon(Iconsax.profile_circle),
-            onPressed: () {},
+            onPressed: () => context.push('/profile'),
           ),
           IconButton(
             icon: const Icon(Iconsax.logout),
@@ -145,7 +146,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 crossAxisCount: 2,
                 mainAxisSpacing: 16,
                 crossAxisSpacing: 16,
-                childAspectRatio: 1.2,
+                // Taller tiles so 2-line titles (e.g. livestream / face enroll)
+                // do not overflow on compact phones.
+                childAspectRatio: 1.05,
                 children: [
                   _buildActionCard(
                     title: 'Điểm danh',
@@ -584,27 +587,32 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           highlightColor: Colors.white.withValues(alpha: 0.2),
           splashColor: Colors.white.withValues(alpha: 0.2),
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.25),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, size: 32, color: Colors.white),
+                  child: Icon(icon, size: 28, color: Colors.white),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: Colors.white,
-                    letterSpacing: 0,
+                const SizedBox(height: 10),
+                Flexible(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      height: 1.2,
+                      color: Colors.white,
+                      letterSpacing: 0,
+                    ),
                   ),
                 ),
               ],

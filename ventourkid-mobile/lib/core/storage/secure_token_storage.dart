@@ -61,6 +61,15 @@ class SecureTokenStorage implements TokenStorage {
     return null;
   }
 
+  @override
+  Future<String?> getPhoneNumber() async {
+    final payload = await _decodeAccessTokenPayload();
+    if (payload == null) return null;
+    final phone = payload['phoneNumber']?.toString().trim();
+    if (phone != null && phone.isNotEmpty) return phone;
+    return null;
+  }
+
   Future<Map<String, dynamic>?> _decodeAccessTokenPayload() async {
     final token = await getAccessToken();
     if (token == null) return null;

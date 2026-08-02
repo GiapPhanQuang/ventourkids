@@ -180,7 +180,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case 3:
         _showLivestream(context, ref, data);
       case 4:
-        context.go('/profile');
+        context.push('/profile');
     }
   }
 
@@ -2141,61 +2141,75 @@ class _ParentDrawer extends StatelessWidget {
               ),
             ),
             const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.home_outlined),
-              title: const Text('Trang chủ'),
-              selected: true,
-              onTap: onHome,
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.home_outlined),
+                    title: const Text('Trang chủ'),
+                    selected: true,
+                    onTap: onHome,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.add_link_outlined),
+                    title: const Text('Liên kết con'),
+                    onTap: () => onOpen(ParentQuickActionKind.linkChild),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.person_outline_rounded),
+                    title: const Text('Hồ sơ tài khoản'),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push('/profile');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.child_care_outlined),
+                    title: const Text('Hồ sơ con'),
+                    onTap: () => onOpen(ParentQuickActionKind.childProfile),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.verified_user_outlined),
+                    title: const Text('Ủy quyền'),
+                    onTap: () => onOpen(ParentQuickActionKind.authorizations),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.route_outlined),
+                    title: const Text('Chuyến đi'),
+                    onTap: () => onOpen(ParentQuickActionKind.tripInfo),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.face_retouching_natural_outlined),
+                    title: const Text('Dang ky khuon mat'),
+                    onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.photo_library_outlined),
+                    title: const Text('Media'),
+                    onTap: () => onOpen(ParentQuickActionKind.media),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.health_and_safety_outlined),
+                    title: const Text('Bao cao su co'),
+                    onTap: () => onOpen(ParentQuickActionKind.incidents),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.history_outlined),
+                    title: const Text('Lịch sử sau tour'),
+                    onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: const Text('Theo dõi hành trình'),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.go('/tracking');
+                    },
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.add_link_outlined),
-              title: const Text('Liên kết con'),
-              onTap: () => onOpen(ParentQuickActionKind.linkChild),
-            ),
-            ListTile(
-              leading: const Icon(Icons.child_care_outlined),
-              title: const Text('Hồ sơ con'),
-              onTap: () => onOpen(ParentQuickActionKind.childProfile),
-            ),
-            ListTile(
-              leading: const Icon(Icons.verified_user_outlined),
-              title: const Text('Ủy quyền'),
-              onTap: () => onOpen(ParentQuickActionKind.authorizations),
-            ),
-            ListTile(
-              leading: const Icon(Icons.route_outlined),
-              title: const Text('Chuyến đi'),
-              onTap: () => onOpen(ParentQuickActionKind.tripInfo),
-            ),
-            ListTile(
-              leading: const Icon(Icons.face_retouching_natural_outlined),
-              title: const Text('Dang ky khuon mat'),
-              onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Media'),
-              onTap: () => onOpen(ParentQuickActionKind.media),
-            ),
-            ListTile(
-              leading: const Icon(Icons.health_and_safety_outlined),
-              title: const Text('Bao cao su co'),
-              onTap: () => onOpen(ParentQuickActionKind.incidents),
-            ),
-            ListTile(
-              leading: const Icon(Icons.history_outlined),
-              title: const Text('Lịch sử sau tour'),
-              onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
-            ),
-            ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: const Text('Theo dõi hành trình'),
-              onTap: () {
-                Navigator.of(context).pop();
-                context.go('/tracking');
-              },
-            ),
-            const Spacer(),
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.logout_rounded),

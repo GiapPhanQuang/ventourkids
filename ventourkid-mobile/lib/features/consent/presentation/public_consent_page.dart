@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/widgets/app_back_leading.dart';
 
 class PublicConsentPage extends ConsumerStatefulWidget {
   const PublicConsentPage({super.key, required this.token});
@@ -145,7 +146,10 @@ class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
       data!['scopeDescriptions'] as Map? ?? {},
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Đồng thuận dữ liệu')),
+      appBar: AppBar(
+        leading: buildAppBackLeading(context),
+        title: const Text('Đồng thuận dữ liệu'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

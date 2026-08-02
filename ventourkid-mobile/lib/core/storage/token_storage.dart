@@ -12,4 +12,6 @@ abstract interface class TokenStorage {
   Future<String?> getUserRole();
 
   Future<String?> getAccountId();
+
+  Future<String?> getPhoneNumber();
 }
