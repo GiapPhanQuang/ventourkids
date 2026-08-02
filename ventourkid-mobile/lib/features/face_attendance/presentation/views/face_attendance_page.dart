@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
@@ -658,6 +659,11 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         leading: buildAppBackLeading(context),
         title: const Text('Điểm danh khuôn mặt'),
         actions: [
+          IconButton(
+            tooltip: 'Trợ lý AI',
+            onPressed: () => context.push('/ai-assistant'),
+            icon: const Icon(Icons.smart_toy_outlined),
+          ),
           IconButton(
             tooltip: 'Tải lại roster',
             onPressed: _loadingStudents || _processing ? null : _reloadRoster,

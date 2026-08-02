@@ -42,6 +42,9 @@ class FakeTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getUserRole() async => 'PARENT';
+
+  @override
+  Future<String?> getAccountId() async => null;
 }
 
 class FakeAuthRepository implements AuthRepository {
@@ -72,6 +75,9 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<String?> getUserRole() async => 'PARENT';
+
+  @override
+  Future<String?> getAccountId() async => null;
 
   @override
   Future<AcceptInvitationModel> acceptInvitation({

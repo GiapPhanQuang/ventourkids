@@ -194,6 +194,9 @@ class _FakeTokenStorage implements TokenStorage {
   }
 
   @override
+  Future<String?> getAccountId() async => null;
+
+  @override
   Future<String?> getAccessToken() async => accessToken;
 
   @override

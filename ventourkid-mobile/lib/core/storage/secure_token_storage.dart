@@ -41,6 +41,27 @@ class SecureTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getUserRole() async {
+    final payload = await _decodeAccessTokenPayload();
+    if (payload == null) return null;
+    final roles = payload['roles'];
+    if (roles is List && roles.isNotEmpty) {
+      return roles.first?.toString();
+    }
+    return null;
+  }
+
+  @override
+  Future<String?> getAccountId() async {
+    final payload = await _decodeAccessTokenPayload();
+    if (payload == null) return null;
+    final sub = payload['sub']?.toString();
+    if (sub != null && sub.isNotEmpty) return sub;
+    final accountId = payload['accountId']?.toString();
+    if (accountId != null && accountId.isNotEmpty) return accountId;
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> _decodeAccessTokenPayload() async {
     final token = await getAccessToken();
     if (token == null) return null;
 
@@ -48,16 +69,13 @@ class SecureTokenStorage implements TokenStorage {
       final parts = token.split('.');
       if (parts.length != 3) return null;
 
-      final payload = parts[1];
-      final normalizedPayload = base64Url.normalize(payload);
+      final normalizedPayload = base64Url.normalize(parts[1]);
       final decodedBytes = base64Url.decode(normalizedPayload);
       final decodedString = utf8.decode(decodedBytes);
       final json = jsonDecode(decodedString);
-
-      if (json['roles'] != null && (json['roles'] as List).isNotEmpty) {
-        return json['roles'][0] as String;
-      }
-    } catch (e) {
+      if (json is Map<String, dynamic>) return json;
+      if (json is Map) return Map<String, dynamic>.from(json);
+    } catch (_) {
       return null;
     }
     return null;

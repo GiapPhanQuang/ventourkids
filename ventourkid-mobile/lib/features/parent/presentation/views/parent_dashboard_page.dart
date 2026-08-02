@@ -54,10 +54,6 @@ class ParentDashboardPage extends ConsumerWidget {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _showComingSoon(BuildContext context, String feature) {
-    _showMessage(context, '$feature đang được phát triển.');
-  }
-
   bool _allowsMobileParentMediaUpload(ParentDashboardData data) => true;
 
   Future<String> _mobileActorRole(WidgetRef ref) async {
@@ -211,7 +207,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.trackingMap:
         context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
-        _showComingSoon(context, action.label);
+        context.push('/ai-assistant');
       case ParentQuickActionKind.faceEnroll:
         _openFaceEnroll(context, data);
     }

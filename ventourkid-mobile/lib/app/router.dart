@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:livekit_client/livekit_client.dart';
 
+import '../features/ai_assistant/presentation/views/ai_assistant_page.dart';
 import '../features/auth/domain/entities/register_draft.dart';
+import '../features/auth/domain/mobile_roles.dart';
 import '../features/auth/presentation/views/accept_invitation_page.dart';
 import '../features/auth/presentation/views/forgot_password_page.dart';
 import '../features/auth/presentation/views/login_page.dart';
@@ -45,21 +47,6 @@ bool _isPublicAuthRoute(String path) {
   return path.startsWith('/invite/') || path.startsWith('/consent/');
 }
 
-String _homeForRole(String? role) {
-  switch (role) {
-    case 'TOUR_GUIDE':
-      return '/guide/dashboard';
-    case 'TEACHER':
-      return '/guide/dashboard';
-    case 'ADMIN':
-    case 'TOUR_MANAGER':
-    case 'TOUR_OPERATOR_STAFF':
-      return '/tracking';
-    default:
-      return '/parent/dashboard';
-  }
-}
-
 final appRouterProvider = Provider<GoRouter>((ref) {
   final routeGuards = ref.watch(routeGuardsProvider);
 
@@ -73,19 +60,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (!isAuthenticated && !isAuthRoute) {
         return '/login';
       }
-      if (isAuthenticated && (isAuthRoute || path == '/home')) {
-        // Stay on invite activation while challenge is in progress.
-        if (path.startsWith('/invite/') || path.startsWith('/consent/')) {
-          return null;
-        }
+      if (isAuthenticated) {
         final role = await routeGuards.userRole;
-        return _homeForRole(role);
+        if (!isMobileAllowedRole(role)) {
+          await ref.read(authViewModelProvider.notifier).rejectIfMobileRoleBlocked();
+          return '/login';
+        }
+        if (isAuthRoute || path == '/home') {
+          // Stay on invite/consent while challenge is in progress.
+          if (path.startsWith('/invite/') || path.startsWith('/consent/')) {
+            return null;
+          }
+          return homePathForMobileRole(role);
+        }
       }
       if (isAuthenticated &&
           (path == '/face-attendance' || path == '/attendance/offline')) {
         final role = await routeGuards.userRole;
         if (role != 'TOUR_GUIDE') {
-          return _homeForRole(role);
+          return homePathForMobileRole(role);
         }
       }
       return null;
@@ -280,6 +273,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfilePage(),
+      ),
+      GoRoute(
+        path: '/ai-assistant',
+        builder: (context, state) => const AiAssistantPage(),
       ),
       GoRoute(
         path: '/media/timeline',
