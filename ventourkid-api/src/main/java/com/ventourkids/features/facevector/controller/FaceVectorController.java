@@ -181,6 +181,14 @@ public class FaceVectorController {
             @RequestParam(required = false) Integer topK,
             @RequestParam("file") MultipartFile file,
             Authentication authentication) {
+        // [FACE-DEBUG] TẠM THỜI — request từ Flutter đã tới backend
+        System.out.println("[FACE-DEBUG] >>> CONTROLLER /attendance/captures/image nhận request"
+                + " | actor=" + authentication.getName()
+                + " | tourId=" + tourId
+                + " | checkpointId=" + checkpointId
+                + " | attendanceSessionId=" + attendanceSessionId
+                + " | file=" + (file == null ? "null" : file.getOriginalFilename() + " " + file.getSize() + "B"
+                        + " type=" + file.getContentType()));
         return ApiResponse.success(
                 "Face attendance capture processed",
                 faceVectorService.captureAttendanceImage(
