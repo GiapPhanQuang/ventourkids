@@ -67,7 +67,7 @@ public class OperationPlanReadyNotificationListener {
         UUID planId = event.operationPlanId();
         Set<UUID> recipients = guideRecipientResolver.findAssignedGuideAccountIds(planId);
         if (recipients.isEmpty()) {
-            log.debug("[OpPlanNotification] No assigned guides for plan {}", planId);
+            log.info("[OpPlanNotification] No assigned guides for READY plan {} — skip TOUR_READY", planId);
             return;
         }
 
@@ -107,7 +107,10 @@ public class OperationPlanReadyNotificationListener {
         if (plan != null && plan.getBookingId() != null) {
             recipients.addAll(recipientResolver.findBookingStakeholderAccountIds(plan.getBookingId(), true, false));
         }
+        // Guides also need START/COMPLETE push (Ready already notifies them separately).
+        recipients.addAll(guideRecipientResolver.findAssignedGuideAccountIds(planId));
         if (recipients.isEmpty()) {
+            log.info("[OpPlanNotification] No recipients for plan {} lifecycle started={}", planId, started);
             return;
         }
 
@@ -124,7 +127,7 @@ public class OperationPlanReadyNotificationListener {
                 planId,
                 "OPERATION_PLAN",
                 planPayload(planId, tourName, tourDate, "/tracking?operationPlanId=" + planId,
-                        started ? "/tracking/" + planId : "/notifications"),
+                        started ? "/guide/itinerary?tourId=" + planId : "/notifications"),
                 started ? "operation_plan.started" : "operation_plan.completed",
                 recipients);
     }

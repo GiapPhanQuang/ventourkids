@@ -1,7 +1,10 @@
 package com.ventourkids.management.operationplan.service;
 
+import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -14,6 +17,7 @@ import com.ventourkids.management.operationplan.repository.OperationCheckpointRe
 import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
+import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,18 +27,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests per KTBMS-OPPLAN-TDD-002 §Nhóm E — TC-141..146 (READY validator + gates). Rewritten
- * for the operation_groups → operation_vehicles merge (see OperationVehicleRoster): "group"
- * assignment is now tracked as an active row in operation_vehicle_rosters per student, and the
- * unassigned-student count is a single repository query (countUnassignedActiveStudents).
+ * Unit tests per KTBMS-OPPLAN-TDD-002 §Nhóm E — TC-141..146 (READY validator + gates).
+ * Empty roster / empty prep / empty vehicles must NOT vacuously pass.
  */
 @ExtendWith(MockitoExtension.class)
 class OperationPlanReadyValidatorTest {
@@ -50,6 +54,8 @@ class OperationPlanReadyValidatorTest {
     @Mock
     private BookingRosterAccompanyingRepository accompanyingRepository;
     @Mock
+    private BookingRosterStudentRepository bookingRosterStudentRepository;
+    @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private InsuranceReadyGate insuranceReadyGate;
@@ -58,14 +64,25 @@ class OperationPlanReadyValidatorTest {
 
     private OperationReadyGateProperties gateProperties;
     private OperationPlanReadyValidator validator;
+    private UUID guideProfileId;
+    private UUID vehicleId;
 
     @BeforeEach
     void setUp() {
         gateProperties = new OperationReadyGateProperties();
-        validator = new OperationPlanReadyValidator(checkpointRepository, vehicleRepository, vehicleRosterRepository,
-                planItemRepository, accompanyingRepository, tourGuideProfileRepository, gateProperties,
-                insuranceReadyGate, mealAllergyReadyGate);
-        lenient().when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(any())).thenReturn(List.of());
+        validator = new OperationPlanReadyValidator(
+                checkpointRepository,
+                vehicleRepository,
+                vehicleRosterRepository,
+                planItemRepository,
+                accompanyingRepository,
+                bookingRosterStudentRepository,
+                tourGuideProfileRepository,
+                gateProperties,
+                insuranceReadyGate,
+                mealAllergyReadyGate);
+        guideProfileId = UUID.randomUUID();
+        vehicleId = UUID.randomUUID();
     }
 
     private OperationPlan makePlan() {
@@ -81,16 +98,53 @@ class OperationPlanReadyValidatorTest {
         plan.setRosterLockedAt(Instant.now());
         plan.setSchoolRosterConfirmedAt(Instant.now());
         plan.setSchoolRosterConfirmationChannel("SCHOOL_ONLINE");
+
+        OperationPrepTaskItem important = new OperationPrepTaskItem();
+        important.setId(UUID.randomUUID());
+        important.setImportant(true);
+        important.setStatus(OperationPrepTaskStatus.DONE);
+        plan.setPrepTasks(List.of(important));
+
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setVehicleType("Xe 45 chỗ");
+        vehicle.setSeatCapacity(45);
+        vehicle.setTourGuideProfileId(guideProfileId);
+
+        OperationCheckpoint checkpoint = new OperationCheckpoint();
+        checkpoint.setId(UUID.randomUUID());
+        checkpoint.setLatitude(21.02);
+        checkpoint.setLongitude(105.84);
+
+        OperationPlanItem attendance = new OperationPlanItem();
+        attendance.setId(UUID.randomUUID());
+        attendance.setTitle("Đón lên xe");
+        attendance.setItemKind("ATTENDANCE");
+        attendance.setRequired(true);
+        attendance.setAnchorCheckpointId(checkpoint.getId());
+        attendance.setPlannedStart(Instant.now());
+
+        TourGuideProfile guide = new TourGuideProfile();
+        guide.setId(guideProfileId);
+        guide.setStatus(TourGuideStatus.ACTIVE);
+
+        lenient().when(bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(
+                plan.getId(), RosterStatus.ACTIVE)).thenReturn(10L);
         lenient().when(vehicleRosterRepository.countUnassignedActiveStudents(plan.getId())).thenReturn(0L);
-        lenient().when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of());
-        lenient().when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any())).thenReturn(0L);
+        lenient().when(vehicleRosterRepository.countByOperationPlanIdAndActiveTrue(plan.getId())).thenReturn(10L);
+        lenient().when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
+                .thenReturn(List.of(vehicle));
+        lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(10L);
+        lenient().when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(any(), any()))
+                .thenReturn(0L);
+        lenient().when(tourGuideProfileRepository.findById(guideProfileId)).thenReturn(Optional.of(guide));
         lenient().when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
-                .thenReturn(List.of());
+                .thenReturn(List.of(checkpoint));
+        lenient().when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
+                .thenReturn(List.of(attendance));
         lenient().when(mealAllergyReadyGate.isSatisfied(plan.getId())).thenReturn(true);
     }
 
-    // OPPLAN-TC-146 — đủ mọi gate → ready=true.
     @Test
     void check_whenAllGatesSatisfied_returnsReady() {
         OperationPlan plan = makePlan();
@@ -102,7 +156,43 @@ class OperationPlanReadyValidatorTest {
         assertThat(result.gates()).allMatch(g -> g.passed());
     }
 
-    // OPPLAN-TC-141 — thiếu roster_locked_at → G11-roster fail.
+    @Test
+    void check_emptyActiveRoster_failsAssignmentCapacityGuideAndMeal() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        when(bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(
+                plan.getId(), RosterStatus.ACTIVE)).thenReturn(0L);
+        lenient().when(vehicleRosterRepository.countByOperationPlanIdAndActiveTrue(plan.getId())).thenReturn(0L);
+        lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(0L);
+        gateProperties.setMealAllergyEnabled(true);
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(gate(result, "G11-group").passed()).isFalse();
+        assertThat(gate(result, "G11-vehicle").passed()).isFalse();
+        assertThat(gate(result, "G11-guide").passed()).isFalse();
+        assertThat(gate(result, "G17-meal").passed()).isFalse();
+    }
+
+    @Test
+    void check_vehicleCapacityBelowStudentCount_failsG11Vehicle() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setVehicleType("Xe 30 chỗ");
+        vehicle.setSeatCapacity(30);
+        vehicle.setTourGuideProfileId(guideProfileId);
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(35L);
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(gate(result, "G11-vehicle").passed()).isFalse();
+    }
+
     @Test
     void check_missingRosterLock_failsG11Roster() {
         OperationPlan plan = makePlan();
@@ -130,7 +220,6 @@ class OperationPlanReadyValidatorTest {
         assertThat(gate(result, "G11-roster").message()).containsIgnoringCase("sĩ số");
     }
 
-    // OPPLAN-TC-142 — còn em chưa xếp xe (không có dòng operation_vehicle_rosters active) → G11-group fail.
     @Test
     void check_studentsWithoutVehicle_failsG11Group() {
         OperationPlan plan = makePlan();
@@ -143,41 +232,23 @@ class OperationPlanReadyValidatorTest {
         assertThat(gate(result, "G11-group").message()).contains("3");
     }
 
-    // OPPLAN-TC-143 — sức chứa xe < sĩ số học sinh trên xe → G11-vehicle fail.
-    @Test
-    void check_vehicleCapacityBelowStudentCount_failsG11Vehicle() {
-        OperationPlan plan = makePlan();
-        stubAllPassing(plan);
-        OperationVehicle vehicle = new OperationVehicle();
-        vehicle.setId(UUID.randomUUID());
-        vehicle.setVehicleType("Xe 30 chỗ");
-        vehicle.setSeatCapacity(30);
-        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
-        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId())).thenReturn(35L);
-
-        ReadyCheckResponse result = validator.check(plan);
-
-        assertThat(result.ready()).isFalse();
-        assertThat(gate(result, "G11-vehicle").passed()).isFalse();
-    }
-
     @Test
     void check_vehicleWithStudentsButNoCapacitySet_failsG11Vehicle() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationVehicle vehicle = new OperationVehicle();
-        vehicle.setId(UUID.randomUUID());
+        vehicle.setId(vehicleId);
         vehicle.setVehicleType("Xe 1");
         vehicle.setSeatCapacity(null);
+        vehicle.setTourGuideProfileId(guideProfileId);
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
-        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId())).thenReturn(10L);
+        when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(10L);
 
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G11-vehicle").passed()).isFalse();
     }
 
-    // OPPLAN-TC-143b — task important=true chưa DONE → G-PREP fail; task thường chưa DONE chỉ warning.
     @Test
     void check_importantPrepTaskNotDone_failsGPrepButRegularOnlyWarns() {
         OperationPlan plan = makePlan();
@@ -200,7 +271,7 @@ class OperationPlanReadyValidatorTest {
     }
 
     @Test
-    void check_onlyRegularPrepTaskPending_passesGPrepWithWarningOnly() {
+    void check_onlyRegularPrepTaskPending_failsBecauseNoImportantTask() {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationPrepTaskItem regular = new OperationPrepTaskItem();
@@ -211,8 +282,8 @@ class OperationPlanReadyValidatorTest {
 
         ReadyCheckResponse result = validator.check(plan);
 
-        assertThat(gate(result, "G-PREP").passed()).isTrue();
-        assertThat(result.warnings()).isNotEmpty();
+        assertThat(gate(result, "G-PREP").passed()).isFalse();
+        assertThat(gate(result, "G-PREP").message()).containsIgnoringCase("quan trọng");
     }
 
     @Test
@@ -220,8 +291,10 @@ class OperationPlanReadyValidatorTest {
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
         OperationVehicle vehicle = new OperationVehicle();
-        vehicle.setId(UUID.randomUUID());
-        vehicle.setTourGuideProfileId(UUID.randomUUID());
+        vehicle.setId(vehicleId);
+        vehicle.setVehicleType("Xe 45 chỗ");
+        vehicle.setSeatCapacity(45);
+        vehicle.setTourGuideProfileId(guideProfileId);
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
                 .thenReturn(List.of(vehicle));
 
@@ -244,7 +317,6 @@ class OperationPlanReadyValidatorTest {
                 .contains("audience vehicles");
     }
 
-    // OPPLAN-TC-144 — checkpoint thiếu lat/long → G-COORD fail when enabled (default on).
     @Test
     void check_coordinateGateEnabledByDefault_missingLatLng_fails() {
         OperationPlan plan = makePlan();
@@ -277,13 +349,12 @@ class OperationPlanReadyValidatorTest {
         assertThat(gate(result, "G-COORD").passed()).isTrue();
     }
 
-    // OPPLAN-TC-145 — gate bảo hiểm/bữa ăn gọi qua interface khi bật; feature-flag off → không chặn.
     @Test
     void check_insuranceGateEnabled_delegatesToInterface() {
         gateProperties.setInsuranceEnabled(true);
         OperationPlan plan = makePlan();
         stubAllPassing(plan);
-        when(insuranceReadyGate.isSatisfied(plan.getId(), plan.getPlannedDate())).thenReturn(false);
+        when(insuranceReadyGate.isSatisfied(eq(plan.getId()), eq(plan.getPlannedDate()))).thenReturn(false);
 
         ReadyCheckResponse result = validator.check(plan);
 

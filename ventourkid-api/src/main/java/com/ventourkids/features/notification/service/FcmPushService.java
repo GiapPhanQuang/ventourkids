@@ -79,12 +79,21 @@ public class FcmPushService {
     }
 
     public void pushToAccounts(Set<UUID> accountIds, NotificationResponse notification) {
-        if (!isReady() || accountIds == null || accountIds.isEmpty() || notification == null) {
+        if (!enabled) {
+            log.info("[FCM] Skip push — notification.fcm.enabled=false");
+            return;
+        }
+        if (!ready) {
+            log.warn("[FCM] Skip push — Firebase Admin not ready (check credentials path)");
+            return;
+        }
+        if (accountIds == null || accountIds.isEmpty() || notification == null) {
             return;
         }
         List<DeviceToken> tokens = deviceTokenService.findTokensForAccounts(accountIds);
         if (tokens.isEmpty()) {
-            log.debug("[FCM] No device tokens for {} accounts", accountIds.size());
+            log.info("[FCM] No device tokens for accounts {} (guide must stay logged-in on app)",
+                    accountIds);
             return;
         }
 
@@ -101,6 +110,8 @@ public class FcmPushService {
             data.put("referenceType", notification.referenceType());
         }
 
+        log.info("[FCM] Pushing '{}' to {} token(s) for {} account(s)",
+                notification.title(), tokens.size(), accountIds.size());
         for (DeviceToken deviceToken : tokens) {
             sendOne(deviceToken, notification.title(), notification.body(), data);
         }
