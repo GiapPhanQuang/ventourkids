@@ -59,6 +59,16 @@ class ParentDashboardPage extends ConsumerWidget {
 
   bool _allowsMobileParentMediaUpload(ParentDashboardData data) => true;
 
+  Future<String> _mobileActorRole(WidgetRef ref) async {
+    final role = await ref.read(routeGuardsProvider).userRole;
+    return role == 'TEACHER' ? 'TEACHER' : 'PARENT';
+  }
+
+  Future<String> _mobileActorLabel(WidgetRef ref) async {
+    final role = await _mobileActorRole(ref);
+    return role == 'TEACHER' ? 'Giáo viên' : 'Phụ huynh';
+  }
+
   void _openMediaTimeline(BuildContext context, ParentDashboardData data) {
     final uri = _mediaTimelineUri(data);
     if (uri == null) {
@@ -68,7 +78,11 @@ class ParentDashboardPage extends ConsumerWidget {
     context.push(uri.toString());
   }
 
-  void _openIncidentReport(BuildContext context, ParentDashboardData data) {
+  Future<void> _openIncidentReport(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) async {
     final tourId = _resolveTourId(data);
     if (tourId == null) {
       _showMessage(
@@ -77,11 +91,13 @@ class ParentDashboardPage extends ConsumerWidget {
       );
       return;
     }
+    final reporterRole = await _mobileActorRole(ref);
+    if (!context.mounted) return;
     final uri = Uri(
       path: '/incident/create',
       queryParameters: {
         'tourId': tourId,
-        'reporterRole': 'PARENT',
+        'reporterRole': reporterRole,
         if (data.child?.rosterStudentId?.isNotEmpty == true)
           'studentId': data.child!.rosterStudentId!,
       },
@@ -89,10 +105,16 @@ class ParentDashboardPage extends ConsumerWidget {
     context.push(uri.toString());
   }
 
-  void _openNewsfeed(BuildContext context, ParentDashboardData data) {
+  Future<void> _openNewsfeed(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) async {
     final tourId = _resolveTourId(data);
-    final queryParameters = <String, String>{'title': 'Newsfeed phụ huynh'};
-    queryParameters['actor'] = 'Phụ huynh';
+    final actorLabel = await _mobileActorLabel(ref);
+    if (!context.mounted) return;
+    final queryParameters = <String, String>{'title': 'Newsfeed $actorLabel'};
+    queryParameters['actor'] = actorLabel;
     if (tourId != null) {
       queryParameters['tourId'] = tourId;
     }
@@ -174,7 +196,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.tripInfo:
         _showTripInfo(context, ref, data);
       case ParentQuickActionKind.incidents:
-        _showIncidents(context, data);
+        _showIncidents(context, ref, data);
       case ParentQuickActionKind.mediaUpload:
         _showMediaUpload(context, data);
       case ParentQuickActionKind.livestream:
@@ -184,7 +206,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.media:
         _openMediaTimeline(context, data);
       case ParentQuickActionKind.newsfeed:
-        _openNewsfeed(context, data);
+        _openNewsfeed(context, ref, data);
       case ParentQuickActionKind.trackingMap:
         context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
@@ -504,7 +526,11 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _showIncidents(BuildContext context, ParentDashboardData data) {
+  Future<void> _showIncidents(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) {
     return _showPanel(
       context,
       title: 'Sự cố liên quan đến con',
@@ -514,7 +540,7 @@ class ParentDashboardPage extends ConsumerWidget {
           FilledButton.icon(
             onPressed: () {
               Navigator.of(context).pop();
-              _openIncidentReport(context, data);
+              _openIncidentReport(context, ref, data);
             },
             icon: const Icon(Icons.report_problem_outlined),
             label: const Text('Bao cao su co'),
@@ -608,12 +634,17 @@ class ParentDashboardPage extends ConsumerWidget {
         tourIdFilter: tourIdFilter,
       );
       if (selected == null || !context.mounted) return;
+      final actorRole = await _mobileActorRole(ref);
+      final actorLabel = await _mobileActorLabel(ref);
+      if (!context.mounted) return;
       context.push(
         '/livestream/watch',
         extra: {
           'tourId': selected.tourId,
           'sessionId': selected.sessionId,
           'title': selected.title ?? selected.tourName,
+          'viewerRole': actorRole,
+          'viewerName': actorLabel,
         },
       );
     } catch (e) {

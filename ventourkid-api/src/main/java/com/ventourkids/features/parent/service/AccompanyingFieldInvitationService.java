@@ -51,8 +51,7 @@ import java.util.UUID;
  * in {@code booking_roster_accompanying}.
  *
  * <p>After account provisioning, seeds {@code trip_field_grants} with:
- * LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD; a homeroom teacher
- * additionally receives FACE_ENROLLMENT_CAPTURE scoped to their assigned class.</p>
+ * LIVESTREAM_VIEW, LIVESTREAM_PUBLISH, ATTENDANCE_OPERATE, MEDIA_UPLOAD, FACE_ENROLLMENT_CAPTURE.</p>
  *
  * <p>Sets {@code booking_roster_accompanying.account_id}, {@code user_profile_id},
  * and {@code account_provision_status} upon success.</p>
@@ -74,7 +73,7 @@ public class AccompanyingFieldInvitationService {
     );
 
     private static final String DEFAULT_FIELD_CAPABILITIES =
-            "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\"]";
+            "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
     private static final String HOMEROOM_FIELD_CAPABILITIES =
             "[\"LIVESTREAM_VIEW\",\"LIVESTREAM_PUBLISH\",\"ATTENDANCE_OPERATE\",\"MEDIA_UPLOAD\",\"FACE_ENROLLMENT_CAPTURE\"]";
 

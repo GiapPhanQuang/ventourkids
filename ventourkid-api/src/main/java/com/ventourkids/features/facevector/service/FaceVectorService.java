@@ -1150,7 +1150,9 @@ public class FaceVectorService {
         if (actorHasActiveParentTripLink(actorId, roster)) {
             return;
         }
-        assertHomeroomTeacherFaceCaptureScope(actorId, roster);
+        if (hasHomeroomTeacherFaceCaptureScope(actorId, roster)) {
+            return;
+        }
         if (!consentGateService.isAuthorized(
                 roster.operationPlanId(),
                 roster.rosterStudentId(),
@@ -1166,20 +1168,20 @@ public class FaceVectorService {
      * A GVCN receives face-enrollment capability only for the class explicitly assigned on their
      * roster-accompanying row. Other actors retain the existing consent-gated enrollment flow.
      */
-    private void assertHomeroomTeacherFaceCaptureScope(UUID actorId, RosterFaceRow roster) {
+    private boolean hasHomeroomTeacherFaceCaptureScope(UUID actorId, RosterFaceRow roster) {
         if (actorId == null) {
-            return;
+            return false;
         }
         Integer homeroomAssignments = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying
                 WHERE operation_plan_id = ?
                   AND account_id = ?
-                  AND participant_role = 'HOMEROOM_TEACHER'
+                  AND participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND roster_status = 'ACTIVE'
                 """, Integer.class, roster.operationPlanId(), actorId);
         if (homeroomAssignments == null || homeroomAssignments == 0) {
-            return;
+            return false;
         }
         Integer allowed = jdbcTemplate.queryForObject("""
                 SELECT count(*)
@@ -1188,18 +1190,22 @@ public class FaceVectorService {
                 JOIN booking_roster_students student ON student.id = ?
                 WHERE accompanying.operation_plan_id = ?
                   AND accompanying.account_id = ?
-                  AND accompanying.participant_role = 'HOMEROOM_TEACHER'
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
                   AND grant.status = 'ACTIVE'
                   AND grant.expires_at > now()
                   AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
-                  AND lower(trim(accompanying.assigned_class_name)) = lower(trim(student.normalized_class_name))
+                  AND (
+                        accompanying.participant_role = 'TEACHER'
+                     OR lower(trim(accompanying.assigned_class_name)) = lower(trim(student.normalized_class_name))
+                  )
                 """, Integer.class, roster.rosterStudentId(), roster.operationPlanId(), actorId);
         if (allowed == null || allowed == 0) {
             throw new AppException("FACE-HOMEROOM-CLASS-001",
-                    "Homeroom teachers may enroll faces only for students in their assigned class",
+                    "Teachers may enroll faces only within their assigned trip scope",
                     HttpStatus.FORBIDDEN);
         }
+        return true;
     }
 
     private boolean actorHasActiveParentTripLink(UUID actorId, RosterFaceRow roster) {

@@ -90,10 +90,13 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
         );
       }
       final faceRemote = ref.read(faceRemoteDataSourceProvider);
-      await faceRemote.authorizeFaceAttendance(
-        studentId: widget.studentId,
-        operationPlanId: widget.operationPlanId,
-      );
+      final role = await ref.read(routeGuardsProvider).userRole;
+      if (role != 'TEACHER') {
+        await faceRemote.authorizeFaceAttendance(
+          studentId: widget.studentId,
+          operationPlanId: widget.operationPlanId,
+        );
+      }
       final result = await faceRemote.enrollMultiAngle(
         studentId: widget.studentId,
         schoolId: widget.schoolId,

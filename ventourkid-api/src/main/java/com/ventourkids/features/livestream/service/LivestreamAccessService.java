@@ -119,6 +119,10 @@ public class LivestreamAccessService {
             return true;
         }
 
+        if (hasAuthority("LIVESTREAM_VIEW") && hasActiveTeacherAssignment(accountId, session)) {
+            return true;
+        }
+
         if (!hasActiveParentLink(accountId, session.getTourId())) {
             return false;
         }
@@ -218,6 +222,14 @@ public class LivestreamAccessService {
     }
 
     private boolean hasStaffOverride() {
+        return hasAnyAuthority(STAFF_OVERRIDE_AUTHORITIES);
+    }
+
+    private boolean hasAuthority(String authority) {
+        return hasAnyAuthority(Set.of(authority));
+    }
+
+    private boolean hasAnyAuthority(Set<String> requiredAuthorities) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null) {
             return false;
@@ -228,11 +240,38 @@ public class LivestreamAccessService {
         }
         return authorities.stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(STAFF_OVERRIDE_AUTHORITIES::contains);
+                .anyMatch(requiredAuthorities::contains);
     }
 
     private boolean isTourGuideAccount(UUID accountId) {
         return tourGuideProfileRepository.findByAccount_Id(accountId).isPresent();
+    }
+
+    private boolean hasActiveTeacherAssignment(UUID accountId, LivestreamSession session) {
+        if (accountId == null || session == null || session.getTourId() == null) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM booking_roster_accompanying accompanying
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.account_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND (
+                        ?::uuid IS NULL
+                     OR accompanying.operation_vehicle_id IS NULL
+                     OR accompanying.operation_vehicle_id = ?::uuid
+                     OR ? = 'TOUR'
+                  )
+                """,
+                Integer.class,
+                session.getTourId(),
+                accountId,
+                session.getOperationVehicleId(),
+                session.getOperationVehicleId(),
+                session.getAudienceScope() == null ? "VEHICLE" : session.getAudienceScope().name());
+        return count != null && count > 0;
     }
 
     private boolean hasActiveParentLink(UUID accountId, UUID tourId) {

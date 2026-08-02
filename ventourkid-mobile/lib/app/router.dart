@@ -48,6 +48,8 @@ String _homeForRole(String? role) {
   switch (role) {
     case 'TOUR_GUIDE':
       return '/guide/dashboard';
+    case 'TEACHER':
+      return '/guide/dashboard';
     case 'ADMIN':
     case 'TOUR_MANAGER':
     case 'TOUR_OPERATOR_STAFF':
@@ -214,10 +216,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               state.uri.queryParameters['sessionId'] ??
               '';
           final title = extra['title'] as String?;
+          final viewerRole =
+              extra['viewerRole'] as String? ??
+              state.uri.queryParameters['viewerRole'];
+          final viewerName =
+              extra['viewerName'] as String? ??
+              state.uri.queryParameters['viewerName'];
           return ParentLivestreamViewerPage(
             tourId: tourId,
             sessionId: sessionId,
             title: title,
+            viewerRole: viewerRole,
+            viewerName: viewerName,
           );
         },
       ),

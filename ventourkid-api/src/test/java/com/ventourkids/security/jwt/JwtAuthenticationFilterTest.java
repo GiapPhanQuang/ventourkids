@@ -63,6 +63,88 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void createsParentAuthoritiesForMobileMediaIncidentAndAttendance() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);
+        JwtBlacklistService jwtBlacklistService = mock(JwtBlacklistService.class);
+        AccountPermissionRepository permissionRepository = mock(AccountPermissionRepository.class);
+        AccountRoleAssignmentRepository roleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(
+                jwtTokenProvider, jwtBlacklistService, permissionRepository, roleAssignmentRepository);
+
+        Claims claims = Jwts.claims()
+                .subject(accountId.toString())
+                .id("jti-parent")
+                .add("roles", List.of("PARENT"))
+                .add("permissions", List.of("PROFILE_READ"))
+                .build();
+        when(jwtTokenProvider.parse("access-token")).thenReturn(claims);
+        when(jwtBlacklistService.isBlacklisted("jti-parent")).thenReturn(false);
+        when(roleAssignmentRepository.findRoleCodesByAccountId(accountId)).thenReturn(List.of("PARENT"));
+        when(permissionRepository.findPermissionCodesByAccountId(accountId))
+                .thenReturn(List.of("MEDIA_UPLOAD", "MEDIA_VIEW", "INCIDENT_REPORT", "INCIDENT_VIEW_CHILD",
+                        "ATTENDANCE_OPERATE"));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer access-token");
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(authentication);
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_PARENT")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("MEDIA_UPLOAD")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("INCIDENT_REPORT")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ATTENDANCE_OPERATE")));
+    }
+
+    @Test
+    void createsTeacherAuthoritiesForMobileFaceMediaLivestreamIncidentAndAttendance() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);
+        JwtBlacklistService jwtBlacklistService = mock(JwtBlacklistService.class);
+        AccountPermissionRepository permissionRepository = mock(AccountPermissionRepository.class);
+        AccountRoleAssignmentRepository roleAssignmentRepository = mock(AccountRoleAssignmentRepository.class);
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(
+                jwtTokenProvider, jwtBlacklistService, permissionRepository, roleAssignmentRepository);
+
+        Claims claims = Jwts.claims()
+                .subject(accountId.toString())
+                .id("jti-teacher")
+                .add("roles", List.of("TEACHER"))
+                .add("permissions", List.of("PROFILE_READ"))
+                .build();
+        when(jwtTokenProvider.parse("access-token")).thenReturn(claims);
+        when(jwtBlacklistService.isBlacklisted("jti-teacher")).thenReturn(false);
+        when(roleAssignmentRepository.findRoleCodesByAccountId(accountId)).thenReturn(List.of("TEACHER"));
+        when(permissionRepository.findPermissionCodesByAccountId(accountId))
+                .thenReturn(List.of("FACE_ENROLLMENT_CAPTURE", "MEDIA_UPLOAD", "MEDIA_VIEW", "LIVESTREAM_VIEW",
+                        "INCIDENT_REPORT", "INCIDENT_VIEW", "ATTENDANCE_OPERATE"));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer access-token");
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(authentication);
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_TEACHER")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("FACE_ENROLLMENT_CAPTURE")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("MEDIA_UPLOAD")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("LIVESTREAM_VIEW")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("INCIDENT_REPORT")));
+        assertTrue(authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ATTENDANCE_OPERATE")));
+    }
+
+    @Test
     void fallsBackToJwtClaimsWhenDatabaseEmpty() throws Exception {
         UUID accountId = UUID.randomUUID();
         JwtTokenProvider jwtTokenProvider = mock(JwtTokenProvider.class);

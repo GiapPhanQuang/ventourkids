@@ -43,6 +43,22 @@ class RbacBootstrapRunnerTest {
         assertThat(admin.getPermissions())
                 .contains("ACCOUNT_MANAGE", "APPROVAL_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW");
 
+        Role parent = roleCaptor.getAllValues().stream()
+                .filter(role -> AccountRole.PARENT.name().equals(role.getCode()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(parent.getPermissions())
+                .contains("MEDIA_UPLOAD", "MEDIA_VIEW", "INCIDENT_REPORT", "INCIDENT_VIEW_CHILD",
+                        "ATTENDANCE_OPERATE", "LIVESTREAM_VIEW");
+
+        Role teacher = roleCaptor.getAllValues().stream()
+                .filter(role -> AccountRole.TEACHER.name().equals(role.getCode()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(teacher.getPermissions())
+                .contains("FACE_ENROLLMENT_CAPTURE", "MEDIA_UPLOAD", "MEDIA_VIEW", "LIVESTREAM_VIEW",
+                        "INCIDENT_REPORT", "INCIDENT_VIEW", "ATTENDANCE_OPERATE");
+
         Role tourGuide = roleCaptor.getAllValues().stream()
                 .filter(role -> AccountRole.TOUR_GUIDE.name().equals(role.getCode()))
                 .findFirst()

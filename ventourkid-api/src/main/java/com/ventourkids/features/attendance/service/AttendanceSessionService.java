@@ -119,6 +119,14 @@ public class AttendanceSessionService {
                           WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
                             AND COALESCE((staff_entry->>'active')::boolean, true)
                       )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM booking_roster_accompanying accompanying
+                          WHERE accompanying.operation_plan_id = op.id
+                            AND accompanying.account_id = ?
+                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                            AND accompanying.roster_status = 'ACTIVE'
+                      )
                   )
                 GROUP BY op.id, b.id, tp.name, b.status, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
@@ -131,6 +139,7 @@ public class AttendanceSessionService {
                         rs.getObject("school_id", UUID.class),
                         rs.getString("school_name"),
                         rs.getInt("roster_count")),
+                actorId,
                 actorId,
                 actorId);
     }
@@ -1011,11 +1020,20 @@ public class AttendanceSessionService {
                                   WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
                                     AND COALESCE((staff_entry->>'active')::boolean, true)
                               )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM booking_roster_accompanying accompanying
+                                  WHERE accompanying.operation_plan_id = op.id
+                                    AND accompanying.account_id = ?
+                                    AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                                    AND accompanying.roster_status = 'ACTIVE'
+                              )
                           )
                     )
                     """,
                     Boolean.class,
                     tourId,
+                    actorId,
                     actorId,
                     actorId);
             if (!Boolean.TRUE.equals(active)) {
