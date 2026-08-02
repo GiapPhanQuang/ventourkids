@@ -39,14 +39,15 @@ class RosterFileParserTest {
     @Test
     void parsesUnifiedTemplate_withSoXeAndLoaiXe() {
         MockMultipartFile file = csv("""
-                Họ và tên HS,Ngày sinh,Lớp,SĐT phụ huynh,Mã định danh,Số xe,Loại Xe
-                Student One,14/3/2019,6A1,0901234567,201900000001,Xe Số 01,Xe 45 chỗ
+                Họ và tên HS,Ngày sinh,Lớp,SĐT phụ huynh,Email phụ huynh,Mã định danh,Số xe,Loại Xe
+                Student One,14/3/2019,6A1,0901234567,parent@example.com,201900000001,Xe Số 01,Xe 45 chỗ
                 """);
 
         var rows = parser.parse(file);
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).dateOfBirth()).isEqualTo(java.time.LocalDate.of(2019, 3, 14));
         assertThat(rows.get(0).identityNumber()).isEqualTo("201900000001");
+        assertThat(rows.get(0).parentEmail()).isEqualTo("parent@example.com");
         assertThat(rows.get(0).vehicleLabel()).isEqualTo("Xe Số 01");
         assertThat(rows.get(0).vehicleType()).isEqualTo("Xe 45 chỗ");
     }
@@ -65,17 +66,21 @@ class RosterFileParserTest {
 
     @Test
     void parsesUnifiedImportXlsx() throws Exception {
-        Path path = Path.of("../../06-Testing/mock-data/roster_unified_import.xlsx").normalize().toAbsolutePath();
-        MockMultipartFile file = new MockMultipartFile("file", "roster_unified_import.xlsx",
+        Path path = Path.of("../../06-Testing/mock-data/roster_90_students_3_buses.xlsx").normalize().toAbsolutePath();
+        MockMultipartFile file = new MockMultipartFile("file", "roster_90_students_3_buses.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Files.readAllBytes(path));
 
         var workbook = parser.parseWorkbookContent(file, RosterImportScope.STUDENTS);
 
-        assertThat(workbook.students()).hasSize(108);
-        assertThat(workbook.accompanying()).hasSize(12);
+        assertThat(workbook.students()).hasSize(90);
+        assertThat(workbook.accompanying()).hasSize(9);
+        assertThat(workbook.accompanying().stream()
+                .filter(row -> row.participantRole() == com.ventourkids.features.roster.entity.AccompanyingParticipantRole.HOMEROOM_TEACHER))
+                .hasSize(3);
         assertThat(workbook.classVehicleMappings()).isEmpty();
         assertThat(workbook.students().get(0).identityNumber()).isNotBlank();
-        assertThat(workbook.students().get(0).vehicleLabel()).isEqualToIgnoringCase("Xe Số 01");
+        assertThat(workbook.students().get(0).parentEmail()).isEqualTo("parent001@example.com");
+        assertThat(workbook.students().get(0).vehicleLabel()).isEqualToIgnoringCase("Xe 01");
         assertThat(workbook.students().get(0).vehicleType()).contains("45");
     }
 

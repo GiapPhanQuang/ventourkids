@@ -13,7 +13,7 @@ import { fieldInvitationApi } from '../../roster/api/parentInvitationApi'
 import InviteFieldAdultDialog from '../../roster/components/InviteFieldAdultDialog'
 import { accompanyingRoleLabel } from '../../roster/constants'
 
-const INVITABLE_ROLES = new Set(['TEACHER', 'ACCOMPANYING_PARENT'])
+const INVITABLE_ROLES = new Set(['TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT'])
 
 const INVITE_OUTCOME_LABEL = {
   INVITED: 'Đã mời',

@@ -197,7 +197,7 @@ function RosterImportModal({
           Cấu trúc file — một lần import tạo học sinh và phân xe
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh, Lưu ý đặc biệt,{' '}
+          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh, Email phụ huynh, Lưu ý đặc biệt,{' '}
           <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe và gán từng học sinh.
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>

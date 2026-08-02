@@ -64,7 +64,6 @@ public class RosterImportService {
     private final RosterImportBatchService batchService;
     private final RosterRowValidator rowValidator;
     private final AccompanyingRowValidator accompanyingRowValidator;
-    private final RosterDuplicateDetector duplicateDetector;
     private final AccompanyingDuplicateDetector accompanyingDuplicateDetector;
     private final ClassNameNormalizer classNameNormalizer;
     private final BookingRosterService bookingRosterService;
@@ -88,7 +87,6 @@ public class RosterImportService {
                                RosterImportBatchService batchService,
                                RosterRowValidator rowValidator,
                                AccompanyingRowValidator accompanyingRowValidator,
-                               RosterDuplicateDetector duplicateDetector,
                                AccompanyingDuplicateDetector accompanyingDuplicateDetector,
                                ClassNameNormalizer classNameNormalizer,
                                BookingRosterService bookingRosterService,
@@ -109,7 +107,6 @@ public class RosterImportService {
         this.batchService = batchService;
         this.rowValidator = rowValidator;
         this.accompanyingRowValidator = accompanyingRowValidator;
-        this.duplicateDetector = duplicateDetector;
         this.accompanyingDuplicateDetector = accompanyingDuplicateDetector;
         this.classNameNormalizer = classNameNormalizer;
         this.bookingRosterService = bookingRosterService;

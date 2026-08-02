@@ -5,6 +5,7 @@ package com.ventourkids.features.roster.entity;
  */
 public enum AccompanyingParticipantRole {
     TEACHER,
+    HOMEROOM_TEACHER,
     ACCOMPANYING_PARENT,
     TOUR_GUIDE,
     MEDICAL_STAFF

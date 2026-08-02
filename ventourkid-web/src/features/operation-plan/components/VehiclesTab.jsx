@@ -42,6 +42,7 @@ const AUTH_SCOPE_SHORT = {
 
 const ACCOMPANYING_ROLE_LABELS = {
   TEACHER: 'Giáo viên',
+  HOMEROOM_TEACHER: 'Giáo viên chủ nhiệm',
   ACCOMPANYING_PARENT: 'Phụ huynh đi kèm',
 }
 
