@@ -200,6 +200,19 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                     onTap: () => _openNewsfeed(context),
                   ),
                   _buildActionCard(
+                    title: 'Trợ lý AI',
+                    icon: Iconsax.message_question,
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.purple.shade400,
+                        Colors.deepPurple.shade700,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => context.push('/ai-assistant'),
+                  ),
+                  _buildActionCard(
                     title: 'Quản lý lịch trình',
                     icon: Iconsax.map,
                     gradient: LinearGradient(

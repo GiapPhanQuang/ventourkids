@@ -1035,7 +1035,7 @@ public class LivestreamService {
         String actionPath = "/tours/" + session.getTourId() + "/livestream?sessionId=" + session.getId();
 
         UUID notificationId = notificationService.createInApp(
-                NotificationType.SYSTEM,
+                NotificationType.LIVESTREAM_STARTED,
                 NotificationPriority.HIGH,
                 NotificationCategory.ACTIVITY,
                 "Livestream đã bắt đầu",

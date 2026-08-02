@@ -6,9 +6,12 @@ public enum NotificationType {
     INCIDENT_ALERT,
     MISSING_STUDENT,
     TRACKER_ALERT,
+    LIVESTREAM_STARTED,
     MEDIA_APPROVED,
+    MEDIA_REJECTED,
     PAYMENT_UPDATE,
-    /** Operation plan locked to READY — assigned tour guides notified. */
+    /** Operation plan locked to READY - assigned tour guides notified. */
     TOUR_READY,
+    TOUR_STATUS_UPDATE,
     SYSTEM
 }

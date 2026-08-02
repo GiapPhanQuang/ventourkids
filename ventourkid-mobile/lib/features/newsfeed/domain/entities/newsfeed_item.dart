@@ -85,13 +85,26 @@ class BlogPostPreview {
           json['coverImageUrl']?.toString() ??
           json['cover_image_url']?.toString() ??
           json['coverUrl']?.toString() ??
+          json['cover_url']?.toString() ??
+          json['coverImage']?.toString() ??
+          json['cover_image']?.toString() ??
           json['thumbnailUrl']?.toString() ??
+          json['thumbnail_url']?.toString() ??
           json['imageUrl']?.toString() ??
-          json['fileUrl']?.toString(),
-      authorName: json['authorName']?.toString(),
+          json['image_url']?.toString() ??
+          json['fileUrl']?.toString() ??
+          json['file_url']?.toString(),
+      authorName:
+          json['authorName']?.toString() ?? json['author_name']?.toString(),
       category: json['category']?.toString(),
-      publishedAt: DateTime.tryParse(json['publishedAt']?.toString() ?? ''),
-      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+      publishedAt: DateTime.tryParse(
+        json['publishedAt']?.toString() ??
+            json['published_at']?.toString() ??
+            '',
+      ),
+      createdAt: DateTime.tryParse(
+        json['createdAt']?.toString() ?? json['created_at']?.toString() ?? '',
+      ),
     );
   }
 

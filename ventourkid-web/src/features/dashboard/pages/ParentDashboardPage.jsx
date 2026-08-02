@@ -107,6 +107,7 @@ function ParentDashboardPage() {
   const [mediaPage, setMediaPage] = useState(0)
   const [mediaTourId, setMediaTourId] = useState('')
   const [mediaSearchTerm, setMediaSearchTerm] = useState('')
+  const [debouncedMediaSearchTerm, setDebouncedMediaSearchTerm] = useState('')
 
   const selectedChild = useMemo(
     () => children.find((child) => child.childLinkKey === selectedChildKey) || children[0] || null,
@@ -229,7 +230,15 @@ function ParentDashboardPage() {
   useEffect(() => {
     setMediaTourId('')
     setMediaSearchTerm('')
+    setDebouncedMediaSearchTerm('')
   }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedMediaSearchTerm(mediaSearchTerm.trim())
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [mediaSearchTerm])
 
   useEffect(() => {
     if (!selectedChild?.rosterStudentId) {
@@ -245,6 +254,7 @@ function ParentDashboardPage() {
     setMediaPage(0)
     getChildMedia(selectedChild.rosterStudentId, {
       tourId: mediaTourId || undefined,
+      studentName: debouncedMediaSearchTerm || undefined,
       page: 0,
       size: MEDIA_PAGE_SIZE,
     })
@@ -261,7 +271,7 @@ function ParentDashboardPage() {
     return () => {
       active = false
     }
-  }, [mediaTourId, selectedChild?.rosterStudentId])
+  }, [debouncedMediaSearchTerm, mediaTourId, selectedChild?.rosterStudentId])
 
   const handleLoadMoreMedia = useCallback(async () => {
     if (!selectedChild?.rosterStudentId || mediaLoadingMore) return
@@ -270,6 +280,7 @@ function ParentDashboardPage() {
     try {
       const raw = await getChildMedia(selectedChild.rosterStudentId, {
         tourId: mediaTourId || undefined,
+        studentName: debouncedMediaSearchTerm || undefined,
         page: nextPage,
         size: MEDIA_PAGE_SIZE,
       })
@@ -284,7 +295,7 @@ function ParentDashboardPage() {
     } finally {
       setMediaLoadingMore(false)
     }
-  }, [mediaLoadingMore, mediaPage, mediaTourId, selectedChild])
+  }, [debouncedMediaSearchTerm, mediaLoadingMore, mediaPage, mediaTourId, selectedChild])
 
   const handleOpenLinkModal = async () => {
     setCheckingProfile(true)

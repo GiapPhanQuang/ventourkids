@@ -914,9 +914,18 @@ public class ParentChildService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> getApprovedMedia(UUID parentId, UUID rosterStudentId, UUID tourId, int page, int size) {
+    public Map<String, Object> getApprovedMedia(
+            UUID parentId,
+            UUID rosterStudentId,
+            UUID tourId,
+            String studentName,
+            int page,
+            int size) {
         TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
         UUID studentId = access.studentId();
+        String normalizedStudentName = StringUtils.hasText(studentName)
+                ? studentName.trim().toLowerCase(Locale.ROOT)
+                : null;
         int normalizedSize = Math.max(1, Math.min(100, size));
         int offset = Math.max(0, page) * normalizedSize;
         List<Map<String, Object>> mediaRows = jdbcTemplate.queryForList("""
@@ -925,14 +934,29 @@ public class ParentChildService {
                        concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS file_url,
                        concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS thumbnail_url,
                        tm.caption,
-                       tm.captured_at AS taken_at
+                       tm.captured_at AS taken_at,
+                       COALESCE(best_match.student_display_name, brs.full_name_masked, 'Student') AS student_name
                 FROM tour_media tm
                 JOIN document_metadata dm ON dm.id = tm.document_metadata_id
+                LEFT JOIN booking_roster_students brs ON brs.id = ?::uuid
+                LEFT JOIN LATERAL (
+                    SELECT mfm.student_display_name
+                    FROM media_face_matches mfm
+                    WHERE mfm.media_id = tm.id
+                      AND mfm.student_id = ?::uuid
+                    ORDER BY mfm.confidence DESC NULLS LAST
+                    LIMIT 1
+                ) best_match ON true
                 WHERE EXISTS (
                       SELECT 1
                       FROM media_face_matches mfm
                       WHERE mfm.media_id = tm.id
                         AND mfm.student_id = ?
+                        AND (
+                            ?::text IS NULL
+                            OR lower(COALESCE(mfm.student_display_name, '')) LIKE concat('%', ?::text, '%')
+                            OR lower(COALESCE(brs.full_name_masked, '')) LIKE concat('%', ?::text, '%')
+                        )
                   )
                   AND tm.status = 'APPROVED'
                   AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
@@ -951,6 +975,11 @@ public class ParentChildService {
                 LIMIT ? OFFSET ?
                 """,
                 studentId,
+                studentId,
+                studentId,
+                normalizedStudentName,
+                normalizedStudentName,
+                normalizedStudentName,
                 tourId,
                 tourId,
                 access.parentProfileId(),
@@ -972,8 +1001,14 @@ public class ParentChildService {
                 WHERE EXISTS (
                       SELECT 1
                       FROM media_face_matches mfm
+                      LEFT JOIN booking_roster_students brs ON brs.id = ?::uuid
                       WHERE mfm.media_id = tm.id
                         AND mfm.student_id = ?
+                        AND (
+                            ?::text IS NULL
+                            OR lower(COALESCE(mfm.student_display_name, '')) LIKE concat('%', ?::text, '%')
+                            OR lower(COALESCE(brs.full_name_masked, '')) LIKE concat('%', ?::text, '%')
+                        )
                   )
                   AND tm.status = 'APPROVED'
                   AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
@@ -991,6 +1026,10 @@ public class ParentChildService {
                 """,
                 Integer.class,
                 studentId,
+                studentId,
+                normalizedStudentName,
+                normalizedStudentName,
+                normalizedStudentName,
                 tourId,
                 tourId,
                 access.parentProfileId(),

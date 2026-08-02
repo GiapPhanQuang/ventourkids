@@ -3,11 +3,13 @@ package com.ventourkids.features.tracking.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ventourkids.features.tracking.entity.*;
+import com.ventourkids.features.tracking.event.TrackingAlertRaisedEvent;
 import com.ventourkids.features.tracking.repository.*;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,7 @@ public class TelemetrySyncProcessor {
     private final TrackingEtaService trackingEtaService;
     private final GeoMath geoMath;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public void processTelemetry(TelemetryEvent event, GpsDevice device) {
@@ -159,7 +162,8 @@ public class TelemetrySyncProcessor {
                     existing.setMessage(msg);
                     return trackingAlertRepository.save(existing);
                 })
-                .orElseGet(() -> trackingAlertRepository.save(TrackingAlert.builder()
+                .orElseGet(() -> {
+                    TrackingAlert alert = trackingAlertRepository.save(TrackingAlert.builder()
                         .operationPlanId(planId)
                         .assignmentId(assignmentId)
                         .deviceId(deviceId)
@@ -171,6 +175,20 @@ public class TelemetrySyncProcessor {
                         .message(msg)
                         .firstOccurredAt(Instant.now())
                         .lastOccurredAt(Instant.now())
-                        .build()));
+                        .build());
+                    publishRaised(alert);
+                    return alert;
+                });
+    }
+
+    private void publishRaised(TrackingAlert alert) {
+        eventPublisher.publishEvent(new TrackingAlertRaisedEvent(
+                alert.getId(),
+                alert.getOperationPlanId(),
+                alert.getAlertType(),
+                alert.getSeverity(),
+                alert.getTitle(),
+                alert.getMessage(),
+                Instant.now()));
     }
 }

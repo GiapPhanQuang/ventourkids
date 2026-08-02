@@ -92,7 +92,8 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       if (path.startsWith('/guide/') ||
           path.startsWith('/livestream/') ||
           path.startsWith('/attendance/') ||
-          path.startsWith('/incident')) {
+          path.startsWith('/incident') ||
+          path.startsWith('/tracking')) {
         context.push(path);
         await _load();
         return;
