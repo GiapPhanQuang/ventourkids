@@ -43,7 +43,7 @@ export function buildWorkspaceTabs({ includeInsurance, includeClosing }) {
   }
   tabs.push({ id: 'Sẵn sàng', icon: ClipboardCheck, group: 'launch' })
   if (includeClosing) {
-    tabs.push({ id: 'Đóng tour', icon: Flag, group: 'close' })
+    tabs.push({ id: 'Báo cáo sau tour', icon: Flag, group: 'close' })
   }
   return tabs
 }

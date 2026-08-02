@@ -106,13 +106,17 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       _feedback = null;
     });
     try {
-      await ref.read(offlineAttendanceRepositoryProvider).completeCheckpoint(
-            tourId: widget.tourId,
-            operationVehicleId: vehicleId,
-            checkpointId: checkpointId,
-          );
+      final result =
+          await ref.read(offlineAttendanceRepositoryProvider).completeCheckpoint(
+                tourId: widget.tourId,
+                operationVehicleId: vehicleId,
+                checkpointId: checkpointId,
+              );
       if (!mounted) return;
       final nextName = itinerary.nextCheckpointName;
+      final promptClosing = result['promptTourClosing'] == true ||
+          (result['completedCheckpointKind']?.toString().toUpperCase() ==
+              'DROPOFF');
       _showFeedback(
         title: nextName != null ? 'Đã chuyển mốc' : 'Hoàn thành lịch trình',
         message: nextName != null
@@ -121,6 +125,31 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         isError: false,
       );
       await _loadItinerary();
+      if (!mounted) return;
+      if (promptClosing) {
+        final goClosing = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Đóng tour'),
+            content: const Text(
+              'Đã trả HS tại trường. Sang checklist đóng tour?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Để sau'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Sang đóng tour'),
+              ),
+            ],
+          ),
+        );
+        if (goClosing == true && mounted) {
+          await context.push('/closing?tourId=${widget.tourId}');
+        }
+      }
     } on Object catch (error) {
       if (!mounted) return;
       final apiError = ApiException.maybeFrom(error);

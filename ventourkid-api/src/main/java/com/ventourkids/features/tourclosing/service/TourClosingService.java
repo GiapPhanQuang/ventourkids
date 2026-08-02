@@ -23,6 +23,7 @@ import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.features.tracking.service.DeviceQrCodeService;
 import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -31,10 +32,16 @@ import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -58,6 +65,8 @@ import java.util.stream.Collectors;
 @Service
 public class TourClosingService {
 
+    private static final Logger log = LoggerFactory.getLogger(TourClosingService.class);
+
     private static final Set<IncidentStatus> BLOCKING_INCIDENT_STATUSES = EnumSet.of(
             IncidentStatus.OPEN,
             IncidentStatus.ACKNOWLEDGED,
@@ -70,9 +79,12 @@ public class TourClosingService {
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final TrackerAssignmentService trackerAssignmentService;
     private final GpsDeviceRepository gpsDeviceRepository;
+    private final DeviceQrCodeService deviceQrCodeService;
     private final IncidentReportRepository incidentReportRepository;
     private final OperationPlanService operationPlanService;
+    private final ClosingReportExportService closingReportExportService;
     private final JdbcTemplate jdbcTemplate;
+    private final ObjectProvider<TourClosingService> self;
 
     public TourClosingService(
             TourClosingChecklistRepository checklistRepository,
@@ -82,9 +94,12 @@ public class TourClosingService {
             TrackerAssignmentRepository trackerAssignmentRepository,
             TrackerAssignmentService trackerAssignmentService,
             GpsDeviceRepository gpsDeviceRepository,
+            DeviceQrCodeService deviceQrCodeService,
             IncidentReportRepository incidentReportRepository,
             OperationPlanService operationPlanService,
-            JdbcTemplate jdbcTemplate) {
+            ClosingReportExportService closingReportExportService,
+            JdbcTemplate jdbcTemplate,
+            ObjectProvider<TourClosingService> self) {
         this.checklistRepository = checklistRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.operationVehicleRepository = operationVehicleRepository;
@@ -92,15 +107,67 @@ public class TourClosingService {
         this.trackerAssignmentRepository = trackerAssignmentRepository;
         this.trackerAssignmentService = trackerAssignmentService;
         this.gpsDeviceRepository = gpsDeviceRepository;
+        this.deviceQrCodeService = deviceQrCodeService;
         this.incidentReportRepository = incidentReportRepository;
         this.operationPlanService = operationPlanService;
+        this.closingReportExportService = closingReportExportService;
         this.jdbcTemplate = jdbcTemplate;
+        this.self = self;
     }
 
     @Transactional
     public TourClosingChecklistResponse getOrCreate(UUID operationPlanId) {
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
+        if (checklist.getStatus() != TourClosingStatus.COMPLETED
+                && checklist.getStatus() != TourClosingStatus.REJECTED) {
+            ensureHandoverVehiclesSeeded(operationPlanId, checklist.getGates().getHandover());
+            // Recover when DROPOFF was completed but closing sync failed earlier (e.g. JSON deserialize).
+            backfillHandoverFromCompletedDropoffs(operationPlanId, checklist);
+            ensureDevicesSeeded(operationPlanId, checklist.getGates().getDevices());
+            refreshReadyStatus(checklist);
+            checklist = checklistRepository.save(checklist);
+            // Defer REQUIRES_NEW auto-complete until after this TX releases its pool connection.
+            scheduleAutoComplete(operationPlanId, null);
+            // Response may still be pre-complete; client refreshes after COMPLETED.
+        } else if (checklist.getReportSnapshot() != null && !checklist.getReportSnapshot().isEmpty()) {
+            // Do not enrich inside this request TX — remote JDBC storms hold the only pool slots.
+            // Snapshot is refreshed on Word export / report generation.
+        }
         return TourClosingChecklistResponse.from(checklist);
+    }
+
+    /** Refresh tour headcount/money + final attendance into report snapshot (new map for JPA JSON dirty). */
+    private void enrichReportSnapshot(TourClosingChecklist checklist) {
+        if (checklist.getReportSnapshot() == null || checklist.getReportSnapshot().isEmpty()) {
+            return;
+        }
+        Map<String, Object> snapshot = new LinkedHashMap<>(checklist.getReportSnapshot());
+        ClosingGates.FinalAttendanceGate finalGate = checklist.getGates().getFinalAttendance();
+        applyTourWideFinalAttendanceCounts(finalGate, checklist.getOperationPlanId());
+        snapshot.put("finalAttendance", gateToMap(finalGate));
+        snapshot.put("tour", loadTourInfoForReport(checklist.getOperationPlanId()));
+        checklist.setReportSnapshot(snapshot);
+    }
+
+    /**
+     * Run auto-complete in a fresh transaction after the current one commits.
+     * Avoids holding Hikari connection #1 while REQUIRES_NEW waits for connection #2 (pool size 2).
+     */
+    private void scheduleAutoComplete(UUID operationPlanId, UUID actorAccountId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        self.getObject().tryAutoCompleteIfReady(operationPlanId, actorAccountId);
+                    } catch (RuntimeException ex) {
+                        log.warn("Deferred auto-complete failed for plan={}: {}", operationPlanId, ex.getMessage());
+                    }
+                }
+            });
+            return;
+        }
+        self.getObject().tryAutoCompleteIfReady(operationPlanId, actorAccountId);
     }
 
     @Transactional(readOnly = true)
@@ -124,42 +191,43 @@ public class TourClosingService {
 
         AttendanceSessionResultsResponse results = attendanceSessionService.getResults(request.sessionId());
         Map<String, Integer> summary = results.summary() != null ? results.summary() : Map.of();
-        int expected = summary.getOrDefault("total", 0);
-        int present = summary.getOrDefault("present", 0);
-        int absent = summary.getOrDefault("absent", 0);
-        int pending = summary.getOrDefault("pending", 0);
+        int sessionExpected = summary.getOrDefault("total", 0);
+        int sessionPresent = summary.getOrDefault("present", 0);
+        int sessionAbsent = summary.getOrDefault("absent", 0);
+        int sessionPending = summary.getOrDefault("pending", 0);
         int late = summary.getOrDefault("late", 0);
 
         List<Map<String, Object>> discrepancies = new ArrayList<>();
         if (!"CLOSED".equalsIgnoreCase(results.status())) {
             discrepancies.add(Map.of("reason", "SESSION_NOT_CLOSED", "status", results.status()));
         }
-        if (pending > 0) {
-            discrepancies.add(Map.of("reason", "PENDING_RECORDS", "pending", pending));
+        if (sessionPending > 0) {
+            discrepancies.add(Map.of("reason", "PENDING_RECORDS", "pending", sessionPending));
         }
-        int accounted = present + absent + late;
-        if (expected > 0 && accounted != expected) {
+        int accounted = sessionPresent + sessionAbsent + late;
+        if (sessionExpected > 0 && accounted != sessionExpected) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("reason", "HEADCOUNT_MISMATCH");
-            row.put("expected", expected);
+            row.put("expected", sessionExpected);
             row.put("accounted", accounted);
             discrepancies.add(row);
         }
 
         ClosingGates.FinalAttendanceGate gate = new ClosingGates.FinalAttendanceGate();
-        gate.setSessionId(request.sessionId());
-        gate.setExpected(expected);
-        gate.setPresent(present);
-        gate.setAbsent(absent);
-        gate.setPending(pending);
         gate.setDiscrepancies(discrepancies);
         gate.setOk(discrepancies.isEmpty());
         gate.setConfirmedAt(Instant.now());
         gate.setConfirmedBy(actorAccountId);
+        // Persist tour-wide headcount (all roster students), not only this session's vehicle.
+        applyTourWideFinalAttendanceCounts(gate, operationPlanId);
+        gate.setSessionId(request.sessionId());
 
         checklist.getGates().setFinalAttendance(gate);
         refreshReadyStatus(checklist);
-        return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+        TourClosingChecklist saved = checklistRepository.save(checklist);
+        scheduleAutoComplete(operationPlanId, actorAccountId);
+        return TourClosingChecklistResponse.from(
+                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
     }
 
     @Transactional
@@ -180,10 +248,497 @@ public class TourClosingService {
         entry.setConfirmed(true);
         entry.setConfirmedAt(Instant.now());
         entry.setConfirmedBy(actorAccountId);
+        entry.setConfirmedSource("MANUAL");
         handover.recomputeOk();
 
         refreshReadyStatus(checklist);
-        return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+        TourClosingChecklist saved = checklistRepository.save(checklist);
+        scheduleAutoComplete(operationPlanId, actorAccountId);
+        return TourClosingChecklistResponse.from(
+                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
+    }
+
+    /**
+     * WF5 — After Guide completes DROPOFF checkpoint (required attendance already done),
+     * auto-confirm handover for that vehicle. When every plan vehicle is confirmed,
+     * also mark {@code finalAttendance} OK (UI: “Bàn giao học sinh”).
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void syncHandoverAfterDropoff(
+            UUID operationPlanId,
+            UUID operationVehicleId,
+            UUID actorAccountId,
+            UUID dropoffCheckpointId) {
+        OperationPlan plan = operationPlanRepository.findById(operationPlanId)
+                .orElseThrow(() -> new AppException("CLS-002", "Operation plan not found", HttpStatus.NOT_FOUND));
+        if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS) {
+            return;
+        }
+
+        TourClosingChecklist checklist = loadOrCreate(operationPlanId);
+        if (checklist.getStatus() == TourClosingStatus.COMPLETED
+                || checklist.getStatus() == TourClosingStatus.REJECTED) {
+            return;
+        }
+
+        ClosingGates.HandoverGate handover = checklist.getGates().getHandover();
+        ensureHandoverVehiclesSeeded(operationPlanId, handover);
+
+        ClosingGates.HandoverVehicleEntry entry = handover.getByVehicle().stream()
+                .filter(v -> operationVehicleId.equals(v.getOperationVehicleId()))
+                .findFirst()
+                .orElseThrow(() -> new AppException("CLS-004",
+                        "Operation vehicle not part of this plan handover list", HttpStatus.BAD_REQUEST));
+
+        if (!entry.isDropoffConfirmed()) {
+            entry.setConfirmed(true);
+            entry.setConfirmedAt(Instant.now());
+            entry.setConfirmedBy(actorAccountId);
+            entry.setConfirmedSource("DROPOFF");
+        }
+        applyVehicleDisplay(entry, findVehicle(operationPlanId, operationVehicleId));
+        handover.recomputeOk();
+
+        if (handover.isOk()) {
+            markFinalAttendanceFromDropoff(checklist, operationPlanId, actorAccountId);
+        }
+
+        refreshReadyStatus(checklist);
+        checklistRepository.save(checklist);
+        scheduleAutoComplete(operationPlanId, actorAccountId);
+    }
+
+    /**
+     * Apply DROPOFF handover confirms from existing checkpoint DEPARTURE events
+     * (idempotent — safe when sync after completeCheckpoint was skipped or failed).
+     */
+    private void backfillHandoverFromCompletedDropoffs(
+            UUID operationPlanId, TourClosingChecklist checklist) {
+        List<Map<String, Object>> completed = findCompletedDropoffs(operationPlanId);
+        if (CollectionUtils.isEmpty(completed)) {
+            return;
+        }
+
+        ClosingGates.HandoverGate handover = checklist.getGates().getHandover();
+        boolean changed = false;
+        UUID lastActorId = null;
+
+        for (Map<String, Object> row : completed) {
+            UUID vehicleId = (UUID) row.get("operationVehicleId");
+            UUID actorId = (UUID) row.get("actorAccountId");
+            Instant occurredAt = (Instant) row.get("occurredAt");
+
+            ClosingGates.HandoverVehicleEntry entry = handover.getByVehicle().stream()
+                    .filter(v -> vehicleId.equals(v.getOperationVehicleId()))
+                    .findFirst()
+                    .orElse(null);
+            if (entry == null || entry.isDropoffConfirmed()) {
+                continue;
+            }
+
+            entry.setConfirmed(true);
+            entry.setConfirmedAt(occurredAt != null ? occurredAt : Instant.now());
+            entry.setConfirmedBy(actorId);
+            entry.setConfirmedSource("DROPOFF");
+            applyVehicleDisplay(entry, findVehicle(operationPlanId, vehicleId));
+            changed = true;
+            lastActorId = actorId;
+        }
+
+        if (!changed) {
+            return;
+        }
+
+        handover.recomputeOk();
+        if (handover.isOk()) {
+            markFinalAttendanceFromDropoff(checklist, operationPlanId, lastActorId);
+        }
+    }
+
+    private List<Map<String, Object>> findCompletedDropoffs(UUID operationPlanId) {
+        try {
+            return jdbcTemplate.query("""
+                    SELECT DISTINCT ON (vj.operation_vehicle_id)
+                           vj.operation_vehicle_id AS operation_vehicle_id,
+                           oc.id AS dropoff_checkpoint_id,
+                           oce.actor_account_id AS actor_account_id,
+                           oce.occurred_at AS occurred_at
+                    FROM operation_checkpoint_events oce
+                    JOIN vehicle_journeys vj ON vj.id = oce.journey_id
+                    JOIN operation_checkpoints oc ON oc.id = oce.checkpoint_id
+                    WHERE vj.operation_plan_id = ?
+                      AND oc.operation_plan_id = ?
+                      AND UPPER(TRIM(oc.kind)) = 'DROPOFF'
+                      AND UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
+                    ORDER BY vj.operation_vehicle_id, oce.occurred_at DESC
+                    """,
+                    (rs, rowNum) -> {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("operationVehicleId", rs.getObject("operation_vehicle_id", UUID.class));
+                        row.put("dropoffCheckpointId", rs.getObject("dropoff_checkpoint_id", UUID.class));
+                        row.put("actorAccountId", rs.getObject("actor_account_id", UUID.class));
+                        java.sql.Timestamp ts = rs.getTimestamp("occurred_at");
+                        row.put("occurredAt", ts != null ? ts.toInstant() : null);
+                        return row;
+                    },
+                    operationPlanId,
+                    operationPlanId);
+        } catch (RuntimeException ex) {
+            return List.of();
+        }
+    }
+
+    /**
+     * When all vehicles finished DROPOFF attendance/handover, treat final-attendance hard gate as OK.
+     * Counts are tour-wide (all ACTIVE roster students / all DROPOFF sessions), not a single vehicle.
+     */
+    private void markFinalAttendanceFromDropoff(
+            TourClosingChecklist checklist,
+            UUID operationPlanId,
+            UUID actorAccountId) {
+        ClosingGates.FinalAttendanceGate gate = checklist.getGates().getFinalAttendance();
+        applyTourWideFinalAttendanceCounts(gate, operationPlanId);
+        if (gate.isOk()) {
+            return;
+        }
+
+        gate.setOk(true);
+        gate.setDiscrepancies(List.of(Map.of(
+                "reason", "AUTO_FROM_DROPOFF",
+                "note", "All vehicles confirmed handover after DROPOFF attendance (tour-wide)")));
+        gate.setConfirmedAt(Instant.now());
+        gate.setConfirmedBy(actorAccountId);
+    }
+
+    /**
+     * Aggregate DROPOFF attendance across every vehicle on the plan.
+     * {@code expected} = ACTIVE roster students on the tour (not one bus).
+     */
+    private void applyTourWideFinalAttendanceCounts(ClosingGates.FinalAttendanceGate gate, UUID operationPlanId) {
+        Map<String, Object> totals = aggregateTourDropoffAttendance(operationPlanId);
+        Object sessionId = totals.get("sessionId");
+        if (sessionId instanceof UUID uuid) {
+            gate.setSessionId(uuid);
+        } else if (sessionId instanceof String s && StringUtils.hasText(s)) {
+            try {
+                gate.setSessionId(UUID.fromString(s));
+            } catch (IllegalArgumentException ignored) {
+                // keep existing
+            }
+        }
+        gate.setExpected(((Number) totals.getOrDefault("expected", 0)).intValue());
+        gate.setPresent(((Number) totals.getOrDefault("present", 0)).intValue());
+        gate.setAbsent(((Number) totals.getOrDefault("absent", 0)).intValue());
+        gate.setPending(((Number) totals.getOrDefault("pending", 0)).intValue());
+    }
+
+    private Map<String, Object> aggregateTourDropoffAttendance(UUID operationPlanId) {
+        int expected = countTourStudents(operationPlanId);
+        Map<String, Object> fromSql = summarizeDropoffAttendanceSql(operationPlanId);
+        int present = ((Number) fromSql.getOrDefault("present", 0)).intValue();
+        int absent = ((Number) fromSql.getOrDefault("absent", 0)).intValue();
+        int pending = ((Number) fromSql.getOrDefault("pending", 0)).intValue();
+        int late = ((Number) fromSql.getOrDefault("late", 0)).intValue();
+        int sessionCount = ((Number) fromSql.getOrDefault("sessionCount", 0)).intValue();
+        Object sessionId = fromSql.get("sessionId");
+
+        if (sessionCount == 0) {
+            // Fallback to Java path if SQL returned nothing.
+            List<UUID> sessionIds = findClosedDropoffSessionsTourWide(operationPlanId);
+            if (!sessionIds.isEmpty()) {
+                sessionId = sessionIds.get(0).toString();
+                sessionCount = sessionIds.size();
+                Map<String, Integer> byStatus = summarizeDropoffRecordsAcrossSessions(sessionIds);
+                present = byStatus.getOrDefault("present", 0);
+                absent = byStatus.getOrDefault("absent", 0);
+                pending = byStatus.getOrDefault("pending", 0);
+                late = byStatus.getOrDefault("late", 0);
+            }
+        }
+
+        int accounted = present + absent + pending + late;
+        if (expected <= 0) {
+            expected = accounted;
+        }
+
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("expected", expected);
+        m.put("present", present);
+        m.put("absent", absent);
+        m.put("pending", pending);
+        m.put("late", late);
+        m.put("sessionId", sessionId != null ? sessionId.toString() : null);
+        m.put("sessionCount", sessionCount);
+        return m;
+    }
+
+    /**
+     * Sum attendance across latest CLOSED DROPOFF session of every vehicle on the plan.
+     */
+    private Map<String, Object> summarizeDropoffAttendanceSql(UUID operationPlanId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("present", 0);
+        out.put("absent", 0);
+        out.put("pending", 0);
+        out.put("late", 0);
+        out.put("sessionCount", 0);
+        out.put("sessionId", null);
+        try {
+            List<Map<String, Object>> sessions = jdbcTemplate.queryForList("""
+                    SELECT DISTINCT ON (ov.id)
+                           s.id AS session_id
+                    FROM operation_vehicles ov
+                    JOIN attendance_sessions s
+                      ON s.tour_id = ov.operation_plan_id
+                     AND s.operation_vehicle_id = ov.id
+                     AND s.status = 'CLOSED'
+                    JOIN operation_checkpoints oc
+                      ON oc.id = s.operation_checkpoint_id
+                     AND UPPER(TRIM(oc.kind)) = 'DROPOFF'
+                    WHERE ov.operation_plan_id = ?
+                    ORDER BY ov.id, s.closed_at DESC NULLS LAST, s.started_at DESC
+                    """,
+                    operationPlanId);
+            if (sessions.isEmpty()) {
+                return out;
+            }
+            out.put("sessionCount", sessions.size());
+            out.put("sessionId", sessions.get(0).get("session_id"));
+
+            List<Object> ids = sessions.stream().map(r -> r.get("session_id")).toList();
+            String placeholders = ids.stream().map(id -> "?").collect(Collectors.joining(","));
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                    SELECT LOWER(COALESCE(final_status, 'pending')) AS status,
+                           COUNT(*)::int AS count
+                    FROM attendance_records
+                    WHERE session_id IN (%s)
+                    GROUP BY LOWER(COALESCE(final_status, 'pending'))
+                    """.formatted(placeholders),
+                    ids.toArray());
+            for (Map<String, Object> row : rows) {
+                String status = String.valueOf(row.get("status"));
+                int count = ((Number) row.get("count")).intValue();
+                out.put(status, count);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("summarizeDropoffAttendanceSql failed for {}: {}", operationPlanId, ex.getMessage());
+        }
+        return out;
+    }
+
+    /**
+     * Tour headcount: max of active roster, vehicle assignments, booking expected, ACCEPTED proposal.
+     */
+    private int countTourStudents(UUID operationPlanId) {
+        int roster = countActiveRosterStudents(operationPlanId);
+        int assigned = countAssignedVehicleRosterStudents(operationPlanId);
+        int bookingExpected = 0;
+        int proposalStudents = 0;
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                    SELECT COALESCE(b.expected_student_count, 0) AS expected_count,
+                           COALESCE(bv.number_of_students, 0) AS proposal_count
+                    FROM operation_plans op
+                    LEFT JOIN bookings b ON b.id = op.booking_id
+                    LEFT JOIN LATERAL (
+                        SELECT v.number_of_students
+                        FROM booking_versions v
+                        WHERE v.booking_id = b.id
+                        ORDER BY CASE WHEN UPPER(TRIM(v.status::text)) = 'ACCEPTED' THEN 0 ELSE 1 END,
+                                 v.version_no DESC NULLS LAST
+                        LIMIT 1
+                    ) bv ON true
+                    WHERE op.id = ?
+                    LIMIT 1
+                    """,
+                    operationPlanId);
+            if (!rows.isEmpty()) {
+                Object exp = rows.get(0).get("expected_count");
+                Object prop = rows.get(0).get("proposal_count");
+                if (exp instanceof Number n) {
+                    bookingExpected = n.intValue();
+                }
+                if (prop instanceof Number n) {
+                    proposalStudents = n.intValue();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // keep zeros
+        }
+        return Math.max(Math.max(roster, assigned), Math.max(bookingExpected, proposalStudents));
+    }
+
+    private int countActiveRosterStudents(UUID operationPlanId) {
+        try {
+            Integer count = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)::int
+                    FROM booking_roster_students
+                    WHERE operation_plan_id = ?
+                      AND UPPER(COALESCE(roster_status, 'ACTIVE')) = 'ACTIVE'
+                    """,
+                    Integer.class,
+                    operationPlanId);
+            return count != null ? count : 0;
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    private int countAssignedVehicleRosterStudents(UUID operationPlanId) {
+        try {
+            Integer count = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(DISTINCT ovr.roster_student_id)::int
+                    FROM operation_vehicle_rosters ovr
+                    WHERE ovr.operation_plan_id = ?
+                      AND ovr.active = true
+                    """,
+                    Integer.class,
+                    operationPlanId);
+            return count != null ? count : 0;
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    /**
+     * One latest CLOSED attendance session per vehicle — prefer DROPOFF, else any closed session.
+     */
+    private List<UUID> findClosedDropoffSessionsTourWide(UUID operationPlanId) {
+        try {
+            if (hasAttendanceSessionVehicleColumn()) {
+                List<UUID> perVehicle = jdbcTemplate.query("""
+                        SELECT DISTINCT ON (ov.id)
+                               s.id AS session_id
+                        FROM operation_vehicles ov
+                        JOIN attendance_sessions s
+                          ON s.tour_id = ov.operation_plan_id
+                         AND s.operation_vehicle_id = ov.id
+                         AND s.status = 'CLOSED'
+                        LEFT JOIN operation_checkpoints oc
+                          ON oc.id = s.operation_checkpoint_id
+                        WHERE ov.operation_plan_id = ?
+                        ORDER BY ov.id,
+                                 CASE WHEN UPPER(TRIM(COALESCE(oc.kind, ''))) = 'DROPOFF' THEN 0 ELSE 1 END,
+                                 s.closed_at DESC NULLS LAST,
+                                 s.started_at DESC
+                        """,
+                        (rs, rowNum) -> rs.getObject("session_id", UUID.class),
+                        operationPlanId);
+                if (!CollectionUtils.isEmpty(perVehicle)) {
+                    return perVehicle;
+                }
+                return jdbcTemplate.query("""
+                        SELECT DISTINCT ON (COALESCE(s.operation_vehicle_id::text, s.id::text))
+                               s.id AS session_id
+                        FROM attendance_sessions s
+                        JOIN operation_checkpoints oc ON oc.id = s.operation_checkpoint_id
+                        WHERE s.tour_id = ?
+                          AND s.status = 'CLOSED'
+                          AND UPPER(TRIM(oc.kind)) = 'DROPOFF'
+                        ORDER BY COALESCE(s.operation_vehicle_id::text, s.id::text),
+                                 s.closed_at DESC NULLS LAST,
+                                 s.started_at DESC
+                        """,
+                        (rs, rowNum) -> rs.getObject("session_id", UUID.class),
+                        operationPlanId);
+            }
+            return jdbcTemplate.query("""
+                    SELECT s.id AS session_id
+                    FROM attendance_sessions s
+                    JOIN operation_checkpoints oc ON oc.id = s.operation_checkpoint_id
+                    WHERE s.tour_id = ?
+                      AND s.status = 'CLOSED'
+                      AND UPPER(TRIM(oc.kind)) = 'DROPOFF'
+                    ORDER BY s.closed_at DESC NULLS LAST, s.started_at DESC
+                    """,
+                    (rs, rowNum) -> rs.getObject("session_id", UUID.class),
+                    operationPlanId);
+        } catch (RuntimeException ex) {
+            return List.of();
+        }
+    }
+
+    private boolean hasAttendanceSessionVehicleColumn() {
+        try {
+            Boolean exists = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                      SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public'
+                        AND table_name = 'attendance_sessions'
+                        AND column_name = 'operation_vehicle_id'
+                    )
+                    """,
+                    Boolean.class);
+            return Boolean.TRUE.equals(exists);
+        } catch (RuntimeException ex) {
+            return true;
+        }
+    }
+    private Map<String, Integer> summarizeDropoffRecordsAcrossSessions(List<UUID> sessionIds) {
+        Map<String, Integer> summary = new LinkedHashMap<>();
+        summary.put("present", 0);
+        summary.put("absent", 0);
+        summary.put("pending", 0);
+        summary.put("late", 0);
+        if (CollectionUtils.isEmpty(sessionIds)) {
+            return summary;
+        }
+        // Prefer summing each vehicle session — students are partitioned by vehicle.
+        boolean any = false;
+        for (UUID sessionId : sessionIds) {
+            try {
+                AttendanceSessionResultsResponse results = attendanceSessionService.getResults(sessionId);
+                Map<String, Integer> s = results.summary() != null ? results.summary() : Map.of();
+                summary.merge("present", s.getOrDefault("present", 0), Integer::sum);
+                summary.merge("absent", s.getOrDefault("absent", 0), Integer::sum);
+                summary.merge("pending", s.getOrDefault("pending", 0), Integer::sum);
+                summary.merge("late", s.getOrDefault("late", 0), Integer::sum);
+                any = true;
+            } catch (RuntimeException ignored) {
+                // try next session
+            }
+        }
+        if (any) {
+            return summary;
+        }
+        try {
+            String placeholders = sessionIds.stream().map(id -> "?").collect(Collectors.joining(","));
+            Object[] args = sessionIds.toArray();
+            String rosterCol = hasAttendanceRosterStudentColumn() ? "roster_student_id" : "student_id";
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                    SELECT LOWER(COALESCE(final_status, 'pending')) AS status,
+                           COUNT(DISTINCT %1$s)::int AS count
+                    FROM attendance_records
+                    WHERE session_id IN (%2$s)
+                    GROUP BY LOWER(COALESCE(final_status, 'pending'))
+                    """.formatted(rosterCol, placeholders),
+                    args);
+            for (Map<String, Object> row : rows) {
+                String status = String.valueOf(row.get("status"));
+                int count = ((Number) row.get("count")).intValue();
+                summary.merge(status, count, Integer::sum);
+            }
+        } catch (RuntimeException ignored) {
+            // leave zeros
+        }
+        return summary;
+    }
+
+    private boolean hasAttendanceRosterStudentColumn() {
+        try {
+            Boolean exists = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                      SELECT 1 FROM information_schema.columns
+                      WHERE table_schema = 'public'
+                        AND table_name = 'attendance_records'
+                        AND column_name = 'roster_student_id'
+                    )
+                    """,
+                    Boolean.class);
+            return Boolean.TRUE.equals(exists);
+        } catch (RuntimeException ex) {
+            return true;
+        }
     }
 
     @Transactional
@@ -194,50 +749,104 @@ public class TourClosingService {
 
         List<TrackerAssignment> active = trackerAssignmentRepository
                 .findByOperationPlanIdAndActiveTrue(operationPlanId);
+        ClosingGates.DevicesGate devices = checklist.getGates().getDevices();
+        ensureDevicesSeeded(operationPlanId, devices, active);
+
         Set<UUID> requestedAssignmentIds = request.assignmentIds() == null
                 ? Set.of()
                 : request.assignmentIds().stream().filter(Objects::nonNull).collect(Collectors.toSet());
         Set<String> requestedCodes = normalizeCodes(request.deviceCodes());
+        String returnedSource = "MANUAL";
 
-        if (requestedAssignmentIds.isEmpty() && requestedCodes.isEmpty()) {
-            throw new AppException("CLS-005", "assignmentIds or deviceCodes required", HttpStatus.BAD_REQUEST);
+        if (StringUtils.hasText(request.qrPayload())) {
+            GpsDevice scanned = deviceQrCodeService.resolveFromScan(request.qrPayload())
+                    .orElseThrow(() -> new AppException("CLS-015",
+                            "Mã QR thiết bị không hợp lệ hoặc không nhận diện được", HttpStatus.BAD_REQUEST));
+            String code = scanned.getDeviceCode() != null
+                    ? scanned.getDeviceCode().trim().toUpperCase(Locale.ROOT)
+                    : "";
+            if (!StringUtils.hasText(code) || !isExpectedDeviceCode(devices, code)) {
+                throw new AppException("CLS-016",
+                        "Thiết bị quét không thuộc tour này", HttpStatus.BAD_REQUEST);
+            }
+            requestedCodes = new LinkedHashSet<>(requestedCodes);
+            requestedCodes.add(code);
+            returnedSource = "QR";
         }
 
-        ClosingGates.DevicesGate devices = checklist.getGates().getDevices();
-        devices.setExpectedCodes(collectExpectedDeviceCodes(operationPlanId, active));
+        if (requestedAssignmentIds.isEmpty() && requestedCodes.isEmpty()) {
+            throw new AppException("CLS-005",
+                    "qrPayload, assignmentIds hoặc deviceCodes bắt buộc", HttpStatus.BAD_REQUEST);
+        }
 
-        Set<String> returned = new LinkedHashSet<>(devices.getReturnedCodes());
+        Set<String> returned = new LinkedHashSet<>(normalizeCodes(devices.getReturnedCodes()));
         Set<UUID> returnedIds = new LinkedHashSet<>(devices.getReturnedAssignmentIds());
+        Instant now = Instant.now();
+        boolean matchedAny = false;
 
         for (TrackerAssignment assignment : active) {
             String code = gpsDeviceRepository.findById(assignment.getDeviceId())
                     .map(GpsDevice::getDeviceCode)
                     .orElse("");
+            String normalized = StringUtils.hasText(code)
+                    ? code.trim().toUpperCase(Locale.ROOT)
+                    : "";
             boolean match = requestedAssignmentIds.contains(assignment.getId())
-                    || (StringUtils.hasText(code) && requestedCodes.contains(code.trim().toUpperCase(Locale.ROOT)));
+                    || (StringUtils.hasText(normalized) && requestedCodes.contains(normalized));
             if (!match) {
                 continue;
             }
+            matchedAny = true;
             trackerAssignmentService.unassignTracker(assignment.getId());
             returnedIds.add(assignment.getId());
-            if (StringUtils.hasText(code)) {
-                returned.add(code.trim().toUpperCase(Locale.ROOT));
+            if (StringUtils.hasText(normalized)) {
+                returned.add(normalized);
             }
+            markDeviceEntryReturned(devices, assignment.getId(), normalized, returnedSource, now, actorAccountId);
         }
 
-        // Vehicle-level tracker codes without assignment row: accept code return metadata only
         for (String code : requestedCodes) {
+            if (!isExpectedDeviceCode(devices, code)) {
+                throw new AppException("CLS-016",
+                        "Mã thiết bị " + code + " không thuộc tour này", HttpStatus.BAD_REQUEST);
+            }
+            ClosingGates.DeviceReturnEntry entry = findDeviceEntryByCode(devices, code);
+            if (entry != null && !entry.isReturned()) {
+                matchedAny = true;
+                entry.setReturned(true);
+                entry.setReturnedAt(now);
+                entry.setReturnedBy(actorAccountId);
+                entry.setReturnedSource(returnedSource);
+            }
             returned.add(code);
         }
 
+        if (!matchedAny && !requestedCodes.isEmpty()) {
+            // Codes already returned earlier — still refresh gate.
+            matchedAny = requestedCodes.stream().anyMatch(c ->
+                    findDeviceEntryByCode(devices, c) != null);
+        }
+        if (!matchedAny && requestedAssignmentIds.isEmpty()) {
+            throw new AppException("CLS-016",
+                    "Không khớp thiết bị nào của tour", HttpStatus.BAD_REQUEST);
+        }
+
+        devices.setExpectedCodes(collectExpectedDeviceCodes(operationPlanId,
+                trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)));
         devices.setReturnedCodes(new ArrayList<>(returned));
         devices.setReturnedAssignmentIds(new ArrayList<>(returnedIds));
-        devices.setOk(false); // operator must inspect
-        devices.setInspectedAt(null);
-        devices.setInspectedBy(null);
+        syncReturnedFlagsFromCodes(devices);
+        devices.recomputeOk();
+        if (devices.isOk()) {
+            devices.setInspectedBy(actorAccountId);
+            devices.setInspectedAt(now);
+        }
 
         refreshReadyStatus(checklist);
-        return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+        TourClosingChecklist saved = checklistRepository.save(checklist);
+        scheduleAutoComplete(operationPlanId, actorAccountId);
+        return TourClosingChecklistResponse.from(
+                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
     }
 
     @Transactional
@@ -248,6 +857,8 @@ public class TourClosingService {
         List<TrackerAssignment> stillActive = trackerAssignmentRepository
                 .findByOperationPlanIdAndActiveTrue(operationPlanId);
         ClosingGates.DevicesGate devices = checklist.getGates().getDevices();
+        ensureDevicesSeeded(operationPlanId, devices, stillActive);
+
         List<String> expected = collectExpectedDeviceCodes(operationPlanId, stillActive);
         if (expected.isEmpty()) {
             expected = new ArrayList<>(devices.getExpectedCodes());
@@ -260,12 +871,28 @@ public class TourClosingService {
                 .toList();
 
         boolean ok = stillActive.isEmpty() && missing.isEmpty();
+        syncReturnedFlagsFromCodes(devices);
+        if (ok) {
+            for (ClosingGates.DeviceReturnEntry entry : devices.getByDevice()) {
+                if (!entry.isReturned()) {
+                    entry.setReturned(true);
+                    entry.setReturnedAt(Instant.now());
+                    entry.setReturnedBy(actorAccountId);
+                    if (!StringUtils.hasText(entry.getReturnedSource())) {
+                        entry.setReturnedSource("MANUAL");
+                    }
+                }
+            }
+        }
         devices.setOk(ok);
         devices.setInspectedBy(actorAccountId);
         devices.setInspectedAt(Instant.now());
 
         refreshReadyStatus(checklist);
-        return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+        TourClosingChecklist saved = checklistRepository.save(checklist);
+        scheduleAutoComplete(operationPlanId, actorAccountId);
+        return TourClosingChecklistResponse.from(
+                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
     }
 
     @Transactional
@@ -274,12 +901,74 @@ public class TourClosingService {
         assertMutable(checklist);
         applyIncidentsRefresh(operationPlanId, checklist);
         refreshReadyStatus(checklist);
-        return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+        TourClosingChecklist saved = checklistRepository.save(checklist);
+        scheduleAutoComplete(operationPlanId, null);
+        return TourClosingChecklistResponse.from(
+                checklistRepository.findByOperationPlanId(operationPlanId).orElse(saved));
+    }
+
+    /**
+     * When all hard gates are OK, auto-complete the operation plan and generate the post-tour report.
+     * Safe to call repeatedly (idempotent).
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void tryAutoCompleteIfReady(UUID operationPlanId, UUID actorAccountId) {
+        try {
+            TourClosingChecklist checklist = checklistRepository.findByOperationPlanId(operationPlanId)
+                    .orElse(null);
+            if (checklist == null
+                    || checklist.getStatus() == TourClosingStatus.COMPLETED
+                    || checklist.getStatus() == TourClosingStatus.REJECTED) {
+                return;
+            }
+
+            OperationPlan plan = operationPlanRepository.findById(operationPlanId).orElse(null);
+            if (plan == null || plan.getStatus() != OperationPlanStatus.IN_PROGRESS) {
+                return;
+            }
+
+            applyIncidentsRefresh(operationPlanId, checklist);
+            if (!checklist.getGates().hardGatesOk()) {
+                refreshReadyStatus(checklist);
+                checklistRepository.save(checklist);
+                return;
+            }
+
+            UUID completer = actorAccountId != null
+                    ? actorAccountId
+                    : (checklist.getCompletedBy() != null
+                    ? checklist.getCompletedBy()
+                    : plan.getLeadOperatorStaffProfileId());
+            if (completer == null) {
+                completer = UUID.fromString("00000000-0000-0000-0000-000000000001");
+            }
+
+            operationPlanService.completeFromClosingChecklist(
+                    operationPlanId,
+                    completer,
+                    "AUTO_COMPLETE_CLOSING_GATES");
+
+            checklist.setStatus(TourClosingStatus.COMPLETED);
+            checklist.setCompletedAt(Instant.now());
+            checklist.setCompletedBy(completer);
+            checklistRepository.save(checklist);
+
+            try {
+                writeReportSnapshot(checklist, completer);
+                checklistRepository.save(checklist);
+            } catch (RuntimeException reportEx) {
+                log.warn("Auto-complete OK but report generate failed for plan={}: {}",
+                        operationPlanId, reportEx.getMessage());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Auto-complete closing skipped for plan={}: {}", operationPlanId, ex.getMessage());
+        }
     }
 
     /**
      * Phase B — complete tour when hard gates pass. Calls {@link OperationPlanService#completeManually}
      * then locks the checklist as {@link TourClosingStatus#COMPLETED}. Report gate is not required.
+     * Prefer auto-complete; this remains for API compatibility.
      */
     @Transactional
     public CompleteTourResponse completeTour(
@@ -316,12 +1005,17 @@ public class TourClosingService {
                 ? request.reason().trim()
                 : "Completed via tour closing checklist";
 
-        OperationPlanDetailResponse planDetail = operationPlanService.completeManually(
-                operationPlanId, actorAccountId, actorOperatorProfileId, actorIsManagerOrAdmin, reason, false);
+        OperationPlanDetailResponse planDetail = operationPlanService.completeFromClosingChecklist(
+                operationPlanId, actorAccountId, reason);
 
         checklist.setStatus(TourClosingStatus.COMPLETED);
         checklist.setCompletedAt(Instant.now());
         checklist.setCompletedBy(actorAccountId);
+        try {
+            writeReportSnapshot(checklist, actorAccountId);
+        } catch (RuntimeException ignored) {
+            // Report can be regenerated later.
+        }
         TourClosingChecklist saved = checklistRepository.save(checklist);
 
         return new CompleteTourResponse(TourClosingChecklistResponse.from(saved), planDetail);
@@ -335,7 +1029,51 @@ public class TourClosingService {
     public TourClosingChecklistResponse generateReport(UUID operationPlanId, UUID actorAccountId) {
         assertPlanCompleted(operationPlanId);
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
+        assertAllAttendanceSessionsClosed(operationPlanId);
+        writeReportSnapshot(checklist, actorAccountId);
+        return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+    }
 
+    /**
+     * Export Word: enrich in-memory (jdbcTemplate, no outer TX), render, then short persist.
+     */
+    public byte[] exportReportDoc(UUID operationPlanId) {
+        assertPlanCompleted(operationPlanId);
+        TourClosingChecklist checklist = checklistRepository.findByOperationPlanId(operationPlanId)
+                .orElseThrow(() -> new AppException("CLS-001", "Closing checklist not found", HttpStatus.NOT_FOUND));
+        Map<String, Object> snapshot = checklist.getReportSnapshot();
+        if (snapshot == null || snapshot.isEmpty()) {
+            throw new AppException("CLS-013", "Report snapshot not generated yet", HttpStatus.CONFLICT);
+        }
+        enrichReportSnapshot(checklist);
+        Map<String, Object> enriched = checklist.getReportSnapshot();
+        byte[] doc = closingReportExportService.renderDoc(enriched);
+        try {
+            self.getObject().persistEnrichedReportSnapshot(operationPlanId, enriched, checklist.getGates());
+        } catch (RuntimeException ex) {
+            log.warn("Word export enrich persist skipped for {}: {}", operationPlanId, ex.getMessage());
+        }
+        return doc;
+    }
+
+    @Transactional
+    public void persistEnrichedReportSnapshot(
+            UUID operationPlanId,
+            Map<String, Object> snapshot,
+            ClosingGates gates) {
+        TourClosingChecklist checklist = checklistRepository.findByOperationPlanId(operationPlanId)
+                .orElse(null);
+        if (checklist == null) {
+            return;
+        }
+        checklist.setReportSnapshot(new LinkedHashMap<>(snapshot));
+        if (gates != null && gates.getFinalAttendance() != null) {
+            checklist.getGates().setFinalAttendance(gates.getFinalAttendance());
+        }
+        checklistRepository.save(checklist);
+    }
+
+    private void assertAllAttendanceSessionsClosed(UUID operationPlanId) {
         List<Map<String, Object>> openSessions = jdbcTemplate.query("""
                 SELECT id::text AS id, status
                 FROM attendance_sessions
@@ -353,14 +1091,23 @@ public class TourClosingService {
             throw new AppException("CLS-012", "All attendance sessions must be CLOSED before report generation",
                     HttpStatus.CONFLICT, Map.of("openSessions", openSessions));
         }
+    }
 
+    private void writeReportSnapshot(TourClosingChecklist checklist, UUID actorAccountId) {
+        UUID operationPlanId = checklist.getOperationPlanId();
         applyIncidentsRefresh(operationPlanId, checklist);
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("generatedAt", Instant.now().toString());
-        snapshot.put("generatedBy", actorAccountId.toString());
+        snapshot.put("generatedBy", actorAccountId != null ? actorAccountId.toString() : null);
         snapshot.put("operationPlanId", operationPlanId.toString());
-        snapshot.put("finalAttendance", gateToMap(checklist.getGates().getFinalAttendance()));
+        snapshot.put("tour", loadTourInfoForReport(operationPlanId));
+        snapshot.put("checkpoints", loadCheckpointsForReport(operationPlanId));
+        snapshot.put("incidentsDetail", loadIncidentsForReport(operationPlanId));
+        // Always publish tour-wide attendance (all roster students), not a single vehicle session.
+        ClosingGates.FinalAttendanceGate finalGate = checklist.getGates().getFinalAttendance();
+        applyTourWideFinalAttendanceCounts(finalGate, operationPlanId);
+        snapshot.put("finalAttendance", gateToMap(finalGate));
         snapshot.put("handover", handoverToMap(checklist.getGates().getHandover()));
         snapshot.put("devices", devicesToMap(checklist.getGates().getDevices()));
         snapshot.put("incidents", incidentsToMap(checklist.getGates().getIncidents()));
@@ -378,8 +1125,159 @@ public class TourClosingService {
         report.setApprovedAt(null);
         report.setApprovedBy(null);
         report.setRejectionReason(null);
+    }
 
-        return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+    private Map<String, Object> loadTourInfoForReport(UUID operationPlanId) {
+        Map<String, Object> tour = new LinkedHashMap<>();
+        tour.put("operationPlanId", operationPlanId.toString());
+        java.math.BigDecimal pricePerStudent = null;
+        int bookedStudents = 0;
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.query("""
+                    SELECT op.planned_date::text AS planned_date,
+                           s.name AS school_name,
+                           tp.name AS package_name,
+                           srp.full_name AS school_rep_name,
+                           srp.position_title AS school_rep_title,
+                           srp.contact_phone AS school_rep_phone,
+                           srp.contact_email AS school_rep_email,
+                           COALESCE(b.expected_student_count, 0) AS expected_student_count,
+                           bv.number_of_students AS proposal_student_count,
+                           bv.price_per_student AS price_per_student
+                    FROM operation_plans op
+                    LEFT JOIN bookings b ON b.id = op.booking_id
+                    LEFT JOIN schools s ON s.id = b.school_id
+                    LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                    LEFT JOIN user_profiles srp
+                           ON srp.id = b.school_representative_profile_id
+                          AND srp.role_type = 'SCHOOL_REP'
+                    LEFT JOIN LATERAL (
+                        SELECT v.number_of_students, v.price_per_student
+                        FROM booking_versions v
+                        WHERE v.booking_id = b.id
+                        ORDER BY CASE WHEN UPPER(TRIM(v.status::text)) = 'ACCEPTED' THEN 0 ELSE 1 END,
+                                 v.version_no DESC NULLS LAST,
+                                 v.created_at DESC NULLS LAST
+                        LIMIT 1
+                    ) bv ON true
+                    WHERE op.id = ?
+                    LIMIT 1
+                    """,
+                    (rs, rowNum) -> {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("plannedDate", rs.getString("planned_date"));
+                        row.put("schoolName", rs.getString("school_name"));
+                        row.put("tourPackageName", rs.getString("package_name"));
+                        row.put("schoolRepName", rs.getString("school_rep_name"));
+                        row.put("schoolRepTitle", rs.getString("school_rep_title"));
+                        row.put("schoolRepPhone", rs.getString("school_rep_phone"));
+                        row.put("schoolRepEmail", rs.getString("school_rep_email"));
+                        row.put("expectedStudentCount", rs.getInt("expected_student_count"));
+                        int proposal = rs.getInt("proposal_student_count");
+                        if (rs.wasNull()) {
+                            proposal = 0;
+                        }
+                        row.put("proposalStudentCount", proposal);
+                        java.math.BigDecimal price = rs.getBigDecimal("price_per_student");
+                        row.put("pricePerStudent", price);
+                        return row;
+                    },
+                    operationPlanId);
+            if (!rows.isEmpty()) {
+                Map<String, Object> row = rows.get(0);
+                tour.put("plannedDate", row.get("plannedDate"));
+                tour.put("schoolName", row.get("schoolName"));
+                tour.put("tourPackageName", row.get("tourPackageName"));
+                tour.put("schoolRepName", row.get("schoolRepName"));
+                tour.put("schoolRepTitle", row.get("schoolRepTitle"));
+                tour.put("schoolRepPhone", row.get("schoolRepPhone"));
+                tour.put("schoolRepEmail", row.get("schoolRepEmail"));
+                int expected = row.get("expectedStudentCount") instanceof Number n ? n.intValue() : 0;
+                int proposal = row.get("proposalStudentCount") instanceof Number n ? n.intValue() : 0;
+                bookedStudents = Math.max(expected, proposal);
+                if (row.get("pricePerStudent") instanceof java.math.BigDecimal price) {
+                    pricePerStudent = price;
+                }
+            }
+        } catch (RuntimeException ex) {
+            log.warn("loadTourInfoForReport failed for {}: {}", operationPlanId, ex.getMessage());
+        }
+
+        int liveCount = countTourStudents(operationPlanId);
+        int studentCount = Math.max(liveCount, bookedStudents);
+        tour.put("studentCount", studentCount);
+        if (pricePerStudent != null && studentCount > 0) {
+            // Store as plain number so JSON/UI formatMoney works reliably.
+            java.math.BigDecimal total = pricePerStudent.multiply(java.math.BigDecimal.valueOf(studentCount));
+            tour.put("totalAmount", total);
+            tour.put("totalAmountDisplay", total.toPlainString());
+            tour.put("pricePerStudent", pricePerStudent);
+        } else {
+            tour.put("totalAmount", null);
+            tour.put("totalAmountDisplay", null);
+        }
+        return tour;
+    }
+
+    private List<Map<String, Object>> loadCheckpointsForReport(UUID operationPlanId) {
+        try {
+            return jdbcTemplate.query("""
+                    SELECT oc.id::text AS id,
+                           oc.sort_order AS sort_order,
+                           oc.kind AS kind,
+                           oc.name AS name,
+                           oc.planned_start AS planned_start,
+                           MIN(oce.occurred_at) AS confirmed_at,
+                           COUNT(DISTINCT vj.operation_vehicle_id) AS vehicles_confirmed
+                    FROM operation_checkpoints oc
+                    LEFT JOIN operation_checkpoint_events oce
+                           ON oce.checkpoint_id = oc.id
+                          AND UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
+                    LEFT JOIN vehicle_journeys vj
+                           ON vj.id = oce.journey_id
+                          AND vj.operation_plan_id = oc.operation_plan_id
+                    WHERE oc.operation_plan_id = ?
+                    GROUP BY oc.id, oc.sort_order, oc.kind, oc.name, oc.planned_start
+                    ORDER BY oc.sort_order ASC, oc.name ASC
+                    """,
+                    (rs, rowNum) -> {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("id", rs.getString("id"));
+                        row.put("sortOrder", rs.getInt("sort_order"));
+                        row.put("kind", rs.getString("kind"));
+                        row.put("name", rs.getString("name"));
+                        java.sql.Timestamp planned = rs.getTimestamp("planned_start");
+                        row.put("plannedStart", planned != null ? planned.toInstant().toString() : null);
+                        java.sql.Timestamp confirmed = rs.getTimestamp("confirmed_at");
+                        row.put("confirmedAt", confirmed != null ? confirmed.toInstant().toString() : null);
+                        row.put("vehiclesConfirmed", rs.getInt("vehicles_confirmed"));
+                        return row;
+                    },
+                    operationPlanId);
+        } catch (RuntimeException ex) {
+            log.warn("loadCheckpointsForReport failed for {}: {}", operationPlanId, ex.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<Map<String, Object>> loadIncidentsForReport(UUID operationPlanId) {
+        List<IncidentReport> reports = incidentReportRepository
+                .findByTourInstanceIdOrderByCreatedAtDesc(operationPlanId);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (IncidentReport report : reports) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", report.getId() != null ? report.getId().toString() : null);
+            row.put("title", report.getTitle());
+            row.put("type", report.getIncidentType() != null ? report.getIncidentType().name() : null);
+            row.put("severity", report.getSeverity() != null ? report.getSeverity().name() : null);
+            row.put("status", report.getStatus() != null ? report.getStatus().name() : null);
+            row.put("occurredAt", report.getIncidentTime() != null
+                    ? report.getIncidentTime().toString()
+                    : (report.getCreatedAt() != null ? report.getCreatedAt().toString() : null));
+            row.put("description", report.getDescription());
+            rows.add(row);
+        }
+        return rows;
     }
 
     /** Phase C — Operator/TM approve generated report snapshot. */
@@ -498,6 +1396,9 @@ public class TourClosingService {
         m.put("ok", g.isOk());
         m.put("expectedCodes", g.getExpectedCodes());
         m.put("returnedCodes", g.getReturnedCodes());
+        long returnedCount = g.getByDevice().stream().filter(ClosingGates.DeviceReturnEntry::isReturned).count();
+        m.put("returnedCount", returnedCount);
+        m.put("deviceCount", g.getByDevice().size());
         return m;
     }
 
@@ -541,9 +1442,7 @@ public class TourClosingService {
                     created.setStatus(TourClosingStatus.IN_PROGRESS);
                     ClosingGates gates = ClosingGates.template();
                     ensureHandoverVehiclesSeeded(operationPlanId, gates.getHandover());
-                    List<TrackerAssignment> active = trackerAssignmentRepository
-                            .findByOperationPlanIdAndActiveTrue(operationPlanId);
-                    gates.getDevices().setExpectedCodes(collectExpectedDeviceCodes(operationPlanId, active));
+                    ensureDevicesSeeded(operationPlanId, gates.getDevices());
                     created.setGates(gates);
                     return checklistRepository.save(created);
                 });
@@ -555,30 +1454,237 @@ public class TourClosingService {
         if (vehicles.isEmpty()) {
             return;
         }
+        Map<UUID, OperationVehicle> byId = vehicles.stream()
+                .collect(Collectors.toMap(OperationVehicle::getId, v -> v, (a, b) -> a, LinkedHashMap::new));
+
         Set<UUID> existing = handover.getByVehicle().stream()
                 .map(ClosingGates.HandoverVehicleEntry::getOperationVehicleId)
                 .collect(Collectors.toSet());
+
+        for (ClosingGates.HandoverVehicleEntry entry : handover.getByVehicle()) {
+            applyVehicleDisplay(entry, byId.get(entry.getOperationVehicleId()));
+            // Legacy confirms (before confirmedSource) were often manual taps — do not treat as DROPOFF.
+            if (entry.isConfirmed() && !StringUtils.hasText(entry.getConfirmedSource())) {
+                entry.setConfirmed(false);
+                entry.setConfirmedAt(null);
+                entry.setConfirmedBy(null);
+                entry.setConfirmedSource(null);
+            }
+        }
+
         for (OperationVehicle vehicle : vehicles) {
             if (existing.contains(vehicle.getId())) {
                 continue;
             }
             ClosingGates.HandoverVehicleEntry entry = new ClosingGates.HandoverVehicleEntry();
             entry.setOperationVehicleId(vehicle.getId());
-            entry.setLabel(resolveVehicleLabel(vehicle));
             entry.setConfirmed(false);
+            applyVehicleDisplay(entry, vehicle);
             handover.getByVehicle().add(entry);
         }
         handover.recomputeOk();
     }
 
-    private static String resolveVehicleLabel(OperationVehicle vehicle) {
-        if (StringUtils.hasText(vehicle.getExternalLabel())) {
-            return vehicle.getExternalLabel();
+    private void ensureDevicesSeeded(UUID operationPlanId, ClosingGates.DevicesGate devices) {
+        ensureDevicesSeeded(
+                operationPlanId,
+                devices,
+                trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId));
+    }
+
+    private void ensureDevicesSeeded(
+            UUID operationPlanId,
+            ClosingGates.DevicesGate devices,
+            List<TrackerAssignment> activeHint) {
+        List<TrackerAssignment> active = activeHint != null
+                ? activeHint
+                : trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId);
+        List<OperationVehicle> vehicles = operationVehicleRepository
+                .findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId);
+        Map<UUID, OperationVehicle> vehicleById = vehicles.stream()
+                .collect(Collectors.toMap(OperationVehicle::getId, v -> v, (a, b) -> a, LinkedHashMap::new));
+
+        Map<String, ClosingGates.DeviceReturnEntry> byCode = new LinkedHashMap<>();
+        for (ClosingGates.DeviceReturnEntry existing : devices.getByDevice()) {
+            if (StringUtils.hasText(existing.getDeviceCode())) {
+                byCode.put(existing.getDeviceCode().trim().toUpperCase(Locale.ROOT), existing);
+            }
+        }
+
+        for (TrackerAssignment assignment : active) {
+            GpsDevice device = gpsDeviceRepository.findById(assignment.getDeviceId()).orElse(null);
+            String code = device != null && StringUtils.hasText(device.getDeviceCode())
+                    ? device.getDeviceCode().trim().toUpperCase(Locale.ROOT)
+                    : null;
+            if (!StringUtils.hasText(code)) {
+                continue;
+            }
+            ClosingGates.DeviceReturnEntry entry = byCode.get(code);
+            if (entry == null) {
+                entry = new ClosingGates.DeviceReturnEntry();
+                entry.setDeviceCode(code);
+                entry.setReturned(false);
+                byCode.put(code, entry);
+                devices.getByDevice().add(entry);
+            }
+            entry.setAssignmentId(assignment.getId());
+            entry.setDeviceId(assignment.getDeviceId());
+            entry.setOperationVehicleId(assignment.getOperationVehicleId());
+            entry.setLabel(resolveDeviceLabel(code, assignment.getOperationVehicleId(), vehicleById));
+        }
+
+        for (OperationVehicle vehicle : vehicles) {
+            if (!StringUtils.hasText(vehicle.getTrackerDeviceCode())) {
+                continue;
+            }
+            String code = vehicle.getTrackerDeviceCode().trim().toUpperCase(Locale.ROOT);
+            ClosingGates.DeviceReturnEntry entry = byCode.get(code);
+            if (entry == null) {
+                entry = new ClosingGates.DeviceReturnEntry();
+                entry.setDeviceCode(code);
+                entry.setReturned(false);
+                byCode.put(code, entry);
+                devices.getByDevice().add(entry);
+            }
+            if (entry.getOperationVehicleId() == null) {
+                entry.setOperationVehicleId(vehicle.getId());
+            }
+            entry.setLabel(resolveDeviceLabel(code, vehicle.getId(), vehicleById));
+        }
+
+        // Preserve returned state from returnedCodes for legacy checklists without byDevice flags.
+        syncReturnedFlagsFromCodes(devices);
+        devices.setExpectedCodes(new ArrayList<>(byCode.keySet()));
+        devices.recomputeOk();
+    }
+
+    private static String resolveDeviceLabel(
+            String code, UUID operationVehicleId, Map<UUID, OperationVehicle> vehicleById) {
+        OperationVehicle vehicle = operationVehicleId != null ? vehicleById.get(operationVehicleId) : null;
+        if (vehicle != null) {
+            String vehicleLabel = resolveVehicleLabel(vehicle);
+            return vehicleLabel + " · " + code;
+        }
+        return code;
+    }
+
+    private static boolean isExpectedDeviceCode(ClosingGates.DevicesGate devices, String code) {
+        if (!StringUtils.hasText(code)) {
+            return false;
+        }
+        String normalized = code.trim().toUpperCase(Locale.ROOT);
+        if (devices.getExpectedCodes().stream().anyMatch(c -> normalized.equalsIgnoreCase(c))) {
+            return true;
+        }
+        return findDeviceEntryByCode(devices, normalized) != null;
+    }
+
+    private static ClosingGates.DeviceReturnEntry findDeviceEntryByCode(
+            ClosingGates.DevicesGate devices, String code) {
+        if (!StringUtils.hasText(code)) {
+            return null;
+        }
+        String normalized = code.trim().toUpperCase(Locale.ROOT);
+        return devices.getByDevice().stream()
+                .filter(e -> e.getDeviceCode() != null
+                        && normalized.equals(e.getDeviceCode().trim().toUpperCase(Locale.ROOT)))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static void markDeviceEntryReturned(
+            ClosingGates.DevicesGate devices,
+            UUID assignmentId,
+            String code,
+            String source,
+            Instant at,
+            UUID actorId) {
+        ClosingGates.DeviceReturnEntry entry = null;
+        if (assignmentId != null) {
+            entry = devices.getByDevice().stream()
+                    .filter(e -> assignmentId.equals(e.getAssignmentId()))
+                    .findFirst()
+                    .orElse(null);
+        }
+        if (entry == null) {
+            entry = findDeviceEntryByCode(devices, code);
+        }
+        if (entry == null) {
+            return;
+        }
+        entry.setReturned(true);
+        entry.setReturnedAt(at);
+        entry.setReturnedBy(actorId);
+        entry.setReturnedSource(source);
+        if (StringUtils.hasText(code)) {
+            entry.setDeviceCode(code.trim().toUpperCase(Locale.ROOT));
+        }
+    }
+
+    private static void syncReturnedFlagsFromCodes(ClosingGates.DevicesGate devices) {
+        Set<String> returned = normalizeCodes(devices.getReturnedCodes());
+        Set<UUID> returnedIds = devices.getReturnedAssignmentIds() == null
+                ? Set.of()
+                : new LinkedHashSet<>(devices.getReturnedAssignmentIds());
+        for (ClosingGates.DeviceReturnEntry entry : devices.getByDevice()) {
+            boolean byCode = StringUtils.hasText(entry.getDeviceCode())
+                    && returned.contains(entry.getDeviceCode().trim().toUpperCase(Locale.ROOT));
+            boolean byAssignment = entry.getAssignmentId() != null
+                    && returnedIds.contains(entry.getAssignmentId());
+            if ((byCode || byAssignment) && !entry.isReturned()) {
+                entry.setReturned(true);
+                if (!StringUtils.hasText(entry.getReturnedSource())) {
+                    entry.setReturnedSource("MANUAL");
+                }
+            }
+        }
+    }
+
+    private OperationVehicle findVehicle(UUID operationPlanId, UUID operationVehicleId) {
+        return operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId).stream()
+                .filter(v -> operationVehicleId.equals(v.getId()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static void applyVehicleDisplay(
+            ClosingGates.HandoverVehicleEntry entry, OperationVehicle vehicle) {
+        if (vehicle == null) {
+            if (!StringUtils.hasText(entry.getLabel())) {
+                entry.setLabel("Xe");
+            }
+            return;
         }
         if (StringUtils.hasText(vehicle.getPlateNumber())) {
-            return vehicle.getPlateNumber();
+            entry.setPlateNumber(vehicle.getPlateNumber().trim());
         }
-        return vehicle.getVehicleType();
+        entry.setLabel(resolveVehicleLabel(vehicle));
+    }
+
+    /** Display e.g. {@code Xe số 01: 30K-901.44} when both name and plate exist. */
+    private static String resolveVehicleLabel(OperationVehicle vehicle) {
+        String name = StringUtils.hasText(vehicle.getExternalLabel())
+                ? vehicle.getExternalLabel().trim()
+                : null;
+        String plate = StringUtils.hasText(vehicle.getPlateNumber())
+                ? vehicle.getPlateNumber().trim()
+                : null;
+        if (name != null && plate != null) {
+            if (name.contains(plate)) {
+                return name;
+            }
+            return name + ": " + plate;
+        }
+        if (name != null) {
+            return name;
+        }
+        if (plate != null) {
+            return plate;
+        }
+        if (StringUtils.hasText(vehicle.getVehicleType())) {
+            return vehicle.getVehicleType();
+        }
+        return "Xe";
     }
 
     private List<String> collectExpectedDeviceCodes(UUID operationPlanId, List<TrackerAssignment> activeHint) {

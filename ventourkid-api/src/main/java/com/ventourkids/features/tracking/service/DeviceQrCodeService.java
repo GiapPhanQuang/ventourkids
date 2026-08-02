@@ -61,4 +61,30 @@ public class DeviceQrCodeService {
             return Optional.empty();
         }
     }
+
+    /**
+     * Resolve a scanned payload to a device.
+     * Accepts encrypted QR token, plaintext {@code deviceCode:credentialRef}, or plain {@code deviceCode}.
+     */
+    public Optional<GpsDevice> resolveFromScan(String rawPayload) {
+        if (rawPayload == null || rawPayload.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = rawPayload.trim();
+        Optional<GpsDevice> fromToken = parseAndValidateQrToken(trimmed);
+        if (fromToken.isPresent()) {
+            return fromToken;
+        }
+        String code = trimmed.contains(":")
+                ? trimmed.substring(0, trimmed.indexOf(':')).trim()
+                : trimmed;
+        if (code.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<GpsDevice> exact = gpsDeviceRepository.findByDeviceCode(code);
+        if (exact.isPresent()) {
+            return exact;
+        }
+        return gpsDeviceRepository.findByDeviceCode(code.toUpperCase());
+    }
 }

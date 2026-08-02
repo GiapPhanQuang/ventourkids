@@ -47,6 +47,21 @@ export async function generateClosingReport(planId) {
   return unwrap(response)
 }
 
+export async function exportClosingReportDoc(planId) {
+  const response = await axiosClient.get(`${base(planId)}/report/export`, {
+    responseType: 'blob',
+  })
+  const blob = new Blob([response.data], { type: 'application/msword' })
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `bao-cao-sau-tour-${planId}.doc`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(url)
+}
+
 export async function approveClosingReport(planId) {
   const response = await axiosClient.post(`${base(planId)}/report/approve`)
   return unwrap(response)

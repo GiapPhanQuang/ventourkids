@@ -80,7 +80,7 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
       const failed = error?.details?.details?.failedGates
       toast.error(
         failed?.length
-          ? `${error.message}: ${failed.join(', ')} — mở tab Đóng tour`
+          ? `${error.message}: ${failed.join(', ')} — mở tab Báo cáo sau tour`
           : error?.message || 'Không hoàn tất được chuyến.',
       )
     } finally {

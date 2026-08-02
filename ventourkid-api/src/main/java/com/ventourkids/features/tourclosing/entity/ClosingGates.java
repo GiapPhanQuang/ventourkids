@@ -1,5 +1,8 @@
 package com.ventourkids.features.tourclosing.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -10,6 +13,7 @@ import java.util.UUID;
 /**
  * JSONB {@code gates} payload. Report gate is tracked but does <strong>not</strong> block READY (Phase A / BR-105).
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ClosingGates {
 
     private FinalAttendanceGate finalAttendance = FinalAttendanceGate.empty();
@@ -22,6 +26,7 @@ public class ClosingGates {
         return new ClosingGates();
     }
 
+    @JsonIgnore
     public boolean hardGatesOk() {
         return finalAttendance.isOk()
                 && handover.isOk()
@@ -69,6 +74,7 @@ public class ClosingGates {
         this.report = report != null ? report : ReportGate.empty();
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class FinalAttendanceGate {
         private boolean ok;
         private UUID sessionId;
@@ -157,6 +163,7 @@ public class ClosingGates {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class HandoverGate {
         private boolean ok;
         private List<HandoverVehicleEntry> byVehicle = new ArrayList<>();
@@ -182,14 +189,21 @@ public class ClosingGates {
         }
 
         public void recomputeOk() {
-            this.ok = !byVehicle.isEmpty() && byVehicle.stream().allMatch(HandoverVehicleEntry::isConfirmed);
+            // Accepted confirmation: DROPOFF (auto) or MANUAL (operator fallback).
+            // Legacy confirmed rows without source are treated as MANUAL after normalize.
+            this.ok = !byVehicle.isEmpty()
+                    && byVehicle.stream().allMatch(HandoverVehicleEntry::isAcceptedConfirmation);
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class HandoverVehicleEntry {
         private UUID operationVehicleId;
         private String label;
+        private String plateNumber;
         private boolean confirmed;
+        /** {@code DROPOFF} auto from guide checkpoint, or {@code MANUAL} operator/teacher confirm. */
+        private String confirmedSource;
         private Instant confirmedAt;
         private UUID confirmedBy;
 
@@ -209,12 +223,48 @@ public class ClosingGates {
             this.label = label;
         }
 
+        public String getPlateNumber() {
+            return plateNumber;
+        }
+
+        public void setPlateNumber(String plateNumber) {
+            this.plateNumber = plateNumber;
+        }
+
         public boolean isConfirmed() {
             return confirmed;
         }
 
         public void setConfirmed(boolean confirmed) {
             this.confirmed = confirmed;
+        }
+
+        public String getConfirmedSource() {
+            return confirmedSource;
+        }
+
+        public void setConfirmedSource(String confirmedSource) {
+            this.confirmedSource = confirmedSource;
+        }
+
+        /** Computed helper — must not be persisted into JSONB (Jackson would write {@code dropoffConfirmed}). */
+        @JsonIgnore
+        public boolean isDropoffConfirmed() {
+            return confirmed && "DROPOFF".equalsIgnoreCase(confirmedSource);
+        }
+
+        /** Computed helper — must not be persisted into JSONB. */
+        @JsonIgnore
+        public boolean isAcceptedConfirmation() {
+            if (!confirmed) {
+                return false;
+            }
+            if (confirmedSource == null || confirmedSource.isBlank()) {
+                // Legacy rows confirmed before confirmedSource existed — count as MANUAL, not DROPOFF.
+                return true;
+            }
+            return "DROPOFF".equalsIgnoreCase(confirmedSource)
+                    || "MANUAL".equalsIgnoreCase(confirmedSource);
         }
 
         public Instant getConfirmedAt() {
@@ -234,11 +284,14 @@ public class ClosingGates {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class DevicesGate {
         private boolean ok;
         private List<String> expectedCodes = new ArrayList<>();
         private List<String> returnedCodes = new ArrayList<>();
         private List<UUID> returnedAssignmentIds = new ArrayList<>();
+        /** Per-device return progress (seeded from active assignments / vehicle tracker codes). */
+        private List<DeviceReturnEntry> byDevice = new ArrayList<>();
         private UUID inspectedBy;
         private Instant inspectedAt;
 
@@ -278,6 +331,23 @@ public class ClosingGates {
             this.returnedAssignmentIds = returnedAssignmentIds != null ? returnedAssignmentIds : new ArrayList<>();
         }
 
+        public List<DeviceReturnEntry> getByDevice() {
+            return byDevice;
+        }
+
+        public void setByDevice(List<DeviceReturnEntry> byDevice) {
+            this.byDevice = byDevice != null ? byDevice : new ArrayList<>();
+        }
+
+        public void recomputeOk() {
+            if (byDevice.isEmpty()) {
+                // No GPS expected on this tour — gate passes.
+                this.ok = expectedCodes.isEmpty();
+                return;
+            }
+            this.ok = byDevice.stream().allMatch(DeviceReturnEntry::isReturned);
+        }
+
         public UUID getInspectedBy() {
             return inspectedBy;
         }
@@ -295,6 +365,93 @@ public class ClosingGates {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class DeviceReturnEntry {
+        private UUID assignmentId;
+        private UUID deviceId;
+        private String deviceCode;
+        private String label;
+        private UUID operationVehicleId;
+        private boolean returned;
+        /** {@code QR} scan or {@code MANUAL} typed code. */
+        private String returnedSource;
+        private Instant returnedAt;
+        private UUID returnedBy;
+
+        public UUID getAssignmentId() {
+            return assignmentId;
+        }
+
+        public void setAssignmentId(UUID assignmentId) {
+            this.assignmentId = assignmentId;
+        }
+
+        public UUID getDeviceId() {
+            return deviceId;
+        }
+
+        public void setDeviceId(UUID deviceId) {
+            this.deviceId = deviceId;
+        }
+
+        public String getDeviceCode() {
+            return deviceCode;
+        }
+
+        public void setDeviceCode(String deviceCode) {
+            this.deviceCode = deviceCode;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public void setLabel(String label) {
+            this.label = label;
+        }
+
+        public UUID getOperationVehicleId() {
+            return operationVehicleId;
+        }
+
+        public void setOperationVehicleId(UUID operationVehicleId) {
+            this.operationVehicleId = operationVehicleId;
+        }
+
+        public boolean isReturned() {
+            return returned;
+        }
+
+        public void setReturned(boolean returned) {
+            this.returned = returned;
+        }
+
+        public String getReturnedSource() {
+            return returnedSource;
+        }
+
+        public void setReturnedSource(String returnedSource) {
+            this.returnedSource = returnedSource;
+        }
+
+        public Instant getReturnedAt() {
+            return returnedAt;
+        }
+
+        public void setReturnedAt(Instant returnedAt) {
+            this.returnedAt = returnedAt;
+        }
+
+        public UUID getReturnedBy() {
+            return returnedBy;
+        }
+
+        public void setReturnedBy(UUID returnedBy) {
+            this.returnedBy = returnedBy;
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class IncidentsGate {
         private boolean ok;
         private int openCount;
@@ -339,6 +496,7 @@ public class ClosingGates {
     }
 
     /** Tracked for Phase C; never included in {@link ClosingGates#hardGatesOk()}. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public static class ReportGate {
         private boolean ok;
         private UUID approvedBy;
@@ -383,6 +541,7 @@ public class ClosingGates {
     }
 
     /** Helper for ready-check API payloads. */
+    @JsonIgnore
     public Map<String, Boolean> hardGateFlags() {
         Map<String, Boolean> map = new LinkedHashMap<>();
         map.put("finalAttendance", finalAttendance.isOk());

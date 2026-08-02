@@ -140,6 +140,18 @@ public class TourClosingController {
                 tourClosingService.generateReport(operationPlanId, actorId)));
     }
 
+    @GetMapping("/report/export")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<byte[]> exportReport(
+            @PathVariable UUID operationPlanId) {
+        byte[] doc = tourClosingService.exportReportDoc(operationPlanId);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"tour-closing-report-" + operationPlanId + ".doc\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("application/msword"))
+                .body(doc);
+    }
+
     @PostMapping("/report/approve")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
     public ResponseEntity<ApiResponse<TourClosingChecklistResponse>> approveReport(

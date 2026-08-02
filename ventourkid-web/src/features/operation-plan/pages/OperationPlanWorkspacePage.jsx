@@ -146,8 +146,8 @@ function OperationPlanWorkspacePage() {
   }
 
   const handleComplete = () => {
-    setTab('Đóng tour')
-    toast.message('Mở tab Đóng tour — hoàn tất qua closing checklist (WF5).')
+    setTab('Báo cáo sau tour')
+    toast.message('Mở tab Báo cáo sau tour — xem checklist & báo cáo vận hành (WF5).')
   }
 
   const workspaceTabs = useMemo(() => {
@@ -235,7 +235,7 @@ function OperationPlanWorkspacePage() {
             ) : null}
             {showClosing ? (
               <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete}>
-                Đóng tour
+                Báo cáo sau tour
               </Button>
             ) : null}
           </>
@@ -299,7 +299,7 @@ function OperationPlanWorkspacePage() {
                 className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleComplete}
               >
-                Đóng tour
+                Báo cáo sau tour
               </button>
             ) : null}
           </span>
@@ -319,7 +319,7 @@ function OperationPlanWorkspacePage() {
           {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
           {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
           {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
-          {tab === 'Đóng tour' && <ClosingTab {...tabProps} />}
+          {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
         </Suspense>
       </div>
 

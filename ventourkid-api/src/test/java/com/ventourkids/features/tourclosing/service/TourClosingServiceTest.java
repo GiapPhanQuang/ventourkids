@@ -22,6 +22,7 @@ import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.features.tracking.service.DeviceQrCodeService;
 import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -52,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -74,11 +77,17 @@ class TourClosingServiceTest {
     @Mock
     private GpsDeviceRepository gpsDeviceRepository;
     @Mock
+    private DeviceQrCodeService deviceQrCodeService;
+    @Mock
     private IncidentReportRepository incidentReportRepository;
     @Mock
     private OperationPlanService operationPlanService;
     @Mock
+    private ClosingReportExportService closingReportExportService;
+    @Mock
     private JdbcTemplate jdbcTemplate;
+    @Mock
+    private ObjectProvider<TourClosingService> tourClosingSelf;
 
     private TourClosingService service;
 
@@ -96,15 +105,20 @@ class TourClosingServiceTest {
                 trackerAssignmentRepository,
                 trackerAssignmentService,
                 gpsDeviceRepository,
+                deviceQrCodeService,
                 incidentReportRepository,
                 operationPlanService,
-                jdbcTemplate);
+                closingReportExportService,
+                jdbcTemplate,
+                tourClosingSelf);
 
         planId = UUID.randomUUID();
         actorId = UUID.randomUUID();
         plan = new OperationPlan();
         plan.setId(planId);
         plan.setStatus(OperationPlanStatus.IN_PROGRESS);
+
+        lenient().when(tourClosingSelf.getObject()).thenAnswer(inv -> service);
     }
 
     @Test
@@ -210,6 +224,45 @@ class TourClosingServiceTest {
 
         assertThat(response.gates().getHandover().isOk()).isTrue();
         assertThat(response.gates().getHandover().getByVehicle().get(0).isConfirmed()).isTrue();
+        assertThat(response.gates().getHandover().getByVehicle().get(0).getConfirmedSource())
+                .isEqualTo("MANUAL");
+    }
+
+    @Test
+    void syncHandoverAfterDropoff_confirmsVehicleAndMarksFinalAttendanceWhenAllDone() {
+        UUID vehicleId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        TourClosingChecklist existing = baseChecklist();
+        ClosingGates.HandoverVehicleEntry entry = new ClosingGates.HandoverVehicleEntry();
+        entry.setOperationVehicleId(vehicleId);
+        entry.setLabel("Xe 01");
+        existing.getGates().getHandover().getByVehicle().add(entry);
+
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
+        when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of());
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(checkpointId), eq(vehicleId), eq(vehicleId)))
+                .thenReturn(List.of(sessionId));
+        when(attendanceSessionService.getResults(sessionId)).thenReturn(
+                new AttendanceSessionResultsResponse(
+                        sessionId,
+                        "CLOSED",
+                        Map.of("total", 5, "present", 5, "absent", 0, "late", 0, "pending", 0),
+                        List.of()));
+        when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.syncHandoverAfterDropoff(planId, vehicleId, actorId, checkpointId);
+
+        assertThat(existing.getGates().getHandover().isOk()).isTrue();
+        assertThat(existing.getGates().getHandover().getByVehicle().get(0).isConfirmed()).isTrue();
+        assertThat(existing.getGates().getHandover().getByVehicle().get(0).getConfirmedSource())
+                .isEqualTo("DROPOFF");
+        assertThat(existing.getGates().getFinalAttendance().isOk()).isTrue();
+        assertThat(existing.getGates().getFinalAttendance().getSessionId()).isEqualTo(sessionId);
+        assertThat(existing.getStatus()).isEqualTo(TourClosingStatus.IN_PROGRESS);
     }
 
     @Test
@@ -240,11 +293,69 @@ class TourClosingServiceTest {
         when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         TourClosingChecklistResponse response = service.returnDevices(
-                planId, actorId, new ReturnDevicesRequest(List.of(assignmentId), null));
+                planId, actorId, new ReturnDevicesRequest(List.of(assignmentId), null, null));
 
         verify(trackerAssignmentService).unassignTracker(assignmentId);
         assertThat(response.gates().getDevices().getReturnedCodes()).contains("GPS-01");
-        assertThat(response.gates().getDevices().isOk()).isFalse();
+        assertThat(response.gates().getDevices().isOk()).isTrue();
+        assertThat(response.gates().getDevices().getByDevice()).anyMatch(
+                e -> "GPS-01".equals(e.getDeviceCode()) && e.isReturned());
+    }
+
+    @Test
+    void returnDevices_fromQrPayload_marksDeviceReturned() {
+        TourClosingChecklist existing = baseChecklist();
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
+
+        UUID assignmentId = UUID.randomUUID();
+        UUID deviceId = UUID.randomUUID();
+        TrackerAssignment assignment = TrackerAssignment.builder()
+                .id(assignmentId)
+                .deviceId(deviceId)
+                .operationPlanId(planId)
+                .targetType("VEHICLE")
+                .active(true)
+                .assignedAt(Instant.now())
+                .build();
+        when(trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(planId))
+                .thenReturn(List.of(assignment));
+
+        GpsDevice device = new GpsDevice();
+        device.setId(deviceId);
+        device.setDeviceCode("GPS-QR-01");
+        when(gpsDeviceRepository.findById(deviceId)).thenReturn(Optional.of(device));
+        when(deviceQrCodeService.resolveFromScan("GPS-QR-01:cred"))
+                .thenReturn(Optional.of(device));
+        when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of());
+        when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        TourClosingChecklistResponse response = service.returnDevices(
+                planId, actorId, new ReturnDevicesRequest(null, null, "GPS-QR-01:cred"));
+
+        verify(trackerAssignmentService).unassignTracker(assignmentId);
+        assertThat(response.gates().getDevices().isOk()).isTrue();
+        assertThat(response.gates().getDevices().getByDevice().get(0).getReturnedSource()).isEqualTo("QR");
+    }
+
+    @Test
+    void returnDevices_rejectsQrNotOnTour() {
+        TourClosingChecklist existing = baseChecklist();
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
+        when(trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(planId)).thenReturn(List.of());
+        when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of());
+
+        GpsDevice foreign = new GpsDevice();
+        foreign.setId(UUID.randomUUID());
+        foreign.setDeviceCode("OTHER");
+        when(deviceQrCodeService.resolveFromScan("OTHER")).thenReturn(Optional.of(foreign));
+
+        AppException ex = assertThrows(AppException.class, () -> service.returnDevices(
+                planId, actorId, new ReturnDevicesRequest(null, null, "OTHER")));
+        assertThat(ex.getCode()).isEqualTo("CLS-016");
     }
 
     @Test
@@ -321,8 +432,9 @@ class TourClosingServiceTest {
         service.confirmFinalAttendance(planId, actorId, new ConfirmFinalAttendanceRequest(sessionId));
 
         verify(operationPlanService, never()).completeManually(any(), any(), any(), anyBoolean(), any(), anyBoolean());
+        verify(operationPlanService, never()).completeFromClosingChecklist(any(), any(), any());
         ArgumentCaptor<TourClosingChecklist> captor = ArgumentCaptor.forClass(TourClosingChecklist.class);
-        verify(checklistRepository).save(captor.capture());
+        verify(checklistRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isNotEqualTo(TourClosingStatus.COMPLETED);
     }
 
@@ -357,7 +469,7 @@ class TourClosingServiceTest {
         when(incidentReportRepository.findByTourInstanceIdOrderByCreatedAtDesc(planId)).thenReturn(List.of());
         when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        when(operationPlanService.completeManually(eq(planId), eq(actorId), isNull(), eq(true), anyString(), eq(false)))
+        when(operationPlanService.completeFromClosingChecklist(eq(planId), eq(actorId), anyString()))
                 .thenReturn(null);
 
         CompleteTourResponse response = service.completeTour(
@@ -367,8 +479,8 @@ class TourClosingServiceTest {
         assertThat(response.checklist().completedBy()).isEqualTo(actorId);
         assertThat(response.checklist().completedAt()).isNotNull();
         assertThat(response.plan()).isNull();
-        verify(operationPlanService).completeManually(eq(planId), eq(actorId), isNull(), eq(true),
-                eq("closing done"), eq(false));
+        verify(operationPlanService).completeFromClosingChecklist(eq(planId), eq(actorId), eq("closing done"));
+        verify(operationPlanService, never()).completeManually(any(), any(), any(), anyBoolean(), any(), anyBoolean());
     }
 
     @Test

@@ -43,12 +43,14 @@ class TourClosingRemoteDataSource {
     String planId, {
     List<String>? deviceCodes,
     List<String>? assignmentIds,
+    String? qrPayload,
   }) async {
     final response = await _dio.dio.post(
       '${_base(planId)}/devices/return',
       data: {
         if (deviceCodes != null) 'deviceCodes': deviceCodes,
         if (assignmentIds != null) 'assignmentIds': assignmentIds,
+        if (qrPayload != null && qrPayload.isNotEmpty) 'qrPayload': qrPayload,
       },
     );
     return Map<String, dynamic>.from(response.data['data'] as Map);

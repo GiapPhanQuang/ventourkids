@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   CheckCircle2,
-  Flag,
+  Download,
   RefreshCw,
-  FileText,
   XCircle,
   AlertTriangle,
 } from 'lucide-react'
@@ -14,18 +13,12 @@ import Card from '../../../shared/components/ui/Card'
 import { useAuthStore } from '../../auth/store/authStore'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import {
-  approveClosingReport,
-  completeTourClosing,
-  generateClosingReport,
+  exportClosingReportDoc,
   getTourClosingChecklist,
   getTourClosingReadyCheck,
-  inspectClosingDevices,
-  refreshClosingIncidents,
-  rejectClosingReport,
-  returnClosingDevices,
-  confirmClosingHandover,
-  confirmClosingFinalAttendance,
 } from '../api/tourClosingApi'
+import { getActiveProposal } from '../../booking/api/bookingApi'
+import { CHECKPOINT_KIND_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 import { OP_PLAN_UI } from './opPlanUi'
 
@@ -36,10 +29,13 @@ const GATE_LABELS = {
   incidents: 'Sự cố đã chốt',
 }
 
-function GateRow({ code, ok }) {
+function GateRow({ code, ok, subtitle }) {
   return (
     <div className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm">
-      <span className="font-medium text-slate-800">{GATE_LABELS[code] || code}</span>
+      <div>
+        <span className="font-medium text-slate-800">{GATE_LABELS[code] || code}</span>
+        {subtitle ? <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p> : null}
+      </div>
       {ok ? (
         <span className="inline-flex items-center gap-1 text-emerald-700">
           <CheckCircle2 size={16} /> OK
@@ -53,37 +49,309 @@ function GateRow({ code, ok }) {
   )
 }
 
+function dash(value) {
+  if (value == null || value === '') return '—'
+  return String(value)
+}
+
+function formatDateTime(value) {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value)
+  return d.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function formatDate(value) {
+  if (!value) return '—'
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+    const [y, m, d] = String(value).split('-')
+    return `${d}/${m}/${y}`
+  }
+  return formatDateTime(value)
+}
+
+function gateLabel(gate) {
+  return gate?.ok ? 'OK' : 'Chưa đạt'
+}
+
+function checkpointKindLabel(kind) {
+  if (!kind) return '—'
+  return CHECKPOINT_KIND_LABELS[kind] || String(kind)
+}
+
+function formatMoney(value) {
+  if (value == null || value === '') return '—'
+  const n = Number(value)
+  if (Number.isNaN(n)) return String(value)
+  return `${n.toLocaleString('vi-VN')} đ`
+}
+
+function InfoTable({ rows }) {
+  return (
+    <table className="w-full border-collapse text-sm">
+      <tbody>
+        {rows.map(([label, value]) => (
+          <tr key={label} className="border border-slate-200">
+            <th className="w-[34%] bg-slate-50 px-3 py-2 text-left font-medium text-slate-700">
+              {label}
+            </th>
+            <td className="px-3 py-2 text-slate-800">{value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** Readable report layout mirroring the Word export sections. */
+function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTotalAmount }) {
+  if (!snapshot) return null
+
+  const tour = snapshot.tour || {}
+  const checkpoints = Array.isArray(snapshot.checkpoints) ? snapshot.checkpoints : []
+  const incidents = Array.isArray(snapshot.incidentsDetail) ? snapshot.incidentsDetail : []
+  const handover = snapshot.handover || {}
+  const devices = snapshot.devices || {}
+  const finalAttendance = snapshot.finalAttendance || {}
+  const incidentsGate = snapshot.incidents || {}
+
+  const studentCount =
+    tour.studentCount != null && Number(tour.studentCount) > 0
+      ? tour.studentCount
+      : fallbackStudentCount != null && Number(fallbackStudentCount) > 0
+        ? fallbackStudentCount
+        : tour.studentCount ?? fallbackStudentCount
+  const totalAmount =
+    tour.totalAmount != null && Number(tour.totalAmount) > 0
+      ? tour.totalAmount
+      : tour.totalAmountDisplay != null && Number(tour.totalAmountDisplay) > 0
+        ? tour.totalAmountDisplay
+        : fallbackTotalAmount != null && Number(fallbackTotalAmount) > 0
+          ? fallbackTotalAmount
+          : tour.totalAmount ?? tour.totalAmountDisplay ?? fallbackTotalAmount
+
+  const schoolRep = [
+    dash(tour.schoolRepName),
+    tour.schoolRepTitle ? `(${tour.schoolRepTitle})` : null,
+    tour.schoolRepPhone ? `· ${tour.schoolRepPhone}` : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  return (
+    <div className="space-y-5 rounded-lg border border-slate-200 bg-white p-4 text-slate-800">
+      <div className="text-center">
+        <h3 className="text-base font-bold tracking-wide text-slate-900">
+          BÁO CÁO VẬN HÀNH SAU TOUR
+        </h3>
+        <p className="text-xs italic text-slate-500">VentourKids</p>
+      </div>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-slate-900">1. Thông tin tour</h4>
+        <InfoTable
+          rows={[
+            ['Trường', dash(tour.schoolName)],
+            ['Người đại diện trường', schoolRep || '—'],
+            ['Email đại diện', dash(tour.schoolRepEmail)],
+            ['Gói tour', dash(tour.tourPackageName)],
+            ['Ngày kế hoạch', formatDate(tour.plannedDate)],
+            ['Tổng số học sinh', dash(studentCount)],
+            ['Tổng tiền tour', formatMoney(totalAmount)],
+            ['Mã operation plan', dash(tour.operationPlanId || snapshot.operationPlanId)],
+            ['Thời điểm sinh báo cáo', formatDateTime(snapshot.generatedAt)],
+          ]}
+        />
+      </section>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-slate-900">
+          2. Checkpoint & thời gian xác nhận
+        </h4>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
+            <thead>
+              <tr className="bg-slate-50 text-left text-slate-700">
+                <th className="border border-slate-200 px-2 py-2">#</th>
+                <th className="border border-slate-200 px-2 py-2">Tên mốc</th>
+                <th className="border border-slate-200 px-2 py-2">Loại</th>
+                <th className="border border-slate-200 px-2 py-2">Giờ kế hoạch</th>
+                <th className="border border-slate-200 px-2 py-2">Xác nhận</th>
+                <th className="border border-slate-200 px-2 py-2">Số xe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {checkpoints.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="border border-slate-200 px-3 py-3 text-slate-500">
+                    Chưa có dữ liệu checkpoint.
+                  </td>
+                </tr>
+              ) : (
+                checkpoints.map((cp, idx) => (
+                  <tr key={cp.id || idx}>
+                    <td className="border border-slate-200 px-2 py-2">{idx + 1}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(cp.name)}</td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {checkpointKindLabel(cp.kind)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {formatDateTime(cp.plannedStart)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {formatDateTime(cp.confirmedAt)}
+                    </td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {dash(cp.vehiclesConfirmed)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-slate-900">3. Checklist đóng tour</h4>
+        <InfoTable
+          rows={[
+            [
+              'Điểm danh cuối (toàn tour)',
+              `${gateLabel(finalAttendance)}${
+                finalAttendance.expected != null
+                  ? ` · ${dash(finalAttendance.present)}/${dash(finalAttendance.expected)} học sinh có mặt`
+                  : ''
+              }`,
+            ],
+            [
+              'Bàn giao học sinh',
+              `${gateLabel(handover)} · ${dash(handover.confirmedCount)}/${dash(handover.vehicleCount)} xe`,
+            ],
+            [
+              'Thu hồi GPS',
+              `${gateLabel(devices)} · ${dash(devices.returnedCount)}/${dash(devices.deviceCount)} thiết bị`,
+            ],
+            [
+              'Sự cố đã chốt',
+              `${gateLabel(incidentsGate)} · mở: ${dash(incidentsGate.openCount)}`,
+            ],
+            ['Số phiên điểm danh', dash(snapshot.attendanceSessionCount)],
+          ]}
+        />
+      </section>
+
+      <section>
+        <h4 className="mb-2 text-sm font-semibold text-slate-900">4. Sự cố (incident)</h4>
+        {incidents.length === 0 ? (
+          <p className="text-sm text-slate-600">Không có sự cố ghi nhận trên tour này.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-sm">
+              <thead>
+                <tr className="bg-slate-50 text-left text-slate-700">
+                  <th className="border border-slate-200 px-2 py-2">Tiêu đề</th>
+                  <th className="border border-slate-200 px-2 py-2">Loại</th>
+                  <th className="border border-slate-200 px-2 py-2">Mức độ</th>
+                  <th className="border border-slate-200 px-2 py-2">Trạng thái</th>
+                  <th className="border border-slate-200 px-2 py-2">Thời điểm</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incidents.map((inc, idx) => (
+                  <tr key={inc.id || idx}>
+                    <td className="border border-slate-200 px-2 py-2">{dash(inc.title)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(inc.type)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(inc.severity)}</td>
+                    <td className="border border-slate-200 px-2 py-2">{dash(inc.status)}</td>
+                    <td className="border border-slate-200 px-2 py-2">
+                      {formatDateTime(inc.occurredAt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <p className="text-xs italic text-slate-500">
+        Báo cáo được sinh tự động sau khi checklist đóng tour đạt đủ điều kiện.
+      </p>
+    </div>
+  )
+}
+
 /**
- * WF5 Phase D — Operator closing checklist + complete + report.
+ * WF5 Phase D — checklist status + post-tour report view / Word download.
+ * Complete tour and report snapshot are automatic when hard gates are OK.
  */
-function ClosingTab({ plan, reload }) {
+function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const user = useAuthStore((s) => s.user)
   const canManage = hasAnyPermission(user, [
     PERMISSIONS.OPERATIONPLAN_MANAGE,
     PERMISSIONS.OPERATIONPLAN_APPROVE,
+    PERMISSIONS.OPERATIONPLAN_VIEW,
   ])
 
   const [checklist, setChecklist] = useState(null)
   const [ready, setReady] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [sessionId, setSessionId] = useState('')
-  const [deviceCodes, setDeviceCodes] = useState('')
+  const [proposal, setProposal] = useState(null)
+
+  const fallbackStudentCount =
+    studentTotalActive ||
+    proposal?.numberOfStudents ||
+    booking?.expectedStudentCount ||
+    plan?.expectedStudentCount ||
+    null
+
+  const fallbackPrice = Number(
+    proposal?.pricePerStudent ??
+      booking?.acceptedVersion?.pricePerStudent ??
+      booking?.currentVersion?.pricePerStudent ??
+      booking?.pricePerStudent ??
+      0,
+  )
+  const fallbackStudentsForMoney = Number(
+    proposal?.numberOfStudents ??
+      booking?.acceptedVersion?.numberOfStudents ??
+      booking?.currentVersion?.numberOfStudents ??
+      booking?.expectedStudentCount ??
+      plan?.expectedStudentCount ??
+      studentTotalActive ??
+      0,
+  )
+  const fallbackTotalAmount =
+    fallbackPrice > 0 && fallbackStudentsForMoney > 0
+      ? fallbackPrice * fallbackStudentsForMoney
+      : null
 
   const load = useCallback(async () => {
     try {
-      const [c, r] = await Promise.all([
+      const bookingId = booking?.id || plan?.bookingId
+      const [c, r, p] = await Promise.all([
         getTourClosingChecklist(plan.id),
         getTourClosingReadyCheck(plan.id).catch(() => null),
+        bookingId ? getActiveProposal(bookingId).catch(() => null) : Promise.resolve(null),
       ])
       setChecklist(c)
       setReady(r)
+      setProposal(p)
     } catch (error) {
       toast.error(error?.message || 'Không tải được checklist đóng tour.')
       setChecklist(null)
       setReady(null)
     }
-  }, [plan.id])
+  }, [plan.id, plan?.bookingId, booking?.id])
 
   useEffect(() => {
     setLoading(true)
@@ -98,13 +366,7 @@ function ClosingTab({ plan, reload }) {
       await load()
       reload?.()
     } catch (error) {
-      const details = error?.details?.details
-      const failed = details?.failedGates
-      toast.error(
-        failed?.length
-          ? `${error.message}: ${failed.join(', ')}`
-          : error?.message || 'Thao tác thất bại.',
-      )
+      toast.error(error?.message || 'Thao tác thất bại.')
       await load()
     } finally {
       setBusy(false)
@@ -125,6 +387,31 @@ function ClosingTab({ plan, reload }) {
   const isCompleted = plan.status === 'COMPLETED' || checklist.status === 'COMPLETED'
   const vehicles = checklist.gates?.handover?.byVehicle || []
   const feedbacks = checklist.feedbacks || []
+  const confirmedVehicles = vehicles.filter((v) => v.confirmedSource === 'DROPOFF').length
+  const studentHandoverOk = Boolean(hardGates.handover) && Boolean(hardGates.finalAttendance)
+  const deviceEntries = checklist.gates?.devices?.byDevice || []
+  const expectedCodes = checklist.gates?.devices?.expectedCodes || []
+  const returnedDeviceCount = deviceEntries.length
+    ? deviceEntries.filter((d) => d.returned).length
+    : (checklist.gates?.devices?.returnedCodes || []).length
+  const totalDeviceCount = deviceEntries.length || expectedCodes.length
+  const displayGates = [
+    {
+      code: 'handover',
+      ok: studentHandoverOk,
+      subtitle: vehicles.length
+        ? `Tự xanh khi mọi Guide xong DROPOFF · ${confirmedVehicles}/${vehicles.length} xe DROPOFF`
+        : 'Tự xanh khi mọi Guide hoàn thành DROPOFF + điểm danh xe mình',
+    },
+    {
+      code: 'devices',
+      ok: Boolean(hardGates.devices),
+      subtitle: totalDeviceCount
+        ? `Guide quét QR / nhập mã · ${returnedDeviceCount}/${totalDeviceCount} thiết bị đã thu hồi`
+        : 'Không có GPS trên tour — gate tự đạt',
+    },
+    { code: 'incidents', ok: Boolean(hardGates.incidents) },
+  ]
 
   return (
     <div className="space-y-4">
@@ -149,173 +436,63 @@ function ClosingTab({ plan, reload }) {
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2">
-          {Object.entries(hardGates).map(([code, ok]) => (
-            <GateRow key={code} code={code} ok={Boolean(ok)} />
+          {displayGates.map((g) => (
+            <GateRow key={g.code} code={g.code} ok={g.ok} subtitle={g.subtitle} />
           ))}
         </div>
 
-        {!isReady && !isCompleted ? (
+        {!isCompleted ? (
           <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-            Completetour chỉ khi 4 hard gates OK. Report/feedback sau COMPLETED.
+            Khi mọi mục xanh, hệ thống <strong>tự Complete tour</strong>. Không cần bấm xác nhận thủ công.
           </div>
-        ) : null}
+        ) : (
+          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            Tour đã hoàn tất (COMPLETED) — checklist đóng tour đã khóa.
+          </div>
+        )}
       </Card>
-
-      {!isCompleted && canManage ? (
-        <Card className={`${OP_PLAN_UI.surface} space-y-3 p-4`}>
-          <h4 className="text-sm font-semibold text-slate-900">Thao tác Operator</h4>
-
-          <div className="flex flex-wrap gap-2">
-            <div className="flex min-w-[240px] flex-1 gap-2">
-              <input
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                placeholder="UUID attendance session đã CLOSED"
-                value={sessionId}
-                onChange={(e) => setSessionId(e.target.value)}
-              />
-              <Button
-                size="sm"
-                disabled={busy || !sessionId.trim()}
-                onClick={() =>
-                  run(
-                    () =>
-                      confirmClosingFinalAttendance(plan.id, {
-                        sessionId: sessionId.trim(),
-                      }),
-                    'Đã xác nhận điểm danh cuối',
-                  )
-                }
-              >
-                Chốt điểm danh
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {vehicles.map((v) => (
-              <Button
-                key={v.operationVehicleId}
-                size="sm"
-                variant={v.confirmed ? 'outline' : 'primary'}
-                disabled={busy || v.confirmed}
-                onClick={() =>
-                  run(
-                    () =>
-                      confirmClosingHandover(plan.id, {
-                        operationVehicleId: v.operationVehicleId,
-                      }),
-                    `Đã bàn giao: ${v.label || v.operationVehicleId}`,
-                  )
-                }
-              >
-                {v.confirmed ? `✓ ${v.label || 'Xe'}` : `Bàn giao ${v.label || 'xe'}`}
-              </Button>
-            ))}
-            {vehicles.length === 0 ? (
-              <p className="text-xs text-slate-500">Chưa có xe trên plan — handover chưa seed.</p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <input
-              className="min-w-[200px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              placeholder="Mã GPS trả (cách nhau bởi dấu phẩy)"
-              value={deviceCodes}
-              onChange={(e) => setDeviceCodes(e.target.value)}
-            />
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  const codes = deviceCodes
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean)
-                  if (codes.length) {
-                    await returnClosingDevices(plan.id, { deviceCodes: codes })
-                  }
-                  await inspectClosingDevices(plan.id)
-                }, 'Đã kiểm tra thiết bị GPS')
-              }
-            >
-              Trả + kiểm GPS
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => run(() => refreshClosingIncidents(plan.id), 'Đã refresh sự cố')}
-            >
-              Refresh sự cố
-            </Button>
-          </div>
-
-          <Button
-            size="sm"
-            icon={<Flag size={14} />}
-            disabled={busy || !isReady}
-            onClick={() => {
-              if (!window.confirm('Hoàn tất chuyến qua closing checklist?')) return
-              run(
-                () =>
-                  completeTourClosing(plan.id, {
-                    reason: 'Hoàn tất từ tab Đóng tour',
-                  }),
-                'Đã hoàn tất chuyến (COMPLETED)',
-              )
-            }}
-          >
-            Complete tour (closing)
-          </Button>
-        </Card>
-      ) : null}
 
       {isCompleted && canManage ? (
         <Card className={`${OP_PLAN_UI.surface} space-y-3 p-4`}>
-          <h4 className="text-sm font-semibold text-slate-900">Báo cáo sau tour (Phase C)</h4>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-semibold text-slate-900">Báo cáo vận hành</h4>
+              <p className="text-xs text-slate-500">
+                Hiển thị giống bản Word — có thể tải file để in/lưu trữ.
+              </p>
+            </div>
             <Button
               size="sm"
-              icon={<FileText size={14} />}
-              disabled={busy}
-              onClick={() => run(() => generateClosingReport(plan.id), 'Đã sinh report snapshot')}
-            >
-              Generate report
-            </Button>
-            <Button
-              size="sm"
+              icon={<Download size={14} />}
               disabled={busy || !checklist.reportSnapshot}
-              onClick={() => run(() => approveClosingReport(plan.id), 'Đã duyệt report')}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await exportClosingReportDoc(plan.id)
+                  toast.success('Đã tải file Word báo cáo')
+                } catch (error) {
+                  toast.error(error?.message || 'Không tải được file Word')
+                } finally {
+                  setBusy(false)
+                }
+              }}
             >
-              Approve
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || !checklist.reportSnapshot}
-              onClick={() =>
-                run(
-                  () => rejectClosingReport(plan.id, { reason: 'Cần bổ sung' }),
-                  'Đã từ chối report',
-                )
-              }
-            >
-              Reject
+              Tải Word
             </Button>
           </div>
+
           {checklist.reportSnapshot ? (
-            <pre className="max-h-48 overflow-auto rounded-lg bg-slate-50 p-3 text-[11px] text-slate-700">
-              {JSON.stringify(checklist.reportSnapshot, null, 2)}
-            </pre>
+            <ClosingReportView
+              snapshot={checklist.reportSnapshot}
+              fallbackStudentCount={fallbackStudentCount}
+              fallbackTotalAmount={fallbackTotalAmount}
+            />
           ) : (
-            <p className="text-xs text-slate-500">Chưa có report_snapshot.</p>
+            <p className="text-xs text-slate-500">
+              Chưa có báo cáo — làm mới trang sau khi tour tự Complete (snapshot sinh tự động).
+            </p>
           )}
-          <p className="text-xs text-slate-500">
-            Report gate: {checklist.gates?.report?.ok ? 'OK' : 'Chưa duyệt'} · Feedbacks:{' '}
-            {feedbacks.length}
-          </p>
         </Card>
       ) : null}
 

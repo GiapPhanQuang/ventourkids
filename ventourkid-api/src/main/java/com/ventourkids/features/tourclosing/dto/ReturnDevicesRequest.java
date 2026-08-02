@@ -4,11 +4,14 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Return GPS devices for the tour. Provide assignment ids and/or device codes.
- * Active assignments matching either list are unassigned.
+ * Return GPS devices for the tour.
+ * Provide {@code qrPayload} (scan), and/or {@code deviceCodes} (manual), and/or {@code assignmentIds}.
+ * Matching devices assigned to this plan are unassigned and marked returned; gate auto-OK when all done.
  */
 public record ReturnDevicesRequest(
         List<UUID> assignmentIds,
-        List<String> deviceCodes
+        List<String> deviceCodes,
+        /** Raw QR string from device sticker / encrypted token. */
+        String qrPayload
 ) {
 }
