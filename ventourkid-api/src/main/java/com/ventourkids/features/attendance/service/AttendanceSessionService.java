@@ -3,6 +3,7 @@ package com.ventourkids.features.attendance.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.attendance.event.AttendanceSessionClosedEvent;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceCheckpointResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryCheckpointResponse;
 import com.ventourkids.features.attendance.dto.ActiveAttendanceItineraryItemResponse;
@@ -28,6 +29,7 @@ import com.ventourkids.management.operationplan.service.OperationPlanStateMachin
 import com.ventourkids.management.operationplan.service.OperationPlanTransitionEvent;
 import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -58,6 +60,7 @@ public class AttendanceSessionService {
     private final OperationPlanStateMachine operationPlanStateMachine;
     private final TripFieldGrantService tripFieldGrantService;
     private final OperationPlanExecutionService operationPlanExecutionService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
@@ -66,7 +69,8 @@ public class AttendanceSessionService {
             OperationPlanRepository operationPlanRepository,
             OperationPlanStateMachine operationPlanStateMachine,
             TripFieldGrantService tripFieldGrantService,
-            OperationPlanExecutionService operationPlanExecutionService) {
+            OperationPlanExecutionService operationPlanExecutionService,
+            ApplicationEventPublisher eventPublisher) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -74,6 +78,7 @@ public class AttendanceSessionService {
         this.operationPlanStateMachine = operationPlanStateMachine;
         this.tripFieldGrantService = tripFieldGrantService;
         this.operationPlanExecutionService = operationPlanExecutionService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -863,6 +868,7 @@ public class AttendanceSessionService {
         payload.put("closedBy", actorId);
         payload.put("summary", summary);
         kafkaEventPublisher.publishAttendanceEvent("ATTENDANCE_SESSION_CLOSED", payload);
+        eventPublisher.publishEvent(new AttendanceSessionClosedEvent(sessionId, actorId, summary, closedAt));
         writeAudit(sessionId, resolveRecordCheckpointId(sessionId, null), null, actorId, "SESSION_CLOSED", null, payload);
 
         return new CloseAttendanceSessionResponse(sessionId, "CLOSED", closedAt, summary);

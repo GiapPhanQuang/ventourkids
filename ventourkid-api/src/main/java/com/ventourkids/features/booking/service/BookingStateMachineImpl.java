@@ -3,11 +3,14 @@ package com.ventourkids.features.booking.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
 import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.event.BookingStatusChangedEvent;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -56,9 +59,12 @@ public class BookingStateMachineImpl implements BookingStateMachine {
                     Set.of("SCHOOL_REPRESENTATIVE", "SALES_STAFF", "TOUR_MANAGER")));
 
     private final AuditLogRepository auditLogRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public BookingStateMachineImpl(AuditLogRepository auditLogRepository) {
+    public BookingStateMachineImpl(AuditLogRepository auditLogRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.auditLogRepository = auditLogRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -88,5 +94,7 @@ public class BookingStateMachineImpl implements BookingStateMachine {
         log.setToStatus(rule.to().name());
         log.setReason(reason);
         auditLogRepository.save(log);
+        eventPublisher.publishEvent(new BookingStatusChangedEvent(
+                booking.getId(), fromStatus, rule.to(), event, actorAccountId, Instant.now()));
     }
 }

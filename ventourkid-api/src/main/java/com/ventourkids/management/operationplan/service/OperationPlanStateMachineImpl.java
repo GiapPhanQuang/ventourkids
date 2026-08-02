@@ -10,9 +10,12 @@ import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.event.OperationPlanEvents;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -69,16 +72,19 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
     private final BookingStateMachine bookingStateMachine;
     private final TripFieldGrantService tripFieldGrantService;
     private final OperationVehicleService operationVehicleService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public OperationPlanStateMachineImpl(AuditLogRepository auditLogRepository,
             BookingRepository bookingRepository, BookingStateMachine bookingStateMachine,
             TripFieldGrantService tripFieldGrantService,
-            OperationVehicleService operationVehicleService) {
+            OperationVehicleService operationVehicleService,
+            ApplicationEventPublisher eventPublisher) {
         this.auditLogRepository = auditLogRepository;
         this.bookingRepository = bookingRepository;
         this.bookingStateMachine = bookingStateMachine;
         this.tripFieldGrantService = tripFieldGrantService;
         this.operationVehicleService = operationVehicleService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -102,8 +108,10 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
         // ADR-OPPLAN-state-machine-and-seed §D1 — IN_PROGRESS/COMPLETED đồng bộ ngược Booking.
         if (SYNCS_BOOKING_ONGOING.contains(event)) {
             syncBooking(plan, BookingTransitionEvent.TOUR_STARTED, actorAccountId);
+            eventPublisher.publishEvent(new OperationPlanEvents.Started(plan.getId(), actorAccountId, Instant.now()));
         } else if (SYNCS_BOOKING_COMPLETED.contains(event)) {
             syncBooking(plan, BookingTransitionEvent.TOUR_COMPLETED, actorAccountId);
+            eventPublisher.publishEvent(new OperationPlanEvents.Completed(plan.getId(), actorAccountId, Instant.now()));
         }
 
         if (EXPIRES_FIELD_GRANTS.contains(rule.to())) {

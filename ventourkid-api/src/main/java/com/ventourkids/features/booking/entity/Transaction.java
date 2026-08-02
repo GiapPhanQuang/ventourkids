@@ -2,6 +2,7 @@ package com.ventourkids.features.booking.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.FetchType;
@@ -15,6 +16,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.ventourkids.features.booking.event.TransactionNotificationEntityListener;
+
 /**
  * Preliminary — see KTBMS-BOOKING-EDS-001 §5.2. Low confidence: no prototype UI
  * for Invoice/Payment (UC-PAY-01~04) was found during design analysis. Schema
@@ -23,6 +26,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "transactions")
+@EntityListeners(TransactionNotificationEntityListener.class)
 public class Transaction {
     @Id
     private UUID id;
