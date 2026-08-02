@@ -89,6 +89,7 @@ class TourMediaControllerTest {
         UUID tourId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
         UUID activityId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
         Page<MediaItemResponse> serviceResponse = new PageImpl<>(List.of(sampleItem()), pageable, 1);
         when(tourMediaService.getTourTimeline(
@@ -99,6 +100,7 @@ class TourMediaControllerTest {
                 studentId,
                 " Nguyen ",
                 activityId,
+                checkpointId,
                 pageable))
                 .thenReturn(serviceResponse);
 
@@ -108,6 +110,7 @@ class TourMediaControllerTest {
                 studentId,
                 " Nguyen ",
                 activityId,
+                checkpointId,
                 pageable,
                 authentication(actorId, "MEDIA_VIEW"));
 
@@ -121,6 +124,7 @@ class TourMediaControllerTest {
                 studentId,
                 " Nguyen ",
                 activityId,
+                checkpointId,
                 pageable);
     }
 

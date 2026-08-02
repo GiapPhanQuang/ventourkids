@@ -1,8 +1,11 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../features/attendance/domain/entities/offline_attendance.dart';
+import '../../../../features/media/domain/entities/media_activity_record.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
@@ -35,11 +38,41 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   late Future<List<NewsfeedItem>> _future;
   Map<String, NewsfeedItemMetadata> _metadata = const {};
   _NewsfeedFilter _filter = _NewsfeedFilter.all;
+  AttendanceStudent? _selectedStudent;
+  String? _mediaError;
+  List<AttendanceCheckpoint> _checkpoints = const [];
+  List<MediaActivityRecord> _activities = const [];
+  String? _selectedCheckpointId;
+  String? _selectedActivityId;
+
+  /// Chỉ giáo viên và hướng dẫn viên được tra cứu media của mọi học sinh trong tour;
+  /// phụ huynh bị backend giới hạn ở chính con mình (MED-022) nên không hiện ô chọn.
+  bool _canSearchAllStudents = false;
 
   bool get _hasTourId => widget.tourId != null && widget.tourId!.isNotEmpty;
-  bool get _hasChildFilter =>
+
+  /// Học sinh do luồng gọi trang truyền vào (phụ huynh xem con mình) — không đổi được.
+  bool get _hasLockedStudent =>
       widget.studentId?.trim().isNotEmpty == true ||
       widget.studentName?.trim().isNotEmpty == true;
+
+  /// Giáo viên/hướng dẫn viên tự chọn học sinh trong tour để lọc ảnh.
+  bool get _canPickStudent =>
+      _hasTourId && !_hasLockedStudent && _canSearchAllStudents;
+
+  bool get _hasMediaFilter =>
+      _selectedCheckpointId != null || _selectedActivityId != null;
+
+  String? get _filterStudentId =>
+      _selectedStudent?.rosterStudentId ?? widget.studentId;
+
+  String? get _filterStudentName =>
+      _selectedStudent == null ? widget.studentName : null;
+
+  bool get _hasChildFilter =>
+      _filterStudentId?.trim().isNotEmpty == true ||
+      _filterStudentName?.trim().isNotEmpty == true;
+
   String get _actorLabel => widget.actorLabel?.trim().isNotEmpty == true
       ? widget.actorLabel!.trim()
       : 'Bạn';
@@ -49,6 +82,59 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     super.initState();
     _future = _load();
     Future.microtask(_loadMetadata);
+    Future.microtask(_loadActorScope);
+    if (_hasTourId) {
+      Future.microtask(_loadFilterOptions);
+    }
+  }
+
+  Future<void> _loadActorScope() async {
+    final role = await ref.read(routeGuardsProvider).userRole;
+    if (!mounted) return;
+    setState(() {
+      _canSearchAllStudents = role == 'TEACHER' || role == 'TOUR_GUIDE';
+    });
+  }
+
+  /// Checkpoint lấy từ lịch trình trên server; hoạt động di chuyển là bản ghi cục bộ
+  /// mà thiết bị đã tag khi upload, nên có thể rỗng và khi đó dropdown được ẩn.
+  Future<void> _loadFilterOptions() async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    final tourId = widget.tourId!;
+    var checkpoints = const <AttendanceCheckpoint>[];
+    try {
+      checkpoints = await repository.getCachedCheckpoints(tourId);
+    } on Object catch (_) {
+      // Không có cache thì chờ refresh bên dưới.
+    }
+    try {
+      checkpoints = await repository.refreshCheckpoints(tourId);
+    } on Object catch (_) {
+      // Offline: dùng checkpoint đã cache.
+    }
+    List<MediaActivityRecord> activities = const [];
+    try {
+      activities = await ref
+          .read(mediaActivityLocalDataSourceProvider)
+          .getRecords(tourId);
+    } on Object catch (_) {
+      activities = const [];
+    }
+    if (!mounted) return;
+    setState(() {
+      _checkpoints = checkpoints;
+      _activities = activities;
+      if (_selectedCheckpointId != null &&
+          !checkpoints.any(
+            (checkpoint) => checkpoint.checkpointId == _selectedCheckpointId,
+          )) {
+        _selectedCheckpointId = null;
+      }
+      if (_selectedActivityId != null &&
+          !activities.any((activity) => activity.id == _selectedActivityId)) {
+        _selectedActivityId = null;
+      }
+    });
   }
 
   Future<void> _loadMetadata() async {
@@ -60,23 +146,19 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   }
 
   Future<List<NewsfeedItem>> _load() async {
+    _mediaError = null;
+    final mediaOnly = _hasChildFilter || _hasMediaFilter;
     final mediaFuture = _hasTourId
-        ? ref
-              .read(mediaRemoteDataSourceProvider)
-              .getTimeline(
-                tourId: widget.tourId!,
-                filter: _hasChildFilter ? 'MY_CHILD' : 'ALL',
-                studentId: widget.studentId,
-                studentName: widget.studentName,
-              )
-              .then((items) => items.map(NewsfeedItem.fromMedia).toList())
-              .catchError((_) => <NewsfeedItem>[])
+        ? _loadMedia()
         : Future<List<NewsfeedItem>>.value(const []);
-    final blogFuture = ref
-        .read(newsfeedRemoteDataSourceProvider)
-        .listPublishedBlogs()
-        .then((posts) => posts.map((post) => post.toFeedItem()).toList())
-        .catchError((_) => <NewsfeedItem>[]);
+    // Đang lọc media (học sinh/checkpoint/hoạt động) thì không trộn blog vào kết quả.
+    final blogFuture = mediaOnly
+        ? Future<List<NewsfeedItem>>.value(const [])
+        : ref
+              .read(newsfeedRemoteDataSourceProvider)
+              .listPublishedBlogs()
+              .then((posts) => posts.map((post) => post.toFeedItem()).toList())
+              .catchError((_) => <NewsfeedItem>[]);
 
     final results = await Future.wait([mediaFuture, blogFuture]);
     final items = [...results[0], ...results[1]];
@@ -90,10 +172,107 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     return items;
   }
 
+  Future<List<NewsfeedItem>> _loadMedia() async {
+    try {
+      final items = await ref
+          .read(mediaRemoteDataSourceProvider)
+          .getTimeline(
+            tourId: widget.tourId!,
+            filter: _hasChildFilter ? 'MY_CHILD' : 'ALL',
+            studentId: _filterStudentId,
+            studentName: _filterStudentName,
+            activityId: _selectedActivityId,
+            checkpointId: _selectedCheckpointId,
+          );
+      return items.map(NewsfeedItem.fromMedia).toList();
+    } on Object catch (error) {
+      _mediaError = _mediaErrorMessage(error);
+      return const [];
+    }
+  }
+
+  String _mediaErrorMessage(Object error) {
+    if (error is! DioException) {
+      return 'Chưa tải được ảnh chuyến đi. Kéo xuống để thử lại.';
+    }
+    final body = error.response?.data;
+    final code = body is Map ? body['code']?.toString() : null;
+    switch (code) {
+      case 'MED-022':
+        // Client hiện ô chọn học sinh theo role, backend lại chặn theo permission —
+        // hai thứ này lệch nhau khi tài khoản chưa được cấp MEDIA_SEARCH_ALL_STUDENTS.
+        return _canSearchAllStudents
+            ? 'Tài khoản chưa được cấp quyền tìm media của mọi học sinh trong tour '
+                  '(MEDIA_SEARCH_ALL_STUDENTS). Liên hệ quản trị viên để được cấp quyền.'
+            : 'Bạn chỉ có thể tìm ảnh của con mình trong chuyến đi này.';
+      case 'MED-023':
+        return 'Bạn có nhiều con trong chuyến đi này, hãy chọn đúng một em để xem ảnh.';
+      case 'MED-AUTHZ-001':
+        return 'Ảnh của học sinh này chỉ hiển thị khi phụ huynh đã ủy quyền sử dụng '
+            'hình ảnh cho chuyến đi.';
+    }
+    if (error.response?.statusCode == 403) {
+      return _hasChildFilter
+          ? 'Chưa được phép xem ảnh của học sinh này.'
+          : 'Tài khoản chưa có quyền xem ảnh chuyến đi.';
+    }
+    return 'Chưa tải được ảnh chuyến đi. Kéo xuống để thử lại.';
+  }
+
   Future<void> _refresh() async {
     final next = _load();
     setState(() => _future = next);
     await Future.wait([next, _loadMetadata()]);
+  }
+
+  Future<void> _pickStudent() async {
+    final selected = await showModalBottomSheet<AttendanceStudent>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppTheme.surfaceLowest,
+      builder: (context) => _StudentPickerSheet(tourId: widget.tourId!),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _selectedStudent = selected;
+      _filter = _NewsfeedFilter.media;
+      _future = _load();
+    });
+  }
+
+  void _clearStudent() {
+    setState(() {
+      _selectedStudent = null;
+      if (!_hasMediaFilter) _filter = _NewsfeedFilter.all;
+      _future = _load();
+    });
+  }
+
+  void _setCheckpoint(String? checkpointId) {
+    setState(() {
+      _selectedCheckpointId = checkpointId;
+      if (checkpointId != null) _filter = _NewsfeedFilter.media;
+      _future = _load();
+    });
+  }
+
+  void _setActivity(String? activityId) {
+    setState(() {
+      _selectedActivityId = activityId;
+      if (activityId != null) _filter = _NewsfeedFilter.media;
+      _future = _load();
+    });
+  }
+
+  void _resetFilters() {
+    setState(() {
+      _selectedStudent = null;
+      _selectedCheckpointId = null;
+      _selectedActivityId = null;
+      _filter = _NewsfeedFilter.all;
+      _future = _load();
+    });
   }
 
   NewsfeedItemMetadata _metadataFor(String itemId) {
@@ -190,18 +369,46 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
                     selected: _filter,
                     onChanged: (value) => setState(() => _filter = value),
                   ),
+                  if (_hasTourId) ...[
+                    const SizedBox(height: 12),
+                    _MediaFilterPanel(
+                      checkpoints: _checkpoints,
+                      activities: _activities,
+                      selectedCheckpointId: _selectedCheckpointId,
+                      selectedActivityId: _selectedActivityId,
+                      student: _selectedStudent,
+                      canPickStudent: _canPickStudent,
+                      onCheckpointChanged: _setCheckpoint,
+                      onActivityChanged: _setActivity,
+                      onPickStudent: _pickStudent,
+                      onClearStudent: _clearStudent,
+                      onResetAll: _resetFilters,
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   if (snapshot.hasError)
                     const _FeedBanner(
                       icon: Icons.wifi_off_outlined,
                       text: 'Chưa tải được newsfeed. Kéo xuống để thử lại.',
                     ),
+                  if (_mediaError != null)
+                    _FeedBanner(
+                      icon: Icons.no_photography_outlined,
+                      text: _mediaError!,
+                    ),
                   if (!_hasTourId)
                     const _FeedBanner(
                       icon: Icons.info_outline_rounded,
                       text: 'Chưa có tour đang hoạt động, đang hiển thị blog.',
                     ),
-                  if (items.isEmpty)
+                  if (items.isEmpty && _selectedStudent != null)
+                    _FeedBanner(
+                      icon: Icons.face_retouching_natural_outlined,
+                      text:
+                          'Chưa có ảnh đã duyệt nào nhận diện được ${_selectedStudent!.fullName} '
+                          'trong chuyến đi này.',
+                    )
+                  else if (items.isEmpty)
                     const _EmptyNewsfeed()
                   else
                     for (final item in items) ...[
@@ -218,6 +425,337 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _MediaFilterPanel extends StatelessWidget {
+  const _MediaFilterPanel({
+    required this.checkpoints,
+    required this.activities,
+    required this.selectedCheckpointId,
+    required this.selectedActivityId,
+    required this.student,
+    required this.canPickStudent,
+    required this.onCheckpointChanged,
+    required this.onActivityChanged,
+    required this.onPickStudent,
+    required this.onClearStudent,
+    required this.onResetAll,
+  });
+
+  final List<AttendanceCheckpoint> checkpoints;
+  final List<MediaActivityRecord> activities;
+  final String? selectedCheckpointId;
+  final String? selectedActivityId;
+  final AttendanceStudent? student;
+  final bool canPickStudent;
+  final ValueChanged<String?> onCheckpointChanged;
+  final ValueChanged<String?> onActivityChanged;
+  final VoidCallback onPickStudent;
+  final VoidCallback onClearStudent;
+  final VoidCallback onResetAll;
+
+  int get _activeCount => [
+    selectedCheckpointId,
+    selectedActivityId,
+    student?.rosterStudentId,
+  ].where((value) => value != null).length;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: const Icon(Icons.filter_alt_outlined),
+          title: const Text('Bộ lọc media'),
+          subtitle: Text(
+            _activeCount == 0
+                ? 'Theo điểm dừng, hoạt động hoặc học sinh'
+                : 'Đang áp dụng $_activeCount bộ lọc',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
+          ),
+          initiallyExpanded: _activeCount > 0,
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            DropdownButtonFormField<String?>(
+              isExpanded: true,
+              initialValue:
+                  selectedCheckpointId != null &&
+                      checkpoints.any(
+                        (checkpoint) =>
+                            checkpoint.checkpointId == selectedCheckpointId,
+                      )
+                  ? selectedCheckpointId
+                  : null,
+              decoration: const InputDecoration(
+                labelText: 'Điểm dừng',
+                prefixIcon: Icon(Icons.place_outlined),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  child: Text('Tất cả điểm dừng'),
+                ),
+                ...checkpoints.map(
+                  (checkpoint) => DropdownMenuItem<String?>(
+                    value: checkpoint.checkpointId,
+                    child: Text(
+                      '${checkpoint.sortOrder + 1}. ${checkpoint.name}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+              onChanged: checkpoints.isEmpty ? null : onCheckpointChanged,
+            ),
+            if (activities.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                isExpanded: true,
+                initialValue:
+                    selectedActivityId != null &&
+                        activities.any(
+                          (activity) => activity.id == selectedActivityId,
+                        )
+                    ? selectedActivityId
+                    : null,
+                decoration: const InputDecoration(
+                  labelText: 'Hoạt động di chuyển',
+                  prefixIcon: Icon(Icons.directions_run_outlined),
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    child: Text('Tất cả hoạt động'),
+                  ),
+                  ...activities.map(
+                    (activity) => DropdownMenuItem<String?>(
+                      value: activity.id,
+                      child: Text(
+                        _activityLabel(activity),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: onActivityChanged,
+              ),
+            ],
+            if (canPickStudent) ...[
+              const SizedBox(height: 12),
+              if (student == null)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: onPickStudent,
+                    icon: const Icon(Icons.person_search_outlined),
+                    label: const Text('Tìm ảnh theo học sinh trong tour'),
+                  ),
+                )
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      InputChip(
+                        avatar: const Icon(
+                          Icons.face_retouching_natural_outlined,
+                          size: 18,
+                        ),
+                        label: Text(student!.fullName),
+                        onPressed: onPickStudent,
+                        onDeleted: onClearStudent,
+                        deleteIcon: const Icon(Icons.close_rounded, size: 18),
+                      ),
+                      Text(
+                        'Chỉ hiện ảnh nhận diện được em này',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+            if (_activeCount > 0) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: onResetAll,
+                  icon: const Icon(Icons.filter_alt_off_outlined),
+                  label: const Text('Xóa bộ lọc'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _activityLabel(MediaActivityRecord activity) {
+    final startedAt = activity.startedAt.toLocal();
+    final day = startedAt.day.toString().padLeft(2, '0');
+    final month = startedAt.month.toString().padLeft(2, '0');
+    final hour = startedAt.hour.toString().padLeft(2, '0');
+    final minute = startedAt.minute.toString().padLeft(2, '0');
+    final distance = activity.distanceMeters < 1000
+        ? '${activity.distanceMeters.round()} m'
+        : '${(activity.distanceMeters / 1000).toStringAsFixed(2)} km';
+    return '$day/$month $hour:$minute · $distance';
+  }
+}
+
+class _StudentPickerSheet extends ConsumerStatefulWidget {
+  const _StudentPickerSheet({required this.tourId});
+
+  final String tourId;
+
+  @override
+  ConsumerState<_StudentPickerSheet> createState() =>
+      _StudentPickerSheetState();
+}
+
+class _StudentPickerSheetState extends ConsumerState<_StudentPickerSheet> {
+  final _searchController = TextEditingController();
+  List<AttendanceStudent> _students = const [];
+  bool _loading = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadStudents);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadStudents() async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    var cached = const <AttendanceStudent>[];
+    try {
+      cached = await repository.getCachedStudents(widget.tourId);
+    } on Object catch (_) {
+      // Không có cache thì vẫn thử tải từ server bên dưới.
+    }
+    if (mounted && cached.isNotEmpty) {
+      setState(() {
+        _students = cached;
+        _loading = false;
+      });
+    }
+    try {
+      final students = await repository.refreshStudents(widget.tourId);
+      if (!mounted) return;
+      setState(() {
+        _students = students;
+        _loading = false;
+        _failed = false;
+      });
+    } on Object catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = _students.isEmpty;
+      });
+    }
+  }
+
+  List<AttendanceStudent> get _visibleStudents {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return _students;
+    return _students.where((student) {
+      return student.fullName.toLowerCase().contains(query) ||
+          (student.className?.toLowerCase().contains(query) ?? false);
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final students = _visibleStudents;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Tìm học sinh trong tour',
+                    helperText: 'Nhập tên hoặc lớp của học sinh.',
+                    prefixIcon: Icon(Icons.search_rounded),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _failed
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'Không tải được danh sách học sinh của tour.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    : students.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('Không tìm thấy học sinh phù hợp.'),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: students.length,
+                        separatorBuilder: (context, index) =>
+                            const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final student = students[index];
+                          return ListTile(
+                            leading: const Icon(
+                              Icons.face_retouching_natural_outlined,
+                            ),
+                            title: Text(student.fullName),
+                            subtitle: Text(
+                              student.className ?? 'Học sinh trong tour',
+                            ),
+                            onTap: () => Navigator.of(context).pop(student),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

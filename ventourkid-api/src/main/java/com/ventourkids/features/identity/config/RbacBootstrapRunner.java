@@ -71,7 +71,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "MESSAGE_VIEW", "BOOKING_VIEW", "BOOKING_MANAGE", "BOOKING_CONFIRM",
                 "CONTRACT_VIEW", "CONTRACT_MANAGE", "CONTRACT_APPROVE", "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE",
                 "SESSION_MANAGE", "SYSTEM_POLICY_MANAGE", "DATA_RETENTION_MANAGE",
-                "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
                 // ADR-05 catalog/registry/operation-plan permissions (§ tourcatalog, resource-management,
                 // operation-plan-core) — restored 2026-07-21: missing here since this Java-driven bootstrap
                 // became the sole source of roles.permissions, silently locking every role (incl. ADMIN)
@@ -106,6 +106,7 @@ public class RbacBootstrapRunner implements ApplicationRunner {
                 "BOOKING_MANAGE", "BOOKING_CONFIRM", "CONTRACT_VIEW", "CONTRACT_MANAGE",
                 "CONTRACT_APPROVE",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_SEARCH_ALL_STUDENTS",
                 "INCIDENT_VIEW", "INCIDENT_MANAGE",
                 "DATA_RETENTION_MANAGE", "TRACKING_ALERT_MANAGE", "TRACKING_POLICY_MANAGE",
                 "TRACKING_INCIDENT_MANAGE", "TRACKING_STAFF_MANAGE", "ROSTER_VIEW",
@@ -121,7 +122,8 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.TOUR_OPERATOR_STAFF, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "TOUR_REQUEST_VIEW_ASSIGNED", "BOOKING_VIEW", "BOOKING_MANAGE",
-                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "TRACKING_ASSIGN",
+                "LIVESTREAM_VIEW", "MEDIA_VIEW", "MEDIA_MODERATE", "MEDIA_SEARCH_ALL_STUDENTS",
+                "TRACKING_ASSIGN",
                 "DESTINATION_VIEW", "ACTIVITY_VIEW", "TOURPACKAGE_VIEW", "TOURPACKAGE_MANAGE",
                 "TOURGUIDE_VIEW", "TOURGUIDE_MANAGE", "TRANSPORT_PROVIDER_VIEW", "VEHICLE_VIEW", "VEHICLE_MANAGE",
                 "TRACKER_VIEW", "TRACKER_MANAGE", "OPERATIONPLAN_VIEW", "OPERATIONPLAN_MANAGE",
@@ -129,10 +131,11 @@ public class RbacBootstrapRunner implements ApplicationRunner {
         grants.put(AccountRole.TEACHER, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "DOCUMENT_REVIEW", "LIVESTREAM_VIEW", "MEDIA_UPLOAD", "MEDIA_VIEW",
-                "FACE_ENROLLMENT_CAPTURE", "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
+                "MEDIA_SEARCH_ALL_STUDENTS", "FACE_ENROLLMENT_CAPTURE", "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         grants.put(AccountRole.TOUR_GUIDE, union(base,
                 "DASHBOARD_STAFF_VIEW", "TOUR_VIEW", "TRACKING_VIEW", "ROSTER_VIEW",
                 "LIVESTREAM_VIEW", "LIVESTREAM_MANAGE", "MEDIA_UPLOAD", "MEDIA_VIEW", "MEDIA_MODERATE",
+                "MEDIA_SEARCH_ALL_STUDENTS",
                 "TRACKING_REPLACE", "TRACKING_ALERT_MANAGE", "TRACKING_INCIDENT_MANAGE",
                 "ATTENDANCE_OPERATE", "INCIDENT_REPORT", "INCIDENT_VIEW"));
         return grants;

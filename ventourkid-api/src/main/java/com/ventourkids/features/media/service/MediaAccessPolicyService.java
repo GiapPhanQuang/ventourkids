@@ -67,6 +67,14 @@ public class MediaAccessPolicyService {
         }
     }
 
+    /**
+     * Ai được tìm media theo bất kỳ học sinh nào trong tour (giáo viên, HDV, điều hành).
+     * Phụ huynh không có quyền này nên chỉ tra cứu được con mình.
+     */
+    public boolean canSearchAllStudents(Set<String> authorities) {
+        return hasAuthority(authorities, "MEDIA_SEARCH_ALL_STUDENTS");
+    }
+
     public void assertCanModerate(UUID actorId) {
         if (actorId == null) {
             throw new AppException("MED-001", "Authenticated actor is required", HttpStatus.UNAUTHORIZED);
