@@ -7,6 +7,8 @@ abstract interface class LivestreamRemoteDataSource {
 
   Future<List<ParentActiveLivestream>> getParentActiveLivestreams();
 
+  Future<List<ParentActiveLivestream>> getActiveLivestreams({String? tourId});
+
   Future<LivestreamTokenModel> startLivestream({
     required String planItemId,
     required String tourId,

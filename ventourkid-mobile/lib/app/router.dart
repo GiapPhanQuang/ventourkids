@@ -14,6 +14,7 @@ import '../features/face_attendance/presentation/views/face_attendance_page.dart
 import '../features/face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/guide/presentation/views/guide_itinerary_page.dart';
+import '../features/notification/presentation/views/notifications_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
 import '../features/livestream/presentation/views/guide_stream_summary_page.dart';
@@ -46,6 +47,8 @@ bool _isPublicAuthRoute(String path) {
 String _homeForRole(String? role) {
   switch (role) {
     case 'TOUR_GUIDE':
+      return '/guide/dashboard';
+    case 'TEACHER':
       return '/guide/dashboard';
     case 'ADMIN':
     case 'TOUR_MANAGER':
@@ -137,6 +140,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const GuideDashboardPage(),
       ),
       GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationsPage(),
+      ),
+      GoRoute(
         path: '/guide/itinerary',
         builder: (context, state) {
           final tourId = state.uri.queryParameters['tourId'] ?? '';
@@ -209,10 +216,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               state.uri.queryParameters['sessionId'] ??
               '';
           final title = extra['title'] as String?;
+          final viewerRole =
+              extra['viewerRole'] as String? ??
+              state.uri.queryParameters['viewerRole'];
+          final viewerName =
+              extra['viewerName'] as String? ??
+              state.uri.queryParameters['viewerName'];
           return ParentLivestreamViewerPage(
             tourId: tourId,
             sessionId: sessionId,
             title: title,
+            viewerRole: viewerRole,
+            viewerName: viewerName,
           );
         },
       ),

@@ -112,7 +112,7 @@ public class RosterController {
     public ResponseEntity<ApiResponse<RosterImportResponse>> importRoster(
             @PathVariable UUID bookingId,
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "reImportMode", defaultValue = "SKIP_EXISTING") RosterReImportMode reImportMode,
+            @RequestParam(value = "replaceAll", defaultValue = "false") boolean replaceAll,
             @RequestParam(value = "importScope", defaultValue = "STUDENTS") RosterImportScope importScope,
             Authentication authentication) {
         Authentication currentAuthentication = resolveAuthentication(authentication);
@@ -126,7 +126,8 @@ public class RosterController {
         }
         try {
             RosterImportResponse response = rosterImportService.startAsyncImport(new RosterImportRequest(
-                    bookingId, actorId(currentAuthentication), authorities(currentAuthentication), file, reImportMode,
+                    bookingId, actorId(currentAuthentication), authorities(currentAuthentication), file,
+                    replaceAll ? RosterReImportMode.REPLACE : RosterReImportMode.SKIP_EXISTING,
                     importScope));
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.success("Roster import started", response));
         } catch (RosterImportException exception) {

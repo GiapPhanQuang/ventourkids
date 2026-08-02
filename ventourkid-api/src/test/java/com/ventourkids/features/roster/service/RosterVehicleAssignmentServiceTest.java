@@ -191,5 +191,6 @@ class RosterVehicleAssignmentServiceTest {
         OperationVehicle saved = vehicleCaptor.getValue().iterator().next();
         assertThat(saved.getExternalLabel()).isEqualTo("Xe số 02");
         assertThat(saved.getVehicleType()).isEqualTo("Xe 29 chỗ");
+        assertThat(saved.getSeatCapacity()).isEqualTo(29);
     }
 }

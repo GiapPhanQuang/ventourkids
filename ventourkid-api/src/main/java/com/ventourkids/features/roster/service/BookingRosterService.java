@@ -42,6 +42,7 @@ public class BookingRosterService {
                 parent_phone_encrypted,
                 parent_phone_masked,
                 parent_phone_hash,
+                parent_email_encrypted,
                 identity_number_hash,
                 fallback_key_hash,
                 notes_encrypted,
@@ -49,7 +50,7 @@ public class BookingRosterService {
                 retention_expires_at,
                 created_at,
                 updated_at
-            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
@@ -120,13 +121,14 @@ public class BookingRosterService {
         ps.setString(15, encrypt(rosterRow.parentPhone()));
         ps.setString(16, maskPhone(rosterRow.parentPhone()));
         ps.setString(17, blankToNull(row.parentPhoneHash()));
-        ps.setString(18, blankToNull(row.identityNumberHash()));
-        ps.setString(19, blankToNull(row.fallbackKeyHash()));
-        ps.setString(20, encrypt(rosterRow.notes()));
-        ps.setString(21, RosterStatus.ACTIVE.name());
-        ps.setTimestamp(22, Timestamp.from(row.retentionExpiresAt()));
-        ps.setTimestamp(23, Timestamp.from(now));
+        ps.setString(18, encrypt(rosterRow.parentEmail()));
+        ps.setString(19, blankToNull(row.identityNumberHash()));
+        ps.setString(20, blankToNull(row.fallbackKeyHash()));
+        ps.setString(21, encrypt(rosterRow.notes()));
+        ps.setString(22, RosterStatus.ACTIVE.name());
+        ps.setTimestamp(23, Timestamp.from(row.retentionExpiresAt()));
         ps.setTimestamp(24, Timestamp.from(now));
+        ps.setTimestamp(25, Timestamp.from(now));
     }
 
     private String encrypt(String value) {
@@ -173,6 +175,7 @@ public class BookingRosterService {
                 row.rosterRow().parentName(),
                 row.rosterRow().parentPhone(),
                 row.parentPhoneHash(),
+                row.rosterRow().parentEmail(),
                 row.identityNumberHash(),
                 row.fallbackKeyHash(),
                 row.rosterRow().notes(),

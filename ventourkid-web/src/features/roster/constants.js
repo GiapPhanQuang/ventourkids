@@ -1,6 +1,7 @@
 /** Display labels for accompanying participant roles. */
 export const ACCOMPANYING_ROLE_LABELS = {
   TEACHER: 'Giáo viên đi kèm',
+  HOMEROOM_TEACHER: 'Giáo viên chủ nhiệm',
   ACCOMPANYING_PARENT: 'Phụ huynh đi kèm',
   TOUR_GUIDE: 'Hướng dẫn viên',
   MEDICAL_STAFF: 'Nhân viên y tế',

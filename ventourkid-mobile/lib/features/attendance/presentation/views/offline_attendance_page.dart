@@ -925,9 +925,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       final queue = await ref
           .read(offlineAttendanceRepositoryProvider)
           .getQueue();
+      final activeSession = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getActiveSession();
       if (!mounted) return;
       setState(() {
         _queue = queue;
+        _activeSession = activeSession ?? _activeSession;
         _message =
             'Đã sync ${summary.synced} bản ghi, ${summary.conflicts} conflict.';
       });
@@ -1076,9 +1080,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         .toSet()
         .toList();
     final selected = _selectedVehicleId;
-    if (selected != null &&
-        selected.isNotEmpty &&
-        !ids.contains(selected)) {
+    if (selected != null && selected.isNotEmpty && !ids.contains(selected)) {
       ids.insert(0, selected);
     }
     return ids;
@@ -1371,7 +1373,8 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                   label: const Text('Mở phiên'),
                                 ),
                               ),
-                            if (!_itinerarySessionOpen) const SizedBox(width: 8),
+                            if (!_itinerarySessionOpen)
+                              const SizedBox(width: 8),
                             if (_itinerarySessionOpen || _canMark)
                               Expanded(
                                 child: FilledButton.icon(
@@ -1621,10 +1624,7 @@ class _ItinerarySessionBanner extends StatelessWidget {
           Expanded(
             child: Text(
               'Phiên điểm danh đang mở theo lịch trình: $sessionName',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                height: 1.4,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w700, height: 1.4),
             ),
           ),
         ],

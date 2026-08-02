@@ -68,6 +68,12 @@ public class OperationPlanController {
             Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         UUID mineProfileId = mine ? actor.operatorProfileId() : null;
+        // `mine=true` is an ownership filter, not a request for the global queue.  Manager/admin
+        // accounts do not have an operator profile, so passing null to the service would otherwise
+        // fall through to findAll() and expose plans claimed by other operators in "Của tôi".
+        if (mine && mineProfileId == null) {
+            return ResponseEntity.ok(ApiResponse.success("Operation plans", List.of()));
+        }
         return ResponseEntity.ok(ApiResponse.success("Operation plans",
                 operationPlanService.findQueue(status, unassigned, mineProfileId)));
     }

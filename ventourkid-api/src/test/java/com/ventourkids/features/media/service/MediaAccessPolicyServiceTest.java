@@ -25,6 +25,16 @@ class MediaAccessPolicyServiceTest {
     }
 
     @Test
+    void uploadAllowsParentWhenMediaUploadAuthorityGranted() {
+        assertThatCode(() -> service.assertCanUploadAsAccompanyingParent(
+                UUID.randomUUID(),
+                "PARENT",
+                Set.of("MEDIA_UPLOAD", "MEDIA_VIEW"),
+                UUID.randomUUID()))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void uploadRejectsActorWithoutUploadAuthorityEvenWithParentRole() {
         assertThatThrownBy(() -> service.assertCanUploadAsAccompanyingParent(
                 UUID.randomUUID(),
@@ -56,6 +66,27 @@ class MediaAccessPolicyServiceTest {
                 " "))
                 .isInstanceOf(AppException.class)
                 .satisfies(error -> assertThat(((AppException) error).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void childMediaAllowsStudentNameBoundaryWhenStudentIdMissing() {
+        assertThatCode(() -> service.assertCanViewChildMedia(
+                UUID.randomUUID(),
+                Set.of("MEDIA_VIEW"),
+                UUID.randomUUID(),
+                null,
+                "A"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void viewTourMediaRejectsMissingMediaViewAuthority() {
+        assertThatThrownBy(() -> service.assertCanViewTourMedia(
+                UUID.randomUUID(),
+                Set.of("MEDIA_UPLOAD"),
+                UUID.randomUUID()))
+                .isInstanceOf(AppException.class)
+                .satisfies(error -> assertThat(((AppException) error).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test

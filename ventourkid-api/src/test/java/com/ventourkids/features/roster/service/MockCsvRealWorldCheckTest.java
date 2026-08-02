@@ -121,7 +121,9 @@ class MockCsvRealWorldCheckTest {
         assertThat(parsed.students()).hasSize(38);
         assertThat(parsed.accompanying()).hasSize(14);
         assertThat(parsed.accompanying().stream()
-                .filter(a -> a.participantRole() == AccompanyingParticipantRole.TEACHER).count()).isEqualTo(2);
+                .filter(a -> a.participantRole() == AccompanyingParticipantRole.TEACHER).count()).isZero();
+        assertThat(parsed.accompanying().stream()
+                .filter(a -> a.participantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER).count()).isEqualTo(2);
         assertThat(parsed.accompanying().stream()
                 .filter(a -> a.participantRole() == AccompanyingParticipantRole.ACCOMPANYING_PARENT).count())
                 .isEqualTo(12);
@@ -150,7 +152,7 @@ class MockCsvRealWorldCheckTest {
         List<AccompanyingRow> rows = parsed.accompanying();
         assertThat(rows).hasSize(4);
         assertThat(rows.get(0).participantRole()).isEqualTo(AccompanyingParticipantRole.ACCOMPANYING_PARENT);
-        assertThat(rows.get(2).participantRole()).isEqualTo(AccompanyingParticipantRole.TEACHER);
+        assertThat(rows.get(2).participantRole()).isEqualTo(AccompanyingParticipantRole.HOMEROOM_TEACHER);
         // "+" trong Lớp phụ trách (GVCN phụ trách nhiều lớp ghép) — regex AccompanyingRowValidator
         // trước đó chặn ký tự này, đã nới để chấp nhận đúng định dạng tài liệu gốc.
         assertThat(rows.get(2).assignedClassName()).isEqualTo("1B+1C");

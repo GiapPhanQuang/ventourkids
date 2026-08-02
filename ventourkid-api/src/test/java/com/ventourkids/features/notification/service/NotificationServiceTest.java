@@ -56,6 +56,8 @@ class NotificationServiceTest {
     private NotificationRecipientRepository notificationRecipientRepository;
     @Mock
     private NotificationRealtimePublisher realtimePublisher;
+    @Mock
+    private FcmPushService fcmPushService;
 
     private NotificationService notificationService;
 
@@ -65,6 +67,7 @@ class NotificationServiceTest {
                 notificationRepository,
                 notificationRecipientRepository,
                 realtimePublisher,
+                fcmPushService,
                 true);
     }
 
@@ -218,6 +221,7 @@ class NotificationServiceTest {
                 notificationRepository,
                 notificationRecipientRepository,
                 realtimePublisher,
+                fcmPushService,
                 false);
 
         AppException ex = assertThrows(AppException.class,

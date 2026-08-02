@@ -276,8 +276,9 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   })
   const [saving, setSaving] = useState(false)
   const isAttendance = item.itemKind === 'ATTENDANCE'
+  const isVehicleInspection = item.itemKind === 'VEHICLE_INSPECTION'
   const missingTime = !item.plannedStart
-  const Icon = isAttendance ? UserCheck : Radio
+  const Icon = isAttendance || isVehicleInspection ? UserCheck : Radio
 
   const handleSave = async () => {
     setSaving(true)
@@ -351,6 +352,12 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
           </div>
           <p className="mt-0.5 truncate text-sm text-neutral-800">{item.title}</p>
           <p className="text-xs text-neutral-500">{formatTime(item.plannedStart)} – {formatTime(item.plannedEnd)}</p>
+          {isVehicleInspection && (
+            <p className="mt-1 text-xs leading-relaxed text-amber-800">
+              Giáo viên phụ trách kiểm tra theo từng xe: camera, cảnh báo chống bỏ quên, dây đai/ghế,
+              người quản lý và sĩ số không vượt sức chứa.
+            </p>
+          )}
         </div>
       </button>
 
@@ -387,7 +394,7 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
               />
             </label>
           </div>
-          {!isAttendance && (
+          {!isAttendance && !isVehicleInspection && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs text-neutral-500">
                 Xe livestream
@@ -455,6 +462,12 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
                 ? ` · ${item.executionSummary.completedVehicles}/${item.executionSummary.totalVehicles} xe`
                 : ''}
             </p>
+          )}
+          {isVehicleInspection && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+              <p className="font-semibold">Bắt buộc trước khi điểm danh lên xe</p>
+              <p className="mt-1">Giáo viên xác nhận tình trạng xe cho từng xe chở học sinh trước khi mở phiên điểm danh.</p>
+            </div>
           )}
           {canEdit && (
             <div className="flex justify-end gap-2">
@@ -602,9 +615,9 @@ function CheckpointsTab({ plan, canEdit, reload }) {
       .filter((i) => i.anchorCheckpointId === checkpointId)
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .filter((i) => {
-        // One boarding ATTENDANCE per anchor in UI even if DB still has race duplicates briefly
+        // One item per attendance leg at an anchor; BOARDING and ALIGHTING are distinct activities.
         if (i.itemKind === 'ATTENDANCE' && i.required) {
-          const key = `att:${i.anchorCheckpointId}`
+          const key = `att:${i.anchorCheckpointId}:${i.config?.legType || 'BOARDING'}`
           if (seen.has(key)) return false
           seen.add(key)
         }
@@ -672,10 +685,18 @@ function CheckpointsTab({ plan, canEdit, reload }) {
 
             {node.activities.map((activity) => {
               const cpIds = activity.checkpoints.map((c) => c.id)
+              const firstCp = activity.checkpoints[0]
               const lastCp = activity.checkpoints[activity.checkpoints.length - 1]
               const lives = livestreamForActivity(activity.activityId, cpIds)
+              const alightingAtArrival = firstCp
+                ? itemsForAnchor(firstCp.id).filter(
+                    (i) => i.itemKind === 'ATTENDANCE' && i.config?.legType === 'ALIGHTING',
+                  )
+                : []
               const boardingAfterActivity = lastCp
-                ? itemsForAnchor(lastCp.id).filter((i) => i.itemKind === 'ATTENDANCE')
+                ? itemsForAnchor(lastCp.id).filter(
+                    (i) => i.itemKind === 'ATTENDANCE' && i.config?.legType !== 'ALIGHTING',
+                  )
                 : []
 
               return (
@@ -684,9 +705,15 @@ function CheckpointsTab({ plan, canEdit, reload }) {
                     Activity · {activity.activityName}
                   </p>
 
+                  {alightingAtArrival.map((item) => (
+                    <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />
+                  ))}
+
                   {activity.checkpoints.map((cp, idx) => {
                     const isLast = idx === activity.checkpoints.length - 1
-                    const midItems = isLast ? [] : itemsForAnchor(cp.id)
+                    const midItems = isLast
+                      ? []
+                      : itemsForAnchor(cp.id).filter((i) => i.config?.legType !== 'ALIGHTING')
                     return (
                       <div key={cp.id} className="space-y-2">
                         <CheckpointEditor

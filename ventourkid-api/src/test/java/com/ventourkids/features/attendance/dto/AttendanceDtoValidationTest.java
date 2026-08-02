@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +54,30 @@ class AttendanceDtoValidationTest {
     }
 
     @Test
+    void startSessionAcceptsEmptyGroupsAndVehicleScopeBoundary() {
+        StartAttendanceSessionRequest vehicleScopedSession = new StartAttendanceSessionRequest(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
+                "",
+                null,
+                List.of(),
+                UUID.randomUUID());
+
+        assertThat(validator.validate(vehicleScopedSession)).isEmpty();
+    }
+
+    @Test
+    void overrideRecordAllowsMissingCheckpointBoundary() {
+        OverrideAttendanceRecordRequest tourLevelOverride = new OverrideAttendanceRecordRequest(
+                "ABSENT",
+                "Student did not board assigned vehicle",
+                null);
+
+        assertThat(validator.validate(tourLevelOverride)).isEmpty();
+    }
+
+    @Test
     void overrideRecordRejectsBlankReasonPartition() {
         OverrideAttendanceRecordRequest blankReason = new OverrideAttendanceRecordRequest(
                 "PRESENT",
@@ -70,6 +95,43 @@ class AttendanceDtoValidationTest {
                 UUID.randomUUID());
 
         assertThat(violatedProperties(missingStatus)).containsExactlyInAnyOrder("finalStatus");
+    }
+
+    @Test
+    void offlineSyncAcceptsRecordWithOptionalRecordedAtAndReason() {
+        OfflineSyncRequest request = new OfflineSyncRequest(List.of(new OfflineSyncRequest.RecordItem(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "PRESENT",
+                null,
+                null)));
+
+        assertThat(validator.validate(request)).isEmpty();
+    }
+
+    @Test
+    void offlineSyncRejectsEmptyRecordsBoundary() {
+        OfflineSyncRequest request = new OfflineSyncRequest(List.of());
+
+        assertThat(violatedProperties(request)).containsExactlyInAnyOrder("records");
+    }
+
+    @Test
+    void offlineSyncRejectsMissingNestedRequiredFields() {
+        OfflineSyncRequest request = new OfflineSyncRequest(List.of(new OfflineSyncRequest.RecordItem(
+                null,
+                null,
+                null,
+                null,
+                null,
+                "Offline")));
+
+        assertThat(violatedProperties(request)).containsExactlyInAnyOrder(
+                "records[0].attendanceSessionId",
+                "records[0].planItemId",
+                "records[0].rosterStudentId",
+                "records[0].finalStatus");
     }
 
     private Set<String> violatedProperties(Object request) {

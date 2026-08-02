@@ -8,6 +8,7 @@ import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
+import '../../../livestream/data/models/livestream_setup_models.dart';
 
 class GuideDashboardPage extends ConsumerStatefulWidget {
   const GuideDashboardPage({super.key});
@@ -25,7 +26,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_loadTours);
+    Future.microtask(() async {
+      await ref.read(notificationRealtimeProvider.notifier).start();
+      await _loadTours();
+    });
   }
 
   Future<void> _loadTours() async {
@@ -61,8 +65,21 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   String? get _activeTourId =>
       _selectedTourId ?? (_tours.isEmpty ? null : _tours.first.tourId);
 
+  AttendanceTour? get _activeTour {
+    final tourId = _activeTourId;
+    if (tourId == null || tourId.isEmpty) return null;
+    for (final tour in _tours) {
+      if (tour.tourId == tourId) return tour;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final unreadNotifications = ref
+        .watch(notificationRealtimeProvider)
+        .unreadCount;
+
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
@@ -74,7 +91,19 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         elevation: 0,
         backgroundColor: AppTheme.surface,
         actions: [
-          IconButton(icon: const Icon(Iconsax.notification), onPressed: () {}),
+          IconButton(
+            icon: Badge(
+              isLabelVisible: unreadNotifications > 0,
+              label: Text(
+                unreadNotifications > 99 ? '99+' : '$unreadNotifications',
+                style: const TextStyle(fontSize: 10),
+              ),
+              child: const Icon(Iconsax.notification),
+            ),
+            onPressed: () async {
+              await context.push('/notifications');
+            },
+          ),
           IconButton(
             icon: const Icon(Iconsax.profile_circle),
             onPressed: () {},
@@ -86,7 +115,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadTours,
+        onRefresh: () async {
+          await Future.wait([
+            _loadTours(),
+            ref.read(notificationRealtimeProvider.notifier).refreshUnread(),
+          ]);
+        },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16.0),
@@ -132,8 +166,17 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    onTap: () =>
-                        _openTourScopedRoute(context, '/livestream/setup'),
+                    onTap: () => _openLivestream(context, ref),
+                  ),
+                  _buildActionCard(
+                    title: 'Đăng ký khuôn mặt',
+                    icon: Icons.face_retouching_natural_rounded,
+                    gradient: LinearGradient(
+                      colors: [Colors.purple.shade400, Colors.green.shade600],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => _openFaceEnroll(context, ref),
                   ),
                   _buildActionCard(
                     title: 'Ảnh chuyến đi',
@@ -203,6 +246,148 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     context.push('$route?tourId=$tourId');
   }
 
+  Future<String> _mobileActorRole(WidgetRef ref) async {
+    final role = await ref.read(routeGuardsProvider).userRole;
+    return role == 'TEACHER' ? 'TEACHER' : 'TOUR_GUIDE';
+  }
+
+  Future<void> _openLivestream(BuildContext context, WidgetRef ref) async {
+    final role = await _mobileActorRole(ref);
+    if (!context.mounted) return;
+    if (role == 'TEACHER') {
+      await _openTeacherLivestream(context, ref);
+      return;
+    }
+    _openTourScopedRoute(context, '/livestream/setup');
+  }
+
+  Future<void> _openTeacherLivestream(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final tourId = _activeTourId;
+    if (tourId == null || tourId.isEmpty) {
+      _showMessage(context, 'Chưa có tour đang quản lý.');
+      return;
+    }
+    try {
+      final sessions = await ref
+          .read(livestreamRepositoryProvider)
+          .getActiveLivestreams(tourId: tourId);
+      if (!context.mounted) return;
+      if (sessions.isEmpty) {
+        _showMessage(context, 'Tour này chưa có livestream đang phát.');
+        return;
+      }
+      if (sessions.length == 1) {
+        _openLivestreamSession(context, sessions.first);
+        return;
+      }
+      final selected = await showModalBottomSheet<ParentActiveLivestream>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: sessions.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (_, index) {
+              final session = sessions[index];
+              return ListTile(
+                leading: const Icon(Iconsax.video_play),
+                title: Text(session.title ?? session.tourName),
+                subtitle: Text(session.subtitle),
+                onTap: () => Navigator.of(sheetContext).pop(session),
+              );
+            },
+          ),
+        ),
+      );
+      if (!context.mounted || selected == null) return;
+      _openLivestreamSession(context, selected);
+    } on Object catch (_) {
+      if (context.mounted) {
+        _showMessage(context, 'Không thể tải livestream đang phát.');
+      }
+    }
+  }
+
+  void _openLivestreamSession(
+    BuildContext context,
+    ParentActiveLivestream session,
+  ) {
+    context.push(
+      '/livestream/watch',
+      extra: {
+        'tourId': session.tourId,
+        'sessionId': session.sessionId,
+        'title': session.title ?? session.tourName,
+        'viewerRole': 'TEACHER',
+        'viewerName': 'Giáo viên',
+      },
+    );
+  }
+
+  Future<void> _openFaceEnroll(BuildContext context, WidgetRef ref) async {
+    final tour = _activeTour;
+    if (tour == null || tour.tourId.isEmpty) {
+      _showMessage(context, 'Chưa có tour đang quản lý.');
+      return;
+    }
+    try {
+      final students = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .refreshStudents(tour.tourId);
+      if (!context.mounted) return;
+      if (students.isEmpty) {
+        _showMessage(context, 'Tour này chưa có danh sách học sinh.');
+        return;
+      }
+      final selected = await showModalBottomSheet<AttendanceStudent>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: students.length,
+            separatorBuilder: (context, index) => const Divider(height: 1),
+            itemBuilder: (_, index) {
+              final student = students[index];
+              return ListTile(
+                leading: const Icon(Icons.face_retouching_natural_rounded),
+                title: Text(student.fullName),
+                subtitle: Text(student.className ?? 'Học sinh trong tour'),
+                onTap: () => Navigator.of(sheetContext).pop(student),
+              );
+            },
+          ),
+        ),
+      );
+      if (!context.mounted || selected == null) return;
+      _openFaceEnrollForStudent(context, tour, selected);
+    } on Object catch (_) {
+      if (context.mounted) {
+        _showMessage(context, 'Không thể tải danh sách học sinh.');
+      }
+    }
+  }
+
+  void _openFaceEnrollForStudent(
+    BuildContext context,
+    AttendanceTour tour,
+    AttendanceStudent student,
+  ) {
+    context.push(
+      '/face-enroll',
+      extra: {
+        'studentId': student.rosterStudentId,
+        'schoolId': tour.schoolId ?? '',
+        'operationPlanId': tour.tourId,
+        'studentName': student.fullName,
+      },
+    );
+  }
+
   void _openNewsfeed(BuildContext context) {
     final tourId = _activeTourId;
     if (tourId == null || tourId.isEmpty) {
@@ -222,6 +407,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       },
     );
     context.push(uri.toString());
+  }
+
+  void _showMessage(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildTourSection() {
@@ -412,6 +603,8 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    await ref.read(pushNotificationServiceProvider).clearTokenOnLogout();
+    await ref.read(notificationRealtimeProvider.notifier).stop();
     final success = await ref.read(authViewModelProvider.notifier).logout();
     if (context.mounted && success) {
       context.go('/login');

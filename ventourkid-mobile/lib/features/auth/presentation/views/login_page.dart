@@ -83,7 +83,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         );
 
     if (mounted && success) {
-      context.go('/home');
+      await ref.read(notificationRealtimeProvider.notifier).start();
+      await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
+      if (mounted) context.go('/home');
     }
   }
 
@@ -97,7 +99,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           .googleLogin(googleToken: googleResult.accessToken);
 
       if (mounted && success) {
-        context.go('/home');
+        await ref.read(notificationRealtimeProvider.notifier).start();
+        await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
+        if (mounted) context.go('/home');
       }
     } catch (e) {
       if (mounted) {

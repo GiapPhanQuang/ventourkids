@@ -105,6 +105,7 @@ public final class PermissionCatalog {
         put(map, "MEDIA_VIEW", "View tour media", "View approved tour media timeline");
         put(map, "MEDIA_MANAGE", "Manage media storage", "Manage stored media objects");
         put(map, "MEDIA_MODERATE", "Moderate tour media", "Review, approve, or reject uploaded tour media");
+        put(map, "FACE_ENROLLMENT_CAPTURE", "Capture face enrollment", "Register student face images for attendance");
         put(map, "ATTENDANCE_OPERATE", "Operate attendance", "Run face-assisted attendance sessions in the field");
         put(map, "INCIDENT_REPORT", "Report incidents", "Create incident reports and attach evidence from the field");
         put(map, "INCIDENT_VIEW", "View incidents", "View incident details and tour incident lists");

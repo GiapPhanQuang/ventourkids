@@ -43,6 +43,10 @@ import '../features/incident/data/repositories/incident_repository_impl.dart';
 import '../features/incident/domain/repositories/incident_repository.dart';
 import '../features/incident/presentation/viewmodels/incident_view_model.dart';
 import '../features/incident/presentation/viewmodels/incident_view_state.dart';
+import '../features/notification/data/datasources/notification_remote_data_source.dart';
+import '../features/notification/data/datasources/notification_remote_data_source_impl.dart';
+import '../features/notification/data/services/push_notification_service.dart';
+import '../features/notification/presentation/controllers/notification_realtime_controller.dart';
 import 'route_guards.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) {
@@ -212,3 +216,29 @@ final incidentViewModelProvider =
     StateNotifierProvider<IncidentViewModel, IncidentViewState>(
       (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
     );
+
+// ─── Notifications (shared with web inbox API) ──────────────────────────────
+
+final notificationRemoteDataSourceProvider =
+    Provider<NotificationRemoteDataSource>(
+      (ref) =>
+          NotificationRemoteDataSourceImpl(ref.watch(dioClientProvider)),
+    );
+
+final notificationRealtimeProvider =
+    StateNotifierProvider<NotificationRealtimeController, NotificationRealtimeState>(
+  (ref) {
+    return NotificationRealtimeController(
+      remote: ref.watch(notificationRemoteDataSourceProvider),
+      tokenStorage: ref.watch(tokenStorageProvider),
+      dioClient: ref.watch(dioClientProvider),
+    );
+  },
+);
+
+final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
+  return PushNotificationService(
+    remote: ref.watch(notificationRemoteDataSourceProvider),
+    deviceIdProvider: ref.watch(deviceIdProvider),
+  );
+});

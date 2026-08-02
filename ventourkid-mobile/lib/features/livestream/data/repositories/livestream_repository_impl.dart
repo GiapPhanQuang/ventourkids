@@ -21,6 +21,10 @@ class LivestreamRepositoryImpl implements LivestreamRepository {
       _remoteDataSource.getParentActiveLivestreams();
 
   @override
+  Future<List<ParentActiveLivestream>> getActiveLivestreams({String? tourId}) =>
+      _remoteDataSource.getActiveLivestreams(tourId: tourId);
+
+  @override
   Future<LivestreamTokenModel> startLivestream({
     required String planItemId,
     required String tourId,

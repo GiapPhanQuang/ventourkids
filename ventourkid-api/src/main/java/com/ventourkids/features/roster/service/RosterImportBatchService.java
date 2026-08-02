@@ -1,8 +1,8 @@
 package com.ventourkids.features.roster.service;
 
 import com.ventourkids.common.exception.AppException;
-import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.roster.dto.RosterErrorCode;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.entity.RosterImportStatus;
 import com.ventourkids.features.roster.repository.RosterImportBatchRepository;
@@ -10,11 +10,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Manages import batch creation, idempotency, and final status transitions.
+ * Manages import batch creation and final status transitions.
  */
 @Service
 public class RosterImportBatchService {
@@ -30,7 +29,8 @@ public class RosterImportBatchService {
     }
 
     /**
-     * Creates a new batch after checking the duplicate file hash constraint.
+     * Creates a new batch for every upload. The persisted fingerprint retains the file hash and adds an
+     * upload-attempt suffix so the legacy unique constraint does not turn a repeated import into a conflict.
      *
      * @param booking             booking context
      * @param schoolId            school identifier
@@ -41,23 +41,9 @@ public class RosterImportBatchService {
      */
     public RosterImportBatch createStartedBatch(Booking booking, UUID schoolId, UUID uploadedByAccountId,
                                                 String fileName, String fileHash, Instant retentionExpiresAt) {
-        Optional<RosterImportBatch> existingBatch = batchRepository
-                .findByBookingIdAndSchoolIdAndFileHash(booking.getId(), schoolId, fileHash);
-        if (existingBatch.isPresent()) {
-            RosterImportBatch existing = existingBatch.get();
-            if (existing.getStatus() != RosterImportStatus.FAILED) {
-                throw new AppException(RosterErrorCode.ROSTER_IMPORT_ALREADY_EXISTS.name(),
-                        "Roster import file was already processed", HttpStatus.CONFLICT);
-            }
-            // Batch FAILED cũ chưa lưu dòng dữ liệu nào (processStartedImport dừng ngay khi
-            // parseWorkbook lỗi). uk_roster_import_file (booking_id, school_id, file_hash) là unique
-            // constraint ở DB không phân biệt status, nên phải reuse/reset dòng cũ để retry — insert
-            // dòng mới cùng hash sẽ vi phạm constraint đó.
-            existing.resetForRetry(uploadedByAccountId, fileName, retentionExpiresAt);
-            return batchRepository.save(existing);
-        }
+        String uploadFingerprint = fileHash + ":" + UUID.randomUUID();
         return batchRepository.save(new RosterImportBatch(
-                booking, schoolId, uploadedByAccountId, fileName, fileHash, retentionExpiresAt));
+                booking, schoolId, uploadedByAccountId, fileName, uploadFingerprint, retentionExpiresAt));
     }
 
     /**
