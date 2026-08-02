@@ -55,9 +55,9 @@ public class TrackerAssignmentService {
             if (!consentGateService.isAuthorized(
                     request.getOperationPlanId(),
                     rosterStudentId,
-                    com.ventourkids.features.authorization.entity.AuthorizationScope.INDIVIDUAL_TRACKER)) {
+                    com.ventourkids.features.authorization.entity.AuthorizationScope.GPS_TRACKING)) {
                 throw new IllegalArgumentException(
-                        "SELECTED_STUDENT requires INDIVIDUAL_TRACKER authorization record for this tour");
+                        "SELECTED_STUDENT requires GPS_TRACKING authorization record for this tour");
             }
         }
 

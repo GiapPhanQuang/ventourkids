@@ -54,7 +54,7 @@ public class AuthorizationRecord {
     @Column(name = "evidence_document_id")
     private UUID evidenceDocumentId;
 
-    @Column(name = "confirmed_by", nullable = false)
+    @Column(name = "confirmed_by")
     private UUID confirmedBy;
 
     @Column(name = "confirmed_at", nullable = false)

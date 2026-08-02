@@ -4,6 +4,9 @@ import '../core/network/dio_client.dart';
 import '../core/device/device_id_provider.dart';
 import '../core/storage/secure_token_storage.dart';
 import '../core/storage/token_storage.dart';
+import '../features/ai_assistant/data/datasources/ai_assistant_remote_data_source.dart';
+import '../features/ai_assistant/presentation/viewmodels/ai_assistant_view_model.dart';
+import '../features/ai_assistant/presentation/viewmodels/ai_assistant_view_state.dart';
 import '../features/auth/data/datasources/auth_remote_data_source.dart';
 import '../features/auth/data/datasources/google_sign_in_service.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
@@ -242,3 +245,18 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) 
     deviceIdProvider: ref.watch(deviceIdProvider),
   );
 });
+
+// ─── AI Assistant ───────────────────────────────────────────────────────────
+
+final aiAssistantRemoteDataSourceProvider =
+    Provider<AiAssistantRemoteDataSource>((ref) {
+  return AiAssistantRemoteDataSourceImpl(ref.watch(dioClientProvider));
+});
+
+final aiAssistantViewModelProvider =
+    StateNotifierProvider.autoDispose<AiAssistantViewModel, AiAssistantViewState>(
+  (ref) => AiAssistantViewModel(
+    remoteDataSource: ref.watch(aiAssistantRemoteDataSourceProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+  ),
+);

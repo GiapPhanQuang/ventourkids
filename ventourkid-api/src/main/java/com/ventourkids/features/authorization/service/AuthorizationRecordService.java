@@ -106,7 +106,7 @@ public class AuthorizationRecordService {
         proof.put("verificationMethod", "SMS_OTP");
         proof.put("verifiedAt", confirmedAt.toString());
         for (AuthorizationScope scope : List.of(AuthorizationScope.FACE_ATTENDANCE,
-                AuthorizationScope.VEHICLE_GPS_TRACKING, AuthorizationScope.MEDIA_VISIBILITY,
+                AuthorizationScope.GPS_TRACKING, AuthorizationScope.MEDIA_VISIBILITY,
                 AuthorizationScope.LIVESTREAM_ACCESS)) {
             boolean authorized = Boolean.TRUE.equals(scopes.get(scope.name()));
             authorizationRecordRepository.supersedeActive(planId, studentId, scope, Instant.now());
@@ -117,6 +117,8 @@ public class AuthorizationRecordService {
             row.setConfirmedBy(parentAccountId); row.setConfirmedAt(confirmedAt); row.setConsentProof(proof);
             result.add(toResponse(authorizationRecordRepository.save(row)));
         }
+        // Surface schema/constraint failures before the public OTP is consumed by the caller.
+        authorizationRecordRepository.flush();
         return result;
     }
 

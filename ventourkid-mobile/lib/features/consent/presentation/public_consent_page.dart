@@ -13,7 +13,7 @@ class PublicConsentPage extends ConsumerStatefulWidget {
 class _PublicConsentPageState extends ConsumerState<PublicConsentPage> {
   static const labels = {
     'FACE_ATTENDANCE': 'Điểm danh khuôn mặt',
-    'VEHICLE_GPS_TRACKING': 'Hiển thị vị trí xe',
+    'GPS_TRACKING': 'Vị trí GPS (xe và cá nhân)',
     'MEDIA_VISIBILITY': 'Chụp, lưu và chia sẻ ảnh/video',
     'LIVESTREAM_ACCESS': 'Livestream',
   };

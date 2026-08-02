@@ -10,4 +10,6 @@ abstract interface class TokenStorage {
   Future<void> clearTokens();
 
   Future<String?> getUserRole();
+
+  Future<String?> getAccountId();
 }
