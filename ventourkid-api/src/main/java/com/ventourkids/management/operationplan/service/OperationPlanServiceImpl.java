@@ -861,6 +861,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .map(OperationPlanItem::getAnchorCheckpointId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+        Set<UUID> anchorsWithAlightingHeadcount = attendanceItems.stream()
+                .filter(item -> "ALIGHTING".equals(readConfig(item.getConfig()).get("legType")))
+                .map(OperationPlanItem::getAnchorCheckpointId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         List<OperationPlanItem> toSave = new ArrayList<>();
         // Backfill old plans: restore the original boarding item then create the separate required
         // inspection activity.  The UI orders inspection before boarding at the same checkpoint.
@@ -942,7 +947,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             if (placeKey(arrival, meta).equals(placeKey(checkpoints.get(index - 1), meta))) {
                 continue;
             }
-            if (anchorsWithAttendance.contains(arrival.getId())) {
+            if (anchorsWithAlightingHeadcount.contains(arrival.getId())) {
                 continue;
             }
             OperationPlanItem item = new OperationPlanItem();
@@ -960,7 +965,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     "attendanceMode", "HEADCOUNT",
                     "faceRecognitionRequired", false)));
             toSave.add(item);
-            anchorsWithAttendance.add(arrival.getId());
+            anchorsWithAlightingHeadcount.add(arrival.getId());
         }
         if (!toSave.isEmpty()) {
             operationPlanItemRepository.saveAll(toSave);

@@ -615,9 +615,9 @@ function CheckpointsTab({ plan, canEdit, reload }) {
       .filter((i) => i.anchorCheckpointId === checkpointId)
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .filter((i) => {
-        // One boarding ATTENDANCE per anchor in UI even if DB still has race duplicates briefly
+        // One item per attendance leg at an anchor; BOARDING and ALIGHTING are distinct activities.
         if (i.itemKind === 'ATTENDANCE' && i.required) {
-          const key = `att:${i.anchorCheckpointId}`
+          const key = `att:${i.anchorCheckpointId}:${i.config?.legType || 'BOARDING'}`
           if (seen.has(key)) return false
           seen.add(key)
         }
@@ -685,10 +685,18 @@ function CheckpointsTab({ plan, canEdit, reload }) {
 
             {node.activities.map((activity) => {
               const cpIds = activity.checkpoints.map((c) => c.id)
+              const firstCp = activity.checkpoints[0]
               const lastCp = activity.checkpoints[activity.checkpoints.length - 1]
               const lives = livestreamForActivity(activity.activityId, cpIds)
+              const alightingAtArrival = firstCp
+                ? itemsForAnchor(firstCp.id).filter(
+                    (i) => i.itemKind === 'ATTENDANCE' && i.config?.legType === 'ALIGHTING',
+                  )
+                : []
               const boardingAfterActivity = lastCp
-                ? itemsForAnchor(lastCp.id).filter((i) => i.itemKind === 'ATTENDANCE')
+                ? itemsForAnchor(lastCp.id).filter(
+                    (i) => i.itemKind === 'ATTENDANCE' && i.config?.legType !== 'ALIGHTING',
+                  )
                 : []
 
               return (
@@ -697,9 +705,15 @@ function CheckpointsTab({ plan, canEdit, reload }) {
                     Activity · {activity.activityName}
                   </p>
 
+                  {alightingAtArrival.map((item) => (
+                    <PlanItemRow key={item.id} item={item} plan={plan} canEdit={canEdit} reload={reload} />
+                  ))}
+
                   {activity.checkpoints.map((cp, idx) => {
                     const isLast = idx === activity.checkpoints.length - 1
-                    const midItems = isLast ? [] : itemsForAnchor(cp.id)
+                    const midItems = isLast
+                      ? []
+                      : itemsForAnchor(cp.id).filter((i) => i.config?.legType !== 'ALIGHTING')
                     return (
                       <div key={cp.id} className="space-y-2">
                         <CheckpointEditor

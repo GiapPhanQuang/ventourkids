@@ -22,7 +22,7 @@ public interface OperationPlanItemRepository extends JpaRepository<OperationPlan
     List<OperationPlanItem> findByOperationPlanIdAndItemKindOrderBySortOrderAsc(
             UUID operationPlanId, String itemKind);
 
-    /** Keep earliest ATTENDANCE per anchor; delete newer race duplicates. */
+    /** Keep earliest ATTENDANCE per anchor and leg; BOARDING and ALIGHTING must coexist. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             DELETE FROM operation_plan_items a
@@ -33,6 +33,8 @@ public interface OperationPlanItemRepository extends JpaRepository<OperationPlan
               AND b.item_kind = 'ATTENDANCE'
               AND a.anchor_checkpoint_id IS NOT NULL
               AND a.anchor_checkpoint_id = b.anchor_checkpoint_id
+              AND COALESCE(a.config ->> 'legType', 'BOARDING')
+                    = COALESCE(b.config ->> 'legType', 'BOARDING')
               AND (a.created_at > b.created_at
                    OR (a.created_at = b.created_at AND a.id > b.id))
             """, nativeQuery = true)
