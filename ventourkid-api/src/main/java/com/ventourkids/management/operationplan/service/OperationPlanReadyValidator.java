@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
+import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.dto.ReadyGateResult;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -44,6 +46,7 @@ public class OperationPlanReadyValidator {
     private final OperationVehicleRosterRepository vehicleRosterRepository;
     private final OperationPlanItemRepository planItemRepository;
     private final BookingRosterAccompanyingRepository accompanyingRepository;
+    private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationReadyGateProperties gateProperties;
     private final InsuranceReadyGate insuranceReadyGate;
@@ -54,6 +57,7 @@ public class OperationPlanReadyValidator {
             OperationVehicleRosterRepository vehicleRosterRepository,
             OperationPlanItemRepository planItemRepository,
             BookingRosterAccompanyingRepository accompanyingRepository,
+            BookingRosterStudentRepository bookingRosterStudentRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             OperationReadyGateProperties gateProperties,
             InsuranceReadyGate insuranceReadyGate,
@@ -63,10 +67,20 @@ public class OperationPlanReadyValidator {
         this.vehicleRosterRepository = vehicleRosterRepository;
         this.planItemRepository = planItemRepository;
         this.accompanyingRepository = accompanyingRepository;
+        this.bookingRosterStudentRepository = bookingRosterStudentRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.gateProperties = gateProperties;
         this.insuranceReadyGate = insuranceReadyGate;
         this.mealAllergyReadyGate = mealAllergyReadyGate;
+    }
+
+    private long countActiveStudents(UUID planId) {
+        return bookingRosterStudentRepository.countByOperationPlan_IdAndRosterStatus(
+                planId, RosterStatus.ACTIVE);
+    }
+
+    private long countAssignedStudents(UUID planId) {
+        return vehicleRosterRepository.countByOperationPlanIdAndActiveTrue(planId);
     }
 
     public ReadyCheckResponse check(OperationPlan plan) {
@@ -106,17 +120,33 @@ public class OperationPlanReadyValidator {
                 "Danh sách học sinh chưa được chốt (roster_locked_at trống).");
     }
 
-    // G11-group — F2: mọi em ACTIVE phải có 1 dòng operation_vehicle_rosters active (xếp vào 1 xe).
+    // G11-group — F2: phải có HS ACTIVE và mọi em đều đã xếp xe (không đạt khi roster trống).
     private ReadyGateResult checkVehicleAssignment(OperationPlan plan) {
+        long activeStudents = countActiveStudents(plan.getId());
+        if (activeStudents == 0) {
+            return new ReadyGateResult("G11-group", false,
+                    "Chưa có học sinh ACTIVE trên danh sách.");
+        }
         long unassigned = vehicleRosterRepository.countUnassignedActiveStudents(plan.getId());
         boolean passed = unassigned == 0;
         return new ReadyGateResult("G11-group", passed,
                 passed ? null : unassigned + " học sinh chưa được xếp vào xe nào.");
     }
 
-    // G11-vehicle — BR-32: seat_capacity >= sĩ số trên xe (học sinh + người lớn đi kèm đã xếp).
+    // G11-vehicle — BR-32: phải có xe + đã xếp HS; seat_capacity >= sĩ số trên từng xe.
     private ReadyGateResult checkVehicleCapacity(OperationPlan plan) {
         List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
+        if (vehicles.isEmpty()) {
+            return new ReadyGateResult("G11-vehicle", false, "Chưa có xe trên kế hoạch vận hành.");
+        }
+        if (countActiveStudents(plan.getId()) == 0) {
+            return new ReadyGateResult("G11-vehicle", false,
+                    "Chưa có học sinh ACTIVE để kiểm tra sức chứa.");
+        }
+        if (countAssignedStudents(plan.getId()) == 0) {
+            return new ReadyGateResult("G11-vehicle", false,
+                    "Chưa xếp học sinh nào lên xe.");
+        }
         List<String> problems = new ArrayList<>();
         for (OperationVehicle vehicle : vehicles) {
             long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
@@ -136,12 +166,18 @@ public class OperationPlanReadyValidator {
         return new ReadyGateResult("G11-vehicle", passed, passed ? null : String.join(" ", problems));
     }
 
-    // G-PREP — task important=true phải DONE; task thường chưa DONE chỉ cảnh báo (EDS-002 §6).
+    // G-PREP — phải có ít nhất 1 task important; important chưa DONE thì fail (EDS-002 §6).
     private ReadyGateResult checkPrepTasks(OperationPlan plan, List<String> warnings) {
+        List<OperationPrepTaskItem> importantTasks = plan.getPrepTasks().stream()
+                .filter(OperationPrepTaskItem::isImportant)
+                .toList();
+        if (importantTasks.isEmpty()) {
+            return new ReadyGateResult("G-PREP", false,
+                    "Chưa có việc chuẩn bị quan trọng trên kế hoạch.");
+        }
         List<OperationPrepTaskStatus> excluded = List.of(
                 OperationPrepTaskStatus.DONE, OperationPrepTaskStatus.NOT_APPLICABLE);
-        List<OperationPrepTaskItem> pendingImportant = plan.getPrepTasks().stream()
-                .filter(OperationPrepTaskItem::isImportant)
+        List<OperationPrepTaskItem> pendingImportant = importantTasks.stream()
                 .filter(t -> !excluded.contains(t.getStatus()))
                 .toList();
         boolean passed = pendingImportant.isEmpty();
@@ -156,16 +192,22 @@ public class OperationPlanReadyValidator {
                 passed ? null : pendingImportant.size() + " công việc chuẩn bị QUAN TRỌNG chưa hoàn tất.");
     }
 
-    // G11-guide — BR-33: mỗi xe có chở học sinh phải có HDV, HDV đó còn ACTIVE trong registry
-    // (không check trùng lịch — backlog). Xe chưa xếp học sinh nào (dư/dự phòng) không bắt buộc.
+    // G11-guide — phải có xe đang chở HS và mỗi xe đó có HDV ACTIVE.
     private ReadyGateResult checkGuideAssignment(OperationPlan plan) {
+        if (countActiveStudents(plan.getId()) == 0) {
+            return new ReadyGateResult("G11-guide", false,
+                    "Chưa có học sinh ACTIVE để kiểm tra hướng dẫn viên.");
+        }
         List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
+        List<OperationVehicle> loadedVehicles = vehicles.stream()
+                .filter(v -> vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v.getId()) > 0)
+                .toList();
+        if (loadedVehicles.isEmpty()) {
+            return new ReadyGateResult("G11-guide", false,
+                    "Chưa có xe nào được xếp học sinh để kiểm tra hướng dẫn viên.");
+        }
         List<String> problems = new ArrayList<>();
-        for (OperationVehicle vehicle : vehicles) {
-            long studentCount = vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId());
-            if (studentCount == 0) {
-                continue;
-            }
+        for (OperationVehicle vehicle : loadedVehicles) {
             if (vehicle.getTourGuideProfileId() == null) {
                 problems.add("Xe \"" + vehicle.getVehicleType() + "\" chưa được gán hướng dẫn viên.");
                 continue;
@@ -180,12 +222,16 @@ public class OperationPlanReadyValidator {
         return new ReadyGateResult("G11-guide", passed, passed ? null : String.join(" ", problems));
     }
 
-    // G-COORD — every checkpoint must have lat/lng when coordinateEnabled (default on).
+    // G-COORD — phải có checkpoint; mọi checkpoint phải có lat/lng khi coordinateEnabled.
     private ReadyGateResult checkCoordinates(OperationPlan plan) {
         if (!gateProperties.isCoordinateEnabled()) {
             return new ReadyGateResult("G-COORD", true, null);
         }
-        long missing = checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()).stream()
+        var checkpoints = checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        if (checkpoints.isEmpty()) {
+            return new ReadyGateResult("G-COORD", false, "Chưa có điểm dừng trên kế hoạch.");
+        }
+        long missing = checkpoints.stream()
                 .filter(cp -> cp.getLatitude() == null || cp.getLongitude() == null)
                 .count();
         boolean passed = missing == 0;
@@ -208,6 +254,10 @@ public class OperationPlanReadyValidator {
         if (!gateProperties.isMealAllergyEnabled()) {
             return new ReadyGateResult("G17-meal", true, null);
         }
+        if (countActiveStudents(plan.getId()) == 0) {
+            return new ReadyGateResult("G17-meal", false,
+                    "Chưa có học sinh ACTIVE để kiểm tra dị ứng thực phẩm.");
+        }
         boolean passed = mealAllergyReadyGate.isSatisfied(plan.getId());
         return new ReadyGateResult("G17-meal", passed,
                 passed ? null
@@ -217,6 +267,10 @@ public class OperationPlanReadyValidator {
     private ReadyGateResult checkExecutionItems(OperationPlan plan) {
         List<OperationPlanItem> items = planItemRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(plan.getId());
+        if (items.isEmpty()) {
+            return new ReadyGateResult("G-EXECUTION-ITEMS", false,
+                    "Chưa có hạng mục thực thi (điểm danh/livestream) trên kế hoạch.");
+        }
         List<OperationVehicle> vehicles = vehicleRepository
                 .findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
         List<String> problems = new ArrayList<>();
