@@ -159,6 +159,24 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.updatedAt = Instant.now();
     }
 
+    /** Updates roster-owned fields without changing account linkage, vehicle assignment, or import provenance. */
+    public void updateManualDetails(AccompanyingParticipantRole participantRole,
+                                    String fullName,
+                                    String phone,
+                                    String phoneHash,
+                                    String accompanyingIdentityHash,
+                                    String assignedClassName) {
+        this.participantRole = participantRole;
+        this.fullNameEncrypted = fullName;
+        this.fullNameMasked = maskName(fullName);
+        this.phoneEncrypted = blankToNull(phone);
+        this.phoneMasked = maskPhone(phone);
+        this.phoneHash = blankToNull(phoneHash);
+        this.accompanyingIdentityHash = accompanyingIdentityHash;
+        this.assignedClassName = blankToNull(assignedClassName);
+        this.updatedAt = Instant.now();
+    }
+
     public void anonymize(Instant anonymizedAt) {
         this.fullNameEncrypted = "ANONYMIZED";
         this.fullNameMasked = "Anonymized";

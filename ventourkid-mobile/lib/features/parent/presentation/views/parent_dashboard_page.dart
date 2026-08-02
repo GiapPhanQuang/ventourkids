@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
+import '../../../consent/presentation/trip_consent_page.dart';
 import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../widgets/parent_link_child_flow.dart';
@@ -192,7 +193,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.documents:
         _showDocuments(context, data);
       case ParentQuickActionKind.authorizations:
-        _showAuthorizations(context, data);
+        _showAuthorizations(context, ref, data);
       case ParentQuickActionKind.tripInfo:
         _showTripInfo(context, ref, data);
       case ParentQuickActionKind.incidents:
@@ -383,6 +384,7 @@ class ParentDashboardPage extends ConsumerWidget {
 
   Future<void> _showAuthorizations(
     BuildContext context,
+    WidgetRef ref,
     ParentDashboardData data,
   ) {
     return _showPanel(
@@ -392,10 +394,36 @@ class ParentDashboardPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _PolicyBanner(
-            icon: Icons.visibility_outlined,
+            icon: Icons.privacy_tip_outlined,
             text:
-                'Trạng thái nay do nha truong xac nhan bang quy trinh giay. Phụ huynh không thay đổi uy quyen trong MVP.',
+                'Bạn có thể quản lý từng mục đích xử lý dữ liệu cho chuyến đi đang hoạt động.',
           ),
+          const SizedBox(height: 12),
+          if (data.child?.rosterStudentId?.isNotEmpty == true &&
+              data.child?.operationPlanId?.isNotEmpty == true)
+            FilledButton.icon(
+              onPressed: () async {
+                Navigator.of(context).pop();
+                final saved = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(
+                    builder: (_) => TripConsentPage(
+                      rosterStudentId: data.child!.rosterStudentId!,
+                      operationPlanId: data.child!.operationPlanId!,
+                      studentName: data.child!.name,
+                    ),
+                  ),
+                );
+                if (saved == true) {
+                  ref
+                      .read(parentDashboardViewModelProvider.notifier)
+                      .load(
+                        selectedRosterStudentId: data.child!.rosterStudentId,
+                      );
+                }
+              },
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Xem và xác nhận đồng thuận'),
+            ),
           const SizedBox(height: 12),
           if (data.authorizations.isEmpty)
             const _EmptyPanel(
@@ -911,7 +939,7 @@ class ParentDashboardPage extends ConsumerWidget {
                 const SizedBox(height: 20),
                 _AuthorizationPreview(
                   items: data.authorizations,
-                  onTap: () => _showAuthorizations(context, data),
+                  onTap: () => _showAuthorizations(context, ref, data),
                 ),
               ],
               if (data.recentAlerts.isNotEmpty) ...[

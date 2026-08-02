@@ -32,6 +32,7 @@ import PendingTripLinkSection from '../components/parent/PendingTripLinkSection'
 import TripLinkOtpDialog from '../components/parent/TripLinkOtpDialog'
 import ActivityStudentLinkDialog from '../components/parent/ActivityStudentLinkDialog'
 import FaceEnrollmentDialog from '../components/parent/FaceEnrollmentDialog'
+import TripConsentDialog from '../components/parent/TripConsentDialog'
 import ParentLivestreamPickerDialog from '../../livestream/components/ParentLivestreamPickerDialog'
 import { useParentActiveLivestreams } from '../../livestream/hooks/useParentActiveLivestreams'
 
@@ -92,6 +93,7 @@ function ParentDashboardPage() {
   const [checkingProfile, setCheckingProfile] = useState(false)
   const [toastMessage, setToastMessage] = useState('')
   const [faceEnrollmentOpen, setFaceEnrollmentOpen] = useState(false)
+  const [tripConsentOpen, setTripConsentOpen] = useState(false)
   const [livePickerOpen, setLivePickerOpen] = useState(false)
   const [livePickerSessions, setLivePickerSessions] = useState([])
   const [openingLive, setOpeningLive] = useState(false)
@@ -463,6 +465,11 @@ function ParentDashboardPage() {
                 watchingLive={openingLive}
                 onWatchLive={handleWatchLive}
               />
+              {currentTour?.tour_id && (
+                <Button sx={{ mt: 2 }} variant="outlined" onClick={() => setTripConsentOpen(true)}>
+                  Xem và xác nhận đồng thuận dữ liệu
+                </Button>
+              )}
 
               <TourHistoryList history={tourHistory} />
             </Grid>
@@ -529,6 +536,7 @@ function ParentDashboardPage() {
           await refreshChildren()
         }}
       />
+      <TripConsentDialog open={tripConsentOpen} child={selectedChild} tour={currentTour} onClose={() => setTripConsentOpen(false)} onSaved={() => setToastMessage('Đã lưu đồng thuận dữ liệu.')} />
 
       <ParentLivestreamPickerDialog
         open={livePickerOpen}

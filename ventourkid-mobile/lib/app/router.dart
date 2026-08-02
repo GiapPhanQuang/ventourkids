@@ -10,6 +10,7 @@ import '../features/auth/presentation/views/register_parent_page.dart';
 import '../features/auth/presentation/views/set_password_from_invite_page.dart';
 import '../features/auth/presentation/views/verify_otp_page.dart';
 import '../features/attendance/presentation/views/offline_attendance_page.dart';
+import '../features/consent/presentation/public_consent_page.dart';
 import '../features/face_attendance/presentation/views/face_attendance_page.dart';
 import '../features/face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
@@ -41,7 +42,7 @@ bool _isPublicAuthRoute(String path) {
   }.contains(path)) {
     return true;
   }
-  return path.startsWith('/invite/');
+  return path.startsWith('/invite/') || path.startsWith('/consent/');
 }
 
 String _homeForRole(String? role) {
@@ -74,7 +75,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
       if (isAuthenticated && (isAuthRoute || path == '/home')) {
         // Stay on invite activation while challenge is in progress.
-        if (path.startsWith('/invite/')) {
+        if (path.startsWith('/invite/') || path.startsWith('/consent/')) {
           return null;
         }
         final role = await routeGuards.userRole;
@@ -130,6 +131,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/invite/:token',
         builder: (context, state) =>
             AcceptInvitationPage(token: state.pathParameters['token'] ?? ''),
+      ),
+      GoRoute(
+        path: '/consent/:token',
+        builder: (context, state) =>
+            PublicConsentPage(token: state.pathParameters['token'] ?? ''),
       ),
       GoRoute(
         path: '/parent/dashboard',

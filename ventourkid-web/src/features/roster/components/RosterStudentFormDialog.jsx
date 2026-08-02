@@ -27,6 +27,7 @@ const EMPTY_FORM = {
   studentCode: '',
   gender: '',
   parentName: '',
+  parentEmail: '',
   notes: '',
 }
 
@@ -79,6 +80,7 @@ export default function RosterStudentFormDialog({
           studentCode: '',
           gender: detail.gender || '',
           parentName: detail.parentName || '',
+          parentEmail: detail.parentEmail || '',
           notes: detail.notes || '',
         })
       } catch (error) {
@@ -108,6 +110,10 @@ export default function RosterStudentFormDialog({
       toast.error('Thêm mới cần Mã định danh hoặc Mã học sinh.')
       return
     }
+    if (form.parentEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.parentEmail.trim())) {
+      toast.error('Email phụ huynh không hợp lệ.')
+      return
+    }
 
     setSaving(true)
     try {
@@ -118,6 +124,7 @@ export default function RosterStudentFormDialog({
         dateOfBirth: form.dateOfBirth,
         gender: form.gender.trim() || null,
         parentName: form.parentName.trim() || null,
+        parentEmail: form.parentEmail.trim() || null,
         studentCode: form.studentCode.trim() || null,
         identityNumber: form.identityNumber.trim() || null,
         notes: form.notes.trim() || null,
@@ -222,14 +229,26 @@ export default function RosterStudentFormDialog({
                 disabled={saving}
               />
             </Stack>
-            <TextField
-              label="Tên phụ huynh"
-              value={form.parentName}
-              onChange={(e) => setField('parentName', e.target.value)}
-              fullWidth
-              size="small"
-              disabled={saving}
-            />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="Tên phụ huynh"
+                value={form.parentName}
+                onChange={(e) => setField('parentName', e.target.value)}
+                fullWidth
+                size="small"
+                disabled={saving}
+              />
+              <TextField
+                label="Email phụ huynh"
+                type="email"
+                value={form.parentEmail}
+                onChange={(e) => setField('parentEmail', e.target.value)}
+                fullWidth
+                size="small"
+                disabled={saving}
+                autoComplete="email"
+              />
+            </Stack>
             <TextField
               label="Ghi chú / lưu ý đặc biệt"
               value={form.notes}

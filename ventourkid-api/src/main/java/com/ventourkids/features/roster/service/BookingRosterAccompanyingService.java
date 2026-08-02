@@ -15,6 +15,7 @@ import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.RosterImportBatch;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.tourguide.dto.QuickAddTourGuideRequest;
 import com.ventourkids.management.tourguide.dto.TourGuideResponse;
 import com.ventourkids.management.tourguide.service.TourGuideService;
@@ -69,6 +70,7 @@ public class BookingRosterAccompanyingService {
     private final AccountRepository accountRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TourGuideService tourGuideService;
+    private final OperationVehicleRepository operationVehicleRepository;
     private final AesStringConverter stringConverter = new AesStringConverter();
 
     public BookingRosterAccompanyingService(BookingRosterAccompanyingRepository accompanyingRepository,
@@ -77,7 +79,8 @@ public class BookingRosterAccompanyingService {
                                             RosterRetentionProperties retentionProperties,
                                             AccountRepository accountRepository,
                                             TourGuideProfileRepository tourGuideProfileRepository,
-                                            TourGuideService tourGuideService) {
+                                            TourGuideService tourGuideService,
+                                            OperationVehicleRepository operationVehicleRepository) {
         this.accompanyingRepository = accompanyingRepository;
         this.jdbcTemplate = jdbcTemplate;
         this.identityService = identityService;
@@ -85,6 +88,7 @@ public class BookingRosterAccompanyingService {
         this.accountRepository = accountRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.tourGuideService = tourGuideService;
+        this.operationVehicleRepository = operationVehicleRepository;
     }
 
     /**
@@ -93,14 +97,56 @@ public class BookingRosterAccompanyingService {
      */
     public BookingRosterAccompanying createManual(OperationPlan operationPlan, UUID schoolId,
             LocalDate desiredTourDate, AccompanyingParticipantRole participantRole, String fullName, String phone,
-            String assignedClassName) {
+            String assignedClassName, UUID operationVehicleId) {
+        fullName = fullName.trim();
+        phone = blankToNull(phone);
+        assignedClassName = blankToNull(assignedClassName);
         String phoneHash = identityService.accompanyingPhoneHash(phone);
         String identityHash = identityService.accompanyingIdentityHash(operationPlan.getId(), participantRole,
                 fullName, phone);
+        assertNoDuplicate(operationPlan.getId(), identityHash, null);
         BookingRosterAccompanying adult = new BookingRosterAccompanying(operationPlan, schoolId, null, null,
                 participantRole, fullName, phone, phoneHash, identityHash, assignedClassName,
                 retentionDeadline(desiredTourDate));
+        adult.setOperationVehicleId(resolveVehicleId(operationPlan.getId(), operationVehicleId));
         return accompanyingRepository.save(adult);
+    }
+
+    /** Edits a teacher/accompanying-parent roster row while preserving its account and vehicle links. */
+    @Transactional
+    public BookingRosterAccompanying updateManual(UUID operationPlanId, UUID accompanyingId,
+            AccompanyingParticipantRole participantRole, String fullName, String phone, String assignedClassName,
+            UUID operationVehicleId) {
+        BookingRosterAccompanying adult = accompanyingRepository.findById(accompanyingId)
+                .filter(row -> operationPlanId.equals(row.getOperationPlanId()))
+                .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
+                        "Accompanying adult not found", HttpStatus.NOT_FOUND));
+        if (adult.getRosterStatus() != AccompanyingRosterStatus.ACTIVE) {
+            throw new AppException("ACCOMPANYING_NOT_ACTIVE",
+                    "Only active accompanying adults can be updated", HttpStatus.CONFLICT);
+        }
+
+        fullName = fullName.trim();
+        phone = blankToNull(phone);
+        assignedClassName = blankToNull(assignedClassName);
+        String phoneHash = identityService.accompanyingPhoneHash(phone);
+        String identityHash = identityService.accompanyingIdentityHash(operationPlanId, participantRole,
+                fullName, phone);
+        assertNoDuplicate(operationPlanId, identityHash, accompanyingId);
+        adult.updateManualDetails(participantRole, fullName, phone, phoneHash, identityHash, assignedClassName);
+        adult.setOperationVehicleId(resolveVehicleId(operationPlanId, operationVehicleId));
+        return accompanyingRepository.save(adult);
+    }
+
+    private UUID resolveVehicleId(UUID operationPlanId, UUID operationVehicleId) {
+        if (operationVehicleId == null) {
+            return null;
+        }
+        return operationVehicleRepository.findById(operationVehicleId)
+                .filter(vehicle -> operationPlanId.equals(vehicle.getOperationPlanId()))
+                .map(vehicle -> vehicle.getId())
+                .orElseThrow(() -> new AppException("OPVEH_NOT_FOUND",
+                        "Operation vehicle does not belong to this plan", HttpStatus.NOT_FOUND));
     }
 
     /**
@@ -173,12 +219,24 @@ public class BookingRosterAccompanyingService {
     }
 
     /** Xoá mềm — dùng cho cả dòng nhập tay lẫn dòng import, đúng cơ chế rosterStatus đã có sẵn. */
-    public void softDelete(UUID accompanyingId, Instant deletedAt) {
+    @Transactional
+    public void softDelete(UUID operationPlanId, UUID accompanyingId, Instant deletedAt) {
         BookingRosterAccompanying adult = accompanyingRepository.findById(accompanyingId)
+                .filter(row -> operationPlanId.equals(row.getOperationPlanId()))
                 .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
                         "Accompanying adult not found", HttpStatus.NOT_FOUND));
         adult.markDeleted(deletedAt);
         accompanyingRepository.save(adult);
+    }
+
+    private void assertNoDuplicate(UUID operationPlanId, String identityHash, UUID excludeId) {
+        Optional<BookingRosterAccompanying> conflict = accompanyingRepository
+                .findFirstByOperationPlan_IdAndAccompanyingIdentityHashAndRosterStatus(
+                        operationPlanId, identityHash, AccompanyingRosterStatus.ACTIVE);
+        if (conflict.isPresent() && (excludeId == null || !excludeId.equals(conflict.get().getId()))) {
+            throw new AppException("ACCOMPANYING_DUPLICATE",
+                    "This accompanying adult already exists in the roster", HttpStatus.CONFLICT);
+        }
     }
 
     private Instant retentionDeadline(LocalDate desiredTourDate) {

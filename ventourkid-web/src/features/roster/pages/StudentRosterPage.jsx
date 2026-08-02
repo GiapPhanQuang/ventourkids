@@ -7,6 +7,7 @@ import AppPageHeader from '../../../shared/components/AppPageHeader'
 import { listBookings } from '../../booking/api/bookingApi'
 import { getOperationPlanByBooking } from '../../operation-plan/api/operationPlanApi'
 import VehiclesTab from '../../operation-plan/components/VehiclesTab'
+import AccompanyingTab from '../../operation-plan/components/AccompanyingTab'
 import { rosterApi } from '../api/rosterApi'
 
 function bookingLabel(booking) {
@@ -92,16 +93,30 @@ function StudentRosterPage() {
         {!loading && !bookingId ? <Alert severity="info">Chưa có booking để hiển thị danh sách phân xe.</Alert> : null}
         {!loading && bookingId && !plan ? <Alert severity="info">Booking này chưa có kế hoạch điều hành để hiển thị phân xe.</Alert> : null}
         {plan ? (
-          <VehiclesTab
-            plan={plan}
-            booking={selectedBooking}
-            accompanying={accompanying}
-            studentTotalActive={stats.totalActive}
-            faceEnrolledCount={stats.faceEnrolledCount}
-            canEdit={false}
-            canImport={!plan.rosterLockedAt}
-            reload={loadRoster}
-          />
+          <>
+            <VehiclesTab
+              plan={plan}
+              booking={selectedBooking}
+              accompanying={accompanying}
+              studentTotalActive={stats.totalActive}
+              faceEnrolledCount={stats.faceEnrolledCount}
+              canEdit={false}
+              canImport={!plan.rosterLockedAt}
+              reload={loadRoster}
+            />
+            <Paper variant="outlined" sx={{ p: { xs: 2, md: 2.5 } }}>
+              <Typography variant="h6" sx={{ mb: 2, fontWeight: 800 }}>
+                Phụ huynh và giáo viên đi cùng
+              </Typography>
+              <AccompanyingTab
+                plan={plan}
+                accompanying={accompanying}
+                canEdit={false}
+                canManageRoster={!plan.rosterLockedAt}
+                reload={loadRoster}
+              />
+            </Paper>
+          </>
         ) : null}
         {loading ? <Typography variant="body2" color="text.secondary">Đang tải dữ liệu…</Typography> : null}
       </Stack>

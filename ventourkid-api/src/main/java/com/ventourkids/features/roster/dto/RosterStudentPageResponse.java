@@ -3,7 +3,7 @@ package com.ventourkids.features.roster.dto;
 import java.util.List;
 
 /**
- * Paginated roster student list. List items carry masked fields only (no decrypted PII).
+ * Paginated internal roster list. PII is decrypted for authenticated roster viewers.
  */
 public record RosterStudentPageResponse(
         List<RosterStudentResponse> content,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowLeft, Bus, Navigation, Pencil, Plus, ScanFace, ShieldCheck, Trash2, Upload, UserCog, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Bus, Navigation, Pencil, Plus, ScanFace, Trash2, Upload, UserCog, Users } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
@@ -7,7 +7,6 @@ import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import { useAuthStore } from '../../auth/store/authStore'
-import { canRecordAuthorizationsAsStaff } from '../../auth/accessControl'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import { rosterApi } from '../../roster/api/rosterApi'
 import { assignStudentToVehicle } from '../api/operationPlanApi'
@@ -29,7 +28,6 @@ import { listVehicles } from '../../resource/api/vehicleApi'
 import { listTrackers } from '../../resource/api/trackerApi'
 import FaceEnrollmentBadge, { isFaceEnrollmentComplete } from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
-import RecordAuthorizationDialog from './RecordAuthorizationDialog'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
 import RosterStudentFormDialog from '../../roster/components/RosterStudentFormDialog'
 
@@ -137,12 +135,10 @@ function VehicleDetail({
   const [gpsTarget, setGpsTarget] = useState(null)
   const [authRecords, setAuthRecords] = useState([])
   const [selectedIds, setSelectedIds] = useState(() => new Set())
-  const [authDialogOpen, setAuthDialogOpen] = useState(false)
   const [studentForm, setStudentForm] = useState({ open: false, mode: 'create', studentId: null })
   const canEditRoster = Boolean(canEdit && plan.bookingId && !plan.rosterLockedAt)
 
   const user = useAuthStore((state) => state.user)
-  const canRecordAuth = canRecordAuthorizationsAsStaff(user)
 
   const planGuides = useMemo(
     () => accompanying.filter((a) => a.participantRole === 'TOUR_GUIDE'),
@@ -709,17 +705,6 @@ function VehicleDetail({
                 Thêm HS
               </Button>
             ) : null}
-            {canRecordAuth ? (
-              <Button
-                size="sm"
-                variant="outline"
-                icon={<ShieldCheck size={14} />}
-                disabled={selectedIds.size === 0}
-                onClick={() => setAuthDialogOpen(true)}
-              >
-                Ghi ủy quyền ({selectedIds.size})
-              </Button>
-            ) : null}
           </div>
         </div>
         {loadingStudents ? (
@@ -731,16 +716,6 @@ function VehicleDetail({
             <table className="min-w-full text-left text-sm">
               <thead className="border-b border-neutral-200 text-xs text-neutral-500">
                 <tr>
-                  {canRecordAuth ? (
-                    <th className="py-2 pr-2 font-medium">
-                      <input
-                        type="checkbox"
-                        checked={students.length > 0 && selectedIds.size === students.length}
-                        onChange={toggleSelectAll}
-                        aria-label="Chọn tất cả"
-                      />
-                    </th>
-                  ) : null}
                   <th className="py-2 pr-3 font-medium">Họ tên</th>
                   <th className="py-2 pr-3 font-medium">Lớp</th>
                   <th className="py-2 pr-3 font-medium">SĐT PH</th>
@@ -757,19 +732,9 @@ function VehicleDetail({
                   const authBadges = authByStudentId[s.id] || []
                   return (
                     <tr key={s.id} className="border-b border-neutral-100">
-                      {canRecordAuth ? (
-                        <td className="py-2 pr-2">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.has(s.id)}
-                            onChange={() => toggleSelect(s.id)}
-                            aria-label={`Chọn ${s.fullName || s.fullNameMasked}`}
-                          />
-                        </td>
-                      ) : null}
                       <td className="py-2 pr-3 text-neutral-900">{s.fullName || s.fullNameMasked || '—'}</td>
                       <td className="py-2 pr-3 text-neutral-600">{s.className || '—'}</td>
-                      <td className="py-2 pr-3 text-neutral-600">{s.parentPhoneMasked || s.parentPhone || '—'}</td>
+                      <td className="py-2 pr-3 text-neutral-600">{s.parentPhone || s.parentPhoneMasked || '—'}</td>
                       <td className="py-2 pr-3">
                         <FaceEnrollmentBadge status={s.faceEnrollmentStatus} />
                       </td>
@@ -853,26 +818,12 @@ function VehicleDetail({
           </div>
         )}
         <p className="mt-2 text-[11px] text-neutral-400">
-          Cột Khuôn mặt = dữ liệu enroll (Đủ/Thiếu), khác badge Ủy quyền Face. Chọn HS → Ghi ủy quyền
-          (Face, Media, Live, GPS). GPS cá nhân cần scope GPS + lý do khi gán. Tracker xe gán ở phần trên.
+          Cột Khuôn mặt = dữ liệu enroll (Đủ/Thiếu), khác trạng thái consent do phụ huynh tự xác nhận.
+          GPS cá nhân cần consent GPS + lý do khi gán. Tracker xe gán ở phần trên.
           Booking: {bookingLabel(booking) || plan.bookingId}
         </p>
       </Card>
 
-      {canRecordAuth ? (
-        <RecordAuthorizationDialog
-          open={authDialogOpen}
-          onClose={() => setAuthDialogOpen(false)}
-          operationPlanId={plan.id}
-          students={selectedStudentsForAuth}
-          booking={booking}
-          mode="staff"
-          onSuccess={() => {
-            void loadAuthRecords()
-            setSelectedIds(new Set())
-          }}
-        />
-      ) : null}
 
       <SelectedStudentGpsModal
         open={Boolean(gpsTarget)}

@@ -75,7 +75,7 @@ function NotesTab({ plan }) {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-neutral-900">{s.fullNameMasked || 'N/A'}</p>
+                <p className="text-sm font-medium text-neutral-900">{s.fullName || s.fullNameMasked || 'N/A'}</p>
                 <p className="text-xs text-neutral-500">{s.className || '—'}</p>
               </div>
               <span
