@@ -45,6 +45,9 @@ class FakeTokenStorage implements TokenStorage {
 
   @override
   Future<String?> getAccountId() async => null;
+
+  @override
+  Future<String?> getPhoneNumber() async => null;
 }
 
 class FakeAuthRepository implements AuthRepository {

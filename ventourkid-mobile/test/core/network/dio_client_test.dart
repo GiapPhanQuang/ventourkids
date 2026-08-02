@@ -176,6 +176,9 @@ class _MemoryTokenStorage implements TokenStorage {
   Future<String?> getAccountId() async => null;
 
   @override
+  Future<String?> getPhoneNumber() async => null;
+
+  @override
   Future<void> saveAccessToken(String token) async {
     accessToken = token;
   }

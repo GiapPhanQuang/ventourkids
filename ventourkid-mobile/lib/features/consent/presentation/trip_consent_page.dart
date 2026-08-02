@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/widgets/app_back_leading.dart';
 
 class TripConsentPage extends ConsumerStatefulWidget {
   const TripConsentPage({
@@ -139,7 +140,10 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Đồng thuận dữ liệu')),
+    appBar: AppBar(
+      leading: buildAppBackLeading(context),
+      title: const Text('Đồng thuận dữ liệu'),
+    ),
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
