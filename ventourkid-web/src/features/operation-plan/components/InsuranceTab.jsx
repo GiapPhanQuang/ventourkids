@@ -5,6 +5,7 @@ import { FileText, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import {
   deleteOperationPlanInsurance,
   listOperationPlanInsurances,
@@ -98,10 +99,14 @@ function InsuranceTab({ plan, canEdit, canVerify = false }) {
         <Card>
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-200 px-6 py-8 text-center hover:bg-neutral-50/60">
             <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-neutral-100">
-              <Upload size={20} className="text-neutral-500" />
+              {uploading ? (
+                <InlineSpinner size={20} />
+              ) : (
+                <Upload size={20} className="text-neutral-500" />
+              )}
             </span>
             <p className="text-sm font-medium text-neutral-800">
-              {uploading ? 'Đang tải lên…' : 'Bấm để chọn bản scan PDF hoặc ảnh'}
+              {uploading ? 'Đang tải lên… vui lòng chờ' : 'Bấm để chọn bản scan PDF hoặc ảnh'}
             </p>
             <p className="mt-1 text-xs text-neutral-400">PDF, JPG, PNG — tối đa 10MB · sau upload = PENDING</p>
             <input
@@ -145,7 +150,13 @@ function InsuranceTab({ plan, canEdit, canVerify = false }) {
                     <Button
                       size="sm"
                       variant="outline"
-                      icon={<ShieldCheck size={14} />}
+                      icon={
+                        verifyingId === doc.id ? (
+                          <InlineSpinner size={14} />
+                        ) : (
+                          <ShieldCheck size={14} />
+                        )
+                      }
                       disabled={verifyingId === doc.id}
                       onClick={() => handleVerify(doc.id)}
                     >

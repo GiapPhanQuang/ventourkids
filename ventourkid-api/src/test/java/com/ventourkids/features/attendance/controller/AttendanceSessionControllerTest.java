@@ -108,7 +108,17 @@ class AttendanceSessionControllerTest {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
         ActiveAttendanceItineraryResponse itinerary =
-                new ActiveAttendanceItineraryResponse(tourId, List.of(UUID.randomUUID()), List.of(), List.of(), List.of());
+                new ActiveAttendanceItineraryResponse(
+                        tourId,
+                        List.of(UUID.randomUUID()),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null);
         when(attendanceSessionService.getActiveTourItinerary(actorId, tourId)).thenReturn(itinerary);
 
         ApiResponse<ActiveAttendanceItineraryResponse> response =

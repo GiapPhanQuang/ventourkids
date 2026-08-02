@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
@@ -176,7 +177,16 @@ function VehicleDetailPage() {
           <div className="mt-1 flex gap-2">
             {canManage ? (
               <Button type="submit" disabled={saving}>
-                {isNew ? 'Lưu xe' : 'Lưu thay đổi'}
+                {saving ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang lưu…
+                  </>
+                ) : isNew ? (
+                  'Lưu xe'
+                ) : (
+                  'Lưu thay đổi'
+                )}
               </Button>
             ) : null}
             <Button type="button" variant="ghost" onClick={() => navigate('/management/vehicles')}>

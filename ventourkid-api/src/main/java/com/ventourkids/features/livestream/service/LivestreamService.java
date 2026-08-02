@@ -451,12 +451,7 @@ public class LivestreamService {
                                 v.getId(), formatVehicleLabel(v)))
                         .toList();
 
-        List<UUID> myVehicleIds = tourGuideProfileRepository.findByAccount_Id(guideAccountId)
-                .map(profile -> vehicleEntities.stream()
-                        .filter(v -> profile.getId().equals(v.getTourGuideProfileId()))
-                        .map(OperationVehicle::getId)
-                        .toList())
-                .orElse(List.of());
+        List<UUID> myVehicleIds = accessService.findGuideVehicleIds(guideAccountId, tourId);
 
         List<GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption> planItems =
                 loadGuideLivestreamItems(tourId, myVehicleIds);

@@ -466,6 +466,8 @@ class GuideTourItineraryCheckpoint {
     this.plannedStart,
     this.activityName,
     this.destinationName,
+    this.progressStatus = 'PENDING',
+    this.completedAt,
   });
 
   final String id;
@@ -476,6 +478,11 @@ class GuideTourItineraryCheckpoint {
   final DateTime? plannedStart;
   final String? activityName;
   final String? destinationName;
+  final String progressStatus;
+  final DateTime? completedAt;
+
+  bool get isCurrent => progressStatus.toUpperCase() == 'CURRENT';
+  bool get isCompleted => progressStatus.toUpperCase() == 'COMPLETED';
 
   factory GuideTourItineraryCheckpoint.fromJson(Map<String, dynamic> json) {
     return GuideTourItineraryCheckpoint(
@@ -487,6 +494,8 @@ class GuideTourItineraryCheckpoint {
       plannedStart: _parseDate(json['plannedStart']),
       activityName: json['activityName']?.toString(),
       destinationName: json['destinationName']?.toString(),
+      progressStatus: json['progressStatus']?.toString() ?? 'PENDING',
+      completedAt: _parseDate(json['completedAt']),
     );
   }
 }
@@ -578,6 +587,11 @@ class GuideTourItinerary {
     required this.vehicles,
     required this.checkpoints,
     required this.items,
+    this.operationVehicleId,
+    this.currentCheckpointId,
+    this.currentCheckpointName,
+    this.nextCheckpointId,
+    this.nextCheckpointName,
   });
 
   final String tourId;
@@ -585,6 +599,11 @@ class GuideTourItinerary {
   final List<GuideTourVehicle> vehicles;
   final List<GuideTourItineraryCheckpoint> checkpoints;
   final List<GuideTourItineraryItem> items;
+  final String? operationVehicleId;
+  final String? currentCheckpointId;
+  final String? currentCheckpointName;
+  final String? nextCheckpointId;
+  final String? nextCheckpointName;
 
   factory GuideTourItinerary.fromJson(Map<String, dynamic> json) {
     return GuideTourItinerary(
@@ -613,6 +632,11 @@ class GuideTourItinerary {
             ),
           )
           .toList(),
+      operationVehicleId: json['operationVehicleId']?.toString(),
+      currentCheckpointId: json['currentCheckpointId']?.toString(),
+      currentCheckpointName: json['currentCheckpointName']?.toString(),
+      nextCheckpointId: json['nextCheckpointId']?.toString(),
+      nextCheckpointName: json['nextCheckpointName']?.toString(),
     );
   }
 }

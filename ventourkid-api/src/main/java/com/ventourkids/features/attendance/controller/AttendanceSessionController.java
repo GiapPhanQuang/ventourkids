@@ -16,6 +16,7 @@ import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -82,6 +83,19 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Active tour itinerary retrieved",
                 attendanceSessionService.getActiveTourItinerary(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Mark a checkpoint complete for the guide's vehicle and advance to the next stop")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicles/{operationVehicleId}/checkpoints/{checkpointId}/complete")
+    public ApiResponse<CompleteCheckpointResponse> completeCheckpoint(
+            @PathVariable UUID tourId,
+            @PathVariable UUID operationVehicleId,
+            @PathVariable UUID checkpointId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Checkpoint completed",
+                attendanceSessionService.completeActiveTourCheckpoint(
+                        actorId(authentication), tourId, operationVehicleId, checkpointId));
     }
 
     @Operation(summary = "List attendance sessions for an active attendance tour")

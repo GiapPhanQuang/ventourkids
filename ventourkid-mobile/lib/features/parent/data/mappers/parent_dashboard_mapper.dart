@@ -102,8 +102,12 @@ class ParentDashboardMapper {
       locationSummary:
           fallback?.locationSummary ??
           'Vị trí chi tiết sẽ hiển thị khi tour đang diễn ra.',
-      currentCheckpoint: fallback?.currentCheckpoint ?? '—',
-      nextCheckpoint: fallback?.nextCheckpoint ?? '—',
+      currentCheckpoint: currentTour.currentCheckpointName?.trim().isNotEmpty == true
+          ? currentTour.currentCheckpointName!.trim()
+          : (fallback?.currentCheckpoint ?? 'Chưa có dữ liệu'),
+      nextCheckpoint: currentTour.nextCheckpointName?.trim().isNotEmpty == true
+          ? currentTour.nextCheckpointName!.trim()
+          : (fallback?.nextCheckpoint ?? 'Chưa có dữ liệu'),
       attendanceLabel: fallback?.attendanceLabel ?? '—',
       attendanceTime: fallback?.attendanceTime ?? '—',
       approvedMediaCount: fallback?.approvedMediaCount ?? 0,

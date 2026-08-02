@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
+import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import { listPublicTourPackages } from '../../../tourpackage/api/publicTourPackageApi'
 import { createBooking } from '../../api/bookingApi'
@@ -162,7 +163,14 @@ function CreateBookingRequestPage() {
           </div>
           <div className="mt-5 flex gap-2">
             <Button type="submit" disabled={isSubmitting}>
-              Gửi yêu cầu
+              {isSubmitting ? (
+                <>
+                  <InlineSpinner size={12} className="border-t-white" />
+                  Đang gửi…
+                </>
+              ) : (
+                'Gửi yêu cầu'
+              )}
             </Button>
           </div>
         </form>

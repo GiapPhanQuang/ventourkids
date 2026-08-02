@@ -41,6 +41,14 @@ export async function lockOperationPlan(id) {
   return unwrap(response)
 }
 
+/** Search ACTIVE tour guides with busy/overlap flags relative to this plan's PICKUP→DROPOFF window. */
+export async function searchTourGuideAvailability(planId, { keyword } = {}) {
+  const response = await axiosClient.get(`/v1/operation-plans/${planId}/tour-guide-availability`, {
+    params: { keyword },
+  })
+  return unwrap(response, [])
+}
+
 export async function lockOperationPlanRoster(id, payload = {}) {
   const response = await axiosClient.patch(`/v1/operation-plans/${id}/lock-roster`, payload)
   return unwrap(response)

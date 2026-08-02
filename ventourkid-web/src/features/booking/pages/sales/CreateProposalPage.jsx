@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
+import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
@@ -507,7 +508,14 @@ function CreateProposalPage() {
           </div>
           <div className="mt-5 flex gap-2">
             <Button type="submit" disabled={isSubmitting}>
-              Gửi đề xuất
+              {isSubmitting ? (
+                <>
+                  <InlineSpinner size={12} className="border-t-white" />
+                  Đang gửi…
+                </>
+              ) : (
+                'Gửi đề xuất'
+              )}
             </Button>
             <Button to={`/sales/bookings/${bookingId}`} variant="ghost">
               Huỷ
