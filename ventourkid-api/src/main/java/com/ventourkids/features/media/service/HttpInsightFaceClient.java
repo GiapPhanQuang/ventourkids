@@ -40,42 +40,23 @@ public class HttpInsightFaceClient implements InsightFaceClient {
 
     @Override
     public InsightFaceEmbeddingResponse embed(byte[] imageBytes, String filename) {
-        // [FACE-DEBUG] TẠM THỜI — gỡ sau khi debug xong
-        System.out.println("[FACE-DEBUG] embed() called | enabled=" + enabled
-                + " | baseUrl=" + baseUrl
-                + " | filename=" + filename
-                + " | imageBytes=" + (imageBytes == null ? 0 : imageBytes.length));
         if (!enabled || !StringUtils.hasText(baseUrl)) {
-            System.out.println("[FACE-DEBUG] embed() SHORT-CIRCUIT (enabled=" + enabled
-                    + ", baseUrl blank=" + !StringUtils.hasText(baseUrl) + ") -> KHÔNG gọi HTTP, trả rỗng");
             return new InsightFaceEmbeddingResponse(List.of());
         }
 
         var body = new LinkedMultiValueMap<String, Object>();
         body.add("image", imageResource(imageBytes, filename));
 
-        String uri = baseUrl + "/embed";
-        System.out.println("[FACE-DEBUG] embed() -> POST " + uri
-                + " | contentType=multipart/form-data | part 'image'=" + (imageBytes == null ? 0 : imageBytes.length) + " bytes"
-                + " | apiKey=" + (StringUtils.hasText(apiKey) ? "(set)" : "(none)"));
-        long t0 = System.currentTimeMillis();
         try {
             InsightFaceEmbeddingResponse response = restClient.post()
-                    .uri(uri)
+                    .uri(baseUrl + "/embed")
                     .contentType(MediaType.MULTIPART_FORM_DATA)
                     .headers(headers -> addApiKey(headers))
                     .body(body)
                     .retrieve()
                     .body(InsightFaceEmbeddingResponse.class);
-            int faces = response == null ? 0 : response.safeFaces().size();
-            System.out.println("[FACE-DEBUG] embed() OK sau " + (System.currentTimeMillis() - t0) + "ms"
-                    + " | insightface trả về faces=" + faces
-                    + " | response=" + (response == null ? "null" : "có body"));
             return response == null ? new InsightFaceEmbeddingResponse(List.of()) : response;
         } catch (RestClientResponseException exception) {
-            System.out.println("[FACE-DEBUG] embed() insightface trả HTTP LỖI " + exception.getStatusCode()
-                    + " sau " + (System.currentTimeMillis() - t0) + "ms"
-                    + " | body=" + compactBody(exception.getResponseBodyAsString()));
             throw new InsightFaceUnavailableException(
                     "InsightFace không xử lý được ảnh khuôn mặt: HTTP "
                             + exception.getStatusCode()
@@ -83,12 +64,6 @@ public class HttpInsightFaceClient implements InsightFaceClient {
                             + compactBody(exception.getResponseBodyAsString()),
                     exception);
         } catch (RestClientException exception) {
-            // Đây là lỗi KẾT NỐI (không tới được insightface): ConnectException / UnknownHostException / timeout...
-            Throwable cause = exception.getCause();
-            System.out.println("[FACE-DEBUG] embed() KHÔNG KẾT NỐI ĐƯỢC insightface sau " + (System.currentTimeMillis() - t0) + "ms"
-                    + " | url=" + uri
-                    + " | exception=" + exception.getClass().getName() + ": " + exception.getMessage()
-                    + " | cause=" + (cause == null ? "-" : cause.getClass().getName() + ": " + cause.getMessage()));
             throw new InsightFaceUnavailableException("InsightFace không xử lý được ảnh khuôn mặt", exception);
         }
     }

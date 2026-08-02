@@ -1648,22 +1648,14 @@ public class FaceVectorService {
     }
 
     private FaceEmbeddingProbe extractFirstEmbedding(byte[] bytes, String filename, String context, boolean required) {
-        // [FACE-DEBUG] TẠM THỜI
-        System.out.println("[FACE-DEBUG] extractFirstEmbedding | context=" + context + " | required=" + required
-                + " | bytes=" + (bytes == null ? 0 : bytes.length));
         try {
             List<InsightFaceEmbeddingResponse.DetectedFace> faces = insightFaceClient.embed(bytes, filename).safeFaces();
             InsightFaceEmbeddingResponse.DetectedFace firstFace = faces.stream()
                     .filter(face -> face.embedding() != null && !face.embedding().isEmpty())
                     .findFirst()
                     .orElse(null);
-            System.out.println("[FACE-DEBUG] extractFirstEmbedding OK | context=" + context
-                    + " | faces=" + faces.size() + " | firstFaceCóEmbedding=" + (firstFace != null));
             return new FaceEmbeddingProbe(faces.size(), firstFace);
         } catch (InsightFaceUnavailableException exception) {
-            System.out.println("[FACE-DEBUG] extractFirstEmbedding INSIGHTFACE-UNAVAILABLE | context=" + context
-                    + " | required=" + required + " | msg=" + exception.getMessage()
-                    + " -> " + (required ? "NÉM FACE-021" : "bỏ qua (trả rỗng)"));
             log.warn("InsightFace embedding skipped for {}: {}", context, exception.getMessage());
             if (required) {
                 throw new AppException(

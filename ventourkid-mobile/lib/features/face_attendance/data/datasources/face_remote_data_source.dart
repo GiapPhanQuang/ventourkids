@@ -192,10 +192,6 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
         contentType: MultipartFile.lookupMediaType(imagePath),
       ),
     });
-    // [FACE-DEBUG] TẠM THỜI — Flutter gửi ảnh lên backend
-    // ignore: avoid_print
-    print('[FACE-DEBUG] Flutter POST ${_dio.dio.options.baseUrl}/v1/face/attendance/captures/image'
-        ' | tourId=$tourId checkpointId=$checkpointId sessionId=$attendanceSessionId imagePath=$imagePath');
     final response = await _dio.dio.post<Map<String, dynamic>>(
       '/v1/face/attendance/captures/image',
       data: form,
@@ -212,9 +208,6 @@ class FaceRemoteDataSourceImpl implements FaceRemoteDataSource {
       },
       options: Options(contentType: 'multipart/form-data'),
     );
-    // [FACE-DEBUG] TẠM THỜI
-    // ignore: avoid_print
-    print('[FACE-DEBUG] Flutter <= backend status=${response.statusCode} data=${response.data}');
     final data = response.data?['data'];
     if (data is! Map<String, dynamic>) {
       throw const FormatException('Invalid face attendance image response');
