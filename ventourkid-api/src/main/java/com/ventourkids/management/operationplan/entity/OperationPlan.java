@@ -82,6 +82,11 @@ public class OperationPlan {
     @Column(name = "insurance_documents", columnDefinition = "jsonb")
     private List<InsuranceDocument> insuranceDocuments = new ArrayList<>();
 
+    /** Immutable-at-send consent notice package; version and text are snapshotted per invitation. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "parent_consent_package", columnDefinition = "jsonb")
+    private Map<String, Object> parentConsentPackage = new HashMap<>();
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -145,6 +150,11 @@ public class OperationPlan {
 
     public Instant getRosterLockedAt() {
         return rosterLockedAt;
+    }
+
+    public Map<String, Object> getParentConsentPackage() { return parentConsentPackage; }
+    public void setParentConsentPackage(Map<String, Object> parentConsentPackage) {
+        this.parentConsentPackage = parentConsentPackage == null ? new HashMap<>() : new HashMap<>(parentConsentPackage);
     }
 
     public void setRosterLockedAt(Instant rosterLockedAt) {

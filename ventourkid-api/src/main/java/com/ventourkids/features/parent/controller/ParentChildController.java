@@ -2,6 +2,7 @@ package com.ventourkids.features.parent.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
+import com.ventourkids.features.parent.dto.ParentTripConsentRequest;
 import com.ventourkids.features.parent.dto.ChildProfileResponse;
 import com.ventourkids.features.parent.dto.CreateParentTripLinkRequest;
 import com.ventourkids.features.parent.dto.LinkChildByFaceRequest;
@@ -180,6 +181,30 @@ public class ParentChildController {
         return ApiResponse.success(
                 "Face attendance authorization recorded",
                 parentChildService.authorizeFaceAttendance(actorId(authentication), studentId, request));
+    }
+
+    @PostMapping("/children/{studentId}/trip-consents")
+    public ApiResponse<List<AuthorizationRecordResponse>> submitTripConsents(
+            @PathVariable UUID studentId, @Valid @RequestBody ParentTripConsentRequest request,
+            Authentication authentication) {
+        return ApiResponse.success("Parent trip consents recorded",
+                parentChildService.submitTripConsents(actorId(authentication), studentId, request));
+    }
+
+    @Operation(summary = "View current parent consent choices for a linked child trip")
+    @GetMapping("/children/{studentId}/trip-consents")
+    public ApiResponse<List<AuthorizationRecordResponse>> getTripConsents(
+            @PathVariable UUID studentId, @RequestParam UUID operationPlanId, Authentication authentication) {
+        return ApiResponse.success("Parent trip consents retrieved",
+                parentChildService.getTripConsents(actorId(authentication), studentId, operationPlanId));
+    }
+
+    @Operation(summary = "Send OTP before submitting parent trip consents")
+    @PostMapping("/children/{studentId}/trip-consents/otp")
+    public ApiResponse<ParentTripLinkOtpResponse> sendTripConsentOtp(
+            @PathVariable UUID studentId, @RequestParam UUID operationPlanId, Authentication authentication) {
+        return ApiResponse.success("Parent consent OTP sent",
+                parentChildService.sendTripConsentOtp(actorId(authentication), studentId, operationPlanId));
     }
 
     @Operation(summary = "Submit a child face sample for teacher review")

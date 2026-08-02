@@ -426,14 +426,37 @@ public class RosterController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
                     false, "Booking roster is not available", null, Instant.now()));
         }
-        OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
-                .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
-                        "Operation plan not found for booking", HttpStatus.NOT_FOUND));
+        OperationPlan plan = editableRosterPlan(bookingId);
         BookingRosterAccompanying created = accompanyingService.createManual(plan, booking.getSchoolId(),
                 booking.getDesiredTourDate(), req.getParticipantRole(), req.getFullName(), req.getPhone(),
-                req.getAssignedClassName());
+                req.getAssignedClassName(), req.getOperationVehicleId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Accompanying adult added",
                 accompanyingQueryService.toResponse(created)));
+    }
+
+    @PutMapping("/accompanying/{accompanyingId}")
+    public ResponseEntity<ApiResponse<AccompanyingAdultResponse>> updateAccompanying(
+            @PathVariable UUID bookingId,
+            @PathVariable UUID accompanyingId,
+            @Valid @RequestBody CreateAccompanyingRequest req,
+            Authentication authentication) {
+        Authentication currentAuthentication = resolveAuthentication(authentication);
+        if (currentAuthentication == null || !currentAuthentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new ApiResponse<>(
+                    false, "Authentication is required", null, Instant.now()));
+        }
+        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        if (booking == null || !authorizationService.canImportRosterForBooking(
+                actorId(currentAuthentication), authorities(currentAuthentication), booking)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
+                    false, "Booking roster is not available", null, Instant.now()));
+        }
+        OperationPlan plan = editableRosterPlan(bookingId);
+        BookingRosterAccompanying updated = accompanyingService.updateManual(plan.getId(), accompanyingId,
+                req.getParticipantRole(), req.getFullName(), req.getPhone(), req.getAssignedClassName(),
+                req.getOperationVehicleId());
+        return ResponseEntity.ok(ApiResponse.success("Accompanying adult updated",
+                accompanyingQueryService.toResponse(updated)));
     }
 
     /**
@@ -481,8 +504,20 @@ public class RosterController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiResponse<>(
                     false, "Booking roster is not available", null, Instant.now()));
         }
-        accompanyingService.softDelete(accompanyingId, Instant.now());
+        OperationPlan plan = editableRosterPlan(bookingId);
+        accompanyingService.softDelete(plan.getId(), accompanyingId, Instant.now());
         return ResponseEntity.ok(ApiResponse.success("Accompanying adult removed", null));
+    }
+
+    private OperationPlan editableRosterPlan(UUID bookingId) {
+        OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
+                .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
+                        "Operation plan not found for booking", HttpStatus.NOT_FOUND));
+        if (plan.getRosterLockedAt() != null) {
+            throw new AppException("ROSTER_LOCKED",
+                    "Roster has been locked and can no longer be changed", HttpStatus.CONFLICT);
+        }
+        return plan;
     }
 
     private Authentication resolveAuthentication(Authentication authentication) {

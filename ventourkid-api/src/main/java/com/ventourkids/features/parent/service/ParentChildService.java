@@ -21,6 +21,8 @@ import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
 import com.ventourkids.features.parent.dto.ParentFaceAuthorizationRequest;
+import com.ventourkids.features.parent.dto.ParentTripConsentRequest;
+import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentLinkPrerequisiteResponse;
 import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
@@ -71,6 +73,7 @@ public class ParentChildService {
     private final StudentImageSearchService studentImageSearchService;
     private final MediaStorageService mediaStorageService;
     private final StudentIdentityService studentIdentityService;
+    private final ParentTripLinkService parentTripLinkService;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
@@ -81,7 +84,8 @@ public class ParentChildService {
             AuthorizationRecordService authorizationRecordService,
             StudentImageSearchService studentImageSearchService,
             MediaStorageService mediaStorageService,
-            StudentIdentityService studentIdentityService) {
+            StudentIdentityService studentIdentityService,
+            ParentTripLinkService parentTripLinkService) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -90,6 +94,7 @@ public class ParentChildService {
         this.studentImageSearchService = studentImageSearchService;
         this.mediaStorageService = mediaStorageService;
         this.studentIdentityService = studentIdentityService;
+        this.parentTripLinkService = parentTripLinkService;
     }
 
     @Transactional
@@ -707,6 +712,36 @@ public class ParentChildService {
                 parentId,
                 !Boolean.FALSE.equals(request.authorized()),
                 request.confirmationNote());
+    }
+
+    @Transactional
+    public List<AuthorizationRecordResponse> submitTripConsents(UUID parentId, UUID rosterStudentId,
+            ParentTripConsentRequest request) {
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        if (!request.operationPlanId().equals(access.operationPlanId())) {
+            throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
+        }
+        parentTripLinkService.verifyConsentOtp(parentId, request.operationPlanId(), access.rosterStudentId(), request.otpCode());
+        return authorizationRecordService.recordParentTripConsents(request.operationPlanId(), access.rosterStudentId(),
+                parentId, request.noticeVersion(), request.scopes());
+    }
+
+    @Transactional(readOnly = true)
+    public ParentTripLinkOtpResponse sendTripConsentOtp(UUID parentId, UUID rosterStudentId, UUID operationPlanId) {
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        if (!operationPlanId.equals(access.operationPlanId())) {
+            throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
+        }
+        return parentTripLinkService.sendConsentOtp(parentId, operationPlanId, access.rosterStudentId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuthorizationRecordResponse> getTripConsents(UUID parentId, UUID rosterStudentId, UUID operationPlanId) {
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        if (!operationPlanId.equals(access.operationPlanId())) {
+            throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
+        }
+        return authorizationRecordService.listActive(operationPlanId, access.rosterStudentId());
     }
 
     @Transactional

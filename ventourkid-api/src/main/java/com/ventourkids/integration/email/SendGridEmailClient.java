@@ -70,6 +70,48 @@ public class SendGridEmailClient implements EmailClient {
         }
     }
 
+    @Override
+    public void sendConsentInvitation(String email, String studentName, String tourName, String consentUrl) {
+        String apiKey = properties.sendgrid().apiKey();
+        if (!StringUtils.hasText(apiKey)) {
+            throw new AppException("CONSENT_EMAIL_PROVIDER_NOT_CONFIGURED", "Email provider is not configured", HttpStatus.BAD_GATEWAY);
+        }
+        String subject = "Xác nhận đồng thuận dữ liệu chuyến đi – VentourKids";
+        String plain = "Kính gửi phụ huynh, vui lòng xác nhận các lựa chọn dữ liệu cho " + studentName
+                + " trong chuyến " + tourName + ": " + consentUrl;
+        String html = "<div style=\"font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#173042\">"
+                + "<h2 style=\"color:#0c5757\">Xác nhận đồng thuận dữ liệu</h2><p>Kính gửi phụ huynh,</p>"
+                + "<p>Vui lòng xem và xác nhận từng mục đích xử lý dữ liệu cho <strong>" + escapeHtml(studentName)
+                + "</strong> trong chuyến <strong>" + escapeHtml(tourName) + "</strong>.</p>"
+                + "<p><a href=\"" + escapeHtml(consentUrl) + "\" style=\"display:inline-block;background:#0c5757;color:white;padding:12px 20px;border-radius:8px;text-decoration:none\">Mở trang đồng thuận</a></p>"
+                + "<p style=\"font-size:12px;color:#64748b\">Link chỉ có hiệu lực cho chuyến đi này và vẫn yêu cầu OTP gửi tới số điện thoại trong roster.</p></div>";
+        sendCustomMail(email, subject, plain, html);
+    }
+
+    private void sendCustomMail(String email, String subject, String plain, String html) {
+        try {
+            SendGrid sendGrid = new SendGrid(properties.sendgrid().apiKey());
+            Mail mail = new Mail();
+            mail.setFrom(new Email(properties.otp().resolvedFrom(), properties.otp().resolvedFromName()));
+            mail.setSubject(subject);
+            Personalization personalization = new Personalization();
+            personalization.addTo(new Email(email));
+            mail.addPersonalization(personalization);
+            mail.addContent(new Content("text/plain", plain));
+            mail.addContent(new Content("text/html", html));
+            Request request = new Request();
+            request.setMethod(Method.POST); request.setEndpoint("mail/send"); request.setBody(mail.build());
+            Response response = sendGrid.api(request);
+            if (response.getStatusCode() < 200 || response.getStatusCode() >= 300) throw sendGridFailure(response);
+        } catch (IOException exception) {
+            throw new AppException("CONSENT_EMAIL_SEND_FAILED", "Email provider request failed", HttpStatus.BAD_GATEWAY);
+        }
+    }
+
+    private String escapeHtml(String value) {
+        return value == null ? "" : value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
     private Mail buildMail(String email, String otpCode) {
         Email from = new Email(properties.otp().resolvedFrom(), properties.otp().resolvedFromName());
         Email to = new Email(email);

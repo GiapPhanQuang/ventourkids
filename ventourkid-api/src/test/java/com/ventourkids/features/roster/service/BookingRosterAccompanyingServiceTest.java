@@ -17,6 +17,8 @@ import com.ventourkids.management.tourguide.dto.QuickAddTourGuideRequest;
 import com.ventourkids.management.tourguide.dto.TourGuideResponse;
 import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import com.ventourkids.management.tourguide.service.TourGuideService;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,6 +56,8 @@ class BookingRosterAccompanyingServiceTest {
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
     private TourGuideService tourGuideService;
+    @Mock
+    private OperationVehicleRepository operationVehicleRepository;
 
     private BookingRosterAccompanyingService service;
     private OperationPlan plan;
@@ -63,7 +67,7 @@ class BookingRosterAccompanyingServiceTest {
     void setUp() {
         service = new BookingRosterAccompanyingService(accompanyingRepository, jdbcTemplate,
                 new StudentIdentityService(), retentionProperties, accountRepository, tourGuideProfileRepository,
-                tourGuideService);
+                tourGuideService, operationVehicleRepository);
         plan = new OperationPlan();
         plan.setId(UUID.randomUUID());
         // lenient: the "already added" conflict test throws before reaching either of these.
@@ -83,6 +87,36 @@ class BookingRosterAccompanyingServiceTest {
         profile.setGuideCode("TG-0099");
         profile.setStatus(TourGuideStatus.ACTIVE);
         return profile;
+    }
+
+    @Test
+    void createManual_withVehicleInPlan_assignsVehicleImmediately() {
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(UUID.randomUUID());
+        vehicle.setOperationPlanId(plan.getId());
+        vehicle.setVehicleType("Xe 45 chỗ");
+        when(operationVehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+
+        BookingRosterAccompanying result = service.createManual(
+                plan, schoolId, LocalDate.of(2026, 8, 15), AccompanyingParticipantRole.TEACHER,
+                "Nguyễn Thị Mai", "0908000002", "5A", vehicle.getId());
+
+        assertThat(result.getOperationVehicleId()).isEqualTo(vehicle.getId());
+    }
+
+    @Test
+    void createManual_withVehicleFromAnotherPlan_rejectsRequest() {
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(UUID.randomUUID());
+        vehicle.setOperationPlanId(UUID.randomUUID());
+        vehicle.setVehicleType("Xe 29 chỗ");
+        when(operationVehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+
+        assertThatThrownBy(() -> service.createManual(
+                plan, schoolId, LocalDate.of(2026, 8, 15), AccompanyingParticipantRole.ACCOMPANYING_PARENT,
+                "Lê Thị Hương", "0908000001", "5A", vehicle.getId()))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPVEH_NOT_FOUND");
     }
 
     @Test

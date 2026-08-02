@@ -6,4 +6,21 @@ abstract interface class ParentDashboardRemoteDataSource {
   Future<ParentCurrentTourModel?> getCurrentTour({
     required String rosterStudentId,
   });
+
+  Future<ParentConsentOtpModel> sendTripConsentOtp({
+    required String rosterStudentId,
+    required String operationPlanId,
+  });
+
+  Future<void> submitTripConsents({
+    required String rosterStudentId,
+    required String operationPlanId,
+    required String otpCode,
+    required Map<String, bool> scopes,
+  });
+
+  Future<Map<String, bool>> getTripConsents({
+    required String rosterStudentId,
+    required String operationPlanId,
+  });
 }

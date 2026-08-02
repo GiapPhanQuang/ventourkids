@@ -132,6 +132,14 @@ export const rosterApi = {
     return unwrap(response)
   },
 
+  updateAccompanying: async (bookingId, accompanyingId, payload) => {
+    const response = await axiosClient.put(
+      `/v1/bookings/${bookingId}/rosters/accompanying/${accompanyingId}`,
+      payload,
+    )
+    return unwrap(response)
+  },
+
   deleteAccompanying: async (bookingId, accompanyingId) => {
     const response = await axiosClient.delete(`/v1/bookings/${bookingId}/rosters/accompanying/${accompanyingId}`)
     return unwrap(response)

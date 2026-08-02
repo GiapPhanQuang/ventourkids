@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, MessageSquare, Navigation, ShieldCheck, Upload, Users } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageSquare, Navigation, Upload, Users } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import { useAuthStore } from '../../auth/store/authStore'
-import { canInviteParents, canRecordAuthorizationsAsStaff } from '../../auth/accessControl'
+import { canInviteParents } from '../../auth/accessControl'
 import { assignStudentToVehicle } from '../api/operationPlanApi'
 import {
   AUTHORIZATION_SCOPE_LABELS,
   listAuthorizationRecords,
 } from '../api/authorizationRecordApi'
-import { autoAssignOperationVehicles } from '../api/operationVehicleApi'
 import {
   listPlanTrackerAssignments,
   unassignTracker,
@@ -21,7 +20,6 @@ import { rosterApi } from '../../roster/api/rosterApi'
 import { parentInvitationApi, fieldInvitationApi } from '../../roster/api/parentInvitationApi'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import InviteParentDialog from '../../roster/components/InviteParentDialog'
-import RecordAuthorizationDialog from './RecordAuthorizationDialog'
 import FaceEnrollmentBadge from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
@@ -116,7 +114,7 @@ function StudentRow({
           <p className="truncate text-sm font-medium text-neutral-900">{student.fullName || student.fullNameMasked}</p>
           <p className="text-xs text-neutral-500">
             {student.className || '—'}
-            {student.parentPhoneMasked ? ` · ${student.parentPhoneMasked}` : ''}
+            {student.parentPhone || student.parentPhoneMasked ? ` · ${student.parentPhone || student.parentPhoneMasked}` : ''}
             {gpsAssignment?.deviceCode ? ` · GPS ${gpsAssignment.deviceCode}` : ''}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
@@ -206,47 +204,14 @@ function ClassGroupedList({
     return <p className="py-4 text-center text-xs text-neutral-400">{emptyText}</p>
   }
 
-  const assignClass = async (classStudents, vehicleId) => {
-    if (!vehicleId) return
-    try {
-      await Promise.all(
-        classStudents.map((s) =>
-          assignStudentToVehicle(plan.id, s.id, { operationVehicleId: vehicleId }),
-        ),
-      )
-      toast.success(`Đã xếp ${classStudents.length} em cùng lớp lên xe.`)
-      onAssigned?.()
-    } catch (error) {
-      toast.error(error?.message || 'Xếp lớp không thành công.')
-    }
-  }
-
   return (
     <div className="mt-2 space-y-3">
       {groups.map(([className, members]) => (
         <div key={className}>
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
             <p className="text-xs font-semibold text-neutral-700">
               Lớp {className} · {members.length}
             </p>
-            {canEdit && (
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  const value = e.target.value
-                  e.target.value = ''
-                  void assignClass(members, value)
-                }}
-                className="rounded-lg border border-neutral-300 px-2 py-1 text-[11px]"
-              >
-                <option value="">Xếp cả lớp vào xe…</option>
-                {plan.vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {formatVehicleOption(v)}
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
           {members.map((s) => (
             <StudentRow
@@ -276,12 +241,11 @@ function ClassGroupedList({
 const PAGE_SIZE = 50
 
 /**
- * Self-paginated student list for opplan (masked names; detail decrypt is on school roster).
+ * Self-paginated internal student list; authorized users receive decrypted roster fields.
  */
 function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStatsChange }) {
   const user = useAuthStore((state) => state.user)
   const canInvite = canInviteParents(user)
-  const canRecordAuth = canRecordAuthorizationsAsStaff(user)
   const [importOpen, setImportOpen] = useState(false)
   const [students, setStudents] = useState([])
   const [page, setPage] = useState(0)
@@ -289,7 +253,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const [totalActive, setTotalActive] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [autoAssigning, setAutoAssigning] = useState(false)
   const [gpsAssignments, setGpsAssignments] = useState([])
   const [gpsTarget, setGpsTarget] = useState(null)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
@@ -297,7 +260,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const [fieldInviteByPhone, setFieldInviteByPhone] = useState({})
   const [parentInviteModal, setParentInviteModal] = useState({ open: false, isResend: false })
   const [authRecords, setAuthRecords] = useState([])
-  const [authDialogOpen, setAuthDialogOpen] = useState(false)
   const [unassigningGpsId, setUnassigningGpsId] = useState(null)
 
   const loadAuthRecords = useCallback(async () => {
@@ -471,19 +433,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     return map
   }, [gpsAssignments])
 
-  const handleAutoAssign = async () => {
-    setAutoAssigning(true)
-    try {
-      const result = await autoAssignOperationVehicles(plan.id)
-      toast.success(`Đã tự động xếp ${result.assignedCount} em theo lớp.`)
-      refresh()
-    } catch (error) {
-      toast.error(error?.message || 'Tự động xếp xe không thành công.')
-    } finally {
-      setAutoAssigning(false)
-    }
-  }
-
   const listProps = {
     plan,
     canEdit,
@@ -504,7 +453,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       }
     },
     unassigningGpsId,
-    canInvite: canInvite || canRecordAuth,
+    canInvite,
     selectedIds,
     onToggleSelect: toggleSelect,
     inviteStatusMap,
@@ -542,20 +491,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     />
   ) : null
 
-  const authDialog = canRecordAuth ? (
-    <RecordAuthorizationDialog
-      open={authDialogOpen}
-      onClose={() => setAuthDialogOpen(false)}
-      operationPlanId={plan.id}
-      students={selectedStudentsForInvite}
-      booking={booking}
-      mode="staff"
-      onSuccess={() => {
-        void loadAuthRecords()
-        setSelectedIds(new Set())
-      }}
-    />
-  ) : null
+  const authDialog = null
 
   if (loading && students.length === 0) {
     return (
@@ -614,22 +550,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
                 Gửi lại
               </Button>
             </>
-          )}
-          {canRecordAuth && (
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<ShieldCheck size={14} />}
-              disabled={selectedIds.size === 0}
-              onClick={() => setAuthDialogOpen(true)}
-            >
-              Ghi ủy quyền ({selectedIds.size})
-            </Button>
-          )}
-          {canEdit && (
-            <Button size="sm" variant="outline" disabled={autoAssigning} onClick={handleAutoAssign}>
-              {autoAssigning ? 'Đang xếp…' : 'Tự động xếp theo lớp'}
-            </Button>
           )}
           <LockRosterButton
             plan={plan}

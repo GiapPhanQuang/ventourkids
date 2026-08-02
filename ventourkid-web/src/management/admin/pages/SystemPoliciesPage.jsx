@@ -59,6 +59,12 @@ const CATEGORY_META = {
     chip: 'bg-violet-50 text-violet-800 border-violet-200',
     accent: 'border-l-violet-500',
   },
+  CONSENT: {
+    label: 'Consent phụ huynh',
+    icon: Check,
+    chip: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    accent: 'border-l-cyan-500',
+  },
   RETENTION: {
     label: 'Lưu trữ dữ liệu',
     icon: HardDrive,

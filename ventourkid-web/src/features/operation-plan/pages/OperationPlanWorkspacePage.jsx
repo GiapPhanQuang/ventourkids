@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FileText, Flag, Play } from 'lucide-react'
@@ -24,20 +24,24 @@ import {
 } from '../../booking/utils/bookingChannel'
 import { STATUS_LABELS } from '../constants'
 import OverviewTab from '../components/OverviewTab'
-import CheckpointsTab from '../components/CheckpointsTab'
-import VehiclesTab from '../components/VehiclesTab'
-import GuideAssignmentTab from '../components/GuideAssignmentTab'
-import AccompanyingTab from '../components/AccompanyingTab'
-import NotesTab from '../components/NotesTab'
-import PrepTasksTab from '../components/PrepTasksTab'
-import InsuranceTab from '../components/InsuranceTab'
-import ReadyCheckTab from '../components/ReadyCheckTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
 import OpPlanTabs from '../components/OpPlanTabs'
 import OpPlanWorkflowStepper from '../components/OpPlanWorkflowStepper'
-import { OpPlanPageSkeleton } from '../components/OpPlanLoadingSkeleton'
+import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import { buildWorkspaceTabs } from '../components/opPlanUi'
+import ConsentStatusPanel from '../components/ConsentStatusPanel'
+
+// Keep the first navigation focused on the overview. Each operational tool is
+// downloaded only when its tab is opened, rather than blocking the workspace.
+const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
+const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
+const GuideAssignmentTab = lazy(() => import('../components/GuideAssignmentTab'))
+const AccompanyingTab = lazy(() => import('../components/AccompanyingTab'))
+const NotesTab = lazy(() => import('../components/NotesTab'))
+const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
+const InsuranceTab = lazy(() => import('../components/InsuranceTab'))
+const ReadyCheckTab = lazy(() => import('../components/ReadyCheckTab'))
 
 function OperationPlanWorkspacePage() {
   const { id } = useParams()
@@ -50,6 +54,9 @@ function OperationPlanWorkspacePage() {
   const [accompanying, setAccompanying] = useState([])
   const [studentTotalActive, setStudentTotalActive] = useState(0)
   const [faceEnrolledCount, setFaceEnrolledCount] = useState(0)
+  const [loadingBooking, setLoadingBooking] = useState(false)
+  const [loadingRosterStats, setLoadingRosterStats] = useState(false)
+  const [loadingAccompanying, setLoadingAccompanying] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -62,7 +69,13 @@ function OperationPlanWorkspacePage() {
       const detail = await getOperationPlan(id)
       setPlan(detail)
       if (detail.bookingId) {
-        getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
+        setLoadingBooking(true)
+        setLoadingRosterStats(true)
+        setLoadingAccompanying(true)
+        getBooking(detail.bookingId)
+          .then(setBooking)
+          .catch(() => setBooking(null))
+          .finally(() => setLoadingBooking(false))
         rosterApi
           .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
           .then((page) => {
@@ -73,10 +86,12 @@ function OperationPlanWorkspacePage() {
             setStudentTotalActive(0)
             setFaceEnrolledCount(0)
           })
+          .finally(() => setLoadingRosterStats(false))
         rosterApi
           .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
           .then(setAccompanying)
           .catch(() => setAccompanying([]))
+          .finally(() => setLoadingAccompanying(false))
       }
       return detail
     } catch (error) {
@@ -193,6 +208,8 @@ function OperationPlanWorkspacePage() {
     canOverrideCompletion: canVerifyInsurance,
     studentTotalActive,
     faceEnrolledCount,
+    loadingRosterStats,
+    loadingAccompanying,
     onStatsChange: ({ totalActive, faceEnrolledCount: enrolled }) => {
       if (totalActive != null) setStudentTotalActive(totalActive)
       if (enrolled != null) setFaceEnrolledCount(enrolled)
@@ -241,7 +258,7 @@ function OperationPlanWorkspacePage() {
       />
 
       <OpPlanWorkflowStepper status={plan.status} />
-      <BookingSummaryHeader booking={booking} />
+      {loadingBooking ? <OpPlanTabSkeleton label="Đang tải thông tin booking…" /> : <BookingSummaryHeader booking={booking} />}
 
       {booking && bookingRequiresPhoneProxy(booking) ? (
         <OpPlanAlertBanner
@@ -268,6 +285,8 @@ function OperationPlanWorkspacePage() {
           Chỉ sửa khi trạng thái &quot;Đang lên kế hoạch&quot;. Việc chuẩn bị vẫn tick được; sau READY dùng thao tác vận hành bên dưới.
         </OpPlanAlertBanner>
       ) : null}
+
+      {plan.rosterLockedAt ? <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} /> : null}
 
       {showOpsLinks ? (
         <OpPlanAlertBanner variant="ops" title="Vận hành thời gian thực">
@@ -306,14 +325,16 @@ function OperationPlanWorkspacePage() {
 
       <div className="mt-6" role="tabpanel">
         {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
-        {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-        {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
-        {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
-        {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
-        {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
-        {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
-        {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
-        {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+        <Suspense fallback={<OpPlanTabSkeleton />}>
+          {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
+          {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
+          {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
+          {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
+          {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
+          {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
+          {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
+          {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+        </Suspense>
       </div>
 
       <ContractDrawer

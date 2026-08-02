@@ -24,6 +24,7 @@ import {
   listProposalVersions,
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
+import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
 
 const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
 
@@ -193,6 +194,8 @@ function BookingDetailPage() {
           </>
         }
       />
+
+      {operationPlan?.rosterLockedAt ? <ConsentStatusPanel plan={operationPlan} schoolView /> : null}
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 

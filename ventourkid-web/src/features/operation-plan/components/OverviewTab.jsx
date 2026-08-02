@@ -9,6 +9,7 @@ function OverviewTab({
   booking,
   studentTotalActive = 0,
   faceEnrolledCount = 0,
+  loadingRosterStats = false,
   onNavigateTab,
 }) {
   const assignedOnVehicles = plan.vehicles.reduce((sum, v) => sum + (v.studentCount || 0), 0)
@@ -42,8 +43,8 @@ function OverviewTab({
     {
       icon: Users,
       label: 'Học sinh',
-      value: `${studentTotalActive} em`,
-      hint: countDiffers
+      value: loadingRosterStats ? '—' : `${studentTotalActive} em`,
+      hint: loadingRosterStats ? 'Đang tải sĩ số' : countDiffers
         ? `Khác cam kết (${committedCount} em)`
         : unassignedStudents > 0
           ? `${unassignedStudents} em chưa phân xe`
@@ -56,8 +57,8 @@ function OverviewTab({
     {
       icon: ScanFace,
       label: 'Khuôn mặt',
-      value: studentTotalActive > 0 ? `${faceEnrolledCount}/${studentTotalActive}` : '0/0',
-      hint: studentTotalActive === 0
+      value: loadingRosterStats ? '—' : studentTotalActive > 0 ? `${faceEnrolledCount}/${studentTotalActive}` : '0/0',
+      hint: loadingRosterStats ? 'Đang tải dữ liệu khuôn mặt' : studentTotalActive === 0
         ? 'Chưa có học sinh'
         : faceComplete
           ? 'Đủ dữ liệu khuôn mặt'
