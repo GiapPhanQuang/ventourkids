@@ -57,12 +57,35 @@ class ParentDashboardPage extends ConsumerWidget {
     _showMessage(context, '$feature đang được phát triển.');
   }
 
+  bool _allowsMobileParentMediaUpload(ParentDashboardData data) => true;
+
   void _openMediaTimeline(BuildContext context, ParentDashboardData data) {
     final uri = _mediaTimelineUri(data);
     if (uri == null) {
       _showMessage(context, 'Chưa có tour đang hoạt động để mở media.');
       return;
     }
+    context.push(uri.toString());
+  }
+
+  void _openIncidentReport(BuildContext context, ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    if (tourId == null) {
+      _showMessage(
+        context,
+        'Chua xac dinh duoc tour dang hoat dong de bao cao su co.',
+      );
+      return;
+    }
+    final uri = Uri(
+      path: '/incident/create',
+      queryParameters: {
+        'tourId': tourId,
+        'reporterRole': 'PARENT',
+        if (data.child?.rosterStudentId?.isNotEmpty == true)
+          'studentId': data.child!.rosterStudentId!,
+      },
+    );
     context.push(uri.toString());
   }
 
@@ -485,21 +508,32 @@ class ParentDashboardPage extends ConsumerWidget {
     return _showPanel(
       context,
       title: 'Sự cố liên quan đến con',
-      child: data.incidents.isEmpty
-          ? const _EmptyPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _openIncidentReport(context, data);
+            },
+            icon: const Icon(Icons.report_problem_outlined),
+            label: const Text('Bao cao su co'),
+          ),
+          const SizedBox(height: 12),
+          if (data.incidents.isEmpty)
+            const _EmptyPanel(
               icon: Icons.verified_outlined,
               title: 'Không có sự cố',
               description:
                   'Nếu có sự cố được phép hiển thị, thông tin sẽ xuất hiện tại đây.',
             )
-          : Column(
-              children: [
-                for (final incident in data.incidents) ...[
-                  _IncidentTile(incident: incident),
-                  const SizedBox(height: 10),
-                ],
-              ],
-            ),
+          else
+            for (final incident in data.incidents) ...[
+              _IncidentTile(incident: incident),
+              const SizedBox(height: 10),
+            ],
+        ],
+      ),
     );
   }
 
@@ -507,18 +541,14 @@ class ParentDashboardPage extends ConsumerWidget {
     BuildContext context,
     ParentDashboardData data,
   ) {
-    final mediaAllowed = data.authorizations.any(
-      (item) =>
-          item.kind == ParentAuthorizationKind.media &&
-          item.status == ParentAuthorizationStatus.authorized,
-    );
+    final mediaAllowed = _allowsMobileParentMediaUpload(data);
     return _showPanel(
       context,
       title: 'Gửi media tour',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!data.isAccompanyingParent || !mediaAllowed)
+          if (!mediaAllowed)
             const _PolicyBanner(
               icon: Icons.block_outlined,
               text:
@@ -2072,6 +2102,21 @@ class _ParentDrawer extends StatelessWidget {
               leading: const Icon(Icons.route_outlined),
               title: const Text('Chuyến đi'),
               onTap: () => onOpen(ParentQuickActionKind.tripInfo),
+            ),
+            ListTile(
+              leading: const Icon(Icons.face_retouching_natural_outlined),
+              title: const Text('Dang ky khuon mat'),
+              onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Media'),
+              onTap: () => onOpen(ParentQuickActionKind.media),
+            ),
+            ListTile(
+              leading: const Icon(Icons.health_and_safety_outlined),
+              title: const Text('Bao cao su co'),
+              onTap: () => onOpen(ParentQuickActionKind.incidents),
             ),
             ListTile(
               leading: const Icon(Icons.history_outlined),
