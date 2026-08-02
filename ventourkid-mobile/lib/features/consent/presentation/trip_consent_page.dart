@@ -25,9 +25,9 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
       'Điểm danh khuôn mặt',
       'Nếu từ chối, giáo viên sẽ điểm danh thủ công.',
     ),
-    'VEHICLE_GPS_TRACKING': (
-      'Hiển thị vị trí xe',
-      'Chỉ trong thời gian diễn ra tour.',
+    'GPS_TRACKING': (
+      'Vị trí GPS (xe và cá nhân)',
+      'Theo dõi vị trí xe và thiết bị GPS cá nhân trong thời gian tour.',
     ),
     'MEDIA_VISIBILITY': (
       'Ảnh và video',

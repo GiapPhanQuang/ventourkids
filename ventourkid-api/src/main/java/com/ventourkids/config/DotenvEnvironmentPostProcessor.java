@@ -28,9 +28,7 @@ public class DotenvEnvironmentPostProcessor implements EnvironmentPostProcessor,
             "OTP_MAIL_FROM", "email.otp.from",
             "OTP_MAIL_FROM_NAME", "email.otp.from-name",
             "OTP_MAIL_SUBJECT", "email.otp.subject",
-            "OTP_MAIL_TEXT_TEMPLATE", "email.otp.text-template",
-            "SENDGRID_API_KEY", "email.sendgrid.api-key",
-            "SENDGRID_DATA_RESIDENCY", "email.sendgrid.data-residency"
+            "OTP_MAIL_TEXT_TEMPLATE", "email.otp.text-template"
     );
 
     @Override

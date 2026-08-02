@@ -4,14 +4,14 @@ export const AUTHORIZATION_SCOPES = Object.freeze([
   'FACE_ATTENDANCE',
   'MEDIA_VISIBILITY',
   'LIVESTREAM_ACCESS',
-  'INDIVIDUAL_TRACKER',
+  'GPS_TRACKING',
 ])
 
 export const AUTHORIZATION_SCOPE_LABELS = Object.freeze({
   FACE_ATTENDANCE: 'Điểm danh khuôn mặt',
   MEDIA_VISIBILITY: 'Hiện ảnh/video',
   LIVESTREAM_ACCESS: 'Xem livestream',
-  INDIVIDUAL_TRACKER: 'GPS cá nhân',
+  GPS_TRACKING: 'Vị trí GPS',
 })
 
 export async function listAuthorizationRecords(operationPlanId, rosterStudentId) {
