@@ -1150,7 +1150,7 @@ public class FaceVectorService {
         if (actorHasActiveParentTripLink(actorId, roster)) {
             return;
         }
-        if (hasHomeroomTeacherFaceCaptureScope(actorId, roster)) {
+        if (hasAssignedTeacherFaceCaptureScope(actorId, roster)) {
             return;
         }
         if (!consentGateService.isAuthorized(
@@ -1165,14 +1165,15 @@ public class FaceVectorService {
     }
 
     /**
-     * A GVCN receives face-enrollment capability only for the class explicitly assigned on their
-     * roster-accompanying row. Other actors retain the existing consent-gated enrollment flow.
+     * A teacher assigned to the tour (booking_roster_accompanying, role TEACHER/HOMEROOM_TEACHER,
+     * ACTIVE) with an active FACE_ENROLLMENT_CAPTURE grant may enroll faces for ANY student in that
+     * tour. The homeroom per-class restriction was removed — assignment to the tour is the sole scope.
      */
-    private boolean hasHomeroomTeacherFaceCaptureScope(UUID actorId, RosterFaceRow roster) {
+    private boolean hasAssignedTeacherFaceCaptureScope(UUID actorId, RosterFaceRow roster) {
         if (actorId == null) {
             return false;
         }
-        Integer homeroomAssignments = jdbcTemplate.queryForObject("""
+        Integer assignments = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying
                 WHERE operation_plan_id = ?
@@ -1180,14 +1181,13 @@ public class FaceVectorService {
                   AND participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND roster_status = 'ACTIVE'
                 """, Integer.class, roster.operationPlanId(), actorId);
-        if (homeroomAssignments == null || homeroomAssignments == 0) {
+        if (assignments == null || assignments == 0) {
             return false;
         }
         Integer allowed = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying accompanying
                 JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
-                JOIN booking_roster_students student ON student.id = ?
                 WHERE accompanying.operation_plan_id = ?
                   AND accompanying.account_id = ?
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
@@ -1195,14 +1195,10 @@ public class FaceVectorService {
                   AND grant.status = 'ACTIVE'
                   AND grant.expires_at > now()
                   AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
-                  AND (
-                        accompanying.participant_role = 'TEACHER'
-                     OR lower(trim(accompanying.assigned_class_name)) = lower(trim(student.normalized_class_name))
-                  )
-                """, Integer.class, roster.rosterStudentId(), roster.operationPlanId(), actorId);
+                """, Integer.class, roster.operationPlanId(), actorId);
         if (allowed == null || allowed == 0) {
-            throw new AppException("FACE-HOMEROOM-CLASS-001",
-                    "Teachers may enroll faces only within their assigned trip scope",
+            throw new AppException("FACE-TEACHER-SCOPE-001",
+                    "Teachers may enroll faces only within their assigned tour",
                     HttpStatus.FORBIDDEN);
         }
         return true;
