@@ -36,7 +36,7 @@ public class TripFieldGrant {
     public static final String CAP_LIVESTREAM_PUBLISH = "LIVESTREAM_PUBLISH";
     public static final String CAP_ATTENDANCE_OPERATE = "ATTENDANCE_OPERATE";
     public static final String CAP_MEDIA_UPLOAD       = "MEDIA_UPLOAD";
-    /** Granted only to HOMEROOM_TEACHER rows, restricted to their assigned class at runtime. */
+    /** Allows assigned teachers to capture face enrollment within their tour. */
     public static final String CAP_FACE_ENROLLMENT_CAPTURE = "FACE_ENROLLMENT_CAPTURE";
 
     @Id
