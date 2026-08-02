@@ -307,6 +307,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             tourId: tourId.isEmpty ? null : tourId,
             title: state.uri.queryParameters['title'],
             actorLabel: state.uri.queryParameters['actor'],
+            studentId: state.uri.queryParameters['studentId'],
+            studentName: state.uri.queryParameters['studentName'],
           );
         },
       ),

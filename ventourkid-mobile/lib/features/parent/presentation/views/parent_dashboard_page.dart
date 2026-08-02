@@ -119,6 +119,15 @@ class ParentDashboardPage extends ConsumerWidget {
     if (tourId != null) {
       queryParameters['tourId'] = tourId;
     }
+    final child = data.child;
+    final studentId = child?.rosterStudentId?.trim();
+    final studentName = child?.name.trim();
+    if (studentId != null && studentId.isNotEmpty) {
+      queryParameters['studentId'] = studentId;
+    }
+    if (studentName != null && studentName.isNotEmpty) {
+      queryParameters['studentName'] = studentName;
+    }
     final uri = Uri(path: '/newsfeed', queryParameters: queryParameters);
     context.push(uri.toString());
   }

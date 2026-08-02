@@ -256,12 +256,13 @@ public class ParentChildController {
     public ApiResponse<Map<String, Object>> getApprovedMedia(
             @PathVariable UUID studentId,
             @RequestParam(required = false) UUID tourId,
+            @RequestParam(required = false) String studentName,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Authentication authentication) {
         return ApiResponse.success(
                 "Child media retrieved",
-                parentChildService.getApprovedMedia(actorId(authentication), studentId, tourId, page, size));
+                parentChildService.getApprovedMedia(actorId(authentication), studentId, tourId, studentName, page, size));
     }
 
     private UUID actorId(Authentication authentication) {

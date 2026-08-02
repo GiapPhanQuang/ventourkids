@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   Box,
   Button,
@@ -47,17 +47,6 @@ function mediaImageUrl(item) {
     item.thumbnailUrl,
     item.thumbnail_url,
   )
-}
-
-function mediaSearchText(item) {
-  return [
-    item.caption,
-    item.taken_at,
-    item.capturedAt,
-    item.createdAt,
-    item.media_id,
-    item.id,
-  ].filter(Boolean).join(' ').toLowerCase()
 }
 
 function MediaCard({ item, onOpen }) {
@@ -288,11 +277,7 @@ function ApprovedMediaGallery({
 }) {
   const [activeItem, setActiveItem] = useState(null)
   const selectedChild = children.find((child) => child.childLinkKey === selectedChildKey)
-  const normalizedSearch = searchTerm.trim().toLowerCase()
-  const filteredMedia = useMemo(() => {
-    if (!normalizedSearch) return mediaList
-    return mediaList.filter((item) => mediaSearchText(item).includes(normalizedSearch))
-  }, [mediaList, normalizedSearch])
+  const isSearching = searchTerm.trim().length > 0
 
   return (
     <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 3 }}>
@@ -347,8 +332,8 @@ function ApprovedMediaGallery({
             <TextField
               fullWidth
               size="small"
-              label="Tìm ảnh"
-              placeholder="Nhập chú thích, ngày chụp hoặc mã media"
+              label="Tìm theo tên con"
+              placeholder="Nhập tên con để xem bài viết có mặt con"
               value={searchTerm}
               onChange={(event) => onSearchTermChange?.(event.target.value)}
               InputProps={{
@@ -376,21 +361,17 @@ function ApprovedMediaGallery({
           >
             <PhotoCameraOutlinedIcon sx={{ fontSize: 44, color: 'grey.400', mb: 1 }} />
             <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 800 }}>
-              Chưa có hình ảnh được duyệt cho chuyến này
+              {isSearching ? 'Không tìm thấy bài viết có mặt học sinh này' : 'Chưa có hình ảnh được duyệt cho chuyến này'}
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420, mx: 'auto' }}>
-              Ảnh của học sinh chỉ hiển thị sau khi AI nhận diện đúng và trưởng đoàn duyệt.
+              {isSearching
+                ? 'Thử nhập đúng họ tên hoặc chọn lại học sinh/chuyến đi.'
+                : 'Ảnh của học sinh chỉ hiển thị sau khi AI nhận diện đúng và trưởng đoàn duyệt.'}
             </Typography>
-          </Box>
-        ) : filteredMedia.length === 0 ? (
-          <Box sx={{ py: 5, textAlign: 'center', bgcolor: 'grey.50', borderRadius: 3 }}>
-            <SearchOutlinedIcon sx={{ fontSize: 40, color: 'grey.400', mb: 1 }} />
-            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Không tìm thấy ảnh phù hợp</Typography>
-            <Typography variant="body2" color="text.secondary">Thử đổi từ khóa hoặc chọn lại học sinh/chuyến đi.</Typography>
           </Box>
         ) : (
           <Grid container spacing={2}>
-            {filteredMedia.map((item, idx) => (
+            {mediaList.map((item, idx) => (
               <Grid item xs={12} sm={6} key={item.media_id || item.id || `media-${idx}`}>
                 <MediaCard item={item} onOpen={setActiveItem} />
               </Grid>
@@ -398,7 +379,7 @@ function ApprovedMediaGallery({
           </Grid>
         )}
 
-        {!loading && hasMore && !normalizedSearch ? (
+        {!loading && hasMore ? (
           <Stack sx={{ alignItems: 'center', mt: 2.5 }}>
             <Button onClick={onLoadMore} disabled={loadingMore} variant="outlined">
               {loadingMore ? 'Đang tải thêm...' : 'Tải thêm ảnh'}

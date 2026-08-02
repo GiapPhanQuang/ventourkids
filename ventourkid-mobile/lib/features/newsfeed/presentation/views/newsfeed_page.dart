@@ -12,11 +12,20 @@ import '../../domain/entities/newsfeed_metadata.dart';
 enum _NewsfeedFilter { all, media, blog }
 
 class NewsfeedPage extends ConsumerStatefulWidget {
-  const NewsfeedPage({super.key, this.tourId, this.title, this.actorLabel});
+  const NewsfeedPage({
+    super.key,
+    this.tourId,
+    this.title,
+    this.actorLabel,
+    this.studentId,
+    this.studentName,
+  });
 
   final String? tourId;
   final String? title;
   final String? actorLabel;
+  final String? studentId;
+  final String? studentName;
 
   @override
   ConsumerState<NewsfeedPage> createState() => _NewsfeedPageState();
@@ -28,6 +37,9 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   _NewsfeedFilter _filter = _NewsfeedFilter.all;
 
   bool get _hasTourId => widget.tourId != null && widget.tourId!.isNotEmpty;
+  bool get _hasChildFilter =>
+      widget.studentId?.trim().isNotEmpty == true ||
+      widget.studentName?.trim().isNotEmpty == true;
   String get _actorLabel => widget.actorLabel?.trim().isNotEmpty == true
       ? widget.actorLabel!.trim()
       : 'Bạn';
@@ -51,7 +63,12 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     final mediaFuture = _hasTourId
         ? ref
               .read(mediaRemoteDataSourceProvider)
-              .getTimeline(tourId: widget.tourId!, filter: 'ALL')
+              .getTimeline(
+                tourId: widget.tourId!,
+                filter: _hasChildFilter ? 'MY_CHILD' : 'ALL',
+                studentId: widget.studentId,
+                studentName: widget.studentName,
+              )
               .then((items) => items.map(NewsfeedItem.fromMedia).toList())
               .catchError((_) => <NewsfeedItem>[])
         : Future<List<NewsfeedItem>>.value(const []);
@@ -263,6 +280,9 @@ class _NewsfeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isVideo = item.mediaType?.toUpperCase() == 'VIDEO';
+    final imageUrl = item.imageUrl == null
+        ? ''
+        : resolveMediaUrl(item.imageUrl!);
     return Material(
       color: AppTheme.surface,
       borderRadius: BorderRadius.circular(8),
@@ -274,8 +294,8 @@ class _NewsfeedCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (item.imageUrl != null && item.imageUrl!.isNotEmpty)
-              _FeedImage(url: resolveMediaUrl(item.imageUrl!), isVideo: isVideo)
+            if (isViewableMediaUrl(imageUrl))
+              _FeedImage(url: imageUrl, isVideo: isVideo)
             else if (isVideo)
               const _VideoPlaceholder(),
             Padding(
