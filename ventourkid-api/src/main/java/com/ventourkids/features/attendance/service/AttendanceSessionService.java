@@ -177,9 +177,9 @@ public class AttendanceSessionService {
             UUID tourId,
             UUID operationVehicleId) {
         ensureManagedActiveTour(actorId, tourId);
-        List<UUID> guideVehicleIds = findGuideVehicleIds(actorId, tourId);
+        List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
         List<UUID> vehicleFilters = resolveStudentVehicleFilters(
-                guideVehicleIds, operationVehicleId);
+                actorVehicleIds, operationVehicleId);
 
         String groupColumn = rosterGroupColumn();
         String groupSelect = groupColumn == null
@@ -306,6 +306,15 @@ public class AttendanceSessionService {
                                 )
                             )
                       )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM booking_roster_accompanying accompanying
+                          WHERE accompanying.operation_plan_id = ov.operation_plan_id
+                            AND accompanying.operation_vehicle_id = ov.id
+                            AND accompanying.account_id = ?
+                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                            AND accompanying.roster_status = 'ACTIVE'
+                      )
                   )
                 ORDER BY ov.created_at ASC
                 """,
@@ -313,6 +322,7 @@ public class AttendanceSessionService {
                         rs.getObject("id", UUID.class),
                         rs.getString("label")),
                 tourId,
+                actorId,
                 actorId,
                 actorId,
                 actorId);
@@ -457,8 +467,8 @@ public class AttendanceSessionService {
             UUID operationVehicleId,
             UUID checkpointId) {
         ensureManagedActiveTour(actorId, tourId);
-        List<UUID> guideVehicleIds = findGuideVehicleIds(actorId, tourId);
-        if (!guideVehicleIds.isEmpty() && !guideVehicleIds.contains(operationVehicleId)) {
+        List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
+        if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
             throw new AppException(
                     "ATT_VEHICLE_FORBIDDEN",
                     "You are not assigned to this vehicle",
@@ -1099,7 +1109,7 @@ public class AttendanceSessionService {
                 tourId);
     }
 
-    private List<UUID> findGuideVehicleIds(UUID actorId, UUID tourId) {
+    private List<UUID> findActorVehicleIds(UUID actorId, UUID tourId) {
         return jdbcTemplate.query("""
                 SELECT ov.id
                 FROM operation_vehicles ov
@@ -1131,6 +1141,15 @@ public class AttendanceSessionService {
                                 )
                             )
                       )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM booking_roster_accompanying accompanying
+                          WHERE accompanying.operation_plan_id = ov.operation_plan_id
+                            AND accompanying.operation_vehicle_id = ov.id
+                            AND accompanying.account_id = ?
+                            AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                            AND accompanying.roster_status = 'ACTIVE'
+                      )
                   )
                 ORDER BY ov.created_at ASC
                 """,
@@ -1138,22 +1157,23 @@ public class AttendanceSessionService {
                 tourId,
                 actorId,
                 actorId,
+                actorId,
                 actorId);
     }
 
     private List<UUID> resolveStudentVehicleFilters(
-            List<UUID> guideVehicleIds,
+            List<UUID> actorVehicleIds,
             UUID operationVehicleId) {
         if (operationVehicleId != null) {
-            if (!guideVehicleIds.isEmpty() && !guideVehicleIds.contains(operationVehicleId)) {
-                // Prefer the guide's first assigned vehicle instead of hard-failing when
+            if (!actorVehicleIds.isEmpty() && !actorVehicleIds.contains(operationVehicleId)) {
+                // Prefer the actor's first assigned vehicle instead of hard-failing when
                 // the client sent another bus from a shared/null-scoped plan item.
-                return List.of(guideVehicleIds.get(0));
+                return List.of(actorVehicleIds.get(0));
             }
             return List.of(operationVehicleId);
         }
-        if (!guideVehicleIds.isEmpty()) {
-            return guideVehicleIds;
+        if (!actorVehicleIds.isEmpty()) {
+            return actorVehicleIds;
         }
         return List.of();
     }
