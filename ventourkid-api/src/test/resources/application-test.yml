@@ -1,0 +1,37 @@
+# Profile "test" cho integration test full-context (@SpringBootTest).
+# Datasource + Redis được wire động từ Testcontainers (@DynamicPropertySource).
+# Mục tiêu: context boot được mà KHÔNG cần external thật.
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: none          # schema đã nạp từ schema_only.sql
+    open-in-view: false
+  kafka:
+    listener:
+      auto-startup: false     # không khởi động @KafkaListener → không kết nối broker
+    admin:
+      fail-fast: false        # KafkaAdmin không làm context fail khi thiếu broker
+    bootstrap-servers: localhost:9092
+
+# AWS: application.yml không có default cho các key này → phải cấp giá trị giả
+# để S3Config tạo bean được (không kết nối thật khi chỉ boot context).
+aws:
+  access-key: test-access-key
+  secret-key: test-secret-key
+  region: ap-southeast-1
+  bucket-name: test-bucket
+  s3:
+    accessKey: test-access-key
+    secretKey: test-secret-key
+    region: ap-southeast-1
+    bucket: test-bucket
+
+# elasticsearch.enabled: (không set) → ElasticsearchClient bean KHÔNG tạo (ES off)
+# tracking.mqtt.enabled: false (mặc định) → MQTT off
+# ai.insightface.enabled: false (mặc định) → insightface off
+# openai api-key rỗng → KnowledgeBaseIndexer tự skip khi startup
+
+logging:
+  level:
+    root: WARN
+    org.testcontainers: INFO

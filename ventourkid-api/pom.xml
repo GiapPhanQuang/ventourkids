@@ -235,6 +235,24 @@
 					</excludes>
 				</configuration>
 			</plugin>
+			<!--
+				Tách unit test vs integration test:
+				- Surefire (mvn test): mặc định chỉ chạy *Test / Test* / *Tests  → unit test nhanh, không cần Docker.
+				- Failsafe (mvn verify): chạy *IT / IT* / *ITCase              → integration test (Testcontainers).
+				Nhờ quy ước đặt tên (*Test vs *IT) hai loại không giẫm lên nhau.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<executions>
+					<execution>
+						<goals>
+							<goal>integration-test</goal>
+							<goal>verify</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
