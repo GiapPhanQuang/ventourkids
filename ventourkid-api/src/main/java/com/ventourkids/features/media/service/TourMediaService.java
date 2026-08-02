@@ -3,11 +3,13 @@ package com.ventourkids.features.media.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
+import com.ventourkids.features.media.dto.MediaCommentRequest;
 import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
 import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
+import com.ventourkids.features.media.dto.UpdateMediaRequest;
 import com.ventourkids.features.media.entity.FaceProcessingStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
@@ -50,6 +52,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -226,6 +229,32 @@ public class TourMediaService {
         return mapper.toUploadResponse(media, matches);
     }
 
+    @Transactional
+    public List<MediaUploadResponse> uploadBatchAsAccompanyingParent(
+            UUID actorId,
+            String actorRole,
+            Set<String> authorities,
+            UUID tourId,
+            UUID activityId,
+            UUID checkpointId,
+            UUID groupId,
+            String caption,
+            List<MultipartFile> files) {
+        validateUploadBatch(files);
+        return files.stream()
+                .map(file -> uploadAsAccompanyingParent(
+                        actorId,
+                        actorRole,
+                        authorities,
+                        tourId,
+                        activityId,
+                        checkpointId,
+                        groupId,
+                        caption,
+                        file))
+                .toList();
+    }
+
     private void assertValidOperationPlan(UUID tourId) {
         if (tourId == null || ZERO_UUID.equals(tourId)) {
             throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
@@ -326,7 +355,7 @@ public class TourMediaService {
                     pageable);
         };
 
-        return page.map(this::toItemResponse);
+        return page.map(media -> toItemResponse(media, actorId));
     }
 
     /**
@@ -420,7 +449,77 @@ public class TourMediaService {
         if (media.getStatus() != MediaStatus.APPROVED) {
             throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
         }
-        return toItemResponse(media);
+        return toItemResponse(media, actorId);
+    }
+
+    @Transactional
+    public MediaItemResponse toggleLike(UUID actorId, Set<String> authorities, UUID mediaId) {
+        TourMedia media = findVisibleMediaForInteraction(actorId, authorities, mediaId);
+        Map<String, Object> interactions = mutableInteractions(media);
+        List<Map<String, Object>> likes = new ArrayList<>(mapper.objectList(interactions.get("likes")));
+        boolean removed = likes.removeIf(like -> actorId.equals(uuid(like.get("accountId"))));
+        if (!removed) {
+            Map<String, Object> like = new LinkedHashMap<>();
+            like.put("accountId", actorId.toString());
+            like.put("likedAt", Instant.now().toString());
+            likes.add(like);
+        }
+        interactions.put("likes", likes);
+        media.setInteractions(interactions);
+        TourMedia saved = tourMediaRepository.save(media);
+        recordAudit(saved.getId(), actorId, removed ? "UNLIKE" : "LIKE", "Updated media like");
+        return toItemResponse(saved, actorId);
+    }
+
+    @Transactional
+    public MediaItemResponse addComment(
+            UUID actorId,
+            Set<String> authorities,
+            UUID mediaId,
+            MediaCommentRequest request) {
+        TourMedia media = findVisibleMediaForInteraction(actorId, authorities, mediaId);
+        String content = request == null ? null : request.content();
+        validateComment(content);
+
+        Map<String, Object> interactions = mutableInteractions(media);
+        List<Map<String, Object>> comments = new ArrayList<>(mapper.objectList(interactions.get("comments")));
+        Map<String, Object> comment = new LinkedHashMap<>();
+        comment.put("id", UUID.randomUUID().toString());
+        comment.put("accountId", actorId.toString());
+        comment.put("content", content.trim());
+        comment.put("createdAt", Instant.now().toString());
+        comments.add(comment);
+        interactions.put("comments", comments);
+        media.setInteractions(interactions);
+        TourMedia saved = tourMediaRepository.save(media);
+        recordAudit(saved.getId(), actorId, "COMMENT", "Added media comment");
+        return toItemResponse(saved, actorId);
+    }
+
+    @Transactional
+    public MediaItemResponse updateMedia(UUID actorId, Set<String> authorities, UUID mediaId, UpdateMediaRequest request) {
+        accessPolicyService.assertCanManage(actorId, authorities);
+        TourMedia media = findMedia(mediaId);
+        if (request == null) {
+            throw new AppException("MED-029", "Media update request is required", HttpStatus.BAD_REQUEST);
+        }
+        if (request.caption() != null) {
+            validateCaption(request.caption());
+            media.setCaption(request.caption().trim());
+        }
+        if (request.activityId() != null) {
+            media.setActivityId(request.activityId());
+        }
+        if (request.checkpointId() != null) {
+            media.setCheckpointId(request.checkpointId());
+        }
+        if (request.groupId() != null) {
+            media.setGroupId(request.groupId());
+        }
+        TourMedia saved = tourMediaRepository.save(media);
+        recordAudit(saved.getId(), actorId, "UPDATE", "Updated media metadata");
+        publishSearchOutbox("MEDIA_UPDATED", saved);
+        return toItemResponse(saved, actorId);
     }
 
     @Transactional
@@ -460,7 +559,7 @@ public class TourMediaService {
         publishSearchOutbox(saved.getStatus() == MediaStatus.APPROVED ? "MEDIA_APPROVED" : "MEDIA_REJECTED", saved);
         notifyUploaderModerationResult(saved);
 
-        return toItemResponse(saved);
+        return toItemResponse(saved, actorId);
     }
 
     private void notifyUploaderModerationResult(TourMedia media) {
@@ -508,12 +607,12 @@ public class TourMediaService {
             media.setFaceProcessingStatus(FaceProcessingStatus.FAILED);
             media.setFaceProcessingError("Unable to resolve media storage metadata for face processing");
             TourMedia saved = tourMediaRepository.save(media);
-            return mapper.toItemResponse(saved, null, List.of());
+            return mapper.toItemResponse(saved, null, List.of(), actorId);
         }
         if (!isTourMediaImage(metadata)) {
             TourMedia saved = skipFaceProcessing(media);
             recordAudit(saved.getId(), actorId, "SKIP_FACE_PROCESSING", FACE_PROCESSING_SCOPE_MESSAGE);
-            return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), List.of());
+            return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), List.of(), actorId);
         }
 
         mediaFaceMatchRepository.deleteByMediaId(media.getId());
@@ -539,7 +638,7 @@ public class TourMediaService {
         }
 
         List<MediaFaceMatch> matches = findFaceMatches(saved.getId());
-        return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), matches);
+        return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), matches, actorId);
     }
 
     @Transactional
@@ -560,7 +659,7 @@ public class TourMediaService {
         recordAudit(saved.getId(), actorId, "HIDE", request.reason());
         publishPolicyEvent("MEDIA_HIDDEN", saved, request.reason());
         publishSearchOutbox("MEDIA_HIDDEN", saved);
-        return toItemResponse(saved);
+        return toItemResponse(saved, actorId);
     }
 
     @Transactional
@@ -578,7 +677,7 @@ public class TourMediaService {
         recordAudit(saved.getId(), actorId, "DELETE_BY_POLICY", request.reason());
         publishPolicyEvent("MEDIA_DELETED_BY_POLICY", saved, request.reason());
         publishSearchOutbox("MEDIA_DELETED_BY_POLICY", saved);
-        return toItemResponse(saved);
+        return toItemResponse(saved, actorId);
     }
 
     @Transactional
@@ -756,13 +855,17 @@ public class TourMediaService {
     }
 
     private boolean shouldProcessImageInline(MediaType mediaType) {
-        return mediaType == MediaType.IMAGE && (!kafkaEnabled || inlineFaceProcessingFallback);
+        return mediaType == MediaType.IMAGE && !kafkaEnabled;
     }
 
     private MediaItemResponse toItemResponse(TourMedia media) {
+        return toItemResponse(media, null);
+    }
+
+    private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId) {
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
         List<MediaFaceMatch> matches = findFaceMatches(media.getId());
-        return mapper.toItemResponse(media, url, matches);
+        return mapper.toItemResponse(media, url, matches, viewerAccountId);
     }
 
     private Page<MediaItemResponse> getReviewQueueFromDatabase(UUID tourId, Pageable pageable) {
@@ -831,7 +934,8 @@ public class TourMediaService {
                             rs.getString("face_processing_error"),
                             instant(rs.getTimestamp("captured_at")),
                             instant(rs.getTimestamp("created_at")),
-                            mapper.toFaceResponses(findFaceMatches(rs.getObject("id", UUID.class))));
+                            mapper.toFaceResponses(findFaceMatches(rs.getObject("id", UUID.class))),
+                            mapper.toInteractionResponse(null, null));
                 },
                 pageParams.toArray());
 
@@ -862,6 +966,37 @@ public class TourMediaService {
             return List.of();
         }
         return mediaFaceMatchRepository.findByMediaId(mediaId);
+    }
+
+    private TourMedia findVisibleMediaForInteraction(UUID actorId, Set<String> authorities, UUID mediaId) {
+        TourMedia media = findMedia(mediaId);
+        accessPolicyService.assertCanViewTourMedia(actorId, authorities, media.getTourId());
+        if (media.getStatus() != MediaStatus.APPROVED) {
+            throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
+        }
+        return media;
+    }
+
+    private Map<String, Object> mutableInteractions(TourMedia media) {
+        Map<String, Object> source = media.getInteractions();
+        Map<String, Object> interactions = new LinkedHashMap<>();
+        if (source != null) {
+            interactions.putAll(source);
+        }
+        interactions.put("likes", new ArrayList<>(mapper.objectList(interactions.get("likes"))));
+        interactions.put("comments", new ArrayList<>(mapper.objectList(interactions.get("comments"))));
+        return interactions;
+    }
+
+    private UUID uuid(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value.toString());
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     private Instant instant(Timestamp value) {
@@ -914,6 +1049,15 @@ public class TourMediaService {
         resolveMediaType(resolveContentType(file));
     }
 
+    private void validateUploadBatch(List<MultipartFile> files) {
+        if (files == null || files.isEmpty()) {
+            throw new AppException("MED-026", "At least one media file is required", HttpStatus.BAD_REQUEST);
+        }
+        if (files.size() > 20) {
+            throw new AppException("MED-027", "Batch upload supports at most 20 media files", HttpStatus.BAD_REQUEST);
+        }
+    }
+
     private String resolveContentType(MultipartFile file) {
         if (file == null) {
             return null;
@@ -950,6 +1094,15 @@ public class TourMediaService {
     private void validateCaption(String caption) {
         if (caption != null && caption.length() > 500) {
             throw new AppException("MED-016", "Caption must not exceed 500 characters", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private void validateComment(String content) {
+        if (!StringUtils.hasText(content)) {
+            throw new AppException("MED-024", "Comment content is required", HttpStatus.BAD_REQUEST);
+        }
+        if (content.trim().length() > 500) {
+            throw new AppException("MED-025", "Comment must not exceed 500 characters", HttpStatus.BAD_REQUEST);
         }
     }
 
@@ -1028,7 +1181,10 @@ public class TourMediaService {
     }
 
     private void publishMediaEvent(String eventType, MediaEventPayload payload) {
-        if (!kafkaEnabled || !TransactionSynchronizationManager.isSynchronizationActive()) {
+        if (!kafkaEnabled) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             kafkaEventPublisher.publishMediaEvent(eventType, payload);
             return;
         }
@@ -1041,6 +1197,9 @@ public class TourMediaService {
     }
 
     private void publishSearchOutbox(String eventType, TourMedia media) {
+        if (!kafkaEnabled) {
+            return;
+        }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("mediaId", media.getId());
         payload.put("tourId", media.getTourId());

@@ -12,6 +12,7 @@ import '../../../../features/attendance/domain/entities/offline_attendance.dart'
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../data/datasources/media_remote_data_source.dart';
 import '../../domain/entities/media_activity_record.dart';
 import '../../domain/entities/tour_media_item.dart';
 import '../widgets/media_activity_panel.dart';
@@ -60,7 +61,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   List<MediaActivityRecord> _activities = const [];
   String? _selectedCheckpointId;
   String? _selectedActivityId;
-  _SelectedMediaFile? _selectedFile;
+  List<_SelectedMediaFile> _selectedFiles = const [];
 
   String? get _linkedStudentId {
     final value = widget.studentId?.trim();
@@ -185,14 +186,17 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     }).toList();
   }
 
-  Future<void> _openMediaDetail(TourMediaItem item) {
-    return showModalBottomSheet<void>(
+  Future<void> _openMediaDetail(TourMediaItem item) async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.black,
       builder: (context) => _MediaDetailSheet(item: item),
     );
+    if (mounted) {
+      _reload();
+    }
   }
 
   Future<void> _loadUploadContext() async {
@@ -239,24 +243,31 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: _allowedMediaExtensions,
-      allowMultiple: false,
+      allowMultiple: true,
     );
-    final file = result?.files.single;
-    if (file == null) return;
-    if (file.path == null || file.path!.isEmpty) {
+    final files = result?.files ?? const <PlatformFile>[];
+    if (files.isEmpty) return;
+    final selectedFiles = <_SelectedMediaFile>[];
+    for (final file in files) {
+      if (file.path == null || file.path!.isEmpty) {
+        continue;
+      }
+      selectedFiles.add(
+        _SelectedMediaFile(
+          path: file.path!,
+          name: file.name,
+          isVideo: _isVideoName(file.name),
+        ),
+      );
+    }
+    if (selectedFiles.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Không thể đọc tệp media đã chọn.')),
       );
       return;
     }
-    _selectFile(
-      _SelectedMediaFile(
-        path: file.path!,
-        name: file.name,
-        isVideo: _isVideoName(file.name),
-      ),
-    );
+    _addSelectedFiles(selectedFiles);
   }
 
   Future<void> _pickCamera() async {
@@ -274,17 +285,18 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
 
   void _selectXFile(XFile? file, {required bool isVideo}) {
     if (file == null) return;
-    _selectFile(
+    _addSelectedFiles([
       _SelectedMediaFile(
         path: file.path,
         name: file.name.isNotEmpty ? file.name : _filenameFromPath(file.path),
         isVideo: isVideo,
       ),
-    );
+    ]);
   }
 
-  void _selectFile(_SelectedMediaFile file) {
-    setState(() => _selectedFile = file);
+  void _addSelectedFiles(List<_SelectedMediaFile> files) {
+    if (files.isEmpty) return;
+    setState(() => _selectedFiles = [..._selectedFiles, ...files]);
   }
 
   String _filenameFromPath(String path) {
@@ -319,8 +331,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       );
       return;
     }
-    final file = _selectedFile;
-    if (file == null) {
+    final files = _selectedFiles;
+    if (files.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Vui lòng chọn media trước khi tải lên.')),
       );
@@ -330,17 +342,21 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     try {
       await ref
           .read(mediaRemoteDataSourceProvider)
-          .upload(
+          .uploadBatch(
             tourId: _activeTourId,
-            path: file.path,
-            filename: file.name,
+            files: files
+                .map(
+                  (file) =>
+                      MediaUploadFile(path: file.path, filename: file.name),
+                )
+                .toList(),
             caption: _captionController.text.trim(),
             checkpointId: _selectedCheckpointId,
             activityId: _selectedActivityId,
           );
       if (!mounted) return;
       setState(() {
-        _selectedFile = null;
+        _selectedFiles = const [];
         _captionController.clear();
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -435,7 +451,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                   captionController: _captionController,
                   linkedStudentName: _linkedStudentName,
                   hasLinkedStudent: _linkedStudentId != null,
-                  selectedFile: _selectedFile,
+                  selectedFiles: _selectedFiles,
                   checkpoints: _checkpoints,
                   activities: _activities,
                   selectedCheckpointId: _selectedCheckpointId,
@@ -460,7 +476,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                   onPickCamera: _pickCamera,
                   onRecordVideo: _recordVideo,
                   onClearSelectedFile: () =>
-                      setState(() => _selectedFile = null),
+                      setState(() => _selectedFiles = const []),
                   onUpload: _uploadSelectedFile,
                 ),
               ),
@@ -523,7 +539,7 @@ class _Toolbar extends StatelessWidget {
     required this.captionController,
     required this.linkedStudentName,
     required this.hasLinkedStudent,
-    required this.selectedFile,
+    required this.selectedFiles,
     required this.checkpoints,
     required this.activities,
     required this.selectedCheckpointId,
@@ -554,7 +570,7 @@ class _Toolbar extends StatelessWidget {
   final TextEditingController captionController;
   final String? linkedStudentName;
   final bool hasLinkedStudent;
-  final _SelectedMediaFile? selectedFile;
+  final List<_SelectedMediaFile> selectedFiles;
   final List<AttendanceCheckpoint> checkpoints;
   final List<MediaActivityRecord> activities;
   final String? selectedCheckpointId;
@@ -766,10 +782,18 @@ class _Toolbar extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            if (selectedFile != null) ...[
-              _SelectedMediaPreview(
-                file: selectedFile!,
-                onClear: uploading ? null : onClearSelectedFile,
+            if (selectedFiles.isNotEmpty) ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: selectedFiles.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) => _SelectedMediaPreview(
+                    file: selectedFiles[index],
+                    onClear: uploading ? null : onClearSelectedFile,
+                  ),
+                ),
               ),
               const SizedBox(height: 10),
             ],
@@ -805,7 +829,7 @@ class _Toolbar extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: uploading || selectedFile == null ? null : onUpload,
+                onPressed: uploading || selectedFiles.isEmpty ? null : onUpload,
                 icon: uploading
                     ? const SizedBox.square(
                         dimension: 18,
@@ -904,20 +928,84 @@ class _SelectedMediaPreview extends StatelessWidget {
   }
 }
 
-class _MediaDetailSheet extends StatelessWidget {
+class _MediaDetailSheet extends ConsumerStatefulWidget {
   const _MediaDetailSheet({required this.item});
 
   final TourMediaItem item;
 
   @override
+  ConsumerState<_MediaDetailSheet> createState() => _MediaDetailSheetState();
+}
+
+class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
+  final _commentController = TextEditingController();
+  late TourMediaItem _item;
+  bool _savingLike = false;
+  bool _savingComment = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _item = widget.item;
+  }
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleLike() async {
+    if (_savingLike) return;
+    setState(() => _savingLike = true);
+    try {
+      final updated = await ref
+          .read(mediaRemoteDataSourceProvider)
+          .toggleLike(mediaId: _item.id);
+      if (!mounted) return;
+      setState(() => _item = updated);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Khong cap nhat duoc like.')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingLike = false);
+    }
+  }
+
+  Future<void> _addComment() async {
+    final content = _commentController.text.trim();
+    if (content.isEmpty || _savingComment) return;
+    setState(() => _savingComment = true);
+    try {
+      final updated = await ref
+          .read(mediaRemoteDataSourceProvider)
+          .addComment(mediaId: _item.id, content: content);
+      if (!mounted) return;
+      _commentController.clear();
+      FocusScope.of(context).unfocus();
+      setState(() => _item = updated);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Khong luu duoc binh luan.')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingComment = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final isVideo = item.mediaType.toUpperCase() == 'VIDEO';
-    final imageUrl = resolveMediaUrl(item.fileUrl);
-    final title = item.caption?.trim().isNotEmpty == true
-        ? item.caption!.trim()
+    final isVideo = _item.mediaType.toUpperCase() == 'VIDEO';
+    final imageUrl = resolveMediaUrl(_item.fileUrl);
+    final title = _item.caption?.trim().isNotEmpty == true
+        ? _item.caption!.trim()
         : isVideo
         ? 'Video chuyến đi'
         : 'Ảnh chuyến đi';
+    final interactions = _item.interactions;
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.94,
       child: Column(
@@ -955,16 +1043,50 @@ class _MediaDetailSheet extends StatelessWidget {
                       size: 72,
                     ),
                   )
-                : _FaceOverlayImage(url: imageUrl, matches: item.faceMatches),
+                : _FaceOverlayImage(url: imageUrl, matches: _item.faceMatches),
           ),
-          if (item.faceMatches.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+            child: Row(
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _savingLike ? null : _toggleLike,
+                  icon: _savingLike
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          interactions.likedByCurrentUser
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                        ),
+                  label: Text('${interactions.likeCount}'),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  Icons.mode_comment_outlined,
+                  color: Colors.white.withValues(alpha: 0.72),
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${interactions.commentCount}',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.86),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_item.faceMatches.isNotEmpty)
             Flexible(
               flex: 0,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                 child: Row(
-                  children: item.faceMatches
+                  children: _item.faceMatches
                       .map(
                         (match) => Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -980,7 +1102,137 @@ class _MediaDetailSheet extends StatelessWidget {
                 ),
               ),
             ),
+          _MediaCommentsPanel(
+            comments: interactions.comments,
+            controller: _commentController,
+            saving: _savingComment,
+            onSubmit: _addComment,
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _MediaCommentsPanel extends StatelessWidget {
+  const _MediaCommentsPanel({
+    required this.comments,
+    required this.controller,
+    required this.saving,
+    required this.onSubmit,
+  });
+
+  final List<TourMediaComment> comments;
+  final TextEditingController controller;
+  final bool saving;
+  final VoidCallback onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          12,
+          10,
+          12,
+          10 + MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 150),
+              child: comments.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Chua co binh luan',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.64),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: comments.length,
+                      separatorBuilder: (_, _) => Divider(
+                        color: Colors.white.withValues(alpha: 0.10),
+                        height: 12,
+                      ),
+                      itemBuilder: (context, index) {
+                        final comment = comments[index];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              comment.content,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: Colors.white),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              comment.accountId,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.56),
+                                  ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    minLines: 1,
+                    maxLines: 3,
+                    maxLength: 500,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      hintText: 'Them binh luan',
+                      hintStyle: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.52),
+                      ),
+                      filled: true,
+                      fillColor: Colors.white.withValues(alpha: 0.10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => onSubmit(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Gui binh luan',
+                  onPressed: saving ? null : onSubmit,
+                  icon: saving
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send_rounded),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1235,6 +1487,38 @@ class _MediaTile extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppTheme.onSurfaceVariant,
                       ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(
+                          item.interactions.likedByCurrentUser
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 16,
+                          color: item.interactions.likedByCurrentUser
+                              ? Colors.redAccent
+                              : AppTheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${item.interactions.likeCount}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppTheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(width: 10),
+                        const Icon(
+                          Icons.mode_comment_outlined,
+                          size: 16,
+                          color: AppTheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${item.interactions.commentCount}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppTheme.onSurfaceVariant),
+                        ),
+                      ],
                     ),
                   ],
                 ),

@@ -26,6 +26,28 @@ public class TourMediaSchemaCompatibilityRunner implements ApplicationRunner {
         try {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS public.tour_media ADD COLUMN IF NOT EXISTS group_id uuid");
             jdbcTemplate.execute("""
+                    ALTER TABLE IF EXISTS public.tour_media
+                    ADD COLUMN IF NOT EXISTS interactions jsonb NOT NULL DEFAULT jsonb_build_object(
+                        'likes', '[]'::jsonb,
+                        'comments', '[]'::jsonb
+                    )
+                    """);
+            jdbcTemplate.execute("""
+                    UPDATE public.tour_media
+                    SET interactions = jsonb_build_object(
+                        'likes', COALESCE(interactions->'likes', '[]'::jsonb),
+                        'comments', COALESCE(interactions->'comments', '[]'::jsonb)
+                    )
+                    WHERE interactions IS NULL
+                       OR jsonb_typeof(interactions) <> 'object'
+                       OR jsonb_typeof(COALESCE(interactions->'likes', '[]'::jsonb)) <> 'array'
+                       OR jsonb_typeof(COALESCE(interactions->'comments', '[]'::jsonb)) <> 'array'
+                    """);
+            jdbcTemplate.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_tour_media_interactions_gin
+                    ON public.tour_media USING gin (interactions)
+                    """);
+            jdbcTemplate.execute("""
                     UPDATE public.tour_media tm
                     SET tour_id = op.id
                     FROM public.operation_plans op

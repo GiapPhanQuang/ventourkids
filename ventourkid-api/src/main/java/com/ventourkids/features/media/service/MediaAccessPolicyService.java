@@ -88,6 +88,13 @@ public class MediaAccessPolicyService {
         }
     }
 
+    public void assertCanManage(UUID actorId, Set<String> authorities) {
+        requireActor(actorId);
+        if (!hasAuthority(authorities, "MEDIA_MANAGE")) {
+            throw new AppException("MED-028", "Actor is not allowed to manage media", HttpStatus.FORBIDDEN);
+        }
+    }
+
     public void assertCanHideByPolicy(UUID actorId, Set<String> authorities) {
         assertCanModerate(actorId, authorities);
     }

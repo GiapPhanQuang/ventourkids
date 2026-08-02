@@ -1,11 +1,13 @@
 package com.ventourkids.features.media.controller;
 
 import com.ventourkids.common.api.ApiResponse;
+import com.ventourkids.features.media.dto.MediaCommentRequest;
 import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
 import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
+import com.ventourkids.features.media.dto.UpdateMediaRequest;
 import com.ventourkids.features.media.service.TourMediaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.UUID;
@@ -66,6 +70,30 @@ public class TourMediaController {
         return ApiResponse.success("Media uploaded for moderation", response);
     }
 
+    @Operation(summary = "Upload multiple tour media files in one request")
+    @PostMapping(value = "/uploads/batch", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<List<MediaUploadResponse>> uploadBatch(
+            @RequestParam UUID tourId,
+            @RequestParam(required = false) UUID activityId,
+            @RequestParam(required = false) UUID checkpointId,
+            @RequestParam(required = false) UUID groupId,
+            @RequestParam(required = false) String caption,
+            @RequestPart("files") List<MultipartFile> files,
+            Authentication authentication) {
+        List<MediaUploadResponse> response = tourMediaService.uploadBatchAsAccompanyingParent(
+                actorId(authentication),
+                actorRole(authentication),
+                authorities(authentication),
+                tourId,
+                activityId,
+                checkpointId,
+                groupId,
+                caption,
+                files);
+        return ApiResponse.success("Media files uploaded for moderation", response);
+    }
+
     @Operation(summary = "List approved media timeline for a tour")
     @GetMapping("/tours/{tourId}")
     public ApiResponse<Page<MediaItemResponse>> getTourTimeline(
@@ -97,6 +125,46 @@ public class TourMediaController {
             Authentication authentication) {
         MediaItemResponse response = tourMediaService.getMedia(actorId(authentication), authorities(authentication), mediaId);
         return ApiResponse.success("Media retrieved", response);
+    }
+
+    @Operation(summary = "Update media metadata")
+    @PatchMapping("/{mediaId}")
+    public ApiResponse<MediaItemResponse> updateMedia(
+            @PathVariable UUID mediaId,
+            @Valid @RequestBody UpdateMediaRequest request,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.updateMedia(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
+        return ApiResponse.success("Media updated", response);
+    }
+
+    @Operation(summary = "Toggle current account like on a media item")
+    @PostMapping("/{mediaId}/like")
+    public ApiResponse<MediaItemResponse> toggleLike(
+            @PathVariable UUID mediaId,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.toggleLike(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId);
+        return ApiResponse.success("Media like updated", response);
+    }
+
+    @Operation(summary = "Add a comment to a media item")
+    @PostMapping("/{mediaId}/comments")
+    public ApiResponse<MediaItemResponse> addComment(
+            @PathVariable UUID mediaId,
+            @Valid @RequestBody MediaCommentRequest request,
+            Authentication authentication) {
+        MediaItemResponse response = tourMediaService.addComment(
+                actorId(authentication),
+                authorities(authentication),
+                mediaId,
+                request);
+        return ApiResponse.success("Media comment saved", response);
     }
 
     @Operation(summary = "List media waiting for moderation")

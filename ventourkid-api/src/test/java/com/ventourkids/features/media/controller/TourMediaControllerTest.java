@@ -2,6 +2,7 @@ package com.ventourkids.features.media.controller;
 
 import com.ventourkids.common.api.ApiResponse;
 import com.ventourkids.features.media.dto.MediaItemResponse;
+import com.ventourkids.features.media.dto.MediaInteractionResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
@@ -235,6 +236,7 @@ class TourMediaControllerTest {
                 null,
                 Instant.parse("2026-08-02T01:00:00Z"),
                 Instant.parse("2026-08-02T01:01:00Z"),
-                List.of());
+                List.of(),
+                new MediaInteractionResponse(0, 0, false, List.of()));
     }
 }

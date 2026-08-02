@@ -24,6 +24,22 @@ abstract interface class MediaRemoteDataSource {
     String? checkpointId,
     String? groupId,
   });
+
+  Future<void> uploadBatch({
+    required String tourId,
+    required List<MediaUploadFile> files,
+    String? caption,
+    String? activityId,
+    String? checkpointId,
+    String? groupId,
+  });
+
+  Future<TourMediaItem> toggleLike({required String mediaId});
+
+  Future<TourMediaItem> addComment({
+    required String mediaId,
+    required String content,
+  });
 }
 
 class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
@@ -100,6 +116,76 @@ class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
     );
   }
 
+  @override
+  Future<void> uploadBatch({
+    required String tourId,
+    required List<MediaUploadFile> files,
+    String? caption,
+    String? activityId,
+    String? checkpointId,
+    String? groupId,
+  }) async {
+    if (files.isEmpty) return;
+    final multipartFiles = <MultipartFile>[];
+    for (final file in files) {
+      final uploadName = file.filename.trim().isNotEmpty
+          ? file.filename.trim()
+          : _basename(file.path);
+      final effectiveName = _ensureUploadFilename(uploadName);
+      multipartFiles.add(
+        MultipartFile.fromBytes(
+          await File(file.path).readAsBytes(),
+          filename: effectiveName,
+          contentType: _resolveUploadContentType(effectiveName),
+        ),
+      );
+    }
+    final form = FormData();
+    form.files.addAll(multipartFiles.map((file) => MapEntry('files', file)));
+    await _dio.dio.post(
+      '/v1/media/uploads/batch',
+      data: form,
+      queryParameters: {
+        'tourId': tourId,
+        if (activityId != null && activityId.isNotEmpty)
+          'activityId': activityId,
+        if (checkpointId != null && checkpointId.isNotEmpty)
+          'checkpointId': checkpointId,
+        if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
+        if (caption != null && caption.isNotEmpty) 'caption': caption,
+      },
+      options: Options(contentType: 'multipart/form-data'),
+    );
+  }
+
+  @override
+  Future<TourMediaItem> toggleLike({required String mediaId}) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/media/$mediaId/like',
+    );
+    return _mediaItemFromResponse(response.data);
+  }
+
+  @override
+  Future<TourMediaItem> addComment({
+    required String mediaId,
+    required String content,
+  }) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/media/$mediaId/comments',
+      data: {'content': content},
+    );
+    return _mediaItemFromResponse(response.data);
+  }
+
+  TourMediaItem _mediaItemFromResponse(Map<String, dynamic>? response) {
+    final data = response?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw StateError('Invalid media response');
+    }
+    return TourMediaItem.fromJson(data);
+  }
+
   String _basename(String path) {
     final segments = Uri.parse(path).pathSegments;
     return segments.isEmpty ? 'media-upload.jpg' : segments.last;
@@ -149,4 +235,11 @@ class MediaRemoteDataSourceImpl implements MediaRemoteDataSource {
     }
     return null;
   }
+}
+
+class MediaUploadFile {
+  const MediaUploadFile({required this.path, required this.filename});
+
+  final String path;
+  final String filename;
 }
