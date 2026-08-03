@@ -5,6 +5,7 @@ import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
+import com.ventourkids.management.gpsdevice.service.TrackerService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ public class TrackerAssignmentService {
 
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final GpsDeviceRepository gpsDeviceRepository;
+    private final TrackerService trackerService;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     @Transactional
@@ -39,7 +41,6 @@ public class TrackerAssignmentService {
 
         validateConcreteTarget(request.getTargetType(), operationVehicleId, rosterStudentId);
         guardTargetAlreadyAssigned(request.getTargetType(), operationVehicleId, rosterStudentId);
-        guardDeviceAvailable(device);
 
         if ("SELECTED_STUDENT".equalsIgnoreCase(request.getTargetType())) {
             if (request.getSelectedTrackerReason() == null || request.getSelectedTrackerReason().isBlank()) {
@@ -63,7 +64,10 @@ public class TrackerAssignmentService {
 
         // Deactivate any prior active row for this device and flush BEFORE insert so the
         // partial unique index uq_tracker_assignments_active_device is free in this transaction.
+        // Also free registry IN_USE so replace/reassign can proceed.
         trackerAssignmentRepository.deactivateActiveByDeviceId(device.getId(), Instant.now());
+        trackerService.markAvailableAfterRelease(device.getId());
+        guardDeviceAvailable(device.getId());
 
         TrackerAssignment assignment = TrackerAssignment.builder()
                 .deviceId(device.getId())
@@ -85,6 +89,7 @@ public class TrackerAssignmentService {
                 .build();
 
         assignment = trackerAssignmentRepository.saveAndFlush(assignment);
+        trackerService.markInUseForAssignment(device.getId());
 
         return mapToResponse(assignment, device.getDeviceCode());
     }
@@ -109,6 +114,11 @@ public class TrackerAssignmentService {
         assignment.setActive(false);
         trackerAssignmentRepository.save(assignment);
 
+        boolean stillActive = trackerAssignmentRepository.findByDeviceIdAndActiveTrue(assignment.getDeviceId())
+                .isPresent();
+        if (!stillActive) {
+            trackerService.markAvailableAfterRelease(assignment.getDeviceId());
+        }
     }
 
     public List<TrackerAssignmentResponse> getAssignmentsByOperationPlan(UUID operationPlanId) {
@@ -137,11 +147,23 @@ public class TrackerAssignmentService {
                 .build();
     }
 
-    private void guardDeviceAvailable(GpsDevice device) {
-        if (!"AVAILABLE".equalsIgnoreCase(device.getDeviceStatus())) {
-            throw new IllegalArgumentException(
-                    "Device is not available for assignment (state: " + device.getDeviceStatus()
-                            + "). Unassign it first or use the replace endpoint.");
+    private void guardDeviceAvailable(UUID deviceId) {
+        try {
+            var tracker = trackerService.findById(deviceId);
+            if (tracker.status() != com.ventourkids.management.gpsdevice.entity.TrackerStatus.AVAILABLE) {
+                throw new IllegalArgumentException(
+                        "Device is not available for assignment (state: " + tracker.status()
+                                + "). Unassign it first or use the replace endpoint.");
+            }
+        } catch (com.ventourkids.common.exception.AppException ex) {
+            // Fallback for devices not yet mirrored in registry service reads.
+            GpsDevice device = gpsDeviceRepository.findById(deviceId)
+                    .orElseThrow(() -> new IllegalArgumentException("Device not found: " + deviceId));
+            if (!"AVAILABLE".equalsIgnoreCase(device.getDeviceStatus())) {
+                throw new IllegalArgumentException(
+                        "Device is not available for assignment (state: " + device.getDeviceStatus()
+                                + "). Unassign it first or use the replace endpoint.");
+            }
         }
     }
 

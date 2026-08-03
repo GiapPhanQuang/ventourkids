@@ -17,6 +17,8 @@ public interface OperationVehicleRepository extends JpaRepository<OperationVehic
 
     List<OperationVehicle> findByTrackerDeviceCodeIgnoreCase(String trackerDeviceCode);
 
+    List<OperationVehicle> findByTourGuideProfileId(UUID tourGuideProfileId);
+
     boolean existsByOperationPlanIdAndVehicleIdAndIdNot(UUID operationPlanId, UUID vehicleId, UUID id);
 
     @Query("""
