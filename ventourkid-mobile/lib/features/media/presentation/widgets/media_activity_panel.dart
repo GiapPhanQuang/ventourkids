@@ -120,7 +120,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
     if (permission == LocationPermission.deniedForever) {
       setState(
         () =>
-            _error = 'Quyen vi tri dang bi khoa. Mo Settings de cap quyen lai.',
+            _error = 'Quyền vị trí đang bị khóa. Mở Settings để cấp quyền lại.',
       );
       return false;
     }
@@ -153,7 +153,7 @@ class _MediaActivityPanelState extends ConsumerState<MediaActivityPanel> {
 
   void _handleLocationStreamError(Object error) {
     if (!mounted) return;
-    setState(() => _error = 'Khong doc duoc GPS on dinh. Thu lai sau.');
+    setState(() => _error = 'Không đọc được GPS ổn định. Thử lại sau.');
   }
 
   Future<void> _stopTracking() async {
@@ -365,7 +365,7 @@ class _TrackerHeader extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    tracking ? 'Dang ghi GPS' : 'Nhat ky di chuyen',
+                    tracking ? 'Đang ghi GPS' : 'Nhật ký di chuyển',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -665,7 +665,7 @@ class _EmptyHistory extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: 32),
       child: Center(
         child: Text(
-          'Chua co nhat ky trong khoang thoi gian nay.',
+          'Chưa có nhật ký trong khoảng thời gian này.',
           textAlign: TextAlign.center,
         ),
       ),

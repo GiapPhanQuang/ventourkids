@@ -299,6 +299,13 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     setState(() => _selectedFiles = [..._selectedFiles, ...files]);
   }
 
+  void _removeSelectedFileAt(int index) {
+    if (index < 0 || index >= _selectedFiles.length) return;
+    setState(() {
+      _selectedFiles = [..._selectedFiles]..removeAt(index);
+    });
+  }
+
   String _filenameFromPath(String path) {
     final segments = File(path).uri.pathSegments;
     final name = segments.isEmpty ? 'media-upload' : segments.last;
@@ -326,7 +333,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     if (!_hasValidTourId) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Chua xac dinh duoc tour de tai media len.'),
+          content: Text('Chưa xác định được tour để tải media lên.'),
         ),
       );
       return;
@@ -360,9 +367,10 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
         _captionController.clear();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Đã tải media lên. Ảnh sẽ được InsightFace nhận diện học sinh trước khi hiển thị.',
+            'Đã tải lên ${files.length} mục và hiển thị ngay. '
+            'InsightFace đang nhận diện học sinh trong ảnh.',
           ),
         ),
       );
@@ -475,7 +483,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                   onPickGallery: _pickGallery,
                   onPickCamera: _pickCamera,
                   onRecordVideo: _recordVideo,
-                  onClearSelectedFile: () =>
+                  onRemoveSelectedFile: _removeSelectedFileAt,
+                  onClearSelectedFiles: () =>
                       setState(() => _selectedFiles = const []),
                   onUpload: _uploadSelectedFile,
                 ),
@@ -496,7 +505,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                                 _linkedStudentId == null &&
                                 _studentFilterName.isEmpty
                             ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
-                            : 'Chưa có ảnh đã duyệt trong chuyến đi này.',
+                            : 'Chưa có ảnh nào trong chuyến đi này.',
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -557,7 +566,8 @@ class _Toolbar extends StatelessWidget {
     required this.onPickGallery,
     required this.onPickCamera,
     required this.onRecordVideo,
-    required this.onClearSelectedFile,
+    required this.onRemoveSelectedFile,
+    required this.onClearSelectedFiles,
     required this.onUpload,
   });
 
@@ -588,7 +598,8 @@ class _Toolbar extends StatelessWidget {
   final VoidCallback onPickGallery;
   final VoidCallback onPickCamera;
   final VoidCallback onRecordVideo;
-  final VoidCallback onClearSelectedFile;
+  final ValueChanged<int> onRemoveSelectedFile;
+  final VoidCallback onClearSelectedFiles;
   final VoidCallback onUpload;
 
   String _filterLabel(String filter) => switch (filter) {
@@ -675,7 +686,7 @@ class _Toolbar extends StatelessWidget {
             TextField(
               controller: searchController,
               decoration: const InputDecoration(
-                labelText: 'TÃ¬m media',
+                labelText: 'Tìm media',
                 prefixIcon: Icon(Icons.search_rounded),
               ),
               onChanged: (_) => onSearchChanged(),
@@ -783,6 +794,22 @@ class _Toolbar extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             if (selectedFiles.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Đã chọn ${selectedFiles.length} mục',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: uploading ? null : onClearSelectedFiles,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text('Xóa tất cả'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 220),
                 child: ListView.separated(
@@ -791,7 +818,10 @@ class _Toolbar extends StatelessWidget {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) => _SelectedMediaPreview(
                     file: selectedFiles[index],
-                    onClear: uploading ? null : onClearSelectedFile,
+                    // Mỗi thẻ chỉ bỏ đúng mục của nó; trước đây nút X xoá sạch cả danh sách.
+                    onClear: uploading
+                        ? null
+                        : () => onRemoveSelectedFile(index),
                   ),
                 ),
               ),
@@ -838,8 +868,10 @@ class _Toolbar extends StatelessWidget {
                     : const Icon(Icons.cloud_upload_outlined),
                 label: Text(
                   uploading
-                      ? 'Đang tải media...'
-                      : 'Tải media lên để chờ duyệt',
+                      ? 'Đang tải ${selectedFiles.length} mục...'
+                      : selectedFiles.isEmpty
+                      ? 'Tải media lên'
+                      : 'Tải lên ${selectedFiles.length} mục',
                 ),
               ),
             ),
@@ -967,7 +999,7 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Khong cap nhat duoc like.')),
+        const SnackBar(content: Text('Không cập nhật được lượt thích.')),
       );
     } finally {
       if (mounted) setState(() => _savingLike = false);
@@ -989,7 +1021,7 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Khong luu duoc binh luan.')),
+        const SnackBar(content: Text('Không lưu được bình luận.')),
       );
     } finally {
       if (mounted) setState(() => _savingComment = false);
@@ -1153,7 +1185,7 @@ class _MediaCommentsPanel extends StatelessWidget {
                   ? Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        'Chua co binh luan',
+                        'Chưa có bình luận',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Colors.white.withValues(alpha: 0.64),
                         ),

@@ -118,6 +118,7 @@ public class TourMediaMapper {
         return new MediaCommentResponse(
                 uuid(comment.get("id")),
                 uuid(comment.get("accountId")),
+                string(comment.get("authorName")),
                 string(comment.get("content")),
                 instant(comment.get("createdAt")));
     }

@@ -12,6 +12,7 @@ import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import org.slf4j.Logger;
@@ -39,18 +40,21 @@ public class BookingNotificationListener {
     private final BookingRepository bookingRepository;
     private final ContractRepository contractRepository;
     private final TourPackageRepository tourPackageRepository;
+    private final OperationPlanRepository operationPlanRepository;
 
     public BookingNotificationListener(
             NotificationService notificationService,
             NotificationRecipientResolver recipientResolver,
             BookingRepository bookingRepository,
             ContractRepository contractRepository,
-            TourPackageRepository tourPackageRepository) {
+            TourPackageRepository tourPackageRepository,
+            OperationPlanRepository operationPlanRepository) {
         this.notificationService = notificationService;
         this.recipientResolver = recipientResolver;
         this.bookingRepository = bookingRepository;
         this.contractRepository = contractRepository;
         this.tourPackageRepository = tourPackageRepository;
+        this.operationPlanRepository = operationPlanRepository;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -59,30 +63,85 @@ public class BookingNotificationListener {
         if (booking == null) {
             return;
         }
-        Set<UUID> recipients = new LinkedHashSet<>(
+
+        String tourName = resolveTourName(booking);
+        Set<UUID> stakeholders = new LinkedHashSet<>(
                 recipientResolver.findBookingStakeholderAccountIds(booking.getId(), true, true));
-        if (recipients.isEmpty()) {
-            log.debug("[BookingNotification] No recipients for booking {}", booking.getId());
+        if (!stakeholders.isEmpty()) {
+            Map<String, Object> payload = baseBookingPayload(booking);
+            payload.put("fromStatus", event.fromStatus().name());
+            payload.put("toStatus", event.toStatus().name());
+            payload.put("transitionEvent", event.transitionEvent().name());
+            notificationService.createInApp(
+                    NotificationType.BOOKING_UPDATE,
+                    mapBookingPriority(event.toStatus()),
+                    NotificationCategory.ACTIVITY,
+                    event.toStatus() == BookingStatus.CONFIRMED
+                            ? "Chuyến tham quan đã được xác nhận"
+                            : "Cập nhật booking",
+                    event.toStatus() == BookingStatus.CONFIRMED
+                            ? "Booking " + tourName
+                                    + " đã xác nhận. Kế hoạch vận hành đã được tạo — operator sẽ tiếp nhận."
+                            : "Booking " + tourName + " đã chuyển sang trạng thái "
+                                    + statusLabel(event.toStatus()) + ".",
+                    booking.getId(),
+                    "BOOKING",
+                    payload,
+                    "booking.status_changed",
+                    stakeholders);
+        } else {
+            log.debug("[BookingNotification] No school/sales recipients for booking {}", booking.getId());
+        }
+
+        if (event.toStatus() == BookingStatus.CONFIRMED) {
+            notifyOperatorsTourConfirmed(booking, tourName);
+        }
+    }
+
+    /**
+     * Sale hoàn tất hợp đồng → CONFIRMED + op-plan queue. Operator/TM nhận realtime (SSE + badge).
+     */
+    private void notifyOperatorsTourConfirmed(Booking booking, String tourName) {
+        Set<UUID> operators = new LinkedHashSet<>(recipientResolver.findActiveAccountIdsByRoleTypes(
+                Set.of("TOUR_OPERATOR_STAFF", "TOUR_MANAGER")));
+        if (operators.isEmpty()) {
+            log.info("[BookingNotification] No operators to notify for confirmed booking {}", booking.getId());
             return;
         }
 
-        String tourName = resolveTourName(booking);
-        Map<String, Object> payload = baseBookingPayload(booking);
-        payload.put("fromStatus", event.fromStatus().name());
-        payload.put("toStatus", event.toStatus().name());
-        payload.put("transitionEvent", event.transitionEvent().name());
+        UUID planId = operationPlanRepository.findByBookingId(booking.getId())
+                .map(plan -> plan.getId())
+                .orElse(null);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("bookingId", booking.getId().toString());
+        // Queue tổng — operator phải "Nhận" trước khi vào workspace từng plan.
+        payload.put("actionPath", "/operator/operation-plans");
+        payload.put("mobileActionPath", "/notifications");
+        if (planId != null) {
+            payload.put("operationPlanId", planId.toString());
+        }
+        if (booking.getTourPackageId() != null) {
+            payload.put("tourPackageId", booking.getTourPackageId().toString());
+        }
+        if (booking.getDesiredTourDate() != null) {
+            payload.put("tourDate", booking.getDesiredTourDate().toString());
+        }
 
+        String dateHint = booking.getDesiredTourDate() != null
+                ? " (ngày " + booking.getDesiredTourDate() + ")"
+                : "";
         notificationService.createInApp(
                 NotificationType.BOOKING_UPDATE,
-                mapBookingPriority(event.toStatus()),
+                NotificationPriority.HIGH,
                 NotificationCategory.ACTIVITY,
-                "Cập nhật booking",
-                "Booking " + tourName + " đã chuyển sang trạng thái " + statusLabel(event.toStatus()) + ".",
-                booking.getId(),
-                "BOOKING",
+                "Chuyến mới cần lập kế hoạch vận hành",
+                "Booking " + tourName + dateHint
+                        + " đã được Sales xác nhận. Vào hàng đợi kế hoạch vận hành để nhận và lên kế hoạch.",
+                planId != null ? planId : booking.getId(),
+                planId != null ? "OPERATION_PLAN" : "BOOKING",
                 payload,
-                "booking.status_changed",
-                recipients);
+                "booking.confirmed_for_operations",
+                operators);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

@@ -2,11 +2,17 @@ import { Bus, ClipboardCheck, ListChecks, MapPin, ScanFace, Users } from 'lucide
 
 import Card from '../../../shared/components/ui/Card'
 import OpPlanMetricCard from './OpPlanMetricCard'
+import {
+  formatImportedVsContracted,
+  resolveContractedStudentCount,
+  rosterCountDiffers,
+} from '../utils/rosterContractCount'
 
-/** Tổng quan — số HS dùng totalActive từ API (không đếm theo trang hiện tại). */
+/** Tổng quan — số HS: đã import / theo hợp đồng (vd. 40/30). */
 function OverviewTab({
   plan,
   booking,
+  proposal,
   studentTotalActive = 0,
   faceEnrolledCount = 0,
   loadingRosterStats = false,
@@ -17,8 +23,8 @@ function OverviewTab({
   const linkedVehicles = plan.vehicles.filter((v) => v.vehicleId).length
   const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE').length
   const donePrepTasks = plan.prepTasks.filter((t) => t.status === 'DONE' || t.status === 'NOT_APPLICABLE').length
-  const committedCount = booking?.expectedStudentCount
-  const countDiffers = committedCount != null && committedCount !== studentTotalActive
+  const contractedCount = resolveContractedStudentCount({ booking, proposal })
+  const countDiffers = rosterCountDiffers(studentTotalActive, contractedCount)
   const missingCoords = plan.checkpoints.some((c) => c.latitude == null)
   const faceMissing = Math.max(0, studentTotalActive - faceEnrolledCount)
   const faceComplete = studentTotalActive > 0 && faceMissing === 0
@@ -43,14 +49,20 @@ function OverviewTab({
     {
       icon: Users,
       label: 'Học sinh',
-      value: loadingRosterStats ? '—' : `${studentTotalActive} em`,
-      hint: loadingRosterStats ? 'Đang tải sĩ số' : countDiffers
-        ? `Khác cam kết (${committedCount} em)`
-        : unassignedStudents > 0
-          ? `${unassignedStudents} em chưa phân xe`
-          : studentTotalActive > 0
-            ? 'Đã phân xe đầy đủ'
-            : 'Chưa có học sinh',
+      value: loadingRosterStats
+        ? '—'
+        : contractedCount != null
+          ? formatImportedVsContracted(studentTotalActive, contractedCount)
+          : `${studentTotalActive} em`,
+      hint: loadingRosterStats
+        ? 'Đang tải sĩ số'
+        : countDiffers
+          ? `Đã import ${studentTotalActive} / theo hợp đồng ${contractedCount}`
+          : unassignedStudents > 0
+            ? `${unassignedStudents} em chưa phân xe`
+            : studentTotalActive > 0
+              ? 'Khớp sĩ số hợp đồng'
+              : 'Chưa có học sinh',
       tone: unassignedStudents > 0 || countDiffers ? 'warning' : studentTotalActive > 0 ? 'success' : 'neutral',
       tab: 'Danh sách phân xe',
     },

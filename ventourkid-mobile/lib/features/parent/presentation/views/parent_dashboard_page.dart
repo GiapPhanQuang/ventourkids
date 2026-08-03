@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../consent/presentation/trip_consent_page.dart';
@@ -83,7 +84,7 @@ class ParentDashboardPage extends ConsumerWidget {
     if (tourId == null) {
       _showMessage(
         context,
-        'Chua xac dinh duoc tour dang hoat dong de bao cao su co.',
+        'Chưa xác định được tour đang hoạt động để báo cáo sự cố.',
       );
       return;
     }
@@ -148,7 +149,7 @@ class ParentDashboardPage extends ConsumerWidget {
     if (operationPlanId == null || operationPlanId.isEmpty) {
       _showMessage(
         context,
-        'Chua xac dinh duoc tour cua hoc sinh. Vui long lien ket lai chuyen di.',
+        'Chưa xác định được tour của học sinh. Vui lòng liên kết lại chuyến đi.',
       );
       return;
     }
@@ -511,7 +512,7 @@ class ParentDashboardPage extends ConsumerWidget {
                   title: 'Media',
                   children: [
                     _InfoRow(
-                      label: 'Media đã duyệt',
+                      label: 'Media chuyến đi',
                       value: '${trip.approvedMediaCount} ảnh/video',
                     ),
                   ],
@@ -590,7 +591,7 @@ class ParentDashboardPage extends ConsumerWidget {
             const _PolicyBanner(
               icon: Icons.photo_camera_outlined,
               text:
-                  'Media gửi lên sẽ ở trạng thái chờ duyệt trước khi hiển thị cho phụ huynh khác.',
+                  'Media gửi lên sẽ hiển thị ngay cho mọi người trong chuyến đi.',
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
@@ -775,6 +776,10 @@ class ParentDashboardPage extends ConsumerWidget {
           ),
         ),
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: LanguageSwitcher(),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: IconButton(
@@ -2073,7 +2078,7 @@ class _ParentDrawer extends StatelessWidget {
                   ),
                   ListTile(
                     leading: const Icon(Icons.face_retouching_natural_outlined),
-                    title: const Text('Dang ky khuon mat'),
+                    title: const Text('Đăng ký khuôn mặt'),
                     onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
                   ),
                   ListTile(

@@ -2,6 +2,7 @@ import { Compass } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 
 import { useAuthStore } from '../../auth/store/authStore'
+import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
 
 const navLinkClass = ({ isActive }) =>
   `rounded-full px-3.5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 ${
@@ -54,6 +55,7 @@ function PublicShell({ children }) {
                 Đăng nhập
               </Link>
             )}
+            <LanguageSwitcher className="ml-1 hidden sm:inline-flex" />
           </nav>
         </div>
       </header>

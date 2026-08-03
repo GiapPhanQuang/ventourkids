@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
@@ -112,6 +113,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         elevation: 0,
         backgroundColor: AppTheme.surface,
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: LanguageSwitcher(),
+          ),
           IconButton(
             icon: Badge(
               isLabelVisible: unreadNotifications > 0,
@@ -246,7 +251,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                     title: 'Đóng tour',
                     icon: Icons.flag_outlined,
                     gradient: LinearGradient(
-                      colors: [Colors.deepPurple.shade400, Colors.indigo.shade700],
+                      colors: [
+                        Colors.deepPurple.shade400,
+                        Colors.indigo.shade700,
+                      ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),

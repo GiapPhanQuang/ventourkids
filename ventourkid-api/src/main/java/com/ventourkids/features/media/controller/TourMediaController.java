@@ -67,7 +67,7 @@ public class TourMediaController {
                 groupId,
                 caption,
                 file);
-        return ApiResponse.success("Media uploaded for moderation", response);
+        return ApiResponse.success("Media uploaded", response);
     }
 
     @Operation(summary = "Upload multiple tour media files in one request")
@@ -91,7 +91,7 @@ public class TourMediaController {
                 groupId,
                 caption,
                 files);
-        return ApiResponse.success("Media files uploaded for moderation", response);
+        return ApiResponse.success("Media files uploaded", response);
     }
 
     @Operation(summary = "List approved media timeline for a tour")

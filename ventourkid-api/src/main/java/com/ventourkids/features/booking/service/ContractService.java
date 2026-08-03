@@ -9,28 +9,28 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Vòng đời hợp đồng theo ADR-ALT-02 (duyệt TRƯỚC khi ký):
- * DRAFT → submitReview → PENDING_REVIEW | APPROVED_FOR_SIGNING → attachSignedFile → SIGNED → finalize.
+ * Vòng đời hợp đồng rút gọn:
+ * shell (APPROVED_FOR_SIGNING) → attachSignedFile → SIGNED → finalize.
+ * API legacy template/submitReview/approve vẫn giữ cho dữ liệu cũ.
  */
 public interface ContractService {
-    /** Tour Manager queue — PendingContractsPage (status=PENDING_REVIEW: duyệt nội dung trước ký). */
+    /** Tour Manager queue — legacy PENDING_REVIEW (không còn dùng trên UI chuẩn). */
     List<ContractResponse> findByStatus(ContractStatus status);
 
     /**
-     * Tạo Contract DRAFT (chưa có file ký; ADR-04 §4 single-active-contract vẫn áp dụng).
-     * Đường chuẩn: sinh từ template ACTIVE (snapshot clause + resolve biến số — ADR-ALT-03);
-     * {@code content} tường minh tạo hợp đồng tự soạn (không clause → luôn phải TM duyệt).
+     * Tạo contract (ADR-04 §4 single-active vẫn áp dụng).
+     * Đường chuẩn: không content / không templateId → shell {@code APPROVED_FOR_SIGNING} sẵn upload bản ký.
+     * Legacy: {@code contractTemplateId} → DRAFT từ template; {@code content} → DRAFT tự soạn.
      */
     ContractResponse createDraft(UUID bookingVersionId, UUID contractTemplateId, String content, UUID salesProfileId,
             UUID actorAccountId);
 
     /**
-     * Gửi duyệt nội dung (routing có điều kiện — BR-ALT-06): khớp template + dưới ngưỡng + kênh
-     * ONLINE → auto APPROVED_FOR_SIGNING; ngược lại → PENDING_REVIEW chờ Tour Manager.
+     * Legacy — gửi duyệt nội dung (routing có điều kiện). Không còn dùng trên đường chuẩn upload-only.
      */
     ContractResponse submitReview(UUID contractId, UUID salesProfileId, UUID actorAccountId);
 
-    /** Đính bản scan đã ký — BR-ALT-05: chỉ khi APPROVED_FOR_SIGNING; sau khi đính → SIGNED. */
+    /** Đính bản scan đã ký (PDF ≤10MB) → SIGNED. Cho phép DRAFT / PENDING_REVIEW / APPROVED_FOR_SIGNING. */
     ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
             java.util.Set<String> actorRoles, UUID actorAccountId);
 

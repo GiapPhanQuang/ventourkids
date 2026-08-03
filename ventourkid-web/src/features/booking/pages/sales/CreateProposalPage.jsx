@@ -511,7 +511,7 @@ function CreateProposalPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-neutral-500">Số học sinh</span>
-              <input type="number" onWheel={noWheel} className={inputClass(errors.numberOfStudents)} {...register('numberOfStudents')} />
+              <input type="number" min={0} onWheel={noWheel} className={inputClass(errors.numberOfStudents)} {...register('numberOfStudents')} />
               {errors.numberOfStudents && <p className="mt-1 text-xs text-red-500">{errors.numberOfStudents.message}</p>}
             </label>
             <label className="block">

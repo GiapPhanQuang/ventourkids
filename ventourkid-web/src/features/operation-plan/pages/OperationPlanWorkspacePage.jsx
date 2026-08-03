@@ -15,7 +15,7 @@ import {
   submitOperationPlanForReview,
 } from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
-import { getBooking } from '../../booking/api/bookingApi'
+import { getBooking, getActiveProposal } from '../../booking/api/bookingApi'
 import BookingSummaryHeader from '../../booking/components/BookingSummaryHeader'
 import {
   bookingRequiresPhoneProxy,
@@ -23,6 +23,11 @@ import {
   phoneProxyAttestationCopy,
 } from '../../booking/utils/bookingChannel'
 import { STATUS_LABELS } from '../constants'
+import {
+  formatImportedVsContracted,
+  resolveContractedStudentCount,
+  rosterCountDiffers,
+} from '../utils/rosterContractCount'
 import OverviewTab from '../components/OverviewTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
@@ -52,6 +57,7 @@ function OperationPlanWorkspacePage() {
   const [tab, setTab] = useState('Tổng quan')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
+  const [proposal, setProposal] = useState(null)
   const [accompanying, setAccompanying] = useState([])
   const [studentTotalActive, setStudentTotalActive] = useState(0)
   const [faceEnrolledCount, setFaceEnrolledCount] = useState(0)
@@ -76,6 +82,9 @@ function OperationPlanWorkspacePage() {
           .then(setBooking)
           .catch(() => setBooking(null))
           .finally(() => setLoadingBooking(false))
+        getActiveProposal(detail.bookingId)
+          .then(setProposal)
+          .catch(() => setProposal(null))
         rosterApi
           .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
           .then((page) => {
@@ -92,6 +101,8 @@ function OperationPlanWorkspacePage() {
           .then(setAccompanying)
           .catch(() => setAccompanying([]))
           .finally(() => setLoadingAccompanying(false))
+      } else {
+        setProposal(null)
       }
       return detail
     } catch (error) {
@@ -174,6 +185,7 @@ function OperationPlanWorkspacePage() {
   const tabProps = {
     plan,
     booking,
+    proposal,
     accompanying,
     reload,
     canEdit,
@@ -191,13 +203,18 @@ function OperationPlanWorkspacePage() {
   }
 
   const schoolTitle = booking?.schoolName || plan.schoolName || 'Kế hoạch vận hành'
+  const contractedStudentCount = resolveContractedStudentCount({ booking, proposal })
+  const rosterHeaderCount = contractedStudentCount != null
+    ? `${formatImportedVsContracted(studentTotalActive, contractedStudentCount)} học sinh (đã import / theo hợp đồng)`
+    : `${studentTotalActive || 0} học sinh`
+  const rosterMismatch = rosterCountDiffers(studentTotalActive, contractedStudentCount)
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: 'Kế hoạch vận hành', to: '/operator/operation-plans' }, { label: schoolTitle }]}
         title={schoolTitle}
-        description={`Ngày vận hành: ${plan.plannedDate || '—'} · ${studentTotalActive || plan.expectedStudentCount || 0} học sinh`}
+        description={`Ngày vận hành: ${plan.plannedDate || '—'} · ${rosterHeaderCount}${rosterMismatch ? ' ⚠ lệch sĩ số' : ''}`}
         onRefresh={handleRefresh}
         refreshing={refreshing}
         actions={

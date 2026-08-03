@@ -1007,7 +1007,7 @@ function FaceOpsConsolePage() {
 
   const captureFaceImage = () => runRequest('Capture attendance image', async () => {
     const file = await captureAttendanceFrame()
-    setAutoScanStatus('Da chup anh. Bam Gui luu diem danh de luu ket qua.')
+    setAutoScanStatus('Đã chụp ảnh. Bấm Gửi lưu điểm danh để lưu kết quả.')
     return {
       fileName: file.name,
       fileSize: file.size,
@@ -1027,14 +1027,14 @@ function FaceOpsConsolePage() {
     if (sessionForm.tourId) {
       await loadAttendanceTourSessions(sessionForm.tourId)
     }
-    setAutoScanStatus('Da ket thuc session. Hoc sinh chua diem danh duoc tu dong danh vang.')
+    setAutoScanStatus('Đã kết thúc session. Học sinh chưa điểm danh được tự động đánh vắng.')
     return { ...closed, attendanceResults }
   })
 
   const latestDetectedStudentMessage = (scanResult) => {
     const capture = scanResult?.capture
     if (capture?.result !== 'MATCHED') {
-      return 'Chua nhan dien duoc hoc sinh, tiep tuc quet.'
+      return 'Chưa nhận diện được học sinh, tiếp tục quét.'
     }
     const ids = [
       capture.matchedRosterStudentId,
@@ -1044,8 +1044,8 @@ function FaceOpsConsolePage() {
     ].filter(Boolean).map(String)
     const student = activeTourStudents.find((item) => ids.includes(String(item.rosterStudentId || item.studentId)))
     const confidence = capture.confidence == null ? '' : ` (${Math.round(Number(capture.confidence) * 100)}%)`
-    if (!student) return `Da diem danh thanh cong${confidence}.`
-    return `Da diem danh ${student.fullName}${student.className ? ` - lop ${student.className}` : ''}${confidence}.`
+    if (!student) return `Đã điểm danh thành công${confidence}.`
+    return `Đã điểm danh ${student.fullName}${student.className ? ` - lớp ${student.className}` : ''}${confidence}.`
   }
 
   const cancelAutoScan = () => {
@@ -1071,11 +1071,11 @@ function FaceOpsConsolePage() {
           window.setTimeout(resolve, 1500)
         })
         const file = await captureAttendanceFrame()
-        setAutoScanStatus('Da chup anh. Dang gui diem danh...')
+        setAutoScanStatus('Đã chụp ảnh. Đang gửi điểm danh...')
         const scanResult = await scanFaceAttendanceFile(file)
         setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
-          ? 'Da nhan dien va luu diem danh.'
-          : 'Da chup anh va hien thi ket qua can kiem tra.')
+          ? 'Đã nhận diện và lưu điểm danh.'
+          : 'Đã chụp ảnh và hiển thị kết quả cần kiểm tra.')
         return {
           fileName: file.name,
           fileSize: file.size,
@@ -1107,8 +1107,8 @@ function FaceOpsConsolePage() {
             const file = await captureAttendanceFrame()
             const scanResult = await scanFaceAttendanceFile(file)
             setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
-              ? 'Da nhan dien va luu diem danh.'
-              : 'Da chup anh va hien thi ket qua can kiem tra.')
+              ? 'Đã nhận diện và lưu điểm danh.'
+              : 'Đã chụp ảnh và hiển thị kết quả cần kiểm tra.')
             return {
               fileName: file.name,
               fileSize: file.size,
@@ -1158,7 +1158,7 @@ function FaceOpsConsolePage() {
     })
     let scans = 0
     try {
-      setAutoScanStatus('Dang san sang quet hoc sinh dau tien...')
+      setAutoScanStatus('Đang sẵn sàng quét học sinh đầu tiên...')
       while (autoScanRunRef.current === runId) {
         if (faceDetectorRef.current) {
           let stableElapsed = 0
@@ -1166,7 +1166,7 @@ function FaceOpsConsolePage() {
           for (let attempt = 0; autoScanRunRef.current === runId && attempt < maxAttempts; attempt += 1) {
             const faces = await faceDetectorRef.current.detect(videoRef.current)
             const assessment = assessFrontalFace(faces, videoRef.current)
-            setAutoScanStatus(assessment.ready ? 'Giu khuon mat on dinh...' : assessment.message)
+            setAutoScanStatus(assessment.ready ? 'Giữ khuôn mặt ổn định...' : assessment.message)
             if (assessment.ready) {
               stableElapsed += FRONTAL_SCAN_INTERVAL_MS
               if (stableElapsed >= FRONTAL_STABLE_MS) break
@@ -1177,16 +1177,16 @@ function FaceOpsConsolePage() {
           }
           if (autoScanRunRef.current !== runId) break
         } else {
-          setAutoScanStatus('Trinh duyet khong ho tro FaceDetector, tu chup sau 1.5 giay...')
+          setAutoScanStatus('Trình duyệt không hỗ trợ FaceDetector, tự chụp sau 1.5 giây...')
           await pause(1500)
         }
 
-        setAutoScanStatus('Da thay khuon mat. Dang gui diem danh...')
+        setAutoScanStatus('Đã thấy khuôn mặt. Đang gửi điểm danh...')
         const file = await captureAttendanceFrame()
         const scanResult = await scanFaceAttendanceFile(file, scanSessionId)
         scans += 1
         const message = latestDetectedStudentMessage(scanResult)
-        setAutoScanStatus(`${message} Moi hoc sinh tiep theo vao khung hinh.`)
+        setAutoScanStatus(`${message} Mời học sinh tiếp theo vào khung hình.`)
         setResult({
           action: 'Continuous face attendance',
           receivedAt: new Date().toISOString(),

@@ -57,10 +57,12 @@ import AirportShuttleOutlinedIcon from '@mui/icons-material/AirportShuttleOutlin
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
+import { toast } from 'sonner'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
 import { getUserRole, hasAnyPermission, PERMISSIONS, ROLE_LABELS, USER_ROLES } from '../../features/auth/accessControl'
 import { useAiChatBubbleStore } from '../../features/ai-assistant/store/aiChatBubbleStore'
+import LanguageSwitcher from '../../shared/i18n/LanguageSwitcher'
 
 const drawerWidth = 260
 
@@ -166,7 +168,6 @@ const staffNavSections = [
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
       { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW },
-      { label: 'Duyệt hợp đồng', path: '/tour-manager/contracts', icon: RuleOutlinedIcon, permission: PERMISSIONS.CONTRACT_APPROVE },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
@@ -412,6 +413,19 @@ function DashboardLayout() {
           if (typeof message?.unreadCount === 'number') {
             setUnreadCount(message.unreadCount)
           }
+          if (message?.type === 'NOTIFICATION_CREATED' && message.notification) {
+            const n = message.notification
+            toast.message(n.title || 'Thông báo mới', {
+              description: n.body || undefined,
+              action: n.payload?.actionPath
+                ? {
+                    label: 'Mở',
+                    onClick: () => navigate(n.payload.actionPath),
+                  }
+                : undefined,
+            })
+            window.dispatchEvent(new CustomEvent('notifications-created', { detail: message }))
+          }
         })
       })
       .catch(() => {
@@ -428,7 +442,7 @@ function DashboardLayout() {
       window.removeEventListener('notifications-unread-updated', onUnreadEvent)
       stream?.disconnect()
     }
-  }, [])
+  }, [navigate])
 
   const handleLogout = async () => {
     try {
@@ -464,6 +478,9 @@ function DashboardLayout() {
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap variant="subtitle1" sx={{ fontWeight: 700 }}>{contextTitle}</Typography>
             <Typography color="text.secondary" noWrap variant="caption">{presentation.contextSubtitle}</Typography>
+          </Box>
+          <Box sx={{ display: { xs: 'none', sm: 'block' }, mr: 1 }}>
+            <LanguageSwitcher variant="dashboard" />
           </Box>
           <Tooltip title="Thông báo">
             <IconButton

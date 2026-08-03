@@ -9,7 +9,7 @@ import {
 } from '../../booking/utils/bookingChannel'
 import { lockOperationPlanRoster } from '../api/operationPlanApi'
 
-export default function LockRosterButton({ plan, booking, canEdit, studentCount, reload }) {
+export default function LockRosterButton({ plan, booking, canEdit, studentCount, contractedCount, reload }) {
   const [loading, setLoading] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [phoneConfirmed, setPhoneConfirmed] = useState(false)
@@ -18,6 +18,8 @@ export default function LockRosterButton({ plan, booking, canEdit, studentCount,
   const requiresPhoneProxy = bookingRequiresPhoneProxy(booking)
   // Dialog khi cần attest ĐT, hoặc ONLINE mà trường chưa xác nhận sĩ số trên web.
   const useDialog = requiresPhoneProxy || !plan.schoolRosterConfirmedAt
+  const countDiffers =
+    contractedCount != null && studentCount != null && Number(studentCount) !== Number(contractedCount)
 
   if (plan.rosterLockedAt) {
     return (
@@ -118,6 +120,21 @@ export default function LockRosterButton({ plan, booking, canEdit, studentCount,
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md space-y-3 rounded-xl bg-white p-4 shadow-xl">
             <h3 className="text-sm font-semibold text-neutral-900">Chốt danh sách học sinh</h3>
+            {contractedCount != null ? (
+              <p
+                className={`rounded-lg px-3 py-2 text-xs ${
+                  countDiffers ? 'bg-amber-50 font-medium text-amber-900' : 'bg-slate-50 text-slate-700'
+                }`}
+              >
+                Sĩ số: <span className="tabular-nums font-semibold">{studentCount}/{contractedCount}</span>
+                {' '}(đã import / theo hợp đồng)
+                {countDiffers ? ' — lệch so với hợp đồng, hãy xác nhận với trường.' : ''}
+              </p>
+            ) : (
+              <p className="text-xs text-neutral-600">
+                Số học sinh ACTIVE sẽ chốt: <span className="font-semibold tabular-nums">{studentCount}</span>
+              </p>
+            )}
             {requiresPhoneProxy ? (
               <>
                 <p className="text-xs text-neutral-600">{phoneProxyAttestationCopy(booking)}</p>

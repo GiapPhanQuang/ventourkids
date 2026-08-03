@@ -27,6 +27,8 @@ import com.ventourkids.features.incident.event.MissingStudentEscalatedEvent;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
 
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.tracking.entity.TrackerAssignment;
+import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 
@@ -47,6 +49,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.time.Instant;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import java.util.UUID;
 
@@ -96,6 +100,10 @@ class IncidentServiceImplTest {
 
     private MediaStorageService mediaStorageService;
 
+    @Mock
+
+    private TrackerAssignmentRepository trackerAssignmentRepository;
+
 
 
     private IncidentServiceImpl service;
@@ -118,7 +126,9 @@ class IncidentServiceImplTest {
 
                 displayContextService,
 
-                mediaStorageService);
+                mediaStorageService,
+
+                trackerAssignmentRepository);
 
     }
 
@@ -289,6 +299,98 @@ class IncidentServiceImplTest {
         assertThat(eventCaptor.getValue().missingStudentId()).isEqualTo(STUDENT_ID);
 
         assertThat(eventCaptor.getValue().trackerType()).isEqualTo("NONE");
+
+    }
+
+
+
+    @Test
+
+    @SuppressWarnings("unchecked")
+
+    void handleMissingStudent_attachesActiveStudentTrackerSnapshot() throws Exception {
+
+        MissingStudentRequest request = new MissingStudentRequest();
+
+        request.setTourId(TOUR_ID);
+
+        request.setMissingStudentId(STUDENT_ID);
+
+        request.setLastSeenDescription("Khong thay hoc sinh sau khi diem danh");
+
+        request.setTrackerType("STUDENT_GPS");
+
+        UUID assignmentId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+
+        UUID deviceId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+
+        TrackerAssignment assignment = TrackerAssignment.builder()
+
+                .id(assignmentId)
+
+                .deviceId(deviceId)
+
+                .operationPlanId(TOUR_ID)
+
+                .rosterStudentId(STUDENT_ID)
+
+                .targetType("SELECTED_STUDENT")
+
+                .targetId(STUDENT_ID)
+
+                .version(7L)
+
+                .lastLocation("{\"latitude\":10.1,\"longitude\":106.2,\"recordedAt\":\"2026-08-02T01:15:00Z\"}")
+
+                .build();
+
+
+
+        when(tourContextResolver.resolve(TOUR_ID, null))
+
+                .thenReturn(new IncidentTourContextResolver.TourContext(TOUR_ID, null, true));
+
+        when(displayContextService.resolveTour(TOUR_ID, null))
+
+                .thenReturn(new IncidentDisplayContextService.TourDisplay("Tour test", "Truong test"));
+
+        when(displayContextService.resolveReporterName(ACTOR_ID)).thenReturn("Dao Hoang");
+
+        when(trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(STUDENT_ID))
+
+                .thenReturn(Optional.of(assignment));
+
+        when(incidentRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+
+
+        service.handleMissingStudent(request, ACTOR_ID);
+
+
+
+        ArgumentCaptor<MissingStudentEscalatedEvent> eventCaptor =
+
+                ArgumentCaptor.forClass(MissingStudentEscalatedEvent.class);
+
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+
+        Map<String, Object> snapshot = new ObjectMapper().readValue(
+
+                eventCaptor.getValue().lastTrackerSnapshot(),
+
+                Map.class);
+
+        assertThat(snapshot).containsEntry("lookupStatus", "FOUND");
+
+        assertThat(snapshot).containsEntry("assignmentId", assignmentId.toString());
+
+        assertThat(snapshot).containsEntry("deviceId", deviceId.toString());
+
+        assertThat(snapshot).containsEntry("assignmentVersion", 7);
+
+        assertThat((Map<String, Object>) snapshot.get("lastLocation"))
+
+                .containsEntry("latitude", 10.1);
 
     }
 

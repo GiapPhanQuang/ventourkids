@@ -33,7 +33,7 @@ function DataRetentionPoliciesPage() {
           expirationAction: item.expirationAction,
         }])))
       })
-      .catch(() => toast.error('Khong the tai retention policies'))
+      .catch(() => toast.error('Không thể tải retention policies'))
       .finally(() => setLoading(false))
   }, [])
 
@@ -48,7 +48,7 @@ function DataRetentionPoliciesPage() {
       setPolicies((current) => current.map((item) => (item.code === updated.code ? updated : item)))
       toast.success('Da cap nhat retention policy')
     } catch (error) {
-      toast.error(error.message || 'Khong the cap nhat retention policy')
+      toast.error(error.message || 'Không thể cập nhật retention policy')
     }
   }
 
@@ -99,7 +99,7 @@ function DataRetentionPoliciesPage() {
                   </TextField>
                 </TableCell>
                 <TableCell align="right">
-                  <Button onClick={() => save(policy)} variant="contained" size="small">Luu</Button>
+                  <Button onClick={() => save(policy)} variant="contained" size="small">Lưu</Button>
                 </TableCell>
               </TableRow>
             ))}

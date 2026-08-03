@@ -51,4 +51,5 @@ export const READY_GATE_LABELS = {
   'G16-insurance': 'Bảo hiểm (đã VERIFIED)',
   'G17-meal': 'Dị ứng thực phẩm (MEAL)',
   'G-PREP': 'Việc chuẩn bị quan trọng',
+  'G-EXECUTION-ITEMS': 'Hạng mục thực thi (điểm danh / livestream)',
 }

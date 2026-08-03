@@ -9,11 +9,11 @@ import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
-import com.ventourkids.features.attendance.dto.OfflineSyncRequest;
-import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
+import com.ventourkids.features.attendance.dto.PreTripChecklistResponse;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
 import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
@@ -85,6 +85,27 @@ public class AttendanceSessionController {
                 attendanceSessionService.getActiveTourItinerary(actorId(authentication), tourId));
     }
 
+    @Operation(summary = "Get pre-trip checklist before opening tour itinerary")
+    @GetMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> getPreTripChecklist(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist retrieved",
+                attendanceSessionService.getPreTripChecklist(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Update pre-trip checklist ticks, notes and confirmation")
+    @PutMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> updatePreTripChecklist(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody UpdatePreTripChecklistRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist updated",
+                attendanceSessionService.updatePreTripChecklist(actorId(authentication), tourId, request));
+    }
+
     @Operation(summary = "Mark a checkpoint complete for the guide's vehicle and advance to the next stop")
     @PostMapping("/attendance/active-tours/{tourId}/vehicles/{operationVehicleId}/checkpoints/{checkpointId}/complete")
     public ApiResponse<CompleteCheckpointResponse> completeCheckpoint(
@@ -144,16 +165,6 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Attendance session closed",
                 attendanceSessionService.closeSession(actorId(authentication), sessionId));
-    }
-
-    @Operation(summary = "Sync offline attendance records")
-    @PostMapping("/offline/sync")
-    public ApiResponse<OfflineSyncResponse> syncOffline(
-            @Valid @RequestBody OfflineSyncRequest request,
-            Authentication authentication) {
-        return ApiResponse.success(
-                "Offline attendance records processed",
-                attendanceSessionService.syncOffline(actorId(authentication), request));
     }
 
     private UUID actorId(Authentication authentication) {

@@ -90,6 +90,7 @@ public class TourMediaService {
     private final boolean kafkaEnabled;
     private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
+    private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver;
     private volatile Boolean tourMediaHasGroupIdColumn;
 
     public TourMediaService(
@@ -110,7 +111,9 @@ public class TourMediaService {
             NotificationService notificationService,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
-            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
+            com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver) {
+        this.accountDisplayNameResolver = accountDisplayNameResolver;
         this.tourMediaRepository = tourMediaRepository;
         this.mediaFaceMatchRepository = mediaFaceMatchRepository;
         this.auditLogRepository = auditLogRepository;
@@ -196,7 +199,9 @@ public class TourMediaService {
         media.setUploaderRole(StringUtils.hasText(actorRole) ? actorRole : "PARENT");
         media.setDocumentMetadataId(metadata.getId());
         media.setMediaType(mediaType);
-        media.setStatus(MediaStatus.PENDING_REVIEW);
+        // Không còn bước duyệt trước khi hiển thị: media lên là thấy ngay.
+        // Kiểm duyệt chuyển sang hậu kiểm — hide/delete-by-policy vẫn gỡ được sau đó.
+        media.setStatus(MediaStatus.APPROVED);
         media.setCaption(caption);
         media.setFaceProcessingStatus(mediaType == MediaType.IMAGE
                 ? FaceProcessingStatus.PROCESSING
@@ -204,6 +209,10 @@ public class TourMediaService {
         media = tourMediaRepository.save(media);
 
         recordAudit(media.getId(), actorId, "UPLOAD", "Uploaded media for tour " + tourId);
+
+        // Media hiển thị ngay nên phải vào chỉ mục tìm kiếm ngay; video không qua
+        // face processing nên nếu chỉ dựa vào bước đó thì video sẽ không bao giờ được index.
+        publishSearchOutbox("MEDIA_APPROVED", media);
 
         publishMediaEvent("MEDIA_UPLOADED",
                 MediaEventPayload.builder()
@@ -400,21 +409,29 @@ public class TourMediaService {
 
     /**
      * roster student id (booking_roster_students.id) của các con đã liên kết với tài khoản trong tour.
-     * parent_links liên kết con qua roster_student_id (đường đang dùng thực tế); cột student_id là
-     * đường cũ và hiện rỗng — entity ParentChildLink chỉ map student_id nên đừng dựa vào nó.
-     * Trạng thái chấp nhận cả VERIFIED lẫn ACTIVE vì dữ liệu đang tồn tại dùng cả hai.
+     * Bảng parent_links chứa hai loại liên kết khác nhau và phải nhận cả hai:
+     * TRIP (ParentTripLink — luồng mời phụ huynh theo chuyến đi, khoá bằng roster_student_id +
+     * operation_plan_id, đây là đường dùng thực tế) và CHILD (ParentChildService — liên kết cha–con
+     * dài hạn). Không dùng riêng student_id: cột đó rỗng trong dữ liệu hiện tại và DB không có
+     * bảng students, nên lọc theo nó sẽ chặn nhầm mọi phụ huynh.
      */
     private List<UUID> findLinkedRosterStudentIds(UUID actorId, UUID tourId) {
         return jdbcTemplate.queryForList("""
                 SELECT DISTINCT brs.id
                 FROM booking_roster_students brs
                 JOIN parent_links pl
-                    ON (pl.roster_student_id = brs.id
-                        OR (pl.student_id IS NOT NULL AND pl.student_id = brs.student_id))
-                   AND pl.link_type = 'CHILD'
-                   AND COALESCE(pl.status, 'VERIFIED') IN ('VERIFIED', 'ACTIVE')
+                    ON (
+                        (pl.link_type = 'TRIP'
+                            AND pl.roster_student_id = brs.id
+                            AND pl.operation_plan_id = brs.operation_plan_id)
+                        OR (pl.link_type = 'CHILD'
+                            AND (pl.roster_student_id = brs.id
+                                 OR (pl.student_id IS NOT NULL AND pl.student_id = brs.student_id)))
+                       )
+                   AND COALESCE(pl.status, 'ACTIVE') IN ('ACTIVE', 'VERIFIED')
                    AND COALESCE(pl.link_status, 'ACTIVE') = 'ACTIVE'
                    AND pl.revoked_at IS NULL
+                   AND (pl.expires_at IS NULL OR pl.expires_at > now())
                 LEFT JOIN user_profiles up
                     ON up.id = pl.parent_profile_id
                 WHERE brs.operation_plan_id = ?
@@ -486,6 +503,8 @@ public class TourMediaService {
         Map<String, Object> comment = new LinkedHashMap<>();
         comment.put("id", UUID.randomUUID().toString());
         comment.put("accountId", actorId.toString());
+        // Lưu kèm tên người viết để người xem khác đọc được bình luận mà không phải tra hồ sơ.
+        comment.put("authorName", accountDisplayNameResolver.resolve(actorId));
         comment.put("content", content.trim());
         comment.put("createdAt", Instant.now().toString());
         comments.add(comment);
@@ -1181,9 +1200,6 @@ public class TourMediaService {
     }
 
     private void publishMediaEvent(String eventType, MediaEventPayload payload) {
-        if (!kafkaEnabled) {
-            return;
-        }
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             kafkaEventPublisher.publishMediaEvent(eventType, payload);
             return;

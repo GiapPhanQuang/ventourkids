@@ -29,7 +29,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class RefreshTokenServiceTest {
@@ -134,6 +136,54 @@ class RefreshTokenServiceTest {
             return hasOld && hasNew;
         }));
         verify(redisTemplate).delete(accountKey);
+    }
+
+    @Test
+    void rotateRejectsBlankRefreshTokenWithoutTouchingRedis() {
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> refreshTokenService.rotate("  "));
+
+        assertEquals("AUTH_REFRESH_INVALID", exception.getCode());
+        verifyNoInteractions(hashOps);
+    }
+
+    @Test
+    void rotateRejectsMissingRedisSessionAsExpiredRefreshToken() {
+        String refreshToken = "expired-refresh-token";
+        String tokenKey = TOKEN_PREFIX + HashUtils.sha256(refreshToken);
+        when(hashOps.entries(tokenKey)).thenReturn(Map.of());
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> refreshTokenService.rotate(refreshToken));
+
+        assertEquals("AUTH_REFRESH_INVALID", exception.getCode());
+        verify(redisTemplate, never()).delete(anyString());
+    }
+
+    @Test
+    void rotateRejectsSessionWithUnknownAccount() {
+        Account account = activeAccount();
+        String refreshToken = "refresh-token";
+        String tokenKey = TOKEN_PREFIX + HashUtils.sha256(refreshToken);
+        when(hashOps.entries(tokenKey)).thenReturn(activeSession(account));
+        when(accountRepository.findById(account.getId())).thenReturn(Optional.empty());
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> refreshTokenService.rotate(refreshToken));
+
+        assertEquals("AUTH_REFRESH_INVALID", exception.getCode());
+        verify(hashOps, never()).put(eq(tokenKey), eq("status"), eq("REVOKED"));
+    }
+
+    @Test
+    void revokeBlankRefreshTokenIsNoop() {
+        refreshTokenService.revoke(" ");
+
+        verifyNoInteractions(hashOps);
+        verify(redisTemplate, never()).delete(anyString());
     }
 
     @Test

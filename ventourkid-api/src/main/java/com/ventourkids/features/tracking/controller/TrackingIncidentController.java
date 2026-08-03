@@ -13,9 +13,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,7 +33,9 @@ public class TrackingIncidentController {
     @PostMapping("/incidents")
     public ApiResponse<IncidentReport> createIncident(
             @RequestBody CreateIncidentRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             Authentication authentication) {
+        applyIdempotencyHeader(request, idempotencyKey);
         return ApiResponse.success("Incident created",
                 trackingIncidentService.createIncident(request, actorId(authentication)));
     }
@@ -40,8 +44,10 @@ public class TrackingIncidentController {
     public ApiResponse<IncidentReport> createIncidentForOperation(
             @PathVariable UUID operationPlanId,
             @RequestBody CreateIncidentRequest request,
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             Authentication authentication) {
         request.setOperationPlanId(operationPlanId);
+        applyIdempotencyHeader(request, idempotencyKey);
         return ApiResponse.success("Incident created",
                 trackingIncidentService.createIncident(request, actorId(authentication)));
     }
@@ -79,6 +85,12 @@ public class TrackingIncidentController {
             throw new IllegalArgumentException("Authentication required");
         }
         return UUID.fromString(authentication.getName());
+    }
+
+    private void applyIdempotencyHeader(CreateIncidentRequest request, String idempotencyKey) {
+        if (!StringUtils.hasText(request.getIdempotencyKey()) && StringUtils.hasText(idempotencyKey)) {
+            request.setIdempotencyKey(idempotencyKey.trim());
+        }
     }
 
     @Data

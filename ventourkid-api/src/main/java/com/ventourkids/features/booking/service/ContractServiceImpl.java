@@ -36,9 +36,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Vòng đời hợp đồng mới (ADR-ALT-02/03): duyệt nội dung TRƯỚC khi ký, routing có điều kiện.
- * DRAFT → submitReview → (auto) APPROVED_FOR_SIGNING hoặc PENDING_REVIEW → TM approve/reject
- * → APPROVED_FOR_SIGNING → attachSignedFile → SIGNED → finalize (booking chuyển trạng thái).
+ * Vòng đời hợp đồng (rút gọn): tạo shell → đính bản scan đã ký → finalize.
+ * Đường chuẩn hiện tại không còn sinh từ template / duyệt nội dung TM.
+ * API legacy (submitReview / approve / reject / template) vẫn giữ để tương thích dữ liệu cũ.
  */
 @Service
 public class ContractServiceImpl implements ContractService {
@@ -102,25 +102,28 @@ public class ContractServiceImpl implements ContractService {
 
         Contract contract = new Contract();
         contract.setBookingVersion(version);
-        contract.setStatus(ContractStatus.DRAFT);
 
         if (content != null && !content.isBlank()) {
-            // Hợp đồng tự soạn — không có clause snapshot → luôn bị coi là lệch chuẩn khi submitReview.
+            // Legacy: hợp đồng tự soạn chữ — vẫn DRAFT (cần submitReview nếu dùng API cũ).
+            contract.setStatus(ContractStatus.DRAFT);
             contract.setContent(content);
-        } else {
-            // Đường chuẩn (ADR-ALT-03): sinh từ template ACTIVE, snapshot clause + resolve biến số.
-            ContractTemplate template = contractTemplateId != null
-                    ? contractTemplateRepository.findById(contractTemplateId)
-                            .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
-                                    "Contract template not found", HttpStatus.NOT_FOUND))
-                    : contractTemplateService.getActiveTemplateOrThrow();
+        } else if (contractTemplateId != null) {
+            // Legacy: sinh từ template tường minh (snapshot clause + resolve biến số).
+            ContractTemplate template = contractTemplateRepository.findById(contractTemplateId)
+                    .orElseThrow(() -> new AppException("BKG_TEMPLATE_NOT_FOUND",
+                            "Contract template not found", HttpStatus.NOT_FOUND));
             List<ContractClauseSnapshot> clauses = contractTemplateService.snapshotClauses(template);
             Map<String, String> variables = contractTemplateService.resolveVariables(version);
+            contract.setStatus(ContractStatus.DRAFT);
             contract.setContractTemplate(template);
             contract.setTemplateVersion(template.getVersion());
             contract.setClauses(clauses);
             contract.setVariables(variables);
             contract.setContent(contractTemplateService.renderPlainText(clauses, variables));
+        } else {
+            // Đường chuẩn: shell sẵn sàng đính bản scan đã ký — không cần template / duyệt TM.
+            contract.setStatus(ContractStatus.APPROVED_FOR_SIGNING);
+            contract.setContent("");
         }
 
         return toResponse(contractRepository.save(contract));
@@ -163,10 +166,12 @@ public class ContractServiceImpl implements ContractService {
                     "Only PDF files up to 10MB are accepted", HttpStatus.BAD_REQUEST);
         }
 
-        // BR-ALT-05 — chỉ được ký (đính scan) bản đã duyệt nội dung.
-        if (contract.getStatus() != ContractStatus.APPROVED_FOR_SIGNING) {
+        // Cho phép đính scan khi đã sẵn sàng ký, hoặc shell/DRAFT/PENDING_REVIEW (bỏ bước duyệt TM).
+        if (contract.getStatus() != ContractStatus.APPROVED_FOR_SIGNING
+                && contract.getStatus() != ContractStatus.DRAFT
+                && contract.getStatus() != ContractStatus.PENDING_REVIEW) {
             throw new AppException("BKG_CONTRACT_NOT_APPROVED_FOR_SIGNING",
-                    "Signed file can only be attached after the contract is approved for signing",
+                    "Signed file can only be attached before the contract is already signed",
                     HttpStatus.CONFLICT);
         }
 
@@ -196,18 +201,21 @@ public class ContractServiceImpl implements ContractService {
         BookingVersion version = contract.getBookingVersion();
         Booking booking = version.getBooking();
 
-        if (booking.getChannel() == BookingChannel.OFFLINE && booking.getStatus() == BookingStatus.PROPOSAL_SENT) {
-            version.setStatus(BookingVersionStatus.ACCEPTED);
-            version.setDecisionSource(ProposalDecisionSource.CONTRACT_SIGNED);
-            version.setDecidedAt(Instant.now());
-            bookingVersionRepository.save(version);
-            bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
-                    Set.of("SALES_STAFF"), actorAccountId, null);
-        }
+        // Idempotent: lần finalize trước đã commit booking CONFIRMED (kể cả khi notification after-commit lỗi).
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            if (booking.getChannel() == BookingChannel.OFFLINE && booking.getStatus() == BookingStatus.PROPOSAL_SENT) {
+                version.setStatus(BookingVersionStatus.ACCEPTED);
+                version.setDecisionSource(ProposalDecisionSource.CONTRACT_SIGNED);
+                version.setDecidedAt(Instant.now());
+                bookingVersionRepository.save(version);
+                bookingStateMachine.transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
+                        Set.of("SALES_STAFF"), actorAccountId, null);
+            }
 
-        bookingStateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
-                Set.of("SALES_STAFF"), actorAccountId, null);
-        bookingRepository.save(booking);
+            bookingStateMachine.transition(booking, BookingTransitionEvent.TOUR_CONFIRMED,
+                    Set.of("SALES_STAFF"), actorAccountId, null);
+            bookingRepository.save(booking);
+        }
 
         // Bàn giao lập kế hoạch vận hành (BR-30) — idempotent.
         operationPlanService.ensureForConfirmedBooking(booking.getId(), version.getId());
@@ -422,13 +430,16 @@ public class ContractServiceImpl implements ContractService {
         List<Integer> deviated = contract.getClauses() != null && contract.getContractTemplate() != null
                 ? computeDeviatedIndexes(contract)
                 : List.of();
-        Map<String, String> variables = contract.getVariables() == null ? Map.of() : contract.getVariables();
+        Map<String, String> storedVars = contract.getVariables() == null ? Map.of() : contract.getVariables();
+        // Shell upload-only không snapshot template/variables — resolve từ đề xuất để UI (drawer) có
+        // tên trường / lịch trình / ngày khởi hành.
+        Map<String, String> displayVars = displayVariables(version, storedVars);
         List<ContractClauseSnapshot> renderedClauses = contract.getClauses() == null ? null : contract.getClauses()
                 .stream()
                 .map(clause -> new ContractClauseSnapshot(
                         clause.getSortOrder(),
                         clause.getHeading(),
-                        ContractTemplateService.resolvePlaceholders(clause.getBody(), variables),
+                        ContractTemplateService.resolvePlaceholders(clause.getBody(), displayVars),
                         clause.isEditable(),
                         clause.isRequired()))
                 .toList();
@@ -436,9 +447,9 @@ public class ContractServiceImpl implements ContractService {
                 contract.getId(),
                 bookingVersionId,
                 bookingId,
-                variables.get("ten_truong"),
-                variables.get("danh_sach_hoat_dong"),
-                variables.get("ngay_tham_quan"),
+                blankToNull(displayVars.get("ten_truong")),
+                blankToNull(displayVars.get("danh_sach_hoat_dong")),
+                blankToNull(displayVars.get("ngay_tham_quan")),
                 version != null ? version.getNumberOfStudents() : 0,
                 version != null ? totalValue(version) : BigDecimal.ZERO,
                 contract.getStatus(),
@@ -453,5 +464,30 @@ public class ContractServiceImpl implements ContractService {
                 contract.getReviewedAt(),
                 contract.getCreatedAt(),
                 contract.getUpdatedAt());
+    }
+
+    /** Ưu tiên biến đã lưu trên contract; thiếu thì suy từ booking version (đường upload-only). */
+    private Map<String, String> displayVariables(BookingVersion version, Map<String, String> storedVars) {
+        boolean missingDisplay = isBlank(storedVars.get("ten_truong"))
+                || isBlank(storedVars.get("danh_sach_hoat_dong"))
+                || isBlank(storedVars.get("ngay_tham_quan"));
+        if (version == null || !missingDisplay) {
+            return storedVars;
+        }
+        Map<String, String> resolved = new java.util.HashMap<>(contractTemplateService.resolveVariables(version));
+        storedVars.forEach((key, value) -> {
+            if (!isBlank(value)) {
+                resolved.put(key, value);
+            }
+        });
+        return resolved;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String blankToNull(String value) {
+        return isBlank(value) ? null : value;
     }
 }

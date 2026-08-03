@@ -79,6 +79,7 @@ function RosterImportModal({
   onClose,
   bookingId,
   bookingLabel,
+  contractedStudentCount,
   onImported,
   importScope = 'STUDENTS',
 }) {
@@ -196,6 +197,12 @@ function RosterImportModal({
         <Typography variant="subtitle2" fontWeight={700} color="info.dark">
           Cấu trúc file — một lần import tạo học sinh và phân xe
         </Typography>
+        {contractedStudentCount != null ? (
+          <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }} fontWeight={700}>
+            Sĩ số theo hợp đồng / đề xuất: {contractedStudentCount} học sinh — đối chiếu sau khi import
+            (hiển thị dạng đã import / theo hợp đồng, ví dụ 40/{contractedStudentCount}).
+          </Typography>
+        ) : null}
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
           Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh, Email phụ huynh, Lưu ý đặc biệt,{' '}
           <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe và gán từng học sinh.

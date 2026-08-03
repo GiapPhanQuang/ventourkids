@@ -42,7 +42,7 @@ function RegisteredSchoolsPage() {
       setRows(data.content)
       setTotal(data.totalElements)
     } catch (error) {
-      toast.error(error.message || 'Khong the tai schools')
+      toast.error(error.message || 'Không thể tải danh sách trường')
     } finally {
       setLoading(false)
     }
@@ -58,7 +58,7 @@ function RegisteredSchoolsPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box>
         <Typography variant="h4" sx={{ fontWeight: 800 }}>Registered Schools</Typography>
-        <Typography color="text.secondary">Danh sach truong hoc da dang ky tren he thong.</Typography>
+        <Typography color="text.secondary">Danh sách trường học đã đăng ký trên hệ thống.</Typography>
       </Box>
 
       <Paper elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
@@ -78,10 +78,10 @@ function RegisteredSchoolsPage() {
             size="small"
             sx={{ minWidth: 220 }}
           >
-            <MenuItem value="">Tat ca</MenuItem>
+            <MenuItem value="">Tất cả</MenuItem>
             {SCHOOL_STATUSES.map((status) => <MenuItem key={status} value={status}>{status}</MenuItem>)}
           </TextField>
-          <Button onClick={() => { setPage(0); load() }} variant="contained">Tim</Button>
+          <Button onClick={() => { setPage(0); load() }} variant="contained">Tìm</Button>
         </Stack>
       </Paper>
 
@@ -98,7 +98,7 @@ function RegisteredSchoolsPage() {
           </TableHead>
           <TableBody>
             {loading ? (
-              <TableRow><TableCell colSpan={5}>Dang tai...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5}>Đang tải...</TableCell></TableRow>
             ) : rows.length ? rows.map((row) => (
               <TableRow key={row.schoolId} hover>
                 <TableCell>
@@ -114,7 +114,7 @@ function RegisteredSchoolsPage() {
                 <TableCell>{new Date(row.updatedAt).toLocaleDateString()}</TableCell>
               </TableRow>
             )) : (
-              <TableRow><TableCell colSpan={5}>Khong co truong hoc.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5}>Không có trường học.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

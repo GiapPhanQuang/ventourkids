@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 
 const authScenicImage =
@@ -174,7 +175,7 @@ class AuthTopBar extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 48),
+              const LanguageSwitcher(),
             ],
           ),
         ),

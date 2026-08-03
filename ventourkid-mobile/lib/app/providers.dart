@@ -24,7 +24,6 @@ import '../features/livestream/presentation/viewmodels/livestream_view_model.dar
 import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
 import '../features/media/data/datasources/media_activity_local_data_source.dart';
 import '../features/media/data/datasources/media_remote_data_source.dart';
-import '../features/newsfeed/data/datasources/newsfeed_metadata_local_data_source.dart';
 import '../features/newsfeed/data/datasources/newsfeed_remote_data_source.dart';
 
 import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
@@ -51,6 +50,7 @@ import '../features/notification/data/datasources/notification_remote_data_sourc
 import '../features/notification/data/datasources/notification_remote_data_source_impl.dart';
 import '../features/notification/data/services/push_notification_service.dart';
 import '../features/notification/presentation/controllers/notification_realtime_controller.dart';
+import '../shared/i18n/app_language.dart';
 import 'route_guards.dart';
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) {
@@ -62,7 +62,11 @@ final deviceIdProvider = Provider<DeviceIdProvider>((ref) {
 });
 
 final dioClientProvider = Provider<DioClient>((ref) {
-  return DioClient(tokenStorage: ref.watch(tokenStorageProvider));
+  final language = ref.watch(appLanguageControllerProvider);
+  return DioClient(
+    tokenStorage: ref.watch(tokenStorageProvider),
+    languageCode: language.code,
+  );
 });
 
 final authRemoteDataSourceProvider = Provider<AuthRemoteDataSource>((ref) {
@@ -119,10 +123,11 @@ final parentDashboardViewModelProvider =
       )..load();
     });
 
-final parentLinkRemoteDataSourceProvider =
-    Provider<ParentLinkRemoteDataSource>((ref) {
-      return ParentLinkRemoteDataSourceImpl(ref.watch(dioClientProvider));
-    });
+final parentLinkRemoteDataSourceProvider = Provider<ParentLinkRemoteDataSource>(
+  (ref) {
+    return ParentLinkRemoteDataSourceImpl(ref.watch(dioClientProvider));
+  },
+);
 
 final parentLinkRepositoryProvider = Provider<ParentLinkRepository>((ref) {
   return ParentLinkRepositoryImpl(
@@ -131,11 +136,11 @@ final parentLinkRepositoryProvider = Provider<ParentLinkRepository>((ref) {
 });
 
 final parentLinkViewModelProvider =
-    StateNotifierProvider.autoDispose<ParentLinkViewModel, ParentLinkViewState>((
-      ref,
-    ) {
-      return ParentLinkViewModel(ref.watch(parentLinkRepositoryProvider));
-    });
+    StateNotifierProvider.autoDispose<ParentLinkViewModel, ParentLinkViewState>(
+      (ref) {
+        return ParentLinkViewModel(ref.watch(parentLinkRepositoryProvider));
+      },
+    );
 
 final livestreamRemoteDataSourceProvider = Provider<LivestreamRemoteDataSource>(
   (ref) {
@@ -169,10 +174,6 @@ final newsfeedRemoteDataSourceProvider = Provider<NewsfeedRemoteDataSource>((
   return NewsfeedRemoteDataSourceImpl(ref.watch(dioClientProvider));
 });
 
-final newsfeedMetadataLocalDataSourceProvider =
-    Provider<NewsfeedMetadataLocalDataSource>((ref) {
-      return const NewsfeedMetadataLocalDataSourceImpl();
-    });
 
 final attendanceRemoteDataSourceProvider = Provider<AttendanceRemoteDataSource>(
   (ref) {
@@ -221,30 +222,33 @@ final incidentViewModelProvider =
       (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
     );
 
-final tourClosingRemoteDataSourceProvider = Provider<TourClosingRemoteDataSource>(
-  (ref) => TourClosingRemoteDataSource(ref.watch(dioClientProvider)),
-);
+final tourClosingRemoteDataSourceProvider =
+    Provider<TourClosingRemoteDataSource>(
+      (ref) => TourClosingRemoteDataSource(ref.watch(dioClientProvider)),
+    );
 
 // ─── Notifications (shared with web inbox API) ──────────────────────────────
 
 final notificationRemoteDataSourceProvider =
     Provider<NotificationRemoteDataSource>(
-      (ref) =>
-          NotificationRemoteDataSourceImpl(ref.watch(dioClientProvider)),
+      (ref) => NotificationRemoteDataSourceImpl(ref.watch(dioClientProvider)),
     );
 
 final notificationRealtimeProvider =
-    StateNotifierProvider<NotificationRealtimeController, NotificationRealtimeState>(
-  (ref) {
-    return NotificationRealtimeController(
-      remote: ref.watch(notificationRemoteDataSourceProvider),
-      tokenStorage: ref.watch(tokenStorageProvider),
-      dioClient: ref.watch(dioClientProvider),
-    );
-  },
-);
+    StateNotifierProvider<
+      NotificationRealtimeController,
+      NotificationRealtimeState
+    >((ref) {
+      return NotificationRealtimeController(
+        remote: ref.watch(notificationRemoteDataSourceProvider),
+        tokenStorage: ref.watch(tokenStorageProvider),
+        dioClient: ref.watch(dioClientProvider),
+      );
+    });
 
-final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) {
+final pushNotificationServiceProvider = Provider<PushNotificationService>((
+  ref,
+) {
   return PushNotificationService(
     remote: ref.watch(notificationRemoteDataSourceProvider),
     deviceIdProvider: ref.watch(deviceIdProvider),
@@ -255,13 +259,16 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) 
 
 final aiAssistantRemoteDataSourceProvider =
     Provider<AiAssistantRemoteDataSource>((ref) {
-  return AiAssistantRemoteDataSourceImpl(ref.watch(dioClientProvider));
-});
+      return AiAssistantRemoteDataSourceImpl(ref.watch(dioClientProvider));
+    });
 
 final aiAssistantViewModelProvider =
-    StateNotifierProvider.autoDispose<AiAssistantViewModel, AiAssistantViewState>(
-  (ref) => AiAssistantViewModel(
-    remoteDataSource: ref.watch(aiAssistantRemoteDataSourceProvider),
-    tokenStorage: ref.watch(tokenStorageProvider),
-  ),
-);
+    StateNotifierProvider.autoDispose<
+      AiAssistantViewModel,
+      AiAssistantViewState
+    >(
+      (ref) => AiAssistantViewModel(
+        remoteDataSource: ref.watch(aiAssistantRemoteDataSourceProvider),
+        tokenStorage: ref.watch(tokenStorageProvider),
+      ),
+    );
