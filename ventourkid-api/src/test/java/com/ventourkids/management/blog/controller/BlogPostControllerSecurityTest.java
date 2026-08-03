@@ -1,6 +1,7 @@
 package com.ventourkids.management.blog.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.management.blog.dto.BlogInteractionResponse;
 import com.ventourkids.management.blog.dto.BlogPostResponse;
 import com.ventourkids.management.blog.dto.UpsertBlogPostRequest;
 import com.ventourkids.management.blog.entity.BlogPostCategory;
@@ -23,6 +24,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -84,7 +86,9 @@ class BlogPostControllerSecurityTest {
                         BlogPostStatus.DRAFT,
                         null,
                         Instant.parse("2026-07-20T00:00:00Z"),
-                        Instant.parse("2026-07-20T00:00:00Z")));
+                        Instant.parse("2026-07-20T00:00:00Z"),
+                        new BlogInteractionResponse(0, 0, false, List.of()),
+                        List.of()));
 
         mockMvc.perform(post("/api/v1/blog-posts")
                         .with(csrf())
@@ -104,7 +108,8 @@ class BlogPostControllerSecurityTest {
                 "Tóm tắt",
                 "<p>Nội dung</p>",
                 null,
-                BlogPostCategory.NEWS);
+                BlogPostCategory.NEWS,
+                List.of());
 
         mockMvc.perform(post("/api/v1/blog-posts")
                         .with(csrf())
@@ -122,7 +127,8 @@ class BlogPostControllerSecurityTest {
                 "Tóm tắt",
                 "<p>Nội dung</p>",
                 "/api/v1/public/blog-media/" + UUID.randomUUID(),
-                BlogPostCategory.NEWS);
+                BlogPostCategory.NEWS,
+                List.of());
     }
 
     @TestConfiguration

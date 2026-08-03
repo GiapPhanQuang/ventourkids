@@ -1,5 +1,6 @@
 package com.ventourkids.management.blog.controller;
 
+import com.ventourkids.management.blog.dto.BlogInteractionResponse;
 import com.ventourkids.management.blog.dto.BlogPostResponse;
 import com.ventourkids.management.blog.entity.BlogPostCategory;
 import com.ventourkids.management.blog.entity.BlogPostStatus;
@@ -54,8 +55,10 @@ class PublicBlogControllerTest {
                 BlogPostStatus.PUBLISHED,
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"));
-        when(blogPostService.findPublished(BlogPostCategory.NEWS, "khoi hanh"))
+                Instant.parse("2026-07-20T00:00:00Z"),
+                NO_INTERACTIONS,
+                List.of());
+        when(blogPostService.findPublished(BlogPostCategory.NEWS, "khoi hanh", null))
                 .thenReturn(List.of(response));
 
         mockMvc.perform(get("/api/v1/public/blog-posts")
@@ -66,7 +69,7 @@ class PublicBlogControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].slug").value("lich-khoi-hanh"));
 
-        verify(blogPostService).findPublished(BlogPostCategory.NEWS, "khoi hanh");
+        verify(blogPostService).findPublished(BlogPostCategory.NEWS, "khoi hanh", null);
     }
 
     @Test
@@ -83,8 +86,10 @@ class PublicBlogControllerTest {
                 BlogPostStatus.PUBLISHED,
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"));
-        when(blogPostService.findPublishedBySlug("thong-bao")).thenReturn(response);
+                Instant.parse("2026-07-20T00:00:00Z"),
+                NO_INTERACTIONS,
+                List.of());
+        when(blogPostService.findPublishedBySlug("thong-bao", null)).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/public/blog-posts/{slug}", "thong-bao")
                         .with(user("guest")))
@@ -92,7 +97,9 @@ class PublicBlogControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.slug").value("thong-bao"));
 
-        verify(blogPostService).findPublishedBySlug("thong-bao");
+        verify(blogPostService).findPublishedBySlug("thong-bao", null);
     }
-}
 
+    private static final BlogInteractionResponse NO_INTERACTIONS =
+            new BlogInteractionResponse(0, 0, false, List.of());
+}
