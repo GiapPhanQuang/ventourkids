@@ -117,28 +117,6 @@ public class BlogPostServiceImpl implements BlogPostService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<BlogPostResponse> findPublished(BlogPostCategory category, String keyword) {
-        List<BlogPost> posts = category == null
-                ? blogPostRepository.findByStatusOrderByPublishedAtDesc(BlogPostStatus.PUBLISHED)
-                : blogPostRepository.findByStatusAndCategoryOrderByPublishedAtDesc(
-                        BlogPostStatus.PUBLISHED, category);
-        return posts.stream()
-                .filter(post -> matchesKeyword(post, keyword))
-                .map(this::toResponse)
-                .toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public BlogPostResponse findPublishedBySlug(String slug) {
-        BlogPost post = blogPostRepository.findBySlugAndStatus(slug, BlogPostStatus.PUBLISHED)
-                .orElseThrow(() -> new AppException("BLOG_POST_NOT_FOUND", "Blog post not found",
-                        HttpStatus.NOT_FOUND));
-        return toResponse(post);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<BlogPostResponse> findPublished(BlogPostCategory category, String keyword, UUID viewerAccountId) {
         List<BlogPost> posts = category == null
                 ? blogPostRepository.findByStatusOrderByPublishedAtDesc(BlogPostStatus.PUBLISHED)

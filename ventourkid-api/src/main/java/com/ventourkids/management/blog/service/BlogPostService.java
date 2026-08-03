@@ -15,9 +15,6 @@ public interface BlogPostService {
     BlogPostResponse archive(UUID id);
     BlogPostResponse findAdminById(UUID id);
     List<BlogPostResponse> findAdmin(BlogPostStatus status, String keyword);
-    List<BlogPostResponse> findPublished(BlogPostCategory category, String keyword);
-    BlogPostResponse findPublishedBySlug(String slug);
-
     /** viewerAccountId có thể null (khách chưa đăng nhập) — khi đó likedByCurrentUser luôn false. */
     List<BlogPostResponse> findPublished(BlogPostCategory category, String keyword, UUID viewerAccountId);
     BlogPostResponse findPublishedBySlug(String slug, UUID viewerAccountId);

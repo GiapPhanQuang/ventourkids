@@ -7,6 +7,7 @@ import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -28,12 +29,14 @@ class TrackingAlertServiceTest {
     private static final UUID ACTOR = UUID.randomUUID();
 
     private TrackingAlertRepository repository;
+    private ApplicationEventPublisher eventPublisher;
     private TrackingAlertService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(TrackingAlertRepository.class);
-        service = new TrackingAlertService(repository);
+        eventPublisher = mock(ApplicationEventPublisher.class);
+        service = new TrackingAlertService(repository, eventPublisher);
         when(repository.save(any(TrackingAlert.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
