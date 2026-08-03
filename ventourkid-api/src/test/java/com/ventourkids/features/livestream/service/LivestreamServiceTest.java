@@ -120,7 +120,7 @@ class LivestreamServiceTest {
         planItem.setAnchorCheckpointId(CHECKPOINT_ID);
         planItem.setOperationVehicleId(VEHICLE_ID);
         planItem.setTitle("Test Title");
-        planItem.setConfig("{\"audienceScope\":\"VEHICLE\",\"audienceVehicleIds\":[]}");
+        planItem.setLivestreamConfig("{\"audienceScope\":\"VEHICLE\",\"audienceVehicleIds\":[]}");
         lenient().when(planItemRepository.findById(PLAN_ITEM_ID)).thenReturn(Optional.of(planItem));
         lenient().when(jdbcTemplate.queryForObject(anyString(), eq(String.class), any()))
                 .thenReturn("READY");

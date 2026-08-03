@@ -27,4 +27,5 @@ CREATE INDEX IF NOT EXISTS idx_operation_plan_items_anchor
 COMMENT ON TABLE public.operation_plan_items IS
     'Plan-level operational items under itinerary spine: required boarding ATTENDANCE per transfer leg; optional LIVESTREAM under activity';
 COMMENT ON COLUMN public.operation_plan_items.config IS
-    'JSON config e.g. {"perVehicle":true,"legType":"BOARDING","operationVehicleId":"..."}';
+    'DEPRECATED — replaced by attendance_config / livestream_config / vehicle_inspection_config (see V83).';
+

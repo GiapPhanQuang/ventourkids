@@ -32,7 +32,7 @@ public class OperationPlanExecutionService {
             return summarizeAttendance(item);
         }
         if ("VEHICLE_INSPECTION".equals(item.getItemKind())) {
-            if (isVehicleInspectionConfirmed(item.getConfig(), item.getOperationVehicleId())) {
+            if (isVehicleInspectionConfirmed(item.getVehicleInspectionConfig(), item.getOperationVehicleId())) {
                 return new PlanItemExecutionSummary(
                         "COMPLETED", 1, 1, null, null, null, null);
             }
@@ -189,7 +189,7 @@ public class OperationPlanExecutionService {
         String configJson;
         try {
             configJson = jdbcTemplate.queryForObject(
-                    "SELECT config::text FROM operation_plan_items WHERE id = ?",
+                    "SELECT vehicle_inspection_config::text FROM operation_plan_items WHERE id = ?",
                     String.class,
                     planItemId);
         } catch (Exception ex) {

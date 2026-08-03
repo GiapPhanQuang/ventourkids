@@ -306,7 +306,7 @@ class OperationPlanReadyValidatorTest {
         item.setAnchorCheckpointId(UUID.randomUUID());
         item.setOperationVehicleId(vehicle.getId());
         item.setPlannedStart(Instant.now());
-        item.setConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
+        item.setLivestreamConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
         when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
                 .thenReturn(List.of(item));
 

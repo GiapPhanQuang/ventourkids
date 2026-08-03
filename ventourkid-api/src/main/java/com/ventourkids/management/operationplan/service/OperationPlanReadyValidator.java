@@ -309,7 +309,7 @@ public class OperationPlanReadyValidator {
             List<OperationVehicle> vehicles,
             List<String> problems) {
         try {
-            JsonNode config = OBJECT_MAPPER.readTree(item.getConfig());
+            JsonNode config = OBJECT_MAPPER.readTree(item.getLivestreamConfig());
             String scope = config.path("audienceScope").asText("VEHICLE");
             if (!LIVESTREAM_AUDIENCE_SCOPES.contains(scope)) {
                 problems.add(item.getTitle() + " có phạm vi đối tượng livestream không hợp lệ.");

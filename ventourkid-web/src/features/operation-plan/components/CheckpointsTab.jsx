@@ -26,6 +26,21 @@ const formatTime = (iso) => {
   return new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
 }
 
+/** Prefer kind-specific JSON maps from API; fall back to legacy `config`. */
+function resolveItemConfig(item) {
+  if (!item) return {}
+  if (item.itemKind === 'ATTENDANCE') {
+    return item.attendanceConfig || item.config || {}
+  }
+  if (item.itemKind === 'LIVESTREAM') {
+    return item.livestreamConfig || item.config || {}
+  }
+  if (item.itemKind === 'VEHICLE_INSPECTION') {
+    return item.vehicleInspectionConfig || item.config || {}
+  }
+  return item.config || {}
+}
+
 /** Nhóm checkpoint theo destination → activity; PICKUP/DROPOFF đứng riêng. */
 function buildItineraryTree(checkpoints) {
   const sorted = checkpoints.slice().sort((a, b) => a.sortOrder - b.sortOrder)
@@ -273,14 +288,15 @@ function CheckpointEditor({ checkpoint, planId, canEdit, canConfirmMealAllergy, 
 }
 
 function PlanItemRow({ item, plan, canEdit, reload }) {
+  const itemConfig = resolveItemConfig(item)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState({
     title: item.title || '',
     plannedStart: toLocalInput(item.plannedStart),
     plannedEnd: toLocalInput(item.plannedEnd),
     operationVehicleId: item.operationVehicleId || '',
-    audienceScope: item.config?.audienceScope || 'VEHICLE',
-    audienceVehicleIds: item.config?.audienceVehicleIds || [],
+    audienceScope: itemConfig.audienceScope || 'VEHICLE',
+    audienceVehicleIds: itemConfig.audienceVehicleIds || [],
   })
   const [saving, setSaving] = useState(false)
   const isAttendance = item.itemKind === 'ATTENDANCE'
@@ -295,7 +311,7 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
   const handleSave = async () => {
     setSaving(true)
     try {
-      const config = { ...(item.config || {}) }
+      const config = { ...itemConfig }
       if (!isAttendance) {
         config.audienceScope = draft.audienceScope
         config.audienceVehicleIds =
@@ -348,7 +364,7 @@ function PlanItemRow({ item, plan, canEdit, reload }) {
             {item.required && (
               <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700">Bắt buộc</span>
             )}
-            {isAttendance && item.config?.perVehicle && (
+            {isAttendance && itemConfig?.perVehicle && (
               <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">Theo từng xe</span>
             )}
             {missingTime && (
@@ -643,7 +659,7 @@ function CheckpointsTab({ plan, canEdit, reload }) {
       .filter((i) => {
         // One item per attendance leg at an anchor; BOARDING and ALIGHTING are distinct activities.
         if (i.itemKind === 'ATTENDANCE' && i.required) {
-          const key = `att:${i.anchorCheckpointId}:${i.config?.legType || 'BOARDING'}`
+          const key = `att:${i.anchorCheckpointId}:${resolveItemConfig(i).legType || 'BOARDING'}`
           if (seen.has(key)) return false
           seen.add(key)
         }
@@ -716,12 +732,16 @@ function CheckpointsTab({ plan, canEdit, reload }) {
               const lives = livestreamForActivity(activity.activityId, cpIds)
               const alightingAtArrival = firstCp
                 ? itemsForAnchor(firstCp.id).filter(
-                    (i) => i.itemKind === 'ATTENDANCE' && i.config?.legType === 'ALIGHTING',
+                    (i) =>
+                      i.itemKind === 'ATTENDANCE' &&
+                      resolveItemConfig(i).legType === 'ALIGHTING',
                   )
                 : []
               const boardingAfterActivity = lastCp
                 ? itemsForAnchor(lastCp.id).filter(
-                    (i) => i.itemKind === 'ATTENDANCE' && i.config?.legType !== 'ALIGHTING',
+                    (i) =>
+                      i.itemKind === 'ATTENDANCE' &&
+                      resolveItemConfig(i).legType !== 'ALIGHTING',
                   )
                 : []
 
@@ -739,7 +759,9 @@ function CheckpointsTab({ plan, canEdit, reload }) {
                     const isLast = idx === activity.checkpoints.length - 1
                     const midItems = isLast
                       ? []
-                      : itemsForAnchor(cp.id).filter((i) => i.config?.legType !== 'ALIGHTING')
+                      : itemsForAnchor(cp.id).filter(
+                          (i) => resolveItemConfig(i).legType !== 'ALIGHTING',
+                        )
                     return (
                       <div key={cp.id} className="space-y-2">
                         <CheckpointEditor

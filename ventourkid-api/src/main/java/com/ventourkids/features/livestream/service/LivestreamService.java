@@ -477,7 +477,7 @@ public class LivestreamService {
                         "LIV_PLAN_ITEM_INVALID",
                         "Livestream plan item not found",
                         HttpStatus.NOT_FOUND));
-        Map<String, Object> config = readPlanItemConfig(entity.getConfig());
+        Map<String, Object> config = readPlanItemConfig(entity.getLivestreamConfig());
         LivestreamAudienceScope scope;
         try {
             scope = parseAudienceScope(String.valueOf(config.getOrDefault("audienceScope", "VEHICLE")));
@@ -507,7 +507,7 @@ public class LivestreamService {
                         tourId, "LIVESTREAM").stream()
                 .filter(item -> myVehicleIds.contains(item.getOperationVehicleId()))
                 .map(item -> {
-                    Map<String, Object> config = readPlanItemConfig(item.getConfig());
+                    Map<String, Object> config = readPlanItemConfig(item.getLivestreamConfig());
                     List<UUID> audiences = parseAudienceVehicleIds(config);
                     return new GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption(
                             item.getId(), item.getAnchorCheckpointId(), item.getOperationVehicleId(),

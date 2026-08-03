@@ -105,7 +105,7 @@ public class VehicleInspectionService {
         validateChecks(request.checks());
 
         Instant now = Instant.now();
-        Map<String, Object> config = readConfig(item.getConfig());
+        Map<String, Object> config = readConfig(item.getVehicleInspectionConfig());
         @SuppressWarnings("unchecked")
         Map<String, Object> confirmations = config.get("confirmations") instanceof Map<?, ?> raw
                 ? new LinkedHashMap<>((Map<String, Object>) raw)
@@ -117,7 +117,7 @@ public class VehicleInspectionService {
         entry.put("confirmedBy", actorId.toString());
         confirmations.put(vehicleKey, entry);
         config.put("confirmations", confirmations);
-        item.setConfig(writeConfig(config));
+        item.setVehicleInspectionConfig(writeConfig(config));
         planItemRepository.save(item);
 
         redis.delete(OTP_PREFIX + scopeKey);
