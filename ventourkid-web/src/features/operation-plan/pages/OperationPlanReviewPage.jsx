@@ -19,8 +19,8 @@ import {
 import ProgressHubTab from '../components/ProgressHubTab'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
-import OpPlanTabs from '../components/OpPlanTabs'
-import { buildWorkspaceTabs } from '../components/opPlanUi'
+import OpPlanStepRail from '../components/OpPlanStepRail'
+import { buildWorkspaceSteps } from '../components/opPlanUi'
 
 const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
 const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
@@ -112,7 +112,7 @@ function OperationPlanReviewPage() {
 
   if (loading || !plan) return <OpPlanPageSkeleton />
 
-  const workspaceTabs = buildWorkspaceTabs({
+  const workspaceSteps = buildWorkspaceSteps({
     includeInsurance: Boolean(plan.rosterLockedAt),
     includeConsent: Boolean(plan.rosterLockedAt),
     includeClosing: ['IN_PROGRESS', 'COMPLETED'].includes(plan.status),
@@ -171,27 +171,36 @@ function OperationPlanReviewPage() {
         </div>
       )}
 
-      <OpPlanTabs tabs={workspaceTabs} active={tab} onChange={setTab} />
-      <div className="mt-6">
-        {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
-        <Suspense fallback={<OpPlanTabSkeleton />}>
-          {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-          {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
-          {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
-          {tab === 'Tài nguyên' && (
-            <div className="space-y-6">
-              <VehiclesTab {...tabProps} stage="resources" />
-              <GuideAssignmentTab {...tabProps} />
-            </div>
-          )}
-          {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
-          {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
-          {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
-          {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
-          {tab === 'Đồng thuận' && plan.rosterLockedAt && <ConsentStatusPanel plan={plan} />}
-          {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
-          {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
-        </Suspense>
+      <a
+        href="#op-plan-review-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-blue-700 focus:shadow"
+      >
+        Bỏ qua điều hướng, tới nội dung
+      </a>
+
+      <div className="mt-4 grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
+        <OpPlanStepRail steps={workspaceSteps} active={tab} onChange={setTab} />
+        <div id="op-plan-review-main" className="min-w-0" role="region" aria-label={tab}>
+          {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
+          <Suspense fallback={<OpPlanTabSkeleton />}>
+            {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
+            {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
+            {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
+            {tab === 'Tài nguyên' && (
+              <div className="space-y-6">
+                <VehiclesTab {...tabProps} stage="resources" />
+                <GuideAssignmentTab {...tabProps} />
+              </div>
+            )}
+            {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
+            {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
+            {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
+            {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
+            {tab === 'Đồng thuận' && plan.rosterLockedAt && <ConsentStatusPanel plan={plan} />}
+            {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+            {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
+          </Suspense>
+        </div>
       </div>
     </>
   )

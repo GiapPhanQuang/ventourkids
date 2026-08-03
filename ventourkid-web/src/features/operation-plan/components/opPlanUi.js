@@ -11,12 +11,16 @@ import {
   Users,
 } from 'lucide-react'
 
-/** VentourKid Ops — tokens aligned with ui-ux-pro-max design system (professional blue, scannable ops UI). */
+/** VentourKid Ops — professional blue, scannable ops UI (ui-ux-pro-max aligned). */
 export const OP_PLAN_UI = {
   surface: 'rounded-xl border border-slate-200 bg-white shadow-sm',
   surfaceMuted: 'rounded-xl border border-slate-200 bg-slate-50/80',
   label: 'text-[11px] font-semibold uppercase tracking-wide text-slate-500',
   focusRing: 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 focus-visible:ring-offset-2',
+  /** Step rail tokens */
+  rail: 'rounded-xl border border-slate-200 bg-white shadow-sm',
+  railActive: 'bg-blue-50 text-blue-900 ring-1 ring-blue-200',
+  railIdle: 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
 }
 
 export const WORKFLOW_STEPS = [
@@ -28,29 +32,41 @@ export const WORKFLOW_STEPS = [
   { key: 'COMPLETED', label: 'Hoàn tất' },
 ]
 
-/** Workspace tabs with icons + logical grouping (divider between groups). */
-export function buildWorkspaceTabs({ includeInsurance, includeClosing, includeConsent = true }) {
-  const tabs = [
-    { id: 'Tiến độ', icon: LayoutDashboard, group: 'start' },
-    { id: 'Danh sách', icon: Users, group: 'route' },
-    { id: 'Phân xe', icon: Bus, group: 'route' },
-    { id: 'Tài nguyên', icon: UserCog, group: 'route' },
-    { id: 'Lịch trình', icon: MapPin, group: 'route' },
-    { id: 'Người đi kèm', icon: Users, group: 'people' },
-    { id: 'Lưu ý đặc biệt', icon: StickyNote, group: 'people' },
-    { id: 'Chuẩn bị', icon: ClipboardCheck, group: 'launch' },
+/**
+ * Vertical step-rail model for Ops workspace.
+ * Primary = numbered prep path; secondary = monitor / optional.
+ */
+export function buildWorkspaceSteps({ includeInsurance, includeClosing, includeConsent = true }) {
+  const primary = [
+    { id: 'Tiến độ', icon: LayoutDashboard, group: 'primary', step: 1, hint: 'Tổng quan & bước tiếp theo' },
+    { id: 'Danh sách', icon: Users, group: 'primary', step: 2, hint: 'Import, đối chiếu, chốt DS' },
+    { id: 'Phân xe', icon: Bus, group: 'primary', step: 3, hint: 'Xếp học sinh vào xe' },
+    { id: 'Tài nguyên', icon: UserCog, group: 'primary', step: 4, hint: 'Tracker GPS & hướng dẫn viên' },
+    { id: 'Lịch trình', icon: MapPin, group: 'primary', step: 5, hint: 'Checkpoint, toạ độ, suất ăn' },
+    { id: 'Chuẩn bị', icon: ClipboardCheck, group: 'primary', step: 6, hint: 'Checklist việc quan trọng' },
+    { id: 'Sẵn sàng', icon: ClipboardCheck, group: 'primary', step: 7, hint: 'Khoá kế hoạch / bắt đầu' },
   ]
-  if (includeInsurance) {
-    tabs.push({ id: 'Bảo hiểm', icon: Shield, group: 'launch' })
-  }
+
+  const secondary = [
+    { id: 'Người đi kèm', icon: Users, group: 'secondary', hint: 'GV / phụ huynh đi kèm' },
+    { id: 'Lưu ý đặc biệt', icon: StickyNote, group: 'secondary', hint: 'Y tế, dị ứng, ghi chú' },
+  ]
   if (includeConsent) {
-    tabs.push({ id: 'Đồng thuận', icon: MailCheck, group: 'launch' })
+    secondary.push({ id: 'Đồng thuận', icon: MailCheck, group: 'secondary', hint: 'Theo dõi consent & khuôn mặt' })
   }
-  tabs.push({ id: 'Sẵn sàng', icon: ClipboardCheck, group: 'launch' })
+  if (includeInsurance) {
+    secondary.push({ id: 'Bảo hiểm', icon: Shield, group: 'secondary', hint: 'Hồ sơ bảo hiểm chuyến' })
+  }
   if (includeClosing) {
-    tabs.push({ id: 'Báo cáo sau tour', icon: Flag, group: 'close' })
+    secondary.push({ id: 'Báo cáo sau tour', icon: Flag, group: 'secondary', hint: 'Closing checklist' })
   }
-  return tabs
+
+  return { primary, secondary, all: [...primary, ...secondary] }
+}
+
+/** @deprecated Prefer buildWorkspaceSteps — kept for any leftover callers. */
+export function buildWorkspaceTabs(opts) {
+  return buildWorkspaceSteps(opts).all
 }
 
 export function tabDividerBefore(tab, prevTab) {

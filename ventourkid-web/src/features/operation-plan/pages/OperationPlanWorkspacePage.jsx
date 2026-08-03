@@ -31,10 +31,10 @@ import {
 import ProgressHubTab from '../components/ProgressHubTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
-import OpPlanTabs from '../components/OpPlanTabs'
+import OpPlanStepRail from '../components/OpPlanStepRail'
 import OpPlanWorkflowStepper from '../components/OpPlanWorkflowStepper'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
-import { buildWorkspaceTabs } from '../components/opPlanUi'
+import { buildWorkspaceSteps } from '../components/opPlanUi'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
 
 // Keep the first navigation focused on the overview. Each operational tool is
@@ -161,17 +161,22 @@ function OperationPlanWorkspacePage() {
     toast.message('Mở tab Báo cáo sau tour — xem checklist & báo cáo vận hành (WF5).')
   }
 
-  const workspaceTabs = useMemo(() => {
-    if (!plan) return []
+  const workspaceSteps = useMemo(() => {
+    if (!plan) return { primary: [], secondary: [], all: [] }
     const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE' && t.status !== 'NOT_APPLICABLE').length
     const includeClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
-    return buildWorkspaceTabs({
+    const steps = buildWorkspaceSteps({
       includeInsurance: Boolean(plan.rosterLockedAt),
       includeClosing,
       includeConsent: Boolean(plan.rosterLockedAt),
-    }).map((t) =>
-      t.id === 'Chuẩn bị' && importantPending > 0 ? { ...t, badge: importantPending } : t,
-    )
+    })
+    if (importantPending > 0) {
+      steps.primary = steps.primary.map((t) =>
+        t.id === 'Chuẩn bị' ? { ...t, badge: importantPending } : t,
+      )
+      steps.all = [...steps.primary, ...steps.secondary]
+    }
+    return steps
   }, [plan])
 
   if (loading || !plan) {
@@ -302,7 +307,7 @@ function OperationPlanWorkspacePage() {
             {showClosing ? (
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleComplete}
               >
                 Báo cáo sau tour
@@ -312,30 +317,39 @@ function OperationPlanWorkspacePage() {
         </OpPlanAlertBanner>
       ) : null}
 
-      <OpPlanTabs tabs={workspaceTabs} active={tab} onChange={setTab} />
+      <a
+        href="#op-plan-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-blue-700 focus:shadow"
+      >
+        Bỏ qua điều hướng, tới nội dung
+      </a>
 
-      <div className="mt-6" role="tabpanel">
-        {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
-        <Suspense fallback={<OpPlanTabSkeleton />}>
-          {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-          {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
-          {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
-          {tab === 'Tài nguyên' && (
-            <div className="space-y-6">
-              <VehiclesTab {...tabProps} stage="resources" />
-              <GuideAssignmentTab {...tabProps} />
-            </div>
-          )}
-          {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
-          {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
-          {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
-          {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
-          {tab === 'Đồng thuận' && plan.rosterLockedAt && (
-            <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} />
-          )}
-          {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
-          {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
-        </Suspense>
+      <div className="mt-4 grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
+        <OpPlanStepRail steps={workspaceSteps} active={tab} onChange={setTab} />
+
+        <div id="op-plan-main" className="min-w-0" role="region" aria-label={tab}>
+          {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
+          <Suspense fallback={<OpPlanTabSkeleton />}>
+            {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
+            {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
+            {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
+            {tab === 'Tài nguyên' && (
+              <div className="space-y-6">
+                <VehiclesTab {...tabProps} stage="resources" />
+                <GuideAssignmentTab {...tabProps} />
+              </div>
+            )}
+            {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
+            {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
+            {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
+            {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
+            {tab === 'Đồng thuận' && plan.rosterLockedAt && (
+              <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} />
+            )}
+            {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+            {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
+          </Suspense>
+        </div>
       </div>
 
       <ContractDrawer
