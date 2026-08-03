@@ -67,6 +67,22 @@ class IncidentCard extends StatelessWidget {
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: AppTheme.onSurfaceVariant),
                           ),
+                          if (incident.tourName != null &&
+                              incident.tourName!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              incident.schoolName?.trim().isNotEmpty == true
+                                  ? '${incident.tourName} · ${incident.schoolName}'
+                                  : incident.tourName!,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: AppTheme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ],
                       ),
                     ),

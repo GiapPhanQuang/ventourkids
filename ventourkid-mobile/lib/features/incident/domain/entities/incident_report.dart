@@ -11,6 +11,8 @@ class IncidentReport {
     required this.id,
     required this.tourId,
     this.tourInstanceId,
+    this.tourName,
+    this.schoolName,
     required this.reporterId,
     required this.incidentType,
     required this.severity,
@@ -37,6 +39,8 @@ class IncidentReport {
   final String id;
   final String tourId;
   final String? tourInstanceId;
+  final String? tourName;
+  final String? schoolName;
   final String reporterId;
   final IncidentType incidentType;
   final IncidentSeverity severity;
