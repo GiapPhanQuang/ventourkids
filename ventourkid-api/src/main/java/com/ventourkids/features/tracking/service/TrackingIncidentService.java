@@ -83,6 +83,7 @@ public class TrackingIncidentService {
                 .longitude(request.getLongitude())
                 .affectedStudentIds(affectedIdsStr)
                 .idempotencyKey(request.getIdempotencyKey())
+                .isOfflineCreated(Boolean.TRUE.equals(request.getOfflineCreated()))
                 .trackingSnapshots(snapshotsJson)
                 .evidences("[]")
                 .build();

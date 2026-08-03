@@ -182,7 +182,7 @@ class _MissingStudentAlertScreenState
                     ButtonSegment(
                       value: 'NONE',
                       icon: Icon(Icons.location_off),
-                      label: Text('Khong co'),
+                      label: Text('Không có'),
                     ),
                   ],
                   selected: {_trackerType},

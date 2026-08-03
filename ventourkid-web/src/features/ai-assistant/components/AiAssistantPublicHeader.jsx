@@ -3,6 +3,8 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined'
 import { Link as RouterLink } from 'react-router-dom'
 
+import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
+
 function AiAssistantPublicHeader() {
   return (
     <Box
@@ -31,7 +33,8 @@ function AiAssistantPublicHeader() {
               VentourKids
             </Typography>
           </Stack>
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <LanguageSwitcher />
             <MuiLink component={RouterLink} to="/login" underline="hover" variant="body2">
               Đăng nhập
             </MuiLink>

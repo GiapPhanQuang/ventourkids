@@ -33,7 +33,7 @@ function AuditLogListPage() {
       setRows(data.content)
       setTotal(data.totalElements)
     } catch (error) {
-      toast.error(error.message || 'Khong the tai audit log')
+      toast.error(error.message || 'Không thể tải audit log')
     } finally {
       setLoading(false)
     }
@@ -78,7 +78,7 @@ function AuditLogListPage() {
           </TableHead>
           <TableBody>
             {loading ? (
-              <TableRow><TableCell colSpan={5}>Dang tai...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5}>Đang tải...</TableCell></TableRow>
             ) : rows.length ? rows.map((row) => (
               <TableRow key={row.id} hover>
                 <TableCell>{new Date(row.createdAt).toLocaleString()}</TableCell>
@@ -88,7 +88,7 @@ function AuditLogListPage() {
                 <TableCell>{row.reason}</TableCell>
               </TableRow>
             )) : (
-              <TableRow><TableCell colSpan={5}>Khong co audit log.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5}>Không có audit log.</TableCell></TableRow>
             )}
           </TableBody>
         </Table>

@@ -23,7 +23,13 @@ import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
+import com.ventourkids.features.tracking.dto.DeviceDto.ReplaceTrackerRequest;
+import com.ventourkids.features.tracking.dto.DeviceDto.TrackerAssignmentResponse;
+import com.ventourkids.features.tracking.dto.OpsDto.CreateIncidentRequest;
+import com.ventourkids.features.tracking.entity.IncidentReport;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
+import com.ventourkids.features.tracking.service.TrackingIncidentService;
+import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
@@ -67,6 +73,8 @@ public class AttendanceSessionService {
     private final OperationPlanExecutionService operationPlanExecutionService;
     private final ApplicationEventPublisher eventPublisher;
     private final CheckpointProgressService checkpointProgressService;
+    private final TrackingIncidentService trackingIncidentService;
+    private final TrackerReplacementService trackerReplacementService;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
@@ -77,7 +85,9 @@ public class AttendanceSessionService {
             TripFieldGrantService tripFieldGrantService,
             OperationPlanExecutionService operationPlanExecutionService,
             ApplicationEventPublisher eventPublisher,
-            CheckpointProgressService checkpointProgressService) {
+            CheckpointProgressService checkpointProgressService,
+            TrackingIncidentService trackingIncidentService,
+            TrackerReplacementService trackerReplacementService) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -87,6 +97,8 @@ public class AttendanceSessionService {
         this.operationPlanExecutionService = operationPlanExecutionService;
         this.eventPublisher = eventPublisher;
         this.checkpointProgressService = checkpointProgressService;
+        this.trackingIncidentService = trackingIncidentService;
+        this.trackerReplacementService = trackerReplacementService;
     }
 
     @Transactional(readOnly = true)
@@ -1029,45 +1041,301 @@ public class AttendanceSessionService {
         int synced = 0;
         int conflicts = 0;
         List<OfflineSyncResponse.RecordResult> results = new ArrayList<>();
+        List<OfflineSyncResponse.CommandResult> commandResults = new ArrayList<>();
 
-        for (OfflineSyncRequest.RecordItem item : request.records()) {
-            Integer sessionMatch = jdbcTemplate.queryForObject("""
-                    SELECT count(*) FROM attendance_sessions
-                    WHERE id = ? AND operation_plan_item_id = ?
-                    """, Integer.class, item.attendanceSessionId(), item.planItemId());
-            if (sessionMatch == null || sessionMatch == 0) {
-                throw new AppException("ATT_PLAN_ITEM_MISMATCH",
-                        "Offline record does not match its attendance plan item",
-                        HttpStatus.BAD_REQUEST);
+        if (request.records() != null) {
+            for (OfflineSyncRequest.RecordItem item : request.records()) {
+                OfflineSyncResponse.RecordResult result = syncOfflineAttendanceRecord(actorId, item, "ATTENDANCE_MARK");
+                results.add(result);
+                if ("SYNCED".equals(result.result())) {
+                    synced++;
+                } else {
+                    conflicts++;
+                }
             }
-            String status = sessionStatus(item.attendanceSessionId());
-            if ("CLOSED".equals(status)) {
-                conflicts++;
-                results.add(new OfflineSyncResponse.RecordResult(
-                        item.attendanceSessionId(),
-                        item.rosterStudentId(),
-                        "CONFLICT_SESSION_CLOSED"));
-                UUID checkpointId = resolveRecordCheckpointId(item.attendanceSessionId(), null);
-                writeAudit(item.attendanceSessionId(), checkpointId, item.rosterStudentId(), actorId, "OFFLINE_SYNC_CONFLICT", item.reason(), Map.of(
-                        "checkpointId", checkpointId,
-                        "rosterStudentId", item.rosterStudentId(),
-                        "recordedAt", item.recordedAt()));
-                continue;
-            }
-
-            OverrideAttendanceRecordRequest overrideRequest = new OverrideAttendanceRecordRequest(
-                    item.finalStatus(),
-                    StringUtils.hasText(item.reason()) ? item.reason() : "Offline field sync",
-                    null);
-            overrideRecord(actorId, item.attendanceSessionId(), item.rosterStudentId(), overrideRequest);
-            synced++;
-            results.add(new OfflineSyncResponse.RecordResult(
-                    item.attendanceSessionId(),
-                    item.rosterStudentId(),
-                    "SYNCED"));
         }
 
-        return new OfflineSyncResponse(synced, conflicts, results);
+        if (request.commands() != null) {
+            for (OfflineSyncRequest.CommandItem command : request.commands()) {
+                String type = normalizeCommandType(command.type());
+                if ("ATTENDANCE_MARK".equals(type)) {
+                    OfflineSyncRequest.RecordItem item = attendanceRecordFromCommand(command);
+                    OfflineSyncResponse.RecordResult recordResult = syncOfflineAttendanceRecord(actorId, item, type);
+                    results.add(recordResult);
+                    if ("SYNCED".equals(recordResult.result())) {
+                        synced++;
+                        commandResults.add(OfflineSyncResponse.CommandResult.synced(command.clientMutationId(), type));
+                    } else {
+                        conflicts++;
+                        commandResults.add(OfflineSyncResponse.CommandResult.conflict(
+                                command.clientMutationId(),
+                                type,
+                                recordResult.conflictCode(),
+                                recordResult.serverVersion(),
+                                recordResult.serverUpdatedAt(),
+                                recordResult.serverValue()));
+                    }
+                    continue;
+                }
+
+                if ("INCIDENT_CREATE".equals(type)) {
+                    CreateIncidentRequest incidentRequest = objectMapper.convertValue(
+                            command.payload(),
+                            CreateIncidentRequest.class);
+                    if (!StringUtils.hasText(incidentRequest.getIdempotencyKey())) {
+                        incidentRequest.setIdempotencyKey(command.clientMutationId().toString());
+                    }
+                    incidentRequest.setOfflineCreated(true);
+                    IncidentReport incident = trackingIncidentService.createIncident(incidentRequest, actorId);
+                    synced++;
+                    commandResults.add(new OfflineSyncResponse.CommandResult(
+                            command.clientMutationId(),
+                            type,
+                            "SYNCED",
+                            null,
+                            incident.getUpdatedAt() == null ? null : incident.getUpdatedAt().toEpochMilli(),
+                            incident.getUpdatedAt(),
+                            Map.of("incidentId", incident.getId(), "status", incident.getStatus())));
+                    continue;
+                }
+
+                if ("CHECKPOINT_COMPLETE".equals(type)) {
+                    OfflineCheckpointCompletePayload payload = objectMapper.convertValue(
+                            command.payload(),
+                            OfflineCheckpointCompletePayload.class);
+                    CompleteCheckpointResponse checkpoint = completeActiveTourCheckpoint(
+                            actorId,
+                            payload.tourId(),
+                            payload.operationVehicleId(),
+                            payload.checkpointId());
+                    Map<String, Object> checkpointValue = new LinkedHashMap<>();
+                    checkpointValue.put("tourId", checkpoint.tourId());
+                    checkpointValue.put("operationVehicleId", checkpoint.operationVehicleId());
+                    checkpointValue.put("completedCheckpointId", checkpoint.completedCheckpointId());
+                    checkpointValue.put("completedCheckpointName", checkpoint.completedCheckpointName());
+                    checkpointValue.put("completedAt", checkpoint.completedAt());
+                    checkpointValue.put("currentCheckpointId", checkpoint.currentCheckpointId());
+                    checkpointValue.put("nextCheckpointId", checkpoint.nextCheckpointId());
+                    checkpointValue.put("promptTourClosing", checkpoint.promptTourClosing());
+                    synced++;
+                    commandResults.add(new OfflineSyncResponse.CommandResult(
+                            command.clientMutationId(),
+                            type,
+                            "SYNCED",
+                            null,
+                            null,
+                            checkpoint.completedAt(),
+                            checkpointValue));
+                    continue;
+                }
+
+                if ("TRACKER_REPLACEMENT".equals(type)) {
+                    ReplaceTrackerRequest replaceRequest = objectMapper.convertValue(
+                            command.payload(),
+                            ReplaceTrackerRequest.class);
+                    normalizeOfflineReplaceRequest(replaceRequest);
+                    TrackerAssignmentResponse replacement =
+                            trackerReplacementService.replaceTracker(replaceRequest, actorId);
+                    Map<String, Object> replacementValue = new LinkedHashMap<>();
+                    replacementValue.put("assignmentId", replacement.getAssignmentId());
+                    replacementValue.put("deviceId", replacement.getDeviceId());
+                    replacementValue.put("operationPlanId", replacement.getOperationPlanId());
+                    replacementValue.put("targetType", replacement.getTargetType());
+                    synced++;
+                    commandResults.add(new OfflineSyncResponse.CommandResult(
+                            command.clientMutationId(),
+                            type,
+                            "SYNCED",
+                            null,
+                            replacement.getAssignedAt() == null ? null : replacement.getAssignedAt().toEpochMilli(),
+                            replacement.getAssignedAt(),
+                            replacementValue));
+                    continue;
+                }
+
+                conflicts++;
+                commandResults.add(OfflineSyncResponse.CommandResult.conflict(
+                        command.clientMutationId(),
+                        type,
+                        "UNSUPPORTED_COMMAND",
+                        null,
+                        null,
+                        Map.of("supportedTypes", List.of(
+                                "ATTENDANCE_MARK",
+                                "INCIDENT_CREATE",
+                                "CHECKPOINT_COMPLETE",
+                                "TRACKER_REPLACEMENT"))));
+            }
+        }
+
+        return new OfflineSyncResponse(synced, conflicts, results, commandResults);
+    }
+
+    private OfflineSyncResponse.RecordResult syncOfflineAttendanceRecord(
+            UUID actorId,
+            OfflineSyncRequest.RecordItem item,
+            String type) {
+        Integer sessionMatch = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM attendance_sessions
+                WHERE id = ? AND operation_plan_item_id = ?
+                """, Integer.class, item.attendanceSessionId(), item.planItemId());
+        if (sessionMatch == null || sessionMatch == 0) {
+            throw new AppException("ATT_PLAN_ITEM_MISMATCH",
+                    "Offline record does not match its attendance plan item",
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        String status = sessionStatus(item.attendanceSessionId());
+        if ("CLOSED".equals(status)) {
+            UUID checkpointId = resolveRecordCheckpointId(item.attendanceSessionId(), null);
+            Map<String, Object> conflictPayload = new LinkedHashMap<>();
+            conflictPayload.put("checkpointId", checkpointId);
+            conflictPayload.put("rosterStudentId", item.rosterStudentId());
+            conflictPayload.put("recordedAt", item.recordedAt());
+            writeAudit(
+                    item.attendanceSessionId(),
+                    checkpointId,
+                    item.rosterStudentId(),
+                    actorId,
+                    "OFFLINE_SYNC_CONFLICT",
+                    item.reason(),
+                    conflictPayload);
+            return new OfflineSyncResponse.RecordResult(
+                    item.attendanceSessionId(),
+                    item.rosterStudentId(),
+                    "CONFLICT",
+                    item.clientMutationId(),
+                    type,
+                    "CONFLICT_SESSION_CLOSED",
+                    null,
+                    null,
+                    Map.of("sessionStatus", status));
+        }
+
+        AttendanceRecordSnapshot currentRecord = findCurrentAttendanceRecord(
+                item.attendanceSessionId(),
+                item.rosterStudentId());
+        if (hasClientBaseVersion(item) && hasServerChangedSinceClientBase(item, currentRecord)) {
+            return new OfflineSyncResponse.RecordResult(
+                    item.attendanceSessionId(),
+                    item.rosterStudentId(),
+                    "CONFLICT",
+                    item.clientMutationId(),
+                    type,
+                    "CONFLICT_RECORD_MODIFIED",
+                    currentRecord.serverVersion(),
+                    currentRecord.updatedAt(),
+                    currentRecord.toServerValue());
+        }
+
+        OverrideAttendanceRecordRequest overrideRequest = new OverrideAttendanceRecordRequest(
+                item.finalStatus(),
+                StringUtils.hasText(item.reason()) ? item.reason() : "Offline field sync",
+                null);
+        overrideRecord(actorId, item.attendanceSessionId(), item.rosterStudentId(), overrideRequest);
+        AttendanceRecordSnapshot updatedRecord = findCurrentAttendanceRecord(
+                item.attendanceSessionId(),
+                item.rosterStudentId());
+        return new OfflineSyncResponse.RecordResult(
+                item.attendanceSessionId(),
+                item.rosterStudentId(),
+                "SYNCED",
+                item.clientMutationId(),
+                type,
+                null,
+                updatedRecord == null ? null : updatedRecord.serverVersion(),
+                updatedRecord == null ? null : updatedRecord.updatedAt(),
+                updatedRecord == null ? null : updatedRecord.toServerValue());
+    }
+
+    private OfflineSyncRequest.RecordItem attendanceRecordFromCommand(OfflineSyncRequest.CommandItem command) {
+        OfflineSyncRequest.RecordItem payloadItem = objectMapper.convertValue(
+                command.payload(),
+                OfflineSyncRequest.RecordItem.class);
+        return new OfflineSyncRequest.RecordItem(
+                payloadItem.attendanceSessionId(),
+                payloadItem.planItemId(),
+                payloadItem.rosterStudentId(),
+                payloadItem.finalStatus(),
+                payloadItem.recordedAt(),
+                payloadItem.reason(),
+                payloadItem.clientMutationId() == null ? command.clientMutationId() : payloadItem.clientMutationId(),
+                payloadItem.baseVersion() == null ? command.baseVersion() : payloadItem.baseVersion(),
+                payloadItem.serverUpdatedAt() == null ? command.serverUpdatedAt() : payloadItem.serverUpdatedAt());
+    }
+
+    private String normalizeCommandType(String type) {
+        return type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private void normalizeOfflineReplaceRequest(ReplaceTrackerRequest request) {
+        if (request.getQrCodeToken() == null && request.getNewDeviceQrPayload() != null) {
+            request.setQrCodeToken(request.getNewDeviceQrPayload());
+        }
+        if (request.getReplacementReason() == null && request.getReason() != null) {
+            request.setReplacementReason(request.getReason());
+        }
+    }
+
+    private boolean hasClientBaseVersion(OfflineSyncRequest.RecordItem item) {
+        return item.baseVersion() != null || item.serverUpdatedAt() != null;
+    }
+
+    private boolean hasServerChangedSinceClientBase(
+            OfflineSyncRequest.RecordItem item,
+            AttendanceRecordSnapshot currentRecord) {
+        if (currentRecord == null || currentRecord.updatedAt() == null) {
+            return false;
+        }
+        Instant clientBase = item.serverUpdatedAt() != null
+                ? item.serverUpdatedAt()
+                : Instant.ofEpochMilli(item.baseVersion());
+        String desiredStatus = normalizeFinalStatus(item.finalStatus());
+        return currentRecord.updatedAt().isAfter(clientBase)
+                && !desiredStatus.equalsIgnoreCase(currentRecord.finalStatus());
+    }
+
+    private AttendanceRecordSnapshot findCurrentAttendanceRecord(UUID sessionId, UUID rosterStudentId) {
+        String studentColumn = attendanceRecordStudentColumn();
+        try {
+            if (hasAttendanceRecordCheckpointColumn()) {
+                UUID checkpointId = resolveRecordCheckpointId(sessionId, null);
+                return jdbcTemplate.queryForObject("""
+                        SELECT session_id, checkpoint_id, %1$s AS roster_student_id, final_status, method, override_reason, updated_at
+                        FROM attendance_records
+                        WHERE session_id = ? AND checkpoint_id = ? AND %1$s = ?
+                        """.formatted(studentColumn),
+                        (rs, rowNum) -> new AttendanceRecordSnapshot(
+                                rs.getObject("session_id", UUID.class),
+                                rs.getObject("checkpoint_id", UUID.class),
+                                rs.getObject("roster_student_id", UUID.class),
+                                rs.getString("final_status"),
+                                rs.getString("method"),
+                                rs.getString("override_reason"),
+                                rs.getTimestamp("updated_at") == null ? null : rs.getTimestamp("updated_at").toInstant()),
+                        sessionId,
+                        checkpointId,
+                        rosterStudentId);
+            }
+            UUID checkpointId = resolveRecordCheckpointId(sessionId, null);
+            return jdbcTemplate.queryForObject("""
+                    SELECT session_id, %1$s AS roster_student_id, final_status, method, override_reason, updated_at
+                    FROM attendance_records
+                    WHERE session_id = ? AND %1$s = ?
+                    """.formatted(studentColumn),
+                    (rs, rowNum) -> new AttendanceRecordSnapshot(
+                            rs.getObject("session_id", UUID.class),
+                            checkpointId,
+                            rs.getObject("roster_student_id", UUID.class),
+                            rs.getString("final_status"),
+                            rs.getString("method"),
+                            rs.getString("override_reason"),
+                            rs.getTimestamp("updated_at") == null ? null : rs.getTimestamp("updated_at").toInstant()),
+                    sessionId,
+                    rosterStudentId);
+        } catch (EmptyResultDataAccessException exception) {
+            return null;
+        }
     }
 
     private List<StudentRosterItem> loadRoster(UUID tourId, List<UUID> groupIds) {
@@ -1475,5 +1743,36 @@ public class AttendanceSessionService {
             UUID checkpointId,
             Instant plannedStart,
             Instant plannedEnd) {
+    }
+
+    private record AttendanceRecordSnapshot(
+            UUID sessionId,
+            UUID checkpointId,
+            UUID rosterStudentId,
+            String finalStatus,
+            String method,
+            String overrideReason,
+            Instant updatedAt) {
+        private Long serverVersion() {
+            return updatedAt == null ? null : updatedAt.toEpochMilli();
+        }
+
+        private Map<String, Object> toServerValue() {
+            Map<String, Object> value = new LinkedHashMap<>();
+            value.put("attendanceSessionId", sessionId);
+            value.put("checkpointId", checkpointId);
+            value.put("rosterStudentId", rosterStudentId);
+            value.put("finalStatus", finalStatus);
+            value.put("method", method);
+            value.put("overrideReason", overrideReason);
+            value.put("updatedAt", updatedAt);
+            return value;
+        }
+    }
+
+    private record OfflineCheckpointCompletePayload(
+            UUID tourId,
+            UUID operationVehicleId,
+            UUID checkpointId) {
     }
 }

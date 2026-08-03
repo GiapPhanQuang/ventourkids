@@ -2,6 +2,7 @@ import axios from 'axios'
 
 import { env } from '../config/env'
 import { clearUser } from '../storage/userStorage'
+import { getAppLanguage } from '../../shared/i18n/languageStore'
 
 const HTTP_STATUS_MESSAGES = {
   401: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
@@ -15,7 +16,7 @@ export const axiosClient = axios.create({
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
-    'Accept-Language': 'vi',
+    'Accept-Language': getAppLanguage(),
   },
 })
 
@@ -23,7 +24,7 @@ const refreshClient = axios.create({
   baseURL: env.apiBaseUrl,
   timeout: 15000,
   withCredentials: true,
-  headers: { 'Content-Type': 'application/json', 'Accept-Language': 'vi' },
+  headers: { 'Content-Type': 'application/json', 'Accept-Language': getAppLanguage() },
 })
 
 let refreshRequest = null
@@ -62,6 +63,15 @@ function toClientError(error) {
     originalError: error,
   }
 }
+
+function attachLanguage(config) {
+  config.headers = config.headers ?? {}
+  config.headers['Accept-Language'] = getAppLanguage()
+  return config
+}
+
+axiosClient.interceptors.request.use(attachLanguage)
+refreshClient.interceptors.request.use(attachLanguage)
 
 axiosClient.interceptors.response.use(
   (response) => response,

@@ -16,6 +16,8 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import { Link as RouterLink, useLocation } from 'react-router-dom'
 
+import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
+
 function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc, children }) {
   const location = useLocation()
   const isPrivacy = location.pathname === '/privacy-policy'
@@ -45,6 +47,7 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', minHeight: 64 }}>
             <Typography color="#0D1B2A" variant="h6" sx={{ fontWeight: 800 }}>VentourKids</Typography>
             <Stack direction="row" spacing={{ xs: 0.5, md: 2 }} sx={{ alignItems: 'center' }}>
+              <LanguageSwitcher />
               <Stack direction="row" spacing={2} sx={{ display: { xs: 'none', md: 'flex' } }}>
                 <MuiLink
                   component={RouterLink}

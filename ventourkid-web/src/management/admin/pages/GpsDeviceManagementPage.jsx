@@ -84,7 +84,7 @@ function ProvisioningPanel({ provisioning }) {
       await navigator.clipboard.writeText(value)
       toast.success(`Da sao chep ${label}`)
     } catch {
-      toast.error('Khong the sao chep')
+      toast.error('Không thể sao chép')
     }
   }
 
@@ -167,7 +167,7 @@ function ProvisioningPanel({ provisioning }) {
                 sx={{ width: 148, height: 148, display: 'block', mx: 'auto', mb: 1 }}
               />
             ) : (
-              <Alert severity="warning" sx={{ mb: 1 }}>QR chua san sang.</Alert>
+              <Alert severity="warning" sx={{ mb: 1 }}>QR chưa sẵn sàng.</Alert>
             )}
             <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
               <Tooltip title="Sao chep QR payload">
@@ -175,7 +175,7 @@ function ProvisioningPanel({ provisioning }) {
                   <ContentCopyOutlinedIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
-              <Tooltip title="Tai QR PNG">
+              <Tooltip title="Tải QR PNG">
                 <IconButton disabled={!provisioning.qrCodeDataUri} onClick={downloadQr} size="small">
                   <DownloadOutlinedIcon fontSize="small" />
                 </IconButton>
@@ -259,7 +259,7 @@ function DeviceListPanel({
               Loc
             </Button>
             <Button disabled={loading} onClick={onResetFilters} variant="outlined">
-              Xoa
+              Xóa
             </Button>
           </Stack>
         </Stack>
@@ -317,7 +317,7 @@ function DeviceListPanel({
               ) : (
                 <TableRow>
                   <TableCell colSpan={8} align="center" sx={{ py: 4 }}>
-                    <Typography color="text.secondary">Chua co thiet bi GPS nao phu hop.</Typography>
+                    <Typography color="text.secondary">Chưa có thiết bị GPS nào phù hợp.</Typography>
                   </TableCell>
                 </TableRow>
               )}
@@ -343,7 +343,7 @@ function DeviceSummary({ device }) {
     return (
       <Paper elevation={0} sx={{ border: '1px dashed', borderColor: 'divider', borderRadius: 2, p: 3, textAlign: 'center' }}>
         <GpsFixedOutlinedIcon color="disabled" sx={{ fontSize: 40, mb: 1 }} />
-        <Typography color="text.secondary">Chua chon thiet bi GPS</Typography>
+        <Typography color="text.secondary">Chưa chọn thiết bị GPS</Typography>
       </Paper>
     )
   }
@@ -425,7 +425,7 @@ function GpsDeviceManagementPage() {
       })
       setDevicesPage(response)
     } catch (error) {
-      toast.error(error.message || 'Khong the tai danh sach thiet bi GPS')
+      toast.error(error.message || 'Không thể tải danh sách thiết bị GPS')
     } finally {
       setLoadingDevices(false)
     }
@@ -490,7 +490,7 @@ function GpsDeviceManagementPage() {
       await fetchDevices()
       toast.success(response.provisioning ? 'Đã tạo thiết bị và cấp bundle.' : 'Đã tạo thiết bị, đang đồng bộ broker.')
     } catch (error) {
-      toast.error(error.message || 'Khong the tao thiet bi GPS')
+      toast.error(error.message || 'Không thể tạo thiết bị GPS')
     } finally {
       setBusyAction(null)
     }
@@ -508,7 +508,7 @@ function GpsDeviceManagementPage() {
       await fetchDevices()
       toast.success('Da tai thiet bi GPS')
     } catch (error) {
-      toast.error(error.message || 'Khong tim thay thiet bi GPS')
+      toast.error(error.message || 'Không tìm thấy thiết bị GPS')
     } finally {
       setBusyAction(null)
     }
@@ -526,7 +526,7 @@ function GpsDeviceManagementPage() {
       await fetchDevices()
       toast.success(response.provisioning ? 'Đã xoay credential.' : 'Credential mới đang đồng bộ broker.')
     } catch (error) {
-      toast.error(error.message || 'Khong the xoay credential')
+      toast.error(error.message || 'Không thể xoay credential')
     } finally {
       setBusyAction(null)
     }
@@ -583,7 +583,7 @@ function GpsDeviceManagementPage() {
     <Box>
       <AppPageHeader
         title="Quan ly thiet bi GPS"
-        description="Admin dang ky thiet bi vao database va lay credential/QR de cau hinh thiet bi vat ly."
+        description="Admin đăng ký thiết bị vào database và lấy credential/QR để cấu hình thiết bị vật lý."
         action={(
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
             <Button disabled={!canReveal || Boolean(busyAction)} onClick={handleReveal} startIcon={<KeyIcon />} variant="contained">
@@ -663,7 +663,7 @@ function GpsDeviceManagementPage() {
                   value={lookupCode}
                 />
                 <Button disabled={lookupDisabled || busyAction === 'lookup'} type="submit" variant="outlined">
-                  Tai thiet bi
+                  Tải thiết bị
                 </Button>
               </Stack>
             </CardContent>

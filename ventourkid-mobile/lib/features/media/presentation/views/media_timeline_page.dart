@@ -333,7 +333,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     if (!_hasValidTourId) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Chua xac dinh duoc tour de tai media len.'),
+          content: Text('Chưa xác định được tour để tải media lên.'),
         ),
       );
       return;
@@ -686,7 +686,7 @@ class _Toolbar extends StatelessWidget {
             TextField(
               controller: searchController,
               decoration: const InputDecoration(
-                labelText: 'TÃ¬m media',
+                labelText: 'Tìm media',
                 prefixIcon: Icon(Icons.search_rounded),
               ),
               onChanged: (_) => onSearchChanged(),
@@ -999,7 +999,7 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Khong cap nhat duoc like.')),
+        const SnackBar(content: Text('Không cập nhật được lượt thích.')),
       );
     } finally {
       if (mounted) setState(() => _savingLike = false);
@@ -1021,7 +1021,7 @@ class _MediaDetailSheetState extends ConsumerState<_MediaDetailSheet> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Khong luu duoc binh luan.')),
+        const SnackBar(content: Text('Không lưu được bình luận.')),
       );
     } finally {
       if (mounted) setState(() => _savingComment = false);
@@ -1185,7 +1185,7 @@ class _MediaCommentsPanel extends StatelessWidget {
                   ? Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        'Chua co binh luan',
+                        'Chưa có bình luận',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Colors.white.withValues(alpha: 0.64),
                         ),

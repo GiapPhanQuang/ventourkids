@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import 'presentation/views/attach_evidence_screen.dart';
 import 'presentation/views/create_incident_screen.dart';
 import 'presentation/views/incident_detail_screen.dart';
 import 'presentation/views/incident_list_screen.dart';
@@ -49,6 +50,14 @@ final incidentRoutes = [
     builder: (context, state) {
       final incidentId = state.pathParameters['id'] ?? '';
       return IncidentDetailScreen(incidentId: incidentId);
+    },
+  ),
+  GoRoute(
+    path: '/incident/:id/evidence',
+    builder: (context, state) {
+      final incidentId = state.pathParameters['id'] ?? '';
+      final tourId = state.uri.queryParameters['tourId'] ?? '';
+      return AttachEvidenceScreen(incidentId: incidentId, tourId: tourId);
     },
   ),
 ];

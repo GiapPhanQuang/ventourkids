@@ -9,8 +9,6 @@ import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
-import com.ventourkids.features.attendance.dto.OfflineSyncRequest;
-import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
@@ -144,16 +142,6 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Attendance session closed",
                 attendanceSessionService.closeSession(actorId(authentication), sessionId));
-    }
-
-    @Operation(summary = "Sync offline attendance records")
-    @PostMapping("/offline/sync")
-    public ApiResponse<OfflineSyncResponse> syncOffline(
-            @Valid @RequestBody OfflineSyncRequest request,
-            Authentication authentication) {
-        return ApiResponse.success(
-                "Offline attendance records processed",
-                attendanceSessionService.syncOffline(actorId(authentication), request));
     }
 
     private UUID actorId(Authentication authentication) {

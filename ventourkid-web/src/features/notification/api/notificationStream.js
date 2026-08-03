@@ -2,6 +2,8 @@
  * SSE client for in-app notification push (cookie auth via Vite /api proxy).
  */
 
+import { getAppLanguage } from '../../../shared/i18n/languageStore'
+
 export function resolveNotificationStreamUrl() {
   if (typeof window === 'undefined') {
     return '/api/v1/notifications/stream'
@@ -20,7 +22,7 @@ async function refreshNotificationSession() {
   const response = await fetch(resolveAuthRefreshUrl(), {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Accept-Language': 'vi' },
+    headers: { 'Accept-Language': getAppLanguage() },
   })
   if (!response.ok) {
     throw new Error('Notification stream session refresh failed')
