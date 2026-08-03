@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
+import '../../../../features/media/domain/entities/tour_media_item.dart';
 import '../../../../features/media/domain/entities/media_activity_record.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
@@ -337,14 +338,21 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   }
 
   Future<void> _shareItem(NewsfeedItem item) async {
-    final url = item.imageUrl == null ? null : resolveMediaUrl(item.imageUrl!);
+    final urls = item.mediaAttachments
+        .map((attachment) => resolveMediaUrl(attachment.url))
+        .where((url) => url.isNotEmpty)
+        .toList();
+    if (urls.isEmpty && item.imageUrl != null) {
+      final url = resolveMediaUrl(item.imageUrl!);
+      if (url.isNotEmpty) urls.add(url);
+    }
     await SharePlus.instance.share(
       ShareParams(
         subject: item.title,
         text: [
           item.title,
           if (item.body != null && item.body!.isNotEmpty) item.body!,
-          if (url != null && url.isNotEmpty) url,
+          ...urls,
         ].join('\n\n'),
       ),
     );
@@ -849,6 +857,7 @@ class _NewsfeedCard extends StatelessWidget {
     final imageUrl = item.imageUrl == null
         ? ''
         : resolveMediaUrl(item.imageUrl!);
+    final attachments = item.mediaAttachments;
     return Material(
       color: AppTheme.surface,
       borderRadius: BorderRadius.circular(8),
@@ -860,8 +869,24 @@ class _NewsfeedCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isViewableMediaUrl(imageUrl))
-              _FeedImage(url: imageUrl, isVideo: isVideo)
+            if (attachments.isNotEmpty)
+              _FeedMediaGallery(attachments: attachments, title: item.title)
+            else if (isViewableMediaUrl(imageUrl))
+              _FeedImage(
+                url: imageUrl,
+                isVideo: isVideo,
+                onTap: isVideo
+                    ? null
+                    : () => _openFullscreenImage(
+                        context,
+                        NewsfeedMediaAttachment(
+                          id: '${item.id}-image',
+                          url: imageUrl,
+                          mediaType: 'IMAGE',
+                        ),
+                        item.title,
+                      ),
+              )
             else if (isVideo)
               const _VideoPlaceholder(),
             Padding(
@@ -1223,41 +1248,349 @@ class _CommentTile extends StatelessWidget {
   }
 }
 
-class _FeedImage extends StatelessWidget {
-  const _FeedImage({required this.url, required this.isVideo});
+class _FeedMediaGallery extends StatelessWidget {
+  const _FeedMediaGallery({required this.attachments, required this.title});
 
-  final String url;
-  final bool isVideo;
+  final List<NewsfeedMediaAttachment> attachments;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 16 / 9,
+    final visibleAttachments = attachments.take(4).toList();
+    final extraCount = attachments.length - visibleAttachments.length;
+    if (visibleAttachments.length == 1) {
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: _FeedMediaTile(
+          attachment: visibleAttachments.first,
+          title: title,
+        ),
+      );
+    }
+    return GridView.builder(
+      padding: EdgeInsets.zero,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: visibleAttachments.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 2,
+        mainAxisSpacing: 2,
+      ),
+      itemBuilder: (context, index) {
+        return _FeedMediaTile(
+          attachment: visibleAttachments[index],
+          title: title,
+          extraCount: index == visibleAttachments.length - 1 ? extraCount : 0,
+        );
+      },
+    );
+  }
+}
+
+class _FeedMediaTile extends StatelessWidget {
+  const _FeedMediaTile({
+    required this.attachment,
+    required this.title,
+    this.extraCount = 0,
+  });
+
+  final NewsfeedMediaAttachment attachment;
+  final String title;
+  final int extraCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = resolveMediaUrl(attachment.displayUrl);
+    final hasThumbnail = attachment.thumbnailUrl?.trim().isNotEmpty == true;
+    final canPreview =
+        isViewableMediaUrl(url) && (!attachment.isVideo || hasThumbnail);
+    final canOpenImage = canPreview && !attachment.isVideo;
+    final badge = _mediaAttachmentBadge(attachment);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: canOpenImage
+          ? () => _openFullscreenImage(context, attachment, title)
+          : null,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.network(
-            url,
-            fit: BoxFit.cover,
-            loadingBuilder: (context, child, progress) {
-              if (progress == null) return child;
-              return const _ImageLoading();
-            },
-            errorBuilder: (context, error, stackTrace) =>
-                const _ImageFallback(),
-          ),
-          if (isVideo)
+          if (canPreview)
+            Image.network(
+              url,
+              fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return const _ImageLoading();
+              },
+              errorBuilder: (context, error, stackTrace) =>
+                  const _ImageFallback(),
+            )
+          else
+            const _MediaFallback(),
+          if (attachment.isVideo)
             const Center(
-              child: Icon(
-                Icons.play_circle_fill_rounded,
-                color: Colors.white,
-                size: 56,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black45,
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 38,
+                  ),
+                ),
+              ),
+            ),
+          if (canOpenImage)
+            const Positioned(
+              right: 8,
+              top: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black45,
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.fullscreen_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+              ),
+            ),
+          if (badge != null)
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 8,
+              child: _MediaBadge(label: badge),
+            ),
+          if (extraCount > 0)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black54,
+                child: Center(
+                  child: Text(
+                    '+$extraCount',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
               ),
             ),
         ],
       ),
     );
   }
+}
+
+class _MediaBadge extends StatelessWidget {
+  const _MediaBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedImage extends StatelessWidget {
+  const _FeedImage({required this.url, required this.isVideo, this.onTap});
+
+  final String url;
+  final bool isVideo;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.network(
+              url,
+              fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return const _ImageLoading();
+              },
+              errorBuilder: (context, error, stackTrace) =>
+                  const _ImageFallback(),
+            ),
+            if (isVideo)
+              const Center(
+                child: Icon(
+                  Icons.play_circle_fill_rounded,
+                  color: Colors.white,
+                  size: 56,
+                ),
+              ),
+            if (onTap != null)
+              const Positioned(
+                right: 8,
+                top: 8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black45,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.fullscreen_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FullscreenImagePage extends StatelessWidget {
+  const _FullscreenImagePage({
+    required this.url,
+    required this.title,
+    required this.attachment,
+  });
+
+  final String url;
+  final String title;
+  final NewsfeedMediaAttachment attachment;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [
+      if (attachment.caption?.trim().isNotEmpty == true)
+        attachment.caption!.trim(),
+      if (_mediaAttachmentBadge(attachment) != null)
+        _mediaAttachmentBadge(attachment)!,
+    ];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4,
+                child: Center(
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      return const _ImageLoading();
+                    },
+                    errorBuilder: (context, error, stackTrace) =>
+                        const _ImageFallback(),
+                  ),
+                ),
+              ),
+            ),
+            if (details.isNotEmpty)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 16,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.68),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      details.join('\n'),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void _openFullscreenImage(
+  BuildContext context,
+  NewsfeedMediaAttachment attachment,
+  String title,
+) {
+  final url = resolveMediaUrl(attachment.displayUrl);
+  if (!isViewableMediaUrl(url) || attachment.isVideo) return;
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          _FullscreenImagePage(url: url, title: title, attachment: attachment),
+    ),
+  );
+}
+
+String? _mediaAttachmentBadge(NewsfeedMediaAttachment attachment) {
+  final label = attachment.studentLabel;
+  TourMediaFaceMatch? match;
+  for (final item in attachment.faceMatches) {
+    if (item.matchStatus.toUpperCase() == 'MATCHED') {
+      match = item;
+      break;
+    }
+  }
+  final confidence = match == null ? null : _formatConfidence(match.confidence);
+  if (label == null || label.isEmpty) {
+    return confidence == null ? null : 'Khuôn mặt trùng khớp $confidence';
+  }
+  return confidence == null ? label : '$label • trùng khớp $confidence';
+}
+
+String? _formatConfidence(double value) {
+  if (value <= 0) return null;
+  final percent = value > 1 ? value.round() : (value * 100).round();
+  return '$percent%';
 }
 
 class _VideoPlaceholder extends StatelessWidget {
@@ -1271,6 +1604,18 @@ class _VideoPlaceholder extends StatelessWidget {
         color: Colors.black12,
         child: Center(child: Icon(Icons.play_circle_outline_rounded, size: 54)),
       ),
+    );
+  }
+}
+
+class _MediaFallback extends StatelessWidget {
+  const _MediaFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Colors.black12,
+      child: Center(child: Icon(Icons.perm_media_outlined)),
     );
   }
 }

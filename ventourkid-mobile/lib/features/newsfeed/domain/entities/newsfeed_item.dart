@@ -97,6 +97,7 @@ class NewsfeedItem {
     this.slug,
     this.category,
     this.interactions = const NewsfeedInteractions(),
+    this.mediaAttachments = const [],
   });
 
   final String id;
@@ -113,6 +114,7 @@ class NewsfeedItem {
   final String? category;
   final DateTime? publishedAt;
   final NewsfeedInteractions interactions;
+  final List<NewsfeedMediaAttachment> mediaAttachments;
 
   NewsfeedItem copyWith({NewsfeedInteractions? interactions}) {
     return NewsfeedItem(
@@ -128,6 +130,7 @@ class NewsfeedItem {
       category: category,
       publishedAt: publishedAt,
       interactions: interactions ?? this.interactions,
+      mediaAttachments: mediaAttachments,
     );
   }
 
@@ -149,9 +152,149 @@ class NewsfeedItem {
       subtitle: bestMatch?.studentDisplayName,
       imageUrl: media.fileUrl,
       mediaType: media.mediaType,
+      mediaAttachments: [NewsfeedMediaAttachment.fromMedia(media)],
       publishedAt: media.createdAt,
       interactions: NewsfeedInteractions.fromMedia(media.interactions),
     );
+  }
+}
+
+class NewsfeedMediaAttachment {
+  const NewsfeedMediaAttachment({
+    required this.id,
+    required this.url,
+    required this.mediaType,
+    this.thumbnailUrl,
+    this.caption,
+    this.students = const [],
+    this.faceMatches = const [],
+  });
+
+  final String id;
+  final String url;
+  final String mediaType;
+  final String? thumbnailUrl;
+  final String? caption;
+  final List<NewsfeedMediaStudent> students;
+  final List<TourMediaFaceMatch> faceMatches;
+
+  bool get isVideo => mediaType.toUpperCase() == 'VIDEO';
+
+  String get displayUrl =>
+      thumbnailUrl?.trim().isNotEmpty == true ? thumbnailUrl!.trim() : url;
+
+  String? get studentLabel {
+    final names =
+        [
+              ...students.map((student) => student.displayName),
+              ...faceMatches.map((match) => match.studentDisplayName),
+            ]
+            .where((name) => name?.trim().isNotEmpty == true)
+            .map((name) => name!.trim());
+    final uniqueNames = <String>{};
+    for (final name in names) {
+      uniqueNames.add(name);
+    }
+    return uniqueNames.isEmpty ? null : uniqueNames.join(', ');
+  }
+
+  factory NewsfeedMediaAttachment.fromMedia(TourMediaItem media) {
+    return NewsfeedMediaAttachment(
+      id: media.id,
+      url: media.fileUrl,
+      mediaType: media.mediaType,
+      caption: media.caption,
+      faceMatches: media.faceMatches,
+    );
+  }
+
+  factory NewsfeedMediaAttachment.fromJson(Map<String, dynamic> json) {
+    final faceMatchesRaw = json['faceMatches'] ?? json['face_matches'];
+    final faceMatches = faceMatchesRaw is List
+        ? faceMatchesRaw
+              .map(_asStringMap)
+              .whereType<Map<String, dynamic>>()
+              .map(TourMediaFaceMatch.fromJson)
+              .toList()
+        : const <TourMediaFaceMatch>[];
+    final studentsRaw =
+        json['students'] ??
+        json['studentMatches'] ??
+        json['student_matches'] ??
+        json['taggedStudents'] ??
+        json['tagged_students'];
+    final students = studentsRaw is List
+        ? studentsRaw
+              .map(NewsfeedMediaStudent.fromValue)
+              .whereType<NewsfeedMediaStudent>()
+              .toList()
+        : const <NewsfeedMediaStudent>[];
+    return NewsfeedMediaAttachment(
+      id: _firstString(json, ['id', 'mediaId', 'media_id']),
+      url: _firstString(json, [
+        'url',
+        'fileUrl',
+        'file_url',
+        'mediaUrl',
+        'media_url',
+        'src',
+      ]),
+      thumbnailUrl: _nullableString(json, [
+        'thumbnailUrl',
+        'thumbnail_url',
+        'previewUrl',
+        'preview_url',
+      ]),
+      mediaType: _firstString(json, [
+        'mediaType',
+        'media_type',
+        'type',
+      ], 'IMAGE'),
+      caption: _nullableString(json, ['caption', 'description']),
+      students: students,
+      faceMatches: faceMatches,
+    );
+  }
+}
+
+class NewsfeedMediaStudent {
+  const NewsfeedMediaStudent({
+    this.studentId,
+    this.displayName,
+    this.className,
+  });
+
+  final String? studentId;
+  final String? displayName;
+  final String? className;
+
+  static NewsfeedMediaStudent? fromValue(Object? value) {
+    if (value is String) {
+      final trimmed = value.trim();
+      return trimmed.isEmpty
+          ? null
+          : NewsfeedMediaStudent(displayName: trimmed);
+    }
+    final json = _asStringMap(value);
+    if (json == null) return null;
+    final student = NewsfeedMediaStudent(
+      studentId: _nullableString(json, ['studentId', 'student_id', 'id']),
+      displayName: _nullableString(json, [
+        'studentDisplayName',
+        'student_display_name',
+        'displayName',
+        'display_name',
+        'studentName',
+        'student_name',
+        'name',
+      ]),
+      className: _nullableString(json, ['className', 'class_name']),
+    );
+    return student.studentId == null &&
+            student.displayName == null &&
+            student.className == null
+        ? null
+        : student;
   }
 }
 
@@ -165,6 +308,7 @@ class BlogPostPreview {
     this.coverImageUrl,
     this.authorName,
     this.category,
+    this.mediaAttachments = const [],
     this.publishedAt,
     this.createdAt,
     this.interactions = const NewsfeedInteractions(),
@@ -178,11 +322,21 @@ class BlogPostPreview {
   final String? coverImageUrl;
   final String? authorName;
   final String? category;
+  final List<NewsfeedMediaAttachment> mediaAttachments;
   final DateTime? publishedAt;
   final DateTime? createdAt;
   final NewsfeedInteractions interactions;
 
   factory BlogPostPreview.fromJson(Map<String, dynamic> json) {
+    final mediaRaw = json['media'] ?? json['mediaItems'] ?? json['media_items'];
+    final attachments = mediaRaw is List
+        ? mediaRaw
+              .map(_asStringMap)
+              .whereType<Map<String, dynamic>>()
+              .map(NewsfeedMediaAttachment.fromJson)
+              .where((attachment) => attachment.url.trim().isNotEmpty)
+              .toList()
+        : const <NewsfeedMediaAttachment>[];
     return BlogPostPreview(
       id: json['id']?.toString() ?? '',
       slug: json['slug']?.toString() ?? '',
@@ -205,6 +359,7 @@ class BlogPostPreview {
       authorName:
           json['authorName']?.toString() ?? json['author_name']?.toString(),
       category: json['category']?.toString(),
+      mediaAttachments: attachments,
       publishedAt: DateTime.tryParse(
         json['publishedAt']?.toString() ??
             json['published_at']?.toString() ??
@@ -218,6 +373,17 @@ class BlogPostPreview {
   }
 
   NewsfeedItem toFeedItem() {
+    final attachments = mediaAttachments.isNotEmpty
+        ? mediaAttachments
+        : coverImageUrl?.trim().isNotEmpty == true
+        ? [
+            NewsfeedMediaAttachment(
+              id: '$id-cover',
+              url: coverImageUrl!.trim(),
+              mediaType: 'IMAGE',
+            ),
+          ]
+        : const <NewsfeedMediaAttachment>[];
     return NewsfeedItem(
       id: 'blog-$id',
       serverId: id,
@@ -230,10 +396,36 @@ class BlogPostPreview {
       imageUrl: coverImageUrl,
       slug: slug,
       category: category,
+      mediaAttachments: attachments,
       publishedAt: publishedAt ?? createdAt,
       interactions: interactions,
     );
   }
+}
+
+Map<String, dynamic>? _asStringMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((key, child) => MapEntry(key.toString(), child));
+  }
+  return null;
+}
+
+String _firstString(
+  Map<String, dynamic> json,
+  List<String> keys, [
+  String fallback = '',
+]) {
+  for (final key in keys) {
+    final value = json[key]?.toString().trim();
+    if (value != null && value.isNotEmpty && value != 'null') return value;
+  }
+  return fallback;
+}
+
+String? _nullableString(Map<String, dynamic> json, List<String> keys) {
+  final value = _firstString(json, keys);
+  return value.isEmpty ? null : value;
 }
 
 String? _plainText(String? html) {
