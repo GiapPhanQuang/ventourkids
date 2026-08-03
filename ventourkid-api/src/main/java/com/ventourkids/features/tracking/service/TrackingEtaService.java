@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ventourkids.features.tracking.dto.RouteEtaDto;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
+import com.ventourkids.features.tracking.entity.TrackingAlert;
 import com.ventourkids.features.tracking.entity.VehicleJourney;
+import com.ventourkids.features.tracking.event.TrackingAlertRaisedEvent;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
 import com.ventourkids.features.tracking.repository.VehicleJourneyRepository;
@@ -15,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +44,7 @@ public class TrackingEtaService {
     private final TrackingSseService trackingSseService;
     private final GeoMath geoMath;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -224,6 +228,7 @@ public class TrackingEtaService {
                             .build();
                     trackingAlertRepository.save(alert);
                     trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
+                    publishRaised(alert);
                 });
     }
 
@@ -256,6 +261,17 @@ public class TrackingEtaService {
         } catch (Exception exception) {
             return objectMapper.createObjectNode();
         }
+    }
+
+    private void publishRaised(TrackingAlert alert) {
+        eventPublisher.publishEvent(new TrackingAlertRaisedEvent(
+                alert.getId(),
+                alert.getOperationPlanId(),
+                alert.getAlertType(),
+                alert.getSeverity(),
+                alert.getTitle(),
+                alert.getMessage(),
+                Instant.now()));
     }
 
     private ObjectNode readGeofence(TrackerAssignment assignment) {

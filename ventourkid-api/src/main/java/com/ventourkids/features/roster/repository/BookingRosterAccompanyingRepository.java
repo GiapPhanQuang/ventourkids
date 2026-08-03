@@ -1,6 +1,8 @@
 package com.ventourkids.features.roster.repository;
 
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -34,6 +36,11 @@ public interface BookingRosterAccompanyingRepository extends JpaRepository<Booki
     List<BookingRosterAccompanying> findByOperationPlan_Id(UUID operationPlanId);
 
     long countByOperationVehicleIdAndRosterStatus(UUID operationVehicleId, AccompanyingRosterStatus rosterStatus);
+
+    List<BookingRosterAccompanying> findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+            UUID operationVehicleId,
+            AccompanyingParticipantRole participantRole,
+            AccompanyingRosterStatus rosterStatus);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

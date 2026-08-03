@@ -36,6 +36,7 @@ import com.ventourkids.management.admin.entity.ExpirationAction;
 import com.ventourkids.management.admin.entity.SystemPolicy;
 import com.ventourkids.management.admin.repository.SystemPolicyRepository;
 import com.ventourkids.features.appdistribution.service.AppDistributionPolicyService;
+import com.ventourkids.features.authorization.service.ConsentConfigurationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -183,6 +184,9 @@ public class AdminManagementService {
         String value = request.value().trim();
         if (AppDistributionPolicyService.APK_DOWNLOAD_URL_POLICY.equals(policy.getCode()) && !value.isEmpty()) {
             validateApkDownloadUrl(value);
+        }
+        if (ConsentConfigurationService.PUBLIC_BASE_URL_POLICY.equals(policy.getCode())) {
+            value = ConsentConfigurationService.normalizeAndValidate(value);
         }
         policy.setValueText(value);
         policy.setUpdatedBy(actorId);

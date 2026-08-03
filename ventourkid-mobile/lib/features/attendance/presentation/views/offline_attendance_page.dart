@@ -109,6 +109,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     await _refreshConnectivity();
     await _loadLocalSnapshot();
     await _refreshTours(showSuccess: false);
+    if (_hasConnection) {
+      unawaited(_autoSyncPending());
+    }
     if (widget.fromItinerary) {
       await _prepareItineraryLaunch();
     }
@@ -135,7 +138,25 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _sessionNameController.text = widget.initialSessionName!.trim();
     }
 
+    // Drop stale local OPEN session from another tour/checkpoint/vehicle so
+    // itinerary UI does not pretend marks are allowed.
+    final stale = _activeSession;
+    final staleMismatch =
+        stale != null &&
+        (stale.tourId != tourId ||
+            stale.planItemId != planItemId ||
+            (widget.initialCheckpointId != null &&
+                widget.initialCheckpointId!.isNotEmpty &&
+                stale.checkpointId != widget.initialCheckpointId) ||
+            (widget.initialVehicleId != null &&
+                widget.initialVehicleId!.isNotEmpty &&
+                stale.operationVehicleId != widget.initialVehicleId) ||
+            stale.status.toUpperCase() != 'OPEN');
+
     setState(() {
+      if (staleMismatch) {
+        _activeSession = null;
+      }
       _selectedTourId = tourId;
       _selectedPlanItemId = planItemId;
       _selectedCheckpointId = widget.initialCheckpointId;
@@ -213,8 +234,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     if (connected) {
       final sessionId = _activeSession?.sessionId;
       if (sessionId != null && sessionId.isNotEmpty) {
-        _loadSessionResults();
+        unawaited(_loadSessionResults());
       }
+      unawaited(_autoSyncPending());
     }
   }
 
@@ -638,7 +660,8 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
           sessionType: session.sessionType,
         );
         _message =
-            'Đã kết thúc session. Học sinh chưa điểm danh được tự động đánh vắng.';
+            'Đã đóng phiên. Học sinh chưa điểm danh được đánh vắng tự động. '
+            'Danh sách bên dưới là kết quả đã chốt.';
       });
       await _loadSessions(session.tourId);
     } on Object catch (error) {
@@ -654,6 +677,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     final session = _activeSession;
     if (session == null || session.tourId != _selectedTourId) {
       _setError('Mở phiên điểm danh cho tour này trước.');
+      return;
+    }
+    if (session.status.toUpperCase() == 'CLOSED') {
+      _setError(
+        'Phiên đã đóng — không thể sửa Có/Vắng/Trễ. Mở phiên mới nếu cần cập nhật.',
+      );
       return;
     }
 
@@ -902,16 +931,33 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     } catch (_) {}
   }
 
-  Future<void> _syncPending() async {
-    final pending = _queue.where((record) => record.isPendingSync).length;
+  Future<void> _autoSyncPending() async {
+    if (_syncing || !_hasConnection) return;
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    final pendingRecords = await repository.getPendingQueue();
+    if (!mounted || !_hasConnection || _syncing || pendingRecords.isEmpty) {
+      return;
+    }
+    await _syncPending(showSnackBar: false, automatic: true);
+  }
+
+  Future<void> _syncPending({
+    bool showSnackBar = true,
+    bool automatic = false,
+  }) async {
+    final repository = ref.read(offlineAttendanceRepositoryProvider);
+    final pending = (await repository.getPendingQueue()).length;
     if (pending == 0) {
-      setState(() {
-        _message = 'Không có bản ghi chờ đồng bộ.';
-        _error = null;
-      });
+      if (!automatic && mounted) {
+        setState(() {
+          _message = 'Không có bản ghi chờ đồng bộ.';
+          _error = null;
+        });
+      }
       return;
     }
 
+    if (!mounted) return;
     setState(() {
       _syncing = true;
       _message = null;
@@ -919,22 +965,26 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     });
 
     try {
-      final summary = await ref
-          .read(offlineAttendanceRepositoryProvider)
-          .syncPending();
-      final queue = await ref
-          .read(offlineAttendanceRepositoryProvider)
-          .getQueue();
-      final activeSession = await ref
-          .read(offlineAttendanceRepositoryProvider)
-          .getActiveSession();
+      final summary = await repository.syncPending();
+      final queue = await repository.getQueue();
+      final activeSession = await repository.getActiveSession();
       if (!mounted) return;
       setState(() {
         _queue = queue;
         _activeSession = activeSession ?? _activeSession;
-        _message =
-            'Đã sync ${summary.synced} bản ghi, ${summary.conflicts} conflict.';
+        _message = automatic
+            ? 'Đã tự động sync ${summary.synced} bản ghi, ${summary.conflicts} conflict.'
+            : 'Đã sync ${summary.synced} bản ghi, ${summary.conflicts} conflict.';
       });
+      if (!showSnackBar || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đồng bộ xong: ${summary.synced} OK'
+            '${summary.conflicts > 0 ? ', ${summary.conflicts} conflict' : ''}.',
+          ),
+        ),
+      );
     } on Object catch (error) {
       _setError(
         _friendlyError(
@@ -1022,6 +1072,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _activeSession!.tourId == _selectedTourId &&
       _activeSession!.status.toUpperCase() == 'OPEN';
 
+  bool get _sessionClosed =>
+      _activeSession != null &&
+      _activeSession!.tourId == _selectedTourId &&
+      _activeSession!.status.toUpperCase() == 'CLOSED';
+
   bool get _canFaceScan =>
       _mode == OfflineAttendanceMode.face &&
       !_hasConnection &&
@@ -1034,8 +1089,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
   bool get _showFaceControls => _mode == OfflineAttendanceMode.face;
 
-  bool get _itinerarySessionOpen =>
-      widget.fromItinerary && _activeSession?.status.toUpperCase() == 'OPEN';
+  /// Itinerary "session open" UI must match [_canMark], otherwise Có/Vắng stay
+  /// disabled while "Mở phiên" is hidden (stale OPEN session from another tour).
+  bool get _itinerarySessionOpen => widget.fromItinerary && _canMark;
 
   String _statusForStudent(AttendanceStudent student) {
     final localMark = _marksByStudent[student.rosterStudentId];
@@ -1370,7 +1426,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                           ),
                                         )
                                       : const Icon(Icons.play_circle_outline),
-                                  label: const Text('Mở phiên'),
+                                  label: Text(
+                                    _sessionClosed
+                                        ? 'Mở phiên mới'
+                                        : 'Mở phiên',
+                                  ),
                                 ),
                               ),
                             if (!_itinerarySessionOpen)
@@ -1495,7 +1555,51 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                       const _LoadingBlock()
                     else if (filteredStudents.isEmpty)
                       const _EmptyBlock()
-                    else
+                    else ...[
+                      if (!_canMark) ...[
+                        Material(
+                          color: _sessionClosed
+                              ? AppTheme.accentGreen.withValues(alpha: 0.10)
+                              : const Color(0xFFFFF7ED),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  _sessionClosed
+                                      ? Icons.lock_outline_rounded
+                                      : Icons.info_outline_rounded,
+                                  size: 18,
+                                  color: _sessionClosed
+                                      ? AppTheme.accentGreen
+                                      : const Color(0xFF9A3412),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _sessionClosed
+                                        ? 'Phiên đã đóng — đang xem kết quả đã chốt. '
+                                              'Không thể sửa Có / Vắng / Trễ trên phiên này.'
+                                        : 'Chưa có phiên đang mở — nhấn «Mở phiên» ở trên '
+                                              'rồi mới chọn Có / Vắng / Trễ.',
+                                    style: TextStyle(
+                                      color: _sessionClosed
+                                          ? const Color(0xFF047857)
+                                          : const Color(0xFF9A3412),
+                                      fontSize: 13,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       ListView.separated(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -1516,6 +1620,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                           );
                         },
                       ),
+                    ],
                   ],
                 ],
               ),

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
+import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
@@ -72,12 +73,13 @@ function CreateProposalPage() {
     },
   })
 
-  const applyPackageTemplate = useCallback((template, tourDate) => {
-    if (!template?.tourPackageId) return
-    setPackageTemplate(template)
-    if (template.pricePerStudent != null) {
-      reset((values) => ({ ...values, pricePerStudent: template.pricePerStudent }))
+  // Chỉ nạp lịch trình mẫu — giá/% cọc được set một lần cùng booking để tránh reset đè nhau.
+  const applyPackageItinerary = useCallback((template, tourDate) => {
+    if (!template?.tourPackageId) {
+      setPackageTemplate(null)
+      return
     }
+    setPackageTemplate(template)
     const items = template.itineraryItems || []
     const pickup = items.find((item) => item.kind === 'PICKUP')
     const dropoff = items.find((item) => item.kind === 'DROPOFF')
@@ -94,28 +96,65 @@ function CreateProposalPage() {
         description: item.description || '',
         activityDetail: item.activityDetail || '',
       })))
-  }, [reset])
+  }, [])
 
   useEffect(() => {
-    getBooking(bookingId)
-      .then((b) => {
+    let cancelled = false
+
+    ;(async () => {
+      try {
+        const [b, template, vers] = await Promise.all([
+          getBooking(bookingId),
+          getProposalTemplate(bookingId).catch(() => null),
+          listProposalVersions(bookingId).catch(() => []),
+        ])
+        if (cancelled) return
+
         setBooking(b)
-        reset((prev) => ({ ...prev, numberOfStudents: b.expectedStudentCount }))
+        setVersions(Array.isArray(vers) ? vers : [])
         setDesiredDate(b.desiredTourDate || '')
+
         // Giờ đón/trả mặc định: ngày đi 07:00 và 17:00 (chỉ set khi chưa có, tránh đè khi dùng lại đề xuất).
         if (b.desiredTourDate) {
           setPickupTime((prev) => prev || `${b.desiredTourDate}T07:00`)
           setDropoffTime((prev) => prev || `${b.desiredTourDate}T17:00`)
         }
-        getProposalTemplate(bookingId)
-          .then((template) => applyPackageTemplate(template, b.desiredTourDate || ''))
-          .catch(() => setPackageTemplate(null))
-      })
-      .catch(() => {})
-    listProposalVersions(bookingId).then(setVersions).catch(() => setVersions([]))
-    listActivities({ status: 'ACTIVE' }).then(setActivities).catch(() => setActivities([]))
-  }, [applyPackageTemplate, bookingId, reset])
 
+        // Prefill giá báo cáo: sĩ số từ booking, đơn giá từ gói tour, % cọc từ đề xuất gần nhất (hoặc 30).
+        const latestDeposit = (Array.isArray(vers) ? vers : [])
+          .find((v) => v?.depositPercent != null && v.depositPercent !== '')
+          ?.depositPercent
+        reset({
+          numberOfStudents: b.expectedStudentCount ?? '',
+          pricePerStudent: template?.pricePerStudent ?? '',
+          depositPercent: latestDeposit ?? 30,
+          otherInfo: '',
+        })
+
+        if (template?.tourPackageId) {
+          applyPackageItinerary(template, b.desiredTourDate || '')
+        } else {
+          setPackageTemplate(null)
+        }
+      } catch {
+        // Booking/template lỗi — form giữ defaultValues.
+      }
+    })()
+
+    listActivities({ status: 'ACTIVE' })
+      .then((list) => {
+        if (!cancelled) setActivities(list)
+      })
+      .catch(() => {
+        if (!cancelled) setActivities([])
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [applyPackageItinerary, bookingId, reset])
+
+  // Tự tính lại tiền đặt cọc mỗi khi sale đổi số HS / giá / % cọc.
   const price = Number(useWatch({ control, name: 'pricePerStudent' })) || 0
   const students = Number(useWatch({ control, name: 'numberOfStudents' })) || 0
   const percent = Number(useWatch({ control, name: 'depositPercent' })) || 0
@@ -491,7 +530,7 @@ function CreateProposalPage() {
                 {depositAmount.toLocaleString('vi-VN')} đ
               </p>
               <p className="text-xs text-neutral-400">
-                = {price.toLocaleString('vi-VN')}đ × {students} HS × {percent}%
+                = {price > 0 ? `${price.toLocaleString('vi-VN')}đ` : '…'} × {students > 0 ? `${students} HS` : '…'} × {percent > 0 ? `${percent}%` : '…'}
               </p>
             </div>
             <label className="block sm:col-span-2">
@@ -507,7 +546,14 @@ function CreateProposalPage() {
           </div>
           <div className="mt-5 flex gap-2">
             <Button type="submit" disabled={isSubmitting}>
-              Gửi đề xuất
+              {isSubmitting ? (
+                <>
+                  <InlineSpinner size={12} className="border-t-white" />
+                  Đang gửi…
+                </>
+              ) : (
+                'Gửi đề xuất'
+              )}
             </Button>
             <Button to={`/sales/bookings/${bookingId}`} variant="ghost">
               Huỷ

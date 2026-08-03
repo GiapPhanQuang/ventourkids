@@ -5,12 +5,13 @@ import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import {
-  completeOperationPlan,
   getOperationPlanReadyCheck,
   lockOperationPlan,
   startOperationPlan,
 } from '../api/operationPlanApi'
+import { completeTourClosing } from '../api/tourClosingApi'
 import { READY_GATE_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
@@ -69,36 +70,19 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
   }
 
   const handleComplete = async () => {
-    if (!window.confirm('Xác nhận hoàn tất chuyến? Trạng thái sẽ chuyển sang COMPLETED.')) return
+    if (!window.confirm('Hoàn tất qua closing checklist? Cần 4 hard gates OK.')) return
     setCompleting(true)
     try {
-      await completeOperationPlan(plan.id, { reason: 'Hoàn tất từ tab Sẵn sàng' })
+      await completeTourClosing(plan.id, { reason: 'Hoàn tất từ tab Sẵn sàng' })
       toast.success('Đã hoàn tất chuyến (COMPLETED).')
       reload()
     } catch (error) {
-      if (
-        canOverrideCompletion &&
-        error?.details?.code === 'OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE'
-      ) {
-        const reason = window.prompt(
-          'Còn điểm danh bắt buộc chưa hoàn thành. Nhập lý do manager override:',
-        )
-        if (reason?.trim()) {
-          try {
-            await completeOperationPlan(plan.id, {
-              reason: reason.trim(),
-              overrideRequiredItems: true,
-            })
-            toast.success('Đã hoàn tất chuyến bằng manager override.')
-            reload()
-            return
-          } catch (overrideError) {
-            toast.error(overrideError?.message || 'Manager override không thành công.')
-            return
-          }
-        }
-      }
-      toast.error(error?.message || 'Không hoàn tất được chuyến.')
+      const failed = error?.details?.details?.failedGates
+      toast.error(
+        failed?.length
+          ? `${error.message}: ${failed.join(', ')} — mở tab Báo cáo sau tour`
+          : error?.message || 'Không hoàn tất được chuyến.',
+      )
     } finally {
       setCompleting(false)
     }
@@ -182,13 +166,29 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
       </Card>
 
       {plan.status === 'APPROVED' && (
-        <Button icon={<Lock size={14} />} onClick={handleLock} disabled={!check.ready || locking}>
-          {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
-        </Button>
+        <div className="relative">
+          {locking ? (
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <InlineSpinner size={12} />
+              Đang khoá kế hoạch & kích hoạt tracker — vui lòng chờ…
+            </div>
+          ) : null}
+          <Button
+            icon={locking ? <InlineSpinner size={14} className="border-t-white" /> : <Lock size={14} />}
+            onClick={handleLock}
+            disabled={!check.ready || locking}
+          >
+            {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
+          </Button>
+        </div>
       )}
       {plan.status === 'READY' && (
         <div className="flex flex-wrap gap-2">
-          <Button icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
+          <Button
+            icon={starting ? <InlineSpinner size={14} className="border-t-white" /> : <Play size={14} />}
+            onClick={handleStart}
+            disabled={starting}
+          >
             {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
           </Button>
           <Link
@@ -201,7 +201,11 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
       )}
       {plan.status === 'IN_PROGRESS' && (
         <div className="flex flex-wrap gap-2">
-          <Button icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
+          <Button
+            icon={completing ? <InlineSpinner size={14} className="border-t-white" /> : <Flag size={14} />}
+            onClick={handleComplete}
+            disabled={completing}
+          >
             {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
           </Button>
           <Link

@@ -12,6 +12,7 @@ import com.ventourkids.features.livestream.repository.LivestreamSessionAudienceR
 import com.ventourkids.features.livestream.repository.LivestreamSessionRepository;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
@@ -85,6 +86,7 @@ class LivestreamServiceTest {
     @Mock private KafkaEventPublisher kafkaEventPublisher;
     @Mock private NotificationService notificationService;
     @Mock private JdbcTemplate jdbcTemplate;
+    @Mock private CheckpointProgressService checkpointProgressService;
 
     @InjectMocks
     private LivestreamService livestreamService;
@@ -107,6 +109,8 @@ class LivestreamServiceTest {
         lenient().doNothing().when(accessService).validateCheckpointOnTour(any(), any());
         lenient().doNothing().when(accessService).validateAudienceVehicles(any(), any(), any(), any());
         lenient().doNothing().when(accessService).assertCanWatch(any(), any());
+        lenient().doNothing().when(checkpointProgressService)
+                .assertCheckpointActionsOpen(any(), any(), any());
         lenient().when(accessService.canWatchSession(any(), any())).thenReturn(true);
         lenient().when(accessService.resolveNotificationRecipientAccountIds(any())).thenReturn(List.of());
         OperationPlanItem planItem = new OperationPlanItem();

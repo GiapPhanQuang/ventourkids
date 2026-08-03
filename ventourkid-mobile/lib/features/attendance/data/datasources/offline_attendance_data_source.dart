@@ -13,6 +13,12 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<GuideTourItinerary> getTourItinerary(String tourId);
 
+  Future<Map<String, dynamic>> completeCheckpoint({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  });
+
   Future<List<AttendanceSessionSummary>> listSessions(String tourId);
 
   Future<List<AttendanceStudent>> listStudents(
@@ -78,6 +84,21 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       throw const FormatException('Invalid itinerary response');
     }
     return GuideTourItinerary.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<Map<String, dynamic>> completeCheckpoint({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  }) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/vehicles/$operationVehicleId/checkpoints/$checkpointId/complete',
+    );
+    final data = response.data?['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return const {};
   }
 
   @override
@@ -519,6 +540,18 @@ class OfflineAttendanceRepository {
 
   Future<GuideTourItinerary> getTourItinerary(String tourId) {
     return _remote.getTourItinerary(tourId);
+  }
+
+  Future<Map<String, dynamic>> completeCheckpoint({
+    required String tourId,
+    required String operationVehicleId,
+    required String checkpointId,
+  }) {
+    return _remote.completeCheckpoint(
+      tourId: tourId,
+      operationVehicleId: operationVehicleId,
+      checkpointId: checkpointId,
+    );
   }
 
   Future<List<AttendanceSessionSummary>> refreshSessions(String tourId) {

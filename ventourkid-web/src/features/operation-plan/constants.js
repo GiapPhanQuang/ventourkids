@@ -14,8 +14,8 @@ export const STATUS_LABELS = {
 
 export const CHECKPOINT_KIND_LABELS = {
   NORMAL: 'Điểm dừng',
-  PICKUP: 'Đón',
-  DROPOFF: 'Trả',
+  PICKUP: 'Đón học sinh',
+  DROPOFF: 'Trả học sinh',
   MEAL: 'Ăn uống',
 }
 

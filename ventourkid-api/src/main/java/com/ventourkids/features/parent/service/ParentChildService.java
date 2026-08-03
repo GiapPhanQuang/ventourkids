@@ -21,6 +21,8 @@ import com.ventourkids.features.parent.dto.LinkChildResponse;
 import com.ventourkids.features.parent.dto.ParentFaceSampleRequest;
 import com.ventourkids.features.parent.dto.ParentFaceSampleResponse;
 import com.ventourkids.features.parent.dto.ParentFaceAuthorizationRequest;
+import com.ventourkids.features.parent.dto.ParentTripConsentRequest;
+import com.ventourkids.features.parent.dto.ParentTripLinkOtpResponse;
 import com.ventourkids.features.parent.dto.ParentLinkPrerequisiteResponse;
 import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
@@ -28,6 +30,7 @@ import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.media.service.MediaStorageService;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
+import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -71,6 +74,8 @@ public class ParentChildService {
     private final StudentImageSearchService studentImageSearchService;
     private final MediaStorageService mediaStorageService;
     private final StudentIdentityService studentIdentityService;
+    private final ParentTripLinkService parentTripLinkService;
+    private final CheckpointProgressService checkpointProgressService;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
@@ -81,7 +86,9 @@ public class ParentChildService {
             AuthorizationRecordService authorizationRecordService,
             StudentImageSearchService studentImageSearchService,
             MediaStorageService mediaStorageService,
-            StudentIdentityService studentIdentityService) {
+            StudentIdentityService studentIdentityService,
+            ParentTripLinkService parentTripLinkService,
+            CheckpointProgressService checkpointProgressService) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -90,6 +97,8 @@ public class ParentChildService {
         this.studentImageSearchService = studentImageSearchService;
         this.mediaStorageService = mediaStorageService;
         this.studentIdentityService = studentIdentityService;
+        this.parentTripLinkService = parentTripLinkService;
+        this.checkpointProgressService = checkpointProgressService;
     }
 
     @Transactional
@@ -710,6 +719,36 @@ public class ParentChildService {
     }
 
     @Transactional
+    public List<AuthorizationRecordResponse> submitTripConsents(UUID parentId, UUID rosterStudentId,
+            ParentTripConsentRequest request) {
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        if (!request.operationPlanId().equals(access.operationPlanId())) {
+            throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
+        }
+        parentTripLinkService.verifyConsentOtp(parentId, request.operationPlanId(), access.rosterStudentId(), request.otpCode());
+        return authorizationRecordService.recordParentTripConsents(request.operationPlanId(), access.rosterStudentId(),
+                parentId, request.noticeVersion(), request.scopes());
+    }
+
+    @Transactional(readOnly = true)
+    public ParentTripLinkOtpResponse sendTripConsentOtp(UUID parentId, UUID rosterStudentId, UUID operationPlanId) {
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        if (!operationPlanId.equals(access.operationPlanId())) {
+            throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
+        }
+        return parentTripLinkService.sendConsentOtp(parentId, operationPlanId, access.rosterStudentId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuthorizationRecordResponse> getTripConsents(UUID parentId, UUID rosterStudentId, UUID operationPlanId) {
+        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        if (!operationPlanId.equals(access.operationPlanId())) {
+            throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
+        }
+        return authorizationRecordService.listActive(operationPlanId, access.rosterStudentId());
+    }
+
+    @Transactional
     public ParentFaceSampleResponse submitFaceSample(
             UUID parentId,
             UUID rosterStudentId,
@@ -819,11 +858,20 @@ public class ParentChildService {
                        op.status AS plan_status,
                        b.status AS booking_status,
                        b.desired_tour_date AS planned_date,
-                       ptl.status AS trip_link_status
+                       ptl.status AS trip_link_status,
+                       ovr.operation_vehicle_id AS operation_vehicle_id
                 FROM parent_links ptl
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                LEFT JOIN LATERAL (
+                    SELECT ovr.operation_vehicle_id
+                    FROM operation_vehicle_rosters ovr
+                    WHERE ovr.roster_student_id = ptl.roster_student_id
+                      AND ovr.active = true
+                    ORDER BY ovr.assigned_at DESC NULLS LAST
+                    LIMIT 1
+                ) ovr ON true
                 WHERE ptl.id = ?
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
@@ -832,7 +880,24 @@ public class ParentChildService {
                 LIMIT 1
                 """,
                 access.linkId());
-        return rows.isEmpty() ? Map.of() : rows.get(0);
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> tour = new LinkedHashMap<>(rows.get(0));
+        Object vehicleIdObj = tour.get("operation_vehicle_id");
+        Object tourIdObj = tour.get("tour_id");
+        if (vehicleIdObj instanceof UUID vehicleId && tourIdObj instanceof UUID tourId) {
+            try {
+                var progress = checkpointProgressService.getProgress(tourId, vehicleId);
+                tour.put("current_checkpoint_id", progress.currentCheckpointId());
+                tour.put("current_checkpoint_name", progress.currentCheckpointName());
+                tour.put("next_checkpoint_id", progress.nextCheckpointId());
+                tour.put("next_checkpoint_name", progress.nextCheckpointName());
+            } catch (Exception ignored) {
+                // Parent view stays available even if progress lookup fails.
+            }
+        }
+        return tour;
     }
 
     @Transactional(readOnly = true)
@@ -879,9 +944,18 @@ public class ParentChildService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> getApprovedMedia(UUID parentId, UUID rosterStudentId, UUID tourId, int page, int size) {
+    public Map<String, Object> getApprovedMedia(
+            UUID parentId,
+            UUID rosterStudentId,
+            UUID tourId,
+            String studentName,
+            int page,
+            int size) {
         TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
         UUID studentId = access.studentId();
+        String normalizedStudentName = StringUtils.hasText(studentName)
+                ? studentName.trim().toLowerCase(Locale.ROOT)
+                : null;
         int normalizedSize = Math.max(1, Math.min(100, size));
         int offset = Math.max(0, page) * normalizedSize;
         List<Map<String, Object>> mediaRows = jdbcTemplate.queryForList("""
@@ -890,14 +964,29 @@ public class ParentChildService {
                        concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS file_url,
                        concat(lower(dm.storage_provider), '://', dm.bucket_name, '/', dm.object_key) AS thumbnail_url,
                        tm.caption,
-                       tm.captured_at AS taken_at
+                       tm.captured_at AS taken_at,
+                       COALESCE(best_match.student_display_name, brs.full_name_masked, 'Student') AS student_name
                 FROM tour_media tm
                 JOIN document_metadata dm ON dm.id = tm.document_metadata_id
+                LEFT JOIN booking_roster_students brs ON brs.id = ?::uuid
+                LEFT JOIN LATERAL (
+                    SELECT mfm.student_display_name
+                    FROM media_face_matches mfm
+                    WHERE mfm.media_id = tm.id
+                      AND mfm.student_id = ?::uuid
+                    ORDER BY mfm.confidence DESC NULLS LAST
+                    LIMIT 1
+                ) best_match ON true
                 WHERE EXISTS (
                       SELECT 1
                       FROM media_face_matches mfm
                       WHERE mfm.media_id = tm.id
                         AND mfm.student_id = ?
+                        AND (
+                            ?::text IS NULL
+                            OR lower(COALESCE(mfm.student_display_name, '')) LIKE concat('%', ?::text, '%')
+                            OR lower(COALESCE(brs.full_name_masked, '')) LIKE concat('%', ?::text, '%')
+                        )
                   )
                   AND tm.status = 'APPROVED'
                   AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
@@ -916,6 +1005,11 @@ public class ParentChildService {
                 LIMIT ? OFFSET ?
                 """,
                 studentId,
+                studentId,
+                studentId,
+                normalizedStudentName,
+                normalizedStudentName,
+                normalizedStudentName,
                 tourId,
                 tourId,
                 access.parentProfileId(),
@@ -937,8 +1031,14 @@ public class ParentChildService {
                 WHERE EXISTS (
                       SELECT 1
                       FROM media_face_matches mfm
+                      LEFT JOIN booking_roster_students brs ON brs.id = ?::uuid
                       WHERE mfm.media_id = tm.id
                         AND mfm.student_id = ?
+                        AND (
+                            ?::text IS NULL
+                            OR lower(COALESCE(mfm.student_display_name, '')) LIKE concat('%', ?::text, '%')
+                            OR lower(COALESCE(brs.full_name_masked, '')) LIKE concat('%', ?::text, '%')
+                        )
                   )
                   AND tm.status = 'APPROVED'
                   AND (?::uuid IS NULL OR tm.tour_id = ?::uuid)
@@ -956,6 +1056,10 @@ public class ParentChildService {
                 """,
                 Integer.class,
                 studentId,
+                studentId,
+                normalizedStudentName,
+                normalizedStudentName,
+                normalizedStudentName,
                 tourId,
                 tourId,
                 access.parentProfileId(),

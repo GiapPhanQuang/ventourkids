@@ -4,7 +4,6 @@ import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleReq
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
-import com.ventourkids.management.operationplan.dto.AutoAssignVehicleResponse;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
@@ -58,10 +57,4 @@ public interface OperationVehicleService {
     void assignAccompanying(UUID planId, UUID accompanyingId, AssignAccompanyingVehicleRequest req,
             UUID actorAccountId, boolean actorIsManagerOrAdmin);
 
-    /**
-     * Best-effort: gom học sinh CHƯA xếp xe theo className, lấp lần lượt vào các xe còn trống theo
-     * đúng seatCapacity đã khai (xe chưa khai capacity bị bỏ qua). KHÔNG đụng vào assignment thủ công
-     * đã có. Học sinh không đủ chỗ ở bất kỳ xe nào thì vẫn để "chưa xếp xe" — không throw lỗi.
-     */
-    AutoAssignVehicleResponse autoAssignByClass(UUID planId, UUID actorAccountId, boolean actorIsManagerOrAdmin);
 }

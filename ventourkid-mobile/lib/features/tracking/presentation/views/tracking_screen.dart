@@ -505,7 +505,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                                     : 'Xe tour',
                               ),
                               subtitle: Text(
-                                '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}% · ${location.speedKph?.toStringAsFixed(1) ?? '-'} km/h',
+                                '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}%',
                               ),
                             ),
                           )

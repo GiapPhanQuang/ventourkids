@@ -59,11 +59,7 @@ public class TelemetryEvent {
     @Column(name = "accuracy_meters", precision = 38, scale = 2)
     private BigDecimal accuracyMeters;
 
-    @Column(name = "speed_kph", precision = 7, scale = 2)
-    private BigDecimal speedKph;
 
-    @Column(name = "derived_speed_kph", precision = 7, scale = 2)
-    private BigDecimal derivedSpeedKph;
 
     @Column(name = "heading_degrees", precision = 6, scale = 2)
     private BigDecimal headingDegrees;

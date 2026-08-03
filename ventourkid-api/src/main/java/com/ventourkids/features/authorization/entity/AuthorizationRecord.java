@@ -7,8 +7,11 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -51,7 +54,7 @@ public class AuthorizationRecord {
     @Column(name = "evidence_document_id")
     private UUID evidenceDocumentId;
 
-    @Column(name = "confirmed_by", nullable = false)
+    @Column(name = "confirmed_by")
     private UUID confirmedBy;
 
     @Column(name = "confirmed_at", nullable = false)
@@ -62,6 +65,11 @@ public class AuthorizationRecord {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    /** Immutable, non-secret evidence for a parent online consent decision. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "consent_proof", columnDefinition = "jsonb")
+    private Map<String, Object> consentProof;
 
     @PrePersist
     void prePersist() {
@@ -179,5 +187,13 @@ public class AuthorizationRecord {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Map<String, Object> getConsentProof() {
+        return consentProof;
+    }
+
+    public void setConsentProof(Map<String, Object> consentProof) {
+        this.consentProof = consentProof;
     }
 }

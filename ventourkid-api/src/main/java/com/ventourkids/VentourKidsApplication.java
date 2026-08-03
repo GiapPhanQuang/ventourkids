@@ -11,8 +11,12 @@ import com.ventourkids.features.parent.config.ParentInvitationProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.EnableAsync;
 
 @SpringBootApplication
+@EnableScheduling
+@EnableAsync
 @EnableConfigurationProperties({
                 AiProperties.class,
                 AuthProperties.class,

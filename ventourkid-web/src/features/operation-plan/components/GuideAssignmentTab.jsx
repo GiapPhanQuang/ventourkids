@@ -5,9 +5,37 @@ import { Plus, Search, Trash2, UserCog } from 'lucide-react'
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import { assignAccompanyingVehicle } from '../api/operationVehicleApi'
+import { searchTourGuideAvailability } from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
-import { getTourGuide, listTourGuides, updateTourGuide } from '../../resource/api/tourGuideApi'
+import { getTourGuide, updateTourGuide } from '../../resource/api/tourGuideApi'
+
+function availabilityBadge(guide) {
+  const status = guide.availabilityStatus || 'AVAILABLE'
+  if (status === 'IN_PROGRESS') {
+    return {
+      label: 'Đang thực thi',
+      className: 'bg-red-100 text-red-800 border-red-200',
+    }
+  }
+  if (status === 'TIME_OVERLAP') {
+    return {
+      label: 'Trùng giờ',
+      className: 'bg-orange-100 text-orange-800 border-orange-200',
+    }
+  }
+  if (status === 'ASSIGNED') {
+    return {
+      label: 'Đã gán tour khác',
+      className: 'bg-amber-100 text-amber-900 border-amber-200',
+    }
+  }
+  return {
+    label: 'Rảnh',
+    className: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  }
+}
 
 /**
  * HDV không thuộc biên chế công ty NHƯNG vẫn làm việc lặp lại với công ty nhiều chuyến — nên vẫn
@@ -16,21 +44,24 @@ import { getTourGuide, listTourGuides, updateTourGuide } from '../../resource/ap
  * userProfileId — giống cách Xe là 1 dòng operation_vehicle có thể link về registry xe (2026-07-24,
  * sửa lại theo góp ý: chia khối Card như VehiclesTab, cho nhập thêm info ngoài tên+SĐT).
  */
-function VehiclePicker({ value, vehicles, canEdit, onChange }) {
+function VehiclePicker({ value, vehicles, canEdit, onChange, busy = false }) {
   return (
-    <select
-      value={value || ''}
-      disabled={!canEdit}
-      onChange={(e) => onChange(e.target.value || null)}
-      className="w-40 shrink-0 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50"
-    >
-      <option value="">Chưa xếp xe</option>
-      {vehicles.map((v) => (
-        <option key={v.id} value={v.id}>
-          {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
-        </option>
-      ))}
-    </select>
+    <span className="inline-flex items-center gap-1.5">
+      {busy ? <InlineSpinner size={12} /> : null}
+      <select
+        value={value || ''}
+        disabled={!canEdit || busy}
+        onChange={(e) => onChange(e.target.value || null)}
+        className="w-40 shrink-0 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50"
+      >
+        <option value="">{busy ? 'Đang xếp xe…' : 'Chưa xếp xe'}</option>
+        {vehicles.map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+          </option>
+        ))}
+      </select>
+    </span>
   )
 }
 
@@ -53,6 +84,8 @@ function GuideCard({ adult, plan, canEdit, reload }) {
   const [loadingProfile, setLoadingProfile] = useState(Boolean(adult.userProfileId))
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [saving, setSaving] = useState(false)
+  const [assigningVehicle, setAssigningVehicle] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (!adult.userProfileId) {
@@ -94,21 +127,27 @@ function GuideCard({ adult, plan, canEdit, reload }) {
   }
 
   const handleDelete = async () => {
+    setDeleting(true)
     try {
       await rosterApi.deleteAccompanying(plan.bookingId, adult.id)
       toast.success('Đã xoá HDV khỏi chuyến.')
       reload()
     } catch (error) {
       toast.error(error?.message || 'Xoá không thành công.')
+    } finally {
+      setDeleting(false)
     }
   }
 
   const handleVehicleChange = async (vehicleId) => {
+    setAssigningVehicle(true)
     try {
       await assignAccompanyingVehicle(plan.id, adult.id, { operationVehicleId: vehicleId })
       reload()
     } catch (error) {
       toast.error(error?.message || 'Xếp xe không thành công.')
+    } finally {
+      setAssigningVehicle(false)
     }
   }
 
@@ -123,8 +162,13 @@ function GuideCard({ adult, plan, canEdit, reload }) {
           </p>
         </div>
         {canEdit && (
-          <button onClick={handleDelete} className="shrink-0 text-neutral-400 hover:text-red-500" title="Xoá HDV">
-            <Trash2 size={15} />
+          <button
+            onClick={handleDelete}
+            disabled={deleting}
+            className="shrink-0 text-neutral-400 hover:text-red-500 disabled:opacity-50"
+            title="Xoá HDV"
+          >
+            {deleting ? <InlineSpinner size={14} /> : <Trash2 size={15} />}
           </button>
         )}
       </div>
@@ -198,11 +242,19 @@ function GuideCard({ adult, plan, canEdit, reload }) {
           value={adult.operationVehicleId}
           vehicles={plan.vehicles}
           canEdit={canEdit}
+          busy={assigningVehicle}
           onChange={handleVehicleChange}
         />
         {canEdit && profile && (
           <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
-            Lưu
+            {saving ? (
+              <>
+                <InlineSpinner size={12} className="border-t-white" />
+                Đang lưu…
+              </>
+            ) : (
+              'Lưu'
+            )}
           </Button>
         )}
       </div>
@@ -223,6 +275,7 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
   const [newGuideCode, setNewGuideCode] = useState('')
   const [newVehicleId, setNewVehicleId] = useState('')
   const [creating, setCreating] = useState(false)
+  const [addingGuideId, setAddingGuideId] = useState(null)
 
   useEffect(() => {
     const term = keyword.trim()
@@ -233,16 +286,23 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
         return
       }
       setSearching(true)
-      listTourGuides({ status: 'ACTIVE', keyword: term })
+      searchTourGuideAvailability(plan.id, { keyword: term })
         .then((results) => setSearchResults(results.filter((g) => !linkedProfileIds.has(g.id))))
         .catch(() => setSearchResults([]))
         .finally(() => setSearching(false))
     }, 300)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyword])
+  }, [keyword, plan.id])
 
   const handleSelectExisting = async (guide) => {
+    if (!guide.available) {
+      const ok = window.confirm(
+        `${guide.fullName}: ${guide.summary || 'Đang bận tour khác'}.\nVẫn thêm vào chuyến này?`,
+      )
+      if (!ok) return
+    }
+    setAddingGuideId(guide.id)
     try {
       await rosterApi.addPlanGuide(plan.bookingId, { registryGuideId: guide.id })
       toast.success(`Đã thêm ${guide.fullName} vào chuyến.`)
@@ -251,6 +311,8 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
       reload()
     } catch (error) {
       toast.error(error?.message || 'Thêm HDV không thành công.')
+    } finally {
+      setAddingGuideId(null)
     }
   }
 
@@ -290,7 +352,9 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
     <div className="space-y-4">
       <p className="text-xs text-neutral-500">
         HDV không thuộc biên chế công ty nhưng vẫn lưu vào danh mục để dùng lại cho các chuyến sau. Không bắt
-        buộc mỗi xe phải có đúng 1 HDV — xe nào không cần cứ để trống (vd xe đã đủ 45 chỗ học sinh + giáo viên).
+        buộc mỗi xe phải có HDV — xe nào không cần cứ để trống. Xếp HDV lên xe là đủ (không cần gán HDV chính).
+        Khi tìm HDV, hệ thống hiện trạng thái <span className="font-medium">Rảnh / Đã gán / Trùng giờ / Đang
+        thực thi</span> theo các tour khác (PICKUP→DROPOFF).
       </p>
 
       {canEdit && (
@@ -304,25 +368,52 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
                 placeholder="Tìm theo tên, SĐT, mã HDV..."
                 className="w-full text-sm outline-none"
               />
+              {searching ? <InlineSpinner size={12} /> : null}
             </div>
             {keyword.trim().length >= 2 && (
-              <div className="absolute z-10 mt-1 w-full rounded-lg border border-neutral-200 bg-white shadow-lg">
+              <div className="absolute z-10 mt-1 w-[22rem] max-w-[90vw] rounded-lg border border-neutral-200 bg-white shadow-lg">
                 {searching ? (
-                  <p className="px-3 py-2 text-xs text-neutral-400">Đang tìm...</p>
+                  <p className="flex items-center gap-2 px-3 py-2 text-xs text-neutral-400">
+                    <InlineSpinner size={12} />
+                    Đang tìm...
+                  </p>
                 ) : searchResults.length > 0 ? (
-                  searchResults.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => handleSelectExisting(g)}
-                      className="block w-full px-3 py-2 text-left text-sm hover:bg-neutral-50"
-                    >
-                      <span className="font-medium text-neutral-900">{g.fullName}</span>
-                      <span className="ml-1.5 text-xs text-neutral-500">
-                        {g.guideCode} · {g.phoneNumber}
-                      </span>
-                    </button>
-                  ))
+                  searchResults.map((g) => {
+                    const badge = availabilityBadge(g)
+                    const adding = addingGuideId === g.id
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        disabled={Boolean(addingGuideId)}
+                        onClick={() => handleSelectExisting(g)}
+                        className="block w-full border-b border-neutral-100 px-3 py-2.5 text-left last:border-b-0 hover:bg-neutral-50 disabled:opacity-60"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-medium text-neutral-900">{g.fullName}</span>
+                            <span className="ml-1.5 text-xs text-neutral-500">
+                              {g.guideCode} · {g.phoneNumber}
+                            </span>
+                            {g.summary ? (
+                              <p className="mt-0.5 text-[11px] leading-snug text-neutral-500">{g.summary}</p>
+                            ) : null}
+                            {adding ? (
+                              <p className="mt-1 flex items-center gap-1.5 text-[11px] text-sky-700">
+                                <InlineSpinner size={10} />
+                                Đang thêm…
+                              </p>
+                            ) : null}
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+                      </button>
+                    )
+                  })
                 ) : (
                   <p className="px-3 py-2 text-xs text-neutral-400">Không tìm thấy HDV phù hợp.</p>
                 )}
@@ -370,11 +461,20 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
           </label>
           <Button
             size="sm"
-            icon={<Plus size={14} />}
             onClick={handleCreateNew}
             disabled={!newFullName.trim() || !newPhone.trim() || creating}
           >
-            Lưu
+            {creating ? (
+              <>
+                <InlineSpinner size={12} className="border-t-white" />
+                Đang thêm…
+              </>
+            ) : (
+              <>
+                <Plus size={14} />
+                Lưu
+              </>
+            )}
           </Button>
         </Card>
       )}

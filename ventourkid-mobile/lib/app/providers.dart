@@ -4,6 +4,9 @@ import '../core/network/dio_client.dart';
 import '../core/device/device_id_provider.dart';
 import '../core/storage/secure_token_storage.dart';
 import '../core/storage/token_storage.dart';
+import '../features/ai_assistant/data/datasources/ai_assistant_remote_data_source.dart';
+import '../features/ai_assistant/presentation/viewmodels/ai_assistant_view_model.dart';
+import '../features/ai_assistant/presentation/viewmodels/ai_assistant_view_state.dart';
 import '../features/auth/data/datasources/auth_remote_data_source.dart';
 import '../features/auth/data/datasources/google_sign_in_service.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
@@ -21,7 +24,6 @@ import '../features/livestream/presentation/viewmodels/livestream_view_model.dar
 import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
 import '../features/media/data/datasources/media_activity_local_data_source.dart';
 import '../features/media/data/datasources/media_remote_data_source.dart';
-import '../features/newsfeed/data/datasources/newsfeed_metadata_local_data_source.dart';
 import '../features/newsfeed/data/datasources/newsfeed_remote_data_source.dart';
 
 import '../features/parent/data/datasources/parent_dashboard_local_data_source.dart';
@@ -43,6 +45,7 @@ import '../features/incident/data/repositories/incident_repository_impl.dart';
 import '../features/incident/domain/repositories/incident_repository.dart';
 import '../features/incident/presentation/viewmodels/incident_view_model.dart';
 import '../features/incident/presentation/viewmodels/incident_view_state.dart';
+import '../features/tour_closing/data/datasources/tour_closing_remote_data_source.dart';
 import '../features/notification/data/datasources/notification_remote_data_source.dart';
 import '../features/notification/data/datasources/notification_remote_data_source_impl.dart';
 import '../features/notification/data/services/push_notification_service.dart';
@@ -165,10 +168,6 @@ final newsfeedRemoteDataSourceProvider = Provider<NewsfeedRemoteDataSource>((
   return NewsfeedRemoteDataSourceImpl(ref.watch(dioClientProvider));
 });
 
-final newsfeedMetadataLocalDataSourceProvider =
-    Provider<NewsfeedMetadataLocalDataSource>((ref) {
-      return const NewsfeedMetadataLocalDataSourceImpl();
-    });
 
 final attendanceRemoteDataSourceProvider = Provider<AttendanceRemoteDataSource>(
   (ref) {
@@ -217,6 +216,10 @@ final incidentViewModelProvider =
       (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
     );
 
+final tourClosingRemoteDataSourceProvider = Provider<TourClosingRemoteDataSource>(
+  (ref) => TourClosingRemoteDataSource(ref.watch(dioClientProvider)),
+);
+
 // ─── Notifications (shared with web inbox API) ──────────────────────────────
 
 final notificationRemoteDataSourceProvider =
@@ -242,3 +245,18 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((ref) 
     deviceIdProvider: ref.watch(deviceIdProvider),
   );
 });
+
+// ─── AI Assistant ───────────────────────────────────────────────────────────
+
+final aiAssistantRemoteDataSourceProvider =
+    Provider<AiAssistantRemoteDataSource>((ref) {
+  return AiAssistantRemoteDataSourceImpl(ref.watch(dioClientProvider));
+});
+
+final aiAssistantViewModelProvider =
+    StateNotifierProvider.autoDispose<AiAssistantViewModel, AiAssistantViewState>(
+  (ref) => AiAssistantViewModel(
+    remoteDataSource: ref.watch(aiAssistantRemoteDataSourceProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+  ),
+);

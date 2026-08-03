@@ -13,6 +13,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -108,5 +109,19 @@ public class BlogPost {
     public List<Map<String, Object>> getMedia() { return media; }
     public void setMedia(List<Map<String, Object>> media) {
         this.media = media != null ? media : new ArrayList<>();
+    }
+
+    /**
+     * Cùng cấu trúc với tour_media.interactions: {"likes": [{accountId, likedAt}],
+     * "comments": [{id, accountId, content, createdAt}]}. Lượt thích tính theo account,
+     * không phải cờ bật/tắt trên bài viết.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "interactions", nullable = false, columnDefinition = "jsonb")
+    private Map<String, Object> interactions = new LinkedHashMap<>();
+
+    public Map<String, Object> getInteractions() { return interactions; }
+    public void setInteractions(Map<String, Object> interactions) {
+        this.interactions = interactions == null ? new LinkedHashMap<>() : interactions;
     }
 }

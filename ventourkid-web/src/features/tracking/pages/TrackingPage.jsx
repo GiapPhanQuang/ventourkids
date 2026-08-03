@@ -129,7 +129,6 @@ function LocationDetails({ location }) {
     ['Ghi nhận', formatTime(location.recordedAt, true)],
     ['Độ trễ', location.lastSeenAgeSeconds == null ? '-' : `${location.lastSeenAgeSeconds} giây`],
     ['Độ chính xác', location.accuracyMeters == null ? '-' : `${Math.round(location.accuracyMeters)} m`],
-    ['Tốc độ', location.speedKph == null ? '-' : `${Number(location.speedKph).toFixed(1)} km/h`],
     ['Pin', location.batteryLevel == null ? '-' : `${location.batteryLevel}%`],
     ['Chất lượng', location.qualityStatus || '-'],
   ]

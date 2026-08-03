@@ -22,6 +22,7 @@ import com.ventourkids.features.identity.repository.AuditLogRepository;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
+import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -62,18 +63,18 @@ class TourMediaServiceTest {
     private final FaceVectorService faceVectorService = mock(FaceVectorService.class);
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+    private final NotificationService notificationService = mock(NotificationService.class);
+    private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver =
+            mock(com.ventourkids.common.identity.AccountDisplayNameResolver.class);
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
+    private TourMediaService serviceWithKafka;
+    private com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
     private final List<MediaFaceMatch> savedFaceMatches = new ArrayList<>();
 
-    @BeforeEach
-    void setUp() {
-        com.ventourkids.features.authorization.service.ConsentGateService consentGateService =
-                mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
-        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
-        savedFaceMatches.clear();
-        service = new TourMediaService(
+    private TourMediaService buildService(boolean kafkaEnabled) {
+        return new TourMediaService(
                 tourMediaRepository,
                 mediaFaceMatchRepository,
                 auditLogRepository,
@@ -88,9 +89,23 @@ class TourMediaServiceTest {
                 kafkaEventPublisher,
                 new MediaMetrics(meterRegistry),
                 jdbcTemplate,
-                false,
+                notificationService,
+                kafkaEnabled,
                 true,
-                consentGateService);
+                consentGateService,
+                accountDisplayNameResolver);
+    }
+
+    @BeforeEach
+    void setUp() {
+        consentGateService = mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
+        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
+        savedFaceMatches.clear();
+        // Kafka tắt: xử lý khuôn mặt chạy inline (shouldProcessImageInline) — mặc định cho hầu hết test.
+        service = buildService(false);
+        // Kafka bật: publishMediaEvent/publishSearchOutbox thoát sớm khi tắt Kafka, nên các test
+        // assert sự kiện media phải dùng instance này.
+        serviceWithKafka = buildService(true);
 
         when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {
             TourMedia media = invocation.getArgument(0);
@@ -183,6 +198,8 @@ class TourMediaServiceTest {
                 file);
 
         assertThat(response.mediaType()).isEqualTo(MediaType.IMAGE);
+        // Không còn duyệt trước khi hiển thị: media lên là APPROVED ngay.
+        assertThat(savedMedia.get().getStatus()).isEqualTo(MediaStatus.APPROVED);
         assertThat(response.faceProcessingStatus()).isEqualTo(FaceProcessingStatus.COMPLETED);
         assertThat(response.detectedFaceCount()).isEqualTo(1);
         assertThat(response.faceMatches().get(0).studentId()).isEqualTo(studentId);
@@ -323,7 +340,7 @@ class TourMediaServiceTest {
         when(mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId()))
                 .thenReturn("https://cdn.example/media.jpg");
 
-        MediaItemResponse response = service.moderate(
+        MediaItemResponse response = serviceWithKafka.moderate(
                 actorId,
                 Set.of("MEDIA_MODERATE"),
                 mediaId,
@@ -341,14 +358,150 @@ class TourMediaServiceTest {
     void myChildTimelineCanSearchByStudentName() {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
+        UUID checkpointId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
         when(tourMediaRepository.findVisibleMediaForStudentName(
                 eq(tourId),
                 eq("nguyen"),
                 isNull(),
+                isNull(),
+                eq(checkpointId),
                 any(),
                 eq(new BigDecimal("0.72")),
                 eq(pageable)))
+                .thenReturn(Page.empty(pageable));
+
+        service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                null,
+                " Nguyen ",
+                null,
+                checkpointId,
+                pageable);
+
+        verify(tourMediaRepository).findVisibleMediaForStudentName(
+                eq(tourId),
+                eq("nguyen"),
+                isNull(),
+                isNull(),
+                eq(checkpointId),
+                any(),
+                eq(new BigDecimal("0.72")),
+                eq(pageable));
+    }
+
+    @Test
+    void myChildTimelineSkipsConsentGateForSearchAllStudentsActor() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(false);
+        when(tourMediaRepository.findVisibleMediaForStudent(
+                eq(tourId), eq(studentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable)))
+                .thenReturn(Page.empty(pageable));
+
+        service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW", "MEDIA_SEARCH_ALL_STUDENTS"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                studentId,
+                null,
+                null,
+                null,
+                pageable);
+
+        verify(tourMediaRepository).findVisibleMediaForStudent(
+                eq(tourId), eq(studentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable));
+    }
+
+    @Test
+    void myChildTimelineStillEnforcesConsentGateForParents() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID linkedStudentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(false);
+        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+                .thenReturn(List.of(linkedStudentId));
+
+        assertThatThrownBy(() -> service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                linkedStudentId,
+                null,
+                null,
+                null,
+                pageable))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("MEDIA_VISIBILITY");
+    }
+
+    @Test
+    void myChildTimelineRejectsNameSearchWithoutSearchAllStudents() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+
+        assertThatThrownBy(() -> service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                null,
+                "Nguyen",
+                null,
+                null,
+                pageable))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("own child");
+
+        verify(tourMediaRepository, never()).findVisibleMediaForStudentName(
+                any(), anyString(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void myChildTimelineRejectsStudentThatIsNotALinkedChild() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID otherStudentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+                .thenReturn(List.of(UUID.randomUUID()));
+
+        assertThatThrownBy(() -> service.getTourTimeline(
+                actorId,
+                Set.of("MEDIA_VIEW"),
+                tourId,
+                MediaTimelineFilter.MY_CHILD,
+                otherStudentId,
+                null,
+                null,
+                null,
+                pageable))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("own child");
+    }
+
+    @Test
+    void myChildTimelineResolvesTheSingleLinkedChildForAParent() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID linkedStudentId = UUID.randomUUID();
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
+                .thenReturn(List.of(linkedStudentId));
+        when(tourMediaRepository.findVisibleMediaForStudent(
+                eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable)))
                 .thenReturn(Page.empty(pageable));
 
         service.getTourTimeline(
@@ -357,17 +510,14 @@ class TourMediaServiceTest {
                 tourId,
                 MediaTimelineFilter.MY_CHILD,
                 null,
-                " Nguyen ",
+                "Bat ky ten nao",
+                null,
                 null,
                 pageable);
 
-        verify(tourMediaRepository).findVisibleMediaForStudentName(
-                eq(tourId),
-                eq("nguyen"),
-                isNull(),
-                any(),
-                eq(new BigDecimal("0.72")),
-                eq(pageable));
+        verify(tourMediaRepository).findVisibleMediaForStudent(
+                eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable));
     }
 
     @Test
@@ -379,7 +529,7 @@ class TourMediaServiceTest {
         when(mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId()))
                 .thenReturn("https://cdn.example/media.jpg");
 
-        MediaItemResponse response = service.hideByPolicy(
+        MediaItemResponse response = serviceWithKafka.hideByPolicy(
                 actorId,
                 Set.of("MEDIA_MODERATE"),
                 mediaId,
@@ -446,7 +596,7 @@ class TourMediaServiceTest {
         when(faceVectorService.lookupRosterStudentDisplayName(matchedStudentId)).thenReturn("Tran Match");
         when(faceVectorService.lookupRosterStudentDisplayName(lowConfidenceStudentId)).thenReturn("Tran Low");
 
-        service.processUploadedMediaFaces(mediaId);
+        serviceWithKafka.processUploadedMediaFaces(mediaId);
 
         assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.COMPLETED);
         assertThat(savedFaceMatches)
@@ -473,7 +623,7 @@ class TourMediaServiceTest {
         metadata.setOriginalFilename("post-cover.jpg");
         when(documentMetadataRepository.findById(media.getDocumentMetadataId())).thenReturn(Optional.of(metadata));
 
-        service.processUploadedMediaFaces(mediaId);
+        serviceWithKafka.processUploadedMediaFaces(mediaId);
 
         assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.NOT_REQUIRED);
         assertThat(savedFaceMatches).isEmpty();

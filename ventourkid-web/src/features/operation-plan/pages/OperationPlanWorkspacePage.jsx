@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { FileText, Flag, Play } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
+import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { useAuthStore } from '../../auth/store/authStore'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import {
-  completeOperationPlan,
   getOperationPlan,
   startOperationPlan,
   submitOperationPlanForReview,
@@ -24,20 +24,25 @@ import {
 } from '../../booking/utils/bookingChannel'
 import { STATUS_LABELS } from '../constants'
 import OverviewTab from '../components/OverviewTab'
-import CheckpointsTab from '../components/CheckpointsTab'
-import VehiclesTab from '../components/VehiclesTab'
-import GuideAssignmentTab from '../components/GuideAssignmentTab'
-import AccompanyingTab from '../components/AccompanyingTab'
-import NotesTab from '../components/NotesTab'
-import PrepTasksTab from '../components/PrepTasksTab'
-import InsuranceTab from '../components/InsuranceTab'
-import ReadyCheckTab from '../components/ReadyCheckTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
 import OpPlanTabs from '../components/OpPlanTabs'
 import OpPlanWorkflowStepper from '../components/OpPlanWorkflowStepper'
-import { OpPlanPageSkeleton } from '../components/OpPlanLoadingSkeleton'
+import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import { buildWorkspaceTabs } from '../components/opPlanUi'
+import ConsentStatusPanel from '../components/ConsentStatusPanel'
+
+// Keep the first navigation focused on the overview. Each operational tool is
+// downloaded only when its tab is opened, rather than blocking the workspace.
+const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
+const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
+const GuideAssignmentTab = lazy(() => import('../components/GuideAssignmentTab'))
+const AccompanyingTab = lazy(() => import('../components/AccompanyingTab'))
+const NotesTab = lazy(() => import('../components/NotesTab'))
+const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
+const InsuranceTab = lazy(() => import('../components/InsuranceTab'))
+const ReadyCheckTab = lazy(() => import('../components/ReadyCheckTab'))
+const ClosingTab = lazy(() => import('../components/ClosingTab'))
 
 function OperationPlanWorkspacePage() {
   const { id } = useParams()
@@ -50,11 +55,13 @@ function OperationPlanWorkspacePage() {
   const [accompanying, setAccompanying] = useState([])
   const [studentTotalActive, setStudentTotalActive] = useState(0)
   const [faceEnrolledCount, setFaceEnrolledCount] = useState(0)
+  const [loadingBooking, setLoadingBooking] = useState(false)
+  const [loadingRosterStats, setLoadingRosterStats] = useState(false)
+  const [loadingAccompanying, setLoadingAccompanying] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [starting, setStarting] = useState(false)
-  const [completing, setCompleting] = useState(false)
   const [contractDrawerOpen, setContractDrawerOpen] = useState(false)
 
   const reload = useCallback(async () => {
@@ -62,7 +69,13 @@ function OperationPlanWorkspacePage() {
       const detail = await getOperationPlan(id)
       setPlan(detail)
       if (detail.bookingId) {
-        getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
+        setLoadingBooking(true)
+        setLoadingRosterStats(true)
+        setLoadingAccompanying(true)
+        getBooking(detail.bookingId)
+          .then(setBooking)
+          .catch(() => setBooking(null))
+          .finally(() => setLoadingBooking(false))
         rosterApi
           .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
           .then((page) => {
@@ -73,10 +86,12 @@ function OperationPlanWorkspacePage() {
             setStudentTotalActive(0)
             setFaceEnrolledCount(0)
           })
+          .finally(() => setLoadingRosterStats(false))
         rosterApi
           .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
           .then(setAccompanying)
           .catch(() => setAccompanying([]))
+          .finally(() => setLoadingAccompanying(false))
       }
       return detail
     } catch (error) {
@@ -130,46 +145,19 @@ function OperationPlanWorkspacePage() {
     }
   }
 
-  const handleComplete = async () => {
-    if (!window.confirm('Xác nhận hoàn tất chuyến? Trạng thái sẽ chuyển sang COMPLETED.')) return
-    setCompleting(true)
-    try {
-      await completeOperationPlan(id, { reason: 'Hoàn tất thủ công từ workspace' })
-      toast.success('Đã hoàn tất chuyến (COMPLETED).')
-      reload()
-    } catch (error) {
-      if (
-        canVerifyInsurance &&
-        error?.details?.code === 'OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE'
-      ) {
-        const reason = window.prompt(
-          'Còn điểm danh bắt buộc chưa hoàn thành. Nhập lý do manager override:',
-        )
-        if (reason?.trim()) {
-          try {
-            await completeOperationPlan(id, {
-              reason: reason.trim(),
-              overrideRequiredItems: true,
-            })
-            toast.success('Đã hoàn tất chuyến bằng manager override.')
-            reload()
-            return
-          } catch (overrideError) {
-            toast.error(overrideError?.message || 'Manager override không thành công.')
-            return
-          }
-        }
-      }
-      toast.error(error?.message || 'Không hoàn tất được chuyến.')
-    } finally {
-      setCompleting(false)
-    }
+  const handleComplete = () => {
+    setTab('Báo cáo sau tour')
+    toast.message('Mở tab Báo cáo sau tour — xem checklist & báo cáo vận hành (WF5).')
   }
 
   const workspaceTabs = useMemo(() => {
     if (!plan) return []
     const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE' && t.status !== 'NOT_APPLICABLE').length
-    return buildWorkspaceTabs({ includeInsurance: Boolean(plan.rosterLockedAt) }).map((t) =>
+    const includeClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
+    return buildWorkspaceTabs({
+      includeInsurance: Boolean(plan.rosterLockedAt),
+      includeClosing,
+    }).map((t) =>
       t.id === 'Chuẩn bị' && importantPending > 0 ? { ...t, badge: importantPending } : t,
     )
   }, [plan])
@@ -180,7 +168,7 @@ function OperationPlanWorkspacePage() {
 
   const canEdit = plan.status === 'PLANNING'
   const canStart = plan.status === 'READY'
-  const canComplete = plan.status === 'IN_PROGRESS'
+  const showClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
   const showOpsLinks = ['READY', 'IN_PROGRESS', 'COMPLETED'].includes(plan.status)
 
   const tabProps = {
@@ -193,6 +181,8 @@ function OperationPlanWorkspacePage() {
     canOverrideCompletion: canVerifyInsurance,
     studentTotalActive,
     faceEnrolledCount,
+    loadingRosterStats,
+    loadingAccompanying,
     onStatsChange: ({ totalActive, faceEnrolledCount: enrolled }) => {
       if (totalActive != null) setStudentTotalActive(totalActive)
       if (enrolled != null) setFaceEnrolledCount(enrolled)
@@ -223,17 +213,29 @@ function OperationPlanWorkspacePage() {
             </Button>
             {canEdit ? (
               <Button size="sm" onClick={handleSubmit} disabled={submitting}>
-                {submitting ? 'Đang gửi…' : 'Gửi duyệt'}
+                {submitting ? (
+                  <>
+                    <InlineSpinner size={12} className="border-t-white" />
+                    Đang gửi…
+                  </>
+                ) : (
+                  'Gửi duyệt'
+                )}
               </Button>
             ) : null}
             {canStart ? (
-              <Button size="sm" icon={<Play size={14} />} onClick={handleStart} disabled={starting}>
+              <Button
+                size="sm"
+                icon={starting ? <InlineSpinner size={14} className="border-t-white" /> : <Play size={14} />}
+                onClick={handleStart}
+                disabled={starting}
+              >
                 {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
               </Button>
             ) : null}
-            {canComplete ? (
-              <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete} disabled={completing}>
-                {completing ? 'Đang hoàn tất…' : 'Hoàn tất chuyến'}
+            {showClosing ? (
+              <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete}>
+                Báo cáo sau tour
               </Button>
             ) : null}
           </>
@@ -241,7 +243,7 @@ function OperationPlanWorkspacePage() {
       />
 
       <OpPlanWorkflowStepper status={plan.status} />
-      <BookingSummaryHeader booking={booking} />
+      {loadingBooking ? <OpPlanTabSkeleton label="Đang tải thông tin booking…" /> : <BookingSummaryHeader booking={booking} />}
 
       {booking && bookingRequiresPhoneProxy(booking) ? (
         <OpPlanAlertBanner
@@ -269,6 +271,8 @@ function OperationPlanWorkspacePage() {
         </OpPlanAlertBanner>
       ) : null}
 
+      {plan.rosterLockedAt ? <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} /> : null}
+
       {showOpsLinks ? (
         <OpPlanAlertBanner variant="ops" title="Vận hành thời gian thực">
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -281,21 +285,21 @@ function OperationPlanWorkspacePage() {
             {canStart ? (
               <button
                 type="button"
-                className="font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleStart}
                 disabled={starting}
               >
-                Bắt đầu chuyến
+                {starting ? <InlineSpinner size={12} /> : null}
+                {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
               </button>
             ) : null}
-            {canComplete ? (
+            {showClosing ? (
               <button
                 type="button"
-                className="font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleComplete}
-                disabled={completing}
               >
-                Hoàn tất chuyến
+                Báo cáo sau tour
               </button>
             ) : null}
           </span>
@@ -306,14 +310,17 @@ function OperationPlanWorkspacePage() {
 
       <div className="mt-6" role="tabpanel">
         {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
-        {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-        {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
-        {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
-        {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
-        {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
-        {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
-        {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
-        {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+        <Suspense fallback={<OpPlanTabSkeleton />}>
+          {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
+          {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
+          {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
+          {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
+          {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
+          {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
+          {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
+          {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+          {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
+        </Suspense>
       </div>
 
       <ContractDrawer

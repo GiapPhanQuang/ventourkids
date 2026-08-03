@@ -4,15 +4,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "email")
 public record EmailProperties(
-        Otp otp,
-        Sendgrid sendgrid
+        Otp otp
 ) {
     public Otp otp() {
         return otp == null ? new Otp("", "", "", "", "", "", "", "", "", "", "") : otp;
-    }
-
-    public Sendgrid sendgrid() {
-        return sendgrid == null ? new Sendgrid("", "") : sendgrid;
     }
 
     public record Otp(
@@ -89,15 +84,4 @@ public record EmailProperties(
         }
     }
 
-    public record Sendgrid(
-            String apiKey,
-            String dataResidency
-    ) {
-        public String resolvedDataResidency() {
-            if (dataResidency == null || dataResidency.isBlank()) {
-                return "";
-            }
-            return dataResidency.trim().toLowerCase();
-        }
-    }
 }

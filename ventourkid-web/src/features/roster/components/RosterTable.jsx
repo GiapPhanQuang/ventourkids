@@ -227,7 +227,7 @@ export function RosterTable({
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
             <TextField
               label="Tìm kiếm học sinh"
-              placeholder="Nhập họ tên (masked), SĐT, lớp..."
+              placeholder="Nhập họ tên, SĐT, lớp..."
               size="small"
               fullWidth
               value={studentFilters.query}
@@ -405,11 +405,11 @@ export function RosterTable({
                     </TableCell>
 
                     <TableCell>
-                      {student.parentPhoneMasked || student.parentPhone ? (
+                      {student.parentPhone || student.parentPhoneMasked ? (
                         <Stack direction="row" spacing={0.5} alignItems="center">
                           <PhoneOutlinedIcon sx={{ color: 'text.secondary', fontSize: 15 }} />
                           <Typography variant="body2" fontWeight={600} color="text.primary">
-                            {student.parentPhoneMasked || student.parentPhone}
+                            {student.parentPhone || student.parentPhoneMasked}
                           </Typography>
                         </Stack>
                       ) : (

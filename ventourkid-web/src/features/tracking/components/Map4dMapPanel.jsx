@@ -162,11 +162,15 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
 
       validLocations.forEach((location, index) => {
         const state = getStateMeta(location.signalStatus)
+        const el = document.createElement('div')
+        const labelText = location.targetType === 'SELECTED_STUDENT' ? 'H' : `X${index + 1}`
+        el.innerHTML = `<div style="width: 32px; height: 32px; background: ${state.color || '#1976d2'}; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); cursor: pointer;">${labelText}</div>`
+        
         const marker = new map4d.Marker({
           map,
           position: coordinateOf(location),
           title: `${state.label} | Pin ${location.batteryLevel ?? '-'}% | ${timeLabel(location.recordedAt)}`,
-          label: location.targetType === 'SELECTED_STUDENT' ? 'H' : `X${index + 1}`,
+          iconView: el,
           zIndex: 100 + index,
         })
         marker.setMap?.(map)

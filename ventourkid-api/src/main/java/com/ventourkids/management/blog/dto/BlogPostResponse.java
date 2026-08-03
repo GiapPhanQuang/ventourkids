@@ -18,6 +18,7 @@ public record BlogPostResponse(
         BlogPostStatus status,
         Instant publishedAt,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        BlogInteractionResponse interactions
 ) {
 }

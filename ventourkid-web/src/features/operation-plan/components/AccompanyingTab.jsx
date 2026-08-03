@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { MessageSquare, Users2 } from 'lucide-react'
+import { MessageSquare, Pencil, Plus, Trash2, Users2 } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
@@ -11,7 +11,9 @@ import { assignAccompanyingVehicle } from '../api/operationVehicleApi'
 import { rosterApi } from '../../roster/api/rosterApi'
 import { fieldInvitationApi } from '../../roster/api/parentInvitationApi'
 import InviteFieldAdultDialog from '../../roster/components/InviteFieldAdultDialog'
+import AccompanyingFormDialog from '../../roster/components/AccompanyingFormDialog'
 import { accompanyingRoleLabel } from '../../roster/constants'
+import { OpPlanTabSkeleton } from './OpPlanLoadingSkeleton'
 
 const INVITABLE_ROLES = new Set(['TEACHER', 'HOMEROOM_TEACHER', 'ACCOMPANYING_PARENT'])
 
@@ -50,6 +52,10 @@ function AccompanyingRow({
   onToggleSelect,
   inviteOutcome,
   dualRoleHint,
+  onEdit,
+  onDelete,
+  deleting,
+  canManage,
 }) {
   const invitable = INVITABLE_ROLES.has(adult.participantRole)
 
@@ -63,7 +69,7 @@ function AccompanyingRow({
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-neutral-100 py-2.5 last:border-0">
+    <div className="flex flex-col items-stretch justify-between gap-3 border-b border-neutral-100 py-2.5 last:border-0 sm:flex-row sm:items-center">
       <div className="flex min-w-0 items-start gap-2">
         {canInvite && invitable ? (
           <input
@@ -81,7 +87,7 @@ function AccompanyingRow({
           <p className="text-xs text-neutral-500">
             {accompanyingRoleLabel(adult.participantRole)}
             {adult.assignedClassName ? ` · ${adult.assignedClassName}` : ''}
-            {adult.phoneMasked ? ` · ${adult.phoneMasked}` : ''}
+            {adult.phone || adult.phoneMasked ? ` · ${adult.phone || adult.phoneMasked}` : ''}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
             {inviteOutcome ? (
@@ -97,21 +103,46 @@ function AccompanyingRow({
           </div>
         </div>
       </div>
-      <select
-        value={adult.operationVehicleId || ''}
-        disabled={!canEdit}
-        onChange={handleChange}
-        className="w-40 shrink-0 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50"
-      >
-        <option value="">Chưa xếp xe</option>
-        {plan.vehicles.map((v) => (
-          <option key={v.id} value={v.id}>
-            {v.externalLabel || v.vehicleType}
-            {v.plateNumber ? ` (${v.plateNumber})` : ''}
-            {v.externalLabel && v.vehicleType ? ` · ${v.vehicleType}` : ''}
-          </option>
-        ))}
-      </select>
+      <div className="flex shrink-0 items-center justify-end gap-1">
+        <select
+          value={adult.operationVehicleId || ''}
+          disabled={!canEdit}
+          onChange={handleChange}
+          className="w-full rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50 sm:w-40"
+        >
+          <option value="">Chưa xếp xe</option>
+          {plan.vehicles.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.externalLabel || v.vehicleType}
+              {v.plateNumber ? ` (${v.plateNumber})` : ''}
+              {v.externalLabel && v.vehicleType ? ` · ${v.vehicleType}` : ''}
+            </option>
+          ))}
+        </select>
+        {canManage ? (
+          <>
+            <button
+              type="button"
+              className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+              onClick={() => onEdit?.(adult)}
+              aria-label={`Sửa ${adult.fullName || adult.fullNameMasked}`}
+              title="Sửa"
+            >
+              <Pencil size={14} />
+            </button>
+            <button
+              type="button"
+              className="rounded-lg p-1.5 text-neutral-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              onClick={() => onDelete?.(adult)}
+              disabled={deleting}
+              aria-label={`Xoá ${adult.fullName || adult.fullNameMasked}`}
+              title="Xoá"
+            >
+              <Trash2 size={14} />
+            </button>
+          </>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -127,6 +158,10 @@ function ClassGroupedAdults({
   onToggleSelect,
   inviteStatusMap,
   dualRoleByAdultId,
+  onEdit,
+  onDelete,
+  deletingId,
+  canManage,
 }) {
   const groups = groupByClass(people)
 
@@ -134,47 +169,14 @@ function ClassGroupedAdults({
     return <p className="py-4 text-center text-xs text-neutral-400">{emptyText}</p>
   }
 
-  const assignClass = async (members, vehicleId) => {
-    if (!vehicleId) return
-    try {
-      await Promise.all(
-        members.map((a) => assignAccompanyingVehicle(plan.id, a.id, { operationVehicleId: vehicleId })),
-      )
-      toast.success(`Đã xếp ${members.length} người cùng lớp lên xe.`)
-      reload()
-    } catch (error) {
-      toast.error(error?.message || 'Xếp lớp không thành công.')
-    }
-  }
-
   return (
     <div className="mt-2 space-y-3">
       {groups.map(([className, members]) => (
         <div key={className}>
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
             <p className="text-xs font-semibold text-neutral-700">
               Lớp {className} · {members.length}
             </p>
-            {canEdit && (
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  const value = e.target.value
-                  e.target.value = ''
-                  void assignClass(members, value)
-                }}
-                className="rounded-lg border border-neutral-300 px-2 py-1 text-[11px]"
-              >
-                <option value="">Xếp cả lớp vào xe…</option>
-                {plan.vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.externalLabel || v.vehicleType}
-                    {v.plateNumber ? ` (${v.plateNumber})` : ''}
-                    {v.externalLabel && v.vehicleType ? ` · ${v.vehicleType}` : ''}
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
           {members.map((a) => (
             <AccompanyingRow
@@ -188,6 +190,10 @@ function ClassGroupedAdults({
               onToggleSelect={onToggleSelect}
               inviteOutcome={inviteStatusMap?.[a.id]}
               dualRoleHint={dualRoleByAdultId?.[a.id]}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              deleting={deletingId === a.id}
+              canManage={canManage}
             />
           ))}
         </div>
@@ -196,15 +202,25 @@ function ClassGroupedAdults({
   )
 }
 
-function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
+function AccompanyingTab({
+  plan,
+  accompanying,
+  canEdit,
+  canManageRoster = canEdit,
+  reload,
+  loadingAccompanying = false,
+}) {
   const user = useAuthStore((state) => state.user)
   const canInvite = canInviteParents(user)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [inviteStatusMap, setInviteStatusMap] = useState({})
   const [studentParentPhones, setStudentParentPhones] = useState(() => new Set())
   const [adultInviteModal, setAdultInviteModal] = useState({ open: false, isResend: false })
+  const [adultForm, setAdultForm] = useState({ open: false, adult: null })
+  const [deletingId, setDeletingId] = useState(null)
 
   const people = accompanying.filter((a) => a.participantRole !== 'TOUR_GUIDE')
+  const canManage = canManageRoster && !plan.rosterLockedAt
 
   const loadInviteStatuses = useCallback(async () => {
     if (!canInvite || !plan.id) {
@@ -236,7 +252,8 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
       })
       const phones = new Set()
       for (const s of data.content || []) {
-        if (s.parentPhoneMasked) phones.add(s.parentPhoneMasked)
+        const phone = s.parentPhone || s.parentPhoneMasked
+        if (phone) phones.add(phone)
       }
       setStudentParentPhones(phones)
     } catch {
@@ -254,7 +271,7 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
     const map = {}
     for (const a of people) {
       if (a.participantRole !== 'ACCOMPANYING_PARENT') continue
-      const phone = a.phoneMasked
+      const phone = a.phone || a.phoneMasked
       if (phone && studentParentPhones.has(phone)) {
         map[a.id] = 'Cũng là PH của HS trên chuyến'
       }
@@ -276,24 +293,64 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
     [people, selectedIds],
   )
 
+  const handleDelete = async (adult) => {
+    const name = adult.fullName || adult.fullNameMasked || 'người đi kèm này'
+    if (!window.confirm(`Xoá ${name} khỏi danh sách người đi kèm?`)) return
+    setDeletingId(adult.id)
+    try {
+      await rosterApi.deleteAccompanying(plan.bookingId, adult.id)
+      toast.success('Đã xoá người đi kèm.')
+      await reload?.()
+    } catch (error) {
+      toast.error(error?.message || 'Không xoá được người đi kèm.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   const listProps = {
     plan,
     canEdit,
+    canManage,
     reload,
     canInvite,
     selectedIds,
     onToggleSelect: toggleSelect,
     inviteStatusMap,
     dualRoleByAdultId,
+    onEdit: (adult) => setAdultForm({ open: true, adult }),
+    onDelete: handleDelete,
+    deletingId,
+  }
+
+  if (loadingAccompanying) {
+    return <OpPlanTabSkeleton label="Đang tải người đi kèm…" />
   }
 
   if (people.length === 0) {
     return (
-      <EmptyState
-        icon={Users2}
-        title="Chưa có người lớn đi kèm"
-        description='Người lớn đi kèm — import cùng file danh sách phân xe (nếu có dòng PH/GV) hoặc quản lý riêng tại đây. Phân xe xem tab Danh sách phân xe.'
-      />
+      <div className="space-y-3">
+        {canManage ? (
+          <div className="flex justify-end">
+            <Button size="sm" icon={<Plus size={14} />} onClick={() => setAdultForm({ open: true, adult: null })}>
+              Thêm người đi kèm
+            </Button>
+          </div>
+        ) : null}
+        <EmptyState
+          icon={Users2}
+          title="Chưa có người lớn đi kèm"
+          description='Người lớn đi kèm — import cùng file danh sách phân xe hoặc thêm phụ huynh/giáo viên trực tiếp tại đây.'
+        />
+        <AccompanyingFormDialog
+          open={adultForm.open}
+          bookingId={plan.bookingId}
+          vehicles={plan.vehicles}
+          adult={adultForm.adult}
+          onClose={() => setAdultForm({ open: false, adult: null })}
+          onSaved={reload}
+        />
+      </div>
     )
   }
 
@@ -305,27 +362,38 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
         <p className="text-xs text-neutral-500">
           Giáo viên/phụ huynh đi kèm — phân xe cùng học sinh qua tab Danh sách phân xe.
         </p>
-        {canInvite && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage ? (
             <Button
               size="sm"
-              variant="outline"
-              icon={<MessageSquare size={14} />}
-              disabled={selectedIds.size === 0}
-              onClick={() => setAdultInviteModal({ open: true, isResend: false })}
+              icon={<Plus size={14} />}
+              onClick={() => setAdultForm({ open: true, adult: null })}
             >
-              Mời cài app ({selectedIds.size})
+              Thêm người đi kèm
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={selectedIds.size === 0}
-              onClick={() => setAdultInviteModal({ open: true, isResend: true })}
-            >
-              Gửi lại
-            </Button>
-          </div>
-        )}
+          ) : null}
+          {canInvite && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<MessageSquare size={14} />}
+                disabled={selectedIds.size === 0}
+                onClick={() => setAdultInviteModal({ open: true, isResend: false })}
+              >
+                Mời cài app ({selectedIds.size})
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={selectedIds.size === 0}
+                onClick={() => setAdultInviteModal({ open: true, isResend: true })}
+              >
+                Gửi lại
+              </Button>
+            </>
+          )}
+        </div>
       </div>
       {unassigned.length > 0 && (
         <p className="rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
@@ -374,6 +442,14 @@ function AccompanyingTab({ plan, accompanying, canEdit, reload }) {
           }}
         />
       )}
+      <AccompanyingFormDialog
+        open={adultForm.open}
+        bookingId={plan.bookingId}
+        vehicles={plan.vehicles}
+        adult={adultForm.adult}
+        onClose={() => setAdultForm({ open: false, adult: null })}
+        onSaved={reload}
+      />
     </div>
   )
 }

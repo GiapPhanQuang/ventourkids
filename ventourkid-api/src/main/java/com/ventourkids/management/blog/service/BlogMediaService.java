@@ -26,6 +26,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -116,6 +117,14 @@ public class BlogMediaService {
         }
     }
 
+    @Transactional
+    public List<BlogMediaUploadResponse> uploadBatch(List<MultipartFile> files, BlogMediaUsage usage, UUID actorId) {
+        validateBatch(files);
+        return files.stream()
+                .map(file -> upload(file, usage, actorId))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public String generatePublicUrl(UUID assetId) {
         BlogMediaAssetJson asset = blogMediaLibraryStore.findById(assetId)
@@ -170,6 +179,17 @@ public class BlogMediaService {
         } catch (IOException exception) {
             throw new AppException("BLOG_MEDIA_READ_FAILED",
                     "Unable to read media file", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private void validateBatch(List<MultipartFile> files) {
+        if (files == null || files.isEmpty()) {
+            throw new AppException("BLOG_MEDIA_BATCH_REQUIRED",
+                    "At least one media file is required", HttpStatus.BAD_REQUEST);
+        }
+        if (files.size() > 20) {
+            throw new AppException("BLOG_MEDIA_BATCH_TOO_LARGE",
+                    "Batch upload supports at most 20 media files", HttpStatus.BAD_REQUEST);
         }
     }
 

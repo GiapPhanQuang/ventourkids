@@ -22,7 +22,7 @@ export async function login({ identifier, password }) {
     throw new Error('Phản hồi đăng nhập không hợp lệ.')
   }
 
-  return { ...tokens, user: await getSession() }
+  return { ...tokens, user: await getSession({ accessToken: tokens.accessToken, skipAuthRefresh: true }) }
 }
 
 export async function googleLogin({ googleToken }) {
@@ -36,11 +36,14 @@ export async function googleLogin({ googleToken }) {
     throw new Error('Phản hồi đăng nhập không hợp lệ.')
   }
 
-  return { ...tokens, user: await getSession() }
+  return { ...tokens, user: await getSession({ accessToken: tokens.accessToken, skipAuthRefresh: true }) }
 }
 
-export async function getSession({ skipAuthRefresh = false } = {}) {
-  const response = await axiosClient.get('/v1/auth/session', { skipAuthRefresh })
+export async function getSession({ skipAuthRefresh = false, accessToken } = {}) {
+  const response = await axiosClient.get('/v1/auth/session', {
+    skipAuthRefresh,
+    ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
+  })
   const session = response.data?.data
   const role = session?.role ?? session?.roles?.[0]
   if (!session?.accountId || !role || !Array.isArray(session.permissions)) {

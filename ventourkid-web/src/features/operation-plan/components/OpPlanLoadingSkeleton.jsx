@@ -1,9 +1,14 @@
 import Card from '../../../shared/components/ui/Card'
+import { LoaderCircle } from 'lucide-react'
 
 export function OpPlanPageSkeleton() {
   return (
     <div className="animate-pulse space-y-6" aria-busy="true" aria-label="Đang tải">
       <div className="space-y-3 border-b border-slate-200 pb-6">
+        <div className="flex items-center gap-2 text-sm font-medium text-slate-500">
+          <LoaderCircle size={16} className="animate-spin text-blue-600" aria-hidden />
+          Đang tải kế hoạch vận hành…
+        </div>
         <div className="h-3 w-32 rounded bg-slate-200" />
         <div className="h-8 w-64 max-w-full rounded bg-slate-200" />
         <div className="h-4 w-96 max-w-full rounded bg-slate-100" />
@@ -25,6 +30,17 @@ export function OpPlanPageSkeleton() {
           <div className="h-4 w-4/6 rounded bg-slate-100" />
         </div>
       </Card>
+    </div>
+  )
+}
+
+/** Kept compact so lazy-loaded tabs do not leave a blank workspace. */
+export function OpPlanTabSkeleton({ label = 'Đang tải nội dung…' }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-5 py-12 text-center shadow-sm" role="status" aria-live="polite">
+      <LoaderCircle size={24} className="mx-auto animate-spin text-blue-600" aria-hidden />
+      <p className="mt-3 text-sm font-medium text-slate-700">{label}</p>
+      <p className="mt-1 text-xs text-slate-500">Dữ liệu sẽ hiển thị ngay khi sẵn sàng.</p>
     </div>
   )
 }

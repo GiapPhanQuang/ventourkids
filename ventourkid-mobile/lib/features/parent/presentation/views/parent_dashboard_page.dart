@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
-import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
+import '../../../consent/presentation/trip_consent_page.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../widgets/parent_link_child_flow.dart';
 
@@ -51,10 +51,6 @@ class ParentDashboardPage extends ConsumerWidget {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  void _showComingSoon(BuildContext context, String feature) {
-    _showMessage(context, '$feature đang được phát triển.');
   }
 
   bool _allowsMobileParentMediaUpload(ParentDashboardData data) => true;
@@ -118,6 +114,15 @@ class ParentDashboardPage extends ConsumerWidget {
     if (tourId != null) {
       queryParameters['tourId'] = tourId;
     }
+    final child = data.child;
+    final studentId = child?.rosterStudentId?.trim();
+    final studentName = child?.name.trim();
+    if (studentId != null && studentId.isNotEmpty) {
+      queryParameters['studentId'] = studentId;
+    }
+    if (studentName != null && studentName.isNotEmpty) {
+      queryParameters['studentName'] = studentName;
+    }
     final uri = Uri(path: '/newsfeed', queryParameters: queryParameters);
     context.push(uri.toString());
   }
@@ -170,11 +175,9 @@ class ParentDashboardPage extends ConsumerWidget {
       case 1:
         _showChildProfile(context, ref, data);
       case 2:
-        _showTripInfo(context, ref, data);
+        _showTripInfo(context, data);
       case 3:
-        _showLivestream(context, ref, data);
-      case 4:
-        context.go('/profile');
+        context.push('/profile');
     }
   }
 
@@ -192,15 +195,15 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.documents:
         _showDocuments(context, data);
       case ParentQuickActionKind.authorizations:
-        _showAuthorizations(context, data);
+        _showAuthorizations(context, ref, data);
       case ParentQuickActionKind.tripInfo:
-        _showTripInfo(context, ref, data);
+        _showTripInfo(context, data);
       case ParentQuickActionKind.incidents:
         _showIncidents(context, ref, data);
       case ParentQuickActionKind.mediaUpload:
         _showMediaUpload(context, data);
       case ParentQuickActionKind.livestream:
-        _showLivestream(context, ref, data);
+        _showMessage(context, 'Livestream đã được ẩn khỏi dashboard.');
       case ParentQuickActionKind.postTourHistory:
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
@@ -210,7 +213,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.trackingMap:
         context.go('/tracking');
       case ParentQuickActionKind.aiAssistant:
-        _showComingSoon(context, action.label);
+        context.push('/ai-assistant');
       case ParentQuickActionKind.faceEnroll:
         _openFaceEnroll(context, data);
     }
@@ -383,6 +386,7 @@ class ParentDashboardPage extends ConsumerWidget {
 
   Future<void> _showAuthorizations(
     BuildContext context,
+    WidgetRef ref,
     ParentDashboardData data,
   ) {
     return _showPanel(
@@ -392,10 +396,36 @@ class ParentDashboardPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _PolicyBanner(
-            icon: Icons.visibility_outlined,
+            icon: Icons.privacy_tip_outlined,
             text:
-                'Trạng thái nay do nha truong xac nhan bang quy trinh giay. Phụ huynh không thay đổi uy quyen trong MVP.',
+                'Bạn có thể quản lý từng mục đích xử lý dữ liệu cho chuyến đi đang hoạt động.',
           ),
+          const SizedBox(height: 12),
+          if (data.child?.rosterStudentId?.isNotEmpty == true &&
+              data.child?.operationPlanId?.isNotEmpty == true)
+            FilledButton.icon(
+              onPressed: () async {
+                Navigator.of(context).pop();
+                final saved = await Navigator.of(context).push<bool>(
+                  MaterialPageRoute(
+                    builder: (_) => TripConsentPage(
+                      rosterStudentId: data.child!.rosterStudentId!,
+                      operationPlanId: data.child!.operationPlanId!,
+                      studentName: data.child!.name,
+                    ),
+                  ),
+                );
+                if (saved == true) {
+                  ref
+                      .read(parentDashboardViewModelProvider.notifier)
+                      .load(
+                        selectedRosterStudentId: data.child!.rosterStudentId,
+                      );
+                }
+              },
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Xem và xác nhận đồng thuận'),
+            ),
           const SizedBox(height: 12),
           if (data.authorizations.isEmpty)
             const _EmptyPanel(
@@ -414,11 +444,7 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _showTripInfo(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) {
+  Future<void> _showTripInfo(BuildContext context, ParentDashboardData data) {
     final trip = data.trip;
     return _showPanel(
       context,
@@ -445,10 +471,6 @@ class ParentDashboardPage extends ConsumerWidget {
                     _InfoRow(
                       label: 'Checkpoint tiếp theo',
                       value: trip.nextCheckpoint,
-                    ),
-                    _InfoRow(
-                      label: 'Điểm danh',
-                      value: '${trip.attendanceLabel} - ${trip.attendanceTime}',
                     ),
                   ],
                 ),
@@ -486,28 +508,12 @@ class ParentDashboardPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 _InfoCard(
-                  title: 'Media va livestream',
+                  title: 'Media',
                   children: [
                     _InfoRow(
-                      label: 'Media đã duyệt',
+                      label: 'Media chuyến đi',
                       value: '${trip.approvedMediaCount} ảnh/video',
                     ),
-                    _InfoRow(
-                      label: 'Livestream',
-                      value: trip.livestreamActive
-                          ? 'Đang có phiên live'
-                          : 'Không có phiên live',
-                    ),
-                    if (trip.livestreamActive)
-                      FilledButton.icon(
-                        onPressed: () => _openParentLivestream(
-                          context,
-                          ref,
-                          tourIdFilter: trip.tourId,
-                        ),
-                        icon: const Icon(Icons.play_circle_outline),
-                        label: const Text('Mở livestream'),
-                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -584,7 +590,7 @@ class ParentDashboardPage extends ConsumerWidget {
             const _PolicyBanner(
               icon: Icons.photo_camera_outlined,
               text:
-                  'Media gửi lên sẽ ở trạng thái chờ duyệt trước khi hiển thị cho phụ huynh khác.',
+                  'Media gửi lên sẽ hiển thị ngay cho mọi người trong chuyến đi.',
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
@@ -613,116 +619,6 @@ class ParentDashboardPage extends ConsumerWidget {
               const SizedBox(height: 8),
             ],
           ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openParentLivestream(
-    BuildContext context,
-    WidgetRef ref, {
-    String? tourIdFilter,
-  }) async {
-    try {
-      final sessions = await ref
-          .read(livestreamRepositoryProvider)
-          .getParentActiveLivestreams();
-      if (!context.mounted) return;
-      final selected = await showParentLivestreamPicker(
-        context,
-        sessions,
-        tourIdFilter: tourIdFilter,
-      );
-      if (selected == null || !context.mounted) return;
-      final actorRole = await _mobileActorRole(ref);
-      final actorLabel = await _mobileActorLabel(ref);
-      if (!context.mounted) return;
-      context.push(
-        '/livestream/watch',
-        extra: {
-          'tourId': selected.tourId,
-          'sessionId': selected.sessionId,
-          'title': selected.title ?? selected.tourName,
-          'viewerRole': actorRole,
-          'viewerName': actorLabel,
-        },
-      );
-    } catch (e) {
-      if (context.mounted) {
-        _showMessage(context, 'Không thể tải danh sách livestream: $e');
-      }
-    }
-  }
-
-  Future<void> _showLivestream(
-    BuildContext context,
-    WidgetRef ref,
-    ParentDashboardData data,
-  ) {
-    final liveAllowed = data.authorizations.any(
-      (item) =>
-          item.kind == ParentAuthorizationKind.livestream &&
-          item.status == ParentAuthorizationStatus.authorized,
-    );
-    final canStart =
-        data.isAccompanyingParent &&
-        liveAllowed &&
-        (data.trip?.livestreamActive ?? false);
-    return _showPanel(
-      context,
-      title: 'Livestream phụ huynh đi cùng',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _PolicyBanner(
-            icon: canStart ? Icons.videocam_outlined : Icons.lock_outline,
-            text: canStart
-                ? 'Bạn được gán là phụ huynh đi cùng. Hệ thống sẽ tạo phiên live sau khi xác nhận lịch và chính sách.'
-                : 'Không đủ điều kiện bắt đầu livestream: cần phụ huynh đi cùng, tour đang live và ủy quyền livestream.',
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: canStart
-                ? () => _showMessage(
-                    context,
-                    'Phiên livestream đã được khởi tạo ở trạng thái đang hoạt động.',
-                  )
-                : null,
-            icon: const Icon(Icons.videocam_outlined),
-            label: const Text('Bắt đầu livestream'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: liveAllowed
-                ? () {
-                    Navigator.pop(context);
-                    _openParentLivestream(
-                      context,
-                      ref,
-                      tourIdFilter: _resolveTourId(data),
-                    );
-                  }
-                : null,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Xem livestream'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: liveAllowed && _resolveTourId(data) != null
-                ? () {
-                    Navigator.pop(context);
-                    context.push(
-                      '/livestream/replay',
-                      extra: {
-                        'tourId': _resolveTourId(data),
-                        'title': data.trip?.tourName ?? 'Livestream',
-                      },
-                    );
-                  }
-                : null,
-            icon: const Icon(Icons.replay_rounded),
-            label: const Text('Xem lại livestream (VOD)'),
-          ),
         ],
       ),
     );
@@ -888,11 +784,11 @@ class ParentDashboardPage extends ConsumerWidget {
               else
                 _JourneyCard(
                   journey: data.currentJourney,
-                  onTap: () => _showTripInfo(context, ref, data),
+                  onTap: () => _showTripInfo(context, data),
                 ),
               const SizedBox(height: 20),
               _QuickAccessSection(
-                actions: _withNewsfeedAction(data.quickActions),
+                actions: _dashboardQuickActions(data.quickActions),
                 onPressed: (action) =>
                     _openQuickAction(context, ref, data, action),
               ),
@@ -911,7 +807,7 @@ class ParentDashboardPage extends ConsumerWidget {
                 const SizedBox(height: 20),
                 _AuthorizationPreview(
                   items: data.authorizations,
-                  onTap: () => _showAuthorizations(context, data),
+                  onTap: () => _showAuthorizations(context, ref, data),
                 ),
               ],
               if (data.recentAlerts.isNotEmpty) ...[
@@ -948,11 +844,6 @@ class ParentDashboardPage extends ConsumerWidget {
             selectedIcon: Icon(Icons.route_rounded),
             icon: Icon(Icons.route_outlined),
             label: 'Chuyến',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.play_circle_filled_rounded),
-            icon: Icon(Icons.play_circle_outline_rounded),
-            label: 'Video', // Tab xem VOD / Livestream
           ),
           NavigationDestination(
             selectedIcon: Icon(Icons.person_rounded),
@@ -1206,6 +1097,14 @@ class _QuickAccessSection extends StatelessWidget {
       ],
     );
   }
+}
+
+List<ParentQuickAction> _dashboardQuickActions(
+  List<ParentQuickAction> actions,
+) {
+  return _withNewsfeedAction(actions)
+      .where((action) => action.kind != ParentQuickActionKind.livestream)
+      .toList(growable: false);
 }
 
 List<ParentQuickAction> _withNewsfeedAction(List<ParentQuickAction> actions) {
@@ -2108,61 +2007,75 @@ class _ParentDrawer extends StatelessWidget {
               ),
             ),
             const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.home_outlined),
-              title: const Text('Trang chủ'),
-              selected: true,
-              onTap: onHome,
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.home_outlined),
+                    title: const Text('Trang chủ'),
+                    selected: true,
+                    onTap: onHome,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.add_link_outlined),
+                    title: const Text('Liên kết con'),
+                    onTap: () => onOpen(ParentQuickActionKind.linkChild),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.person_outline_rounded),
+                    title: const Text('Hồ sơ tài khoản'),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push('/profile');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.child_care_outlined),
+                    title: const Text('Hồ sơ con'),
+                    onTap: () => onOpen(ParentQuickActionKind.childProfile),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.verified_user_outlined),
+                    title: const Text('Ủy quyền'),
+                    onTap: () => onOpen(ParentQuickActionKind.authorizations),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.route_outlined),
+                    title: const Text('Chuyến đi'),
+                    onTap: () => onOpen(ParentQuickActionKind.tripInfo),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.face_retouching_natural_outlined),
+                    title: const Text('Dang ky khuon mat'),
+                    onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.photo_library_outlined),
+                    title: const Text('Media'),
+                    onTap: () => onOpen(ParentQuickActionKind.media),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.health_and_safety_outlined),
+                    title: const Text('Bao cao su co'),
+                    onTap: () => onOpen(ParentQuickActionKind.incidents),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.history_outlined),
+                    title: const Text('Lịch sử sau tour'),
+                    onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: const Text('Theo dõi hành trình'),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.go('/tracking');
+                    },
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.add_link_outlined),
-              title: const Text('Liên kết con'),
-              onTap: () => onOpen(ParentQuickActionKind.linkChild),
-            ),
-            ListTile(
-              leading: const Icon(Icons.child_care_outlined),
-              title: const Text('Hồ sơ con'),
-              onTap: () => onOpen(ParentQuickActionKind.childProfile),
-            ),
-            ListTile(
-              leading: const Icon(Icons.verified_user_outlined),
-              title: const Text('Ủy quyền'),
-              onTap: () => onOpen(ParentQuickActionKind.authorizations),
-            ),
-            ListTile(
-              leading: const Icon(Icons.route_outlined),
-              title: const Text('Chuyến đi'),
-              onTap: () => onOpen(ParentQuickActionKind.tripInfo),
-            ),
-            ListTile(
-              leading: const Icon(Icons.face_retouching_natural_outlined),
-              title: const Text('Dang ky khuon mat'),
-              onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Media'),
-              onTap: () => onOpen(ParentQuickActionKind.media),
-            ),
-            ListTile(
-              leading: const Icon(Icons.health_and_safety_outlined),
-              title: const Text('Bao cao su co'),
-              onTap: () => onOpen(ParentQuickActionKind.incidents),
-            ),
-            ListTile(
-              leading: const Icon(Icons.history_outlined),
-              title: const Text('Lịch sử sau tour'),
-              onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
-            ),
-            ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: const Text('Theo dõi hành trình'),
-              onTap: () {
-                Navigator.of(context).pop();
-                context.go('/tracking');
-              },
-            ),
-            const Spacer(),
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.logout_rounded),

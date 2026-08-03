@@ -282,7 +282,11 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     @Transactional
     public OperationPlanDetailResponse getDetail(UUID planId) {
         OperationPlan plan = getOrThrow(planId);
-        backfillSeedIfEmpty(plan);
+        // Only seed when empty — avoid long write TX on every workspace open (remote DB).
+        if (!operationCheckpointRepository.existsByOperationPlanId(planId)
+                || !operationVehicleRepository.existsByOperationPlanId(planId)) {
+            backfillSeedIfEmpty(plan);
+        }
         return toDetail(plan);
     }
 
@@ -292,7 +296,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         OperationPlan plan = operationPlanRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
                         "Operation plan not found for booking", HttpStatus.NOT_FOUND));
-        backfillSeedIfEmpty(plan);
+        if (!operationCheckpointRepository.existsByOperationPlanId(plan.getId())
+                || !operationVehicleRepository.existsByOperationPlanId(plan.getId())) {
+            backfillSeedIfEmpty(plan);
+        }
         return toDetail(plan);
     }
 
@@ -605,6 +612,30 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     @Override
+    @Transactional
+    public OperationPlanDetailResponse completeFromClosingChecklist(
+            UUID planId, UUID actorAccountId, String reason) {
+        OperationPlan plan = getOrThrow(planId);
+        if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS) {
+            throw new AppException("OPPLAN_INVALID_STATUS",
+                    "Operation plan must be IN_PROGRESS to complete from closing",
+                    HttpStatus.CONFLICT);
+        }
+        String effectiveReason = (reason != null && !reason.isBlank())
+                ? reason.trim()
+                : "AUTO_COMPLETE_CLOSING_GATES";
+        List<UUID> incomplete = executionService.findIncompleteRequiredAttendanceItems(planId);
+        if (!incomplete.isEmpty()) {
+            effectiveReason = "[AUTO_CLOSING_OVERRIDE_REQUIRED_ATTENDANCE] " + effectiveReason
+                    + " | incompleteItems=" + incomplete;
+        }
+        stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, effectiveReason);
+        OperationPlan saved = operationPlanRepository.save(plan);
+        operationVehicleService.deactivatePlanTrackers(saved.getId());
+        return toDetail(saved);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public ReadyCheckResponse checkReady(UUID planId) {
         return readyValidator.check(getOrThrow(planId));
@@ -896,11 +927,14 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         inspection.setOperationPlanId(plan.getId());
                         inspection.setItemKind(KIND_VEHICLE_INSPECTION);
                         inspection.setAnchorCheckpointId(pickup.getId());
-                        inspection.setRequired(true);
+                        inspection.setRequired(false);
                         inspection.setTitle("Giáo viên kiểm tra tình trạng xe");
                         inspection.setPlannedStart(pickup.getPlannedStart());
                         inspection.setSortOrder(-1);
-                        inspection.setConfig(writeConfig(Map.of("perVehicle", true,
+                        inspection.setConfig(writeConfig(Map.of(
+                                "perVehicle", true,
+                                "actorRole", "TEACHER",
+                                "guideVisibility", "WAIT_ONLY",
                                 "checklist", List.of("camera", "antiForgetAlarm", "seatBelts", "vehicleManager", "safeCapacity"))));
                         toSave.add(inspection);
                     }

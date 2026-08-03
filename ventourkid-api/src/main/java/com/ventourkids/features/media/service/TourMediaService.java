@@ -3,11 +3,13 @@ package com.ventourkids.features.media.service;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.dto.InsightFaceEmbeddingResponse;
+import com.ventourkids.features.media.dto.MediaCommentRequest;
 import com.ventourkids.features.media.dto.MediaItemResponse;
 import com.ventourkids.features.media.dto.MediaTimelineFilter;
 import com.ventourkids.features.media.dto.MediaUploadResponse;
 import com.ventourkids.features.media.dto.ModerateMediaRequest;
 import com.ventourkids.features.media.dto.PolicyMediaActionRequest;
+import com.ventourkids.features.media.dto.UpdateMediaRequest;
 import com.ventourkids.features.media.entity.FaceProcessingStatus;
 import com.ventourkids.features.identity.entity.AuditLog;
 import com.ventourkids.features.identity.repository.AuditLogRepository;
@@ -21,6 +23,10 @@ import com.ventourkids.features.media.event.MediaEventPayload;
 import com.ventourkids.features.media.mapper.TourMediaMapper;
 import com.ventourkids.features.media.repository.MediaFaceMatchRepository;
 import com.ventourkids.features.media.repository.TourMediaRepository;
+import com.ventourkids.features.notification.entity.NotificationCategory;
+import com.ventourkids.features.notification.entity.NotificationPriority;
+import com.ventourkids.features.notification.entity.NotificationType;
+import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
 import com.ventourkids.features.facevector.service.FaceVectorService;
 import com.ventourkids.integration.insightface.InsightFaceImageNormalizer;
@@ -46,6 +52,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -79,9 +86,11 @@ public class TourMediaService {
     private final KafkaEventPublisher kafkaEventPublisher;
     private final MediaMetrics mediaMetrics;
     private final JdbcTemplate jdbcTemplate;
+    private final NotificationService notificationService;
     private final boolean kafkaEnabled;
     private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
+    private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver;
     private volatile Boolean tourMediaHasGroupIdColumn;
 
     public TourMediaService(
@@ -99,9 +108,12 @@ public class TourMediaService {
             KafkaEventPublisher kafkaEventPublisher,
             MediaMetrics mediaMetrics,
             JdbcTemplate jdbcTemplate,
+            NotificationService notificationService,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
-            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
+            com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver) {
+        this.accountDisplayNameResolver = accountDisplayNameResolver;
         this.tourMediaRepository = tourMediaRepository;
         this.mediaFaceMatchRepository = mediaFaceMatchRepository;
         this.auditLogRepository = auditLogRepository;
@@ -116,6 +128,7 @@ public class TourMediaService {
         this.kafkaEventPublisher = kafkaEventPublisher;
         this.mediaMetrics = mediaMetrics;
         this.jdbcTemplate = jdbcTemplate;
+        this.notificationService = notificationService;
         this.kafkaEnabled = kafkaEnabled;
         this.inlineFaceProcessingFallback = inlineFaceProcessingFallback;
         this.consentGateService = consentGateService;
@@ -186,7 +199,9 @@ public class TourMediaService {
         media.setUploaderRole(StringUtils.hasText(actorRole) ? actorRole : "PARENT");
         media.setDocumentMetadataId(metadata.getId());
         media.setMediaType(mediaType);
-        media.setStatus(MediaStatus.PENDING_REVIEW);
+        // Không còn bước duyệt trước khi hiển thị: media lên là thấy ngay.
+        // Kiểm duyệt chuyển sang hậu kiểm — hide/delete-by-policy vẫn gỡ được sau đó.
+        media.setStatus(MediaStatus.APPROVED);
         media.setCaption(caption);
         media.setFaceProcessingStatus(mediaType == MediaType.IMAGE
                 ? FaceProcessingStatus.PROCESSING
@@ -194,6 +209,10 @@ public class TourMediaService {
         media = tourMediaRepository.save(media);
 
         recordAudit(media.getId(), actorId, "UPLOAD", "Uploaded media for tour " + tourId);
+
+        // Media hiển thị ngay nên phải vào chỉ mục tìm kiếm ngay; video không qua
+        // face processing nên nếu chỉ dựa vào bước đó thì video sẽ không bao giờ được index.
+        publishSearchOutbox("MEDIA_APPROVED", media);
 
         publishMediaEvent("MEDIA_UPLOADED",
                 MediaEventPayload.builder()
@@ -219,6 +238,32 @@ public class TourMediaService {
         return mapper.toUploadResponse(media, matches);
     }
 
+    @Transactional
+    public List<MediaUploadResponse> uploadBatchAsAccompanyingParent(
+            UUID actorId,
+            String actorRole,
+            Set<String> authorities,
+            UUID tourId,
+            UUID activityId,
+            UUID checkpointId,
+            UUID groupId,
+            String caption,
+            List<MultipartFile> files) {
+        validateUploadBatch(files);
+        return files.stream()
+                .map(file -> uploadAsAccompanyingParent(
+                        actorId,
+                        actorRole,
+                        authorities,
+                        tourId,
+                        activityId,
+                        checkpointId,
+                        groupId,
+                        caption,
+                        file))
+                .toList();
+    }
+
     private void assertValidOperationPlan(UUID tourId) {
         if (tourId == null || ZERO_UUID.equals(tourId)) {
             throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
@@ -239,7 +284,7 @@ public class TourMediaService {
             MediaTimelineFilter filter,
             UUID studentId,
             Pageable pageable) {
-        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, null, null, pageable);
+        return getTourTimeline(actorId, Set.of("MEDIA_VIEW"), tourId, filter, studentId, null, null, null, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -251,44 +296,39 @@ public class TourMediaService {
             UUID studentId,
             String studentName,
             UUID activityId,
+            UUID checkpointId,
             Pageable pageable) {
         accessPolicyService.assertCanViewTourMedia(actorId, authorities, tourId);
         MediaTimelineFilter effectiveFilter = filter == null ? MediaTimelineFilter.ALL : filter;
         List<MediaStatus> visibleStatuses = List.of(MediaStatus.APPROVED);
-        List<String> visibleStatusNames = visibleStatuses.stream().map(Enum::name).toList();
         String normalizedStudentName = normalizeStudentName(studentName);
 
         Page<TourMedia> page = switch (effectiveFilter) {
-            case PHOTOS -> activityId == null
-                    ? tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            MediaType.IMAGE,
-                            visibleStatuses,
-                            pageable)
-                    : tourMediaRepository.findByTourIdAndActivityIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            activityId,
-                            MediaType.IMAGE,
-                            visibleStatuses,
-                            pageable);
-            case VIDEOS -> activityId == null
-                    ? tourMediaRepository.findByTourIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            MediaType.VIDEO,
-                            visibleStatuses,
-                            pageable)
-                    : tourMediaRepository.findByTourIdAndActivityIdAndMediaTypeAndStatusIn(
-                            tourId,
-                            activityId,
-                            MediaType.VIDEO,
-                            visibleStatuses,
-                            pageable);
+            case PHOTOS -> tourMediaRepository.findTimeline(
+                    tourId,
+                    MediaType.IMAGE,
+                    activityId,
+                    checkpointId,
+                    visibleStatuses,
+                    pageable);
+            case VIDEOS -> tourMediaRepository.findTimeline(
+                    tourId,
+                    MediaType.VIDEO,
+                    activityId,
+                    checkpointId,
+                    visibleStatuses,
+                    pageable);
             case MY_CHILD -> {
                 accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
-                if (studentId != null) {
-                    if (!consentGateService.isAuthorized(
+                UUID scopedStudentId = resolveSearchableStudentId(actorId, authorities, tourId, studentId, normalizedStudentName);
+                if (scopedStudentId != null) {
+                    // Giáo viên/HDV/điều hành đi cùng đoàn tra cứu được mọi học sinh trong tour,
+                    // nên không chặn bởi consent gate — nếu chặn thì hai đường tìm (id và tên)
+                    // sẽ cho kết quả khác nhau cho cùng một actor. Phụ huynh vẫn phải có ủy quyền.
+                    if (!accessPolicyService.canSearchAllStudents(authorities)
+                            && !consentGateService.isAuthorized(
                             tourId,
-                            studentId,
+                            scopedStudentId,
                             com.ventourkids.features.authorization.entity.AuthorizationScope.MEDIA_VISIBILITY)) {
                         throw new AppException(
                                 "MED-AUTHZ-001",
@@ -297,26 +337,110 @@ public class TourMediaService {
                     }
                     yield tourMediaRepository.findVisibleMediaForStudent(
                             tourId,
-                            studentId,
+                            scopedStudentId,
+                            null,
                             activityId,
-                            visibleStatusNames,
+                            checkpointId,
+                            visibleStatuses,
                             matchThreshold,
                             pageable);
                 }
                 yield tourMediaRepository.findVisibleMediaForStudentName(
                         tourId,
                         normalizedStudentName,
+                        null,
                         activityId,
-                        visibleStatusNames,
+                        checkpointId,
+                        visibleStatuses,
                         matchThreshold,
                         pageable);
             }
-            case ALL -> activityId == null
-                    ? tourMediaRepository.findByTourIdAndStatusIn(tourId, visibleStatuses, pageable)
-                    : tourMediaRepository.findByTourIdAndActivityIdAndStatusIn(tourId, activityId, visibleStatuses, pageable);
+            case ALL -> tourMediaRepository.findTimeline(
+                    tourId,
+                    null,
+                    activityId,
+                    checkpointId,
+                    visibleStatuses,
+                    pageable);
         };
 
-        return page.map(this::toItemResponse);
+        return page.map(media -> toItemResponse(media, actorId));
+    }
+
+    /**
+     * Giáo viên/HDV/điều hành (có MEDIA_SEARCH_ALL_STUDENTS) tìm được mọi học sinh trong tour.
+     * Phụ huynh chỉ được tìm chính con mình: studentId phải nằm trong danh sách con đã liên kết,
+     * và nếu không truyền studentId thì tự suy ra khi phụ huynh chỉ có một con trong chuyến đi.
+     */
+    private UUID resolveSearchableStudentId(
+            UUID actorId,
+            Set<String> authorities,
+            UUID tourId,
+            UUID studentId,
+            String studentName) {
+        if (accessPolicyService.canSearchAllStudents(authorities)) {
+            return studentId;
+        }
+        List<UUID> linkedStudentIds = findLinkedRosterStudentIds(actorId, tourId);
+        if (linkedStudentIds.isEmpty()) {
+            throw new AppException(
+                    "MED-022",
+                    "Actor can only search media of their own child on this tour",
+                    HttpStatus.FORBIDDEN);
+        }
+        if (studentId != null) {
+            if (!linkedStudentIds.contains(studentId)) {
+                throw new AppException(
+                        "MED-022",
+                        "Actor can only search media of their own child on this tour",
+                        HttpStatus.FORBIDDEN);
+            }
+            return studentId;
+        }
+        if (linkedStudentIds.size() == 1) {
+            return linkedStudentIds.get(0);
+        }
+        throw new AppException(
+                "MED-023",
+                "studentId is required because several linked children join this tour"
+                        + (StringUtils.hasText(studentName) ? "; searching by name is not allowed here" : ""),
+                HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * roster student id (booking_roster_students.id) của các con đã liên kết với tài khoản trong tour.
+     * Bảng parent_links chứa hai loại liên kết khác nhau và phải nhận cả hai:
+     * TRIP (ParentTripLink — luồng mời phụ huynh theo chuyến đi, khoá bằng roster_student_id +
+     * operation_plan_id, đây là đường dùng thực tế) và CHILD (ParentChildService — liên kết cha–con
+     * dài hạn). Không dùng riêng student_id: cột đó rỗng trong dữ liệu hiện tại và DB không có
+     * bảng students, nên lọc theo nó sẽ chặn nhầm mọi phụ huynh.
+     */
+    private List<UUID> findLinkedRosterStudentIds(UUID actorId, UUID tourId) {
+        return jdbcTemplate.queryForList("""
+                SELECT DISTINCT brs.id
+                FROM booking_roster_students brs
+                JOIN parent_links pl
+                    ON (
+                        (pl.link_type = 'TRIP'
+                            AND pl.roster_student_id = brs.id
+                            AND pl.operation_plan_id = brs.operation_plan_id)
+                        OR (pl.link_type = 'CHILD'
+                            AND (pl.roster_student_id = brs.id
+                                 OR (pl.student_id IS NOT NULL AND pl.student_id = brs.student_id)))
+                       )
+                   AND COALESCE(pl.status, 'ACTIVE') IN ('ACTIVE', 'VERIFIED')
+                   AND COALESCE(pl.link_status, 'ACTIVE') = 'ACTIVE'
+                   AND pl.revoked_at IS NULL
+                   AND (pl.expires_at IS NULL OR pl.expires_at > now())
+                LEFT JOIN user_profiles up
+                    ON up.id = pl.parent_profile_id
+                WHERE brs.operation_plan_id = ?
+                  AND (up.account_id = ? OR pl.parent_user_id = ?)
+                """,
+                UUID.class,
+                tourId,
+                actorId,
+                actorId);
     }
 
     @Transactional(readOnly = true)
@@ -342,7 +466,79 @@ public class TourMediaService {
         if (media.getStatus() != MediaStatus.APPROVED) {
             throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
         }
-        return toItemResponse(media);
+        return toItemResponse(media, actorId);
+    }
+
+    @Transactional
+    public MediaItemResponse toggleLike(UUID actorId, Set<String> authorities, UUID mediaId) {
+        TourMedia media = findVisibleMediaForInteraction(actorId, authorities, mediaId);
+        Map<String, Object> interactions = mutableInteractions(media);
+        List<Map<String, Object>> likes = new ArrayList<>(mapper.objectList(interactions.get("likes")));
+        boolean removed = likes.removeIf(like -> actorId.equals(uuid(like.get("accountId"))));
+        if (!removed) {
+            Map<String, Object> like = new LinkedHashMap<>();
+            like.put("accountId", actorId.toString());
+            like.put("likedAt", Instant.now().toString());
+            likes.add(like);
+        }
+        interactions.put("likes", likes);
+        media.setInteractions(interactions);
+        TourMedia saved = tourMediaRepository.save(media);
+        recordAudit(saved.getId(), actorId, removed ? "UNLIKE" : "LIKE", "Updated media like");
+        return toItemResponse(saved, actorId);
+    }
+
+    @Transactional
+    public MediaItemResponse addComment(
+            UUID actorId,
+            Set<String> authorities,
+            UUID mediaId,
+            MediaCommentRequest request) {
+        TourMedia media = findVisibleMediaForInteraction(actorId, authorities, mediaId);
+        String content = request == null ? null : request.content();
+        validateComment(content);
+
+        Map<String, Object> interactions = mutableInteractions(media);
+        List<Map<String, Object>> comments = new ArrayList<>(mapper.objectList(interactions.get("comments")));
+        Map<String, Object> comment = new LinkedHashMap<>();
+        comment.put("id", UUID.randomUUID().toString());
+        comment.put("accountId", actorId.toString());
+        // Lưu kèm tên người viết để người xem khác đọc được bình luận mà không phải tra hồ sơ.
+        comment.put("authorName", accountDisplayNameResolver.resolve(actorId));
+        comment.put("content", content.trim());
+        comment.put("createdAt", Instant.now().toString());
+        comments.add(comment);
+        interactions.put("comments", comments);
+        media.setInteractions(interactions);
+        TourMedia saved = tourMediaRepository.save(media);
+        recordAudit(saved.getId(), actorId, "COMMENT", "Added media comment");
+        return toItemResponse(saved, actorId);
+    }
+
+    @Transactional
+    public MediaItemResponse updateMedia(UUID actorId, Set<String> authorities, UUID mediaId, UpdateMediaRequest request) {
+        accessPolicyService.assertCanManage(actorId, authorities);
+        TourMedia media = findMedia(mediaId);
+        if (request == null) {
+            throw new AppException("MED-029", "Media update request is required", HttpStatus.BAD_REQUEST);
+        }
+        if (request.caption() != null) {
+            validateCaption(request.caption());
+            media.setCaption(request.caption().trim());
+        }
+        if (request.activityId() != null) {
+            media.setActivityId(request.activityId());
+        }
+        if (request.checkpointId() != null) {
+            media.setCheckpointId(request.checkpointId());
+        }
+        if (request.groupId() != null) {
+            media.setGroupId(request.groupId());
+        }
+        TourMedia saved = tourMediaRepository.save(media);
+        recordAudit(saved.getId(), actorId, "UPDATE", "Updated media metadata");
+        publishSearchOutbox("MEDIA_UPDATED", saved);
+        return toItemResponse(saved, actorId);
     }
 
     @Transactional
@@ -380,8 +576,40 @@ public class TourMediaService {
                         .rejectionReason(saved.getRejectionReason())
                         .build());
         publishSearchOutbox(saved.getStatus() == MediaStatus.APPROVED ? "MEDIA_APPROVED" : "MEDIA_REJECTED", saved);
+        notifyUploaderModerationResult(saved);
 
-        return toItemResponse(saved);
+        return toItemResponse(saved, actorId);
+    }
+
+    private void notifyUploaderModerationResult(TourMedia media) {
+        if (media.getUploaderAccountId() == null) {
+            return;
+        }
+        boolean approved = media.getStatus() == MediaStatus.APPROVED;
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mediaId", media.getId().toString());
+        payload.put("tourId", media.getTourId().toString());
+        payload.put("operationPlanId", media.getTourId().toString());
+        payload.put("status", media.getStatus().name());
+        payload.put("actionPath", "/management/media-review");
+        payload.put("mobileActionPath", "/notifications");
+        if (StringUtils.hasText(media.getRejectionReason())) {
+            payload.put("rejectionReason", media.getRejectionReason());
+        }
+
+        notificationService.createInApp(
+                approved ? NotificationType.MEDIA_APPROVED : NotificationType.MEDIA_REJECTED,
+                approved ? NotificationPriority.NORMAL : NotificationPriority.HIGH,
+                NotificationCategory.ACTIVITY,
+                approved ? "Media đã được duyệt" : "Media bị từ chối",
+                approved
+                        ? "Ảnh/video bạn gửi đã được duyệt và hiển thị trên tour."
+                        : "Ảnh/video bạn gửi bị từ chối. Lý do: " + media.getRejectionReason(),
+                media.getId(),
+                "MEDIA",
+                payload,
+                approved ? "media.approved" : "media.rejected",
+                Set.of(media.getUploaderAccountId()));
     }
 
     @Transactional
@@ -398,12 +626,12 @@ public class TourMediaService {
             media.setFaceProcessingStatus(FaceProcessingStatus.FAILED);
             media.setFaceProcessingError("Unable to resolve media storage metadata for face processing");
             TourMedia saved = tourMediaRepository.save(media);
-            return mapper.toItemResponse(saved, null, List.of());
+            return mapper.toItemResponse(saved, null, List.of(), actorId);
         }
         if (!isTourMediaImage(metadata)) {
             TourMedia saved = skipFaceProcessing(media);
             recordAudit(saved.getId(), actorId, "SKIP_FACE_PROCESSING", FACE_PROCESSING_SCOPE_MESSAGE);
-            return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), List.of());
+            return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), List.of(), actorId);
         }
 
         mediaFaceMatchRepository.deleteByMediaId(media.getId());
@@ -429,7 +657,7 @@ public class TourMediaService {
         }
 
         List<MediaFaceMatch> matches = findFaceMatches(saved.getId());
-        return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), matches);
+        return mapper.toItemResponse(saved, mediaStorageService.generatePresignedGetUrl(saved.getDocumentMetadataId()), matches, actorId);
     }
 
     @Transactional
@@ -450,7 +678,7 @@ public class TourMediaService {
         recordAudit(saved.getId(), actorId, "HIDE", request.reason());
         publishPolicyEvent("MEDIA_HIDDEN", saved, request.reason());
         publishSearchOutbox("MEDIA_HIDDEN", saved);
-        return toItemResponse(saved);
+        return toItemResponse(saved, actorId);
     }
 
     @Transactional
@@ -468,7 +696,7 @@ public class TourMediaService {
         recordAudit(saved.getId(), actorId, "DELETE_BY_POLICY", request.reason());
         publishPolicyEvent("MEDIA_DELETED_BY_POLICY", saved, request.reason());
         publishSearchOutbox("MEDIA_DELETED_BY_POLICY", saved);
-        return toItemResponse(saved);
+        return toItemResponse(saved, actorId);
     }
 
     @Transactional
@@ -646,13 +874,17 @@ public class TourMediaService {
     }
 
     private boolean shouldProcessImageInline(MediaType mediaType) {
-        return mediaType == MediaType.IMAGE && (!kafkaEnabled || inlineFaceProcessingFallback);
+        return mediaType == MediaType.IMAGE && !kafkaEnabled;
     }
 
     private MediaItemResponse toItemResponse(TourMedia media) {
+        return toItemResponse(media, null);
+    }
+
+    private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId) {
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
         List<MediaFaceMatch> matches = findFaceMatches(media.getId());
-        return mapper.toItemResponse(media, url, matches);
+        return mapper.toItemResponse(media, url, matches, viewerAccountId);
     }
 
     private Page<MediaItemResponse> getReviewQueueFromDatabase(UUID tourId, Pageable pageable) {
@@ -721,7 +953,8 @@ public class TourMediaService {
                             rs.getString("face_processing_error"),
                             instant(rs.getTimestamp("captured_at")),
                             instant(rs.getTimestamp("created_at")),
-                            mapper.toFaceResponses(findFaceMatches(rs.getObject("id", UUID.class))));
+                            mapper.toFaceResponses(findFaceMatches(rs.getObject("id", UUID.class))),
+                            mapper.toInteractionResponse(null, null));
                 },
                 pageParams.toArray());
 
@@ -752,6 +985,37 @@ public class TourMediaService {
             return List.of();
         }
         return mediaFaceMatchRepository.findByMediaId(mediaId);
+    }
+
+    private TourMedia findVisibleMediaForInteraction(UUID actorId, Set<String> authorities, UUID mediaId) {
+        TourMedia media = findMedia(mediaId);
+        accessPolicyService.assertCanViewTourMedia(actorId, authorities, media.getTourId());
+        if (media.getStatus() != MediaStatus.APPROVED) {
+            throw new AppException("MED-008", "Media item is not visible", HttpStatus.FORBIDDEN);
+        }
+        return media;
+    }
+
+    private Map<String, Object> mutableInteractions(TourMedia media) {
+        Map<String, Object> source = media.getInteractions();
+        Map<String, Object> interactions = new LinkedHashMap<>();
+        if (source != null) {
+            interactions.putAll(source);
+        }
+        interactions.put("likes", new ArrayList<>(mapper.objectList(interactions.get("likes"))));
+        interactions.put("comments", new ArrayList<>(mapper.objectList(interactions.get("comments"))));
+        return interactions;
+    }
+
+    private UUID uuid(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value.toString());
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     private Instant instant(Timestamp value) {
@@ -804,6 +1068,15 @@ public class TourMediaService {
         resolveMediaType(resolveContentType(file));
     }
 
+    private void validateUploadBatch(List<MultipartFile> files) {
+        if (files == null || files.isEmpty()) {
+            throw new AppException("MED-026", "At least one media file is required", HttpStatus.BAD_REQUEST);
+        }
+        if (files.size() > 20) {
+            throw new AppException("MED-027", "Batch upload supports at most 20 media files", HttpStatus.BAD_REQUEST);
+        }
+    }
+
     private String resolveContentType(MultipartFile file) {
         if (file == null) {
             return null;
@@ -840,6 +1113,15 @@ public class TourMediaService {
     private void validateCaption(String caption) {
         if (caption != null && caption.length() > 500) {
             throw new AppException("MED-016", "Caption must not exceed 500 characters", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private void validateComment(String content) {
+        if (!StringUtils.hasText(content)) {
+            throw new AppException("MED-024", "Comment content is required", HttpStatus.BAD_REQUEST);
+        }
+        if (content.trim().length() > 500) {
+            throw new AppException("MED-025", "Comment must not exceed 500 characters", HttpStatus.BAD_REQUEST);
         }
     }
 
@@ -918,7 +1200,10 @@ public class TourMediaService {
     }
 
     private void publishMediaEvent(String eventType, MediaEventPayload payload) {
-        if (!kafkaEnabled || !TransactionSynchronizationManager.isSynchronizationActive()) {
+        if (!kafkaEnabled) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             kafkaEventPublisher.publishMediaEvent(eventType, payload);
             return;
         }
@@ -931,6 +1216,9 @@ public class TourMediaService {
     }
 
     private void publishSearchOutbox(String eventType, TourMedia media) {
+        if (!kafkaEnabled) {
+            return;
+        }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("mediaId", media.getId());
         payload.put("tourId", media.getTourId());

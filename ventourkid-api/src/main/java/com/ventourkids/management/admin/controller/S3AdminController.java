@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -62,6 +63,18 @@ public class S3AdminController {
     ) {
         return ApiResponse.success("S3 object uploaded successfully",
                 s3AdminService.uploadObject(actorId(authentication), file, prefix));
+    }
+
+    @PostMapping(value = "/uploads/batch", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('MEDIA_MANAGE')")
+    public ApiResponse<List<S3AdminUploadResponse>> uploadBatch(
+            Authentication authentication,
+            @RequestParam(required = false) String prefix,
+            @RequestPart("files") List<MultipartFile> files
+    ) {
+        return ApiResponse.success("S3 objects uploaded successfully",
+                s3AdminService.uploadObjects(actorId(authentication), files, prefix));
     }
 
     @PutMapping("/objects")

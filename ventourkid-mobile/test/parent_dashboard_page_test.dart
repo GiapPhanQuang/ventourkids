@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Liên kết con'), findsOneWidget);
     expect(find.text('Ủy quyền'), findsOneWidget);
     expect(find.text('Chuyến đi'), findsOneWidget);
-    expect(find.text('Livestream'), findsOneWidget);
+    expect(find.text('Livestream'), findsNothing);
 
     await tester.scrollUntilVisible(
       find.text('Chưa có học sinh nào'),
@@ -63,6 +63,6 @@ void main() {
 
     expect(find.text('Trạng thái uy quyen'), findsOneWidget);
     expect(find.text('Chưa có dữ liệu ủy quyền'), findsOneWidget);
-    expect(find.textContaining('Phụ huynh không thay đổi'), findsOneWidget);
+    expect(find.textContaining('Bạn có thể quản lý'), findsOneWidget);
   });
 }

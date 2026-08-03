@@ -14,6 +14,11 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Scale rem-based type app-wide (Tailwind + MUI rem). Base was ~16px. */
+  font-size: 112.5%;
+}
+
 html,
 body,
 #root {
@@ -23,6 +28,8 @@ body,
 body {
   margin: 0;
   min-width: 320px;
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
 html.landing-page-html,

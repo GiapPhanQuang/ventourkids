@@ -77,12 +77,13 @@ public class TelemetryIngestService {
         String eventType = normalizeEventType(request.getEventType());
         validateCoordinates(request, eventType);
         validateTimestamp(request);
-        validateReplay(device, request);
+
+        // Auto-increment sequence number on the server side
+        Long highestSeq = device.getIngestionHighestSequenceNo();
+        Long nextSeq = (highestSeq != null) ? highestSeq + 1 : 1L;
+        request.setSequenceNo(nextSeq);
 
         String nonceHash = signatureVerifier.nonceHash(request.getNonce());
-        if (telemetryEventRepository.findByNonceHash(nonceHash).isPresent()) {
-            throw new AppException("TELEMETRY_REPLAY", "Duplicate nonce", HttpStatus.CONFLICT);
-        }
 
         Optional<TrackerAssignment> activeAssignment =
                 trackerAssignmentRepository.findByDeviceIdAndActiveTrue(device.getId());
@@ -104,7 +105,6 @@ public class TelemetryIngestService {
                 .filteredLatitude(request.getLatitude())
                 .filteredLongitude(request.getLongitude())
                 .accuracyMeters(request.getAccuracyMeters())
-                .speedKph(request.getSpeedKph())
                 .headingDegrees(request.getHeadingDegrees())
                 .altitudeMeters(request.getAltitudeMeters())
                 .batteryLevel(request.getBatteryLevel())
@@ -186,44 +186,16 @@ public class TelemetryIngestService {
         }
     }
 
-    private void validateReplay(GpsDevice device, TelemetryIngestRequest request) {
-        if (request.getSequenceNo() == null) {
-            return;
-        }
-        UUID bootId = request.getBootId();
-        Long highest = device.getIngestionHighestSequenceNo();
-        UUID deviceBoot = device.getIngestionBootId();
-        if (bootId != null && deviceBoot != null && bootId.equals(deviceBoot)
-                && highest != null && request.getSequenceNo() <= highest) {
-            throw new AppException("TELEMETRY_REPLAY", "sequence_no not greater than device cursor",
-                    HttpStatus.CONFLICT);
-        }
-    }
+
 
     private void updateIngestionCursor(GpsDevice device, TelemetryIngestRequest request, Instant now) {
         UUID bootId = request.getBootId();
         Long sequenceNo = request.getSequenceNo();
-        if (bootId != null) {
-            if (device.getIngestionBootId() == null || !bootId.equals(device.getIngestionBootId())) {
-                device.setIngestionBootId(bootId);
-                device.setIngestionHighestSequenceNo(sequenceNo);
-                device.setIngestionSequenceGapCount(0L);
-            } else if (sequenceNo != null) {
-                Long highest = device.getIngestionHighestSequenceNo();
-                if (highest != null && sequenceNo > highest + 1) {
-                    long gaps = device.getIngestionSequenceGapCount() == null ? 0L : device.getIngestionSequenceGapCount();
-                    device.setIngestionSequenceGapCount(gaps + (sequenceNo - highest - 1));
-                }
-                if (highest == null || sequenceNo > highest) {
-                    device.setIngestionHighestSequenceNo(sequenceNo);
-                }
-            }
-        } else if (sequenceNo != null) {
-            Long highest = device.getIngestionHighestSequenceNo();
-            if (highest == null || sequenceNo > highest) {
-                device.setIngestionHighestSequenceNo(sequenceNo);
-            }
+        if (bootId != null && (device.getIngestionBootId() == null || !bootId.equals(device.getIngestionBootId()))) {
+            device.setIngestionBootId(bootId);
+            device.setIngestionSequenceGapCount(0L);
         }
+        device.setIngestionHighestSequenceNo(sequenceNo);
         if (request.getFirmwareVersion() != null) {
             device.setIngestionFirmwareVersion(request.getFirmwareVersion());
         }

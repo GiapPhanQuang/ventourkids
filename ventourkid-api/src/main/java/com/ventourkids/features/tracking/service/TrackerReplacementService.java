@@ -54,11 +54,8 @@ public class TrackerReplacementService {
             gpsDeviceRepository.save(oldDev);
         });
 
-        // Deactivate any active assignment for new device
-        trackerAssignmentRepository.findByDeviceIdAndActiveTrue(newDeviceId).ifPresent(existing -> {
-            existing.setActive(false);
-            trackerAssignmentRepository.save(existing);
-        });
+        // Deactivate + flush before insert (partial unique index on active device).
+        trackerAssignmentRepository.deactivateActiveByDeviceId(newDeviceId, Instant.now());
 
         // Create new replacement assignment carrying over lastLocation, geofenceStates, etaByCheckpoint
         TrackerAssignment newAssignment = TrackerAssignment.builder()
@@ -79,7 +76,7 @@ public class TrackerReplacementService {
                 .etaByCheckpoint(oldAssignment.getEtaByCheckpoint() != null ? oldAssignment.getEtaByCheckpoint() : "{}")
                 .build();
 
-        newAssignment = trackerAssignmentRepository.save(newAssignment);
+        newAssignment = trackerAssignmentRepository.saveAndFlush(newAssignment);
 
         newDevice.setDeviceStatus("AVAILABLE");
         gpsDeviceRepository.save(newDevice);
