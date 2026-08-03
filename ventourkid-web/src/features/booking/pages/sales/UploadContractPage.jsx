@@ -8,6 +8,7 @@ import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
+import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import {
   attachSignedFile,
   createContractDraft,
@@ -31,21 +32,28 @@ function UploadContractPage() {
   const [busy, setBusy] = useState(false)
   const [file, setFile] = useState(null)
   const [fileError, setFileError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [dragOver, setDragOver] = useState(false)
 
-  const reload = () => {
-    getBooking(bookingId).then(setBooking).catch(() => setBooking(null))
-    getActiveProposal(bookingId)
-      .then((proposal) => {
-        setBookingVersionId(proposal.id)
-        getContractForVersion(proposal.id).then(setContract).catch(() => setContract(null))
-      })
-      .catch((err) => toast.error(err?.message || 'Không tìm thấy đề xuất của booking này.'))
+  const reload = async () => {
+    try {
+      const b = await getBooking(bookingId).catch(() => null)
+      setBooking(b)
+      const proposal = await getActiveProposal(bookingId)
+      setBookingVersionId(proposal.id)
+      const c = await getContractForVersion(proposal.id).catch(() => null)
+      setContract(c)
+    } catch (err) {
+      toast.error(err?.message || 'Không tìm thấy đề xuất của booking này.')
+    }
   }
 
-  useEffect(reload, [bookingId])
+  useEffect(() => {
+    setLoading(true)
+    reload().finally(() => setLoading(false))
+  }, [bookingId])
 
-  const handleFileChange = (event) => {
-    const selected = event.target.files?.[0]
+  const acceptFile = (selected) => {
     if (!selected) return
     if (selected.type !== 'application/pdf' || selected.size > MAX_SIZE_BYTES) {
       setFileError('Chỉ chấp nhận file PDF, tối đa 10MB.')
@@ -54,6 +62,10 @@ function UploadContractPage() {
     }
     setFileError('')
     setFile(selected)
+  }
+
+  const handleFileChange = (event) => {
+    acceptFile(event.target.files?.[0])
   }
 
   const handleAttach = async () => {
@@ -76,6 +88,8 @@ function UploadContractPage() {
     }
   }
 
+  if (loading && !booking) return <SalesBookingDetailSkeleton />
+
   const status = contract?.status
   const canUpload = !contract || ['DRAFT', 'PENDING_REVIEW', 'APPROVED_FOR_SIGNING'].includes(status)
 
@@ -84,12 +98,16 @@ function UploadContractPage() {
       <PageHeader
         crumbs={[
           { label: 'Danh sách booking', to: '/sales/bookings' },
-          { label: bookingId, to: `/sales/bookings/${bookingId}` },
+          { label: bookingId.slice(0, 8), to: `/sales/bookings/${bookingId}` },
           { label: 'Hợp đồng' },
         ]}
         title="Upload hợp đồng đã ký"
         description="Đính kèm bản scan PDF đã ký với trường, rồi hoàn tất để xác nhận chuyến."
-        onRefresh={reload}
+        onRefresh={() => {
+          setLoading(true)
+          reload().finally(() => setLoading(false))
+        }}
+        refreshing={loading}
         actions={contract ? <StatusPill status={contract.status} /> : null}
       />
 
@@ -97,9 +115,9 @@ function UploadContractPage() {
 
       <Card className="max-w-2xl">
         {status === 'SIGNED' ? (
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3">
-            <p className="flex items-center gap-2 text-sm text-emerald-700">
-              <CheckCircle2 size={15} /> Bản ký đã đính kèm — sang bước hoàn tất.
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+            <p className="flex items-center gap-2 text-sm font-medium text-emerald-800">
+              <CheckCircle2 size={15} aria-hidden /> Bản ký đã đính kèm — sang bước hoàn tất.
             </p>
             <Button to={`/sales/contracts/${contract.id}/submit`} size="sm">
               Hoàn tất & xác nhận
@@ -107,24 +125,46 @@ function UploadContractPage() {
           </div>
         ) : canUpload ? (
           <>
-            <p className="text-sm font-semibold text-neutral-900">Đính kèm hợp đồng đã ký (PDF)</p>
-            <p className="mt-1 text-xs text-neutral-400">
+            <p className="text-sm font-semibold text-slate-900">Đính kèm hợp đồng đã ký (PDF)</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
               In và ký ngoài hệ thống với nhà trường, sau đó upload bản scan tại đây.
             </p>
-            <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-200 px-6 py-10 text-center hover:bg-neutral-50/60">
-              <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-neutral-100">
-                <FileUp size={20} className="text-neutral-500" />
+            <label
+              className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors duration-200 ${
+                dragOver
+                  ? 'border-sky-600 bg-sky-50'
+                  : file
+                    ? 'border-sky-300 bg-sky-50/40'
+                    : 'border-slate-200 hover:border-sky-300 hover:bg-slate-50/60'
+              }`}
+              onDragOver={(e) => {
+                e.preventDefault()
+                setDragOver(true)
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDragOver(false)
+                acceptFile(e.dataTransfer.files?.[0])
+              }}
+            >
+              <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-sky-50 text-sky-700">
+                <FileUp size={20} aria-hidden />
               </span>
-              <p className="text-sm font-medium text-neutral-800">
-                {file ? file.name : 'Bấm để chọn bản scan PDF đã ký'}
+              <p className="text-sm font-medium text-slate-800">
+                {file ? file.name : 'Kéo thả hoặc bấm để chọn bản scan PDF đã ký'}
               </p>
-              <p className="mt-1 text-xs text-neutral-400">tối đa 10MB</p>
+              <p className="mt-1 text-xs text-slate-500">tối đa 10MB · PDF only</p>
               <input hidden type="file" accept="application/pdf" onChange={handleFileChange} />
             </label>
-            {fileError && <p className="mt-2 text-xs text-red-500">{fileError}</p>}
-            <div className="mt-4 flex gap-2">
+            {fileError ? (
+              <p className="mt-2 text-xs text-red-600" role="alert">
+                {fileError}
+              </p>
+            ) : null}
+            <div className="mt-5 flex flex-wrap gap-2">
               <Button disabled={!file || !bookingVersionId || busy} onClick={handleAttach}>
-                Đính kèm & tiếp tục
+                {busy ? 'Đang đính kèm…' : 'Đính kèm & tiếp tục'}
               </Button>
               <Button to={`/sales/bookings/${bookingId}`} variant="ghost">
                 Quay lại
@@ -132,7 +172,7 @@ function UploadContractPage() {
             </div>
           </>
         ) : (
-          <p className="text-sm text-neutral-600">Trạng thái hợp đồng hiện tại không cho phép upload thêm.</p>
+          <p className="text-sm text-slate-600">Trạng thái hợp đồng hiện tại không cho phép upload thêm.</p>
         )}
       </Card>
     </>

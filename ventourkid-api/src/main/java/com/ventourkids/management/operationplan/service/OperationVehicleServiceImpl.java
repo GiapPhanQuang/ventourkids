@@ -184,6 +184,8 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                 throw new AppException("TGD_GUIDE_NOT_ACTIVE",
                         "Cannot assign an inactive tour guide", HttpStatus.UNPROCESSABLE_ENTITY);
             }
+            rejectIfGuideAlreadyOnOtherVehicle(planId, vehicle.getId(), req.getTourGuideProfileId(), null);
+            rejectIfVehicleGuideSlotOccupied(vehicle, req.getTourGuideProfileId(), null);
             resourceAvailabilityService.validateGuide(planId, req.getTourGuideProfileId());
         }
         vehicle.setTourGuideProfileId(req.getTourGuideProfileId());
@@ -348,23 +350,96 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             accompanying.setOperationVehicleId(null);
             accompanyingRepository.save(accompanying);
             syncPrimaryGuideAfterUnassign(planId, previousVehicleId, accompanying);
-        } else {
-            OperationVehicle vehicle = getVehicleOrThrow(planId, req.getOperationVehicleId());
-            accompanying.setOperationVehicleId(vehicle.getId());
-            accompanyingRepository.save(accompanying);
-            if (!Objects.equals(previousVehicleId, vehicle.getId())) {
-                syncPrimaryGuideAfterUnassign(planId, previousVehicleId, accompanying);
+            return;
+        }
+
+        OperationVehicle vehicle = getVehicleOrThrow(planId, req.getOperationVehicleId());
+        if (accompanying.getParticipantRole() == AccompanyingParticipantRole.TOUR_GUIDE
+                && !Objects.equals(previousVehicleId, vehicle.getId())) {
+            enforceTourGuideVehiclePlacement(planId, vehicle, accompanying);
+        }
+        accompanying.setOperationVehicleId(vehicle.getId());
+        accompanyingRepository.save(accompanying);
+        if (!Objects.equals(previousVehicleId, vehicle.getId())) {
+            syncPrimaryGuideAfterUnassign(planId, previousVehicleId, accompanying);
+        }
+        syncPrimaryGuideAfterAssign(vehicle, accompanying);
+    }
+
+    /**
+     * Soft-reserve HDV (cross-plan APPROVED+) and hard-enforce 1 HDV / 1 xe within the plan.
+     */
+    private void enforceTourGuideVehiclePlacement(
+            UUID planId, OperationVehicle vehicle, BookingRosterAccompanying accompanying) {
+        UUID guideProfileId = accompanying.getUserProfileId();
+        rejectIfVehicleGuideSlotOccupied(vehicle, guideProfileId, accompanying.getId());
+        if (guideProfileId != null) {
+            rejectIfGuideAlreadyOnOtherVehicle(planId, vehicle.getId(), guideProfileId, accompanying.getId());
+            TourGuideProfile guide = tourGuideProfileRepository.findById(guideProfileId).orElse(null);
+            if (guide != null && guide.getStatus() == TourGuideStatus.ACTIVE) {
+                resourceAvailabilityService.validateGuide(planId, guideProfileId);
             }
-            syncPrimaryGuideAfterAssign(vehicle, accompanying);
         }
     }
 
-    /** Auto-fill tour_guide_profile_id when first TOUR_GUIDE is placed on a vehicle (livestream/legacy). */
+    private void rejectIfVehicleGuideSlotOccupied(
+            OperationVehicle vehicle, UUID incomingGuideProfileId, UUID accompanyingIdToIgnore) {
+        List<BookingRosterAccompanying> guidesOnVehicle = accompanyingRepository
+                .findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                        vehicle.getId(),
+                        AccompanyingParticipantRole.TOUR_GUIDE,
+                        AccompanyingRosterStatus.ACTIVE)
+                .stream()
+                .filter(g -> accompanyingIdToIgnore == null || !g.getId().equals(accompanyingIdToIgnore))
+                .toList();
+        if (!guidesOnVehicle.isEmpty()) {
+            throw new AppException("OPPLAN_GUIDE_SLOT_OCCUPIED",
+                    "This vehicle already has a tour guide assigned. Unassign them first (1 guide per vehicle).",
+                    HttpStatus.CONFLICT);
+        }
+        if (vehicle.getTourGuideProfileId() != null
+                && (incomingGuideProfileId == null
+                        || !vehicle.getTourGuideProfileId().equals(incomingGuideProfileId))) {
+            throw new AppException("OPPLAN_GUIDE_SLOT_OCCUPIED",
+                    "This vehicle already has a primary tour guide assigned. Unassign them first (1 guide per vehicle).",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private void rejectIfGuideAlreadyOnOtherVehicle(
+            UUID planId, UUID targetVehicleId, UUID guideProfileId, UUID accompanyingIdToIgnore) {
+        if (guideProfileId == null) {
+            return;
+        }
+        if (vehicleRepository.existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+                planId, guideProfileId, targetVehicleId)) {
+            throw new AppException("OPPLAN_GUIDE_ALREADY_ON_VEHICLE",
+                    "This tour guide is already assigned to another vehicle in this operation plan",
+                    HttpStatus.CONFLICT);
+        }
+        boolean onOtherAccompanying = accompanyingRepository
+                .findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                        planId,
+                        AccompanyingParticipantRole.TOUR_GUIDE,
+                        AccompanyingRosterStatus.ACTIVE)
+                .stream()
+                .filter(g -> accompanyingIdToIgnore == null || !g.getId().equals(accompanyingIdToIgnore))
+                .filter(g -> Objects.equals(g.getUserProfileId(), guideProfileId))
+                .anyMatch(g -> g.getOperationVehicleId() != null
+                        && !g.getOperationVehicleId().equals(targetVehicleId));
+        if (onOtherAccompanying) {
+            throw new AppException("OPPLAN_GUIDE_ALREADY_ON_VEHICLE",
+                    "This tour guide is already assigned to another vehicle in this operation plan",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    /** Set tour_guide_profile_id when a TOUR_GUIDE is placed on a vehicle (livestream / READY gate). */
     private void syncPrimaryGuideAfterAssign(OperationVehicle vehicle, BookingRosterAccompanying accompanying) {
         if (accompanying.getParticipantRole() != AccompanyingParticipantRole.TOUR_GUIDE) {
             return;
         }
-        if (accompanying.getUserProfileId() == null || vehicle.getTourGuideProfileId() != null) {
+        if (accompanying.getUserProfileId() == null) {
             return;
         }
         TourGuideProfile guide = tourGuideProfileRepository.findById(accompanying.getUserProfileId()).orElse(null);
@@ -375,7 +450,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         vehicleRepository.save(vehicle);
     }
 
-    /** Clear/reassign primary guide slot when the current primary leaves the vehicle. */
+    /** Clear primary guide slot when the TOUR_GUIDE leaves the vehicle (1 guide / vehicle). */
     private void syncPrimaryGuideAfterUnassign(
             UUID planId, UUID previousVehicleId, BookingRosterAccompanying accompanying) {
         if (previousVehicleId == null) {
@@ -388,18 +463,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         if (!Objects.equals(vehicle.getTourGuideProfileId(), accompanying.getUserProfileId())) {
             return;
         }
-        UUID nextGuideProfileId = accompanyingRepository
-                .findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
-                        previousVehicleId,
-                        AccompanyingParticipantRole.TOUR_GUIDE,
-                        AccompanyingRosterStatus.ACTIVE)
-                .stream()
-                .map(BookingRosterAccompanying::getUserProfileId)
-                .filter(Objects::nonNull)
-                .filter(id -> !Objects.equals(id, accompanying.getUserProfileId()))
-                .findFirst()
-                .orElse(null);
-        vehicle.setTourGuideProfileId(nextGuideProfileId);
+        vehicle.setTourGuideProfileId(null);
         vehicleRepository.save(vehicle);
     }
 

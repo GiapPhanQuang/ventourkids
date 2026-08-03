@@ -7,6 +7,7 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
+import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
 import { finalizeContract, getBooking, getContract } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
 
@@ -43,14 +44,7 @@ function SubmitApprovalPage() {
   }, [contractId])
 
   if (loading || !contract) {
-    return (
-      <>
-        <PageHeader title="Trạng thái xác nhận chuyến tham quan" />
-        <Card className="max-w-xl">
-          <p className="text-sm text-neutral-400">Đang tải…</p>
-        </Card>
-      </>
-    )
+    return <SalesBookingDetailSkeleton />
   }
 
   const tourConfirmed = justFinalized || booking?.status === 'CONFIRMED'
@@ -77,17 +71,29 @@ function SubmitApprovalPage() {
   return (
     <>
       <PageHeader
+        crumbs={[
+          { label: 'Danh sách booking', to: '/sales/bookings' },
+          ...(contract.bookingId
+            ? [{ label: contract.bookingId.slice(0, 8), to: `/sales/bookings/${contract.bookingId}` }]
+            : []),
+          { label: 'Xác nhận chuyến' },
+        ]}
         title={tourConfirmed ? 'Chuyến tham quan đã xác nhận' : 'Hoàn tất hợp đồng & xác nhận chuyến tham quan'}
+        description={
+          tourConfirmed
+            ? 'Booking đã chuyển sang vận hành. Operator sẽ tiếp nhận kế hoạch.'
+            : 'Xác nhận sau khi đã đính kèm bản scan có chữ ký.'
+        }
         actions={booking ? <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} /> : null}
       />
       <Card className="max-w-xl">
-        <div className="flex items-center gap-3 rounded-lg bg-neutral-50 p-4">
-          <span className="flex size-10 items-center justify-center rounded-full bg-white shadow-sm">
-            <FileText size={16} className="text-neutral-600" />
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <span className="flex size-10 items-center justify-center rounded-full bg-white text-sky-700 shadow-sm ring-1 ring-slate-200">
+            <FileText size={16} aria-hidden />
           </span>
           <div>
-            <p className="text-sm font-medium text-neutral-900">Hợp đồng #{contract.id.slice(0, 8)}</p>
-            <p className="mt-0.5 text-xs text-neutral-400">
+            <p className="text-sm font-semibold text-slate-900">Hợp đồng #{contract.id.slice(0, 8)}</p>
+            <p className="mt-0.5 text-xs text-slate-500">
               {contract.signedDocumentId ? 'Đã đính kèm bản đã ký' : 'Chưa đính kèm bản đã ký'}
             </p>
           </div>
@@ -96,7 +102,7 @@ function SubmitApprovalPage() {
         {tourConfirmed ? (
           <div className="mt-4 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4">
             <p className="flex items-start gap-2 text-sm font-semibold text-emerald-900">
-              <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden />
               Chuyến đi đã được xác nhận
             </p>
             <p className="text-xs leading-relaxed text-emerald-800">
@@ -117,13 +123,13 @@ function SubmitApprovalPage() {
           </div>
         ) : (
           <>
-            <p className="mt-4 flex items-start gap-2 text-xs text-neutral-500">
-              <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-500" />
+            <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-slate-600">
+              <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden />
               Sau khi hoàn tất, booking sẽ chuyển sang trạng thái{' '}
-              <span className="font-semibold text-neutral-700">đã xác nhận chuyến tham quan</span> và được chuyển sang
-              bước lập kế hoạch vận hành.
+              <span className="font-semibold text-slate-800">đã xác nhận chuyến tham quan</span> và được chuyển sang bước
+              lập kế hoạch vận hành.
             </p>
-            <div className="mt-5 flex gap-2">
+            <div className="mt-5 flex flex-wrap gap-2">
               <Button disabled={submitting || !canFinalize} onClick={handleFinalize}>
                 {submitting ? 'Đang xác nhận…' : 'Hoàn tất & xác nhận chuyến tham quan'}
               </Button>
@@ -132,7 +138,7 @@ function SubmitApprovalPage() {
               </Button>
             </div>
             {contract.status !== 'SIGNED' ? (
-              <p className="mt-2 text-xs text-neutral-400">
+              <p className="mt-2 text-xs text-slate-500" role="status">
                 Chỉ hoàn tất được sau khi bản scan có chữ ký đã được đính kèm.
               </p>
             ) : null}

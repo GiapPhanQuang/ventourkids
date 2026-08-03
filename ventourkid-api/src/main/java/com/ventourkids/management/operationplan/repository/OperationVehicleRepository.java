@@ -21,6 +21,9 @@ public interface OperationVehicleRepository extends JpaRepository<OperationVehic
 
     boolean existsByOperationPlanIdAndVehicleIdAndIdNot(UUID operationPlanId, UUID vehicleId, UUID id);
 
+    boolean existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+            UUID operationPlanId, UUID tourGuideProfileId, UUID id);
+
     @Query("""
             select count(ov) > 0
             from OperationVehicle ov

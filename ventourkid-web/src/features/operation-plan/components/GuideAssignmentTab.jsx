@@ -44,7 +44,14 @@ function availabilityBadge(guide) {
  * userProfileId — giống cách Xe là 1 dòng operation_vehicle có thể link về registry xe (2026-07-24,
  * sửa lại theo góp ý: chia khối Card như VehiclesTab, cho nhập thêm info ngoài tên+SĐT).
  */
-function VehiclePicker({ value, vehicles, canEdit, onChange, busy = false }) {
+function VehiclePicker({
+  value,
+  vehicles,
+  canEdit,
+  onChange,
+  busy = false,
+  occupiedVehicleIds = new Set(),
+}) {
   return (
     <span className="inline-flex items-center gap-1.5">
       {busy ? <InlineSpinner size={12} /> : null}
@@ -55,11 +62,15 @@ function VehiclePicker({ value, vehicles, canEdit, onChange, busy = false }) {
         className="w-40 shrink-0 rounded-lg border border-neutral-300 px-2 py-1 text-xs disabled:bg-neutral-50"
       >
         <option value="">{busy ? 'Đang xếp xe…' : 'Chưa xếp xe'}</option>
-        {vehicles.map((v) => (
-          <option key={v.id} value={v.id}>
-            {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
-          </option>
-        ))}
+        {vehicles.map((v) => {
+          const occupied = occupiedVehicleIds.has(v.id) && v.id !== value
+          return (
+            <option key={v.id} value={v.id} disabled={occupied}>
+              {v.vehicleType} {v.plateNumber ? `(${v.plateNumber})` : ''}
+              {occupied ? ' — đã có HDV' : ''}
+            </option>
+          )
+        })}
       </select>
     </span>
   )
@@ -79,7 +90,7 @@ function draftFromProfile(profile) {
 }
 
 /** 1 HDV trong chuyến này — khối Card giống VehicleRow: info đọc từ registry, sửa được, xếp xe. */
-function GuideCard({ adult, plan, canEdit, reload }) {
+function GuideCard({ adult, plan, canEdit, reload, occupiedVehicleIds }) {
   const [profile, setProfile] = useState(null)
   const [loadingProfile, setLoadingProfile] = useState(Boolean(adult.userProfileId))
   const [draft, setDraft] = useState(EMPTY_DRAFT)
@@ -243,6 +254,7 @@ function GuideCard({ adult, plan, canEdit, reload }) {
           vehicles={plan.vehicles}
           canEdit={canEdit}
           busy={assigningVehicle}
+          occupiedVehicleIds={occupiedVehicleIds}
           onChange={handleVehicleChange}
         />
         {canEdit && profile && (
@@ -265,6 +277,9 @@ function GuideCard({ adult, plan, canEdit, reload }) {
 function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
   const guides = accompanying.filter((a) => a.participantRole === 'TOUR_GUIDE')
   const linkedProfileIds = new Set(guides.map((g) => g.userProfileId).filter(Boolean))
+  const occupiedVehicleIds = new Set(
+    guides.map((g) => g.operationVehicleId).filter(Boolean),
+  )
 
   const [keyword, setKeyword] = useState('')
   const [searchResults, setSearchResults] = useState([])
@@ -351,10 +366,10 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
   return (
     <div className="space-y-4">
       <p className="text-xs text-neutral-500">
-        HDV không thuộc biên chế công ty nhưng vẫn lưu vào danh mục để dùng lại cho các chuyến sau. Không bắt
-        buộc mỗi xe phải có HDV — xe nào không cần cứ để trống. Xếp HDV lên xe là đủ (không cần gán HDV chính).
-        Khi tìm HDV, hệ thống hiện trạng thái <span className="font-medium">Rảnh / Đã gán / Trùng giờ / Đang
-        thực thi</span> theo các tour khác (PICKUP→DROPOFF).
+        HDV không thuộc biên chế công ty nhưng vẫn lưu vào danh mục để dùng lại. Mỗi xe đang chở học sinh
+        bắt buộc có đúng 1 HDV trước khi chuyển READY. Khi tìm HDV, hệ thống hiện trạng thái{' '}
+        <span className="font-medium">Rảnh / Đã gán / Trùng giờ / Đang thực thi</span> theo các tour khác
+        (PICKUP→DROPOFF) — trùng giờ với tour đã APPROVED+ sẽ bị chặn khi xếp xe.
       </p>
 
       {canEdit && (
@@ -457,7 +472,13 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
           </label>
           <label className="text-xs text-neutral-500">
             Xếp xe (tuỳ chọn)
-            <VehiclePicker value={newVehicleId} vehicles={plan.vehicles} canEdit onChange={setNewVehicleId} />
+            <VehiclePicker
+              value={newVehicleId}
+              vehicles={plan.vehicles}
+              canEdit
+              occupiedVehicleIds={occupiedVehicleIds}
+              onChange={setNewVehicleId}
+            />
           </label>
           <Button
             size="sm"
@@ -482,7 +503,14 @@ function GuideAssignmentTab({ plan, accompanying, canEdit, reload }) {
       {guides.length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {guides.map((g) => (
-            <GuideCard key={g.id} adult={g} plan={plan} canEdit={canEdit} reload={reload} />
+            <GuideCard
+              key={g.id}
+              adult={g}
+              plan={plan}
+              canEdit={canEdit}
+              reload={reload}
+              occupiedVehicleIds={occupiedVehicleIds}
+            />
           ))}
         </div>
       ) : (

@@ -1,6 +1,5 @@
 package com.ventourkids.features.roster.repository;
 
-import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
@@ -39,6 +38,11 @@ public interface BookingRosterAccompanyingRepository extends JpaRepository<Booki
 
     List<BookingRosterAccompanying> findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
             UUID operationVehicleId,
+            AccompanyingParticipantRole participantRole,
+            AccompanyingRosterStatus rosterStatus);
+
+    List<BookingRosterAccompanying> findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+            UUID operationPlanId,
             AccompanyingParticipantRole participantRole,
             AccompanyingRosterStatus rosterStatus);
 

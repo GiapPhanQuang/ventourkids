@@ -95,11 +95,15 @@ function VehicleCard({ vehicle, accompanying, onOpen }) {
       )}
       {vehicle.trackerDeviceCode ? (
         <p className="mt-1 text-[11px] text-emerald-700">Tracker: {vehicle.trackerDeviceCode}</p>
+      ) : (vehicle.studentCount ?? 0) > 0 ? (
+        <p className="mt-1 text-[11px] text-amber-700">Chưa gán tracker — bắt buộc trước READY</p>
       ) : (
         <p className="mt-1 text-[11px] text-neutral-400">Chưa gán tracker</p>
       )}
       {guideSummary ? (
         <p className="mt-1 text-[11px] text-violet-700">HDV: {guideSummary}</p>
+      ) : (vehicle.studentCount ?? 0) > 0 ? (
+        <p className="mt-1 text-[11px] text-amber-700">Chưa xếp HDV — bắt buộc trước READY</p>
       ) : (
         <p className="mt-1 text-[11px] text-neutral-400">Chưa xếp HDV</p>
       )}
@@ -576,6 +580,9 @@ function VehicleDetail({
           </label>
           <p className="mt-1 text-[11px] text-neutral-400">
             Tracker đang sử dụng (IN_USE) hoặc đã gán xe khác trong plan sẽ bị khoá, không chọn được.
+            {(vehicle.studentCount ?? 0) > 0 && !vehicle.trackerDeviceCode
+              ? ' Xe đang chở học sinh phải gán tracker trước khi chuyển READY.'
+              : ''}
           </p>
         </div>
 
@@ -629,7 +636,7 @@ function VehicleDetail({
             Hướng dẫn viên trên xe
             {assigningGuide ? <InlineSpinner size={12} /> : null}
           </h4>
-          {canEdit && unassignedGuides.length > 0 ? (
+          {canEdit && guidesOnVehicle.length === 0 && unassignedGuides.length > 0 ? (
             <select
               defaultValue=""
               disabled={assigningGuide}
@@ -685,7 +692,7 @@ function VehicleDetail({
         )}
 
         <p className="mt-2 text-[11px] text-neutral-400">
-          Không bắt buộc mỗi xe phải có HDV. Xếp HDV lên xe là đủ để điểm danh / livestream.
+          Mỗi xe chỉ 1 HDV. Xe đang chở học sinh bắt buộc có HDV trước khi chuyển READY.
         </p>
       </Card>
 

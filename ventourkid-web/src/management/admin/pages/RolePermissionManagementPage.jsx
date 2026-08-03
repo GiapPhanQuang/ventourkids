@@ -334,7 +334,7 @@ function RolePermissionManagementPage() {
               />
             </div>
           </div>
-          <div className="max-h-[calc(100vh-280px)] overflow-y-auto divide-y divide-neutral-100">
+          <div className="sidebar-scroll-hide max-h-[calc(100vh-280px)] overflow-y-auto divide-y divide-neutral-100">
             {filteredRoles.length === 0 ? (
               <p className="px-4 py-6 text-center text-sm text-neutral-400">Không tìm thấy vai trò.</p>
             ) : (

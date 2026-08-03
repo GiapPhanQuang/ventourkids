@@ -92,6 +92,7 @@ public class OperationPlanReadyValidator {
         gates.add(checkVehicleCapacity(plan));
         gates.add(checkPrepTasks(plan, warnings));
         gates.add(checkGuideAssignment(plan));
+        gates.add(checkTrackerAssignment(plan));
         gates.add(checkCoordinates(plan));
         gates.add(checkInsurance(plan));
         gates.add(checkMealAllergy(plan));
@@ -220,6 +221,30 @@ public class OperationPlanReadyValidator {
         }
         boolean passed = problems.isEmpty();
         return new ReadyGateResult("G11-guide", passed, passed ? null : String.join(" ", problems));
+    }
+
+    // G11-tracker — mỗi xe đang chở HS phải có tracker_device_code (reservation trước READY).
+    private ReadyGateResult checkTrackerAssignment(OperationPlan plan) {
+        if (countActiveStudents(plan.getId()) == 0) {
+            return new ReadyGateResult("G11-tracker", false,
+                    "Chưa có học sinh ACTIVE để kiểm tra thiết bị GPS.");
+        }
+        List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
+        List<OperationVehicle> loadedVehicles = vehicles.stream()
+                .filter(v -> vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v.getId()) > 0)
+                .toList();
+        if (loadedVehicles.isEmpty()) {
+            return new ReadyGateResult("G11-tracker", false,
+                    "Chưa có xe nào được xếp học sinh để kiểm tra thiết bị GPS.");
+        }
+        List<String> problems = new ArrayList<>();
+        for (OperationVehicle vehicle : loadedVehicles) {
+            if (vehicle.getTrackerDeviceCode() == null || vehicle.getTrackerDeviceCode().isBlank()) {
+                problems.add("Xe \"" + vehicle.getVehicleType() + "\" chưa được gán thiết bị GPS (tracker).");
+            }
+        }
+        boolean passed = problems.isEmpty();
+        return new ReadyGateResult("G11-tracker", passed, passed ? null : String.join(" ", problems));
     }
 
     // G-COORD — phải có checkpoint; mọi checkpoint phải có lat/lng khi coordinateEnabled.

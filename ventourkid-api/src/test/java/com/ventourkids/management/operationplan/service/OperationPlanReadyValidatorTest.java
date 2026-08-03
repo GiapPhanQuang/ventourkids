@@ -110,6 +110,7 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 45 chỗ");
         vehicle.setSeatCapacity(45);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
 
         OperationCheckpoint checkpoint = new OperationCheckpoint();
         checkpoint.setId(UUID.randomUUID());
@@ -172,6 +173,7 @@ class OperationPlanReadyValidatorTest {
         assertThat(gate(result, "G11-group").passed()).isFalse();
         assertThat(gate(result, "G11-vehicle").passed()).isFalse();
         assertThat(gate(result, "G11-guide").passed()).isFalse();
+        assertThat(gate(result, "G11-tracker").passed()).isFalse();
         assertThat(gate(result, "G17-meal").passed()).isFalse();
     }
 
@@ -184,6 +186,7 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 30 chỗ");
         vehicle.setSeatCapacity(30);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
         when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(35L);
 
@@ -241,12 +244,32 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 1");
         vehicle.setSeatCapacity(null);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
         when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(10L);
 
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G11-vehicle").passed()).isFalse();
+    }
+
+    @Test
+    void check_loadedVehicleWithoutTracker_failsG11Tracker() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setVehicleType("Xe 45 chỗ");
+        vehicle.setSeatCapacity(45);
+        vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode(null);
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(gate(result, "G11-tracker").passed()).isFalse();
+        assertThat(gate(result, "G11-tracker").message()).containsIgnoringCase("GPS");
     }
 
     @Test
@@ -295,6 +318,7 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 45 chỗ");
         vehicle.setSeatCapacity(45);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
                 .thenReturn(List.of(vehicle));
 
