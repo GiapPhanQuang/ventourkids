@@ -27,6 +27,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   bool _showPreTripChecklist = false;
   bool _loading = true;
   bool _completingCheckpoint = false;
+  bool _isTeacher = false;
   String? _openingPlanItemId;
   String? _error;
   _ItineraryFeedback? _feedback;
@@ -34,7 +35,13 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_loadPreTripChecklistGate);
+    Future.microtask(() async {
+      final role = await ref.read(routeGuardsProvider).userRole;
+      if (mounted) {
+        setState(() => _isTeacher = role == 'TEACHER');
+      }
+      await _loadPreTripChecklistGate();
+    });
   }
 
   Future<void> _loadPreTripChecklistGate() async {
@@ -271,14 +278,44 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     try {
       final isLivestream = item.itemKind.toUpperCase() == 'LIVESTREAM';
       if (item.itemKind.toUpperCase() == 'VEHICLE_INSPECTION') {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Mốc kiểm tra xe do giáo viên xác nhận — HDV chỉ theo dõi trạng thái.',
+        if (!_isTeacher) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Mốc kiểm tra xe do giáo viên xác nhận — HDV chỉ theo dõi trạng thái.',
+                ),
               ),
-            ),
-          );
+            );
+          }
+          return;
+        }
+        if (item.completed) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Mốc kiểm tra xe đã được xác nhận.'),
+              ),
+            );
+          }
+          return;
+        }
+        final vehicleId = _resolveAttendanceVehicle(itinerary, item);
+        final confirmed = await context.push<bool>(
+          Uri(
+            path: '/teacher/vehicle-inspection',
+            queryParameters: {
+              'tourId': widget.tourId,
+              'planItemId': item.planItemId,
+              if (vehicleId.isNotEmpty) 'vehicleId': vehicleId,
+              if ((item.vehicleLabel ?? '').isNotEmpty)
+                'vehicleLabel': item.vehicleLabel!,
+              if (item.title.trim().isNotEmpty) 'title': item.title,
+            },
+          ).toString(),
+        );
+        if (confirmed == true && mounted) {
+          await _loadItinerary();
         }
         return;
       }
@@ -508,7 +545,9 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           ),
         ],
       ),
-      body: Column(
+      body: _GuideRoleScope(
+        isTeacher: _isTeacher,
+        child: Column(
         children: [
           if (_feedback != null)
             _TopFeedbackBanner(feedback: _feedback!, onDismiss: _clearFeedback),
@@ -662,7 +701,29 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           ),
         ],
       ),
+      ),
     );
+  }
+}
+
+class _GuideRoleScope extends InheritedWidget {
+  const _GuideRoleScope({
+    required this.isTeacher,
+    required super.child,
+  });
+
+  final bool isTeacher;
+
+  static bool isTeacherOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_GuideRoleScope>()
+            ?.isTeacher ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(_GuideRoleScope oldWidget) {
+    return isTeacher != oldWidget.isTeacher;
   }
 }
 
@@ -1844,6 +1905,7 @@ class _NestedPlanItemTile extends StatelessWidget {
     final isLivestream = item.isLivestream;
     final isAttendance = item.isAttendance;
     final isVehicleInspection = item.isVehicleInspection;
+    final isTeacher = _GuideRoleScope.isTeacherOf(context);
     final isCompleted = item.completed;
     final inProgress =
         item.executionStatus.toUpperCase() == 'IN_PROGRESS' && !isCompleted;
@@ -1851,10 +1913,13 @@ class _NestedPlanItemTile extends StatelessWidget {
     final canRetryAttendance = isAttendance && isCompleted && !actionsLocked;
     final canRetryLivestream = isLivestream && isCompleted && !actionsLocked;
     final canRetry = canRetryAttendance || canRetryLivestream;
+    final showTeacherInspection =
+        isVehicleInspection && isTeacher && !isCompleted;
     final showAction =
-        !isVehicleInspection && !actionsLocked && (!isCompleted || canRetry);
+        showTeacherInspection ||
+        (!isVehicleInspection && !actionsLocked && (!isCompleted || canRetry));
     final accent = isVehicleInspection
-        ? Colors.amber.shade800
+        ? (isCompleted ? AppTheme.accentGreen : AppTheme.cta)
         : actionsLocked && isCompleted
         ? AppTheme.accentGreen
         : canRetryLivestream
@@ -1867,6 +1932,7 @@ class _NestedPlanItemTile extends StatelessWidget {
 
     String actionLabel() {
       if (opening) return 'Đang mở…';
+      if (showTeacherInspection) return 'Kiểm tra & xác nhận xe';
       if (canRetryLivestream) return 'Phát sóng lại · lần 2+';
       if (isLivestream && inProgress) return 'Tiếp tục phát sóng';
       if (isLivestream) return 'Bắt đầu phát sóng';
@@ -1876,7 +1942,10 @@ class _NestedPlanItemTile extends StatelessWidget {
     }
 
     String statusChipLabel() {
-      if (isVehicleInspection) return 'Chờ giáo viên xác nhận';
+      if (isVehicleInspection && isCompleted) return 'Đã xác nhận';
+      if (isVehicleInspection) {
+        return isTeacher ? 'Chờ bạn xác nhận' : 'Chờ giáo viên xác nhận';
+      }
       if (actionsLocked && (isAttendance || isLivestream)) {
         return isCompleted ? 'Đã khóa theo mốc' : 'Mốc đã hoàn thành';
       }
@@ -1993,8 +2062,10 @@ class _NestedPlanItemTile extends StatelessWidget {
           if (isVehicleInspection) ...[
             const SizedBox(height: 8),
             Text(
-              'Giáo viên sẽ xác nhận tình trạng xe. HDV không thao tác bước này '
-              'và không cần chờ để chuyển checkpoint.',
+              isTeacher
+                  ? 'Xác nhận checklist an toàn xe và ký bằng OTP trước khi tour vận hành.'
+                  : 'Giáo viên sẽ xác nhận tình trạng xe. HDV không thao tác bước này '
+                      'và không cần chờ để chuyển checkpoint.',
               style: TextStyle(
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
                 fontSize: 11,
@@ -2078,6 +2149,9 @@ class _NestedPlanItemTile extends StatelessWidget {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(42),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
+                        backgroundColor: showTeacherInspection
+                            ? AppTheme.cta
+                            : null,
                       ),
                       icon: opening
                           ? const SizedBox.square(
@@ -2088,7 +2162,9 @@ class _NestedPlanItemTile extends StatelessWidget {
                               ),
                             )
                           : Icon(
-                              isLivestream
+                              showTeacherInspection
+                                  ? Icons.verified_user_outlined
+                                  : isLivestream
                                   ? Icons.play_arrow_rounded
                                   : Icons.fact_check_outlined,
                               size: 18,

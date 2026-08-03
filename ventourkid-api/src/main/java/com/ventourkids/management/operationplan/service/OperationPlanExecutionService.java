@@ -1,23 +1,29 @@
 package com.ventourkids.management.operationplan.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.management.operationplan.dto.PlanItemExecutionSummary;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class OperationPlanExecutionService {
     private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
 
-    public OperationPlanExecutionService(JdbcTemplate jdbcTemplate) {
+    public OperationPlanExecutionService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -26,6 +32,10 @@ public class OperationPlanExecutionService {
             return summarizeAttendance(item);
         }
         if ("VEHICLE_INSPECTION".equals(item.getItemKind())) {
+            if (isVehicleInspectionConfirmed(item.getConfig(), item.getOperationVehicleId())) {
+                return new PlanItemExecutionSummary(
+                        "COMPLETED", 1, 1, null, null, null, null);
+            }
             return PlanItemExecutionSummary.notStarted(0);
         }
         return summarizeLivestream(item);
@@ -159,6 +169,9 @@ public class OperationPlanExecutionService {
             UUID planItemId,
             UUID itemVehicleId,
             List<UUID> myVehicleIds) {
+        if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
+            return guideVehicleInspectionStatus(planItemId, itemVehicleId, myVehicleIds);
+        }
         List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
         if (scope.isEmpty()) {
             return "NOT_STARTED";
@@ -166,11 +179,52 @@ public class OperationPlanExecutionService {
         if ("ATTENDANCE".equalsIgnoreCase(itemKind)) {
             return guideAttendanceStatus(planItemId, scope);
         }
-        if ("VEHICLE_INSPECTION".equalsIgnoreCase(itemKind)) {
-            // Teacher-owned; guide UI only shows waiting state until teacher confirm exists.
+        return guideLivestreamStatus(planItemId, scope);
+    }
+
+    private String guideVehicleInspectionStatus(
+            UUID planItemId,
+            UUID itemVehicleId,
+            List<UUID> myVehicleIds) {
+        String configJson;
+        try {
+            configJson = jdbcTemplate.queryForObject(
+                    "SELECT config::text FROM operation_plan_items WHERE id = ?",
+                    String.class,
+                    planItemId);
+        } catch (Exception ex) {
             return "WAITING_TEACHER";
         }
-        return guideLivestreamStatus(planItemId, scope);
+        List<UUID> scope = resolveGuideVehicleScope(itemVehicleId, myVehicleIds);
+        if (scope.isEmpty()) {
+            // Teacher-facing / no vehicle scope: any confirmation completes the item.
+            return isVehicleInspectionConfirmed(configJson, itemVehicleId) ? "COMPLETED" : "WAITING_TEACHER";
+        }
+        boolean allConfirmed = scope.stream()
+                .allMatch(vehicleId -> isVehicleInspectionConfirmed(configJson, vehicleId));
+        return allConfirmed ? "COMPLETED" : "WAITING_TEACHER";
+    }
+
+    private boolean isVehicleInspectionConfirmed(String configJson, UUID operationVehicleId) {
+        if (!StringUtils.hasText(configJson)) {
+            return false;
+        }
+        try {
+            Map<String, Object> config = objectMapper.readValue(configJson, new TypeReference<>() {});
+            Object raw = config.get("confirmations");
+            if (!(raw instanceof Map<?, ?> confirmations) || confirmations.isEmpty()) {
+                return false;
+            }
+            if (confirmations.containsKey("ALL")) {
+                return true;
+            }
+            if (operationVehicleId != null && confirmations.containsKey(operationVehicleId.toString())) {
+                return true;
+            }
+            return operationVehicleId == null && !confirmations.isEmpty();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private static List<UUID> resolveGuideVehicleScope(UUID itemVehicleId, List<UUID> myVehicleIds) {

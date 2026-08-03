@@ -9,7 +9,9 @@ import '../../../../shared/widgets/parent_ui.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../consent/presentation/trip_consent_page.dart';
 import '../../domain/entities/parent_dashboard.dart';
+import '../utils/parent_quick_action_ui.dart';
 import '../widgets/parent_link_child_flow.dart';
+import 'parent_more_actions_page.dart';
 
 class ParentDashboardPage extends ConsumerWidget {
   const ParentDashboardPage({super.key});
@@ -174,13 +176,34 @@ class ParentDashboardPage extends ConsumerWidget {
     int index,
   ) {
     switch (index) {
+      case 0:
+        return;
       case 1:
         _showChildProfile(context, ref, data);
       case 2:
-        _showTripInfo(context, data);
+        context.go('/tracking');
       case 3:
         context.push('/profile');
     }
+  }
+
+  Future<void> _openMoreActions(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) {
+    final actions = parentMoreQuickActions(data.quickActions);
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (pageContext) => ParentMoreActionsPage(
+          actions: actions,
+          onPressed: (action) {
+            Navigator.of(pageContext).pop();
+            _openQuickAction(context, ref, data, action);
+          },
+        ),
+      ),
+    );
   }
 
   void _openQuickAction(
@@ -794,9 +817,10 @@ class ParentDashboardPage extends ConsumerWidget {
                 ),
               const SizedBox(height: 24),
               _QuickAccessSection(
-                actions: _dashboardQuickActions(data.quickActions),
+                actions: parentPinnedQuickActions(data.quickActions),
                 onPressed: (action) =>
                     _openQuickAction(context, ref, data, action),
+                onSeeMore: () => _openMoreActions(context, ref, data),
               ),
               const SizedBox(height: 24),
               _ChildProfileSummary(
@@ -827,32 +851,10 @@ class ParentDashboardPage extends ConsumerWidget {
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: _ParentBottomNav(
         selectedIndex: 0,
         onDestinationSelected: (index) =>
             _selectNavigation(context, ref, data, index),
-        destinations: const [
-          NavigationDestination(
-            selectedIcon: Icon(Icons.home_rounded),
-            icon: Icon(Icons.home_outlined),
-            label: 'Trang chủ',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.child_care_rounded),
-            icon: Icon(Icons.child_care_outlined),
-            label: 'Con',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.route_rounded),
-            icon: Icon(Icons.route_outlined),
-            label: 'Chuyến',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.person_rounded),
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'Hồ sơ',
-          ),
-        ],
       ),
     );
   }
@@ -1049,82 +1051,67 @@ class _JourneyCard extends StatelessWidget {
 }
 
 class _QuickAccessSection extends StatelessWidget {
-  const _QuickAccessSection({required this.actions, required this.onPressed});
+  const _QuickAccessSection({
+    required this.actions,
+    required this.onPressed,
+    required this.onSeeMore,
+  });
 
   final List<ParentQuickAction> actions;
   final ValueChanged<ParentQuickAction> onPressed;
+  final VoidCallback onSeeMore;
 
   @override
   Widget build(BuildContext context) {
+    final tiles = <Widget>[
+      for (final action in actions)
+        _QuickAccessButton(
+          icon: parentQuickActionIcon(action.kind),
+          label: action.label,
+          onPressed: () => onPressed(action),
+        ),
+      _QuickAccessButton(
+        icon: Icons.apps_rounded,
+        label: 'Xem thêm',
+        emphasized: true,
+        onPressed: onSeeMore,
+      ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitle(title: 'Truy cập nhanh'),
+        const ParentSectionHeader(
+          title: 'Truy cập nhanh',
+          subtitle: 'Các thao tác dùng nhiều nhất trong chuyến đi.',
+        ),
         const SizedBox(height: 12),
-        GridView.builder(
+        GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: actions.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.86,
-          ),
-          itemBuilder: (context, index) => _QuickAccessButton(
-            action: actions[index],
-            onPressed: () => onPressed(actions[index]),
-          ),
+          crossAxisCount: 3,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 0.92,
+          children: tiles,
         ),
       ],
     );
   }
 }
 
-List<ParentQuickAction> _dashboardQuickActions(
-  List<ParentQuickAction> actions,
-) {
-  return _withNewsfeedAction(actions)
-      .where((action) => action.kind != ParentQuickActionKind.livestream)
-      .toList(growable: false);
-}
-
-List<ParentQuickAction> _withNewsfeedAction(List<ParentQuickAction> actions) {
-  final hasNewsfeed = actions.any(
-    (action) => action.kind == ParentQuickActionKind.newsfeed,
-  );
-  if (hasNewsfeed) return actions;
-  return [
-    const ParentQuickAction(
-      kind: ParentQuickActionKind.newsfeed,
-      label: 'Newsfeed',
-    ),
-    ...actions,
-  ];
-}
-
 class _QuickAccessButton extends StatelessWidget {
-  const _QuickAccessButton({required this.action, required this.onPressed});
+  const _QuickAccessButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.emphasized = false,
+  });
 
-  final ParentQuickAction action;
+  final IconData icon;
+  final String label;
   final VoidCallback onPressed;
-
-  IconData get _icon => switch (action.kind) {
-    ParentQuickActionKind.linkChild => Icons.add_link_outlined,
-    ParentQuickActionKind.childProfile => Icons.child_care_outlined,
-    ParentQuickActionKind.documents => Icons.assignment_outlined,
-    ParentQuickActionKind.authorizations => Icons.verified_user_outlined,
-    ParentQuickActionKind.tripInfo => Icons.route_outlined,
-    ParentQuickActionKind.incidents => Icons.health_and_safety_outlined,
-    ParentQuickActionKind.mediaUpload => Icons.upload_file_outlined,
-    ParentQuickActionKind.livestream => Icons.videocam_outlined,
-    ParentQuickActionKind.postTourHistory => Icons.history_outlined,
-    ParentQuickActionKind.media => Icons.photo_library_outlined,
-    ParentQuickActionKind.newsfeed => Icons.dynamic_feed_outlined,
-    ParentQuickActionKind.trackingMap => Icons.map_outlined,
-    ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
-    ParentQuickActionKind.faceEnroll => Icons.face_retouching_natural_rounded,
-  };
+  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
@@ -1139,7 +1126,13 @@ class _QuickAccessButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-            border: Border.all(color: AppTheme.outlineVariant),
+            border: Border.all(
+              color: emphasized
+                  ? AppTheme.primary.withValues(alpha: 0.35)
+                  : AppTheme.outlineVariant,
+              width: emphasized ? 1.5 : 1,
+            ),
+            color: emphasized ? AppTheme.primarySoft.withValues(alpha: 0.55) : null,
             boxShadow: AppTheme.shadowSm,
           ),
           child: Column(
@@ -1149,24 +1142,143 @@ class _QuickAccessButton extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppTheme.primarySoft,
+                  color: emphasized ? Colors.white : AppTheme.primarySoft,
                   borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                 ),
-                child: Icon(_icon, color: AppTheme.primary, size: 22),
+                child: Icon(
+                  icon,
+                  color: emphasized ? AppTheme.cta : AppTheme.primary,
+                  size: 22,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
-                action.label,
+                label,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: AppTheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
+                      color: emphasized ? AppTheme.primary : AppTheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ParentBottomNav extends StatelessWidget {
+  const _ParentBottomNav({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  static const _items = <({IconData icon, IconData selected, String label})>[
+    (
+      icon: Icons.home_outlined,
+      selected: Icons.home_rounded,
+      label: 'Trang chủ',
+    ),
+    (
+      icon: Icons.child_care_outlined,
+      selected: Icons.child_care_rounded,
+      label: 'Con',
+    ),
+    (
+      icon: Icons.map_outlined,
+      selected: Icons.map_rounded,
+      label: 'Theo dõi',
+    ),
+    (
+      icon: Icons.person_outline_rounded,
+      selected: Icons.person_rounded,
+      label: 'Hồ sơ',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.surface,
+      elevation: 8,
+      shadowColor: AppTheme.ink.withValues(alpha: 0.12),
+      child: SafeArea(
+        top: false,
+        child: Container(
+          height: 72,
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppTheme.neutral200)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                Expanded(
+                  child: _ParentBottomNavItem(
+                    item: _items[i],
+                    selected: selectedIndex == i,
+                    onTap: () => onDestinationSelected(i),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ParentBottomNavItem extends StatelessWidget {
+  const _ParentBottomNavItem({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ({IconData icon, IconData selected, String label}) item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppTheme.primary : AppTheme.onSurfaceVariant;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      child: AnimatedContainer(
+        duration: AppTheme.motionNormal,
+        margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.primarySoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              selected ? item.selected : item.icon,
+              color: color,
+              size: 24,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
+            ),
+          ],
         ),
       ),
     );
@@ -1972,113 +2084,323 @@ class _ParentDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final drawerWidth = width.clamp(280.0, 320.0);
+
     return Drawer(
-      backgroundColor: AppTheme.surfaceLowest,
+      width: drawerWidth,
+      backgroundColor: AppTheme.surface,
       child: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'VentourKid',
-                      style: TextStyle(
-                        color: AppTheme.primary,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Khu vực phụ huynh',
-                      style: TextStyle(color: AppTheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const Divider(height: 1),
+            const _DrawerBrandHeader(),
             Expanded(
               child: ListView(
-                padding: EdgeInsets.zero,
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.home_outlined),
-                    title: const Text('Trang chủ'),
+                  _DrawerSectionLabel(label: 'Chính'),
+                  _DrawerNavTile(
+                    icon: Icons.home_rounded,
+                    label: 'Trang chủ',
                     selected: true,
                     onTap: onHome,
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.add_link_outlined),
-                    title: const Text('Liên kết con'),
-                    onTap: () => onOpen(ParentQuickActionKind.linkChild),
+                  _DrawerNavTile(
+                    icon: Icons.notifications_none_rounded,
+                    label: 'Thông báo',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push('/notifications');
+                    },
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.person_outline_rounded),
-                    title: const Text('Hồ sơ tài khoản'),
+                  _DrawerNavTile(
+                    icon: Icons.person_outline_rounded,
+                    label: 'Hồ sơ tài khoản',
                     onTap: () {
                       Navigator.of(context).pop();
                       context.push('/profile');
                     },
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.child_care_outlined),
-                    title: const Text('Hồ sơ con'),
+                  const SizedBox(height: 8),
+                  _DrawerSectionLabel(label: 'Con & chuyến đi'),
+                  _DrawerNavTile(
+                    icon: Icons.add_link_rounded,
+                    label: 'Liên kết con',
+                    onTap: () => onOpen(ParentQuickActionKind.linkChild),
+                  ),
+                  _DrawerNavTile(
+                    icon: Icons.child_care_rounded,
+                    label: 'Hồ sơ con',
                     onTap: () => onOpen(ParentQuickActionKind.childProfile),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.verified_user_outlined),
-                    title: const Text('Ủy quyền'),
-                    onTap: () => onOpen(ParentQuickActionKind.authorizations),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.route_outlined),
-                    title: const Text('Chuyến đi'),
+                  _DrawerNavTile(
+                    icon: Icons.route_rounded,
+                    label: 'Chuyến đi',
                     onTap: () => onOpen(ParentQuickActionKind.tripInfo),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.face_retouching_natural_outlined),
-                    title: const Text('Đăng ký khuôn mặt'),
+                  _DrawerNavTile(
+                    icon: Icons.verified_user_outlined,
+                    label: 'Ủy quyền dữ liệu',
+                    onTap: () => onOpen(ParentQuickActionKind.authorizations),
+                  ),
+                  _DrawerNavTile(
+                    icon: Icons.face_retouching_natural_rounded,
+                    label: 'Đăng ký khuôn mặt',
                     onTap: () => onOpen(ParentQuickActionKind.faceEnroll),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.photo_library_outlined),
-                    title: const Text('Media'),
-                    onTap: () => onOpen(ParentQuickActionKind.media),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.health_and_safety_outlined),
-                    title: const Text('Bao cao su co'),
-                    onTap: () => onOpen(ParentQuickActionKind.incidents),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.history_outlined),
-                    title: const Text('Lịch sử sau tour'),
-                    onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.location_on_outlined),
-                    title: const Text('Theo dõi hành trình'),
+                  const SizedBox(height: 8),
+                  _DrawerSectionLabel(label: 'An toàn & media'),
+                  _DrawerNavTile(
+                    icon: Icons.location_on_outlined,
+                    label: 'Theo dõi hành trình',
                     onTap: () {
                       Navigator.of(context).pop();
                       context.go('/tracking');
                     },
                   ),
+                  _DrawerNavTile(
+                    icon: Icons.photo_library_outlined,
+                    label: 'Ảnh & video',
+                    onTap: () => onOpen(ParentQuickActionKind.media),
+                  ),
+                  _DrawerNavTile(
+                    icon: Icons.dynamic_feed_outlined,
+                    label: 'Newsfeed',
+                    onTap: () => onOpen(ParentQuickActionKind.newsfeed),
+                  ),
+                  _DrawerNavTile(
+                    icon: Icons.health_and_safety_outlined,
+                    label: 'Báo cáo sự cố',
+                    onTap: () => onOpen(ParentQuickActionKind.incidents),
+                  ),
+                  _DrawerNavTile(
+                    icon: Icons.history_outlined,
+                    label: 'Lịch sử sau tour',
+                    onTap: () => onOpen(ParentQuickActionKind.postTourHistory),
+                  ),
+                  _DrawerNavTile(
+                    icon: Icons.smart_toy_outlined,
+                    label: 'Trợ lý AI',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push('/ai-assistant');
+                    },
+                  ),
                 ],
               ),
             ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.logout_rounded),
-              title: const Text('Đăng xuất'),
-              onTap: onLogout,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                children: [
+                  const Divider(height: 1, color: AppTheme.neutral200),
+                  const SizedBox(height: 8),
+                  const ParentBanner(
+                    icon: Icons.shield_outlined,
+                    text:
+                        'Dữ liệu vị trí và media của con được bảo vệ theo ủy quyền của bạn.',
+                    tone: ParentBannerTone.info,
+                  ),
+                  const SizedBox(height: 8),
+                  Material(
+                    color: AppTheme.errorContainer,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    child: InkWell(
+                      onTap: onLogout,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      child: const SizedBox(
+                        height: 48,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            children: [
+                              ParentIconWell(
+                                icon: Icons.logout_rounded,
+                                size: 36,
+                                iconSize: 18,
+                                backgroundColor: Color(0xFFFECACA),
+                                iconColor: AppTheme.accentRed,
+                              ),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Đăng xuất',
+                                  style: TextStyle(
+                                    color: AppTheme.accentRed,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerBrandHeader extends StatelessWidget {
+  const _DrawerBrandHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppTheme.primary, AppTheme.primaryLight],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        boxShadow: AppTheme.shadowMd,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            ),
+            child: const Icon(
+              Icons.shield_outlined,
+              color: Colors.white,
+              size: 26,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'VentourKid',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                  ),
+                  child: Text(
+                    'Khu vực phụ huynh',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DrawerSectionLabel extends StatelessWidget {
+  const _DrawerSectionLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+      child: Text(
+        label.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: AppTheme.onSurfaceVariant,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+            ),
+      ),
+    );
+  }
+}
+
+class _DrawerNavTile extends StatelessWidget {
+  const _DrawerNavTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: selected ? AppTheme.primarySoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                children: [
+                  ParentIconWell(
+                    icon: icon,
+                    size: 36,
+                    iconSize: 18,
+                    backgroundColor: selected
+                        ? Colors.white
+                        : AppTheme.primarySoft,
+                    iconColor: AppTheme.primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: selected
+                                ? AppTheme.primary
+                                : AppTheme.onSurface,
+                            fontWeight:
+                                selected ? FontWeight.w800 : FontWeight.w600,
+                          ),
+                    ),
+                  ),
+                  if (selected)
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 18,
+                      color: AppTheme.primary,
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

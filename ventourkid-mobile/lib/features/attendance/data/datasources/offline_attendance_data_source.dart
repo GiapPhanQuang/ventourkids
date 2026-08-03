@@ -21,6 +21,20 @@ abstract interface class AttendanceRemoteDataSource {
     required bool confirm,
   });
 
+  Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
+    required String tourId,
+    required String planItemId,
+    String? operationVehicleId,
+  });
+
+  Future<VehicleInspectionConfirmResult> confirmVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    String? operationVehicleId,
+  });
+
   Future<Map<String, dynamic>> completeCheckpoint({
     required String tourId,
     required String operationVehicleId,
@@ -124,6 +138,56 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       throw const FormatException('Invalid pre-trip checklist response');
     }
     return PreTripChecklist.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
+    required String tourId,
+    required String planItemId,
+    String? operationVehicleId,
+  }) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/vehicle-inspection/otp',
+      data: {
+        'planItemId': planItemId,
+        if (operationVehicleId != null && operationVehicleId.isNotEmpty)
+          'operationVehicleId': operationVehicleId,
+      },
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException('Invalid vehicle inspection OTP response');
+    }
+    return VehicleInspectionOtpResult.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<VehicleInspectionConfirmResult> confirmVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    String? operationVehicleId,
+  }) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/vehicle-inspection/confirm',
+      data: {
+        'planItemId': planItemId,
+        'otpCode': otpCode,
+        'checks': checks,
+        if (operationVehicleId != null && operationVehicleId.isNotEmpty)
+          'operationVehicleId': operationVehicleId,
+      },
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException(
+        'Invalid vehicle inspection confirm response',
+      );
+    }
+    return VehicleInspectionConfirmResult.fromJson(
+      Map<String, dynamic>.from(raw),
+    );
   }
 
   @override
@@ -595,6 +659,34 @@ class OfflineAttendanceRepository {
       tourId: tourId,
       items: items,
       confirm: confirm,
+    );
+  }
+
+  Future<VehicleInspectionOtpResult> sendVehicleInspectionOtp({
+    required String tourId,
+    required String planItemId,
+    String? operationVehicleId,
+  }) {
+    return _remote.sendVehicleInspectionOtp(
+      tourId: tourId,
+      planItemId: planItemId,
+      operationVehicleId: operationVehicleId,
+    );
+  }
+
+  Future<VehicleInspectionConfirmResult> confirmVehicleInspection({
+    required String tourId,
+    required String planItemId,
+    required String otpCode,
+    required Map<String, bool> checks,
+    String? operationVehicleId,
+  }) {
+    return _remote.confirmVehicleInspection(
+      tourId: tourId,
+      planItemId: planItemId,
+      otpCode: otpCode,
+      checks: checks,
+      operationVehicleId: operationVehicleId,
     );
   }
 
