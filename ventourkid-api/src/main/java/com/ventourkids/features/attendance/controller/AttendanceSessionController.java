@@ -10,8 +10,10 @@ import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
+import com.ventourkids.features.attendance.dto.PreTripChecklistResponse;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
 import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
@@ -81,6 +83,27 @@ public class AttendanceSessionController {
         return ApiResponse.success(
                 "Active tour itinerary retrieved",
                 attendanceSessionService.getActiveTourItinerary(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Get pre-trip checklist before opening tour itinerary")
+    @GetMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> getPreTripChecklist(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist retrieved",
+                attendanceSessionService.getPreTripChecklist(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Update pre-trip checklist ticks, notes and confirmation")
+    @PutMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> updatePreTripChecklist(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody UpdatePreTripChecklistRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist updated",
+                attendanceSessionService.updatePreTripChecklist(actorId(authentication), tourId, request));
     }
 
     @Operation(summary = "Mark a checkpoint complete for the guide's vehicle and advance to the next stop")

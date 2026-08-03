@@ -21,6 +21,10 @@ class GuideItineraryPage extends ConsumerStatefulWidget {
 
 class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   GuideTourItinerary? _itinerary;
+  PreTripChecklist? _preTripChecklist;
+  bool _checkingPreTrip = true;
+  bool _savingPreTrip = false;
+  bool _showPreTripChecklist = false;
   bool _loading = true;
   bool _completingCheckpoint = false;
   String? _openingPlanItemId;
@@ -30,7 +34,40 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_loadItinerary);
+    Future.microtask(_loadPreTripChecklistGate);
+  }
+
+  Future<void> _loadPreTripChecklistGate() async {
+    setState(() {
+      _checkingPreTrip = true;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final checklist = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getPreTripChecklist(widget.tourId);
+      if (!mounted) return;
+      setState(() {
+        _preTripChecklist = checklist;
+        _showPreTripChecklist = !checklist.confirmed;
+        _checkingPreTrip = false;
+        _loading = !checklist.confirmed;
+      });
+      if (checklist.confirmed) {
+        await _loadItinerary();
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      final apiError = ApiException.maybeFrom(error);
+      setState(() {
+        _checkingPreTrip = false;
+        _loading = false;
+        _error =
+            apiError?.message ??
+            error.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
 
   void _showFeedback({
@@ -79,7 +116,8 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       final apiError = ApiException.maybeFrom(error);
       setState(() {
         _loading = false;
-        _error = apiError?.message ??
+        _error =
+            apiError?.message ??
             error.toString().replaceFirst('Exception: ', '');
       });
     }
@@ -106,15 +144,17 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       _feedback = null;
     });
     try {
-      final result =
-          await ref.read(offlineAttendanceRepositoryProvider).completeCheckpoint(
-                tourId: widget.tourId,
-                operationVehicleId: vehicleId,
-                checkpointId: checkpointId,
-              );
+      final result = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .completeCheckpoint(
+            tourId: widget.tourId,
+            operationVehicleId: vehicleId,
+            checkpointId: checkpointId,
+          );
       if (!mounted) return;
       final nextName = itinerary.nextCheckpointName;
-      final promptClosing = result['promptTourClosing'] == true ||
+      final promptClosing =
+          result['promptTourClosing'] == true ||
           (result['completedCheckpointKind']?.toString().toUpperCase() ==
               'DROPOFF');
       _showFeedback(
@@ -154,8 +194,8 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       if (!mounted) return;
       final apiError = ApiException.maybeFrom(error);
       final code = _apiErrorCode(apiError);
-      final rawMessage = apiError?.message ??
-          error.toString().replaceFirst('Exception: ', '');
+      final rawMessage =
+          apiError?.message ?? error.toString().replaceFirst('Exception: ', '');
       if (code == 'CP_ATTENDANCE_REQUIRED' ||
           rawMessage.toLowerCase().contains('điểm danh')) {
         _showFeedback(
@@ -163,7 +203,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           message: rawMessage.contains('điểm danh')
               ? rawMessage
               : 'Chưa hoàn thành điểm danh bắt buộc tại mốc này. '
-                  'Hãy điểm danh xong rồi thử lại.',
+                    'Hãy điểm danh xong rồi thử lại.',
           isError: true,
         );
       } else {
@@ -357,10 +397,90 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     return children;
   }
 
+  void _updatePreTripItem(String itemId, {bool? checked, String? note}) {
+    final checklist = _preTripChecklist;
+    if (checklist == null) return;
+    setState(() {
+      _preTripChecklist = checklist.copyWith(
+        confirmed: checklist.confirmed && checked != false,
+        items: checklist.items
+            .map(
+              (item) => item.id == itemId
+                  ? item.copyWith(checked: checked, note: note)
+                  : item,
+            )
+            .toList(),
+      );
+    });
+  }
+
+  Future<void> _savePreTripChecklist({required bool confirm}) async {
+    final checklist = _preTripChecklist;
+    if (checklist == null || _savingPreTrip) return;
+    if (confirm && !checklist.requiredItemsDone) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Vui lòng tick đủ các mục bắt buộc trước khi vào lịch trình.',
+            ),
+          ),
+        );
+      return;
+    }
+    setState(() => _savingPreTrip = true);
+    try {
+      final updated = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .updatePreTripChecklist(
+            tourId: widget.tourId,
+            items: checklist.items,
+            confirm: confirm,
+          );
+      if (!mounted) return;
+      setState(() {
+        _preTripChecklist = updated;
+        _showPreTripChecklist = !updated.confirmed;
+      });
+      if (confirm && updated.confirmed) {
+        await _loadItinerary();
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      final apiError = ApiException.maybeFrom(error);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              apiError?.message ??
+                  error.toString().replaceFirst('Exception: ', ''),
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _savingPreTrip = false);
+      }
+    }
+  }
+
+  void _openPreTripChecklist() {
+    if (_preTripChecklist == null || _checkingPreTrip) {
+      Future.microtask(_loadPreTripChecklistGate);
+      return;
+    }
+    setState(() => _showPreTripChecklist = true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final itinerary = _itinerary;
-    final tree = itinerary == null ? const <GuideItineraryTreeNode>[] : buildGuideItineraryTree(itinerary);
+    final checklist = _preTripChecklist;
+    final tree = itinerary == null
+        ? const <GuideItineraryTreeNode>[]
+        : buildGuideItineraryTree(itinerary);
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -373,8 +493,17 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
         backgroundColor: AppTheme.surface,
         actions: [
           IconButton(
+            tooltip: 'Checklist trước chuyến',
+            onPressed: _checkingPreTrip ? null : _openPreTripChecklist,
+            icon: const Icon(Icons.fact_check_outlined),
+          ),
+          IconButton(
             tooltip: 'Tải lại',
-            onPressed: _loading ? null : _loadItinerary,
+            onPressed: _loading
+                ? null
+                : (_showPreTripChecklist
+                      ? _loadPreTripChecklistGate
+                      : _loadItinerary),
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -382,14 +511,32 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       body: Column(
         children: [
           if (_feedback != null)
-            _TopFeedbackBanner(
-              feedback: _feedback!,
-              onDismiss: _clearFeedback,
-            ),
+            _TopFeedbackBanner(feedback: _feedback!, onDismiss: _clearFeedback),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: _loadItinerary,
-              child: _loading
+              onRefresh: _showPreTripChecklist
+                  ? _loadPreTripChecklistGate
+                  : _loadItinerary,
+              child: _checkingPreTrip
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: const [
+                        SizedBox(height: 180),
+                        Center(child: CircularProgressIndicator()),
+                      ],
+                    )
+                  : checklist != null && _showPreTripChecklist
+                  ? _PreTripChecklistView(
+                      checklist: checklist,
+                      saving: _savingPreTrip,
+                      onChanged: _updatePreTripItem,
+                      onSaveDraft: () => _savePreTripChecklist(confirm: false),
+                      onConfirm: () => _savePreTripChecklist(confirm: true),
+                      onBackToItinerary: checklist.confirmed
+                          ? () => setState(() => _showPreTripChecklist = false)
+                          : null,
+                    )
+                  : _loading
                   ? ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: const [
@@ -446,26 +593,23 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                         ],
                         Text(
                           'Lịch trình theo điểm đến và hoạt động',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
+                          style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'Hiển thị địa điểm, hoạt động và các mốc điểm danh/livestream của xe bạn — giống lịch trình trên web.',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: AppTheme.onSurfaceVariant,
-                                    height: 1.45,
-                                  ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppTheme.onSurfaceVariant,
+                                height: 1.45,
+                              ),
                         ),
                         const SizedBox(height: 16),
                         if (itinerary.currentCheckpointId != null &&
                             itinerary.currentCheckpointId!.isNotEmpty) ...[
                           _CheckpointProgressBanner(
-                            currentName:
-                                itinerary.currentCheckpointName ?? '—',
+                            currentName: itinerary.currentCheckpointName ?? '—',
                             nextName: itinerary.nextCheckpointName,
                             completing: _completingCheckpoint,
                             onComplete: () =>
@@ -493,9 +637,11 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                                 destinationName: node.destinationName,
                                 activityCount: node.activities.length,
                                 children: [
-                                  for (var i = 0;
-                                      i < node.activities.length;
-                                      i++)
+                                  for (
+                                    var i = 0;
+                                    i < node.activities.length;
+                                    i++
+                                  )
                                     _ActivityBlock(
                                       activityName:
                                           node.activities[i].activityName,
@@ -520,6 +666,253 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   }
 }
 
+class _PreTripChecklistView extends StatelessWidget {
+  const _PreTripChecklistView({
+    required this.checklist,
+    required this.saving,
+    required this.onChanged,
+    required this.onSaveDraft,
+    required this.onConfirm,
+    this.onBackToItinerary,
+  });
+
+  final PreTripChecklist checklist;
+  final bool saving;
+  final void Function(String itemId, {bool? checked, String? note}) onChanged;
+  final VoidCallback onSaveDraft;
+  final VoidCallback onConfirm;
+  final VoidCallback? onBackToItinerary;
+
+  @override
+  Widget build(BuildContext context) {
+    final requiredDone = checklist.requiredItemsDone;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      children: [
+        Material(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.fact_check_outlined),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Checklist trước chuyến đi',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            checklist.confirmed
+                                ? 'Checklist đã xác nhận. Bạn vẫn có thể cập nhật tick hoặc ghi chú nếu cần.'
+                                : 'Xác nhận lại các mục bắt buộc trước khi bắt đầu theo dõi lịch trình.',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: AppTheme.onSurfaceVariant,
+                                  height: 1.4,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (!requiredDone) ...[
+                  const SizedBox(height: 12),
+                  _MessageCard(
+                    icon: Icons.warning_amber_rounded,
+                    message:
+                        'Còn mục bắt buộc chưa tick. Bạn có thể lưu nháp, nhưng chưa thể vào lịch trình.',
+                    color: Colors.orange.shade800,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final item in checklist.items) ...[
+          _PreTripChecklistTile(
+            item: item,
+            enabled: !saving,
+            onChanged: onChanged,
+          ),
+          const SizedBox(height: 10),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: saving ? null : onSaveDraft,
+                icon: saving
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.save_outlined),
+                label: const Text('Lưu nháp'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: saving || !requiredDone ? null : onConfirm,
+                icon: const Icon(Icons.playlist_add_check_rounded),
+                label: Text(
+                  checklist.confirmed ? 'Lưu & vào lịch trình' : 'Xác nhận',
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (onBackToItinerary != null) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: saving ? null : onBackToItinerary,
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: const Text('Quay lại lịch trình'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PreTripChecklistTile extends StatelessWidget {
+  const _PreTripChecklistTile({
+    required this.item,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final PreTripChecklistItem item;
+  final bool enabled;
+  final void Function(String itemId, {bool? checked, String? note}) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: item.important && !item.checked
+                ? Colors.orange.shade300
+                : AppTheme.outlineVariant,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Checkbox(
+                  value: item.checked,
+                  onChanged: enabled
+                      ? (value) => onChanged(item.id, checked: value ?? false)
+                      : null,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.title,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            if (item.important) const _RequiredBadge(),
+                          ],
+                        ),
+                        if (item.description?.trim().isNotEmpty == true) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            item.description!.trim(),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: AppTheme.onSurfaceVariant,
+                                  height: 1.35,
+                                ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              key: ValueKey('pretrip-note-${item.id}'),
+              enabled: enabled,
+              initialValue: item.note ?? '',
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (value) => onChanged(item.id, note: value),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RequiredBadge extends StatelessWidget {
+  const _RequiredBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.orange.shade200),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(
+          'Bắt buộc',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Colors.orange.shade900,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ItineraryFeedback {
   const _ItineraryFeedback({
     required this.title,
@@ -533,18 +926,16 @@ class _ItineraryFeedback {
 }
 
 class _TopFeedbackBanner extends StatelessWidget {
-  const _TopFeedbackBanner({
-    required this.feedback,
-    required this.onDismiss,
-  });
+  const _TopFeedbackBanner({required this.feedback, required this.onDismiss});
 
   final _ItineraryFeedback feedback;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    final accent =
-        feedback.isError ? const Color(0xFFDC2626) : AppTheme.accentGreen;
+    final accent = feedback.isError
+        ? const Color(0xFFDC2626)
+        : AppTheme.accentGreen;
     final bg = feedback.isError
         ? const Color(0xFFFEF2F2)
         : AppTheme.accentGreen.withValues(alpha: 0.10);
@@ -623,10 +1014,7 @@ class _TopFeedbackBanner extends StatelessWidget {
 }
 
 class _CompleteCheckpointDialog extends StatelessWidget {
-  const _CompleteCheckpointDialog({
-    required this.currentName,
-    this.nextName,
-  });
+  const _CompleteCheckpointDialog({required this.currentName, this.nextName});
 
   final String currentName;
   final String? nextName;
@@ -690,10 +1078,7 @@ class _CompleteCheckpointDialog extends StatelessWidget {
                         color: AppTheme.onSurfaceVariant.withValues(alpha: 0.8),
                       ),
                     ),
-                    _DialogStopRow(
-                      label: 'Tiếp theo',
-                      name: nextName!,
-                    ),
+                    _DialogStopRow(label: 'Tiếp theo', name: nextName!),
                   ],
                 ],
               ),
@@ -833,10 +1218,7 @@ class _CheckpointProgressBanner extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             currentName,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
           const SizedBox(height: 4),
           Text(
@@ -861,9 +1243,7 @@ class _CheckpointProgressBanner extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.check_circle_outline, size: 18),
-              label: Text(
-                completing ? 'Đang lưu…' : 'Hoàn thành mốc này',
-              ),
+              label: Text(completing ? 'Đang lưu…' : 'Hoàn thành mốc này'),
             ),
           ),
         ],
@@ -945,8 +1325,10 @@ class _DestinationItineraryCard extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.surfaceLow,
                     borderRadius: BorderRadius.circular(999),
@@ -983,10 +1365,7 @@ class _DestinationItineraryCard extends StatelessWidget {
 }
 
 class _ActivityBlock extends StatelessWidget {
-  const _ActivityBlock({
-    required this.activityName,
-    required this.child,
-  });
+  const _ActivityBlock({required this.activityName, required this.child});
 
   final String activityName;
   final Widget child;
@@ -1020,10 +1399,7 @@ class _ActivityBlock extends StatelessWidget {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: child,
-          ),
+          Padding(padding: const EdgeInsets.all(10), child: child),
         ],
       ),
     );
@@ -1319,8 +1695,10 @@ class _CheckpointGroup extends StatelessWidget {
               if (isCurrent || isCompleted)
                 Container(
                   margin: const EdgeInsets.only(left: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: isCompleted
                         ? AppTheme.accentGreen.withValues(alpha: 0.14)
@@ -1470,14 +1848,11 @@ class _NestedPlanItemTile extends StatelessWidget {
     final inProgress =
         item.executionStatus.toUpperCase() == 'IN_PROGRESS' && !isCompleted;
     // Once the checkpoint is completed, no reopen attendance/livestream.
-    final canRetryAttendance =
-        isAttendance && isCompleted && !actionsLocked;
-    final canRetryLivestream =
-        isLivestream && isCompleted && !actionsLocked;
+    final canRetryAttendance = isAttendance && isCompleted && !actionsLocked;
+    final canRetryLivestream = isLivestream && isCompleted && !actionsLocked;
     final canRetry = canRetryAttendance || canRetryLivestream;
-    final showAction = !isVehicleInspection &&
-        !actionsLocked &&
-        (!isCompleted || canRetry);
+    final showAction =
+        !isVehicleInspection && !actionsLocked && (!isCompleted || canRetry);
     final accent = isVehicleInspection
         ? Colors.amber.shade800
         : actionsLocked && isCompleted
@@ -1567,10 +1942,7 @@ class _NestedPlanItemTile extends StatelessWidget {
                   ],
                 ),
               ),
-              _StatusChip(
-                label: statusChipLabel(),
-                color: accent,
-              ),
+              _StatusChip(label: statusChipLabel(), color: accent),
             ],
           ),
           if ((item.vehicleLabel ?? '').isNotEmpty) ...[
@@ -1761,11 +2133,7 @@ class _StatusChip extends StatelessWidget {
 }
 
 class _MessageCard extends StatelessWidget {
-  const _MessageCard({
-    required this.icon,
-    required this.message,
-    this.color,
-  });
+  const _MessageCard({required this.icon, required this.message, this.color});
 
   final IconData icon;
   final String message;

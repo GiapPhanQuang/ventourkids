@@ -17,6 +17,7 @@ public class OperationPrepTaskItem {
     private UUID id;
     private String title;
     private String description;
+    private String note;
     private OperationPrepTaskCategory category;
     private Integer quantity;
     private OperationPrepTaskStatus status = OperationPrepTaskStatus.TODO;
@@ -51,6 +52,14 @@ public class OperationPrepTaskItem {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
     }
 
     public OperationPrepTaskCategory getCategory() {

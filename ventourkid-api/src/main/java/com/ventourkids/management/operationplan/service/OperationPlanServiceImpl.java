@@ -1077,8 +1077,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         List<OperationPrepTaskResponse> prepTasks = plan.getPrepTasks().stream()
                 .sorted(java.util.Comparator.comparing(OperationPrepTaskItem::getCreatedAt))
                 .map(t -> new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(),
-                        t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(),
-                        t.getDueOffsetDays()))
+                        t.getNote(), t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(),
+                        t.isImportant(), t.getDueOffsetDays()))
                 .toList();
         List<OperationPlanItemResponse> planItems = operationPlanItemRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(plan.getId())
