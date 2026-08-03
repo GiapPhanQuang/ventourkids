@@ -644,11 +644,28 @@ class ParentDashboardPage extends ConsumerWidget {
                 const _PolicyBanner(
                   icon: Icons.timer_outlined,
                   text:
-                      'Sau khi tour đóng, dữ liệu realtime và livestream live không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ.',
+                      'Sau khi tour đóng, dữ liệu realtime và livestream live không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ. Bạn có thể gửi đánh giá chuyến đi.',
                 ),
                 const SizedBox(height: 12),
                 for (final history in data.postTourHistory) ...[
-                  _HistoryTile(history: history),
+                  _HistoryTile(
+                    history: history,
+                    onFeedback: history.canSubmitFeedback &&
+                            history.tourId.isNotEmpty
+                        ? () {
+                            Navigator.of(context).pop();
+                            final uri = Uri(
+                              path: '/parent/feedback',
+                              queryParameters: {
+                                'tourId': history.tourId,
+                                if (history.tourName.trim().isNotEmpty)
+                                  'tourName': history.tourName,
+                              },
+                            );
+                            context.push(uri.toString());
+                          }
+                        : null,
+                  ),
                   const SizedBox(height: 10),
                 ],
               ],
@@ -1602,9 +1619,10 @@ class _MediaSubmissionTile extends StatelessWidget {
 }
 
 class _HistoryTile extends StatelessWidget {
-  const _HistoryTile({required this.history});
+  const _HistoryTile({required this.history, this.onFeedback});
 
   final ParentPostTourHistory history;
+  final VoidCallback? onFeedback;
 
   @override
   Widget build(BuildContext context) {
@@ -1616,6 +1634,14 @@ class _HistoryTile extends StatelessWidget {
         _InfoRow(label: 'Điểm danh', value: history.attendanceSummary),
         _InfoRow(label: 'Sự cố', value: history.incidentSummary),
         _InfoRow(label: 'Media', value: history.mediaSummary),
+        if (onFeedback != null) ...[
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: onFeedback,
+            icon: const Icon(Icons.star_outline_rounded, size: 18),
+            label: const Text('Đánh giá chuyến đi'),
+          ),
+        ],
       ],
     );
   }

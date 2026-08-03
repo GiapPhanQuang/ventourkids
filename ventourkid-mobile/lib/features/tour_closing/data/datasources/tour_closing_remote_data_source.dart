@@ -65,4 +65,22 @@ class TourClosingRemoteDataSource {
     final response = await _dio.dio.post('${_base(planId)}/incidents/refresh');
     return Map<String, dynamic>.from(response.data['data'] as Map);
   }
+
+  /// Parent / SchoolRep post-tour feedback (BR-107).
+  Future<Map<String, dynamic>> submitFeedback(
+    String planId, {
+    required int rating,
+    String? comment,
+    String targetType = 'TOUR',
+  }) async {
+    final response = await _dio.dio.post(
+      '${_base(planId)}/feedback',
+      data: {
+        'rating': rating,
+        if (comment != null) 'comment': comment,
+        'targetType': targetType,
+      },
+    );
+    return Map<String, dynamic>.from(response.data['data'] as Map);
+  }
 }

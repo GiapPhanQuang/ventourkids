@@ -28,6 +28,7 @@ import '../features/livestream/presentation/views/parent_replay_player_page.dart
 import '../features/media/presentation/views/media_timeline_page.dart';
 import '../features/newsfeed/presentation/views/newsfeed_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
+import '../features/parent/presentation/views/parent_post_tour_feedback_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
 import '../features/incident/routes.dart';
@@ -136,6 +137,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/parent/dashboard',
         builder: (context, state) => const ParentDashboardPage(),
+      ),
+      GoRoute(
+        path: '/parent/feedback',
+        builder: (context, state) {
+          final tourId = state.uri.queryParameters['tourId'] ?? '';
+          final tourName = state.uri.queryParameters['tourName'];
+          return ParentPostTourFeedbackPage(
+            tourId: tourId,
+            tourName: tourName,
+          );
+        },
       ),
       GoRoute(
         path: '/guide/dashboard',

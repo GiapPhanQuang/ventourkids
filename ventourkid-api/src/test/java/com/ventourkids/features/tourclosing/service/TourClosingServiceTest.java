@@ -569,12 +569,38 @@ class TourClosingServiceTest {
                 planId,
                 actorId,
                 "PARENT",
-                new SubmitFeedbackRequest("PARENT", 5, "Good tour", "TOUR"));
+                new SubmitFeedbackRequest(null, 5, "Good tour", "TOUR"));
 
         assertThat(response.feedbacks()).hasSize(1);
         assertThat(response.feedbacks().get(0).get("rating")).isEqualTo(5);
         assertThat(response.feedbacks().get(0).get("actorRole")).isEqualTo("PARENT");
         assertThat(response.status()).isEqualTo(TourClosingStatus.COMPLETED);
+    }
+
+    @Test
+    void submitFeedback_sameAccountUpdatesExisting() {
+        plan.setStatus(OperationPlanStatus.COMPLETED);
+        TourClosingChecklist existing = baseChecklist();
+        existing.setStatus(TourClosingStatus.COMPLETED);
+        existing.getFeedbacks().add(Map.of(
+                "id", UUID.randomUUID().toString(),
+                "actorRole", "PARENT",
+                "submittedByAccountId", actorId.toString(),
+                "rating", 3,
+                "comment", "ok",
+                "targetType", "TOUR"));
+
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
+        when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        TourClosingChecklistResponse response = service.submitFeedback(
+                planId, actorId, "PARENT",
+                new SubmitFeedbackRequest(null, 5, "Updated", "TOUR"));
+
+        assertThat(response.feedbacks()).hasSize(1);
+        assertThat(response.feedbacks().get(0).get("rating")).isEqualTo(5);
+        assertThat(response.feedbacks().get(0).get("comment")).isEqualTo("Updated");
     }
 
     @Test
@@ -588,7 +614,7 @@ class TourClosingServiceTest {
 
         AppException ex = assertThrows(AppException.class, () -> service.submitFeedback(
                 planId, actorId, "TOUR_GUIDE",
-                new SubmitFeedbackRequest("TOUR_GUIDE", 4, "nope", null)));
+                new SubmitFeedbackRequest("PARENT", 4, "nope", null)));
         assertThat(ex.getCode()).isEqualTo("CLS-014");
     }
 
