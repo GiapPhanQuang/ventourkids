@@ -85,6 +85,13 @@ public interface OperationPlanService {
     OperationPlanDetailResponse completeManually(UUID planId, UUID actorAccountId, UUID actorOperatorProfileId,
             boolean actorIsManagerOrAdmin, String reason, boolean overrideRequiredItems);
 
+    /**
+     * Complete từ WF5 closing khi hard gates đã OK — bỏ qua kiểm tra lead/manager
+     * (Guide cũng có thể kích hoạt khi checklist xanh hết). Attendance bắt buộc còn thiếu
+     * được ghi nhận trong reason (override hệ thống).
+     */
+    OperationPlanDetailResponse completeFromClosingChecklist(UUID planId, UUID actorAccountId, String reason);
+
     /** Danh sách gate thiếu — không đổi status (dùng để hiển thị checklist trước khi lock). */
     ReadyCheckResponse checkReady(UUID planId);
 

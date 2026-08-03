@@ -45,6 +45,7 @@ import '../features/incident/data/repositories/incident_repository_impl.dart';
 import '../features/incident/domain/repositories/incident_repository.dart';
 import '../features/incident/presentation/viewmodels/incident_view_model.dart';
 import '../features/incident/presentation/viewmodels/incident_view_state.dart';
+import '../features/tour_closing/data/datasources/tour_closing_remote_data_source.dart';
 import '../features/notification/data/datasources/notification_remote_data_source.dart';
 import '../features/notification/data/datasources/notification_remote_data_source_impl.dart';
 import '../features/notification/data/services/push_notification_service.dart';
@@ -214,6 +215,10 @@ final incidentViewModelProvider =
     StateNotifierProvider<IncidentViewModel, IncidentViewState>(
       (ref) => IncidentViewModel(ref.watch(incidentRepositoryProvider)),
     );
+
+final tourClosingRemoteDataSourceProvider = Provider<TourClosingRemoteDataSource>(
+  (ref) => TourClosingRemoteDataSource(ref.watch(dioClientProvider)),
+);
 
 // ─── Notifications (shared with web inbox API) ──────────────────────────────
 

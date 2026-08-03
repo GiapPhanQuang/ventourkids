@@ -107,7 +107,6 @@ public class TrackingSnapshotService {
         GpsDevice device = gpsDeviceRepository.findById(assignment.getDeviceId()).orElse(null);
         BigDecimal lat = null;
         BigDecimal lng = null;
-        BigDecimal speed = null;
         Integer battery = null;
         Instant recordedAt = null;
         if (assignment.getLastLocation() != null) {
@@ -115,7 +114,6 @@ public class TrackingSnapshotService {
                 JsonNode node = objectMapper.readTree(assignment.getLastLocation());
                 if (node.hasNonNull("latitude")) lat = node.get("latitude").decimalValue();
                 if (node.hasNonNull("longitude")) lng = node.get("longitude").decimalValue();
-                if (node.hasNonNull("speedKph")) speed = node.get("speedKph").decimalValue();
                 if (node.hasNonNull("batteryLevel")) battery = node.get("batteryLevel").asInt();
                 if (node.hasNonNull("recordedAt")) recordedAt = Instant.parse(node.get("recordedAt").asText());
             } catch (Exception ignored) {
@@ -143,7 +141,6 @@ public class TrackingSnapshotService {
                 .driverPhone(vehicle == null ? null : vehicle.getDriverPhone())
                 .latitude(lat)
                 .longitude(lng)
-                .speedKph(speed)
                 .signalStatus(device != null ? device.getSignalStatus() : "UNKNOWN")
                 .deviceStatus(device != null ? device.getDeviceStatus() : null)
                 .batteryLevel(battery != null ? battery : (device != null ? device.getBatteryLevel() : null))

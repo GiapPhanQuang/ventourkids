@@ -242,6 +242,16 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                     onTap: () =>
                         _openTourScopedRoute(context, '/incident/list'),
                   ),
+                  _buildActionCard(
+                    title: 'Đóng tour',
+                    icon: Icons.flag_outlined,
+                    gradient: LinearGradient(
+                      colors: [Colors.deepPurple.shade400, Colors.indigo.shade700],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    onTap: () => _openTourScopedRoute(context, '/closing'),
+                  ),
                 ],
               ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
             ],

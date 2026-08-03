@@ -13,7 +13,6 @@ class TrackerLocationViewModel {
     this.targetId,
     this.deviceId,
     this.accuracyMeters,
-    this.speedKph,
     this.qualityStatus,
     this.receivedAt,
     this.batteryLevel,
@@ -29,7 +28,7 @@ class TrackerLocationViewModel {
   final double latitude;
   final double longitude;
   final double? accuracyMeters;
-  final double? speedKph;
+
   final String? qualityStatus;
   final String signalStatus;
   final String? deviceStatus;
@@ -59,7 +58,6 @@ class TrackerLocationViewModel {
       latitude: latitude.toDouble(),
       longitude: longitude.toDouble(),
       accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble(),
-      speedKph: (json['speedKph'] as num?)?.toDouble(),
       qualityStatus: json['qualityStatus'] as String?,
       signalStatus: json['signalStatus'] as String? ?? 'UNKNOWN',
       deviceStatus: json['deviceStatus'] as String?,
@@ -84,7 +82,6 @@ class TrackerLocationViewModel {
       latitude: latitude,
       longitude: longitude,
       accuracyMeters: accuracyMeters,
-      speedKph: speedKph,
       qualityStatus: qualityStatus,
       signalStatus: signalStatus ?? this.signalStatus,
       deviceStatus: deviceStatus,
@@ -109,7 +106,6 @@ class TrackerLocationViewModel {
       'latitude': latitude,
       'longitude': longitude,
       'accuracyMeters': accuracyMeters,
-      'speedKph': speedKph,
       'qualityStatus': qualityStatus,
       'signalStatus': signalStatus,
       'deviceStatus': deviceStatus,

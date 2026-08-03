@@ -1,6 +1,7 @@
 package com.ventourkids.features.tracking.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.tourclosing.service.TourClosingService;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse.CheckpointStopStatus;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
@@ -10,6 +11,9 @@ import com.ventourkids.features.tracking.entity.VehicleJourney;
 import com.ventourkids.features.tracking.repository.OperationCheckpointEventRepository;
 import com.ventourkids.features.tracking.repository.VehicleJourneyRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -26,27 +30,33 @@ import java.util.UUID;
 /**
  * Guide ticks a checkpoint complete after work at that stop (attendance/livestream).
  * Persists {@code DEPARTURE} on {@code operation_checkpoint_events} (source=GUIDE) per vehicle journey.
+ * DROPOFF completion also syncs WF5 closing handover for that vehicle.
  */
 @Service
 public class CheckpointProgressService {
+
+    private static final Logger log = LoggerFactory.getLogger(CheckpointProgressService.class);
 
     private final JdbcTemplate jdbcTemplate;
     private final VehicleJourneyRepository vehicleJourneyRepository;
     private final OperationCheckpointEventRepository checkpointEventRepository;
     private final VehicleJourneyService vehicleJourneyService;
     private final OperationPlanExecutionService operationPlanExecutionService;
+    private final ObjectProvider<TourClosingService> tourClosingService;
 
     public CheckpointProgressService(
             JdbcTemplate jdbcTemplate,
             VehicleJourneyRepository vehicleJourneyRepository,
             OperationCheckpointEventRepository checkpointEventRepository,
             VehicleJourneyService vehicleJourneyService,
-            OperationPlanExecutionService operationPlanExecutionService) {
+            OperationPlanExecutionService operationPlanExecutionService,
+            ObjectProvider<TourClosingService> tourClosingService) {
         this.jdbcTemplate = jdbcTemplate;
         this.vehicleJourneyRepository = vehicleJourneyRepository;
         this.checkpointEventRepository = checkpointEventRepository;
         this.vehicleJourneyService = vehicleJourneyService;
         this.operationPlanExecutionService = operationPlanExecutionService;
+        this.tourClosingService = tourClosingService;
     }
 
     @Transactional(readOnly = true)
@@ -88,7 +98,13 @@ public class CheckpointProgressService {
         CheckpointProgressResponse before = buildProgress(tourId, operationVehicleId, journey);
         if (before.checkpoints().stream()
                 .anyMatch(c -> c.id().equals(checkpointId) && "COMPLETED".equals(c.status()))) {
-            return toCompleteResponse(tourId, operationVehicleId, journey.getId(), target, Instant.now(), before);
+            boolean dropoff = isDropoffKind(target.kind());
+            // Idempotent re-complete still backfills WF5 handover if a prior sync failed.
+            if (dropoff) {
+                syncClosingHandoverAfterDropoff(tourId, operationVehicleId, actorId, checkpointId);
+            }
+            return toCompleteResponse(
+                    tourId, operationVehicleId, journey.getId(), target, Instant.now(), before, dropoff);
         }
         if (before.currentCheckpointId() == null
                 || !before.currentCheckpointId().equals(checkpointId)) {
@@ -124,8 +140,33 @@ public class CheckpointProgressService {
             vehicleJourneyRepository.save(journey);
         }
 
+        boolean dropoff = isDropoffKind(target.kind());
+        if (dropoff) {
+            syncClosingHandoverAfterDropoff(tourId, operationVehicleId, actorId, checkpointId);
+        }
+
         CheckpointProgressResponse after = buildProgress(tourId, operationVehicleId, journey);
-        return toCompleteResponse(tourId, operationVehicleId, journey.getId(), target, now, after);
+        return toCompleteResponse(
+                tourId, operationVehicleId, journey.getId(), target, now, after, dropoff);
+    }
+
+    private void syncClosingHandoverAfterDropoff(
+            UUID tourId, UUID operationVehicleId, UUID actorId, UUID dropoffCheckpointId) {
+        TourClosingService closing = tourClosingService.getIfAvailable();
+        if (closing == null) {
+            return;
+        }
+        try {
+            closing.syncHandoverAfterDropoff(tourId, operationVehicleId, actorId, dropoffCheckpointId);
+        } catch (RuntimeException ex) {
+            // Checkpoint completion must not roll back if closing sync fails — Guide can still open checklist.
+            log.warn("WF5 closing handover sync after DROPOFF failed for tour={} vehicle={}: {}",
+                    tourId, operationVehicleId, ex.getMessage());
+        }
+    }
+
+    private static boolean isDropoffKind(String kind) {
+        return kind != null && "DROPOFF".equalsIgnoreCase(kind.trim());
     }
 
     private void ensureRequiredAttendanceDone(
@@ -226,18 +267,21 @@ public class CheckpointProgressService {
             UUID journeyId,
             CheckpointRow completed,
             Instant completedAt,
-            CheckpointProgressResponse progress) {
+            CheckpointProgressResponse progress,
+            boolean promptTourClosing) {
         return new CompleteCheckpointResponse(
                 tourId,
                 operationVehicleId,
                 journeyId,
                 completed.id(),
                 completed.name(),
+                completed.kind(),
                 completedAt,
                 progress.currentCheckpointId(),
                 progress.currentCheckpointName(),
                 progress.nextCheckpointId(),
-                progress.nextCheckpointName());
+                progress.nextCheckpointName(),
+                promptTourClosing);
     }
 
     private java.util.Optional<VehicleJourney> findActiveJourney(UUID tourId, UUID operationVehicleId) {
