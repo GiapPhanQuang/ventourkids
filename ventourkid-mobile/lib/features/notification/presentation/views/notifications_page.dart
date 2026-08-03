@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../data/models/notification_models.dart';
 import '../controllers/notification_realtime_controller.dart';
 
@@ -68,7 +69,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     } on Object catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
+        ),
       );
     }
   }
@@ -122,30 +125,24 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       }
     });
 
-    return Scaffold(
-      backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(
-        leading: buildAppBackLeading(context),
-        title: const Text(
-          'Thông báo',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        backgroundColor: AppTheme.surface,
-        elevation: 0,
-        actions: [
-          if (_unreadCount > 0)
-            TextButton(
-              onPressed: _markAllRead,
-              child: const Text('Đọc tất cả'),
-            ),
-        ],
+    return ParentPageScaffold(
+      title: 'Thông báo',
+      leading: buildAppBackLeading(
+        context,
+        fallbackRoute: '/parent/dashboard',
       ),
+      actions: [
+        if (_unreadCount > 0)
+          TextButton(onPressed: _markAllRead, child: const Text('Đọc tất cả')),
+      ],
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final entry in const [
                   ('ALL', 'Tất cả'),
@@ -153,9 +150,22 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                   ('ACTIVITY', 'Hoạt động'),
                   ('SAFETY', 'An toàn'),
                 ])
-                  ChoiceChip(
+                  FilterChip(
                     label: Text(entry.$2),
                     selected: _filter == entry.$1,
+                    showCheckmark: false,
+                    selectedColor: AppTheme.primarySoft,
+                    labelStyle: TextStyle(
+                      color: _filter == entry.$1
+                          ? AppTheme.primary
+                          : AppTheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    side: BorderSide(
+                      color: _filter == entry.$1
+                          ? AppTheme.primary
+                          : AppTheme.neutral200,
+                    ),
                     onSelected: (_) {
                       setState(() => _filter = entry.$1);
                       _load();
@@ -166,6 +176,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           ),
           Expanded(
             child: RefreshIndicator(
+              color: AppTheme.primary,
               onRefresh: _load,
               child: _buildBody(),
             ),
@@ -182,13 +193,15 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     if (_error != null && _items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
         children: [
-          const SizedBox(height: 120),
-          Icon(Iconsax.warning_2, size: 40, color: Colors.orange.shade700),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(_error!, textAlign: TextAlign.center),
+          const SizedBox(height: 48),
+          ParentEmptyState(
+            icon: Iconsax.warning_2,
+            title: 'Không tải được thông báo',
+            description: _error!,
+            actionLabel: 'Thử lại',
+            onAction: _load,
           ),
         ],
       );
@@ -196,11 +209,15 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     if (_items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
         children: const [
-          SizedBox(height: 120),
-          Icon(Iconsax.notification, size: 40, color: AppTheme.neutral400),
-          SizedBox(height: 12),
-          Text('Chưa có thông báo', textAlign: TextAlign.center),
+          SizedBox(height: 48),
+          ParentEmptyState(
+            icon: Iconsax.notification,
+            title: 'Chưa có thông báo',
+            description:
+                'Cập nhật an toàn, điểm danh và hoạt động tour sẽ hiện tại đây.',
+          ),
         ],
       );
     }
@@ -212,86 +229,34 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final item = _items[index];
-        return _NotificationTile(item: item, onTap: () => _openItem(item));
+        final when = item.createdAt == null
+            ? null
+            : DateFormat('dd/MM/yyyy HH:mm').format(item.createdAt!.toLocal());
+        return ParentListTileCard(
+          key: ValueKey(item.recipientId),
+          unread: !item.read,
+          title: item.title,
+          subtitle: when == null ? item.body : '${item.body}\n$when',
+          leading: ParentIconWell(
+            icon: Iconsax.notification,
+            backgroundColor: item.read
+                ? AppTheme.neutral100
+                : AppTheme.primarySoft,
+            iconColor: item.read ? AppTheme.onSurfaceVariant : AppTheme.primary,
+          ),
+          trailing: item.read
+              ? null
+              : Container(
+                  width: 10,
+                  height: 10,
+                  decoration: const BoxDecoration(
+                    color: AppTheme.cta,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+          onTap: () => _openItem(item),
+        );
       },
-    );
-  }
-}
-
-class _NotificationTile extends StatelessWidget {
-  const _NotificationTile({required this.item, required this.onTap});
-
-  final AppNotification item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final when = item.createdAt == null
-        ? ''
-        : DateFormat('dd/MM/yyyy HH:mm').format(item.createdAt!.toLocal());
-
-    return Material(
-      color: item.read ? AppTheme.surface : Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: item.read ? AppTheme.neutral200 : AppTheme.navy.withValues(alpha: 0.25),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                margin: const EdgeInsets.only(top: 6, right: 10),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: item.read ? Colors.transparent : AppTheme.accentOrange,
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      style: TextStyle(
-                        fontWeight: item.read ? FontWeight.w600 : FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.body,
-                      style: const TextStyle(
-                        color: AppTheme.neutral700,
-                        height: 1.35,
-                      ),
-                    ),
-                    if (when.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        when,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.neutral500,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

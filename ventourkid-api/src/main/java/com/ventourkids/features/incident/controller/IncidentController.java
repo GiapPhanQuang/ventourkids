@@ -124,8 +124,10 @@ public class IncidentController {
     @PreAuthorize(FIELD_VIEW)
     public ResponseEntity<ApiResponse<List<IncidentSummaryResponse>>> listByTour(
             @RequestParam UUID tourId,
-            @RequestParam(required = false) IncidentStatus status) {
-        List<IncidentSummaryResponse> response = incidentService.getIncidentsByTour(tourId, status);
+            @RequestParam(required = false) IncidentStatus status,
+            Authentication authentication) {
+        List<IncidentSummaryResponse> response =
+                incidentService.getIncidentsByTour(tourId, status, actorId(authentication));
         return ResponseEntity.ok(ApiResponse.success("Incidents retrieved successfully", response));
     }
 

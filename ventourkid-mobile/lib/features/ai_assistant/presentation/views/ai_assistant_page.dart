@@ -70,17 +70,19 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context),
-        title: const Text(
-          'Trợ lý VentourKids',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        leading: buildAppBackLeading(
+          context,
+          fallbackRoute: '/parent/dashboard',
         ),
+        title: const Text('Trợ lý VentourKid'),
         actions: [
           IconButton(
             tooltip: 'Hội thoại mới',
             onPressed: state.isBootstrapping || state.isSending
                 ? null
-                : () => ref.read(aiAssistantViewModelProvider.notifier).resetConversation(),
+                : () => ref
+                    .read(aiAssistantViewModelProvider.notifier)
+                    .resetConversation(),
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -89,11 +91,13 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
         children: [
           if (!state.config.enabled)
             MaterialBanner(
+              backgroundColor: AppTheme.primarySoft,
               content: const Text('Trợ lý AI hiện đang tạm tắt.'),
               actions: [
                 TextButton(
-                  onPressed: () =>
-                      ref.read(aiAssistantViewModelProvider.notifier).bootstrap(),
+                  onPressed: () => ref
+                      .read(aiAssistantViewModelProvider.notifier)
+                      .bootstrap(),
                   child: const Text('Thử lại'),
                 ),
               ],
@@ -101,7 +105,7 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
           if (state.config.disclaimer.isNotEmpty)
             Container(
               width: double.infinity,
-              color: AppTheme.surfaceContainer,
+              color: AppTheme.primarySoft.withValues(alpha: 0.65),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Text(
                 state.config.disclaimer,
@@ -134,8 +138,15 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
             ),
           SafeArea(
             top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                border: const Border(
+                  top: BorderSide(color: AppTheme.neutral200),
+                ),
+                boxShadow: AppTheme.shadowSm,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -149,14 +160,26 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
                       decoration: InputDecoration(
                         hintText: 'Nhập câu hỏi của bạn…',
                         filled: true,
-                        fillColor: AppTheme.surface,
+                        fillColor: AppTheme.surfaceLow,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(color: AppTheme.neutral200),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusLg),
+                          borderSide:
+                              const BorderSide(color: AppTheme.neutral200),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(color: AppTheme.neutral200),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusLg),
+                          borderSide:
+                              const BorderSide(color: AppTheme.neutral200),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusLg),
+                          borderSide: const BorderSide(
+                            color: AppTheme.primary,
+                            width: 1.5,
+                          ),
                         ),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -169,9 +192,10 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
                   IconButton.filled(
                     onPressed: state.canSend ? () => _send() : null,
                     style: IconButton.styleFrom(
-                      backgroundColor: AppTheme.neutral950,
+                      backgroundColor: AppTheme.cta,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor: AppTheme.neutral300,
+                      minimumSize: const Size(48, 48),
                     ),
                     icon: state.isSending
                         ? const SizedBox(
@@ -281,7 +305,7 @@ class _Bubble extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: isUser ? AppTheme.neutral950 : AppTheme.surface,
+            color: isUser ? AppTheme.primary : AppTheme.surface,
             borderRadius: BorderRadius.only(
               topLeft: const Radius.circular(16),
               topRight: const Radius.circular(16),
@@ -289,6 +313,7 @@ class _Bubble extends StatelessWidget {
               bottomRight: Radius.circular(isUser ? 4 : 16),
             ),
             border: isUser ? null : Border.all(color: AppTheme.neutral200),
+            boxShadow: isUser ? null : AppTheme.shadowSm,
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

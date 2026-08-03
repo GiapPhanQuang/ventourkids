@@ -86,6 +86,46 @@ class AttendanceCheckpoint {
   }
 }
 
+class VehicleInspectionOtpResult {
+  const VehicleInspectionOtpResult({
+    required this.maskedDestination,
+    this.cooldownSeconds = 59,
+  });
+
+  final String maskedDestination;
+  final int cooldownSeconds;
+
+  factory VehicleInspectionOtpResult.fromJson(Map<String, dynamic> json) {
+    return VehicleInspectionOtpResult(
+      maskedDestination:
+          json['maskedDestination']?.toString() ??
+          json['maskedPhone']?.toString() ??
+          'SĐT đã đăng ký',
+      cooldownSeconds:
+          int.tryParse(json['cooldownSeconds']?.toString() ?? '') ?? 59,
+    );
+  }
+}
+
+class VehicleInspectionConfirmResult {
+  const VehicleInspectionConfirmResult({
+    required this.confirmed,
+    this.confirmedAt,
+  });
+
+  final bool confirmed;
+  final DateTime? confirmedAt;
+
+  factory VehicleInspectionConfirmResult.fromJson(Map<String, dynamic> json) {
+    return VehicleInspectionConfirmResult(
+      confirmed:
+          json['confirmed'] == true ||
+          json['confirmed']?.toString().toLowerCase() == 'true',
+      confirmedAt: _parseDate(json['confirmedAt']),
+    );
+  }
+}
+
 class PreTripChecklist {
   const PreTripChecklist({
     required this.tourId,

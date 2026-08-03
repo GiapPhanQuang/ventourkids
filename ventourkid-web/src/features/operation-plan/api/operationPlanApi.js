@@ -42,11 +42,16 @@ export async function lockOperationPlan(id) {
 }
 
 /** Search ACTIVE tour guides with busy/overlap flags relative to this plan's PICKUP→DROPOFF window. */
-export async function searchTourGuideAvailability(planId, { keyword } = {}) {
+export async function searchTourGuideAvailability(planId, { keyword, intent = 'SEARCH' } = {}) {
   const response = await axiosClient.get(`/v1/operation-plans/${planId}/tour-guide-availability`, {
-    params: { keyword },
+    params: { keyword, intent },
   })
   return unwrap(response, [])
+}
+
+export async function getGuideAssignmentBoard(planId) {
+  const response = await axiosClient.get(`/v1/operation-plans/${planId}/guide-assignment-board`)
+  return unwrap(response)
 }
 
 export async function lockOperationPlanRoster(id, payload = {}) {

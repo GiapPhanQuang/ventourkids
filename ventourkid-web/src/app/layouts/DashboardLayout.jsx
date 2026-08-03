@@ -312,7 +312,7 @@ function SidebarContent({ onNavigate, user }) {
         <Typography sx={{ color: '#90A4BC', mt: 0.25 }} variant="caption">{presentation.workspace}</Typography>
       </Box>
       <Divider sx={{ borderColor: 'rgba(255,255,255,.1)' }} />
-      <Box sx={{ flex: 1, overflowY: 'auto', py: 1.5 }}>
+      <Box className="sidebar-scroll-hide" sx={{ flex: 1, overflowY: 'auto', py: 1.5 }}>
         {navSections.map((section) => (
           <Box key={section.label} sx={{ mb: 1.25 }}>
             <Typography
@@ -523,7 +523,14 @@ function DashboardLayout() {
           onClose={() => setMobileOpen(false)}
           sx={{
             display: { xs: 'block', lg: 'none' },
-            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
+            '& .MuiDrawer-paper': {
+              boxSizing: 'border-box',
+              width: drawerWidth,
+              overflow: 'hidden',
+              scrollbarWidth: 'none',
+              msOverflowStyle: 'none',
+              '&::-webkit-scrollbar': { display: 'none', width: 0, height: 0 },
+            },
           }}
         >
           <SidebarContent onNavigate={() => setMobileOpen(false)} user={user} />
@@ -533,7 +540,15 @@ function DashboardLayout() {
           variant="permanent"
           sx={{
             display: { xs: 'none', lg: 'block' },
-            '& .MuiDrawer-paper': { border: 0, boxSizing: 'border-box', width: drawerWidth },
+            '& .MuiDrawer-paper': {
+              border: 0,
+              boxSizing: 'border-box',
+              width: drawerWidth,
+              overflow: 'hidden',
+              scrollbarWidth: 'none',
+              msOverflowStyle: 'none',
+              '&::-webkit-scrollbar': { display: 'none', width: 0, height: 0 },
+            },
           }}
         >
           <SidebarContent user={user} />

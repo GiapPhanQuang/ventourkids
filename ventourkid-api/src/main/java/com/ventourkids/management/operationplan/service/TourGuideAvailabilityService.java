@@ -62,6 +62,12 @@ public class TourGuideAvailabilityService {
 
     @Transactional(readOnly = true)
     public List<TourGuideAvailabilityResponse> searchForPlan(UUID planId, String keyword) {
+        return searchForPlan(planId, keyword, "SEARCH");
+    }
+
+    @Transactional(readOnly = true)
+    public List<TourGuideAvailabilityResponse> searchForPlan(UUID planId, String keyword, String intent) {
+        boolean placeIntent = "PLACE".equalsIgnoreCase(intent);
         OperationPlan plan = planRepository.findById(planId)
                 .orElseThrow(() -> new AppException("OPPLAN_NOT_FOUND",
                         "Operation plan not found", HttpStatus.NOT_FOUND));
@@ -77,54 +83,96 @@ public class TourGuideAvailabilityService {
 
         List<TourGuideAvailabilityResponse> result = new ArrayList<>(guides.size());
         for (TourGuideResponse guide : guides) {
-            List<ConflictRow> rows = conflictsByGuide.getOrDefault(guide.id(), List.of());
-            List<Conflict> conflicts = new ArrayList<>();
-            boolean assigned = false;
-            boolean overlap = false;
-            boolean inProgress = false;
-
-            for (ConflictRow row : rows) {
-                boolean rowInProgress = row.status() == OperationPlanStatus.IN_PROGRESS;
-                boolean rowOverlap = candidateWindow != null
-                        && row.windowStart() != null
-                        && row.windowEnd() != null
-                        && overlaps(candidateWindow, new Window(row.windowStart(), row.windowEnd()));
-                assigned = true;
-                inProgress = inProgress || rowInProgress;
-                overlap = overlap || rowOverlap;
-                conflicts.add(new Conflict(
-                        row.planId(),
-                        row.plannedDate(),
-                        row.status(),
-                        row.windowStart(),
-                        row.windowEnd(),
-                        rowInProgress,
-                        rowOverlap,
-                        row.source()));
-            }
-
-            String availabilityStatus;
-            if (inProgress) {
-                availabilityStatus = "IN_PROGRESS";
-            } else if (overlap) {
-                availabilityStatus = "TIME_OVERLAP";
-            } else if (assigned) {
-                availabilityStatus = "ASSIGNED";
-            } else {
-                availabilityStatus = "AVAILABLE";
-            }
-
-            result.add(TourGuideAvailabilityResponse.from(
-                    guide,
-                    availabilityStatus,
-                    "AVAILABLE".equals(availabilityStatus),
-                    assigned,
-                    overlap,
-                    inProgress,
-                    buildSummary(availabilityStatus, conflicts),
-                    conflicts));
+            result.add(toAvailabilityResponse(
+                    guide, conflictsByGuide.getOrDefault(guide.id(), List.of()), candidateWindow, placeIntent));
         }
         return result;
+    }
+
+    /**
+     * Availability for specific guide profile ids already on a plan (board snapshot).
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, TourGuideAvailabilityResponse> availabilityForGuideIds(
+            UUID planId, List<UUID> guideIds, String intent) {
+        if (guideIds == null || guideIds.isEmpty()) {
+            return Map.of();
+        }
+        boolean placeIntent = "PLACE".equalsIgnoreCase(intent);
+        Window candidateWindow = findWindow(planId).orElse(null);
+        Map<UUID, List<ConflictRow>> conflictsByGuide = loadConflicts(planId, guideIds);
+        Map<UUID, TourGuideAvailabilityResponse> result = new HashMap<>();
+        for (UUID guideId : guideIds) {
+            try {
+                TourGuideResponse guide = tourGuideService.findById(guideId);
+                if (guide.status() != TourGuideStatus.ACTIVE) {
+                    continue;
+                }
+                result.put(guideId, toAvailabilityResponse(
+                        guide, conflictsByGuide.getOrDefault(guideId, List.of()), candidateWindow, placeIntent));
+            } catch (AppException ex) {
+                // Skip missing/inactive profiles on the board snapshot.
+            }
+        }
+        return result;
+    }
+
+    private TourGuideAvailabilityResponse toAvailabilityResponse(
+            TourGuideResponse guide,
+            List<ConflictRow> rows,
+            Window candidateWindow,
+            boolean placeIntent) {
+        List<Conflict> conflicts = new ArrayList<>();
+        boolean assigned = false;
+        boolean overlap = false;
+        boolean inProgress = false;
+
+        for (ConflictRow row : rows) {
+            boolean rowInProgress = row.status() == OperationPlanStatus.IN_PROGRESS;
+            boolean rowOverlap = candidateWindow != null
+                    && row.windowStart() != null
+                    && row.windowEnd() != null
+                    && overlaps(candidateWindow, new Window(row.windowStart(), row.windowEnd()));
+            assigned = true;
+            inProgress = inProgress || rowInProgress;
+            overlap = overlap || rowOverlap;
+            conflicts.add(new Conflict(
+                    row.planId(),
+                    row.plannedDate(),
+                    row.status(),
+                    row.windowStart(),
+                    row.windowEnd(),
+                    rowInProgress,
+                    rowOverlap,
+                    row.source()));
+        }
+
+        String availabilityStatus;
+        if (inProgress) {
+            availabilityStatus = "IN_PROGRESS";
+        } else if (overlap) {
+            availabilityStatus = "TIME_OVERLAP";
+        } else if (assigned) {
+            availabilityStatus = "ASSIGNED";
+        } else {
+            availabilityStatus = "AVAILABLE";
+        }
+
+        boolean placeBlocked = placeIntent
+                && ("TIME_OVERLAP".equals(availabilityStatus) || "IN_PROGRESS".equals(availabilityStatus));
+        String placeBlockReason = placeBlocked ? buildSummary(availabilityStatus, conflicts) : null;
+
+        return TourGuideAvailabilityResponse.from(
+                guide,
+                availabilityStatus,
+                "AVAILABLE".equals(availabilityStatus),
+                assigned,
+                overlap,
+                inProgress,
+                buildSummary(availabilityStatus, conflicts),
+                conflicts,
+                placeBlocked,
+                placeBlockReason);
     }
 
     private String buildSummary(String status, List<Conflict> conflicts) {

@@ -28,9 +28,9 @@ import {
 import { listTourPackages } from '../../../tourpackage/api/tourPackageApi'
 
 const fieldClass =
-  'h-12 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-base text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 disabled:cursor-not-allowed disabled:opacity-60'
+  'h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-base text-slate-900 outline-none transition duration-200 placeholder:text-slate-400 focus:border-sky-700 focus:bg-white focus:ring-2 focus:ring-sky-700/20 disabled:cursor-not-allowed disabled:opacity-60'
 
-const labelClass = 'mb-2 block text-sm font-semibold text-neutral-800'
+const labelClass = 'mb-2 block text-sm font-semibold text-slate-800'
 
 /**
  * Sale tạo booking cho trường KHÔNG dùng hệ thống (kênh OFFLINE, ADR-ALT-01).
@@ -251,20 +251,20 @@ function CreateOfflineBookingPage() {
           <li
             className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
               step1Done
-                ? 'border-teal-200 bg-teal-50'
-                : 'border-neutral-200 bg-white'
+                ? 'border-sky-200 bg-sky-50'
+                : 'border-slate-200 bg-white'
             }`}
           >
             <span
               className={`grid size-9 place-items-center rounded-full text-sm font-bold ${
-                step1Done ? 'bg-teal-600 text-white' : 'bg-neutral-900 text-white'
+                step1Done ? 'bg-sky-600 text-white' : 'bg-slate-900 text-white'
               }`}
             >
               {step1Done ? <Check size={16} strokeWidth={2.5} /> : '1'}
             </span>
             <div>
-              <p className="text-sm font-bold text-neutral-900">Trường & người liên hệ</p>
-              <p className="text-xs text-neutral-500">
+              <p className="text-sm font-bold text-slate-900">Trường & người liên hệ</p>
+              <p className="text-xs text-slate-500">
                 {step1Done ? selected.schoolName : 'Tìm hoặc tạo trường'}
               </p>
             </div>
@@ -272,26 +272,26 @@ function CreateOfflineBookingPage() {
           <li
             className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
               step1Done && step2Ready
-                ? 'border-teal-200 bg-teal-50'
+                ? 'border-sky-200 bg-sky-50'
                 : step1Done
-                  ? 'border-neutral-200 bg-white'
-                  : 'border-neutral-200 bg-neutral-50 opacity-70'
+                  ? 'border-slate-200 bg-white'
+                  : 'border-slate-200 bg-slate-50 opacity-70'
             }`}
           >
             <span
               className={`grid size-9 place-items-center rounded-full text-sm font-bold ${
                 step1Done && step2Ready
-                  ? 'bg-teal-600 text-white'
+                  ? 'bg-sky-600 text-white'
                   : step1Done
-                    ? 'bg-neutral-900 text-white'
-                    : 'bg-neutral-300 text-neutral-600'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-300 text-slate-600'
               }`}
             >
               {step1Done && step2Ready ? <Check size={16} strokeWidth={2.5} /> : '2'}
             </span>
             <div>
-              <p className="text-sm font-bold text-neutral-900">Thông tin yêu cầu</p>
-              <p className="text-xs text-neutral-500">Số HS, khối lớp, ngày tour</p>
+              <p className="text-sm font-bold text-slate-900">Thông tin yêu cầu</p>
+              <p className="text-xs text-slate-500">Số HS, khối lớp, ngày tour</p>
             </div>
           </li>
         </ol>
@@ -301,12 +301,12 @@ function CreateOfflineBookingPage() {
         {/* Step 1 */}
         <Card className="!p-6">
           <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-700">
               <Building2 size={20} />
             </span>
             <div>
-              <h2 className="text-lg font-bold text-neutral-900">Bước 1 — Trường & người liên hệ</h2>
-              <p className="mt-1 text-sm leading-6 text-neutral-600">
+              <h2 className="text-lg font-bold text-slate-900">Bước 1 — Trường & người liên hệ</h2>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
                 Ưu tiên tìm trường đã có để tránh trùng. Chỉ tạo mới khi chắc chắn chưa tồn tại.
               </p>
             </div>
@@ -315,12 +315,12 @@ function CreateOfflineBookingPage() {
           {selected ? (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4">
               <div className="min-w-0">
-                <p className="flex items-center gap-2 text-base font-bold text-neutral-900">
+                <p className="flex items-center gap-2 text-base font-bold text-slate-900">
                   <Check className="shrink-0 text-emerald-600" size={18} />
                   {selected.schoolName}
                 </p>
-                <p className="mt-1 flex items-center gap-2 text-sm text-neutral-600">
-                  <UserRound size={15} className="shrink-0 text-neutral-400" />
+                <p className="mt-1 flex items-center gap-2 text-sm text-slate-600">
+                  <UserRound size={15} className="shrink-0 text-slate-400" />
                   {selected.contactFullName || 'Chưa có người liên hệ'}
                   {selected.contactPhone ? ` · ${selected.contactPhone}` : ''}
                 </p>
@@ -371,19 +371,19 @@ function CreateOfflineBookingPage() {
 
               {searching ? (
                 <div
-                  className="mt-4 flex items-center justify-center gap-3 rounded-2xl border border-neutral-200 bg-neutral-50 px-4 py-10"
+                  className="mt-4 flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-10"
                   role="status"
                   aria-live="polite"
                 >
-                  <LoaderCircle className="animate-spin text-teal-600" size={28} />
-                  <p className="text-sm font-semibold text-neutral-700">Đang tìm trường...</p>
+                  <LoaderCircle className="animate-spin text-sky-600" size={28} />
+                  <p className="text-sm font-semibold text-slate-700">Đang tìm trường...</p>
                 </div>
               ) : null}
 
               {!searching && searched && results.length === 0 && !creatingSchool ? (
-                <div className="mt-4 rounded-2xl border border-dashed border-neutral-300 bg-neutral-50 px-4 py-8 text-center">
-                  <p className="text-base font-semibold text-neutral-900">Không tìm thấy trường</p>
-                  <p className="mt-1 text-sm text-neutral-600">
+                <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+                  <p className="text-base font-semibold text-slate-900">Không tìm thấy trường</p>
+                  <p className="mt-1 text-sm text-slate-600">
                     Thử từ khóa khác hoặc tạo trường mới cùng người liên hệ.
                   </p>
                   <Button
@@ -400,7 +400,7 @@ function CreateOfflineBookingPage() {
 
               {!searching && results.length > 0 ? (
                 <div className="mt-4 space-y-2" role="listbox" aria-label="Kết quả tìm trường">
-                  <p className="text-sm font-semibold text-neutral-700">
+                  <p className="text-sm font-semibold text-slate-700">
                     {results.length} kết quả
                   </p>
                   {results.map((r) => (
@@ -411,20 +411,20 @@ function CreateOfflineBookingPage() {
                       aria-selected={false}
                       disabled={!r.profileId}
                       onClick={() => setSelected(r)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3.5 text-left transition hover:border-teal-300 hover:bg-teal-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-left transition hover:border-sky-300 hover:bg-sky-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span className="min-w-0">
-                        <span className="block text-base font-semibold text-neutral-900">
+                        <span className="block text-base font-semibold text-slate-900">
                           {r.schoolName}
                         </span>
-                        <span className="mt-1 block text-sm text-neutral-500">
+                        <span className="mt-1 block text-sm text-slate-500">
                           {r.profileId
                             ? `Liên hệ: ${r.contactFullName}${r.contactPhone ? ` · ${r.contactPhone}` : ''}${r.hasAccount ? ' · đã có tài khoản' : ''}`
                             : 'Trường chưa có người liên hệ — báo quản trị viên'}
                         </span>
                       </span>
                       {r.profileId ? (
-                        <span className="shrink-0 text-sm font-semibold text-teal-700">Chọn</span>
+                        <span className="shrink-0 text-sm font-semibold text-sky-700">Chọn</span>
                       ) : null}
                     </button>
                   ))}
@@ -432,13 +432,13 @@ function CreateOfflineBookingPage() {
               ) : null}
 
               {creatingSchool ? (
-                <div className="mt-4 space-y-4 rounded-2xl border border-dashed border-neutral-300 bg-neutral-50 p-4 sm:p-5">
+                <div className="mt-4 space-y-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 sm:p-5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-base font-bold text-neutral-900">Tạo trường mới + người liên hệ</p>
+                    <p className="text-base font-bold text-slate-900">Tạo trường mới + người liên hệ</p>
                     <button
                       type="button"
                       aria-label="Đóng form tạo trường"
-                      className="grid size-9 cursor-pointer place-items-center rounded-lg text-neutral-500 transition hover:bg-white hover:text-neutral-900"
+                      className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-500 transition hover:bg-white hover:text-slate-900"
                       onClick={() => setCreatingSchool(false)}
                     >
                       <X size={18} />
@@ -530,15 +530,15 @@ function CreateOfflineBookingPage() {
               <ClipboardList size={20} />
             </span>
             <div>
-              <h2 className="text-lg font-bold text-neutral-900">Bước 2 — Thông tin yêu cầu</h2>
-              <p className="mt-1 text-sm leading-6 text-neutral-600">
+              <h2 className="text-lg font-bold text-slate-900">Bước 2 — Thông tin yêu cầu</h2>
+              <p className="mt-1 text-sm leading-6 text-slate-600">
                 Ghi nhận số học sinh, khối lớp và ngày tour theo trao đổi với nhà trường.
               </p>
             </div>
           </div>
 
           {!step1Done ? (
-            <p className="mt-5 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
+            <p className="mt-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-600">
               Hoàn tất bước 1 trước khi nhập thông tin booking.
             </p>
           ) : null}
@@ -547,7 +547,7 @@ function CreateOfflineBookingPage() {
             <div>
               <label className={labelClass} htmlFor="expected-students">
                 <span className="inline-flex items-center gap-1.5">
-                  <Users size={14} className="text-neutral-400" />
+                  <Users size={14} className="text-slate-400" />
                   Số học sinh dự kiến *
                 </span>
               </label>
@@ -590,7 +590,7 @@ function CreateOfflineBookingPage() {
             <div>
               <label className={labelClass} htmlFor="desired-date">
                 <span className="inline-flex items-center gap-1.5">
-                  <CalendarDays size={14} className="text-neutral-400" />
+                  <CalendarDays size={14} className="text-slate-400" />
                   Ngày tham quan dự kiến *
                 </span>
               </label>
@@ -616,10 +616,10 @@ function CreateOfflineBookingPage() {
               </label>
               {packagesLoading ? (
                 <div
-                  className="flex h-12 items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 text-sm text-neutral-600"
+                  className="flex h-12 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-600"
                   role="status"
                 >
-                  <LoaderCircle className="animate-spin text-teal-600" size={18} />
+                  <LoaderCircle className="animate-spin text-sky-600" size={18} />
                   Đang tải danh sách gói tour...
                 </div>
               ) : (
@@ -640,7 +640,7 @@ function CreateOfflineBookingPage() {
               {packagesError ? (
                 <p className="mt-1.5 text-sm text-amber-700">{packagesError}</p>
               ) : (
-                <p className="mt-1.5 text-sm text-neutral-500">
+                <p className="mt-1.5 text-sm text-slate-500">
                   Chọn để lúc tạo đề xuất tự nạp sẵn giá và lịch trình mẫu — vẫn chỉnh sửa được trước khi gửi.
                 </p>
               )}
@@ -661,7 +661,7 @@ function CreateOfflineBookingPage() {
             </div>
           </fieldset>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-neutral-100 pt-5">
+          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-5">
             <Button type="submit" disabled={!step1Done || submitting}>
               {submitting ? (
                 <>
@@ -676,7 +676,7 @@ function CreateOfflineBookingPage() {
               Huỷ
             </Button>
             {submitting ? (
-              <span className="text-sm text-neutral-500" role="status">
+              <span className="text-sm text-slate-500" role="status">
                 Vui lòng không đóng trang trong lúc xử lý.
               </span>
             ) : null}

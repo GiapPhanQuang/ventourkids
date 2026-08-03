@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/app_back_leading.dart';
+import '../../../shared/widgets/parent_ui.dart';
 
 class TripConsentPage extends ConsumerStatefulWidget {
   const TripConsentPage({
@@ -21,22 +23,26 @@ class TripConsentPage extends ConsumerStatefulWidget {
 }
 
 class _TripConsentPageState extends ConsumerState<TripConsentPage> {
-  static const _labels = <String, (String, String)>{
+  static const _labels = <String, (String, String, IconData)>{
     'FACE_ATTENDANCE': (
       'Điểm danh khuôn mặt',
       'Nếu từ chối, giáo viên sẽ điểm danh thủ công.',
+      Icons.face_retouching_natural_rounded,
     ),
     'GPS_TRACKING': (
       'Vị trí GPS (xe và cá nhân)',
       'Theo dõi vị trí xe và thiết bị GPS cá nhân trong thời gian tour.',
+      Icons.location_on_outlined,
     ),
     'MEDIA_VISIBILITY': (
       'Ảnh và video',
       'Theo phạm vi đã thông báo cho chuyến đi.',
+      Icons.photo_library_outlined,
     ),
     'LIVESTREAM_ACCESS': (
       'Livestream',
       'Cho phép con xuất hiện trong buổi phát trực tiếp.',
+      Icons.videocam_outlined,
     ),
   };
   final _otpController = TextEditingController();
@@ -139,83 +145,105 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      leading: buildAppBackLeading(context),
-      title: const Text('Đồng thuận dữ liệu'),
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          'Lựa chọn cho ${widget.studentName}',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Bạn có thể đồng ý hoặc từ chối từng mục đích và thay đổi lựa chọn sau này.',
-        ),
-        const SizedBox(height: 16),
-        ..._labels.entries.map(
-          (entry) => Card(
-            child: CheckboxListTile(
-              value: _scopes[entry.key],
-              onChanged: (value) =>
-                  setState(() => _scopes[entry.key] = value ?? false),
-              title: Text(entry.value.$1),
-              subtitle: Text(entry.value.$2),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
+  Widget build(BuildContext context) {
+    return ParentPageScaffold(
+      title: 'Đồng thuận dữ liệu',
+      leading: buildAppBackLeading(
+        context,
+        fallbackRoute: '/parent/dashboard',
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+        children: [
+          ParentSectionHeader(
+            title: 'Lựa chọn cho ${widget.studentName}',
+            subtitle:
+                'Bạn có thể đồng ý hoặc từ chối từng mục đích và thay đổi sau này.',
           ),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _sendingOtp ? null : _sendOtp,
-                icon: const Icon(Icons.sms_outlined),
-                label: Text(
-                  _sendingOtp
-                      ? 'Đang gửi…'
-                      : _otpDestination == null
-                      ? 'Gửi OTP'
-                      : 'Gửi lại OTP',
+          const SizedBox(height: 12),
+          const ParentBanner(
+            icon: Icons.privacy_tip_outlined,
+            text:
+                'Thông tin an toàn của con chỉ được dùng theo phạm vi bạn đồng thuận.',
+            tone: ParentBannerTone.info,
+          ),
+          const SizedBox(height: 16),
+          ..._labels.entries.map((entry) {
+            final enabled = _scopes[entry.key] ?? false;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ParentCard(
+                padding: EdgeInsets.zero,
+                emphasized: enabled,
+                child: CheckboxListTile(
+                  value: enabled,
+                  onChanged: (value) =>
+                      setState(() => _scopes[entry.key] = value ?? false),
+                  secondary: ParentIconWell(
+                    icon: entry.value.$3,
+                    backgroundColor: enabled
+                        ? AppTheme.primarySoft
+                        : AppTheme.neutral100,
+                    iconColor: enabled
+                        ? AppTheme.primary
+                        : AppTheme.onSurfaceVariant,
+                  ),
+                  title: Text(
+                    entry.value.$1,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(entry.value.$2),
+                  activeColor: AppTheme.primary,
+                  controlAffinity: ListTileControlAffinity.trailing,
                 ),
               ),
+            );
+          }),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _sendingOtp ? null : _sendOtp,
+            icon: const Icon(Icons.sms_outlined),
+            label: Text(
+              _sendingOtp
+                  ? 'Đang gửi…'
+                  : _otpDestination == null
+                      ? 'Gửi OTP'
+                      : 'Gửi lại OTP',
+            ),
+          ),
+          if (_otpDestination != null) ...[
+            const SizedBox(height: 10),
+            ParentBanner(
+              text: 'Mã OTP đã gửi tới $_otpDestination.',
+              tone: ParentBannerTone.success,
+              icon: Icons.check_circle_outline,
             ),
           ],
-        ),
-        if (_otpDestination != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('Mã OTP đã gửi tới $_otpDestination.'),
-          ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _otpController,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          decoration: const InputDecoration(
-            labelText: 'Mã OTP xác nhận',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _otpController,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(
+              labelText: 'Mã OTP xác nhận',
+              counterText: '',
             ),
           ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: Text(_submitting ? 'Đang lưu…' : 'Xác nhận đồng thuận'),
-        ),
-      ],
-    ),
-  );
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            ParentBanner(
+              text: _error!,
+              tone: ParentBannerTone.danger,
+              icon: Icons.error_outline,
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _submitting ? null : _submit,
+            child: Text(_submitting ? 'Đang lưu…' : 'Xác nhận đồng thuận'),
+          ),
+        ],
+      ),
+    );
+  }
 }

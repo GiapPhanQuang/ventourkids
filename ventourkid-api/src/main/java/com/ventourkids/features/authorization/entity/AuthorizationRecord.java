@@ -83,6 +83,10 @@ public class AuthorizationRecord {
         if (createdAt == null) {
             createdAt = now;
         }
+        // DB column is NOT NULL; Hibernate inserts null explicitly if unset (skips DEFAULT '{}').
+        if (consentProof == null) {
+            consentProof = Map.of();
+        }
     }
 
     public UUID getId() {

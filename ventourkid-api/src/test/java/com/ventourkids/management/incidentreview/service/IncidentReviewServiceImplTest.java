@@ -20,6 +20,8 @@ import com.ventourkids.features.incident.repository.IncidentReportRepository;
 
 import com.ventourkids.features.incident.service.IncidentDisplayContextService;
 
+import com.ventourkids.features.incident.service.IncidentTourContextResolver;
+
 import com.ventourkids.features.media.service.MediaStorageService;
 
 import com.ventourkids.management.incidentreview.dto.EscalateIncidentRequest;
@@ -100,7 +102,9 @@ class IncidentReviewServiceImplTest {
 
                 mock(IncidentDisplayContextService.class),
 
-                mock(MediaStorageService.class));
+                mock(MediaStorageService.class),
+
+                mock(IncidentTourContextResolver.class));
 
     }
 

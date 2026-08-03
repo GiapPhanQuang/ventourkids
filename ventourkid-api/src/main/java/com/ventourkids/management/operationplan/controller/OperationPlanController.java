@@ -6,6 +6,7 @@ import com.ventourkids.features.booking.controller.BookingActorResolver;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
+import com.ventourkids.management.operationplan.dto.GuideAssignmentBoardResponse;
 import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationCheckpointResponse;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
@@ -15,6 +16,7 @@ import com.ventourkids.management.operationplan.dto.ReviewDecisionRequest;
 import com.ventourkids.management.operationplan.dto.StartPlanRequest;
 import com.ventourkids.management.operationplan.dto.UpdateCheckpointRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.service.GuideAssignmentBoardService;
 import com.ventourkids.management.operationplan.service.OperationPlanService;
 import com.ventourkids.management.operationplan.service.OperationVehicleService;
 import jakarta.validation.Valid;
@@ -46,15 +48,18 @@ public class OperationPlanController {
 
     private final OperationPlanService operationPlanService;
     private final OperationVehicleService operationVehicleService;
+    private final GuideAssignmentBoardService guideAssignmentBoardService;
     private final OperationPlanActorResolver actorResolver;
     private final BookingActorResolver bookingActorResolver;
 
     public OperationPlanController(OperationPlanService operationPlanService,
             OperationVehicleService operationVehicleService,
+            GuideAssignmentBoardService guideAssignmentBoardService,
             OperationPlanActorResolver actorResolver,
             BookingActorResolver bookingActorResolver) {
         this.operationPlanService = operationPlanService;
         this.operationVehicleService = operationVehicleService;
+        this.guideAssignmentBoardService = guideAssignmentBoardService;
         this.actorResolver = actorResolver;
         this.bookingActorResolver = bookingActorResolver;
     }
@@ -186,6 +191,14 @@ public class OperationPlanController {
     @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
     public ResponseEntity<ApiResponse<ReadyCheckResponse>> readyCheck(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Ready check", operationPlanService.checkReady(id)));
+    }
+
+    @GetMapping("/{id}/guide-assignment-board")
+    @PreAuthorize("hasAuthority('OPERATIONPLAN_VIEW')")
+    public ResponseEntity<ApiResponse<GuideAssignmentBoardResponse>> guideAssignmentBoard(
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Guide assignment board", guideAssignmentBoardService.getBoard(id)));
     }
 
     @PostMapping("/{id}/students/{rosterStudentId}/vehicle")

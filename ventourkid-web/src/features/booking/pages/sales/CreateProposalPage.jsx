@@ -11,12 +11,13 @@ import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
+import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import { createProposal, getBooking, getProposalTemplate, listProposalVersions } from '../../api/bookingApi'
 import { createProposalSchema } from '../../schemas/bookingSchemas'
 import { listActivities } from '../../../activity/api/activityApi'
 
 const inputClass = (hasError) =>
-  `w-full rounded-xl border px-4 py-2.5 text-sm outline-none ${hasError ? 'border-red-400' : 'border-neutral-200'}`
+  `${SALES_BOOKING_UI.input} ${hasError ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : ''}`
 
 // Nhãn tiếng Việt cho trạng thái phiên bản đề xuất.
 const VERSION_STATUS_LABELS = { SENT: 'Đã gửi', ACCEPTED: 'Đã chấp nhận', VOID: 'Đã từ chối' }
@@ -306,10 +307,11 @@ function CreateProposalPage() {
       <PageHeader
         crumbs={[
           { label: 'Danh sách booking', to: '/sales/bookings' },
-          { label: bookingId, to: `/sales/bookings/${bookingId}` },
+          { label: bookingId.slice(0, 8), to: `/sales/bookings/${bookingId}` },
           { label: 'Tạo đề xuất' },
         ]}
-        title="Tạo Đề xuất / Báo giá"
+        title="Tạo đề xuất / Báo giá"
+        description="Điều chỉnh lịch trình, giá và điều khoản trước khi gửi cho nhà trường."
       />
 
       <BookingSummaryHeader booking={booking} />

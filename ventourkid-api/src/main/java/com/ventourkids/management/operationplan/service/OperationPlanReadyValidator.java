@@ -3,8 +3,6 @@ package com.ventourkids.management.operationplan.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import com.ventourkids.features.identity.entity.TourGuideProfile;
-import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
@@ -20,7 +18,6 @@ import com.ventourkids.management.operationplan.repository.OperationCheckpointRe
 import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
-import com.ventourkids.management.tourguide.entity.TourGuideStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -47,7 +44,7 @@ public class OperationPlanReadyValidator {
     private final OperationPlanItemRepository planItemRepository;
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
-    private final TourGuideProfileRepository tourGuideProfileRepository;
+    private final GuideAssignmentCoverageService guideAssignmentCoverageService;
     private final OperationReadyGateProperties gateProperties;
     private final InsuranceReadyGate insuranceReadyGate;
     private final MealAllergyReadyGate mealAllergyReadyGate;
@@ -58,7 +55,7 @@ public class OperationPlanReadyValidator {
             OperationPlanItemRepository planItemRepository,
             BookingRosterAccompanyingRepository accompanyingRepository,
             BookingRosterStudentRepository bookingRosterStudentRepository,
-            TourGuideProfileRepository tourGuideProfileRepository,
+            GuideAssignmentCoverageService guideAssignmentCoverageService,
             OperationReadyGateProperties gateProperties,
             InsuranceReadyGate insuranceReadyGate,
             MealAllergyReadyGate mealAllergyReadyGate) {
@@ -68,7 +65,7 @@ public class OperationPlanReadyValidator {
         this.planItemRepository = planItemRepository;
         this.accompanyingRepository = accompanyingRepository;
         this.bookingRosterStudentRepository = bookingRosterStudentRepository;
-        this.tourGuideProfileRepository = tourGuideProfileRepository;
+        this.guideAssignmentCoverageService = guideAssignmentCoverageService;
         this.gateProperties = gateProperties;
         this.insuranceReadyGate = insuranceReadyGate;
         this.mealAllergyReadyGate = mealAllergyReadyGate;
@@ -92,6 +89,7 @@ public class OperationPlanReadyValidator {
         gates.add(checkVehicleCapacity(plan));
         gates.add(checkPrepTasks(plan, warnings));
         gates.add(checkGuideAssignment(plan));
+        gates.add(checkTrackerAssignment(plan));
         gates.add(checkCoordinates(plan));
         gates.add(checkInsurance(plan));
         gates.add(checkMealAllergy(plan));
@@ -194,32 +192,34 @@ public class OperationPlanReadyValidator {
 
     // G11-guide — phải có xe đang chở HS và mỗi xe đó có HDV ACTIVE.
     private ReadyGateResult checkGuideAssignment(OperationPlan plan) {
+        var coverage = guideAssignmentCoverageService.evaluate(plan);
+        boolean passed = coverage.passed();
+        return new ReadyGateResult("G11-guide", passed,
+                passed ? null : String.join(" ", coverage.problems()));
+    }
+
+    // G11-tracker — mỗi xe đang chở HS phải có tracker_device_code (reservation trước READY).
+    private ReadyGateResult checkTrackerAssignment(OperationPlan plan) {
         if (countActiveStudents(plan.getId()) == 0) {
-            return new ReadyGateResult("G11-guide", false,
-                    "Chưa có học sinh ACTIVE để kiểm tra hướng dẫn viên.");
+            return new ReadyGateResult("G11-tracker", false,
+                    "Chưa có học sinh ACTIVE để kiểm tra thiết bị GPS.");
         }
         List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
         List<OperationVehicle> loadedVehicles = vehicles.stream()
                 .filter(v -> vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(v.getId()) > 0)
                 .toList();
         if (loadedVehicles.isEmpty()) {
-            return new ReadyGateResult("G11-guide", false,
-                    "Chưa có xe nào được xếp học sinh để kiểm tra hướng dẫn viên.");
+            return new ReadyGateResult("G11-tracker", false,
+                    "Chưa có xe nào được xếp học sinh để kiểm tra thiết bị GPS.");
         }
         List<String> problems = new ArrayList<>();
         for (OperationVehicle vehicle : loadedVehicles) {
-            if (vehicle.getTourGuideProfileId() == null) {
-                problems.add("Xe \"" + vehicle.getVehicleType() + "\" chưa được gán hướng dẫn viên.");
-                continue;
-            }
-            TourGuideProfile guide = tourGuideProfileRepository.findById(vehicle.getTourGuideProfileId())
-                    .orElse(null);
-            if (guide == null || guide.getStatus() != TourGuideStatus.ACTIVE) {
-                problems.add("Hướng dẫn viên của xe \"" + vehicle.getVehicleType() + "\" không còn hoạt động.");
+            if (vehicle.getTrackerDeviceCode() == null || vehicle.getTrackerDeviceCode().isBlank()) {
+                problems.add("Xe \"" + vehicle.getVehicleType() + "\" chưa được gán thiết bị GPS (tracker).");
             }
         }
         boolean passed = problems.isEmpty();
-        return new ReadyGateResult("G11-guide", passed, passed ? null : String.join(" ", problems));
+        return new ReadyGateResult("G11-tracker", passed, passed ? null : String.join(" ", problems));
     }
 
     // G-COORD — phải có checkpoint; mọi checkpoint phải có lat/lng khi coordinateEnabled.
@@ -309,7 +309,7 @@ public class OperationPlanReadyValidator {
             List<OperationVehicle> vehicles,
             List<String> problems) {
         try {
-            JsonNode config = OBJECT_MAPPER.readTree(item.getConfig());
+            JsonNode config = OBJECT_MAPPER.readTree(item.getLivestreamConfig());
             String scope = config.path("audienceScope").asText("VEHICLE");
             if (!LIVESTREAM_AUDIENCE_SCOPES.contains(scope)) {
                 problems.add(item.getTitle() + " có phạm vi đối tượng livestream không hợp lệ.");

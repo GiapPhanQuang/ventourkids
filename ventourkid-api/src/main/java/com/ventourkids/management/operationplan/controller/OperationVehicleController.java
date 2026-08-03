@@ -6,6 +6,7 @@ import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
+import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.service.OperationVehicleService;
 import jakarta.validation.Valid;
@@ -91,6 +92,26 @@ public class OperationVehicleController {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Guide assigned",
                 vehicleService.assignGuide(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
+    }
+
+    @PostMapping("/{vehicleRowId}/guide-placement")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationVehicleResponse>> placeGuide(@PathVariable UUID planId,
+            @PathVariable UUID vehicleRowId, @RequestBody PlaceVehicleGuideRequest req,
+            Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Guide placed on vehicle",
+                vehicleService.placeGuide(planId, vehicleRowId, req, actor.accountId(), actor.isManagerOrAdmin())));
+    }
+
+    @DeleteMapping("/{vehicleRowId}/guide-placement")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
+    public ResponseEntity<ApiResponse<OperationVehicleResponse>> clearGuidePlacement(@PathVariable UUID planId,
+            @PathVariable UUID vehicleRowId, Authentication authentication) {
+        OperationPlanActor actor = actorResolver.resolve(authentication);
+        return ResponseEntity.ok(ApiResponse.success("Guide cleared from vehicle",
+                vehicleService.clearGuidePlacement(planId, vehicleRowId, actor.accountId(),
+                        actor.isManagerOrAdmin())));
     }
 
     @PatchMapping("/{vehicleRowId}/tracker")

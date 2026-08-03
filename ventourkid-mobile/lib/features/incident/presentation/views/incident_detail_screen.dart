@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../../domain/entities/incident_report.dart';
 import '../../domain/entities/incident_severity.dart';
@@ -72,20 +74,13 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1117),
+      backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context, color: Colors.white),
-        backgroundColor: const Color(0xFF1A1D27),
-        title: const Text(
-          'Chi tiết sự cố',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
+        leading: buildAppBackLeading(context, color: AppTheme.primary),
+        title: const Text('Chi tiết sự cố'),
       ),
       body: state.isLoadingDetail && incident == null
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFF7C3AED)),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : state.errorMessage != null && incident == null
           ? Center(
               child: Padding(
@@ -96,16 +91,13 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                     Text(
                       state.errorMessage!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white70),
+                      style: TextStyle(color: AppTheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 16),
-                    ElevatedButton(
+                    OutlinedButton(
                       onPressed: () => ref
                           .read(incidentViewModelProvider.notifier)
                           .loadIncidentDetail(widget.incidentId),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF7C3AED),
-                      ),
                       child: const Text('Thử lại'),
                     ),
                   ],
@@ -113,14 +105,13 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
               ),
             )
           : incident == null
-          ? const Center(
+          ? Center(
               child: Text(
                 'Không tìm thấy sự cố.',
-                style: TextStyle(color: Colors.white54),
+                style: TextStyle(color: AppTheme.onSurfaceVariant),
               ),
             )
           : RefreshIndicator(
-              color: const Color(0xFF7C3AED),
               onRefresh: () => ref
                   .read(incidentViewModelProvider.notifier)
                   .loadIncidentDetail(widget.incidentId),
@@ -133,11 +124,8 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                       Expanded(
                         child: Text(
                           incident.title,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
                       IncidentStatusBadge(status: incident.status),
@@ -150,19 +138,27 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                     children: [
                       _Chip(
                         label: incident.incidentType.label,
-                        color: const Color(0xFF7C3AED),
+                        color: AppTheme.primary,
                       ),
                       _Chip(
                         label: incident.severity.label,
                         color: incident.severity.color,
                       ),
                       if (incident.offlineCreated)
-                        const _Chip(label: 'Offline', color: Color(0xFFFF9800)),
+                        _Chip(label: 'Offline', color: AppTheme.accentOrange),
                     ],
                   ),
                   const SizedBox(height: 20),
                   _InfoCard(
                     children: [
+                      if (incident.tourName != null &&
+                          incident.tourName!.trim().isNotEmpty)
+                        _InfoRow(
+                          label: 'Tour',
+                          value: incident.schoolName?.trim().isNotEmpty == true
+                              ? '${incident.tourName} · ${incident.schoolName}'
+                              : incident.tourName!,
+                        ),
                       _InfoRow(
                         label: 'Thời gian',
                         value: _formatDateTime(incident.incidentTime),
@@ -195,50 +191,36 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                   if (incident.description != null &&
                       incident.description!.isNotEmpty) ...[
                     const SizedBox(height: 16),
-                    const Text(
-                      'Mô tả',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    _SectionLabel('Mô tả'),
                     const SizedBox(height: 8),
                     Text(
                       incident.description!,
-                      style: const TextStyle(color: Colors.white, height: 1.4),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(height: 1.4),
                     ),
                   ],
                   if (incident.resolutionNote != null &&
                       incident.resolutionNote!.isNotEmpty) ...[
                     const SizedBox(height: 16),
-                    const Text(
-                      'Ghi chú giải quyết',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    _SectionLabel('Ghi chú giải quyết'),
                     const SizedBox(height: 8),
                     Text(
                       incident.resolutionNote!,
-                      style: const TextStyle(color: Colors.white, height: 1.4),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(height: 1.4),
                     ),
                   ],
                   const SizedBox(height: 16),
                   _buildEvidenceSection(incident),
                   if (incident.severity == IncidentSeverity.critical) ...[
                     const SizedBox(height: 24),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF7B0000).withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFF44336)),
-                      ),
-                      child: const Text(
-                        'Sự cố mức khẩn cấp. Tiếp tục theo dõi và chờ hướng dẫn từ Tour Manager.',
-                        style: TextStyle(color: Color(0xFFFFAB91)),
-                      ),
+                    const ParentBanner(
+                      text:
+                          'Sự cố mức khẩn cấp. Tiếp tục theo dõi và chờ hướng dẫn từ Tour Manager.',
+                      icon: Icons.warning_amber_rounded,
+                      tone: ParentBannerTone.danger,
                     ),
                   ],
                 ],
@@ -251,52 +233,44 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        _SectionLabel(
           'Học sinh liên quan (${incident.affectedStudentIds.length})',
-          style: const TextStyle(
-            color: Colors.white70,
-            fontWeight: FontWeight.bold,
-          ),
         ),
         const SizedBox(height: 8),
         if (incident.affectedStudentIds.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A1D27),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Text(
+          ParentCard(
+            child: Text(
               'Không có học sinh nào được chọn trong báo cáo này.',
-              style: TextStyle(color: Colors.white54, fontSize: 13),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
             ),
           )
         else
           ...incident.affectedStudentIds.map(
-            (id) => Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1D27),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.person_outline,
-                    color: Color(0xFF7C3AED),
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _studentLabel(id),
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+            (id) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ParentCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.person_outline,
+                      color: AppTheme.primary,
+                      size: 18,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _studentLabel(id),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -312,13 +286,7 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                'Bằng chứng (${incident.evidences.length})',
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: _SectionLabel('Bằng chứng (${incident.evidences.length})'),
             ),
             TextButton.icon(
               onPressed: () async {
@@ -334,24 +302,17 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
               },
               icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
               label: const Text('Thêm'),
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFFA78BFA),
-              ),
             ),
           ],
         ),
         const SizedBox(height: 8),
         if (incident.evidences.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A1D27),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Text(
+          ParentCard(
+            child: Text(
               'Chưa có ảnh hoặc ghi chú đính kèm.',
-              style: TextStyle(color: Colors.white54, fontSize: 13),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
             ),
           )
         else
@@ -360,39 +321,37 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                 evidence.evidenceType == 'IMAGE' &&
                 evidence.fileUrl != null &&
                 evidence.fileUrl!.isNotEmpty;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1D27),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (isImage)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.network(
-                        evidence.fileUrl!,
-                        height: 160,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const Text(
-                              'Không tải được ảnh',
-                              style: TextStyle(color: Colors.white54),
-                            ),
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ParentCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (isImage)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusSm,
+                        ),
+                        child: Image.network(
+                          evidence.fileUrl!,
+                          height: 160,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Text(
+                            'Không tải được ảnh',
+                            style: TextStyle(color: AppTheme.onSurfaceVariant),
+                          ),
+                        ),
+                      )
+                    else
+                      Text(
+                        evidence.noteContent ??
+                            evidence.fileUrl ??
+                            evidence.evidenceType,
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
-                    )
-                  else
-                    Text(
-                      evidence.noteContent ??
-                          evidence.fileUrl ??
-                          evidence.evidenceType,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                ],
+                  ],
+                ),
               ),
             );
           }),
@@ -408,6 +367,22 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
       '${dt.minute.toString().padLeft(2, '0')}';
 }
 
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+    );
+  }
+}
+
 class _Chip extends StatelessWidget {
   const _Chip({required this.label, required this.color});
 
@@ -419,9 +394,9 @@ class _Chip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(
         label,
@@ -442,14 +417,7 @@ class _InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1D27),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(children: children),
-    );
+    return ParentCard(child: Column(children: children));
   }
 }
 
@@ -470,14 +438,13 @@ class _InfoRow extends StatelessWidget {
             width: 130,
             child: Text(
               label,
-              style: const TextStyle(color: Colors.white54, fontSize: 13),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
             ),
           ),
           Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-            ),
+            child: Text(value, style: Theme.of(context).textTheme.bodySmall),
           ),
         ],
       ),

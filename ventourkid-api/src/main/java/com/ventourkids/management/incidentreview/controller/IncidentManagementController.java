@@ -43,7 +43,7 @@ public class IncidentManagementController {
      * List incidents with optional tour and status filter.
      */
     @GetMapping
-    @PreAuthorize("hasAuthority('INCIDENT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE')")
     public ResponseEntity<ApiResponse<List<IncidentSummaryResponse>>> list(
             @RequestParam(required = false) UUID tourId,
             @RequestParam(required = false) IncidentStatus status) {
@@ -93,7 +93,7 @@ public class IncidentManagementController {
      * Aggregated statistics — UC-INC-06.
      */
     @GetMapping("/statistics")
-    @PreAuthorize("hasAuthority('INCIDENT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('INCIDENT_VIEW', 'INCIDENT_MANAGE')")
     public ResponseEntity<ApiResponse<IncidentStatisticsResponse>> statistics(
             @RequestParam(required = false) UUID tourId) {
         IncidentStatisticsResponse response = reviewService.getStatistics(tourId);

@@ -5,6 +5,7 @@ import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.management.operationplan.dto.GuideAssignmentCoverage;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -58,6 +59,8 @@ class OperationPlanReadyValidatorTest {
     @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
+    private GuideAssignmentCoverageService guideAssignmentCoverageService;
+    @Mock
     private InsuranceReadyGate insuranceReadyGate;
     @Mock
     private MealAllergyReadyGate mealAllergyReadyGate;
@@ -77,7 +80,7 @@ class OperationPlanReadyValidatorTest {
                 planItemRepository,
                 accompanyingRepository,
                 bookingRosterStudentRepository,
-                tourGuideProfileRepository,
+                guideAssignmentCoverageService,
                 gateProperties,
                 insuranceReadyGate,
                 mealAllergyReadyGate);
@@ -110,6 +113,7 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 45 chỗ");
         vehicle.setSeatCapacity(45);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
 
         OperationCheckpoint checkpoint = new OperationCheckpoint();
         checkpoint.setId(UUID.randomUUID());
@@ -138,6 +142,8 @@ class OperationPlanReadyValidatorTest {
         lenient().when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(any(), any()))
                 .thenReturn(0L);
         lenient().when(tourGuideProfileRepository.findById(guideProfileId)).thenReturn(Optional.of(guide));
+        lenient().when(guideAssignmentCoverageService.evaluate(plan)).thenReturn(
+                new GuideAssignmentCoverage(1, 1, 0, List.of(), List.of(), List.of()));
         lenient().when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
                 .thenReturn(List.of(checkpoint));
         lenient().when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
@@ -164,6 +170,9 @@ class OperationPlanReadyValidatorTest {
                 plan.getId(), RosterStatus.ACTIVE)).thenReturn(0L);
         lenient().when(vehicleRosterRepository.countByOperationPlanIdAndActiveTrue(plan.getId())).thenReturn(0L);
         lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(0L);
+        when(guideAssignmentCoverageService.evaluate(plan)).thenReturn(new GuideAssignmentCoverage(
+                0, 0, 0, List.of(), List.of(),
+                List.of("Chưa có học sinh ACTIVE để kiểm tra hướng dẫn viên.")));
         gateProperties.setMealAllergyEnabled(true);
 
         ReadyCheckResponse result = validator.check(plan);
@@ -172,6 +181,7 @@ class OperationPlanReadyValidatorTest {
         assertThat(gate(result, "G11-group").passed()).isFalse();
         assertThat(gate(result, "G11-vehicle").passed()).isFalse();
         assertThat(gate(result, "G11-guide").passed()).isFalse();
+        assertThat(gate(result, "G11-tracker").passed()).isFalse();
         assertThat(gate(result, "G17-meal").passed()).isFalse();
     }
 
@@ -184,6 +194,7 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 30 chỗ");
         vehicle.setSeatCapacity(30);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
         when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(35L);
 
@@ -241,12 +252,32 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 1");
         vehicle.setSeatCapacity(null);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
         when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(10L);
 
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G11-vehicle").passed()).isFalse();
+    }
+
+    @Test
+    void check_loadedVehicleWithoutTracker_failsG11Tracker() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setVehicleType("Xe 45 chỗ");
+        vehicle.setSeatCapacity(45);
+        vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode(null);
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId())).thenReturn(List.of(vehicle));
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(gate(result, "G11-tracker").passed()).isFalse();
+        assertThat(gate(result, "G11-tracker").message()).containsIgnoringCase("GPS");
     }
 
     @Test
@@ -295,6 +326,7 @@ class OperationPlanReadyValidatorTest {
         vehicle.setVehicleType("Xe 45 chỗ");
         vehicle.setSeatCapacity(45);
         vehicle.setTourGuideProfileId(guideProfileId);
+        vehicle.setTrackerDeviceCode("VTK-0001");
         when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId()))
                 .thenReturn(List.of(vehicle));
 
@@ -306,7 +338,7 @@ class OperationPlanReadyValidatorTest {
         item.setAnchorCheckpointId(UUID.randomUUID());
         item.setOperationVehicleId(vehicle.getId());
         item.setPlannedStart(Instant.now());
-        item.setConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
+        item.setLivestreamConfig("{\"audienceScope\":\"SELECTED_VEHICLES\",\"audienceVehicleIds\":[]}");
         when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
                 .thenReturn(List.of(item));
 

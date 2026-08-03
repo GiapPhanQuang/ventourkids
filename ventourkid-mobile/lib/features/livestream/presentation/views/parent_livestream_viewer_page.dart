@@ -386,7 +386,7 @@ class _ParentLivestreamViewerPageState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(color: Color(0xFF4299E1)),
+            CircularProgressIndicator(color: AppTheme.primary),
             SizedBox(height: 16),
             Text(
               'Đang xác thực quyền xem…',
@@ -689,7 +689,7 @@ class _ParentLivestreamViewerPageState
                     ? const Center(
                         child: Text(
                           'Chưa có tin nhắn. Hãy gửi lời chào!',
-                          style: TextStyle(color: Colors.white38, fontSize: 13),
+                          style: TextStyle(color: Colors.white70, fontSize: 13),
                         ),
                       )
                     : ListView.builder(
@@ -725,7 +725,7 @@ class _ParentLivestreamViewerPageState
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       color: isGuide
-                                          ? Colors.redAccent
+                                          ? AppTheme.cta
                                           : Colors.white70,
                                     ),
                                   ),
@@ -760,9 +760,9 @@ class _ParentLivestreamViewerPageState
                         onSubmitted: (_) => _sendChat(),
                         decoration: InputDecoration(
                           hintText: 'Nhập tin nhắn…',
-                          hintStyle: const TextStyle(color: Colors.white38),
+                          hintStyle: const TextStyle(color: Colors.white70),
                           filled: true,
-                          fillColor: Colors.white.withValues(alpha: 0.08),
+                          fillColor: Colors.white.withValues(alpha: 0.14),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24),
                             borderSide: BorderSide.none,
@@ -831,7 +831,7 @@ class _LiveBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.redAccent,
+        color: AppTheme.cta,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(

@@ -106,23 +106,20 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
         leading: buildAppBackLeading(context),
-        title: Text(
-          _dashboardTitle,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        elevation: 0,
-        backgroundColor: AppTheme.surface,
+        title: Text(_dashboardTitle),
         actions: [
           const Padding(
             padding: EdgeInsets.only(right: 4),
             child: LanguageSwitcher(),
           ),
           IconButton(
+            tooltip: 'Thông báo',
             icon: Badge(
               isLabelVisible: unreadNotifications > 0,
+              backgroundColor: AppTheme.accentOrange,
               label: Text(
                 unreadNotifications > 99 ? '99+' : '$unreadNotifications',
-                style: const TextStyle(fontSize: 10),
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
               ),
               child: const Icon(Iconsax.notification),
             ),
@@ -136,12 +133,14 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
             onPressed: () => context.push('/profile'),
           ),
           IconButton(
+            tooltip: 'Đăng xuất',
             icon: const Icon(Iconsax.logout),
             onPressed: () => _logout(context, ref),
           ),
         ],
       ),
       body: RefreshIndicator(
+        color: AppTheme.primary,
         onRefresh: () async {
           await Future.wait([
             _loadTours(),
@@ -150,118 +149,84 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 _tourSectionTitle,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              _buildTourSection(),
+              const SizedBox(height: 28),
+              Text(
+                'Công cụ nghiệp vụ',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Chạm để mở thao tác theo tour đang chọn.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 16),
-              _buildTourSection(),
-              const SizedBox(height: 24),
-              const Text(
-                'Công cụ nghiệp vụ',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               GridView.count(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisCount: 2,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 16,
-                // Taller tiles so 2-line titles do not overflow on compact phones.
-                childAspectRatio: 1.05,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.08,
                 children: [
                   _buildActionCard(
                     title: 'Đăng ký khuôn mặt',
                     icon: Icons.face_retouching_natural_rounded,
-                    gradient: LinearGradient(
-                      colors: [Colors.purple.shade400, Colors.green.shade600],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    tone: _ActionTone.primary,
                     onTap: () => _openFaceEnroll(context, ref),
                   ),
                   _buildActionCard(
                     title: 'Ảnh chuyến đi',
                     icon: Iconsax.gallery,
-                    gradient: LinearGradient(
-                      colors: [Colors.indigo.shade400, Colors.cyan.shade600],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    tone: _ActionTone.secondary,
                     onTap: () =>
                         _openTourScopedRoute(context, '/media/timeline'),
                   ),
                   _buildActionCard(
                     title: 'Newsfeed',
                     icon: Icons.newspaper_outlined,
-                    gradient: LinearGradient(
-                      colors: [Colors.teal.shade400, Colors.blueGrey.shade700],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    tone: _ActionTone.cta,
                     onTap: () => _openNewsfeed(context),
                   ),
                   _buildActionCard(
                     title: 'Trợ lý AI',
                     icon: Iconsax.message_question,
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.purple.shade400,
-                        Colors.deepPurple.shade700,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    tone: _ActionTone.soft,
                     onTap: () => context.push('/ai-assistant'),
                   ),
                   _buildActionCard(
                     title: 'Quản lý lịch trình',
                     icon: Iconsax.map,
-                    gradient: LinearGradient(
-                      colors: [Colors.green.shade400, Colors.teal.shade600],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    tone: _ActionTone.primary,
                     onTap: () =>
                         _openTourScopedRoute(context, '/guide/itinerary'),
                   ),
                   _buildActionCard(
                     title: 'Báo cáo sự cố',
                     icon: Iconsax.warning_2,
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.orange.shade400,
-                        Colors.deepOrange.shade600,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    tone: _ActionTone.alert,
                     onTap: () =>
                         _openTourScopedRoute(context, '/incident/list'),
                   ),
                   _buildActionCard(
                     title: 'Đóng tour',
                     icon: Icons.flag_outlined,
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.deepPurple.shade400,
-                        Colors.indigo.shade700,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    tone: _ActionTone.cta,
                     onTap: () => _openTourScopedRoute(context, '/closing'),
                   ),
                 ],
-              ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
+              ).animate().fadeIn(duration: 280.ms).slideY(begin: 0.06, end: 0),
             ],
           ),
         ),
@@ -371,7 +336,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         height: 120,
         decoration: BoxDecoration(
           color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           border: Border.all(color: AppTheme.neutral200),
         ),
         child: const Center(child: CircularProgressIndicator()),
@@ -382,13 +347,25 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
           border: Border.all(color: AppTheme.neutral200),
+          boxShadow: AppTheme.shadowSm,
         ),
         child: Row(
           children: [
-            const Icon(Icons.route_outlined, color: AppTheme.onSurfaceVariant),
-            const SizedBox(width: 10),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppTheme.primarySoft,
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: const Icon(
+                Icons.route_outlined,
+                color: AppTheme.primary,
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(child: Text(_tourError ?? _noTourMessage)),
             IconButton(
               tooltip: 'Tải lại',
@@ -424,17 +401,21 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     final selected = tour.tourId == _activeTourId;
     return Material(
       color: AppTheme.surface,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       child: InkWell(
         onTap: () => setState(() => _selectedTourId = tour.tourId),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        child: AnimatedContainer(
+          duration: AppTheme.motionNormal,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
             border: Border.all(
-              color: selected ? AppTheme.neutral950 : AppTheme.neutral200,
+              color: selected ? AppTheme.primary : AppTheme.neutral200,
+              width: selected ? 2 : 1,
             ),
+            boxShadow: selected ? AppTheme.shadowMd : AppTheme.shadowSm,
+            color: selected ? AppTheme.primarySoft.withValues(alpha: 0.45) : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,12 +424,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
+                      horizontal: 10,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.neutral950,
-                      borderRadius: BorderRadius.circular(999),
+                      color: selected ? AppTheme.primary : AppTheme.ink,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusPill),
                     ),
                     child: Text(
                       tour.status,
@@ -461,7 +442,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                   ),
                   const Spacer(),
                   if (selected)
-                    const Icon(Icons.check_circle, color: AppTheme.accentGreen),
+                    const Icon(Icons.check_circle, color: AppTheme.primary),
                 ],
               ),
               const SizedBox(height: 12),
@@ -470,6 +451,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
+                  color: AppTheme.ink,
                 ),
               ),
               const SizedBox(height: 4),
@@ -478,14 +460,25 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                   if (tour.schoolName != null) tour.schoolName!,
                   if (tour.tourDate != null)
                     '${tour.tourDate!.day}/${tour.tourDate!.month}/${tour.tourDate!.year}',
-                ].join(' - '),
+                ].join(' · '),
+                style: const TextStyle(color: AppTheme.onSurfaceVariant),
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Icon(Icons.groups_outlined, size: 16),
+                  const Icon(
+                    Icons.groups_outlined,
+                    size: 16,
+                    color: AppTheme.primary,
+                  ),
                   const SizedBox(width: 6),
-                  Text('${tour.rosterCount} học sinh'),
+                  Text(
+                    '${tour.rosterCount} học sinh',
+                    style: const TextStyle(
+                      color: AppTheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -498,40 +491,51 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   Widget _buildActionCard({
     required String title,
     required IconData icon,
-    required Gradient gradient,
+    required _ActionTone tone,
     required VoidCallback onTap,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: gradient.colors.last.withValues(alpha: 0.4),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
+    final colors = switch (tone) {
+      _ActionTone.primary => const [AppTheme.primary, AppTheme.primaryLight],
+      _ActionTone.secondary => const [Color(0xFF1D4ED8), AppTheme.primaryLight],
+      _ActionTone.cta => const [AppTheme.cta, Color(0xFFFB923C)],
+      _ActionTone.soft => const [Color(0xFF1E40AF), AppTheme.primary],
+      _ActionTone.alert => const [Color(0xFFEA580C), AppTheme.cta],
+    };
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: colors,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+            boxShadow: [
+              BoxShadow(
+                color: colors.last.withValues(alpha: 0.28),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
-          highlightColor: Colors.white.withValues(alpha: 0.2),
-          splashColor: Colors.white.withValues(alpha: 0.2),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.25),
-                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                   ),
-                  child: Icon(icon, size: 28, color: Colors.white),
+                  child: Icon(icon, size: 26, color: Colors.white),
                 ),
                 const SizedBox(height: 10),
                 Flexible(
@@ -545,7 +549,6 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                       fontSize: 13,
                       height: 1.2,
                       color: Colors.white,
-                      letterSpacing: 0,
                     ),
                   ),
                 ),
@@ -582,3 +585,5 @@ String? _tourOrFirst(String? tourId, List<AttendanceTour> tours) {
   }
   return tours.isEmpty ? null : tours.first.tourId;
 }
+
+enum _ActionTone { primary, secondary, cta, soft, alert }
