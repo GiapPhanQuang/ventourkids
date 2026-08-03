@@ -120,9 +120,21 @@ function ParentDashboardPage() {
 
   const tourLivestreams = useMemo(() => {
     const tourId = currentTour?.tour_id
-    if (!tourId) return activeLivestreams
-    return activeLivestreams.filter((session) => session.tourId === tourId)
-  }, [activeLivestreams, currentTour?.tour_id])
+    let sessions = activeLivestreams
+    if (tourId) {
+      sessions = sessions.filter((session) => session.tourId === tourId)
+    }
+    // Khi chọn 1 HS: ẩn live xe khác (scope VEHICLE). TOUR/SELECTED đã lọc ở API theo quyền.
+    const childVehicleId = currentTour?.operation_vehicle_id
+    if (childVehicleId) {
+      sessions = sessions.filter((session) => {
+        const scope = session.audienceScope || 'VEHICLE'
+        if (scope === 'TOUR' || scope === 'SELECTED_VEHICLES') return true
+        return session.operationVehicleId === childVehicleId
+      })
+    }
+    return sessions
+  }, [activeLivestreams, currentTour?.tour_id, currentTour?.operation_vehicle_id])
 
   const refreshChildren = useCallback(async () => {
     queueMicrotask(() => {
@@ -329,9 +341,17 @@ function ParentDashboardPage() {
       const result = await refetchActiveLivestreams()
       const allSessions = Array.isArray(result.data) ? result.data : activeLivestreams
       const tourId = currentTour?.tour_id
-      const sessions = tourId
+      const childVehicleId = currentTour?.operation_vehicle_id
+      let sessions = tourId
         ? allSessions.filter((session) => session.tourId === tourId)
         : allSessions
+      if (childVehicleId) {
+        sessions = sessions.filter((session) => {
+          const scope = session.audienceScope || 'VEHICLE'
+          if (scope === 'TOUR' || scope === 'SELECTED_VEHICLES') return true
+          return session.operationVehicleId === childVehicleId
+        })
+      }
 
       if (sessions.length === 0) {
         setToastMessage('Hiện không có phiên livestream nào bạn được phép xem.')
