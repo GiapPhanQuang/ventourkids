@@ -25,8 +25,9 @@ import {
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
 import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
+import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 
-const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
+const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử', 'Đánh giá sau tour']
 
 function BookingDetailPage() {
   const { id } = useParams()
@@ -54,7 +55,7 @@ function BookingDetailPage() {
             .then((pkg) => isMounted() && setTourPackage(pkg))
             .catch(() => isMounted() && setTourPackage(null))
         }
-        if (data?.status === 'CONFIRMED' && data?.channel !== 'OFFLINE') {
+        if (['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(data?.status) && data?.channel !== 'OFFLINE') {
           getOperationPlanByBooking(data.id)
             .then((plan) => isMounted() && setOperationPlan(plan))
             .catch(() => isMounted() && setOperationPlan(null))
@@ -376,6 +377,10 @@ function BookingDetailPage() {
               </div>
             )}
           </Card>
+        )}
+
+        {tab === 'Đánh giá sau tour' && (
+          <PostTourFeedbackPanel planId={operationPlan?.id} bookingStatus={booking.status} />
         )}
       </div>
 

@@ -19,7 +19,7 @@ import java.util.UUID;
  * (roster import, manual assignment) — not captured at proposal time.
  */
 public class CreateProposalRequest {
-    @Min(1)
+    @Min(0)
     private int numberOfStudents;
 
     @NotNull

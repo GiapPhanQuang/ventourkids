@@ -23,4 +23,10 @@ abstract interface class ParentDashboardRemoteDataSource {
     required String rosterStudentId,
     required String operationPlanId,
   });
+
+  /// Completed / expired-link tours for post-tour history + feedback CTA.
+  Future<List<Map<String, dynamic>>> getTourHistory({
+    required String rosterStudentId,
+    int? year,
+  });
 }

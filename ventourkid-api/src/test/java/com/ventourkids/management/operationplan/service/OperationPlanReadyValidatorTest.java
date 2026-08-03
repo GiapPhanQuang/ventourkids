@@ -314,7 +314,7 @@ class OperationPlanReadyValidatorTest {
 
         assertThat(gate(result, "G-EXECUTION-ITEMS").passed()).isFalse();
         assertThat(gate(result, "G-EXECUTION-ITEMS").message())
-                .contains("audience vehicles");
+                .contains("chưa chọn xe đối tượng livestream");
     }
 
     @Test

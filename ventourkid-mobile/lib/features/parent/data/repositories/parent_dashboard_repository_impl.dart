@@ -52,12 +52,49 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
       final activeLivestreams = await _livestreamRemoteDataSource
           .getParentActiveLivestreams();
 
+      List<ParentPostTourHistory> history = const [];
+      try {
+        final rawHistory = await _remoteDataSource.getTourHistory(
+          rosterStudentId: selectedChild.rosterStudentId,
+        );
+        history = rawHistory
+            .map(ParentDashboardMapper.mapTourHistoryRow)
+            .where((item) => item.tourId.isNotEmpty)
+            .toList();
+      } catch (_) {
+        history = const [];
+      }
+
+      // Grace window: linked child still has plan id after COMPLETED but history may lag.
+      final planId = selectedChild.operationPlanId?.trim();
+      if (currentTour == null &&
+          planId != null &&
+          planId.isNotEmpty &&
+          !history.any((h) => h.tourId == planId)) {
+        history = [
+          ParentPostTourHistory(
+            tourId: planId,
+            tourName: selectedChild.tourName?.trim().isNotEmpty == true
+                ? selectedChild.tourName!.trim()
+                : 'Chuyến tham quan vừa kết thúc',
+            dateLabel: '—',
+            retentionLabel: 'Trong thời hạn xem lại sau tour',
+            attendanceSummary: '—',
+            incidentSummary: '—',
+            mediaSummary: '—',
+            canSubmitFeedback: true,
+          ),
+          ...history,
+        ];
+      }
+
       return ParentDashboardMapper.mergeRemote(
         base: base,
         child: selectedChild,
         children: children.map(ParentDashboardMapper.mapChild).toList(),
         currentTour: currentTour,
         activeLivestreams: activeLivestreams,
+        postTourHistory: history,
       );
     } catch (_) {
       return base.copyWith(

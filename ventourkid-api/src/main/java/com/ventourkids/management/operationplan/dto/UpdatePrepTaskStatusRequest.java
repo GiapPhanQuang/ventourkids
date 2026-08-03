@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 public class UpdatePrepTaskStatusRequest {
     @NotNull
     private OperationPrepTaskStatus status;
+    private String note;
 
     public OperationPrepTaskStatus getStatus() {
         return status;
@@ -13,5 +14,13 @@ public class UpdatePrepTaskStatusRequest {
 
     public void setStatus(OperationPrepTaskStatus status) {
         this.status = status;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
     }
 }

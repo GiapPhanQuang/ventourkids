@@ -111,7 +111,7 @@ function InfoTable({ rows }) {
 }
 
 /** Readable report layout mirroring the Word export sections. */
-function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTotalAmount }) {
+export function ClosingReportView({ snapshot, fallbackStudentCount, fallbackTotalAmount }) {
   if (!snapshot) return null
 
   const tour = snapshot.tour || {}
@@ -496,21 +496,35 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
         </Card>
       ) : null}
 
-      {feedbacks.length > 0 ? (
-        <Card className={`${OP_PLAN_UI.surface} p-4`}>
-          <h4 className="mb-2 text-sm font-semibold">Feedback đã nhận</h4>
+      <Card className={`${OP_PLAN_UI.surface} p-4`}>
+        <h4 className="mb-2 text-sm font-semibold">Feedback đã nhận</h4>
+        {feedbacks.length > 0 ? (
           <ul className="space-y-2 text-sm">
             {feedbacks.map((f) => (
-              <li key={f.id} className="rounded-lg border border-slate-200 px-3 py-2">
+              <li key={f.id || `${f.actorRole}-${f.submittedAt}`} className="rounded-lg border border-slate-200 px-3 py-2">
                 <div className="font-medium">
-                  {f.actorRole} · {f.rating}/5
+                  {f.actorRole === 'SCHOOL_REPRESENTATIVE'
+                    ? 'Đại diện trường'
+                    : f.actorRole === 'PARENT'
+                      ? 'Phụ huynh'
+                      : f.actorRole}{' '}
+                  · {f.rating}/5
                 </div>
                 <div className="text-xs text-slate-600">{f.comment || '—'}</div>
+                {f.submittedAt ? (
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    {new Date(f.submittedAt).toLocaleString('vi-VN')}
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
-        </Card>
-      ) : null}
+        ) : (
+          <p className="text-xs text-slate-500">
+            Chưa có feedback từ đại diện trường / phụ huynh.
+          </p>
+        )}
+      </Card>
     </div>
   )
 }

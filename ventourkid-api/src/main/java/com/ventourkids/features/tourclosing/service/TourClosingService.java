@@ -1317,6 +1317,7 @@ public class TourClosingService {
 
     /**
      * Phase C (BR-107) — SchoolRep / Parent append feedback JSON. Does not change plan status.
+     * Role is taken from JWT only; one entry per account (re-submit updates the same row).
      */
     @Transactional
     public TourClosingChecklistResponse submitFeedback(
@@ -1324,12 +1325,12 @@ public class TourClosingService {
         assertPlanCompleted(operationPlanId);
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
 
-        String role = normalizeFeedbackRole(request.actorRole(), jwtRole);
+        String role = normalizeFeedbackRole(null, jwtRole);
         if (!"SCHOOL_REPRESENTATIVE".equals(role) && !"PARENT".equals(role)) {
             throw new AppException("CLS-014", "Feedback actorRole must be SCHOOL_REPRESENTATIVE or PARENT",
                     HttpStatus.BAD_REQUEST);
         }
-        if (request.rating() == null) {
+        if (request == null || request.rating() == null) {
             throw new AppException("CLS-014", "Feedback rating is required (1-5)", HttpStatus.BAD_REQUEST);
         }
 
@@ -1349,6 +1350,9 @@ public class TourClosingService {
             feedbacks = new ArrayList<>();
             checklist.setFeedbacks(feedbacks);
         }
+        String accountKey = actorAccountId.toString();
+        feedbacks.removeIf(existing -> accountKey.equals(String.valueOf(existing.get("submittedByAccountId")))
+                && role.equals(String.valueOf(existing.get("actorRole"))));
         feedbacks.add(entry);
 
         return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
@@ -1364,12 +1368,12 @@ public class TourClosingService {
     }
 
     private static String normalizeFeedbackRole(String requested, String jwtRole) {
-        String fromRequest = requested != null ? requested.trim().toUpperCase(Locale.ROOT) : "";
         String fromJwt = jwtRole != null ? jwtRole.trim().toUpperCase(Locale.ROOT) : "";
-        if (StringUtils.hasText(fromRequest)) {
-            return fromRequest;
+        if (StringUtils.hasText(fromJwt)) {
+            return fromJwt;
         }
-        return fromJwt;
+        String fromRequest = requested != null ? requested.trim().toUpperCase(Locale.ROOT) : "";
+        return fromRequest;
     }
 
     private static Map<String, Object> gateToMap(ClosingGates.FinalAttendanceGate g) {

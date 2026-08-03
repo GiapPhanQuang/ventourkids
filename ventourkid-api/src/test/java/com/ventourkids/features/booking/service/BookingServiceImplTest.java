@@ -160,33 +160,20 @@ class BookingServiceImplTest {
     }
 
     @Test
-    void create_whenStudentCountIsBelowMinimumCapacity_shouldThrow() {
+    void create_whenStudentCountOutsidePackageCapacity_shouldStillSucceed() {
+        // min/maxCapacity trên gói chỉ mang tính tham khảo — không chặn tạo booking.
         when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(packageWithCapacity(81, 120)));
+        when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
-                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
+        BookingResponse response = bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
+                "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID);
 
-        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
-        assertThat(ex.getMessage()).contains("81-120");
+        assertThat(response.expectedStudentCount()).isEqualTo(80);
     }
 
     @Test
-    void create_whenStudentCountIsAboveMaximumCapacity_shouldThrow() {
-        when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
-                .thenReturn(Optional.of(packageWithCapacity(40, 79)));
-
-        AppException ex = assertThrows(AppException.class, () ->
-                bookingService.create(validCreateRequest(), SCHOOL_REP_PROFILE_ID,
-                        "SCHOOL_REPRESENTATIVE", ACTOR_ACCOUNT_ID));
-
-        assertThat(ex.getCode()).isEqualTo("BKG_PACKAGE_CAPACITY_MISMATCH");
-        assertThat(ex.getMessage()).contains("40-79");
-    }
-
-    @Test
-    void create_withOpenCapacityBounds_shouldOnlyApplyPresentBound() {
+    void create_withOpenCapacityBounds_shouldSucceedWithoutEnforcingMax() {
         when(tourPackageRepository.findByIdAndStatus(TOUR_PACKAGE_ID, TourPackageStatus.PUBLISHED))
                 .thenReturn(Optional.of(packageWithCapacity(null, 80)));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));

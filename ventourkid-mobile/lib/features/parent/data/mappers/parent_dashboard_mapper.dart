@@ -11,12 +11,14 @@ class ParentDashboardMapper {
     List<ParentChildSummary> children = const [],
     ParentCurrentTourModel? currentTour,
     List<ParentActiveLivestream> activeLivestreams = const [],
+    List<ParentPostTourHistory> postTourHistory = const [],
   }) {
     if (child == null) {
       return base.copyWith(
         clearTrip: true,
         clearChild: true,
         children: children,
+        postTourHistory: postTourHistory,
       );
     }
 
@@ -39,7 +41,45 @@ class ParentDashboardMapper {
               fallback: base.trip,
               livestreamActive: hasLive,
             ),
+      postTourHistory: postTourHistory,
     );
+  }
+
+  static ParentPostTourHistory mapTourHistoryRow(Map<String, dynamic> row) {
+    final tourId =
+        (row['tour_id'] ?? row['tourId'] ?? '').toString();
+    final tourName =
+        (row['tour_name'] ?? row['tourName'] ?? 'Chuyến tham quan').toString();
+    final dateRaw = row['date'] ?? row['desired_tour_date'];
+    final attendance =
+        (row['attendance_status'] ?? row['attendanceStatus'] ?? 'PENDING')
+            .toString();
+    final mediaCount = row['media_count'] ?? row['mediaCount'] ?? 0;
+    final incidentCount = row['incident_count'] ?? row['incidentCount'] ?? 0;
+
+    return ParentPostTourHistory(
+      tourId: tourId,
+      tourName: tourName,
+      dateLabel: _formatDate(dateRaw?.toString()),
+      retentionLabel: 'Trong thời hạn xem lại sau tour',
+      attendanceSummary: _attendanceLabel(attendance),
+      incidentSummary: '$incidentCount sự cố',
+      mediaSummary: '$mediaCount ảnh/video đã duyệt',
+      canSubmitFeedback: tourId.isNotEmpty,
+    );
+  }
+
+  static String _attendanceLabel(String status) {
+    switch (status.toUpperCase()) {
+      case 'PRESENT':
+        return 'Có mặt';
+      case 'ABSENT':
+        return 'Vắng';
+      case 'LATE':
+        return 'Đi muộn';
+      default:
+        return status;
+    }
   }
 
   static ParentChildSummary mapChild(LinkedChildModel child) {

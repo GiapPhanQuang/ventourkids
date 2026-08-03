@@ -62,6 +62,12 @@ public class OperationPlan {
     private String schoolRosterConfirmationNote;
 
     /** Operator sở hữu plan (self-claim). */
+    @Column(name = "pretrip_checklist_confirmed_at")
+    private Instant pretripChecklistConfirmedAt;
+
+    @Column(name = "pretrip_checklist_confirmed_by")
+    private UUID pretripChecklistConfirmedBy;
+
     @Column(name = "lead_operator_staff_profile_id")
     private UUID leadOperatorStaffProfileId;
 
@@ -191,6 +197,22 @@ public class OperationPlan {
 
     public void setSchoolRosterConfirmationNote(String schoolRosterConfirmationNote) {
         this.schoolRosterConfirmationNote = schoolRosterConfirmationNote;
+    }
+
+    public Instant getPretripChecklistConfirmedAt() {
+        return pretripChecklistConfirmedAt;
+    }
+
+    public void setPretripChecklistConfirmedAt(Instant pretripChecklistConfirmedAt) {
+        this.pretripChecklistConfirmedAt = pretripChecklistConfirmedAt;
+    }
+
+    public UUID getPretripChecklistConfirmedBy() {
+        return pretripChecklistConfirmedBy;
+    }
+
+    public void setPretripChecklistConfirmedBy(UUID pretripChecklistConfirmedBy) {
+        this.pretripChecklistConfirmedBy = pretripChecklistConfirmedBy;
     }
 
     public UUID getLeadOperatorStaffProfileId() {

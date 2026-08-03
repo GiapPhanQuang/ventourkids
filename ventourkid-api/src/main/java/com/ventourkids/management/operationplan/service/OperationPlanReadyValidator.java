@@ -39,7 +39,7 @@ import java.util.UUID;
 public class OperationPlanReadyValidator {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final Set<String> LIVESTREAM_AUDIENCE_SCOPES =
-            Set.of("VEHICLE", "ALL_TOUR", "SELECTED_VEHICLES");
+            Set.of("VEHICLE", "TOUR", "ALL_TOUR", "SELECTED_VEHICLES");
 
     private final OperationCheckpointRepository checkpointRepository;
     private final OperationVehicleRepository vehicleRepository;

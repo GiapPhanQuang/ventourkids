@@ -13,6 +13,14 @@ abstract interface class AttendanceRemoteDataSource {
 
   Future<GuideTourItinerary> getTourItinerary(String tourId);
 
+  Future<PreTripChecklist> getPreTripChecklist(String tourId);
+
+  Future<PreTripChecklist> updatePreTripChecklist({
+    required String tourId,
+    required List<PreTripChecklistItem> items,
+    required bool confirm,
+  });
+
   Future<Map<String, dynamic>> completeCheckpoint({
     required String tourId,
     required String operationVehicleId,
@@ -84,6 +92,38 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
       throw const FormatException('Invalid itinerary response');
     }
     return GuideTourItinerary.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<PreTripChecklist> getPreTripChecklist(String tourId) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/pretrip-checklist',
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException('Invalid pre-trip checklist response');
+    }
+    return PreTripChecklist.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<PreTripChecklist> updatePreTripChecklist({
+    required String tourId,
+    required List<PreTripChecklistItem> items,
+    required bool confirm,
+  }) async {
+    final response = await _dio.dio.put<Map<String, dynamic>>(
+      '/v1/attendance/active-tours/$tourId/pretrip-checklist',
+      data: {
+        'items': items.map((item) => item.toUpdateJson()).toList(),
+        'confirm': confirm,
+      },
+    );
+    final raw = response.data?['data'];
+    if (raw is! Map) {
+      throw const FormatException('Invalid pre-trip checklist response');
+    }
+    return PreTripChecklist.fromJson(Map<String, dynamic>.from(raw));
   }
 
   @override
@@ -540,6 +580,22 @@ class OfflineAttendanceRepository {
 
   Future<GuideTourItinerary> getTourItinerary(String tourId) {
     return _remote.getTourItinerary(tourId);
+  }
+
+  Future<PreTripChecklist> getPreTripChecklist(String tourId) {
+    return _remote.getPreTripChecklist(tourId);
+  }
+
+  Future<PreTripChecklist> updatePreTripChecklist({
+    required String tourId,
+    required List<PreTripChecklistItem> items,
+    required bool confirm,
+  }) {
+    return _remote.updatePreTripChecklist(
+      tourId: tourId,
+      items: items,
+      confirm: confirm,
+    );
   }
 
   Future<Map<String, dynamic>> completeCheckpoint({
