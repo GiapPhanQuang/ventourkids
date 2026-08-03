@@ -156,7 +156,7 @@ function actionMeta(booking) {
       }
     case 'ACCEPTED':
       return {
-        title: 'Tạo / gửi hợp đồng',
+        title: 'Upload hợp đồng đã ký',
         cta: 'Upload hợp đồng',
         color: 'warning',
         priority: 1,

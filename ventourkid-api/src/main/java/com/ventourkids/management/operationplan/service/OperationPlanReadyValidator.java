@@ -312,7 +312,7 @@ public class OperationPlanReadyValidator {
             JsonNode config = OBJECT_MAPPER.readTree(item.getConfig());
             String scope = config.path("audienceScope").asText("VEHICLE");
             if (!LIVESTREAM_AUDIENCE_SCOPES.contains(scope)) {
-                problems.add(item.getTitle() + " has an invalid audienceScope.");
+                problems.add(item.getTitle() + " có phạm vi đối tượng livestream không hợp lệ.");
                 return;
             }
             if (!"SELECTED_VEHICLES".equals(scope)) {
@@ -320,19 +320,19 @@ public class OperationPlanReadyValidator {
             }
             JsonNode audienceIds = config.path("audienceVehicleIds");
             if (!audienceIds.isArray() || audienceIds.isEmpty()) {
-                problems.add(item.getTitle() + " has no selected audience vehicles.");
+                problems.add(item.getTitle() + " chưa chọn xe đối tượng livestream.");
                 return;
             }
             Set<UUID> planVehicleIds = new HashSet<>();
             vehicles.forEach(vehicle -> planVehicleIds.add(vehicle.getId()));
             for (JsonNode audienceId : audienceIds) {
                 if (!planVehicleIds.contains(UUID.fromString(audienceId.asText()))) {
-                    problems.add(item.getTitle() + " has an audience vehicle outside this plan.");
+                    problems.add(item.getTitle() + " có xe đối tượng livestream không thuộc kế hoạch này.");
                     return;
                 }
             }
         } catch (Exception exception) {
-            problems.add(item.getTitle() + " has an invalid audience configuration.");
+            problems.add(item.getTitle() + " có cấu hình đối tượng livestream không hợp lệ.");
         }
     }
 }

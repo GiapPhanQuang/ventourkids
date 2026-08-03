@@ -39,13 +39,15 @@ const STATUS_TONE = {
 
 export default function StatusPill({ status, label }) {
   const tone = STATUS_TONE[status] ?? 'neutral'
-  const text = label ?? status.replaceAll('_', ' ')
+  // Khi truyền label tiếng Việt sẵn (vd. bookingStatusLabel) — giữ nguyên cách viết, không toLowerCase/capitalize.
+  const text = label ?? status.replaceAll('_', ' ').toLowerCase()
+  const casingClass = label ? 'normal-case' : 'capitalize'
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium capitalize ${toneClasses[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${casingClass} ${toneClasses[tone]}`}
     >
       <span className="size-1.5 rounded-full bg-current" />
-      {text.toLowerCase()}
+      {text}
     </span>
   )
 }

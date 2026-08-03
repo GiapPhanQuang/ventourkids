@@ -10,9 +10,13 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import { getOperationPlan, reviewOperationPlan } from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
-import { getBooking } from '../../booking/api/bookingApi'
+import { getBooking, getActiveProposal } from '../../booking/api/bookingApi'
 import BookingSummaryHeader from '../../booking/components/BookingSummaryHeader'
 import { STATUS_LABELS } from '../constants'
+import {
+  formatImportedVsContracted,
+  resolveContractedStudentCount,
+} from '../utils/rosterContractCount'
 import OverviewTab from '../components/OverviewTab'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
@@ -45,6 +49,7 @@ function OperationPlanReviewPage() {
   const [tab, setTab] = useState('Tổng quan')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
+  const [proposal, setProposal] = useState(null)
   const [accompanying, setAccompanying] = useState([])
   const [studentTotalActive, setStudentTotalActive] = useState(0)
   const [faceEnrolledCount, setFaceEnrolledCount] = useState(0)
@@ -59,6 +64,7 @@ function OperationPlanReviewPage() {
       setPlan(detail)
       if (detail.bookingId) {
         getBooking(detail.bookingId).then(setBooking).catch(() => setBooking(null))
+        getActiveProposal(detail.bookingId).then(setProposal).catch(() => setProposal(null))
         rosterApi
           .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
           .then((page) => {
@@ -73,6 +79,8 @@ function OperationPlanReviewPage() {
           .listAccompanying(detail.bookingId, { status: 'ACTIVE' })
           .then(setAccompanying)
           .catch(() => setAccompanying([]))
+      } else {
+        setProposal(null)
       }
     } catch (error) {
       toast.error(error?.message || 'Không tải được kế hoạch vận hành.')
@@ -117,6 +125,7 @@ function OperationPlanReviewPage() {
   const tabProps = {
     plan,
     booking,
+    proposal,
     accompanying,
     reload,
     canEdit: false,
@@ -129,12 +138,18 @@ function OperationPlanReviewPage() {
     },
   }
   const isInReview = plan.status === 'IN_REVIEW'
+  const contractedStudentCount = resolveContractedStudentCount({ booking, proposal })
+  const rosterHeaderCount =
+    contractedStudentCount != null
+      ? `${formatImportedVsContracted(studentTotalActive, contractedStudentCount)} học sinh (đã import / theo hợp đồng)`
+      : null
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: 'Duyệt kế hoạch vận hành', to: '/tour-manager/operation-plans' }, { label: plan.id }]}
         title="Duyệt kế hoạch vận hành"
+        description={rosterHeaderCount || undefined}
         actions={<StatusPill status={plan.status} label={STATUS_LABELS[plan.status]} />}
       />
       <BookingSummaryHeader booking={booking} />

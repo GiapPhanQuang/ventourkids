@@ -5,10 +5,9 @@ import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
 /**
- * Creates a Contract DRAFT with no signed file yet — content is generated from the booking's
- * accepted proposal, from a {@code contractTemplateId}, or supplied directly. The signed scan is
- * attached afterwards via a separate call (see ContractService#attachSignedFile), matching the
- * real-world flow: generate content -&gt; print -&gt; sign with the school -&gt; scan -&gt; attach.
+ * Creates a contract shell ready for signed-PDF upload (default), or optionally a legacy draft
+ * from {@code contractTemplateId} / explicit {@code content}. The signed scan is attached via
+ * {@code ContractService#attachSignedFile}.
  */
 public class CreateContractRequest {
     private UUID contractTemplateId;

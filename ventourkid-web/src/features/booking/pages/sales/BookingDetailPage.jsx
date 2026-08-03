@@ -325,6 +325,20 @@ function BookingDetailPage() {
                       Tiếp tục hoàn tất hợp đồng
                     </Button>
                   </div>
+                ) : booking.status === 'CONFIRMED' ? (
+                  <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                    <p className="text-sm font-semibold text-emerald-900">
+                      Chuyến đi đã được xác nhận
+                    </p>
+                    <p className="text-xs leading-relaxed text-emerald-800">
+                      Booking ở trạng thái{' '}
+                      <span className="font-semibold">đã xác nhận chuyến tham quan</span>. Kế hoạch vận hành đã được
+                      tạo — operator sẽ tiếp nhận để lập kế hoạch / chuẩn bị chuyến.
+                    </p>
+                    <Button to={`/sales/contracts/${contract.id}/submit`} size="sm" variant="outline">
+                      Xem trạng thái xác nhận
+                    </Button>
+                  </div>
                 ) : (
                   <div className="flex gap-2">
                     <Button to={`/sales/contracts/${contract.id}/submit`} size="sm">
@@ -339,16 +353,16 @@ function BookingDetailPage() {
                 title="Chưa có hợp đồng"
                 description={
                   isOffline && booking.status === 'PROPOSAL_SENT'
-                    ? 'Trường đồng ý qua điện thoại/email? Tạo hợp đồng — bản ký + đóng dấu chính là xác nhận chấp nhận đề xuất.'
-                    : 'Đề xuất đã được nhà trường chấp nhận — tạo hợp đồng và đính kèm bản đã ký.'
+                    ? 'Trường đồng ý qua điện thoại/email? Upload bản hợp đồng đã ký — đó chính là xác nhận chấp nhận đề xuất.'
+                    : 'Đề xuất đã được nhà trường chấp nhận — upload bản hợp đồng đã ký để xác nhận chuyến.'
                 }
-                action={<Button to={`/sales/bookings/${booking.id}/contract/upload`}>Tạo hợp đồng</Button>}
+                action={<Button to={`/sales/bookings/${booking.id}/contract/upload`}>Upload hợp đồng đã ký</Button>}
               />
             ) : (
               <EmptyState
                 icon={Upload}
-                title="Chưa thể tạo hợp đồng"
-                description="Chỉ tạo hợp đồng sau khi đề xuất đã được nhà trường chấp nhận (hoặc đã gửi đề xuất, với trường chưa dùng hệ thống)."
+                title="Chưa thể upload hợp đồng"
+                description="Chỉ upload hợp đồng sau khi đề xuất đã được nhà trường chấp nhận (hoặc đã gửi đề xuất, với trường chưa dùng hệ thống)."
               />
             )}
           </Card>

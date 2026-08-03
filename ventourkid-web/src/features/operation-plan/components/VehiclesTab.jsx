@@ -29,6 +29,11 @@ import FaceEnrollmentBadge, { isFaceEnrollmentComplete } from './FaceEnrollmentB
 import LockRosterButton from './LockRosterButton'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
 import RosterStudentFormDialog from '../../roster/components/RosterStudentFormDialog'
+import {
+  formatImportedVsContracted,
+  resolveContractedStudentCount,
+  rosterCountDiffers,
+} from '../utils/rosterContractCount'
 
 const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
@@ -857,6 +862,7 @@ function VehicleDetail({
 function VehiclesTab({
   plan,
   booking,
+  proposal,
   accompanying = [],
   studentTotalActive = 0,
   faceEnrolledCount = 0,
@@ -872,6 +878,10 @@ function VehiclesTab({
   const [creating, setCreating] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [selectedVehicleId, setSelectedVehicleId] = useState(null)
+
+  const contractedCount = resolveContractedStudentCount({ booking, proposal })
+  const countDiffers = rosterCountDiffers(studentTotalActive, contractedCount)
+  const rosterRatio = formatImportedVsContracted(studentTotalActive, contractedCount)
 
   const loadTrackers = useCallback(() => {
     setLoadingTrackers(true)
@@ -939,8 +949,9 @@ function VehiclesTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-neutral-500">
-          {(plan.vehicles || []).length} xe · {studentTotalActive || 0} học sinh ACTIVE
+        <p className={`text-xs ${countDiffers ? 'font-medium text-amber-800' : 'text-neutral-500'}`}>
+          {(plan.vehicles || []).length} xe · {rosterRatio} học sinh
+          {contractedCount != null ? ' (đã import / theo hợp đồng)' : ' ACTIVE'}
           {unassigned > 0 ? ` · ${unassigned} chưa phân xe` : ''}
           {studentTotalActive > 0
             ? ` · ${faceEnrolledCount || 0}/${studentTotalActive} đủ khuôn mặt`
@@ -952,6 +963,7 @@ function VehiclesTab({
             booking={booking}
             canEdit={canEdit}
             studentCount={studentTotalActive}
+            contractedCount={contractedCount}
             reload={reload}
           />
           {canImport && !plan.rosterLockedAt ? (
@@ -967,6 +979,14 @@ function VehiclesTab({
           ) : null}
         </div>
       </div>
+
+      {countDiffers ? (
+        <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+          <AlertTriangle size={15} className="shrink-0" />
+          Sĩ số đã import ({studentTotalActive}) khác sĩ số theo hợp đồng ({contractedCount}).
+          Operator cần đối chiếu với trường trước khi chốt danh sách.
+        </div>
+      ) : null}
 
       {seatsShort ? (
         <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
@@ -1053,6 +1073,7 @@ function VehiclesTab({
         onClose={() => setImportOpen(false)}
         bookingId={plan.bookingId}
         bookingLabel={bookingLabel(booking)}
+        contractedStudentCount={contractedCount}
         importScope="STUDENTS"
         onImported={() => {
           setSelectedVehicleId(null)

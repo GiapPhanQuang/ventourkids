@@ -111,7 +111,7 @@ function BookingDetailPage() {
   // ADR-ALT-01: OFFLINE bookings are sales-owned — school cannot cancel on portal.
   const canCancel = !isOffline && ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const acceptedVersion = versions.find((v) => v.status === 'ACCEPTED') || versions[0]
-  const canUploadSignedContract = contract?.status === 'APPROVED_FOR_SIGNING'
+  const canUploadSignedContract = ['DRAFT', 'PENDING_REVIEW', 'APPROVED_FOR_SIGNING'].includes(contract?.status)
 
   const handleSignedContractUpload = async (event) => {
     const file = event.target.files?.[0]
