@@ -258,7 +258,7 @@ function BookingDetailPage() {
                 ) : null}
                 {operationPlan && booking.channel !== 'OFFLINE' ? (
                   <p className="text-neutral-500">
-                    Ủy quyền giấy (face/media/livestream/GPS): ghi nhận trên trang Roster — chọn học sinh rồi
+                    Ủy quyền giấy (điểm danh khuôn mặt): ghi nhận trên trang Roster — chọn học sinh rồi
                     bấm &quot;Ghi ủy quyền&quot;.
                   </p>
                 ) : null}

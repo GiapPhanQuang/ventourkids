@@ -22,7 +22,6 @@ public class TrackerAssignmentService {
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final GpsDeviceRepository gpsDeviceRepository;
     private final TrackerService trackerService;
-    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
 
     @Transactional
     public TrackerAssignmentResponse assignTracker(AssignTrackerRequest request, UUID assignedByAccountId) {
@@ -52,13 +51,6 @@ public class TrackerAssignmentService {
             if (request.getOperationPlanId() == null || rosterStudentId == null) {
                 throw new IllegalArgumentException(
                         "SELECTED_STUDENT requires operationPlanId and rosterStudentId");
-            }
-            if (!consentGateService.isAuthorized(
-                    request.getOperationPlanId(),
-                    rosterStudentId,
-                    com.ventourkids.features.authorization.entity.AuthorizationScope.GPS_TRACKING)) {
-                throw new IllegalArgumentException(
-                        "SELECTED_STUDENT requires GPS_TRACKING authorization record for this tour");
             }
         }
 

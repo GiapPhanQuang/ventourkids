@@ -89,7 +89,6 @@ public class TourMediaService {
     private final NotificationService notificationService;
     private final boolean kafkaEnabled;
     private final boolean inlineFaceProcessingFallback;
-    private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver;
     private volatile Boolean tourMediaHasGroupIdColumn;
 
@@ -111,7 +110,6 @@ public class TourMediaService {
             NotificationService notificationService,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
-            com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
             com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver) {
         this.accountDisplayNameResolver = accountDisplayNameResolver;
         this.tourMediaRepository = tourMediaRepository;
@@ -131,7 +129,6 @@ public class TourMediaService {
         this.notificationService = notificationService;
         this.kafkaEnabled = kafkaEnabled;
         this.inlineFaceProcessingFallback = inlineFaceProcessingFallback;
-        this.consentGateService = consentGateService;
     }
 
     @Transactional
@@ -322,19 +319,6 @@ public class TourMediaService {
                 accessPolicyService.assertCanViewChildMedia(actorId, authorities, tourId, studentId, normalizedStudentName);
                 UUID scopedStudentId = resolveSearchableStudentId(actorId, authorities, tourId, studentId, normalizedStudentName);
                 if (scopedStudentId != null) {
-                    // Giáo viên/HDV/điều hành đi cùng đoàn tra cứu được mọi học sinh trong tour,
-                    // nên không chặn bởi consent gate — nếu chặn thì hai đường tìm (id và tên)
-                    // sẽ cho kết quả khác nhau cho cùng một actor. Phụ huynh vẫn phải có ủy quyền.
-                    if (!accessPolicyService.canSearchAllStudents(authorities)
-                            && !consentGateService.isAuthorized(
-                            tourId,
-                            scopedStudentId,
-                            com.ventourkids.features.authorization.entity.AuthorizationScope.MEDIA_VISIBILITY)) {
-                        throw new AppException(
-                                "MED-AUTHZ-001",
-                                "Student is not authorized for MEDIA_VISIBILITY on this tour",
-                                HttpStatus.FORBIDDEN);
-                    }
                     yield tourMediaRepository.findVisibleMediaForStudent(
                             tourId,
                             scopedStudentId,

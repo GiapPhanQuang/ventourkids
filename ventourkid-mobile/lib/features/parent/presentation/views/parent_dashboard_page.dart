@@ -485,7 +485,7 @@ class ParentDashboardPage extends ConsumerWidget {
           const _PolicyBanner(
             icon: Icons.privacy_tip_outlined,
             text:
-                'Bạn có thể quản lý từng mục đích xử lý dữ liệu cho chuyến đi đang hoạt động.',
+                'Bạn có thể xác nhận điều khoản chuyến và đồng thuận điểm danh khuôn mặt cho chuyến đi đang hoạt động.',
           ),
           const SizedBox(height: 12),
           if (data.child?.rosterStudentId?.isNotEmpty == true &&

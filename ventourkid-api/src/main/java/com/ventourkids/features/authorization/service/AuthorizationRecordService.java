@@ -113,18 +113,24 @@ public class AuthorizationRecordService {
         proof.put("noticeVersion", noticeVersion);
         proof.put("verificationMethod", "SMS_OTP");
         proof.put("verifiedAt", confirmedAt.toString());
-        for (AuthorizationScope scope : List.of(AuthorizationScope.FACE_ATTENDANCE,
-                AuthorizationScope.GPS_TRACKING, AuthorizationScope.MEDIA_VISIBILITY,
-                AuthorizationScope.LIVESTREAM_ACCESS)) {
-            boolean authorized = Boolean.TRUE.equals(scopes.get(scope.name()));
-            authorizationRecordRepository.supersedeActive(planId, studentId, scope, Instant.now());
-            AuthorizationRecord row = new AuthorizationRecord();
-            row.setOperationPlanId(planId); row.setRosterStudentId(studentId); row.setScope(scope);
-            row.setAuthorized(authorized); row.setConfirmationChannel(AuthorizationRecord.CHANNEL_PARENT_ONLINE);
-            row.setReason("Parent trip consent, notice version " + noticeVersion);
-            row.setConfirmedBy(parentAccountId); row.setConfirmedAt(confirmedAt); row.setConsentProof(proof);
-            result.add(toResponse(authorizationRecordRepository.save(row)));
-        }
+        // Only FACE_ATTENDANCE is parental opt-in. GPS/media/livestream are mandatory tour terms.
+        AuthorizationScope scope = AuthorizationScope.FACE_ATTENDANCE;
+        boolean authorized = Boolean.TRUE.equals(scopes.get(scope.name()));
+        proof.putIfAbsent("acceptedMandatoryTerms", true);
+        authorizationRecordRepository.supersedeActive(planId, studentId, scope, Instant.now());
+        AuthorizationRecord row = new AuthorizationRecord();
+        row.setOperationPlanId(planId);
+        row.setRosterStudentId(studentId);
+        row.setScope(scope);
+        row.setAuthorized(authorized);
+        row.setConfirmationChannel(AuthorizationRecord.CHANNEL_PARENT_ONLINE);
+        row.setReason(authorized
+                ? "Parent granted face attendance consent, notice version " + noticeVersion
+                : "Parent declined face attendance consent, notice version " + noticeVersion);
+        row.setConfirmedBy(parentAccountId);
+        row.setConfirmedAt(confirmedAt);
+        row.setConsentProof(proof);
+        result.add(toResponse(authorizationRecordRepository.save(row)));
         // Surface schema/constraint failures before the public OTP is consumed by the caller.
         authorizationRecordRepository.flush();
         return result;

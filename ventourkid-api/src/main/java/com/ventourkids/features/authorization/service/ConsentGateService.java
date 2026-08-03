@@ -9,7 +9,8 @@ import java.util.Collection;
 import java.util.UUID;
 
 /**
- * F3 shared consent gate — active authorized record for plan × student × scope.
+ * Shared consent gate. Only {@link AuthorizationScope#FACE_ATTENDANCE} is parental opt-in;
+ * GPS / media / livestream are mandatory tour terms and always pass.
  */
 @Service
 public class ConsentGateService {
@@ -25,6 +26,9 @@ public class ConsentGateService {
         if (operationPlanId == null || rosterStudentId == null || scope == null) {
             return false;
         }
+        if (scope != AuthorizationScope.FACE_ATTENDANCE) {
+            return true;
+        }
         return authorizationRecordRepository.isAuthorized(operationPlanId, rosterStudentId, scope);
     }
 
@@ -32,6 +36,9 @@ public class ConsentGateService {
     public boolean anyAuthorized(UUID operationPlanId, Collection<UUID> rosterStudentIds, AuthorizationScope scope) {
         if (operationPlanId == null || rosterStudentIds == null || rosterStudentIds.isEmpty() || scope == null) {
             return false;
+        }
+        if (scope != AuthorizationScope.FACE_ATTENDANCE) {
+            return true;
         }
         return !authorizationRecordRepository
                 .findAuthorizedStudents(operationPlanId, rosterStudentIds, scope)

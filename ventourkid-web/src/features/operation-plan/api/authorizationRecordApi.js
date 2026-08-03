@@ -2,16 +2,10 @@ import { axiosClient, unwrap } from './operationPlanHttp'
 
 export const AUTHORIZATION_SCOPES = Object.freeze([
   'FACE_ATTENDANCE',
-  'MEDIA_VISIBILITY',
-  'LIVESTREAM_ACCESS',
-  'GPS_TRACKING',
 ])
 
 export const AUTHORIZATION_SCOPE_LABELS = Object.freeze({
   FACE_ATTENDANCE: 'Điểm danh khuôn mặt',
-  MEDIA_VISIBILITY: 'Hiện ảnh/video',
-  LIVESTREAM_ACCESS: 'Xem livestream',
-  GPS_TRACKING: 'Vị trí GPS',
 })
 
 export async function listAuthorizationRecords(operationPlanId, rosterStudentId) {

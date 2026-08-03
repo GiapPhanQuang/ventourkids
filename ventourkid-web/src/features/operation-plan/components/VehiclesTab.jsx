@@ -38,9 +38,6 @@ import {
 
 const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
-  MEDIA_VISIBILITY: 'Media',
-  LIVESTREAM_ACCESS: 'Live',
-  GPS_TRACKING: 'GPS',
 }
 
 const ACCOMPANYING_ROLE_LABELS = {
@@ -184,6 +181,7 @@ function VehicleDetail({
     const map = {}
     for (const row of authRecords) {
       if (!row?.rosterStudentId || !row.scope) continue
+      if (row.scope !== 'FACE_ATTENDANCE') continue
       if (!map[row.rosterStudentId]) map[row.rosterStudentId] = []
       map[row.rosterStudentId].push({
         scope: row.scope,

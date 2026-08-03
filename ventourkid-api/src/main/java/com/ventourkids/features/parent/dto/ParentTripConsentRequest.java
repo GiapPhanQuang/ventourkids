@@ -5,9 +5,12 @@ import jakarta.validation.constraints.NotNull;
 import java.util.Map;
 import java.util.UUID;
 
-/** Parent-only, purpose-by-purpose consent submission. */
+/** Parent trip consent: face opt-in + mandatory tour terms acknowledgment. */
 public record ParentTripConsentRequest(
         @NotNull UUID operationPlanId,
         @NotBlank String noticeVersion,
         @NotBlank String otpCode,
-        @NotNull Map<String, Boolean> scopes) {}
+        /** Opt-in scopes — must include FACE_ATTENDANCE only. */
+        @NotNull Map<String, Boolean> scopes,
+        /** Parent must accept mandatory GPS / media / livestream tour terms. */
+        @NotNull Boolean acceptedMandatoryTerms) {}

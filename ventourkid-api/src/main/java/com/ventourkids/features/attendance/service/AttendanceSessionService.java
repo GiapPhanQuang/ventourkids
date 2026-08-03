@@ -1641,8 +1641,8 @@ public class AttendanceSessionService {
         List<OperationPrepTaskItem> defaults = new ArrayList<>();
         defaults.add(defaultPreTripTask("Xác nhận danh sách học sinh",
                 "Đối chiếu roster đi tour, học sinh vắng/hủy và phân xe/nhóm.", OperationPrepTaskCategory.STAFF, true, now));
-        defaults.add(defaultPreTripTask("Kiểm tra consent của học sinh",
-                "Rà soát consent hình ảnh, điểm danh khuôn mặt, livestream/GPS nếu áp dụng.", OperationPrepTaskCategory.MEDIA, true, now));
+        defaults.add(defaultPreTripTask("Kiểm tra consent khuôn mặt",
+                "Rà soát đồng thuận điểm danh khuôn mặt; GPS/media/livestream là điều khoản chuyến bắt buộc.", OperationPrepTaskCategory.MEDIA, true, now));
         defaults.add(defaultPreTripTask("Kiểm tra liên hệ phụ huynh",
                 "Đảm bảo số liên hệ khẩn cấp của phụ huynh/người giám hộ đã sẵn sàng.", OperationPrepTaskCategory.STAFF, true, now));
         defaults.add(defaultPreTripTask("Rà soát ghi chú sức khỏe",
