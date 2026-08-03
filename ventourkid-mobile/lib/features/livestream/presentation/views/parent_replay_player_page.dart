@@ -122,7 +122,10 @@ class _ParentReplayPlayerPageState
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context),
+        leading: buildAppBackLeading(
+          context,
+          fallbackRoute: '/parent/dashboard',
+        ),
         title: Text(widget.title ?? replay?.title ?? 'Xem lại'),
       ),
       body: _loading

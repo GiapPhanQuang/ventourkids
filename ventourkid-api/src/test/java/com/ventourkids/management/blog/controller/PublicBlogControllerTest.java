@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,7 +37,7 @@ class PublicBlogControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private BlogPostService blogPostService;
 
     @Test
@@ -54,8 +54,10 @@ class PublicBlogControllerTest {
                 BlogPostStatus.PUBLISHED,
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"));
-        when(blogPostService.findPublished(BlogPostCategory.NEWS, "khoi hanh"))
+                Instant.parse("2026-07-20T00:00:00Z"),
+                null,
+                List.of());
+        when(blogPostService.findPublished(BlogPostCategory.NEWS, "khoi hanh", null))
                 .thenReturn(List.of(response));
 
         mockMvc.perform(get("/api/v1/public/blog-posts")
@@ -66,7 +68,7 @@ class PublicBlogControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].slug").value("lich-khoi-hanh"));
 
-        verify(blogPostService).findPublished(BlogPostCategory.NEWS, "khoi hanh");
+        verify(blogPostService).findPublished(BlogPostCategory.NEWS, "khoi hanh", null);
     }
 
     @Test
@@ -83,8 +85,10 @@ class PublicBlogControllerTest {
                 BlogPostStatus.PUBLISHED,
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
-                Instant.parse("2026-07-20T00:00:00Z"));
-        when(blogPostService.findPublishedBySlug("thong-bao")).thenReturn(response);
+                Instant.parse("2026-07-20T00:00:00Z"),
+                null,
+                List.of());
+        when(blogPostService.findPublishedBySlug("thong-bao", null)).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/public/blog-posts/{slug}", "thong-bao")
                         .with(user("guest")))
@@ -92,7 +96,7 @@ class PublicBlogControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.slug").value("thong-bao"));
 
-        verify(blogPostService).findPublishedBySlug("thong-bao");
+        verify(blogPostService).findPublishedBySlug("thong-bao", null);
     }
 }
 

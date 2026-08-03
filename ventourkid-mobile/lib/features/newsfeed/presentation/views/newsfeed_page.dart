@@ -388,7 +388,10 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context),
+        leading: buildAppBackLeading(
+          context,
+          fallbackRoute: '/parent/dashboard',
+        ),
         title: Text(widget.title ?? 'Newsfeed'),
         backgroundColor: AppTheme.surface,
         elevation: 0,
@@ -1516,6 +1519,7 @@ class _FullscreenImagePage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
+        leading: buildAppBackLeading(context, color: Colors.white),
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: SafeArea(

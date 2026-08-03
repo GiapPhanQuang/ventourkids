@@ -54,7 +54,10 @@ class _TrackingOperationsScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        leading: buildAppBackLeading(context),
+        leading: buildAppBackLeading(
+          context,
+          fallbackRoute: '/parent/dashboard',
+        ),
         title: const Text('Chuyến đi được phân quyền'),
         actions: [
           IconButton(

@@ -402,8 +402,11 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       child: Scaffold(
         backgroundColor: AppTheme.surfaceLight,
         appBar: AppBar(
+          leading: buildAppBackLeading(
+            context,
+            fallbackRoute: '/parent/dashboard',
+          ),
           title: const Text('Thư viện ảnh chuyến đi'),
-          leading: buildAppBackLeading(context),
           actions: [
             IconButton(
               tooltip: 'Làm mới',

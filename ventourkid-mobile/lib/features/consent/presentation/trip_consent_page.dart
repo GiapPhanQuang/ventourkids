@@ -148,7 +148,10 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
   Widget build(BuildContext context) {
     return ParentPageScaffold(
       title: 'Đồng thuận dữ liệu',
-      leading: buildAppBackLeading(context),
+      leading: buildAppBackLeading(
+        context,
+        fallbackRoute: '/parent/dashboard',
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
         children: [

@@ -87,7 +87,6 @@ List<ParentQuickAction> parentAllQuickActions(
   final seen = <ParentQuickActionKind>{};
 
   void add(ParentQuickActionKind kind) {
-    if (kind == ParentQuickActionKind.livestream) return;
     if (!seen.add(kind)) return;
     ordered.add(resolve(kind));
   }

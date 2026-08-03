@@ -13,7 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
@@ -23,10 +23,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,7 +53,7 @@ class BlogPostControllerSecurityTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockBean
+    @MockitoBean
     private BlogPostService blogPostService;
 
     @Test
@@ -84,7 +84,9 @@ class BlogPostControllerSecurityTest {
                         BlogPostStatus.DRAFT,
                         null,
                         Instant.parse("2026-07-20T00:00:00Z"),
-                        Instant.parse("2026-07-20T00:00:00Z")));
+                        Instant.parse("2026-07-20T00:00:00Z"),
+                        null,
+                        List.of()));
 
         mockMvc.perform(post("/api/v1/blog-posts")
                         .with(csrf())
@@ -104,7 +106,8 @@ class BlogPostControllerSecurityTest {
                 "Tóm tắt",
                 "<p>Nội dung</p>",
                 null,
-                BlogPostCategory.NEWS);
+                BlogPostCategory.NEWS,
+                null);
 
         mockMvc.perform(post("/api/v1/blog-posts")
                         .with(csrf())
@@ -122,7 +125,8 @@ class BlogPostControllerSecurityTest {
                 "Tóm tắt",
                 "<p>Nội dung</p>",
                 "/api/v1/public/blog-media/" + UUID.randomUUID(),
-                BlogPostCategory.NEWS);
+                BlogPostCategory.NEWS,
+                null);
     }
 
     @TestConfiguration

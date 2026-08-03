@@ -127,7 +127,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
 
     return ParentPageScaffold(
       title: 'Thông báo',
-      leading: buildAppBackLeading(context),
+      leading: buildAppBackLeading(
+        context,
+        fallbackRoute: '/parent/dashboard',
+      ),
       actions: [
         if (_unreadCount > 0)
           TextButton(onPressed: _markAllRead, child: const Text('Đọc tất cả')),
