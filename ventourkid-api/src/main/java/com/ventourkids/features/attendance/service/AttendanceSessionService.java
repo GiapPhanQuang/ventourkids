@@ -18,8 +18,11 @@ import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.OfflineSyncRequest;
 import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
+import com.ventourkids.features.attendance.dto.PreTripChecklistItemResponse;
+import com.ventourkids.features.attendance.dto.PreTripChecklistResponse;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
@@ -33,6 +36,10 @@ import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskCategory;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskSource;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
 import com.ventourkids.management.operationplan.service.OperationPlanStateMachine;
 import com.ventourkids.management.operationplan.service.OperationPlanTransitionEvent;
@@ -53,6 +60,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -485,6 +493,64 @@ public class AttendanceSessionService {
                 progress == null ? null : progress.currentCheckpointName(),
                 progress == null ? null : progress.nextCheckpointId(),
                 progress == null ? null : progress.nextCheckpointName());
+    }
+
+    @Transactional
+    public PreTripChecklistResponse getPreTripChecklist(UUID actorId, UUID tourId) {
+        ensureManagedActiveTour(actorId, tourId);
+        OperationPlan plan = getOperationPlanOrThrow(tourId);
+        if (ensureDefaultPreTripTasks(plan)) {
+            operationPlanRepository.save(plan);
+        }
+        return toPreTripChecklistResponse(plan);
+    }
+
+    @Transactional
+    public PreTripChecklistResponse updatePreTripChecklist(
+            UUID actorId,
+            UUID tourId,
+            UpdatePreTripChecklistRequest request) {
+        ensureManagedActiveTour(actorId, tourId);
+        OperationPlan plan = getOperationPlanOrThrow(tourId);
+        ensureDefaultPreTripTasks(plan);
+        Map<UUID, OperationPrepTaskItem> byId = new LinkedHashMap<>();
+        for (OperationPrepTaskItem task : plan.getPrepTasks()) {
+            if (task.getId() != null) {
+                byId.put(task.getId(), task);
+            }
+        }
+        Instant now = Instant.now();
+        for (UpdatePreTripChecklistRequest.Item item : request.items()) {
+            OperationPrepTaskItem task = byId.get(item.id());
+            if (task == null) {
+                throw new AppException("PRETRIP_TASK_NOT_FOUND", "Checklist item not found", HttpStatus.NOT_FOUND);
+            }
+            task.setStatus(item.checked() ? OperationPrepTaskStatus.DONE : OperationPrepTaskStatus.TODO);
+            task.setNote(trimToNull(item.note()));
+            task.setUpdatedAt(now);
+        }
+
+        if (request.confirm()) {
+            List<String> missing = plan.getPrepTasks().stream()
+                    .filter(OperationPrepTaskItem::isImportant)
+                    .filter(task -> task.getStatus() != OperationPrepTaskStatus.DONE
+                            && task.getStatus() != OperationPrepTaskStatus.NOT_APPLICABLE)
+                    .map(OperationPrepTaskItem::getTitle)
+                    .toList();
+            if (!missing.isEmpty()) {
+                throw new AppException("PRETRIP_REQUIRED_ITEMS_PENDING",
+                        "Please complete all required checklist items before starting itinerary",
+                        HttpStatus.CONFLICT);
+            }
+            plan.setPretripChecklistConfirmedAt(now);
+            plan.setPretripChecklistConfirmedBy(actorId);
+        } else if (!importantPreTripItemsDone(plan)) {
+            plan.setPretripChecklistConfirmedAt(null);
+            plan.setPretripChecklistConfirmedBy(null);
+        }
+
+        operationPlanRepository.save(plan);
+        return toPreTripChecklistResponse(plan);
     }
 
     @Transactional
@@ -1557,6 +1623,96 @@ public class AttendanceSessionService {
         } catch (EmptyResultDataAccessException exception) {
             throw new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND);
         }
+    }
+
+    private OperationPlan getOperationPlanOrThrow(UUID operationPlanId) {
+        return operationPlanRepository.findById(operationPlanId)
+                .orElseThrow(() -> new AppException("ATT-006", "Active tour not found", HttpStatus.NOT_FOUND));
+    }
+
+    private boolean ensureDefaultPreTripTasks(OperationPlan plan) {
+        if (plan.getPrepTasks() != null && !plan.getPrepTasks().isEmpty()) {
+            return false;
+        }
+        Instant now = Instant.now();
+        List<OperationPrepTaskItem> defaults = new ArrayList<>();
+        defaults.add(defaultPreTripTask("Xác nhận danh sách học sinh",
+                "Đối chiếu roster đi tour, học sinh vắng/hủy và phân xe/nhóm.", OperationPrepTaskCategory.STAFF, true, now));
+        defaults.add(defaultPreTripTask("Kiểm tra consent của học sinh",
+                "Rà soát consent hình ảnh, điểm danh khuôn mặt, livestream/GPS nếu áp dụng.", OperationPrepTaskCategory.MEDIA, true, now));
+        defaults.add(defaultPreTripTask("Kiểm tra liên hệ phụ huynh",
+                "Đảm bảo số liên hệ khẩn cấp của phụ huynh/người giám hộ đã sẵn sàng.", OperationPrepTaskCategory.STAFF, true, now));
+        defaults.add(defaultPreTripTask("Rà soát ghi chú sức khỏe",
+                "Kiểm tra dị ứng, thuốc, lưu ý sức khỏe hoặc yêu cầu chăm sóc đặc biệt.", OperationPrepTaskCategory.MEAL, true, now));
+        defaults.add(defaultPreTripTask("Chuẩn bị dữ liệu offline",
+                "Mở trước tour, roster, checkpoint và phiên điểm danh để thiết bị có cache.", OperationPrepTaskCategory.OTHER, true, now));
+        defaults.add(defaultPreTripTask("Kiểm tra media và thiết bị",
+                "Kiểm tra quyền camera, dung lượng máy, pin, mạng và thiết bị cần dùng trong tour.", OperationPrepTaskCategory.OTHER, false, now));
+        plan.setPrepTasks(defaults);
+        return true;
+    }
+
+    private OperationPrepTaskItem defaultPreTripTask(
+            String title,
+            String description,
+            OperationPrepTaskCategory category,
+            boolean important,
+            Instant now) {
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
+        task.setId(UUID.randomUUID());
+        task.setTitle(title);
+        task.setDescription(description);
+        task.setCategory(category);
+        task.setImportant(important);
+        task.setSource(OperationPrepTaskSource.MANUAL);
+        task.setStatus(OperationPrepTaskStatus.TODO);
+        task.setCreatedAt(now);
+        task.setUpdatedAt(now);
+        return task;
+    }
+
+    private PreTripChecklistResponse toPreTripChecklistResponse(OperationPlan plan) {
+        List<PreTripChecklistItemResponse> items = plan.getPrepTasks().stream()
+                .sorted(Comparator.comparing(
+                        OperationPrepTaskItem::getCreatedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(this::toPreTripChecklistItemResponse)
+                .toList();
+        return new PreTripChecklistResponse(
+                plan.getId(),
+                plan.getPretripChecklistConfirmedAt() != null,
+                plan.getPretripChecklistConfirmedAt(),
+                plan.getPretripChecklistConfirmedBy(),
+                items);
+    }
+
+    private PreTripChecklistItemResponse toPreTripChecklistItemResponse(OperationPrepTaskItem task) {
+        OperationPrepTaskStatus status = task.getStatus() == null ? OperationPrepTaskStatus.TODO : task.getStatus();
+        return new PreTripChecklistItemResponse(
+                task.getId(),
+                task.getTitle(),
+                task.getDescription(),
+                task.getNote(),
+                task.getCategory(),
+                task.getQuantity(),
+                task.isImportant(),
+                status,
+                status == OperationPrepTaskStatus.DONE || status == OperationPrepTaskStatus.NOT_APPLICABLE,
+                task.getUpdatedAt());
+    }
+
+    private boolean importantPreTripItemsDone(OperationPlan plan) {
+        return plan.getPrepTasks().stream()
+                .filter(OperationPrepTaskItem::isImportant)
+                .allMatch(task -> task.getStatus() == OperationPrepTaskStatus.DONE
+                        || task.getStatus() == OperationPrepTaskStatus.NOT_APPLICABLE);
+    }
+
+    private String trimToNull(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        return value.trim();
     }
 
     private AttendanceRecordResponse loadRecord(UUID sessionId, UUID checkpointId, UUID rosterStudentId) {

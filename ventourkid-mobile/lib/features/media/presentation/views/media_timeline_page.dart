@@ -121,7 +121,8 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
         .toList();
     posts.sort((left, right) {
       final leftDate = left.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-      final rightDate = right.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final rightDate =
+          right.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
       return rightDate.compareTo(leftDate);
     });
     return posts;
@@ -352,10 +353,13 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
-          bottom: const TabBar(
-            tabs: [
-              Tab(icon: Icon(Icons.photo_library_outlined), text: 'Thu vien'),
-              Tab(icon: Icon(Icons.route_outlined), text: 'Di chuyen'),
+          bottom: TabBar(
+            indicatorColor: AppTheme.primary,
+            labelColor: AppTheme.primary,
+            unselectedLabelColor: AppTheme.onSurfaceVariant,
+            tabs: const [
+              Tab(icon: Icon(Icons.photo_library_outlined), text: 'Thư viện'),
+              Tab(icon: Icon(Icons.route_outlined), text: 'Di chuyển'),
             ],
           ),
         ),
@@ -518,225 +522,255 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.surfaceLowest,
-      elevation: 1,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: filters
-                    .map(
-                      (filter) => ChoiceChip(
-                        label: Text(_filterLabel(filter)),
-                        selected: selected == filter,
-                        onSelected: (_) => onFilterChanged(filter),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: tourIdController,
-              decoration: const InputDecoration(
-                labelText: 'Tour ID',
-                prefixIcon: Icon(Icons.route_outlined),
-              ),
-              onChanged: (_) => onTourChanged(),
-              onSubmitted: (_) => onTourChanged(),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: captionController,
-              decoration: const InputDecoration(
-                labelText: 'Chú thích media',
-                prefixIcon: Icon(Icons.notes_rounded),
-              ),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue:
-                  selectedCheckpointId != null &&
-                      checkpoints.any(
-                        (checkpoint) =>
-                            checkpoint.checkpointId == selectedCheckpointId,
-                      )
-                  ? selectedCheckpointId
-                  : null,
-              decoration: InputDecoration(
-                labelText: 'Checkpoint',
-                prefixIcon: loadingUploadContext
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      )
-                    : const Icon(Icons.place_outlined),
-              ),
-              items: checkpoints
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: AppTheme.neutral200),
+        boxShadow: AppTheme.shadowSm,
+      ),
+      child: Column(
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: filters
                   .map(
-                    (checkpoint) => DropdownMenuItem(
-                      value: checkpoint.checkpointId,
-                      child: Text(
-                        '${checkpoint.sortOrder + 1}. ${checkpoint.name}',
-                        overflow: TextOverflow.ellipsis,
+                    (filter) => ChoiceChip(
+                      label: Text(_filterLabel(filter)),
+                      selected: selected == filter,
+                      selectedColor: AppTheme.primary,
+                      backgroundColor: AppTheme.primarySoft,
+                      labelStyle: TextStyle(
+                        color: selected == filter
+                            ? Colors.white
+                            : AppTheme.primary,
+                        fontWeight: FontWeight.w700,
                       ),
+                      side: BorderSide.none,
+                      onSelected: (_) => onFilterChanged(filter),
                     ),
                   )
                   .toList(),
-              onChanged: uploading || loadingUploadContext
-                  ? null
-                  : onCheckpointChanged,
             ),
-            const SizedBox(height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          const SizedBox(height: 6),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 4, bottom: 4),
+              iconColor: AppTheme.primary,
+              collapsedIconColor: AppTheme.onSurfaceVariant,
+              leading: const Icon(Icons.tune_rounded),
+              title: const Text('Bộ lọc & gắn thẻ nâng cao'),
+              subtitle: Text(
+                'Tour, hoạt động, checkpoint và chú thích media',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.onSurfaceVariant,
+                ),
+              ),
               children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue:
-                        selectedActivityId != null &&
-                            activities.any(
-                              (activity) => activity.id == selectedActivityId,
-                            )
-                        ? selectedActivityId
-                        : null,
-                    decoration: const InputDecoration(
-                      labelText: 'Hoạt động di chuyển',
-                      prefixIcon: Icon(Icons.directions_run_outlined),
-                    ),
-                    items: [
-                      const DropdownMenuItem<String>(
-                        value: '',
-                        child: Text('Không gắn hoạt động'),
-                      ),
-                      ...activities.map(
-                        (activity) => DropdownMenuItem(
-                          value: activity.id,
+                TextField(
+                  controller: tourIdController,
+                  decoration: const InputDecoration(
+                    labelText: 'Tour ID',
+                    prefixIcon: Icon(Icons.route_outlined),
+                  ),
+                  onChanged: (_) => onTourChanged(),
+                  onSubmitted: (_) => onTourChanged(),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: captionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Chú thích media',
+                    prefixIcon: Icon(Icons.notes_rounded),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue:
+                      selectedCheckpointId != null &&
+                          checkpoints.any(
+                            (checkpoint) =>
+                                checkpoint.checkpointId == selectedCheckpointId,
+                          )
+                      ? selectedCheckpointId
+                      : null,
+                  decoration: InputDecoration(
+                    labelText: 'Checkpoint',
+                    prefixIcon: loadingUploadContext
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : const Icon(Icons.place_outlined),
+                  ),
+                  items: checkpoints
+                      .map(
+                        (checkpoint) => DropdownMenuItem(
+                          value: checkpoint.checkpointId,
                           child: Text(
-                            _activityLabel(activity),
+                            '${checkpoint.sortOrder + 1}. ${checkpoint.name}',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                    ],
-                    onChanged: uploading || loadingUploadContext
-                        ? null
-                        : (value) => onActivityChanged(
-                            value == null || value.isEmpty ? null : value,
-                          ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.outlined(
-                  tooltip: 'Tải lại checkpoint và hoạt động',
-                  onPressed: uploading || loadingUploadContext
+                      )
+                      .toList(),
+                  onChanged: uploading || loadingUploadContext
                       ? null
-                      : onRefreshUploadContext,
-                  icon: loadingUploadContext
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded),
+                      : onCheckpointChanged,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        initialValue:
+                            selectedActivityId != null &&
+                                activities.any(
+                                  (activity) =>
+                                      activity.id == selectedActivityId,
+                                )
+                            ? selectedActivityId
+                            : null,
+                        decoration: const InputDecoration(
+                          labelText: 'Hoạt động di chuyển',
+                          prefixIcon: Icon(Icons.directions_run_outlined),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String>(
+                            value: '',
+                            child: Text('Không gắn hoạt động'),
+                          ),
+                          ...activities.map(
+                            (activity) => DropdownMenuItem(
+                              value: activity.id,
+                              child: Text(
+                                _activityLabel(activity),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: uploading || loadingUploadContext
+                            ? null
+                            : (value) => onActivityChanged(
+                                value == null || value.isEmpty ? null : value,
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: 'Tải lại checkpoint và hoạt động',
+                      onPressed: uploading || loadingUploadContext
+                          ? null
+                          : onRefreshUploadContext,
+                      icon: loadingUploadContext
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded),
+                    ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            if (selectedFiles.isNotEmpty) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Đã chọn ${selectedFiles.length} mục',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: uploading ? null : onClearSelectedFiles,
-                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: const Text('Xóa tất cả'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 220),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: selectedFiles.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) => _SelectedMediaPreview(
-                    file: selectedFiles[index],
-                    // Mỗi thẻ chỉ bỏ đúng mục của nó; trước đây nút X xoá sạch cả danh sách.
-                    onClear: uploading
-                        ? null
-                        : () => onRemoveSelectedFile(index),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
+          ),
+          const SizedBox(height: 4),
+          if (selectedFiles.isNotEmpty) ...[
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: uploading ? null : onPickGallery,
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Thư viện'),
+                  child: Text(
+                    'Đã chọn ${selectedFiles.length} mục',
+                    style: Theme.of(context).textTheme.labelLarge,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: uploading ? null : onPickCamera,
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Chụp ảnh'),
-                  ),
+                TextButton.icon(
+                  onPressed: uploading ? null : onClearSelectedFiles,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: const Text('Xóa tất cả'),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: uploading ? null : onRecordVideo,
-                icon: const Icon(Icons.videocam_outlined),
-                label: const Text('Quay video'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: uploading || selectedFiles.isEmpty ? null : onUpload,
-                icon: uploading
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.cloud_upload_outlined),
-                label: Text(
-                  uploading
-                      ? 'Đang tải ${selectedFiles.length} mục...'
-                      : selectedFiles.isEmpty
-                      ? 'Tải media lên'
-                      : 'Tải lên ${selectedFiles.length} mục',
+            const SizedBox(height: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: selectedFiles.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) => _SelectedMediaPreview(
+                  file: selectedFiles[index],
+                  // Mỗi thẻ chỉ bỏ đúng mục của nó; trước đây nút X xoá sạch cả danh sách.
+                  onClear: uploading ? null : () => onRemoveSelectedFile(index),
                 ),
               ),
             ),
+            const SizedBox(height: 10),
           ],
-        ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: uploading ? null : onPickGallery,
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Thư viện'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: uploading ? null : onPickCamera,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Chụp ảnh'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: uploading ? null : onRecordVideo,
+              icon: const Icon(Icons.videocam_outlined),
+              label: const Text('Quay video'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: uploading || selectedFiles.isEmpty ? null : onUpload,
+              icon: uploading
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.cloud_upload_outlined),
+              label: Text(
+                uploading
+                    ? 'Đang tải ${selectedFiles.length} mục...'
+                    : selectedFiles.isEmpty
+                    ? 'Tải media lên'
+                    : 'Tải lên ${selectedFiles.length} mục',
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -755,8 +789,6 @@ class _MediaPost {
 
   final String key;
   final List<TourMediaItem> items;
-
-  TourMediaItem get cover => items.first;
 
   DateTime? get createdAt => items.first.createdAt;
 
@@ -803,76 +835,75 @@ class _MediaPostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final students = post.studentNames;
-    return Material(
-      color: AppTheme.surfaceLowest,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppTheme.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _MediaPostGallery(post: post, onOpenItem: onOpenItem),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          post.caption ?? 'Bài đăng chuyến đi',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+        border: Border.all(color: AppTheme.neutral200),
+        boxShadow: AppTheme.shadowSm,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MediaPostGallery(post: post, onOpenItem: onOpenItem),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        post.caption ?? 'Bài đăng chuyến đi',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      Text(
-                        _dateLabel(post.createdAt),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_countLabel.isNotEmpty) ...[
-                    const SizedBox(height: 4),
+                    ),
                     Text(
-                      _countLabel,
+                      _dateLabel(post.createdAt),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppTheme.onSurfaceVariant,
                       ),
                     ),
                   ],
-                  if (students.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: students
-                          .map(
-                            (name) => Chip(
-                              visualDensity: VisualDensity.compact,
-                              avatar: const Icon(
-                                Icons.face_retouching_natural_outlined,
-                                size: 16,
-                              ),
-                              label: Text(name),
-                            ),
-                          )
-                          .toList(),
+                ),
+                if (_countLabel.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _countLabel,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
                     ),
-                  ],
+                  ),
                 ],
-              ),
+                if (students.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: students
+                        .map(
+                          (name) => Chip(
+                            visualDensity: VisualDensity.compact,
+                            avatar: const Icon(
+                              Icons.face_retouching_natural_outlined,
+                              size: 16,
+                            ),
+                            label: Text(name),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -891,7 +922,10 @@ class _MediaPostGallery extends StatelessWidget {
     if (items.length == 1) {
       return AspectRatio(
         aspectRatio: 4 / 3,
-        child: _MediaThumb(item: items.first, onTap: () => onOpenItem(items.first)),
+        child: _MediaThumb(
+          item: items.first,
+          onTap: () => onOpenItem(items.first),
+        ),
       );
     }
     final preview = items.take(4).toList();
@@ -1585,7 +1619,7 @@ class _ImageFallback extends StatelessWidget {
 
 Color _faceBoxColor(String status) => switch (status) {
   'MATCHED' => AppTheme.accentGreen,
-  'LOW_CONFIDENCE' => Colors.amber,
+  'LOW_CONFIDENCE' => AppTheme.accentOrange,
   _ => Colors.white70,
 };
 

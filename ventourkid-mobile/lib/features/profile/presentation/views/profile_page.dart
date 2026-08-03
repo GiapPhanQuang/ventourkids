@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../../auth/domain/mobile_roles.dart';
 
 class ProfilePage extends ConsumerStatefulWidget {
@@ -58,7 +59,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   String get _displayName {
     final phone = _phone?.trim();
     if (phone != null && phone.isNotEmpty) return phone;
-    return 'Người dùng VentourKids';
+    return 'Phụ huynh VentourKid';
   }
 
   String get _initials {
@@ -77,35 +78,28 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authViewModelProvider);
     final fallback = homePathForMobileRole(_role);
+    final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      backgroundColor: AppTheme.surfaceLight,
-      appBar: AppBar(
-        leading: buildAppBackLeading(context, fallbackRoute: fallback),
-        title: const Text('Hồ sơ'),
-      ),
+    return ParentPageScaffold(
+      title: 'Hồ sơ',
+      leading: buildAppBackLeading(context, fallbackRoute: fallback),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.neutral200),
-                  ),
+                ParentCard(
+                  emphasized: true,
                   child: Row(
                     children: [
                       CircleAvatar(
-                        radius: 28,
-                        backgroundColor: AppTheme.neutral950,
+                        radius: 32,
+                        backgroundColor: AppTheme.primary,
                         child: Text(
                           _initials,
-                          style: const TextStyle(
+                          style: textTheme.titleMedium?.copyWith(
                             color: Colors.white,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
@@ -116,14 +110,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           children: [
                             Text(
                               _displayName,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.onSurface,
+                              ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _roleLabel,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: AppTheme.neutral500),
+                            const SizedBox(height: 6),
+                            ParentStatusChip(
+                              label: _roleLabel,
+                              color: AppTheme.primary,
+                              icon: Icons.badge_outlined,
                             ),
                           ],
                         ),
@@ -131,72 +127,93 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                const ParentSectionHeader(
+                  title: 'Thông tin tài khoản',
+                  subtitle: 'Dữ liệu dùng để xác thực và liên hệ an toàn.',
+                ),
                 const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.neutral200),
-                  ),
+                ParentCard(
+                  padding: EdgeInsets.zero,
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: const Icon(Icons.badge_outlined),
-                        title: const Text('Vai trò'),
-                        subtitle: Text(_roleLabel),
+                      _ProfileRow(
+                        icon: Icons.badge_outlined,
+                        label: 'Vai trò',
+                        value: _roleLabel,
                       ),
                       const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.phone_outlined),
-                        title: const Text('Số điện thoại'),
-                        subtitle: Text(
-                          (_phone == null || _phone!.isEmpty)
-                              ? 'Không có'
-                              : _phone!,
-                        ),
+                      _ProfileRow(
+                        icon: Icons.phone_outlined,
+                        label: 'Số điện thoại',
+                        value: (_phone == null || _phone!.isEmpty)
+                            ? 'Chưa cập nhật'
+                            : _phone!,
                       ),
                       if (_accountId != null && _accountId!.isNotEmpty) ...[
                         const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.fingerprint_outlined),
-                          title: const Text('Mã tài khoản'),
-                          subtitle: Text(
-                            _accountId!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        _ProfileRow(
+                          icon: Icons.fingerprint_outlined,
+                          label: 'Mã tài khoản',
+                          value: _accountId!,
                         ),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: authState.isLoggingOut ? null : _logout,
                   icon: const Icon(Icons.logout_rounded),
                   label: Text(
-                    authState.isLoggingOut
-                        ? 'Đang đăng xuất...'
-                        : 'Đăng xuất',
+                    authState.isLoggingOut ? 'Đang đăng xuất...' : 'Đăng xuất',
                   ),
                 ),
                 if (authState.errorMessage != null) ...[
                   const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      authState.errorMessage!,
-                      style: const TextStyle(color: AppTheme.neutral950),
-                    ),
+                  ParentBanner(
+                    text: authState.errorMessage!,
+                    tone: ParentBannerTone.danger,
+                    icon: Icons.error_outline_rounded,
                   ),
                 ],
               ],
             ),
+    );
+  }
+}
+
+class _ProfileRow extends StatelessWidget {
+  const _ProfileRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: ParentIconWell(icon: icon, size: 40, iconSize: 20),
+      title: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: AppTheme.onSurfaceVariant,
+            ),
+      ),
+      subtitle: Text(
+        value,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: AppTheme.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+      ),
     );
   }
 }

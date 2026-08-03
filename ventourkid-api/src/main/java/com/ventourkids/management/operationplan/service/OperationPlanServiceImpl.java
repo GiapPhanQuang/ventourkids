@@ -730,7 +730,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         }
         config.remove("operationVehicleId");
         validatePlanItem(planId, item);
-        item.setConfig(writeConfig(config));
+        item.setActiveConfig(writeConfig(config));
         return toPlanItemResponse(operationPlanItemRepository.save(item));
     }
 
@@ -758,16 +758,18 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         item.setPlannedEnd(req.getPlannedEnd());
         if (req.getConfig() != null) {
             if (item.isRequired() && KIND_ATTENDANCE.equals(item.getItemKind())) {
-                Map<String, Object> merged = new HashMap<>(readConfig(item.getConfig()));
+                Map<String, Object> merged = new HashMap<>(readConfig(item.getActiveConfig()));
                 merged.putAll(req.getConfig());
                 merged.put("perVehicle", true);
                 merged.put("legType", "BOARDING");
-                item.setConfig(writeConfig(merged));
+                item.setActiveConfig(writeConfig(merged));
             } else {
                 Map<String, Object> normalized = new HashMap<>(req.getConfig());
                 normalized.remove("operationVehicleId");
-                normalized.putIfAbsent("audienceScope", "VEHICLE");
-                item.setConfig(writeConfig(normalized));
+                if (KIND_LIVESTREAM.equals(item.getItemKind())) {
+                    normalized.putIfAbsent("audienceScope", "VEHICLE");
+                }
+                item.setActiveConfig(writeConfig(normalized));
             }
         }
         validatePlanItem(planId, item);
@@ -893,7 +895,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Set<UUID> anchorsWithAlightingHeadcount = attendanceItems.stream()
-                .filter(item -> "ALIGHTING".equals(readConfig(item.getConfig()).get("legType")))
+                .filter(item -> "ALIGHTING".equals(readConfig(item.getActiveConfig()).get("legType")))
                 .map(OperationPlanItem::getAnchorCheckpointId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -909,10 +911,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         .filter(OperationPlanItem::isRequired)
                         .findFirst()
                         .ifPresent(item -> {
-                            Map<String, Object> config = new HashMap<>(readConfig(item.getConfig()));
+                            Map<String, Object> config = new HashMap<>(readConfig(item.getActiveConfig()));
                             if (config.remove("vehicleInspectionRequired") != null
                                     || config.remove("vehicleInspectionItems") != null) {
-                                item.setConfig(writeConfig(config));
+                                item.setActiveConfig(writeConfig(config));
                                 if (item.getTitle().startsWith("Giáo viên kiểm tra xe")) {
                                     item.setTitle("Điểm danh lên xe — đón tại trường");
                                 }
@@ -931,7 +933,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         inspection.setTitle("Giáo viên kiểm tra tình trạng xe");
                         inspection.setPlannedStart(pickup.getPlannedStart());
                         inspection.setSortOrder(-1);
-                        inspection.setConfig(writeConfig(Map.of(
+                        inspection.setVehicleInspectionConfig(writeConfig(Map.of(
                                 "perVehicle", true,
                                 "actorRole", "TEACHER",
                                 "guideVisibility", "WAIT_ONLY",
@@ -966,7 +968,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     boardingConfig.put("perVehicle", true);
                     boardingConfig.put("legType", "BOARDING");
                     boardingConfig.put("attendanceMode", "BOARDING");
-                    item.setConfig(writeConfig(boardingConfig));
+                    item.setAttendanceConfig(writeConfig(boardingConfig));
                     toSave.add(item);
                     anchorsWithAttendance.add(anchor.getId());
                 }
@@ -993,7 +995,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             item.setTitle("Kiểm soát sĩ số xuống xe");
             item.setPlannedStart(arrival.getPlannedStart());
             item.setSortOrder(order++);
-            item.setConfig(writeConfig(Map.of(
+            item.setAttendanceConfig(writeConfig(Map.of(
                     "perVehicle", true,
                     "legType", "ALIGHTING",
                     "attendanceMode", "HEADCOUNT",
@@ -1077,8 +1079,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         List<OperationPrepTaskResponse> prepTasks = plan.getPrepTasks().stream()
                 .sorted(java.util.Comparator.comparing(OperationPrepTaskItem::getCreatedAt))
                 .map(t -> new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(),
-                        t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(),
-                        t.getDueOffsetDays()))
+                        t.getNote(), t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(),
+                        t.isImportant(), t.getDueOffsetDays()))
                 .toList();
         List<OperationPlanItemResponse> planItems = operationPlanItemRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(plan.getId())
@@ -1096,6 +1098,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     private OperationPlanItemResponse toPlanItemResponse(OperationPlanItem item) {
+        Map<String, Object> attendance = readConfig(item.getAttendanceConfig());
+        Map<String, Object> livestream = readConfig(item.getLivestreamConfig());
+        Map<String, Object> vehicleInspection = readConfig(item.getVehicleInspectionConfig());
+        Map<String, Object> active = readConfig(item.getActiveConfig());
         return new OperationPlanItemResponse(
                 item.getId(),
                 item.getItemKind(),
@@ -1107,7 +1113,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 item.getPlannedStart(),
                 item.getPlannedEnd(),
                 item.getSortOrder(),
-                readConfig(item.getConfig()),
+                active,
+                attendance,
+                livestream,
+                vehicleInspection,
                 executionService.summarize(item));
     }
 

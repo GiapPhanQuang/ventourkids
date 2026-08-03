@@ -82,4 +82,20 @@ class ParentDashboardRemoteDataSourceImpl
           row['scope'].toString(): row['authorized'] == true,
     };
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> getTourHistory({
+    required String rosterStudentId,
+    int? year,
+  }) async {
+    final response = await _dio.dio.get(
+      '/v1/parents/children/$rosterStudentId/tours/history',
+      queryParameters: {if (year != null) 'year': year},
+    );
+    final list = response.data['data'] as List<dynamic>? ?? const [];
+    return list
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
 }

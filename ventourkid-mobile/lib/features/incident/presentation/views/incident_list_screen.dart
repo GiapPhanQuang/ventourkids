@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../domain/entities/incident_status.dart';
 import '../widgets/incident_card.dart';
 
@@ -52,21 +54,16 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1117),
+      backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context, color: Colors.white),
-        backgroundColor: const Color(0xFF1A1D27),
-        title: const Text(
-          'Quản lý sự cố',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
+        leading: buildAppBackLeading(context, color: AppTheme.primary),
+        title: const Text('Quản lý sự cố'),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
-          labelColor: const Color(0xFF7C3AED),
-          unselectedLabelColor: Colors.grey,
-          indicatorColor: const Color(0xFF7C3AED),
+          labelColor: AppTheme.primary,
+          unselectedLabelColor: AppTheme.neutral500,
+          indicatorColor: AppTheme.primary,
           tabs: _tabs
               .map(
                 (t) => Tab(
@@ -77,10 +74,10 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
         ),
       ),
       body: widget.tourId.isEmpty
-          ? const Center(
+          ? Center(
               child: Text(
                 'Không xác định được tour hiện tại.',
-                style: TextStyle(color: Colors.white54),
+                style: TextStyle(color: AppTheme.onSurfaceVariant),
               ),
             )
           : TabBarView(
@@ -99,14 +96,12 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
           : FloatingActionButton.extended(
               onPressed: () =>
                   context.push('/incident/create?tourId=${widget.tourId}'),
-              backgroundColor: const Color(0xFF7C3AED),
-              icon: const Icon(Icons.add_alert_rounded, color: Colors.white),
+              backgroundColor: AppTheme.cta,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_alert_rounded),
               label: const Text(
                 'Báo cáo sự cố',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
     );
@@ -124,9 +119,7 @@ class _IncidentTabBody extends ConsumerWidget {
     final state = ref.watch(incidentViewModelProvider);
 
     if (state.isLoadingList && state.incidents.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: Color(0xFF7C3AED)),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (state.errorMessage != null && state.incidents.isEmpty) {
@@ -139,14 +132,11 @@ class _IncidentTabBody extends ConsumerWidget {
               Text(
                 state.errorMessage!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70),
+                style: TextStyle(color: AppTheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
-              ElevatedButton(
+              OutlinedButton(
                 onPressed: onRefresh,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7C3AED),
-                ),
                 child: const Text('Thử lại'),
               ),
             ],
@@ -164,16 +154,14 @@ class _IncidentTabBody extends ConsumerWidget {
     if (incidents.isEmpty) {
       return RefreshIndicator(
         onRefresh: onRefresh,
-        color: const Color(0xFF7C3AED),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 80, 20, 20),
           children: const [
-            SizedBox(height: 120),
-            Center(
-              child: Text(
-                'Chưa có sự cố nào trong mục này.',
-                style: TextStyle(color: Colors.white54),
-              ),
+            ParentEmptyState(
+              icon: Icons.inbox_outlined,
+              title: 'Chưa có sự cố',
+              description: 'Chưa có sự cố nào trong mục này.',
             ),
           ],
         ),
@@ -182,7 +170,6 @@ class _IncidentTabBody extends ConsumerWidget {
 
     return RefreshIndicator(
       onRefresh: onRefresh,
-      color: const Color(0xFF7C3AED),
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),

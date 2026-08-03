@@ -59,9 +59,6 @@ public class SchoolRepresentativeRegistrationRetentionJob {
             School school = request.getSchool();
             SchoolRepresentativeProfile profile = request.getProfile();
 
-            // Note: DocumentMetadata might need to be deleted from S3 as well, 
-            // but usually S3 lifecycle rules handle that if tagged or based on prefix.
-            // For now, we delete the relational data.
             requestRepository.delete(request);
             profileRepository.delete(profile);
             schoolRepository.delete(school);

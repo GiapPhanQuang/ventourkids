@@ -90,7 +90,9 @@ function CreateOfflineBookingPage() {
 
   const step1Done = Boolean(selected?.profileId)
   const step2Ready =
-    Boolean(form.expectedStudentCount) &&
+    form.expectedStudentCount !== '' &&
+    form.expectedStudentCount != null &&
+    Number(form.expectedStudentCount) >= 0 &&
     Boolean(form.targetGrade.trim()) &&
     Boolean(form.desiredTourDate)
 
@@ -191,8 +193,9 @@ function CreateOfflineBookingPage() {
 
   const validateStep2 = () => {
     const next = {}
-    if (!form.expectedStudentCount || Number(form.expectedStudentCount) < 1) {
-      next.expectedStudentCount = 'Nhập số học sinh từ 1 trở lên.'
+    if (form.expectedStudentCount === '' || form.expectedStudentCount == null
+        || Number(form.expectedStudentCount) < 0) {
+      next.expectedStudentCount = 'Số học sinh không được âm.'
     }
     if (!form.targetGrade.trim()) next.targetGrade = 'Nhập khối lớp mục tiêu.'
     if (!form.desiredTourDate) next.desiredTourDate = 'Chọn ngày tham quan dự kiến.'
@@ -551,7 +554,7 @@ function CreateOfflineBookingPage() {
               <input
                 id="expected-students"
                 type="number"
-                min={1}
+                min={0}
                 aria-invalid={Boolean(fieldErrors.expectedStudentCount)}
                 onWheel={(e) => e.currentTarget.blur()}
                 value={form.expectedStudentCount}

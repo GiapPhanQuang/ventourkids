@@ -81,6 +81,8 @@ const OperationPlanQueuePage = lazy(() => import('../features/operation-plan/pag
 const OperationPlanWorkspacePage = lazy(() => import('../features/operation-plan/pages/OperationPlanWorkspacePage'))
 const OperationPlanReviewQueuePage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewQueuePage'))
 const OperationPlanReviewPage = lazy(() => import('../features/operation-plan/pages/OperationPlanReviewPage'))
+const CompletedTourReportsPage = lazy(() => import('../features/operation-plan/pages/CompletedTourReportsPage'))
+const CompletedTourReportDetailPage = lazy(() => import('../features/operation-plan/pages/CompletedTourReportDetailPage'))
 
 function OperationPlanRouteFallback() {
   return (
@@ -419,6 +421,14 @@ export const router = createBrowserRouter([
               {
                 path: '/tour-manager/operation-plans/:id/review',
                 element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_APPROVE]}>{operationPlanRoute(<OperationPlanReviewPage />)}</AccessRoute>,
+              },
+              {
+                path: '/tour-manager/post-tour-reports',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<CompletedTourReportsPage />)}</AccessRoute>,
+              },
+              {
+                path: '/tour-manager/operation-plans/:id/post-tour-report',
+                element: <AccessRoute permissions={[PERMISSIONS.OPERATIONPLAN_VIEW]}>{operationPlanRoute(<CompletedTourReportDetailPage />)}</AccessRoute>,
               },
               { path: '/notifications', element: <NotificationsPage /> },
               { path: '/assistant', element: <AiAssistantLauncherPage redirectTo="/dashboard" /> },

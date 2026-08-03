@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../../domain/entities/incident_severity.dart';
@@ -188,9 +189,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
 
     if (_hasAffectedStudents && _selectedStudentIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Vui lòng chọn ít nhất một học sinh liên quan'),
-          backgroundColor: Colors.orange,
+        SnackBar(
+          content: const Text('Vui lòng chọn ít nhất một học sinh liên quan'),
+          backgroundColor: AppTheme.accentOrange,
         ),
       );
       return;
@@ -198,11 +199,11 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
 
     if (widget.tourId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
+        SnackBar(
+          content: const Text(
             'Không xác định được tour hiện tại. Vui lòng mở màn hình này từ tour đang chạy.',
           ),
-          backgroundColor: Colors.orange,
+          backgroundColor: AppTheme.accentOrange,
         ),
       );
       return;
@@ -256,9 +257,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
 
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Báo cáo sự cố đã được gửi thành công'),
-            backgroundColor: Color(0xFF4CAF50),
+          SnackBar(
+            content: const Text('Báo cáo sự cố đã được gửi thành công'),
+            backgroundColor: AppTheme.accentGreen,
           ),
         );
         context.pop();
@@ -267,7 +268,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(errMsg ?? 'Gửi báo cáo thất bại, vui lòng thử lại'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.accentRed,
           ),
         );
       }
@@ -277,7 +278,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gửi báo cáo thất bại: $e'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppTheme.accentRed,
         ),
       );
     }
@@ -286,15 +287,10 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1117),
+      backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context, color: Colors.white),
-        backgroundColor: const Color(0xFF1A1D27),
-        title: const Text(
-          'Báo cáo sự cố',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
+        leading: buildAppBackLeading(context, color: AppTheme.primary),
+        title: const Text('Báo cáo sự cố'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -359,14 +355,10 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
               const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(
+                child: FilledButton(
                   onPressed: _isSubmitting ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7C3AED),
+                  style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                   ),
                   child: _isSubmitting
                       ? const SizedBox(
@@ -379,11 +371,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                         )
                       : const Text(
                           'Gửi báo cáo',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
+                          style: TextStyle(fontSize: 16),
                         ),
                 ),
               ),
@@ -402,13 +390,14 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1D27),
-            borderRadius: BorderRadius.circular(12),
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
             border: Border.all(
               color: _hasAffectedStudents
-                  ? const Color(0xFF7C3AED).withValues(alpha: 0.4)
-                  : const Color(0xFF2A2F45),
+                  ? AppTheme.primary.withValues(alpha: 0.4)
+                  : AppTheme.neutral200,
             ),
+            boxShadow: AppTheme.shadowSm,
           ),
           child: Column(
             children: [
@@ -416,24 +405,22 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                 value: _hasAffectedStudents,
                 onChanged: _isSubmitting ? null : _onAffectedStudentsToggled,
                 activeThumbColor: Colors.white,
-                activeTrackColor: const Color(0xFF7C3AED),
-                inactiveThumbColor: Colors.white70,
-                inactiveTrackColor: const Color(0xFF3A3F55),
-                title: const Text(
+                activeTrackColor: AppTheme.primary,
+                title: Text(
                   'Có học sinh liên quan',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Bật nếu sự cố liên quan đến học sinh',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppTheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               if (_hasAffectedStudents) ...[
-                const Divider(height: 1, color: Color(0xFF2A2F45)),
+                Divider(height: 1, color: AppTheme.neutral200),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                   child: _buildStudentPickerPanel(),
@@ -452,12 +439,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Center(
           child: SizedBox(
-            width: 24,
             height: 24,
-            child: CircularProgressIndicator(
-              color: Color(0xFF7C3AED),
-              strokeWidth: 2,
-            ),
+            width: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
           ),
         ),
       );
@@ -468,7 +452,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         children: [
           Text(
             _rosterError!,
-            style: const TextStyle(color: Colors.white54, fontSize: 13),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppTheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           Align(
@@ -508,20 +494,21 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         return InputChip(
           label: Text(
             student.fullName,
-            style: const TextStyle(color: Colors.white, fontSize: 12),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: AppTheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          deleteIconColor: Colors.white70,
+          deleteIconColor: AppTheme.primary,
           onDeleted: _isSubmitting
               ? null
               : () => setState(
                   () => _selectedStudentIds.remove(student.rosterStudentId),
                 ),
-          backgroundColor: const Color(0xFF7C3AED).withValues(alpha: 0.25),
-          side: BorderSide(
-            color: const Color(0xFF7C3AED).withValues(alpha: 0.5),
-          ),
+          backgroundColor: AppTheme.primarySoft,
+          side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.35)),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppTheme.radiusPill),
           ),
         );
       }).toList(),
@@ -541,7 +528,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
             children: [
               if (hasVehicleFilter)
                 Expanded(
-                  child: _buildDarkSelect<String?>(
+                  child: _buildFilterSelect<String?>(
                     label: 'Xe',
                     value: _selectedVehicleFilter,
                     displayText: _selectedVehicleFilter == null
@@ -560,7 +547,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
               if (hasVehicleFilter && hasClassFilter) const SizedBox(width: 10),
               if (hasClassFilter)
                 Expanded(
-                  child: _buildDarkSelect<String?>(
+                  child: _buildFilterSelect<String?>(
                     label: 'Lớp',
                     value: _selectedClassFilter,
                     displayText: _selectedClassFilter ?? 'Tất cả',
@@ -580,32 +567,17 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
         TextField(
           controller: _studentSearchController,
           enabled: !_isSubmitting,
-          style: const TextStyle(color: Colors.white, fontSize: 14),
           decoration: InputDecoration(
             hintText: 'Tìm theo tên hoặc mã học sinh',
-            hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
-            prefixIcon: const Icon(
+            prefixIcon: Icon(
               Icons.search,
-              color: Colors.white38,
+              color: AppTheme.onSurfaceVariant,
               size: 20,
             ),
-            filled: true,
-            fillColor: const Color(0xFF0F1117),
+            isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 12,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFF2A2F45)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFF2A2F45)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: Color(0xFF7C3AED)),
             ),
           ),
         ),
@@ -613,7 +585,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     );
   }
 
-  Widget _buildDarkSelect<T>({
+  Widget _buildFilterSelect<T>({
     required String label,
     required T value,
     required String displayText,
@@ -625,14 +597,16 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(color: Colors.white54, fontSize: 11),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: AppTheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 4),
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF0F1117),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF2A2F45)),
+            color: AppTheme.surfaceLow,
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            border: Border.all(color: AppTheme.neutral200),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: DropdownButtonHideUnderline(
@@ -640,22 +614,17 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
               value: value,
               isExpanded: true,
               isDense: true,
-              dropdownColor: const Color(0xFF1A1D27),
-              icon: const Icon(
+              icon: Icon(
                 Icons.keyboard_arrow_down_rounded,
-                color: Colors.white54,
+                color: AppTheme.onSurfaceVariant,
                 size: 20,
               ),
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: Theme.of(context).textTheme.bodySmall,
               items: items
                   .map(
                     (opt) => DropdownMenuItem<T>(
                       value: opt.value,
-                      child: Text(
-                        opt.label,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white),
-                      ),
+                      child: Text(opt.label, overflow: TextOverflow.ellipsis),
                     ),
                   )
                   .toList(),
@@ -666,10 +635,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                       child: Text(
                         displayText,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
                   )
@@ -704,23 +670,25 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
       children: [
         Text(
           '${students.length} học sinh • đã chọn ${_selectedStudentIds.length}',
-          style: const TextStyle(color: Colors.white54, fontSize: 11),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: AppTheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 8),
         Container(
           constraints: const BoxConstraints(maxHeight: 240),
           decoration: BoxDecoration(
-            color: const Color(0xFF0F1117),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF2A2F45)),
+            color: AppTheme.surfaceLow,
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            border: Border.all(color: AppTheme.neutral200),
           ),
           child: ListView.separated(
             shrinkWrap: true,
             padding: const EdgeInsets.symmetric(vertical: 4),
             itemCount: students.length,
-            separatorBuilder: (_, __) => const Divider(
+            separatorBuilder: (_, __) => Divider(
               height: 1,
-              color: Color(0xFF2A2F45),
+              color: AppTheme.neutral200,
               indent: 12,
               endIndent: 12,
             ),
@@ -761,23 +729,20 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                             children: [
                               Text(
                                 student.fullName,
-                                style: TextStyle(
-                                  color: selected
-                                      ? Colors.white
-                                      : Colors.white.withValues(alpha: 0.9),
-                                  fontSize: 14,
-                                  fontWeight: selected
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.normal,
+                                    ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 '$classLabel • $vehicleLabel',
-                                style: const TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 11,
-                                ),
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: AppTheme.onSurfaceVariant,
+                                    ),
                               ),
                             ],
                           ),
@@ -802,18 +767,20 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F1117),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF2A2F45)),
+        color: AppTheme.surfaceLow,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+        border: Border.all(color: AppTheme.neutral200),
       ),
       child: Column(
         children: [
-          Icon(icon, color: Colors.white38, size: 28),
+          Icon(icon, color: AppTheme.neutral400, size: 28),
           const SizedBox(height: 8),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white54, fontSize: 13),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppTheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -833,16 +800,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                 onPressed: _isSubmitting
                     ? null
                     : () => _pickImage(ImageSource.camera),
-                icon: const Icon(
-                  Icons.photo_camera_outlined,
-                  color: Colors.white70,
-                ),
-                label: const Text(
-                  'Chụp ảnh',
-                  style: TextStyle(color: Colors.white70),
-                ),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Chụp ảnh'),
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFF3A3F55)),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
@@ -853,16 +813,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                 onPressed: _isSubmitting
                     ? null
                     : () => _pickImage(ImageSource.gallery),
-                icon: const Icon(
-                  Icons.photo_library_outlined,
-                  color: Colors.white70,
-                ),
-                label: const Text(
-                  'Thư viện',
-                  style: TextStyle(color: Colors.white70),
-                ),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Thư viện'),
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFF3A3F55)),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
@@ -870,11 +823,13 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
           ],
         ),
         if (_pendingImages.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Text(
               'Tùy chọn — chụp ảnh hiện trường để Tour Manager xem sau.',
-              style: TextStyle(color: Colors.white38, fontSize: 12),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppTheme.onSurfaceVariant,
+              ),
             ),
           )
         else
@@ -891,7 +846,9 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                   return Stack(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusSm,
+                        ),
                         child: Image.file(
                           File(image.path),
                           width: 88,
@@ -910,7 +867,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
                                 ),
                           child: Container(
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.6),
+                              color: AppTheme.ink.withValues(alpha: 0.6),
                               shape: BoxShape.circle,
                             ),
                             padding: const EdgeInsets.all(2),
@@ -934,9 +891,8 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
 
   Widget _buildLabel(String text) => Text(
     text,
-    style: const TextStyle(
-      color: Colors.white70,
-      fontSize: 13,
+    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+      color: AppTheme.onSurfaceVariant,
       fontWeight: FontWeight.w600,
     ),
   );
@@ -950,21 +906,7 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
     controller: controller,
     maxLines: maxLines,
     validator: validator,
-    style: const TextStyle(color: Colors.white),
-    decoration: InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Colors.white38),
-      filled: true,
-      fillColor: const Color(0xFF1E2130),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFF7C3AED)),
-      ),
-    ),
+    decoration: InputDecoration(hintText: hint),
   );
 
   Widget _buildDropdown<T>({
@@ -975,15 +917,15 @@ class _CreateIncidentScreenState extends ConsumerState<CreateIncidentScreen> {
   }) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 14),
     decoration: BoxDecoration(
-      color: const Color(0xFF1E2130),
-      borderRadius: BorderRadius.circular(10),
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      border: Border.all(color: AppTheme.neutral200),
     ),
     child: DropdownButton<T>(
       value: value,
       isExpanded: true,
-      dropdownColor: const Color(0xFF1E2130),
       underline: const SizedBox(),
-      style: const TextStyle(color: Colors.white),
+      style: Theme.of(context).textTheme.bodyMedium,
       onChanged: onChanged,
       items: items
           .map(
@@ -1005,35 +947,43 @@ class _EmergencyBanner extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF9C27B0), Color(0xFFE91E63)],
-          ),
-          borderRadius: BorderRadius.circular(12),
+          color: AppTheme.errorContainer,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(color: AppTheme.accentRed.withValues(alpha: 0.3)),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.white, size: 28),
-            SizedBox(width: 12),
+            Icon(
+              Icons.warning_amber_rounded,
+              color: AppTheme.accentRed,
+              size: 28,
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '⚠ Mất liên lạc học sinh?',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
+                    'Mất liên lạc học sinh?',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: AppTheme.accentRed,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                   Text(
                     'Nhấn để báo cáo khẩn cấp ngay lập tức',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.accentRed.withValues(alpha: 0.85),
+                    ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.arrow_forward_ios, color: Colors.white70, size: 16),
+            Icon(
+              Icons.arrow_forward_ios,
+              color: AppTheme.accentRed.withValues(alpha: 0.7),
+              size: 16,
+            ),
           ],
         ),
       ),
@@ -1057,26 +1007,26 @@ class _SeveritySelector extends StatelessWidget {
             child: GestureDetector(
               onTap: () => onChanged(s),
               child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? s.color.withValues(alpha: 0.2)
-                      : const Color(0xFF1E2130),
-                  borderRadius: BorderRadius.circular(8),
+                      ? s.color.withValues(alpha: 0.14)
+                      : AppTheme.surfaceLow,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                   border: Border.all(
-                    color: isSelected ? s.color : Colors.transparent,
+                    color: isSelected ? s.color : AppTheme.neutral200,
                     width: 1.5,
                   ),
                 ),
                 child: Center(
                   child: Text(
                     s.label,
-                    style: TextStyle(
-                      color: isSelected ? s.color : Colors.white54,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: isSelected ? s.color : AppTheme.onSurfaceVariant,
                       fontWeight: isSelected
                           ? FontWeight.bold
                           : FontWeight.normal,
-                      fontSize: 12,
                     ),
                   ),
                 ),
@@ -1106,12 +1056,6 @@ class _DateTimePicker extends StatelessWidget {
           initialDate: initialDateTime,
           firstDate: DateTime.now().subtract(const Duration(days: 7)),
           lastDate: DateTime.now(),
-          builder: (ctx, child) => Theme(
-            data: Theme.of(ctx).copyWith(
-              colorScheme: const ColorScheme.dark(primary: Color(0xFF7C3AED)),
-            ),
-            child: child!,
-          ),
         );
         if (date == null || !context.mounted) return;
         final time = await showTimePicker(
@@ -1124,18 +1068,16 @@ class _DateTimePicker extends StatelessWidget {
         );
       },
       child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E2130),
-          borderRadius: BorderRadius.circular(10),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(color: AppTheme.neutral200),
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.schedule_rounded,
-              color: Color(0xFF7C3AED),
-              size: 20,
-            ),
+            Icon(Icons.schedule_rounded, color: AppTheme.primary, size: 20),
             const SizedBox(width: 10),
             Text(
               '${initialDateTime.day.toString().padLeft(2, '0')}/'
@@ -1143,10 +1085,14 @@ class _DateTimePicker extends StatelessWidget {
               '${initialDateTime.year}  '
               '${initialDateTime.hour.toString().padLeft(2, '0')}:'
               '${initialDateTime.minute.toString().padLeft(2, '0')}',
-              style: const TextStyle(color: Colors.white),
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
             const Spacer(),
-            const Icon(Icons.edit_rounded, color: Colors.white38, size: 16),
+            Icon(
+              Icons.edit_rounded,
+              color: AppTheme.onSurfaceVariant,
+              size: 16,
+            ),
           ],
         ),
       ),
@@ -1172,17 +1118,15 @@ class _StudentCheckBox extends StatelessWidget {
       width: 22,
       height: 22,
       decoration: BoxDecoration(
-        color: selected
-            ? const Color(0xFF7C3AED).withValues(alpha: 0.25)
-            : Colors.transparent,
+        color: selected ? AppTheme.primarySoft : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: selected ? const Color(0xFF7C3AED) : const Color(0xFF5A6078),
+          color: selected ? AppTheme.primary : AppTheme.neutral300,
           width: 1.5,
         ),
       ),
       child: selected
-          ? const Icon(Icons.check_rounded, size: 16, color: Color(0xFF7C3AED))
+          ? Icon(Icons.check_rounded, size: 16, color: AppTheme.primary)
           : null,
     );
   }

@@ -132,23 +132,12 @@ public class BookingServiceImpl implements BookingService {
             return;
         }
 
-        TourPackage tourPackage = tourPackageRepository
+        // Chỉ xác nhận gói PUBLISHED còn tồn tại. Không ép sĩ số theo min/maxCapacity
+        // (giữ cột DB làm tham khảo; tránh hard-limit gây kẹt nghiệp vụ).
+        tourPackageRepository
                 .findByIdAndStatus(req.getTourPackageId(), TourPackageStatus.PUBLISHED)
                 .orElseThrow(() -> new AppException("PKG_TOURPACKAGE_NOT_FOUND",
                         "Tour package not found or is not published", HttpStatus.NOT_FOUND));
-
-        int studentCount = req.getExpectedStudentCount();
-        Integer minCapacity = tourPackage.getMinCapacity();
-        Integer maxCapacity = tourPackage.getMaxCapacity();
-        if ((minCapacity != null && studentCount < minCapacity)
-                || (maxCapacity != null && studentCount > maxCapacity)) {
-            String range = minCapacity != null && maxCapacity != null
-                    ? minCapacity + "-" + maxCapacity
-                    : minCapacity != null ? "at least " + minCapacity : "at most " + maxCapacity;
-            throw new AppException("BKG_PACKAGE_CAPACITY_MISMATCH",
-                    "Expected student count must be " + range + " for the selected tour package",
-                    HttpStatus.BAD_REQUEST);
-        }
     }
 
     @Override

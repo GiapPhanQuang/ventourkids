@@ -57,7 +57,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      backgroundColor: AppTheme.surface,
+      backgroundColor: AppTheme.surfaceLight,
       body: Column(
         children: [
           AuthTopBar(
@@ -185,7 +185,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                         icon: const Icon(Icons.support_agent, size: 18),
                         label: const Text('Cần trợ giúp? Liên hệ Hỗ trợ'),
                         style: TextButton.styleFrom(
-                          foregroundColor: AppTheme.secondary,
+                          foregroundColor: AppTheme.primary,
                         ),
                       ),
                     ),
@@ -233,7 +233,7 @@ class _OtpBox extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: AppTheme.secondary, width: 2),
+            borderSide: const BorderSide(color: AppTheme.primary, width: 2),
           ),
         ),
       ),

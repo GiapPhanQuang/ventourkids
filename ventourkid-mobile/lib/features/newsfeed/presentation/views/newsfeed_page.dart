@@ -504,12 +504,14 @@ class _MediaFilterPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.surface,
-      borderRadius: BorderRadius.circular(8),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppTheme.outlineVariant),
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(color: AppTheme.neutral200),
+          boxShadow: AppTheme.shadowSm,
         ),
         clipBehavior: Clip.antiAlias,
         child: ExpansionTile(
@@ -810,6 +812,13 @@ class _NewsfeedTabs extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: SegmentedButton<_NewsfeedFilter>(
+        style: SegmentedButton.styleFrom(
+          backgroundColor: AppTheme.primarySoft,
+          foregroundColor: AppTheme.primary,
+          selectedBackgroundColor: AppTheme.primary,
+          selectedForegroundColor: Colors.white,
+          side: const BorderSide(color: AppTheme.primarySoft),
+        ),
         selected: {selected},
         onSelectionChanged: (values) {
           if (values.isEmpty) return;
@@ -859,13 +868,16 @@ class _NewsfeedCard extends StatelessWidget {
         : resolveMediaUrl(item.imageUrl!);
     final attachments = item.mediaAttachments;
     return Material(
-      color: AppTheme.surface,
-      borderRadius: BorderRadius.circular(8),
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppTheme.outlineVariant),
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          border: Border.all(color: AppTheme.neutral200),
+          boxShadow: AppTheme.shadowSm,
         ),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1711,8 +1723,9 @@ class _EmptyNewsfeed extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.outlineVariant),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        border: Border.all(color: AppTheme.neutral200),
+        boxShadow: AppTheme.shadowSm,
       ),
       child: const Column(
         children: [

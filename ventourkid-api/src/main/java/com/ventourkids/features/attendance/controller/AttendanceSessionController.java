@@ -10,10 +10,17 @@ import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
+import com.ventourkids.features.attendance.dto.PreTripChecklistResponse;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
+import com.ventourkids.features.attendance.dto.UpdatePreTripChecklistRequest;
+import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
+import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
+import com.ventourkids.features.attendance.dto.VehicleInspectionOtpRequest;
+import com.ventourkids.features.attendance.dto.VehicleInspectionOtpResponse;
 import com.ventourkids.features.attendance.security.AttendanceSecurityExpressions;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,9 +45,13 @@ import java.util.List;
 @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
 public class AttendanceSessionController {
     private final AttendanceSessionService attendanceSessionService;
+    private final VehicleInspectionService vehicleInspectionService;
 
-    public AttendanceSessionController(AttendanceSessionService attendanceSessionService) {
+    public AttendanceSessionController(
+            AttendanceSessionService attendanceSessionService,
+            VehicleInspectionService vehicleInspectionService) {
         this.attendanceSessionService = attendanceSessionService;
+        this.vehicleInspectionService = vehicleInspectionService;
     }
 
     @Operation(summary = "List active tours available for attendance")
@@ -83,6 +94,27 @@ public class AttendanceSessionController {
                 attendanceSessionService.getActiveTourItinerary(actorId(authentication), tourId));
     }
 
+    @Operation(summary = "Get pre-trip checklist before opening tour itinerary")
+    @GetMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> getPreTripChecklist(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist retrieved",
+                attendanceSessionService.getPreTripChecklist(actorId(authentication), tourId));
+    }
+
+    @Operation(summary = "Update pre-trip checklist ticks, notes and confirmation")
+    @PutMapping("/attendance/active-tours/{tourId}/pretrip-checklist")
+    public ApiResponse<PreTripChecklistResponse> updatePreTripChecklist(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody UpdatePreTripChecklistRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Pre-trip checklist updated",
+                attendanceSessionService.updatePreTripChecklist(actorId(authentication), tourId, request));
+    }
+
     @Operation(summary = "Mark a checkpoint complete for the guide's vehicle and advance to the next stop")
     @PostMapping("/attendance/active-tours/{tourId}/vehicles/{operationVehicleId}/checkpoints/{checkpointId}/complete")
     public ApiResponse<CompleteCheckpointResponse> completeCheckpoint(
@@ -94,6 +126,32 @@ public class AttendanceSessionController {
                 "Checkpoint completed",
                 attendanceSessionService.completeActiveTourCheckpoint(
                         actorId(authentication), tourId, operationVehicleId, checkpointId));
+    }
+
+    @Operation(summary = "Send OTP for teacher vehicle inspection confirmation")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicle-inspection/otp")
+    public ApiResponse<VehicleInspectionOtpResponse> sendVehicleInspectionOtp(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody VehicleInspectionOtpRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Vehicle inspection OTP sent",
+                vehicleInspectionService.sendOtp(
+                        actorId(authentication),
+                        tourId,
+                        request.planItemId(),
+                        request.operationVehicleId()));
+    }
+
+    @Operation(summary = "Confirm vehicle inspection checklist with OTP signature")
+    @PostMapping("/attendance/active-tours/{tourId}/vehicle-inspection/confirm")
+    public ApiResponse<VehicleInspectionConfirmResponse> confirmVehicleInspection(
+            @PathVariable UUID tourId,
+            @Valid @RequestBody VehicleInspectionConfirmRequest request,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Vehicle inspection confirmed",
+                vehicleInspectionService.confirm(actorId(authentication), tourId, request));
     }
 
     @Operation(summary = "List attendance sessions for an active attendance tour")

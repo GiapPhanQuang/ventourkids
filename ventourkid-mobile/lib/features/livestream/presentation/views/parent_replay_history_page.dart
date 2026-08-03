@@ -9,6 +9,7 @@ import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../data/models/livestream_replay_models.dart';
 
 /// Danh sách VOD replay của một tour — W-LS-03 mobile.
@@ -147,15 +148,11 @@ class _ReplaySessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dateLabel = _formatDate(session.endedAt ?? session.startedAt);
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.outlineVariant),
-      ),
-      child: InkWell(
-        onTap: onTap,
+    return ParentCard(
+      onTap: onTap,
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

@@ -310,6 +310,7 @@ function TourPackageDetailPage() {
   const [itineraryError, setItineraryError] = useState(null)
   const [removingItemId, setRemovingItemId] = useState(null)
   const [savingItemId, setSavingItemId] = useState(null)
+  const [committingDestination, setCommittingDestination] = useState(false)
 
   // Tags tab state
   const [allTags, setAllTags] = useState([])
@@ -730,6 +731,125 @@ function TourPackageDetailPage() {
       setItineraryError(error?.message || 'Lưu điểm dừng không thành công.')
     } finally {
       setSavingItemId(null)
+    }
+  }
+
+  const resetDestinationForm = () => {
+    setNewItemDestinationId('')
+    setActivityDrafts([])
+    setItineraryDrafts({})
+    setItineraryError(null)
+  }
+
+  const countItemsForActivity = (activity, items = itineraryItems) => items.filter((item) => (
+    item.kind === 'NORMAL'
+    && (
+      (activity.clientKey && item.activityClientKey === activity.clientKey)
+      || (!activity.clientKey && item.activityId === activity.id)
+    )
+  )).length
+
+  const onCommitDestinationToItinerary = async () => {
+    setItineraryError(null)
+    if (!newItemDestinationId) {
+      setItineraryError('Vui lòng chọn điểm đến.')
+      return
+    }
+    const destActivities = activities.filter((activity) => activity.destinationId === newItemDestinationId)
+    const unfinishedActivityDrafts = activityDrafts.filter((draft) => draft.destinationId === newItemDestinationId)
+    if (unfinishedActivityDrafts.length > 0) {
+      setItineraryError('Hãy hoàn tất hoặc huỷ các activity đang nhập trước khi thêm vào lịch trình.')
+      return
+    }
+    if (destActivities.length === 0) {
+      setItineraryError('Thêm ít nhất một activity trước khi thêm vào lịch trình.')
+      return
+    }
+
+    const pending = []
+    for (const activity of destActivities) {
+      const drafts = itineraryDrafts[activity.id] ?? []
+      if (drafts.length > 0) {
+        for (const draft of drafts) {
+          if (!draft.title?.trim()) {
+            setItineraryError('Vui lòng nhập tên cho mọi itinerary item còn trống.')
+            return
+          }
+          if (!draft.timeOfDay) {
+            setItineraryError('Vui lòng chọn giờ cho mọi itinerary item.')
+            return
+          }
+          pending.push({ activity, draft })
+        }
+      } else if (countItemsForActivity(activity) === 0) {
+        // Activity đã thiết kế nhưng chưa có item → tạo 1 bước lịch trình mặc định.
+        pending.push({
+          activity,
+          draft: {
+            title: activity.name,
+            description: activity.detail ?? '',
+            dayNo: 1,
+            timeOfDay: defaultTimeForKind('NORMAL'),
+          },
+        })
+      }
+    }
+
+    if (pending.length === 0) {
+      toast.message('Các hoạt động của điểm đến này đã có trong lịch trình.')
+      resetDestinationForm()
+      return
+    }
+
+    if (isNew) {
+      const selectedDestinationName = destinations.find((item) => item.id === newItemDestinationId)?.name ?? null
+      setItineraryItems((items) => {
+        const next = [...items]
+        for (const { activity, draft } of pending) {
+          next.push({
+            id: `tmp-${crypto.randomUUID()}`,
+            kind: 'NORMAL',
+            dayNo: draft.dayNo ?? 1,
+            timeOfDay: draft.timeOfDay,
+            title: draft.title.trim(),
+            description: draft.description?.trim() || null,
+            sortOrder: next.length,
+            activityId: activity?.clientKey ? null : activity?.id ?? null,
+            activityClientKey: activity?.clientKey ?? null,
+            activityName: activity.name,
+            destinationName: activity.destinationName ?? selectedDestinationName,
+          })
+        }
+        return next
+      })
+      resetDestinationForm()
+      toast.success('Đã thêm điểm đến vào lịch trình. Có thể chọn điểm đến khác.')
+      return
+    }
+
+    setCommittingDestination(true)
+    try {
+      let sortBase = itineraryItems.length
+      for (const { activity, draft } of pending) {
+        await addItineraryItem(id, {
+          dayNo: draft.dayNo ?? 1,
+          timeOfDay: draft.timeOfDay,
+          kind: 'NORMAL',
+          activityId: activity.id,
+          title: draft.title.trim(),
+          description: draft.description?.trim() || null,
+          sortOrder: sortBase,
+        })
+        sortBase += 1
+      }
+      const items = await listItineraryItems(id)
+      setItineraryItems(items)
+      resetDestinationForm()
+      toast.success('Đã thêm điểm đến vào lịch trình. Có thể chọn điểm đến khác.')
+    } catch (error) {
+      setItineraryError(error?.message || 'Thêm vào lịch trình không thành công.')
+    } finally {
+      setCommittingDestination(false)
     }
   }
 
@@ -1423,6 +1543,20 @@ function TourPackageDetailPage() {
                         />
                       </div>
                     ))}
+
+                    <div className="flex flex-col gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-neutral-400">
+                        Thêm điểm đến vào lịch trình bên dưới, rồi chọn điểm đến khác để tiếp tục.
+                      </p>
+                      <Button
+                        type="button"
+                        icon={<Plus size={14} />}
+                        disabled={!newItemDestinationId || visibleActivities.length === 0 || committingDestination}
+                        onClick={onCommitDestinationToItinerary}
+                      >
+                        {committingDestination ? 'Đang thêm...' : 'Thêm vào lịch trình'}
+                      </Button>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1632,7 +1766,7 @@ function TourPackageDetailPage() {
                 </div>
                 <div>
                   <p className="text-sm font-medium text-neutral-700">Chưa có điểm dừng nào</p>
-                  <p className="mt-1 text-xs text-neutral-400">Thêm điểm tham quan, đón hoặc trả học sinh ở trên.</p>
+                  <p className="mt-1 text-xs text-neutral-400">Thiết kế điểm dừng phía trên rồi bấm &quot;Thêm vào lịch trình&quot;.</p>
                 </div>
               </div>
             )}
