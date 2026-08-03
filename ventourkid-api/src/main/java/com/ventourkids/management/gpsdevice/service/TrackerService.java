@@ -18,4 +18,16 @@ public interface TrackerService {
     List<TrackerResponse> findAll(TrackerStatus statusFilter, String keyword);
 
     TrackerResponse changeStatus(UUID id, ChangeTrackerStatusRequest req, UUID actorAccountId);
+
+    /**
+     * Assignment lifecycle (not admin): AVAILABLE → IN_USE when a live tour assignment is created.
+     * No-op if already IN_USE. Rejects MAINTENANCE/LOST/RETIRED.
+     */
+    void markInUseForAssignment(UUID deviceId);
+
+    /**
+     * Assignment lifecycle (not admin): IN_USE → AVAILABLE after the last active assignment ends.
+     * Leaves MAINTENANCE/LOST/RETIRED untouched.
+     */
+    void markAvailableAfterRelease(UUID deviceId);
 }

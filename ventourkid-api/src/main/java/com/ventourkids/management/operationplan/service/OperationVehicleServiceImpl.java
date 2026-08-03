@@ -16,6 +16,7 @@ import com.ventourkids.features.tracking.service.TrackerAssignmentService;
 import com.ventourkids.management.gpsdevice.entity.Tracker;
 import com.ventourkids.management.gpsdevice.entity.TrackerStatus;
 import com.ventourkids.management.gpsdevice.repository.TrackerRepository;
+import com.ventourkids.management.gpsdevice.service.TrackerService;
 import com.ventourkids.management.operationplan.dto.AssignAccompanyingVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignStudentVehicleRequest;
 import com.ventourkids.management.operationplan.dto.AssignVehicleGuideRequest;
@@ -64,6 +65,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
     private final BookingRosterAccompanyingRepository accompanyingRepository;
     private final TourGuideProfileRepository tourGuideProfileRepository;
     private final TrackerRepository trackerRepository;
+    private final TrackerService trackerService;
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final TrackerAssignmentService trackerAssignmentService;
     private final OperationResourceAvailabilityService resourceAvailabilityService;
@@ -76,6 +78,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
             BookingRosterAccompanyingRepository accompanyingRepository,
             TourGuideProfileRepository tourGuideProfileRepository,
             TrackerRepository trackerRepository,
+            TrackerService trackerService,
             TrackerAssignmentRepository trackerAssignmentRepository,
             TrackerAssignmentService trackerAssignmentService,
             OperationResourceAvailabilityService resourceAvailabilityService) {
@@ -87,6 +90,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         this.accompanyingRepository = accompanyingRepository;
         this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.trackerRepository = trackerRepository;
+        this.trackerService = trackerService;
         this.trackerAssignmentRepository = trackerAssignmentRepository;
         this.trackerAssignmentService = trackerAssignmentService;
         this.resourceAvailabilityService = resourceAvailabilityService;
@@ -180,6 +184,7 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                 throw new AppException("TGD_GUIDE_NOT_ACTIVE",
                         "Cannot assign an inactive tour guide", HttpStatus.UNPROCESSABLE_ENTITY);
             }
+            resourceAvailabilityService.validateGuide(planId, req.getTourGuideProfileId());
         }
         vehicle.setTourGuideProfileId(req.getTourGuideProfileId());
         return toResponse(vehicleRepository.save(vehicle));
@@ -208,6 +213,12 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         Tracker tracker = trackerRepository.findByDeviceCode(code)
                 .orElseThrow(() -> new AppException("TRK_DEVICE_NOT_FOUND",
                         "Tracker not found", HttpStatus.NOT_FOUND));
+        // Heal orphaned IN_USE (no live assignment) left by older completes.
+        if (tracker.getStatus() == TrackerStatus.IN_USE
+                && trackerAssignmentRepository.findByDeviceIdAndActiveTrue(tracker.getId()).isEmpty()) {
+            trackerService.markAvailableAfterRelease(tracker.getId());
+            tracker = trackerRepository.findById(tracker.getId()).orElse(tracker);
+        }
         if (tracker.getStatus() != TrackerStatus.AVAILABLE) {
             String detail = tracker.getStatus() == TrackerStatus.IN_USE
                     ? "Tracker '" + code + "' is currently in use and cannot be assigned"
@@ -259,11 +270,17 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
         }
     }
 
-    /** Stops telemetry while preserving the reservation stored on operation_vehicles. */
+    /**
+     * Stops live telemetry for the plan and returns registry trackers to AVAILABLE
+     * so they can be reserved on a new tour. Keeps {@code operation_vehicles.tracker_device_code}
+     * for audit history (COMPLETED/CANCELLED plans are ignored by resource conflict checks).
+     */
     @Transactional
     public void deactivatePlanTrackers(UUID planId) {
-        for (OperationVehicle vehicle : vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)) {
-            releaseVehicleTrackerAssignments(vehicle.getId());
+        List<TrackerAssignment> active = trackerAssignmentRepository
+                .findByOperationPlanIdAndActiveTrue(planId);
+        for (TrackerAssignment assignment : active) {
+            trackerAssignmentService.unassignTracker(assignment.getId());
         }
     }
 

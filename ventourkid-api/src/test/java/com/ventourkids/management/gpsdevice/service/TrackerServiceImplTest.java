@@ -217,11 +217,46 @@ class TrackerServiceImplTest {
         assertThat(keyword.getValue()).isEqualTo("%vtk%");
     }
 
-    // TRK-TC-009 — enum đúng 4 giá trị, KHÔNG có IN_USE/ASSIGNED (kiểm tra âm tính theo thiết kế)
+    // TRK-TC-009 — enum gồm IN_USE (assignment lifecycle) + 4 registry admin values
     @Test
-    void trackerStatus_shouldHaveExactlyFourRegistryValues() {
+    void trackerStatus_shouldIncludeInUseForAssignmentLifecycle() {
         assertThat(TrackerStatus.values()).containsExactlyInAnyOrder(
-                TrackerStatus.AVAILABLE, TrackerStatus.MAINTENANCE, TrackerStatus.LOST, TrackerStatus.RETIRED);
-        assertThat(TrackerStatus.values()).hasSize(4);
+                TrackerStatus.AVAILABLE, TrackerStatus.IN_USE,
+                TrackerStatus.MAINTENANCE, TrackerStatus.LOST, TrackerStatus.RETIRED);
+        assertThat(TrackerStatus.values()).hasSize(5);
+    }
+
+    @Test
+    void markInUseForAssignment_fromAvailable_setsInUse() {
+        Tracker t = makeTracker(TrackerStatus.AVAILABLE);
+        when(trackerRepository.findById(t.getId())).thenReturn(Optional.of(t));
+        when(trackerRepository.save(any(Tracker.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.markInUseForAssignment(t.getId());
+
+        assertThat(t.getStatus()).isEqualTo(TrackerStatus.IN_USE);
+        verify(eventPublisher).publishEvent(any(TrackerEvents.StatusChanged.class));
+    }
+
+    @Test
+    void markAvailableAfterRelease_fromInUse_setsAvailable() {
+        Tracker t = makeTracker(TrackerStatus.IN_USE);
+        when(trackerRepository.findById(t.getId())).thenReturn(Optional.of(t));
+        when(trackerRepository.save(any(Tracker.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.markAvailableAfterRelease(t.getId());
+
+        assertThat(t.getStatus()).isEqualTo(TrackerStatus.AVAILABLE);
+    }
+
+    @Test
+    void markAvailableAfterRelease_leavesMaintenanceUntouched() {
+        Tracker t = makeTracker(TrackerStatus.MAINTENANCE);
+        when(trackerRepository.findById(t.getId())).thenReturn(Optional.of(t));
+
+        service.markAvailableAfterRelease(t.getId());
+
+        assertThat(t.getStatus()).isEqualTo(TrackerStatus.MAINTENANCE);
+        verify(trackerRepository, never()).save(any());
     }
 }

@@ -49,6 +49,14 @@ public class OperationResourceAvailabilityService {
         }
     }
 
+    public void validateGuide(UUID planId, UUID tourGuideProfileId) {
+        Window candidate = requireWindow(planId);
+        for (OperationVehicle other : vehicleRepository.findByTourGuideProfileId(tourGuideProfileId)) {
+            rejectIfConflicting(planId, candidate, other, "tour guide",
+                    tourGuideProfileId != null ? tourGuideProfileId.toString() : null);
+        }
+    }
+
     /** Re-check when a draft begins reserving resources (APPROVED/READY). */
     public void validatePlanResources(OperationPlan plan) {
         List<OperationVehicle> vehicles = vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(plan.getId());
