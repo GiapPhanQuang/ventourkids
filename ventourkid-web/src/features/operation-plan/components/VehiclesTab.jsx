@@ -6,7 +6,6 @@ import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
-import { useAuthStore } from '../../auth/store/authStore'
 import RosterImportModal from '../../roster/components/RosterImportModal'
 import { rosterApi } from '../../roster/api/rosterApi'
 import { assignStudentToVehicle } from '../api/operationPlanApi'
@@ -139,11 +138,8 @@ function VehicleDetail({
   const [gpsAssignments, setGpsAssignments] = useState([])
   const [gpsTarget, setGpsTarget] = useState(null)
   const [authRecords, setAuthRecords] = useState([])
-  const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [studentForm, setStudentForm] = useState({ open: false, mode: 'create', studentId: null })
   const canEditRoster = Boolean(canEdit && plan.bookingId && !plan.rosterLockedAt)
-
-  const user = useAuthStore((state) => state.user)
 
   const planGuides = useMemo(
     () => accompanying.filter((a) => a.participantRole === 'TOUR_GUIDE'),
@@ -192,31 +188,8 @@ function VehicleDetail({
     return map
   }, [authRecords])
 
-  const selectedStudentsForAuth = useMemo(
-    () => students.filter((s) => selectedIds.has(s.id)),
-    [students, selectedIds],
-  )
-
-  const toggleSelect = (id) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const toggleSelectAll = () => {
-    if (selectedIds.size === students.length) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(students.map((s) => s.id)))
-    }
-  }
-
   useEffect(() => {
     void loadAuthRecords()
-    setSelectedIds(new Set())
   }, [loadAuthRecords, vehicle.id])
 
   const loadGps = useCallback(async () => {
@@ -658,7 +631,7 @@ function VehicleDetail({
 
         {planGuides.length === 0 ? (
           <p className="mt-3 text-sm text-neutral-500">
-            Chưa có HDV trong chuyến — thêm ở tab &quot;Hướng dẫn viên&quot; trước.
+            Chưa có HDV trong chuyến — thêm ở tab &quot;Tài nguyên&quot; trước.
           </p>
         ) : guidesOnVehicle.length === 0 ? (
           <p className="mt-3 text-sm text-neutral-500">Chưa xếp HDV nào lên xe này.</p>
@@ -829,7 +802,7 @@ function VehicleDetail({
         )}
         <p className="mt-2 text-[11px] text-neutral-400">
           Cột Khuôn mặt = dữ liệu enroll (Đủ/Thiếu), khác trạng thái consent do phụ huynh tự xác nhận.
-          GPS cá nhân cần consent GPS + lý do khi gán. Tracker xe gán ở phần trên.
+          GPS xe là điều khoản vận hành bắt buộc của chuyến đi; tracker xe được gán ở phần trên.
           Booking: {bookingLabel(booking) || plan.bookingId}
         </p>
       </Card>
@@ -875,6 +848,7 @@ function VehiclesTab({
   canEdit,
   canImport = canEdit,
   reload,
+  stage = 'all',
 }) {
   const [registryVehicles, setRegistryVehicles] = useState([])
   const [trackers, setTrackers] = useState([])
@@ -914,6 +888,10 @@ function VehiclesTab({
   const seatsShort = plan.vehicles?.length > 0 && studentTotalActive > 0 && totalSeats < studentTotalActive
   const unassigned = Math.max(0, (studentTotalActive || 0) - assigned)
   const faceMissing = Math.max(0, (studentTotalActive || 0) - (faceEnrolledCount || 0))
+  const showRoster = stage === 'roster' || stage === 'all'
+  const showSeating = stage === 'seating' || stage === 'all'
+  const showResources = stage === 'resources' || stage === 'all'
+  const showVehicleGrid = showSeating || showResources
 
   const handleCreate = async () => {
     if (!newType.trim()) return
@@ -964,15 +942,17 @@ function VehiclesTab({
             : ''}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <LockRosterButton
-            plan={plan}
-            booking={booking}
-            canEdit={canEdit}
-            studentCount={studentTotalActive}
-            contractedCount={contractedCount}
-            reload={reload}
-          />
-          {canImport && !plan.rosterLockedAt ? (
+          {showRoster ? (
+            <LockRosterButton
+              plan={plan}
+              booking={booking}
+              canEdit={canEdit}
+              studentCount={studentTotalActive}
+              contractedCount={contractedCount}
+              reload={reload}
+            />
+          ) : null}
+          {showRoster && canImport && !plan.rosterLockedAt ? (
             <Button
               variant="dark"
               size="sm"
@@ -986,7 +966,7 @@ function VehiclesTab({
         </div>
       </div>
 
-      {countDiffers ? (
+      {showRoster && countDiffers ? (
         <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
           <AlertTriangle size={15} className="shrink-0" />
           Sĩ số đã import ({studentTotalActive}) khác sĩ số theo hợp đồng ({contractedCount}).
@@ -994,28 +974,37 @@ function VehiclesTab({
         </div>
       ) : null}
 
-      {seatsShort ? (
+      {showSeating && seatsShort ? (
         <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
           <AlertTriangle size={15} />
           Tổng sức chứa ({totalSeats} ghế) chưa đủ cho {studentTotalActive} học sinh.
         </div>
       ) : null}
 
-      {unassigned > 0 ? (
+      {showSeating && unassigned > 0 ? (
         <div className="rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
           Có {unassigned} học sinh chưa được gán xe — kiểm tra cột &quot;Số xe&quot; trong file import.
         </div>
       ) : null}
 
-      {faceMissing > 0 ? (
+      {showRoster && faceMissing > 0 ? (
         <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
           <ScanFace size={14} className="shrink-0" />
           {faceMissing} học sinh còn thiếu dữ liệu khuôn mặt ({faceEnrolledCount}/{studentTotalActive} đã đủ).
-          Mở từng xe để xem chi tiết từng em.
+          Hoàn tất dữ liệu trước khi chuyển sang tab Đồng thuận.
         </div>
       ) : null}
 
-      {canEdit ? (
+      {showRoster && !showVehicleGrid ? (
+        <Card className="border-blue-100 bg-blue-50/50">
+          <p className="text-sm font-medium text-slate-900">Hoàn tất danh sách trước</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Import danh sách, đối chiếu sĩ số và khoá danh sách. Sang tab <strong>Phân xe</strong> để xếp học sinh vào xe.
+          </p>
+        </Card>
+      ) : null}
+
+      {showSeating && canEdit ? (
         <Card className="flex flex-wrap items-end gap-3">
           <label className="text-xs text-neutral-500">
             Loại xe (thêm thủ công)
@@ -1047,19 +1036,19 @@ function VehiclesTab({
         </Card>
       ) : null}
 
-      {(plan.vehicles || []).length > 0 ? (
+      {showVehicleGrid && (plan.vehicles || []).length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(plan.vehicles || []).map((v) => (
             <VehicleCard key={v.id} vehicle={v} accompanying={accompanying} onOpen={(vehicle) => setSelectedVehicleId(vehicle.id)} />
           ))}
         </div>
-      ) : (
+      ) : showVehicleGrid ? (
         <EmptyState
           icon={Bus}
           title="Chưa có danh sách phân xe"
           description="Import một file danh sách học sinh có cột Số xe / Loại Xe — hệ thống tạo xe và gán học sinh."
           action={
-            canImport && !plan.rosterLockedAt ? (
+            showRoster && canImport && !plan.rosterLockedAt ? (
               <Button
                 variant="dark"
                 size="sm"
@@ -1072,7 +1061,7 @@ function VehiclesTab({
             ) : null
           }
         />
-      )}
+      ) : null}
 
       <RosterImportModal
         open={importOpen}

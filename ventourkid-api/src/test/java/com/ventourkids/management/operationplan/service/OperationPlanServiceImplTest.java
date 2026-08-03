@@ -493,9 +493,10 @@ class OperationPlanServiceImplTest {
         UUID lead = UUID.randomUUID();
         OperationPlan plan = makePlan(OperationPlanStatus.APPROVED, lead);
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(readyValidator.check(plan)).thenReturn(new ReadyCheckResponse(false,
-                List.of(new com.ventourkids.management.operationplan.dto.ReadyGateResult(
+        when(readyValidator.check(plan)).thenReturn(ReadyCheckResponse.of(
+                List.of(com.ventourkids.management.operationplan.dto.ReadyGateResult.of(
                         "G11-roster", false, "Danh sách chưa chốt")),
+                List.of(),
                 List.of()));
 
         AppException ex = assertThrows(AppException.class,
@@ -513,7 +514,7 @@ class OperationPlanServiceImplTest {
         UUID actorAccountId = UUID.randomUUID();
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(operationPlanRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(readyValidator.check(plan)).thenReturn(new ReadyCheckResponse(true, List.of(), List.of()));
+        when(readyValidator.check(plan)).thenReturn(ReadyCheckResponse.of(List.of(), List.of(), List.of()));
 
         operationPlanService.lockToReady(plan.getId(), actorAccountId, lead, false);
 
@@ -679,7 +680,7 @@ class OperationPlanServiceImplTest {
     void checkReady_doesNotMutateStatus() {
         OperationPlan plan = makePlan(OperationPlanStatus.APPROVED, null);
         when(operationPlanRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
-        when(readyValidator.check(plan)).thenReturn(new ReadyCheckResponse(true, List.of(), List.of()));
+        when(readyValidator.check(plan)).thenReturn(ReadyCheckResponse.of(List.of(), List.of(), List.of()));
 
         operationPlanService.checkReady(plan.getId());
 

@@ -5,6 +5,7 @@ import com.ventourkids.management.operationplan.dto.CreatePrepTaskRequest;
 import com.ventourkids.management.operationplan.dto.OperationPrepTaskResponse;
 import com.ventourkids.management.operationplan.dto.UpdatePrepTaskStatusRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskCategory;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskSource;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
@@ -85,6 +86,47 @@ public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
         task.setUpdatedAt(Instant.now());
         planRepository.save(plan);
         return toResponse(task);
+    }
+
+    @Override
+    @Transactional
+    public int seedDefaultPrepTasksIfEmpty(UUID planId) {
+        OperationPlan plan = getPlanOrThrow(planId);
+        if (plan.getPrepTasks() != null && !plan.getPrepTasks().isEmpty()) {
+            return 0;
+        }
+        Instant now = Instant.now();
+        List<OperationPrepTaskItem> seeded = List.of(
+                seededTask("Xác nhận sĩ số và chốt danh sách", "Đối chiếu hợp đồng, import roster, xác nhận BR-55 và lock roster.",
+                        OperationPrepTaskCategory.STAFF, true, now),
+                seededTask("Phân xe và kiểm tra sức chứa", "Xếp học sinh/người đi kèm đủ chỗ trên từng xe.",
+                        OperationPrepTaskCategory.STAFF, true, now),
+                seededTask("Gán tracker GPS cho xe đang chở HS", "Mỗi xe có học sinh phải có thiết bị GPS trước READY.",
+                        OperationPrepTaskCategory.OTHER, true, now),
+                seededTask("Xếp hướng dẫn viên lên từng xe", "Mỗi xe đang chở học sinh phải có HDV ACTIVE.",
+                        OperationPrepTaskCategory.STAFF, true, now),
+                seededTask("Rà soát lịch trình và toạ độ", "Bổ sung toạ độ checkpoint; xác nhận dị ứng nếu có bữa MEAL.",
+                        OperationPrepTaskCategory.EXPERIENCE, true, now),
+                seededTask("Theo dõi đồng thuận khuôn mặt", "Theo dõi phụ huynh phản hồi consent face (không chặn READY).",
+                        OperationPrepTaskCategory.MEDIA, false, now));
+        plan.getPrepTasks().addAll(seeded);
+        planRepository.save(plan);
+        return seeded.size();
+    }
+
+    private OperationPrepTaskItem seededTask(
+            String title, String description, OperationPrepTaskCategory category, boolean important, Instant now) {
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
+        task.setId(UUID.randomUUID());
+        task.setTitle(title);
+        task.setDescription(description);
+        task.setCategory(category);
+        task.setImportant(important);
+        task.setSource(OperationPrepTaskSource.SEEDED);
+        task.setStatus(OperationPrepTaskStatus.TODO);
+        task.setCreatedAt(now);
+        task.setUpdatedAt(now);
+        return task;
     }
 
     private OperationPlan getPlanOrThrow(UUID planId) {

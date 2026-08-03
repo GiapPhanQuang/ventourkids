@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   Flag,
   LayoutDashboard,
+  MailCheck,
   MapPin,
   Shield,
   StickyNote,
@@ -28,18 +29,22 @@ export const WORKFLOW_STEPS = [
 ]
 
 /** Workspace tabs with icons + logical grouping (divider between groups). */
-export function buildWorkspaceTabs({ includeInsurance, includeClosing }) {
+export function buildWorkspaceTabs({ includeInsurance, includeClosing, includeConsent = true }) {
   const tabs = [
-    { id: 'Tổng quan', icon: LayoutDashboard, group: 'start' },
+    { id: 'Tiến độ', icon: LayoutDashboard, group: 'start' },
+    { id: 'Danh sách', icon: Users, group: 'route' },
+    { id: 'Phân xe', icon: Bus, group: 'route' },
+    { id: 'Tài nguyên', icon: UserCog, group: 'route' },
     { id: 'Lịch trình', icon: MapPin, group: 'route' },
-    { id: 'Danh sách phân xe', icon: Bus, group: 'route' },
-    { id: 'Hướng dẫn viên', icon: UserCog, group: 'people' },
-    { id: 'Lưu ý đặc biệt', icon: StickyNote, group: 'people' },
     { id: 'Người đi kèm', icon: Users, group: 'people' },
+    { id: 'Lưu ý đặc biệt', icon: StickyNote, group: 'people' },
     { id: 'Chuẩn bị', icon: ClipboardCheck, group: 'launch' },
   ]
   if (includeInsurance) {
     tabs.push({ id: 'Bảo hiểm', icon: Shield, group: 'launch' })
+  }
+  if (includeConsent) {
+    tabs.push({ id: 'Đồng thuận', icon: MailCheck, group: 'launch' })
   }
   tabs.push({ id: 'Sẵn sàng', icon: ClipboardCheck, group: 'launch' })
   if (includeClosing) {

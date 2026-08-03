@@ -5,7 +5,6 @@ import { toast } from 'sonner'
 import Button from '../../../shared/components/ui/Button'
 import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
-import Tabs from '../../../shared/components/ui/Tabs'
 import { useAuthStore } from '../../auth/store/authStore'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import { getOperationPlan, reviewOperationPlan } from '../api/operationPlanApi'
@@ -17,9 +16,11 @@ import {
   formatImportedVsContracted,
   resolveContractedStudentCount,
 } from '../utils/rosterContractCount'
-import OverviewTab from '../components/OverviewTab'
+import ProgressHubTab from '../components/ProgressHubTab'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
+import OpPlanTabs from '../components/OpPlanTabs'
+import { buildWorkspaceTabs } from '../components/opPlanUi'
 
 const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
 const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
@@ -29,24 +30,14 @@ const NotesTab = lazy(() => import('../components/NotesTab'))
 const PrepTasksTab = lazy(() => import('../components/PrepTasksTab'))
 const InsuranceTab = lazy(() => import('../components/InsuranceTab'))
 const ReadyCheckTab = lazy(() => import('../components/ReadyCheckTab'))
-
-const BASE_TABS = [
-  'Tổng quan',
-  'Lịch trình',
-  'Danh sách phân xe',
-  'Hướng dẫn viên',
-  'Lưu ý đặc biệt',
-  'Người đi kèm',
-  'Chuẩn bị',
-  'Sẵn sàng',
-]
+const ClosingTab = lazy(() => import('../components/ClosingTab'))
 
 function OperationPlanReviewPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
-  const [tab, setTab] = useState('Tổng quan')
+  const [tab, setTab] = useState('Tiến độ')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
   const [proposal, setProposal] = useState(null)
@@ -121,7 +112,11 @@ function OperationPlanReviewPage() {
 
   if (loading || !plan) return <OpPlanPageSkeleton />
 
-  const TABS = plan.rosterLockedAt ? [...BASE_TABS, 'Bảo hiểm'] : BASE_TABS
+  const workspaceTabs = buildWorkspaceTabs({
+    includeInsurance: Boolean(plan.rosterLockedAt),
+    includeConsent: Boolean(plan.rosterLockedAt),
+    includeClosing: ['IN_PROGRESS', 'COMPLETED'].includes(plan.status),
+  })
   const tabProps = {
     plan,
     booking,
@@ -132,6 +127,7 @@ function OperationPlanReviewPage() {
     canVerify: canVerifyInsurance,
     studentTotalActive,
     faceEnrolledCount,
+    onNavigateTab: setTab,
     onStatsChange: ({ totalActive, faceEnrolledCount: enrolled }) => {
       if (totalActive != null) setStudentTotalActive(totalActive)
       if (enrolled != null) setFaceEnrolledCount(enrolled)
@@ -153,8 +149,6 @@ function OperationPlanReviewPage() {
         actions={<StatusPill status={plan.status} label={STATUS_LABELS[plan.status]} />}
       />
       <BookingSummaryHeader booking={booking} />
-      {plan.rosterLockedAt ? <ConsentStatusPanel plan={plan} canDispatch /> : null}
-
       {isInReview && (
         <div className="mb-6 space-y-2">
           {showReturnForm && (
@@ -177,18 +171,26 @@ function OperationPlanReviewPage() {
         </div>
       )}
 
-      <Tabs tabs={TABS} active={tab} onChange={setTab} />
+      <OpPlanTabs tabs={workspaceTabs} active={tab} onChange={setTab} />
       <div className="mt-6">
-        {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
+        {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
         <Suspense fallback={<OpPlanTabSkeleton />}>
           {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-          {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
-          {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
+          {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
+          {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
+          {tab === 'Tài nguyên' && (
+            <div className="space-y-6">
+              <VehiclesTab {...tabProps} stage="resources" />
+              <GuideAssignmentTab {...tabProps} />
+            </div>
+          )}
           {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
           {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
           {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
           {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
+          {tab === 'Đồng thuận' && plan.rosterLockedAt && <ConsentStatusPanel plan={plan} />}
           {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+          {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
         </Suspense>
       </div>
     </>

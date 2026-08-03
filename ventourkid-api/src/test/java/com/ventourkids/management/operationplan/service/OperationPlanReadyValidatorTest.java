@@ -1,5 +1,6 @@
 package com.ventourkids.management.operationplan.service;
 
+import com.ventourkids.features.facevector.service.FaceEnrollmentStatusQuery;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.RosterStatus;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -64,6 +66,10 @@ class OperationPlanReadyValidatorTest {
     private InsuranceReadyGate insuranceReadyGate;
     @Mock
     private MealAllergyReadyGate mealAllergyReadyGate;
+    @Mock
+    private FaceEnrollmentStatusQuery faceEnrollmentStatusQuery;
+    @Mock
+    private JdbcTemplate jdbcTemplate;
 
     private OperationReadyGateProperties gateProperties;
     private OperationPlanReadyValidator validator;
@@ -83,9 +89,14 @@ class OperationPlanReadyValidatorTest {
                 guideAssignmentCoverageService,
                 gateProperties,
                 insuranceReadyGate,
-                mealAllergyReadyGate);
+                mealAllergyReadyGate,
+                faceEnrollmentStatusQuery,
+                jdbcTemplate);
         guideProfileId = UUID.randomUUID();
         vehicleId = UUID.randomUUID();
+        lenient().when(faceEnrollmentStatusQuery.countEnrolledActive(any())).thenReturn(0L);
+        lenient().when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class), any()))
+                .thenReturn(0L);
     }
 
     private OperationPlan makePlan() {
@@ -416,6 +427,26 @@ class OperationPlanReadyValidatorTest {
         ReadyCheckResponse result = validator.check(plan);
 
         assertThat(gate(result, "G17-meal").passed()).isFalse();
+    }
+
+    @Test
+    void check_enrichesNextActionAndSoftSignals() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        plan.setRosterLockedAt(null);
+        when(faceEnrollmentStatusQuery.countEnrolledActive(plan.getId())).thenReturn(3L);
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class), any()))
+                .thenReturn(2L);
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(result.nextAction()).isNotNull();
+        assertThat(result.nextAction().code()).isEqualTo("G11-roster");
+        assertThat(result.nextAction().fixTab()).isEqualTo("Danh sách");
+        assertThat(result.nextAction().stage()).isEqualTo("ROSTER");
+        assertThat(result.softSignals()).extracting(com.ventourkids.management.operationplan.dto.ReadySoftSignal::code)
+                .contains("FACE_ENROLLMENT", "CONSENT_PENDING");
     }
 
     private com.ventourkids.management.operationplan.dto.ReadyGateResult gate(ReadyCheckResponse response,

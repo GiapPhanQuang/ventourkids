@@ -28,7 +28,7 @@ import {
   resolveContractedStudentCount,
   rosterCountDiffers,
 } from '../utils/rosterContractCount'
-import OverviewTab from '../components/OverviewTab'
+import ProgressHubTab from '../components/ProgressHubTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
 import OpPlanTabs from '../components/OpPlanTabs'
@@ -54,7 +54,7 @@ function OperationPlanWorkspacePage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
-  const [tab, setTab] = useState('Tổng quan')
+  const [tab, setTab] = useState('Tiến độ')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
   const [proposal, setProposal] = useState(null)
@@ -168,6 +168,7 @@ function OperationPlanWorkspacePage() {
     return buildWorkspaceTabs({
       includeInsurance: Boolean(plan.rosterLockedAt),
       includeClosing,
+      includeConsent: Boolean(plan.rosterLockedAt),
     }).map((t) =>
       t.id === 'Chuẩn bị' && importantPending > 0 ? { ...t, badge: importantPending } : t,
     )
@@ -189,6 +190,7 @@ function OperationPlanWorkspacePage() {
     accompanying,
     reload,
     canEdit,
+    canOperate: true,
     canVerify: canVerifyInsurance,
     canOverrideCompletion: canVerifyInsurance,
     studentTotalActive,
@@ -288,8 +290,6 @@ function OperationPlanWorkspacePage() {
         </OpPlanAlertBanner>
       ) : null}
 
-      {plan.rosterLockedAt ? <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} /> : null}
-
       {showOpsLinks ? (
         <OpPlanAlertBanner variant="ops" title="Vận hành thời gian thực">
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -299,17 +299,6 @@ function OperationPlanWorkspacePage() {
             <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tours/${plan.id}/livestream`}>
               Livestream
             </Link>
-            {canStart ? (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
-                onClick={handleStart}
-                disabled={starting}
-              >
-                {starting ? <InlineSpinner size={12} /> : null}
-                {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
-              </button>
-            ) : null}
             {showClosing ? (
               <button
                 type="button"
@@ -326,15 +315,24 @@ function OperationPlanWorkspacePage() {
       <OpPlanTabs tabs={workspaceTabs} active={tab} onChange={setTab} />
 
       <div className="mt-6" role="tabpanel">
-        {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
+        {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
         <Suspense fallback={<OpPlanTabSkeleton />}>
           {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-          {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
-          {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
+          {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
+          {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
+          {tab === 'Tài nguyên' && (
+            <div className="space-y-6">
+              <VehiclesTab {...tabProps} stage="resources" />
+              <GuideAssignmentTab {...tabProps} />
+            </div>
+          )}
           {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
           {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
           {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
           {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
+          {tab === 'Đồng thuận' && plan.rosterLockedAt && (
+            <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} />
+          )}
           {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
           {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
         </Suspense>
