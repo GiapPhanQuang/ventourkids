@@ -72,6 +72,13 @@ public class AuthorizationRecordService {
         authorizationRecordRepository.supersedeActive(
                 plan.getId(), rosterStudentId, AuthorizationScope.FACE_ATTENDANCE, now);
 
+        Map<String, Object> proof = new java.util.LinkedHashMap<>();
+        proof.put("verificationMethod", "PARENT_MOBILE_FACE_ENROLLMENT");
+        proof.put("verifiedAt", now.toString());
+        if (StringUtils.hasText(confirmationNote)) {
+            proof.put("confirmationNote", confirmationNote.trim());
+        }
+
         AuthorizationRecord row = new AuthorizationRecord();
         row.setOperationPlanId(plan.getId());
         row.setRosterStudentId(rosterStudentId);
@@ -84,6 +91,7 @@ public class AuthorizationRecordService {
                 : "Parent revoked face attendance enrollment in mobile app");
         row.setConfirmedBy(parentAccountId);
         row.setConfirmedAt(now);
+        row.setConsentProof(proof);
         return toResponse(authorizationRecordRepository.save(row));
     }
 

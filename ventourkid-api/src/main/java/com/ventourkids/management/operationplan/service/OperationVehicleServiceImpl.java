@@ -369,6 +369,15 @@ public class OperationVehicleServiceImpl implements OperationVehicleService {
                         "Cannot activate tracker '" + code + "' for vehicle slot: " + ex.getMessage(),
                         HttpStatus.CONFLICT);
             } catch (DataIntegrityViolationException ex) {
+                String root = ex.getMostSpecificCause() != null
+                        ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+                if (root != null && root.contains("gps_devices_device_status_check")) {
+                    throw new AppException("OPPLAN_TRACKER_STATUS_CONSTRAINT",
+                            "Tracker '" + code
+                                    + "' cannot be marked IN_USE: DB check gps_devices_device_status_check "
+                                    + "is missing IN_USE. Apply V84__gps_devices_device_status_in_use.sql.",
+                            HttpStatus.CONFLICT);
+                }
                 throw new AppException("OPPLAN_TRACKER_STILL_ACTIVE",
                         "Tracker '" + code + "' still has an active assignment. Unassign it from the other tour first.",
                         HttpStatus.CONFLICT);
