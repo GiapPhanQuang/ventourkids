@@ -52,12 +52,25 @@ Chạy local:
 docker compose --profile face up --build insightface
 ```
 
-Cấu hình Spring Boot:
+Kiểm tra service từ máy host:
+
+```bash
+curl http://localhost:8088/health
+```
+
+Cấu hình Spring Boot khi chạy backend trực tiếp trên máy local:
 
 ```properties
 INSIGHTFACE_ENABLED=true
-INSIGHTFACE_BASE_URL=http://insightface:8088
+INSIGHTFACE_BASE_URL=http://localhost:8088
+INSIGHTFACE_DOCKER_BASE_URL=http://insightface:8088
+INSIGHTFACE_FALLBACK_BASE_URLS=http://host.docker.internal:8088,http://localhost:8088
 ```
+
+Khi backend chạy trong Docker Compose, `docker-compose.yml` tự override
+`INSIGHTFACE_BASE_URL=http://insightface:8088`. Nếu service name không dùng
+được vì InsightFace chạy ở compose project/container khác, backend sẽ fallback
+qua `host.docker.internal:8088` rồi `localhost:8088`.
 
 Ngưỡng liên quan:
 
