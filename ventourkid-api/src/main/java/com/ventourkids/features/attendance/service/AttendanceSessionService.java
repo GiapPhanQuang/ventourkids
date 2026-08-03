@@ -70,7 +70,7 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class AttendanceSessionService {
-    private static final List<String> VALID_FINAL_STATUSES = List.of("PENDING", "PRESENT", "ABSENT", "LATE");
+    private static final List<String> VALID_FINAL_STATUSES = List.of("PENDING", "PRESENT", "ABSENT");
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -1195,6 +1195,35 @@ public class AttendanceSessionService {
                     continue;
                 }
 
+                if ("ATTENDANCE_SESSION_CLOSE".equals(type)) {
+                    UUID sessionId = parsePayloadUuid(command.payload(), "attendanceSessionId");
+                    try {
+                        CloseAttendanceSessionResponse closed = closeSession(actorId, sessionId);
+                        Map<String, Object> closeValue = new LinkedHashMap<>();
+                        closeValue.put("attendanceSessionId", closed.sessionId());
+                        closeValue.put("status", closed.status());
+                        closeValue.put("closedAt", closed.closedAt());
+                        closeValue.put("summary", closed.summary());
+                        synced++;
+                        commandResults.add(new OfflineSyncResponse.CommandResult(
+                                command.clientMutationId(),
+                                type,
+                                "SYNCED",
+                                null,
+                                null,
+                                closed.closedAt(),
+                                closeValue));
+                    } catch (AppException ex) {
+                        if ("ATT-003".equals(ex.getCode())) {
+                            synced++;
+                            commandResults.add(OfflineSyncResponse.CommandResult.synced(command.clientMutationId(), type));
+                        } else {
+                            throw ex;
+                        }
+                    }
+                    continue;
+                }
+
                 if ("TRACKER_REPLACEMENT".equals(type)) {
                     ReplaceTrackerRequest replaceRequest = objectMapper.convertValue(
                             command.payload(),
@@ -1228,6 +1257,7 @@ public class AttendanceSessionService {
                         null,
                         Map.of("supportedTypes", List.of(
                                 "ATTENDANCE_MARK",
+                                "ATTENDANCE_SESSION_CLOSE",
                                 "INCIDENT_CREATE",
                                 "CHECKPOINT_COMPLETE",
                                 "TRACKER_REPLACEMENT"))));
@@ -1235,6 +1265,22 @@ public class AttendanceSessionService {
         }
 
         return new OfflineSyncResponse(synced, conflicts, results, commandResults);
+    }
+
+    private UUID parsePayloadUuid(Map<String, Object> payload, String key) {
+        Object raw = payload.get(key);
+        if (raw == null || !StringUtils.hasText(raw.toString())) {
+            throw new AppException("OFFLINE_COMMAND_INVALID",
+                    "Offline command is missing required payload field: " + key,
+                    HttpStatus.BAD_REQUEST);
+        }
+        try {
+            return UUID.fromString(raw.toString());
+        } catch (IllegalArgumentException ex) {
+            throw new AppException("OFFLINE_COMMAND_INVALID",
+                    "Offline command payload field is not a valid UUID: " + key,
+                    HttpStatus.BAD_REQUEST);
+        }
     }
 
     private OfflineSyncResponse.RecordResult syncOfflineAttendanceRecord(
@@ -1785,6 +1831,9 @@ public class AttendanceSessionService {
 
     private String normalizeFinalStatus(String finalStatus) {
         String normalized = finalStatus == null ? "" : finalStatus.trim().toUpperCase(Locale.ROOT);
+        if ("LATE".equals(normalized)) {
+            normalized = "ABSENT";
+        }
         if (!VALID_FINAL_STATUSES.contains(normalized) || "PENDING".equals(normalized)) {
             throw new AppException("ATT-007", "Invalid final attendance status", HttpStatus.BAD_REQUEST);
         }

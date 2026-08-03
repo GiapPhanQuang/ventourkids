@@ -46,10 +46,9 @@ class ParentDashboardMapper {
   }
 
   static ParentPostTourHistory mapTourHistoryRow(Map<String, dynamic> row) {
-    final tourId =
-        (row['tour_id'] ?? row['tourId'] ?? '').toString();
-    final tourName =
-        (row['tour_name'] ?? row['tourName'] ?? 'Chuyến tham quan').toString();
+    final tourId = (row['tour_id'] ?? row['tourId'] ?? '').toString();
+    final tourName = (row['tour_name'] ?? row['tourName'] ?? 'Chuyến tham quan')
+        .toString();
     final dateRaw = row['date'] ?? row['desired_tour_date'];
     final attendance =
         (row['attendance_status'] ?? row['attendanceStatus'] ?? 'PENDING')
@@ -74,9 +73,8 @@ class ParentDashboardMapper {
       case 'PRESENT':
         return 'Có mặt';
       case 'ABSENT':
-        return 'Vắng';
       case 'LATE':
-        return 'Đi muộn';
+        return 'Vắng';
       default:
         return status;
     }
@@ -142,7 +140,8 @@ class ParentDashboardMapper {
       locationSummary:
           fallback?.locationSummary ??
           'Vị trí chi tiết sẽ hiển thị khi tour đang diễn ra.',
-      currentCheckpoint: currentTour.currentCheckpointName?.trim().isNotEmpty == true
+      currentCheckpoint:
+          currentTour.currentCheckpointName?.trim().isNotEmpty == true
           ? currentTour.currentCheckpointName!.trim()
           : (fallback?.currentCheckpoint ?? 'Chưa có dữ liệu'),
       nextCheckpoint: currentTour.nextCheckpointName?.trim().isNotEmpty == true

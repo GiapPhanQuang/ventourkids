@@ -267,6 +267,7 @@ class AttendanceSessionDraft {
     required this.startedAt,
     this.sessionName,
     this.sessionType,
+    this.closedAt,
   });
 
   final String sessionId;
@@ -279,6 +280,7 @@ class AttendanceSessionDraft {
   final DateTime startedAt;
   final String? sessionName;
   final String? sessionType;
+  final DateTime? closedAt;
 
   factory AttendanceSessionDraft.fromJson(Map<String, dynamic> json) {
     return AttendanceSessionDraft(
@@ -292,6 +294,7 @@ class AttendanceSessionDraft {
       startedAt: _parseDate(json['startedAt']) ?? DateTime.now().toUtc(),
       sessionName: json['sessionName']?.toString(),
       sessionType: json['sessionType']?.toString(),
+      closedAt: _parseDate(json['closedAt']),
     );
   }
 
@@ -307,6 +310,7 @@ class AttendanceSessionDraft {
       'startedAt': startedAt.toUtc().toIso8601String(),
       'sessionName': sessionName,
       'sessionType': sessionType,
+      'closedAt': closedAt?.toUtc().toIso8601String(),
     };
   }
 }
@@ -441,9 +445,84 @@ class OfflineAttendanceMark {
       'attendanceSessionId': attendanceSessionId,
       'planItemId': planItemId,
       'rosterStudentId': rosterStudentId,
-      'finalStatus': finalStatus,
+      'finalStatus': finalStatus.toUpperCase() == 'LATE'
+          ? 'ABSENT'
+          : finalStatus,
       'recordedAt': recordedAt.toUtc().toIso8601String(),
       'reason': reason,
+    };
+  }
+}
+
+class OfflineSyncCommand {
+  const OfflineSyncCommand({
+    required this.localId,
+    required this.clientMutationId,
+    required this.type,
+    required this.clientCreatedAt,
+    required this.payload,
+    this.syncResult,
+  });
+
+  final String localId;
+  final String clientMutationId;
+  final String type;
+  final DateTime clientCreatedAt;
+  final Map<String, dynamic> payload;
+  final String? syncResult;
+
+  bool get isPendingSync => syncResult == null;
+
+  String get syncKey => clientMutationId;
+
+  factory OfflineSyncCommand.fromJson(Map<String, dynamic> json) {
+    final payload = json['payload'];
+    return OfflineSyncCommand(
+      localId: json['localId']?.toString() ?? '',
+      clientMutationId: json['clientMutationId']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      clientCreatedAt:
+          _parseDate(json['clientCreatedAt']) ?? DateTime.now().toUtc(),
+      payload: payload is Map<String, dynamic>
+          ? payload
+          : payload is Map
+          ? Map<String, dynamic>.from(payload)
+          : const {},
+      syncResult: json['syncResult']?.toString(),
+    );
+  }
+
+  OfflineSyncCommand copyWith({
+    Map<String, dynamic>? payload,
+    String? syncResult,
+  }) {
+    return OfflineSyncCommand(
+      localId: localId,
+      clientMutationId: clientMutationId,
+      type: type,
+      clientCreatedAt: clientCreatedAt,
+      payload: payload ?? this.payload,
+      syncResult: syncResult,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'localId': localId,
+      'clientMutationId': clientMutationId,
+      'type': type,
+      'clientCreatedAt': clientCreatedAt.toUtc().toIso8601String(),
+      'payload': payload,
+      'syncResult': syncResult,
+    };
+  }
+
+  Map<String, dynamic> toSyncJson() {
+    return {
+      'clientMutationId': clientMutationId,
+      'type': type,
+      'clientCreatedAt': clientCreatedAt.toUtc().toIso8601String(),
+      'payload': payload,
     };
   }
 }
@@ -453,18 +532,26 @@ class OfflineSyncSummary {
     required this.synced,
     required this.conflicts,
     required this.records,
+    required this.commands,
   });
 
   final int synced;
   final int conflicts;
   final List<OfflineSyncRecordResult> records;
+  final List<OfflineSyncCommandResult> commands;
 
   factory OfflineSyncSummary.empty() {
-    return const OfflineSyncSummary(synced: 0, conflicts: 0, records: []);
+    return const OfflineSyncSummary(
+      synced: 0,
+      conflicts: 0,
+      records: [],
+      commands: [],
+    );
   }
 
   factory OfflineSyncSummary.fromJson(Map<String, dynamic> json) {
     final records = json['records'];
+    final commands = json['commands'];
     return OfflineSyncSummary(
       synced: int.tryParse(json['synced']?.toString() ?? '') ?? 0,
       conflicts: int.tryParse(json['conflicts']?.toString() ?? '') ?? 0,
@@ -474,6 +561,37 @@ class OfflineSyncSummary {
                 .map(OfflineSyncRecordResult.fromJson)
                 .toList()
           : const [],
+      commands: commands is List
+          ? commands
+                .whereType<Map<String, dynamic>>()
+                .map(OfflineSyncCommandResult.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class OfflineSyncCommandResult {
+  const OfflineSyncCommandResult({
+    required this.clientMutationId,
+    required this.type,
+    required this.result,
+    this.conflictCode,
+  });
+
+  final String clientMutationId;
+  final String type;
+  final String result;
+  final String? conflictCode;
+
+  String get syncKey => clientMutationId;
+
+  factory OfflineSyncCommandResult.fromJson(Map<String, dynamic> json) {
+    return OfflineSyncCommandResult(
+      clientMutationId: json['clientMutationId']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      result: json['result']?.toString() ?? 'UNKNOWN',
+      conflictCode: json['conflictCode']?.toString(),
     );
   }
 }

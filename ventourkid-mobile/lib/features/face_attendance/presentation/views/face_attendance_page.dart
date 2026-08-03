@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
+import '../../../../features/attendance/presentation/widgets/pre_trip_checklist_view.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/services/mobile_face_embedding_service.dart';
@@ -45,6 +46,8 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   List<AttendanceStudent> _students = const [];
   List<AttendanceSessionSummary> _sessions = const [];
   AttendanceSessionDraft? _activeSession;
+  PreTripChecklist? _preTripChecklist;
+  String? _userRole;
   String? _selectedTourId;
   String? _selectedCheckpointId;
   String? _selectedVehicleId;
@@ -56,6 +59,9 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
   bool _loadingTours = true;
   bool _loadingCheckpoints = false;
   bool _loadingStudents = false;
+  bool _checkingPreTrip = false;
+  bool _savingPreTrip = false;
+  bool _showPreTripChecklist = false;
   bool _processing = false;
   int _scanRound = 0;
   String? _message;
@@ -86,7 +92,151 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       });
       return;
     }
+    final role = (await ref.read(routeGuardsProvider).userRole)?.toUpperCase();
+    if (!mounted) return;
+    setState(() => _userRole = role);
+    if (_requiresTeacherPreTripChecklist) {
+      await _loadTeacherPreTripChecklistGate(loadAttendanceWhenConfirmed: true);
+      return;
+    }
     await _loadTours();
+  }
+
+  bool get _requiresTeacherPreTripChecklist => _userRole == 'TEACHER';
+
+  Future<void> _loadTeacherPreTripChecklistGate({
+    bool loadAttendanceWhenConfirmed = false,
+  }) async {
+    final tourId = _selectedTourId ?? widget.initialTourId;
+    if (tourId == null || tourId.isEmpty) {
+      await _loadTours();
+      return;
+    }
+    setState(() {
+      _checkingPreTrip = true;
+      _loadingTours = true;
+      _error = null;
+    });
+    try {
+      final checklist = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .getPreTripChecklist(tourId);
+      if (!mounted) return;
+      setState(() {
+        _preTripChecklist = checklist;
+        _showPreTripChecklist = !checklist.confirmed;
+        _checkingPreTrip = false;
+        _loadingTours = !checklist.confirmed;
+      });
+      if (checklist.confirmed &&
+          (loadAttendanceWhenConfirmed ||
+              _tours.isEmpty ||
+              _selectedTour == null)) {
+        await _loadTours();
+      } else if (!checklist.confirmed) {
+        setState(() => _loadingTours = false);
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _checkingPreTrip = false;
+        _loadingTours = false;
+        _error = _friendlyError(
+          error,
+          fallback: 'Chưa tải được checklist trước chuyến.',
+        );
+      });
+    }
+  }
+
+  void _updatePreTripItem(String itemId, {bool? checked, String? note}) {
+    final checklist = _preTripChecklist;
+    if (checklist == null) return;
+    setState(() {
+      _preTripChecklist = checklist.copyWith(
+        confirmed: checklist.confirmed && checked != false,
+        items: checklist.items
+            .map(
+              (item) => item.id == itemId
+                  ? item.copyWith(checked: checked, note: note)
+                  : item,
+            )
+            .toList(),
+      );
+    });
+  }
+
+  Future<void> _savePreTripChecklist({required bool confirm}) async {
+    final checklist = _preTripChecklist;
+    final tourId = _selectedTourId ?? widget.initialTourId;
+    if (checklist == null ||
+        tourId == null ||
+        tourId.isEmpty ||
+        _savingPreTrip) {
+      return;
+    }
+    if (confirm && !checklist.requiredItemsDone) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Vui lòng tick đủ các mục bắt buộc trước khi điểm danh khuôn mặt.',
+            ),
+          ),
+        );
+      return;
+    }
+
+    setState(() => _savingPreTrip = true);
+    try {
+      final updated = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .updatePreTripChecklist(
+            tourId: tourId,
+            items: checklist.items,
+            confirm: confirm,
+          );
+      if (!mounted) return;
+      setState(() {
+        _preTripChecklist = updated;
+        _showPreTripChecklist = confirm ? !updated.confirmed : true;
+      });
+      if (confirm && updated.confirmed) {
+        if (_tours.isEmpty || _selectedTour == null) {
+          await _loadTours();
+        } else {
+          await _reloadRoster();
+        }
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              _friendlyError(
+                error,
+                fallback: 'Chưa lưu được checklist trước chuyến.',
+              ),
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _savingPreTrip = false);
+      }
+    }
+  }
+
+  void _openPreTripChecklist() {
+    if (!_requiresTeacherPreTripChecklist) return;
+    if (_preTripChecklist == null || _checkingPreTrip) {
+      Future.microtask(_loadTeacherPreTripChecklistGate);
+      return;
+    }
+    setState(() => _showPreTripChecklist = true);
   }
 
   Future<void> _reloadRoster() async {
@@ -479,6 +629,11 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
       }
     } on Object catch (error) {
       if (!mounted) return;
+      if (_looksOffline(error)) {
+        await _deleteQuietly(file.path);
+        await _switchToOfflineFaceAttendance();
+        return;
+      }
       _setError(_friendlyError(error, fallback: 'Chưa điểm danh được.'));
     } finally {
       if (mounted) {
@@ -544,6 +699,59 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         topK: 1,
       );
     }
+  }
+
+  Future<void> _switchToOfflineFaceAttendance() async {
+    final tourId = _selectedTourId ?? widget.initialTourId;
+    final checkpointId = _selectedCheckpointId ?? widget.initialCheckpointId;
+    final vehicleId = _selectedVehicleId ?? widget.initialVehicleId;
+    final planItemId = _activeSession?.planItemId.isNotEmpty == true
+        ? _activeSession!.planItemId
+        : _checkpoints
+              .where((checkpoint) => checkpoint.checkpointId == checkpointId)
+              .firstOrNull
+              ?.planItemId;
+
+    if (tourId == null ||
+        tourId.isEmpty ||
+        checkpointId == null ||
+        checkpointId.isEmpty ||
+        vehicleId == null ||
+        vehicleId.isEmpty ||
+        planItemId == null ||
+        planItemId.isEmpty) {
+      _setError(
+        'Thiết bị mất mạng nhưng chưa đủ dữ liệu cache để chuyển sang điểm danh offline.',
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Thiết bị mất mạng. Đang chuyển sang điểm danh khuôn mặt offline.',
+          ),
+        ),
+      );
+    context.pushReplacement(
+      Uri(
+        path: '/attendance/offline',
+        queryParameters: {
+          'tourId': tourId,
+          'planItemId': planItemId,
+          'checkpointId': checkpointId,
+          'vehicleId': vehicleId,
+          'mode': 'face',
+          'autoStart': 'true',
+          'fromItinerary': 'true',
+          if ((_activeSession?.sessionName ?? '').trim().isNotEmpty)
+            'sessionName': _activeSession!.sessionName!.trim(),
+        },
+      ).toString(),
+    );
   }
 
   Future<void> _resetScan() async {
@@ -643,7 +851,13 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
 
   @override
   Widget build(BuildContext context) {
+    final showTeacherChecklist =
+        _requiresTeacherPreTripChecklist &&
+        _showPreTripChecklist &&
+        _preTripChecklist != null;
     final canScan =
+        !showTeacherChecklist &&
+        !_checkingPreTrip &&
         !_loadingTours &&
         !_loadingCheckpoints &&
         !_loadingStudents &&
@@ -659,6 +873,14 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
         leading: buildAppBackLeading(context),
         title: const Text('Điểm danh khuôn mặt'),
         actions: [
+          if (_requiresTeacherPreTripChecklist)
+            IconButton(
+              tooltip: 'Checklist trước chuyến',
+              onPressed: _checkingPreTrip || _processing
+                  ? null
+                  : _openPreTripChecklist,
+              icon: const Icon(Icons.fact_check_outlined),
+            ),
           IconButton(
             tooltip: 'Trợ lý AI',
             onPressed: () => context.push('/ai-assistant'),
@@ -666,7 +888,11 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           ),
           IconButton(
             tooltip: 'Tải lại roster',
-            onPressed: _loadingStudents || _processing ? null : _reloadRoster,
+            onPressed: _loadingStudents || _checkingPreTrip || _processing
+                ? null
+                : (_requiresTeacherPreTripChecklist && _showPreTripChecklist
+                      ? _loadTeacherPreTripChecklistGate
+                      : _reloadRoster),
             icon: _loadingStudents
                 ? const SizedBox.square(
                     dimension: 20,
@@ -681,57 +907,79 @@ class _FaceAttendancePageState extends ConsumerState<FaceAttendancePage> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _AttendanceContextPanel(
-                  tourLabel: _tourDisplayName,
-                  checkpointLabel: _checkpointDisplayLabel,
-                  vehicleLabel: _vehicleDisplayLabel,
-                  loadingCheckpoints: _loadingCheckpoints,
-                ),
-                const SizedBox(height: 16),
-                if (_attendanceResult == null && !_processing)
-                  LiveFaceCapturePanel(
-                    key: ValueKey('attendance-$_scanRound'),
-                    faceService: ref.watch(mobileFaceEmbeddingServiceProvider),
-                    pose: MobileFacePose.center,
-                    enabled: canScan,
-                    normalizeCapture: !Platform.isAndroid,
-                    title: 'Tự quét khuôn mặt',
-                    subtitle:
-                        'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',
-                    onCaptured: _onAutoCaptured,
+            child: _checkingPreTrip
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 180),
+                      Center(child: CircularProgressIndicator()),
+                    ],
+                  )
+                : showTeacherChecklist
+                ? PreTripChecklistView(
+                    checklist: _preTripChecklist!,
+                    saving: _savingPreTrip,
+                    onChanged: _updatePreTripItem,
+                    onSaveDraft: () => _savePreTripChecklist(confirm: false),
+                    onConfirm: () => _savePreTripChecklist(confirm: true),
+                    onBack: _preTripChecklist!.confirmed
+                        ? () => setState(() => _showPreTripChecklist = false)
+                        : null,
+                    backLabel: 'Quay lại điểm danh',
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _AttendanceContextPanel(
+                        tourLabel: _tourDisplayName,
+                        checkpointLabel: _checkpointDisplayLabel,
+                        vehicleLabel: _vehicleDisplayLabel,
+                        loadingCheckpoints: _loadingCheckpoints,
+                      ),
+                      const SizedBox(height: 16),
+                      if (_attendanceResult == null && !_processing)
+                        LiveFaceCapturePanel(
+                          key: ValueKey('attendance-$_scanRound'),
+                          faceService: ref.watch(
+                            mobileFaceEmbeddingServiceProvider,
+                          ),
+                          pose: MobileFacePose.center,
+                          enabled: canScan,
+                          normalizeCapture: !Platform.isAndroid,
+                          title: 'Tự quét khuôn mặt',
+                          subtitle:
+                              'Đưa một học sinh vào khung. ML Kit tự chụp khi mặt ổn định, backend sẽ gọi InsightFace để nhận diện.',
+                          onCaptured: _onAutoCaptured,
+                        ),
+                      if (_processing) ...[
+                        const SizedBox(height: 12),
+                        _ProcessingStatusCard(message: _message),
+                        const SizedBox(height: 8),
+                        const LinearProgressIndicator(),
+                      ],
+                      if (_loadingStudents) ...[
+                        const SizedBox(height: 12),
+                        const LinearProgressIndicator(),
+                      ],
+                      if (_capturedFile != null && !_processing) ...[
+                        const SizedBox(height: 12),
+                        _CapturedImagePreview(file: _capturedFile!),
+                      ],
+                      const SizedBox(height: 16),
+                      if (_message != null && !_processing)
+                        _ResultBanner.success(_message!),
+                      if (_error != null) _ResultBanner.error(_error!),
+                      if (_attendanceResult != null) ...[
+                        _AttendanceResultView(student: matchedStudent),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _resetScan,
+                          icon: const Icon(Icons.camera_alt_outlined),
+                          label: const Text('Quét học sinh tiếp theo'),
+                        ),
+                      ],
+                    ],
                   ),
-                if (_processing) ...[
-                  const SizedBox(height: 12),
-                  _ProcessingStatusCard(message: _message),
-                  const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
-                ],
-                if (_loadingStudents) ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                ],
-                if (_capturedFile != null && !_processing) ...[
-                  const SizedBox(height: 12),
-                  _CapturedImagePreview(file: _capturedFile!),
-                ],
-                const SizedBox(height: 16),
-                if (_message != null && !_processing)
-                  _ResultBanner.success(_message!),
-                if (_error != null) _ResultBanner.error(_error!),
-                if (_attendanceResult != null) ...[
-                  _AttendanceResultView(student: matchedStudent),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: _resetScan,
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Quét học sinh tiếp theo'),
-                  ),
-                ],
-              ],
-            ),
           ),
         ),
       ),
@@ -1100,6 +1348,17 @@ bool _shouldFallbackToImageCapture(Object error) {
       normalized.contains('landmark') ||
       normalized.contains('align face') ||
       normalized.contains('embedding');
+}
+
+bool _looksOffline(Object error) {
+  final text = error.toString().toLowerCase();
+  return text.contains('socketexception') ||
+      text.contains('connection') ||
+      text.contains('timed out') ||
+      text.contains('network') ||
+      text.contains('failed host lookup') ||
+      text.contains('connection refused') ||
+      text.contains('connection reset');
 }
 
 bool _hasText(String? value) => value != null && value.trim().isNotEmpty;
