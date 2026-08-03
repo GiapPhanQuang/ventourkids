@@ -179,19 +179,23 @@ class TourMediaComment {
     required this.id,
     required this.accountId,
     required this.content,
+    this.authorName,
     this.createdAt,
   });
 
   final String id;
   final String accountId;
   final String content;
+  final String? authorName;
   final DateTime? createdAt;
 
   factory TourMediaComment.fromJson(Map<String, dynamic> json) {
+    final authorName = _firstString(json, ['authorName', 'author_name']);
     return TourMediaComment(
       id: _firstString(json, ['id']),
       accountId: _firstString(json, ['accountId', 'account_id']),
       content: _firstString(json, ['content']),
+      authorName: authorName.isEmpty ? null : authorName,
       createdAt: DateTime.tryParse(
         _firstString(json, ['createdAt', 'created_at']),
       ),

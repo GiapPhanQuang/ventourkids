@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +12,6 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/entities/newsfeed_item.dart';
-import '../../domain/entities/newsfeed_metadata.dart';
 
 enum _NewsfeedFilter { all, media, blog }
 
@@ -35,8 +36,9 @@ class NewsfeedPage extends ConsumerStatefulWidget {
 }
 
 class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
-  late Future<List<NewsfeedItem>> _future;
-  Map<String, NewsfeedItemMetadata> _metadata = const {};
+  List<NewsfeedItem> _items = const [];
+  bool _loading = true;
+  bool _loadFailed = false;
   _NewsfeedFilter _filter = _NewsfeedFilter.all;
   AttendanceStudent? _selectedStudent;
   String? _mediaError;
@@ -73,15 +75,10 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
       _filterStudentId?.trim().isNotEmpty == true ||
       _filterStudentName?.trim().isNotEmpty == true;
 
-  String get _actorLabel => widget.actorLabel?.trim().isNotEmpty == true
-      ? widget.actorLabel!.trim()
-      : 'Bạn';
-
   @override
   void initState() {
     super.initState();
-    _future = _load();
-    Future.microtask(_loadMetadata);
+    Future.microtask(_reload);
     Future.microtask(_loadActorScope);
     if (_hasTourId) {
       Future.microtask(_loadFilterOptions);
@@ -137,12 +134,25 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     });
   }
 
-  Future<void> _loadMetadata() async {
-    final metadata = await ref
-        .read(newsfeedMetadataLocalDataSourceProvider)
-        .getAll();
-    if (!mounted) return;
-    setState(() => _metadata = metadata);
+  Future<void> _reload() async {
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final items = await _load();
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _loading = false;
+      });
+    } on Object catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadFailed = true;
+        _loading = false;
+      });
+    }
   }
 
   Future<List<NewsfeedItem>> _load() async {
@@ -219,11 +229,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     return 'Chưa tải được ảnh chuyến đi. Kéo xuống để thử lại.';
   }
 
-  Future<void> _refresh() async {
-    final next = _load();
-    setState(() => _future = next);
-    await Future.wait([next, _loadMetadata()]);
-  }
+  Future<void> _refresh() => _reload();
 
   Future<void> _pickStudent() async {
     final selected = await showModalBottomSheet<AttendanceStudent>(
@@ -237,32 +243,32 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     setState(() {
       _selectedStudent = selected;
       _filter = _NewsfeedFilter.media;
-      _future = _load();
     });
+    unawaited(_reload());
   }
 
   void _clearStudent() {
     setState(() {
       _selectedStudent = null;
       if (!_hasMediaFilter) _filter = _NewsfeedFilter.all;
-      _future = _load();
     });
+    unawaited(_reload());
   }
 
   void _setCheckpoint(String? checkpointId) {
     setState(() {
       _selectedCheckpointId = checkpointId;
       if (checkpointId != null) _filter = _NewsfeedFilter.media;
-      _future = _load();
     });
+    unawaited(_reload());
   }
 
   void _setActivity(String? activityId) {
     setState(() {
       _selectedActivityId = activityId;
       if (activityId != null) _filter = _NewsfeedFilter.media;
-      _future = _load();
     });
+    unawaited(_reload());
   }
 
   void _resetFilters() {
@@ -271,26 +277,63 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
       _selectedCheckpointId = null;
       _selectedActivityId = null;
       _filter = _NewsfeedFilter.all;
-      _future = _load();
     });
+    unawaited(_reload());
   }
 
-  NewsfeedItemMetadata _metadataFor(String itemId) {
-    return _metadata[itemId] ?? const NewsfeedItemMetadata();
-  }
-
-  void _setMetadata(String itemId, NewsfeedItemMetadata metadata) {
+  /// Thay bản ghi trong danh sách đang hiển thị bằng bản mới server trả về,
+  /// không tải lại cả feed để tránh nhảy vị trí cuộn.
+  void _replaceItem(NewsfeedItem updated) {
     setState(() {
-      _metadata = {..._metadata, itemId: metadata};
+      _items = _items
+          .map((item) => item.id == updated.id ? updated : item)
+          .toList();
     });
+  }
+
+  Future<NewsfeedItem> _sendToggleLike(NewsfeedItem item) async {
+    if (item.kind == NewsfeedItemKind.media) {
+      final media = await ref
+          .read(mediaRemoteDataSourceProvider)
+          .toggleLike(mediaId: item.serverId);
+      return item.copyWith(
+        interactions: NewsfeedInteractions.fromMedia(media.interactions),
+      );
+    }
+    final post = await ref
+        .read(newsfeedRemoteDataSourceProvider)
+        .toggleBlogLike(postId: item.serverId);
+    return item.copyWith(interactions: post.interactions);
+  }
+
+  Future<NewsfeedItem> _sendComment(NewsfeedItem item, String text) async {
+    if (item.kind == NewsfeedItemKind.media) {
+      final media = await ref
+          .read(mediaRemoteDataSourceProvider)
+          .addComment(mediaId: item.serverId, content: text);
+      return item.copyWith(
+        interactions: NewsfeedInteractions.fromMedia(media.interactions),
+      );
+    }
+    final post = await ref
+        .read(newsfeedRemoteDataSourceProvider)
+        .addBlogComment(postId: item.serverId, content: text);
+    return item.copyWith(interactions: post.interactions);
   }
 
   Future<void> _toggleLike(NewsfeedItem item) async {
-    final metadata = await ref
-        .read(newsfeedMetadataLocalDataSourceProvider)
-        .toggleLike(item.id);
-    if (!mounted) return;
-    _setMetadata(item.id, metadata);
+    try {
+      final updated = await _sendToggleLike(item);
+      if (!mounted) return;
+      _replaceItem(updated);
+    } on Object catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Không gửi được lượt thích.')),
+        );
+    }
   }
 
   Future<void> _shareItem(NewsfeedItem item) async {
@@ -305,31 +348,21 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
         ].join('\n\n'),
       ),
     );
-    final metadata = await ref
-        .read(newsfeedMetadataLocalDataSourceProvider)
-        .recordShare(item.id);
-    if (!mounted) return;
-    _setMetadata(item.id, metadata);
   }
 
   Future<void> _showComments(NewsfeedItem item) async {
-    final metadata = _metadataFor(item.id);
-    final next = await showModalBottomSheet<NewsfeedItemMetadata>(
+    final updated = await showModalBottomSheet<NewsfeedItem>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppTheme.surfaceLowest,
       builder: (context) => _CommentsSheet(
         item: item,
-        metadata: metadata,
-        actorLabel: _actorLabel,
-        onSubmit: (text) => ref
-            .read(newsfeedMetadataLocalDataSourceProvider)
-            .addComment(itemId: item.id, authorLabel: _actorLabel, text: text),
+        onSubmit: (text) => _sendComment(item, text),
       ),
     );
-    if (!mounted || next == null) return;
-    _setMetadata(item.id, next);
+    if (!mounted || updated == null) return;
+    _replaceItem(updated);
   }
 
   List<NewsfeedItem> _applyFilter(List<NewsfeedItem> items) {
@@ -352,80 +385,76 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
         backgroundColor: AppTheme.surface,
         elevation: 0,
       ),
-      body: SafeArea(
-        child: FutureBuilder<List<NewsfeedItem>>(
-          future: _future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final items = _applyFilter(snapshot.data ?? const []);
-            return RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                children: [
-                  _NewsfeedTabs(
-                    selected: _filter,
-                    onChanged: (value) => setState(() => _filter = value),
-                  ),
-                  if (_hasTourId) ...[
-                    const SizedBox(height: 12),
-                    _MediaFilterPanel(
-                      checkpoints: _checkpoints,
-                      activities: _activities,
-                      selectedCheckpointId: _selectedCheckpointId,
-                      selectedActivityId: _selectedActivityId,
-                      student: _selectedStudent,
-                      canPickStudent: _canPickStudent,
-                      onCheckpointChanged: _setCheckpoint,
-                      onActivityChanged: _setActivity,
-                      onPickStudent: _pickStudent,
-                      onClearStudent: _clearStudent,
-                      onResetAll: _resetFilters,
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  if (snapshot.hasError)
-                    const _FeedBanner(
-                      icon: Icons.wifi_off_outlined,
-                      text: 'Chưa tải được newsfeed. Kéo xuống để thử lại.',
-                    ),
-                  if (_mediaError != null)
-                    _FeedBanner(
-                      icon: Icons.no_photography_outlined,
-                      text: _mediaError!,
-                    ),
-                  if (!_hasTourId)
-                    const _FeedBanner(
-                      icon: Icons.info_outline_rounded,
-                      text: 'Chưa có tour đang hoạt động, đang hiển thị blog.',
-                    ),
-                  if (items.isEmpty && _selectedStudent != null)
-                    _FeedBanner(
-                      icon: Icons.face_retouching_natural_outlined,
-                      text:
-                          'Chưa có ảnh đã duyệt nào nhận diện được ${_selectedStudent!.fullName} '
-                          'trong chuyến đi này.',
-                    )
-                  else if (items.isEmpty)
-                    const _EmptyNewsfeed()
-                  else
-                    for (final item in items) ...[
-                      _NewsfeedCard(
-                        item: item,
-                        metadata: _metadataFor(item.id),
-                        onLike: () => _toggleLike(item),
-                        onShare: () => _shareItem(item),
-                        onComment: () => _showComments(item),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                ],
+      body: SafeArea(child: _buildBody()),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_loading && _items.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final items = _applyFilter(_items);
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          _NewsfeedTabs(
+            selected: _filter,
+            onChanged: (value) => setState(() => _filter = value),
+          ),
+          if (_hasTourId) ...[
+            const SizedBox(height: 12),
+            _MediaFilterPanel(
+              checkpoints: _checkpoints,
+              activities: _activities,
+              selectedCheckpointId: _selectedCheckpointId,
+              selectedActivityId: _selectedActivityId,
+              student: _selectedStudent,
+              canPickStudent: _canPickStudent,
+              onCheckpointChanged: _setCheckpoint,
+              onActivityChanged: _setActivity,
+              onPickStudent: _pickStudent,
+              onClearStudent: _clearStudent,
+              onResetAll: _resetFilters,
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (_loadFailed)
+            const _FeedBanner(
+              icon: Icons.wifi_off_outlined,
+              text: 'Chưa tải được newsfeed. Kéo xuống để thử lại.',
+            ),
+          if (_mediaError != null)
+            _FeedBanner(
+              icon: Icons.no_photography_outlined,
+              text: _mediaError!,
+            ),
+          if (!_hasTourId)
+            const _FeedBanner(
+              icon: Icons.info_outline_rounded,
+              text: 'Chưa có tour đang hoạt động, đang hiển thị blog.',
+            ),
+          if (items.isEmpty && _selectedStudent != null)
+            _FeedBanner(
+              icon: Icons.face_retouching_natural_outlined,
+              text:
+                  'Chưa có ảnh nào nhận diện được ${_selectedStudent!.fullName} '
+                  'trong chuyến đi này.',
+            )
+          else if (items.isEmpty)
+            const _EmptyNewsfeed()
+          else
+            for (final item in items) ...[
+              _NewsfeedCard(
+                item: item,
+                onLike: () => _toggleLike(item),
+                onShare: () => _shareItem(item),
+                onComment: () => _showComments(item),
               ),
-            );
-          },
-        ),
+              const SizedBox(height: 12),
+            ],
+        ],
       ),
     );
   }
@@ -803,14 +832,13 @@ class _NewsfeedTabs extends StatelessWidget {
 class _NewsfeedCard extends StatelessWidget {
   const _NewsfeedCard({
     required this.item,
-    required this.metadata,
     required this.onLike,
     required this.onShare,
     required this.onComment,
   });
 
   final NewsfeedItem item;
-  final NewsfeedItemMetadata metadata;
+  NewsfeedInteractions get interactions => item.interactions;
   final VoidCallback onLike;
   final VoidCallback onShare;
   final VoidCallback onComment;
@@ -884,17 +912,17 @@ class _NewsfeedCard extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  _InteractionSummary(metadata: metadata),
+                  _InteractionSummary(interactions: interactions),
                   const Divider(height: 20),
                   Row(
                     children: [
                       Expanded(
                         child: _InteractionButton(
-                          icon: metadata.liked
+                          icon: interactions.likedByCurrentUser
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
                           label: 'Thích',
-                          active: metadata.liked,
+                          active: interactions.likedByCurrentUser,
                           onPressed: onLike,
                         ),
                       ),
@@ -914,9 +942,9 @@ class _NewsfeedCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (metadata.comments.isNotEmpty) ...[
+                  if (interactions.comments.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    _CommentPreview(comment: metadata.comments.first),
+                    _CommentPreview(comment: interactions.comments.last),
                   ],
                 ],
               ),
@@ -929,16 +957,16 @@ class _NewsfeedCard extends StatelessWidget {
 }
 
 class _InteractionSummary extends StatelessWidget {
-  const _InteractionSummary({required this.metadata});
+  const _InteractionSummary({required this.interactions});
 
-  final NewsfeedItemMetadata metadata;
+  final NewsfeedInteractions interactions;
 
   @override
   Widget build(BuildContext context) {
+    // Không còn "lượt chia sẻ": con số đó trước đây chỉ đếm trên máy, server không lưu.
     final parts = [
-      '${metadata.likeCount} lượt thích',
-      '${metadata.commentCount} bình luận',
-      '${metadata.shareCount} chia sẻ',
+      '${interactions.likeCount} lượt thích',
+      '${interactions.commentCount} bình luận',
     ];
     return Text(
       parts.join(' · '),
@@ -1000,10 +1028,10 @@ class _CommentPreview extends StatelessWidget {
           ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurface),
           children: [
             TextSpan(
-              text: '${comment.authorLabel}: ',
+              text: '${comment.displayAuthor}: ',
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            TextSpan(text: comment.text),
+            TextSpan(text: comment.content),
           ],
         ),
       ),
@@ -1012,17 +1040,10 @@ class _CommentPreview extends StatelessWidget {
 }
 
 class _CommentsSheet extends StatefulWidget {
-  const _CommentsSheet({
-    required this.item,
-    required this.metadata,
-    required this.actorLabel,
-    required this.onSubmit,
-  });
+  const _CommentsSheet({required this.item, required this.onSubmit});
 
   final NewsfeedItem item;
-  final NewsfeedItemMetadata metadata;
-  final String actorLabel;
-  final Future<NewsfeedItemMetadata> Function(String text) onSubmit;
+  final Future<NewsfeedItem> Function(String text) onSubmit;
 
   @override
   State<_CommentsSheet> createState() => _CommentsSheetState();
@@ -1030,13 +1051,15 @@ class _CommentsSheet extends StatefulWidget {
 
 class _CommentsSheetState extends State<_CommentsSheet> {
   final _controller = TextEditingController();
-  late NewsfeedItemMetadata _metadata;
+  late NewsfeedItem _item;
   bool _submitting = false;
+
+  List<NewsfeedComment> get _comments => _item.interactions.comments;
 
   @override
   void initState() {
     super.initState();
-    _metadata = widget.metadata;
+    _item = widget.item;
   }
 
   @override
@@ -1050,12 +1073,19 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     if (text.isEmpty || _submitting) return;
     setState(() => _submitting = true);
     try {
-      final metadata = await widget.onSubmit(text);
+      final updated = await widget.onSubmit(text);
       if (!mounted) return;
       setState(() {
-        _metadata = metadata;
+        _item = updated;
         _controller.clear();
       });
+    } on Object catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Không gửi được bình luận.')),
+        );
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -1087,7 +1117,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                   ),
                   IconButton(
                     tooltip: 'Đóng',
-                    onPressed: () => Navigator.of(context).pop(_metadata),
+                    onPressed: () => Navigator.of(context).pop(_item),
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
@@ -1102,17 +1132,15 @@ class _CommentsSheetState extends State<_CommentsSheet> {
               ),
               const SizedBox(height: 12),
               Flexible(
-                child: _metadata.comments.isEmpty
+                child: _comments.isEmpty
                     ? const Center(child: Text('Chưa có bình luận.'))
                     : ListView.separated(
                         shrinkWrap: true,
-                        itemCount: _metadata.comments.length,
+                        itemCount: _comments.length,
                         separatorBuilder: (context, index) =>
                             const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final comment = _metadata.comments[index];
-                          return _CommentTile(comment: comment);
-                        },
+                        itemBuilder: (context, index) =>
+                            _CommentTile(comment: _comments[index]),
                       ),
               ),
               const SizedBox(height: 12),
@@ -1126,7 +1154,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        hintText: '${widget.actorLabel} viết bình luận...',
+                        hintText: 'Viết bình luận...',
                         border: const OutlineInputBorder(),
                       ),
                     ),
@@ -1173,7 +1201,7 @@ class _CommentTile extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  comment.authorLabel,
+                  comment.displayAuthor,
                   style: Theme.of(
                     context,
                   ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -1188,7 +1216,7 @@ class _CommentTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(comment.text),
+          Text(comment.content),
         ],
       ),
     );
@@ -1351,7 +1379,7 @@ class _EmptyNewsfeed extends StatelessWidget {
           ),
           SizedBox(height: 4),
           Text(
-            'Media đã duyệt và bài viết blog sẽ xuất hiện tại đây.',
+            'Media chuyến đi và bài viết blog sẽ xuất hiện tại đây.',
             textAlign: TextAlign.center,
           ),
         ],

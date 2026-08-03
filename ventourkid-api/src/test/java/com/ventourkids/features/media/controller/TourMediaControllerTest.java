@@ -70,7 +70,7 @@ class TourMediaControllerTest {
                 file,
                 authentication(actorId, "ROLE_PARENT", "MEDIA_UPLOAD", "MEDIA_VIEW"));
 
-        assertThat(response.message()).isEqualTo("Media uploaded for moderation");
+        assertThat(response.message()).isEqualTo("Media uploaded");
         assertThat(response.data()).isSameAs(serviceResponse);
         verify(tourMediaService).uploadAsAccompanyingParent(
                 actorId,
