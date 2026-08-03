@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../consent/presentation/trip_consent_page.dart';
 import '../../domain/entities/parent_dashboard.dart';
@@ -690,26 +691,14 @@ class ParentDashboardPage extends ConsumerWidget {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.cloud_off_outlined,
-                size: 48,
-                color: AppTheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                viewState.errorMessage ?? 'Không thể tải bảng điều khiển.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: () =>
-                    ref.read(parentDashboardViewModelProvider.notifier).load(),
-                child: const Text('Thử lại'),
-              ),
-            ],
+          child: ParentEmptyState(
+            icon: Icons.cloud_off_outlined,
+            title: 'Không tải được bảng điều khiển',
+            description:
+                viewState.errorMessage ?? 'Vui lòng kiểm tra mạng và thử lại.',
+            actionLabel: 'Thử lại',
+            onAction: () =>
+                ref.read(parentDashboardViewModelProvider.notifier).load(),
           ),
         ),
       ),
@@ -739,22 +728,18 @@ class ParentDashboardPage extends ConsumerWidget {
       appBar: AppBar(
         toolbarHeight: 64,
         centerTitle: true,
-        elevation: 1,
-        shadowColor: Colors.black.withValues(alpha: 0.12),
         backgroundColor: AppTheme.surface,
         leading: Builder(
           builder: (context) => IconButton(
             tooltip: 'Mở trình đơn',
             onPressed: () => Scaffold.of(context).openDrawer(),
             icon: const Icon(Icons.menu_rounded),
-            color: AppTheme.secondary,
           ),
         ),
-        title: const Text(
-          'VENTOURKIDS',
-          style: TextStyle(
-            color: AppTheme.secondary,
-            fontSize: 20,
+        title: Text(
+          'VentourKid',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            color: AppTheme.primary,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -769,7 +754,6 @@ class ParentDashboardPage extends ConsumerWidget {
               tooltip: 'Xem thông báo',
               onPressed: () => _showAlerts(context, data),
               icon: _NotificationIcon(count: data.notificationCount),
-              color: AppTheme.secondary,
             ),
           ),
         ],
@@ -780,10 +764,10 @@ class ParentDashboardPage extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 896),
           child: ListView(
             key: const Key('parent-dashboard-scroll'),
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
             children: [
               _DashboardHeader(updatedLabel: data.updatedLabel),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               if (data.trip == null)
                 const _NoActiveTourCard()
               else
@@ -791,13 +775,13 @@ class ParentDashboardPage extends ConsumerWidget {
                   journey: data.currentJourney,
                   onTap: () => _showTripInfo(context, data),
                 ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               _QuickAccessSection(
                 actions: _dashboardQuickActions(data.quickActions),
                 onPressed: (action) =>
                     _openQuickAction(context, ref, data, action),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               _ChildProfileSummary(
                 child: data.child,
                 children: data.children,
@@ -809,14 +793,14 @@ class ParentDashboardPage extends ConsumerWidget {
                 onViewMedia: () => _openMediaTimeline(context, data),
               ),
               if (data.authorizations.isNotEmpty) ...[
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
                 _AuthorizationPreview(
                   items: data.authorizations,
                   onTap: () => _showAuthorizations(context, ref, data),
                 ),
               ],
               if (data.recentAlerts.isNotEmpty) ...[
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
                 _RecentAlertsSection(
                   alerts: data.recentAlerts,
                   onViewAll: () => _showAlerts(context, data),
@@ -827,11 +811,7 @@ class ParentDashboardPage extends ConsumerWidget {
         ),
       ),
       bottomNavigationBar: NavigationBar(
-        height: 72,
         selectedIndex: 0,
-        backgroundColor: AppTheme.surfaceContainer,
-        indicatorColor: AppTheme.secondaryContainer,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         onDestinationSelected: (index) =>
             _selectNavigation(context, ref, data, index),
         destinations: const [
@@ -868,34 +848,14 @@ class _DashboardHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Bảng điều khiển phụ huynh',
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            color: AppTheme.onSurface,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            const Icon(
-              Icons.sync_rounded,
-              size: 16,
-              color: AppTheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              updatedLabel,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
-            ),
-          ],
-        ),
-      ],
+    return ParentSectionHeader(
+      title: 'Bảng điều khiển phụ huynh',
+      subtitle: updatedLabel,
+      trailing: const ParentIconWell(
+        icon: Icons.sync_rounded,
+        size: 40,
+        iconSize: 20,
+      ),
     );
   }
 }
@@ -984,9 +944,9 @@ class _JourneyCard extends StatelessWidget {
                         Text(
                           'HÀNH TRÌNH ĐANG DIỄN RA',
                           style: textTheme.labelSmall?.copyWith(
-                            color: AppTheme.onSurfaceVariant,
+                            color: AppTheme.primary,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: 1,
+                            letterSpacing: 0.8,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -1090,9 +1050,9 @@ class _QuickAccessSection extends StatelessWidget {
           itemCount: actions.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.98,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.86,
           ),
           itemBuilder: (context, index) => _QuickAccessButton(
             action: actions[index],
@@ -1152,21 +1112,31 @@ class _QuickAccessButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppTheme.surfaceLowest,
-      borderRadius: BorderRadius.circular(8),
+      color: AppTheme.surface,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          constraints: const BoxConstraints(minHeight: 88),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
             border: Border.all(color: AppTheme.outlineVariant),
+            boxShadow: AppTheme.shadowSm,
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(_icon, color: AppTheme.secondary, size: 28),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppTheme.primarySoft,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                ),
+                child: Icon(_icon, color: AppTheme.primary, size: 22),
+              ),
               const SizedBox(height: 8),
               Text(
                 action.label,
@@ -1888,20 +1858,14 @@ class _DashboardCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surfaceLowest,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         border: Border.all(
-          color: primaryBorder
-              ? AppTheme.secondary.withValues(alpha: 0.22)
+          color: primaryBorder || emphasized
+              ? AppTheme.primary.withValues(alpha: 0.28)
               : AppTheme.surfaceVariant,
           width: emphasized || primaryBorder ? 2 : 1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: emphasized ? 0.09 : 0.05),
-            blurRadius: emphasized ? 12 : 6,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: emphasized ? AppTheme.shadowMd : AppTheme.shadowSm,
       ),
       child: child,
     );
@@ -1995,9 +1959,9 @@ class _ParentDrawer extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'VENTOURKIDS',
+                      'VentourKid',
                       style: TextStyle(
-                        color: AppTheme.secondary,
+                        color: AppTheme.primary,
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
                       ),

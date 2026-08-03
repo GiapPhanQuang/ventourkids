@@ -1,7 +1,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.0.114:8080/api',
+    defaultValue: 'http://10.16.144.71:8080/api',
   );
 
   static const String appEnv = String.fromEnvironment(

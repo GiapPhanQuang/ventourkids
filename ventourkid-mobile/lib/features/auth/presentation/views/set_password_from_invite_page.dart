@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../domain/mobile_roles.dart';
 import '../widgets/auth_scaffold.dart';
 
@@ -202,7 +203,7 @@ class _SetPasswordFromInvitePageState
                       Text(
                         _serverError!,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.red.shade700,
+                          color: AppTheme.accentRed,
                         ),
                       ),
                     ],

@@ -107,18 +107,4 @@ public class SmtpEmailClient implements EmailClient {
         return StringUtils.hasText(current.getMessage()) ? current.getMessage() : current.getClass().getSimpleName();
     }
 
-    @Override
-    public void sendSchoolRepApproval(String email) {
-        log.info("School representative approval email is not implemented for {}", maskEmail(email));
-    }
-
-    @Override
-    public void sendSchoolRepRevisionRequest(String email, String reason) {
-        log.info("School representative revision email is not implemented for {}", maskEmail(email));
-    }
-
-    @Override
-    public void sendSchoolRepRejection(String email, String reason) {
-        log.info("School representative rejection email is not implemented for {}", maskEmail(email));
-    }
 }

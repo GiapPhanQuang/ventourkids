@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../data/models/parent_link_api_models.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../viewmodels/parent_link_view_state.dart';
@@ -98,19 +99,28 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.linkedChild != null) ...[
-          _InfoBanner(
-            icon: Icons.info_outline,
+          ParentBanner(
+            icon: Icons.info_outline_rounded,
+            tone: ParentBannerTone.info,
             text:
                 'Đang có học sinh đã liên kết: ${widget.linkedChild!.name}. Bạn có thể liên kết thêm hoạt động trải nghiệm khác.',
           ),
           const SizedBox(height: 12),
         ],
         if (state.errorMessage != null) ...[
-          _AlertBanner(message: state.errorMessage!, isWarning: true),
+          ParentBanner(
+            icon: Icons.warning_amber_rounded,
+            tone: ParentBannerTone.warning,
+            text: state.errorMessage!,
+          ),
           const SizedBox(height: 12),
         ],
         if (state.infoMessage != null) ...[
-          _AlertBanner(message: state.infoMessage!, isWarning: false),
+          ParentBanner(
+            icon: Icons.info_outline_rounded,
+            tone: ParentBannerTone.info,
+            text: state.infoMessage!,
+          ),
           const SizedBox(height: 12),
         ],
         switch (state.step) {
@@ -182,8 +192,7 @@ class _LoadingPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
+    return ParentCard(
       child: Row(
         children: [
           const SizedBox(
@@ -216,7 +225,11 @@ class _ProfileGatePanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _AlertBanner(message: message, isWarning: true),
+        ParentBanner(
+          icon: Icons.warning_amber_rounded,
+          tone: ParentBannerTone.warning,
+          text: message,
+        ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).pop(),
@@ -242,29 +255,43 @@ class _ActivityListPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (activities.isEmpty) {
-      return const _AlertBanner(
-        message:
+      return const ParentEmptyState(
+        icon: Icons.event_busy_outlined,
+        title: 'Chưa có hoạt động chờ liên kết',
+        description:
             'Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.',
-        isWarning: false,
       );
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Chọn hoạt động trải nghiệm',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Các hoạt động dưới đây có roster chứa số điện thoại của tài khoản hiện tại.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            height: 1.4,
-          ),
+        Row(
+          children: [
+            const ParentIconWell(icon: Icons.travel_explore_rounded),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Chọn hoạt động trải nghiệm',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Các hoạt động dưới đây có roster chứa số điện thoại của tài khoản hiện tại.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.onSurfaceVariant,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
         for (final activity in activities) ...[
@@ -293,70 +320,47 @@ class _ActivityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35)
-          : Theme.of(context).colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: selected
-              ? Theme.of(context).colorScheme.primary
-              : Theme.of(context).dividerColor,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return ParentCard(
+      onTap: onTap,
+      emphasized: selected,
+      color: selected ? AppTheme.primarySoft.withValues(alpha: 0.45) : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      activity.displayTourName,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+              Expanded(
+                child: Text(
+                  activity.displayTourName,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Colors.orange.shade400),
-                    ),
-                    child: Text(
-                      'Chờ liên kết',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Colors.orange.shade800,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 8),
-              _MetaRow(
-                icon: Icons.school_outlined,
-                label: activity.schoolName ?? 'Trường',
-              ),
-              const SizedBox(height: 4),
-              _MetaRow(
-                icon: Icons.event_outlined,
-                label: _formatDate(activity.tourDate),
-              ),
-              const SizedBox(height: 4),
-              _MetaRow(
-                icon: Icons.phone_iphone_outlined,
-                label: activity.parentPhoneMasked ?? 'SĐT trong roster',
+              const SizedBox(width: 8),
+              const ParentStatusChip(
+                label: 'Chờ liên kết',
+                color: AppTheme.accentOrange,
+                icon: Icons.schedule_rounded,
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 8),
+          _MetaRow(
+            icon: Icons.school_outlined,
+            label: activity.schoolName ?? 'Trường',
+          ),
+          const SizedBox(height: 4),
+          _MetaRow(
+            icon: Icons.event_outlined,
+            label: _formatDate(activity.tourDate),
+          ),
+          const SizedBox(height: 4),
+          _MetaRow(
+            icon: Icons.phone_iphone_outlined,
+            label: activity.parentPhoneMasked ?? 'SĐT trong roster',
+          ),
+        ],
       ),
     );
   }
@@ -413,19 +417,33 @@ class _StudentFormPanel extends StatelessWidget {
           ],
           _ActivitySummaryCard(activity: activity),
           const SizedBox(height: 14),
-          Text(
-            'Nhập mã định danh riêng của học sinh',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Hệ thống đối chiếu với roster nhà trường. Nếu không có mã định danh, dùng họ tên và ngày sinh đúng như roster.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.4,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ParentIconWell(icon: Icons.badge_outlined),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nhập mã định danh riêng của học sinh',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Hệ thống đối chiếu với roster nhà trường. Nếu không có mã định danh, dùng họ tên và ngày sinh đúng như roster.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           TextFormField(
@@ -448,7 +466,7 @@ class _StudentFormPanel extends StatelessWidget {
             'Không có mã định danh? Dùng thông tin fallback',
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w700,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: AppTheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 8),
@@ -485,8 +503,9 @@ class _StudentFormPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          const _InfoBanner(
+          const ParentBanner(
             icon: Icons.privacy_tip_outlined,
+            tone: ParentBannerTone.info,
             text:
                 'OTP chỉ được gửi sau khi thông tin học sinh khớp roster. Nếu không khớp, không có bản ghi nào được thay đổi.',
           ),
@@ -551,28 +570,11 @@ class _OtpVerifyPanel extends StatelessWidget {
           _ActivitySummaryCard(activity: activity!),
           const SizedBox(height: 12),
         ],
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppTheme.accentGreen.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.accentGreen.withValues(alpha: 0.4)),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: AppTheme.accentGreen),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Học sinh đã xác minh trong hoạt động này. Vui lòng nhập OTP gửi tới $maskedPhone để hoàn tất liên kết.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    height: 1.45,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        ParentBanner(
+          icon: Icons.check_circle_outline,
+          tone: ParentBannerTone.success,
+          text:
+              'Học sinh đã xác minh trong hoạt động này. Vui lòng nhập OTP gửi tới $maskedPhone để hoàn tất liên kết.',
         ),
         const SizedBox(height: 14),
         TextFormField(
@@ -614,12 +616,7 @@ class _ActivitySummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
+    return ParentCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -659,84 +656,17 @@ class _MetaRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        Icon(icon, size: 16, color: AppTheme.onSurfaceVariant),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: AppTheme.onSurfaceVariant,
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _InfoBanner extends StatelessWidget {
-  const _InfoBanner({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(height: 1.4))),
-        ],
-      ),
-    );
-  }
-}
-
-class _AlertBanner extends StatelessWidget {
-  const _AlertBanner({required this.message, required this.isWarning});
-
-  final String message;
-  final bool isWarning;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isWarning ? Colors.orange.shade800 : Theme.of(context).colorScheme.primary;
-    final background = isWarning
-        ? Colors.orange.shade50
-        : Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35);
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            isWarning ? Icons.warning_amber_rounded : Icons.info_outline,
-            color: color,
-            size: 18,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: color, height: 1.4, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

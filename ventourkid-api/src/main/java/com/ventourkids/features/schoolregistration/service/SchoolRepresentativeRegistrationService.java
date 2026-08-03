@@ -100,7 +100,6 @@ public class SchoolRepresentativeRegistrationService {
             throw new AppException("AUTH_EMAIL_EXISTS", "Email already registered", HttpStatus.CONFLICT);
         }
 
-        boolean existingSchoolSelected = command.existingSchoolId() != null;
         School school = resolveSchool(command);
 
         Account account = new Account();
@@ -131,9 +130,7 @@ public class SchoolRepresentativeRegistrationService {
         request.setAccount(account);
         request.setProfile(profile);
         request.setSchool(school);
-        request.setProofDocument(null);
         request.setStatus(RegistrationRequestStatus.PENDING_PHONE_VERIFICATION);
-        request.setExistingSchoolSelected(existingSchoolSelected);
         request = requestRepository.save(request);
 
         String otp = otpService.createRegisterOtp(normalizedPhone);

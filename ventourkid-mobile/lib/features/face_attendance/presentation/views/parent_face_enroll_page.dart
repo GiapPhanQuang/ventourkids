@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../data/services/mobile_face_embedding_service.dart';
 import '../../domain/entities/mobile_face_embedding.dart';
 import '../widgets/live_face_capture_panel.dart';
@@ -153,11 +154,16 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Đăng ký khuôn mặt'),
+            Text(
+              'Đăng ký khuôn mặt',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: AppTheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             Text(
               name,
-              style: const TextStyle(
-                fontSize: 12,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: AppTheme.onSurfaceVariant,
               ),
             ),
@@ -190,7 +196,7 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
                     requiredStableFrames: 1,
                     scanInterval: const Duration(milliseconds: 900),
                     relaxedDetection: true,
-                    title: 'Goc $activeLabel',
+                    title: 'Góc $activeLabel',
                     subtitle: _poseHint(_activePose),
                     onCaptured: _onCaptured,
                   )
@@ -205,23 +211,36 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
                 _CapturePreviewGrid(captures: _captures),
                 if (_saving) ...[
                   const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Đang lưu 5 góc mặt và tạo vector điểm danh...',
-                    textAlign: TextAlign.center,
+                  ParentCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const LinearProgressIndicator(),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Đang lưu 5 góc mặt và tạo vector điểm danh...',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppTheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  _StatusBanner.error(_error!),
+                  ParentBanner(
+                    icon: Icons.error_outline,
+                    tone: ParentBannerTone.danger,
+                    text: _error!,
+                  ),
                 ],
                 const SizedBox(height: 12),
                 if (_result == null)
                   OutlinedButton.icon(
                     onPressed: _saving ? null : _reset,
                     icon: const Icon(Icons.replay_rounded),
-                    label: const Text('Chup lai tu dau'),
+                    label: const Text('Chụp lại từ đầu'),
                   ),
               ],
             ),
@@ -247,30 +266,43 @@ class _ProgressHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLowest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Đã chụp $capturedCount/$totalCount góc mặt',
-              style: const TextStyle(fontWeight: FontWeight.w800),
+    return ParentCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const ParentIconWell(icon: Icons.face_retouching_natural_rounded),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Đã chụp $capturedCount/$totalCount góc mặt',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Đang căn góc: $activePose',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                  child: LinearProgressIndicator(
+                    value: progress.clamp(0, 1).toDouble(),
+                    minHeight: 8,
+                    backgroundColor: AppTheme.primarySoft,
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Đang căn góc: $activePose',
-              style: const TextStyle(color: AppTheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 10),
-            LinearProgressIndicator(value: progress.clamp(0, 1).toDouble()),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -292,17 +324,26 @@ class _CapturePreviewGrid extends StatelessWidget {
       children: MobileFacePose.values.map((pose) {
         final file = captures[pose];
         return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTheme.radiusSm),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: AppTheme.surfaceContainer,
-              border: Border.all(color: AppTheme.outlineVariant),
+              color: file == null ? AppTheme.primarySoft : AppTheme.surface,
+              border: Border.all(
+                color: file == null
+                    ? AppTheme.primary.withValues(alpha: 0.25)
+                    : AppTheme.accentGreen.withValues(alpha: 0.5),
+                width: file == null ? 1 : 1.5,
+              ),
             ),
             child: file == null
                 ? Center(
                     child: Text(
                       _poseShortLabel(pose),
-                      style: const TextStyle(fontSize: 11),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primary,
+                      ),
                     ),
                   )
                 : Image.file(File(file.path), fit: BoxFit.cover),
@@ -330,8 +371,11 @@ class _SuccessPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _StatusBanner.success(
-          'Đã lưu 5 góc mặt cho $studentName. Trạng thái: ${result.profileStatus ?? 'ACTIVE'}.',
+        ParentBanner(
+          icon: Icons.check_circle_outline,
+          tone: ParentBannerTone.success,
+          text:
+              'Đã lưu 5 góc mặt cho $studentName. Trạng thái: ${result.profileStatus ?? 'ACTIVE'}.',
         ),
         const SizedBox(height: 12),
         _ResultDetails(
@@ -346,63 +390,15 @@ class _SuccessPanel extends StatelessWidget {
         FilledButton.icon(
           onPressed: onDone,
           icon: const Icon(Icons.check_rounded),
-          label: const Text('Hoan tat'),
+          label: const Text('Hoàn tất'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: onReset,
           icon: const Icon(Icons.replay_rounded),
-          label: const Text('Chup lai'),
+          label: const Text('Chụp lại'),
         ),
       ],
-    );
-  }
-}
-
-class _StatusBanner extends StatelessWidget {
-  const _StatusBanner._({
-    required this.message,
-    required this.color,
-    required this.icon,
-  });
-
-  factory _StatusBanner.success(String message) {
-    return _StatusBanner._(
-      message: message,
-      color: AppTheme.accentGreen,
-      icon: Icons.check_circle_outline,
-    );
-  }
-
-  factory _StatusBanner.error(String message) {
-    return _StatusBanner._(
-      message: message,
-      color: AppTheme.accentRed,
-      icon: Icons.error_outline,
-    );
-  }
-
-  final String message;
-  final Color color;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Icon(icon, color: color),
-            const SizedBox(width: 10),
-            Expanded(child: Text(message)),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -414,33 +410,33 @@ class _ResultDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLowest,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: rows.entries.map((entry) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 100,
-                    child: Text(
-                      entry.key,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+    return ParentCard(
+      child: Column(
+        children: rows.entries.map((entry) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    entry.key,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.onSurfaceVariant,
                     ),
                   ),
-                  Expanded(child: Text(entry.value)),
-                ],
-              ),
-            );
-          }).toList(),
-        ),
+                ),
+                Expanded(
+                  child: Text(
+                    entry.value,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -458,21 +454,21 @@ String _poseRequestKey(MobileFacePose pose) {
 
 String _poseLabel(MobileFacePose pose) {
   return switch (pose) {
-    MobileFacePose.center => 'chinh giua',
-    MobileFacePose.right => 'ben phai',
-    MobileFacePose.left => 'ben trai',
-    MobileFacePose.up => 'nhin len',
-    MobileFacePose.down => 'nhin xuong',
+    MobileFacePose.center => 'chính giữa',
+    MobileFacePose.right => 'bên phải',
+    MobileFacePose.left => 'bên trái',
+    MobileFacePose.up => 'nhìn lên',
+    MobileFacePose.down => 'nhìn xuống',
   };
 }
 
 String _poseShortLabel(MobileFacePose pose) {
   return switch (pose) {
     MobileFacePose.center => 'Giữa',
-    MobileFacePose.right => 'Phai',
-    MobileFacePose.left => 'Trai',
-    MobileFacePose.up => 'Len',
-    MobileFacePose.down => 'Xuong',
+    MobileFacePose.right => 'Phải',
+    MobileFacePose.left => 'Trái',
+    MobileFacePose.up => 'Lên',
+    MobileFacePose.down => 'Xuống',
   };
 }
 

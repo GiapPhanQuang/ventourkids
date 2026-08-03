@@ -17,8 +17,8 @@ import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Mirrors AwsS3ProofDocumentStorageService (schoolregistration feature) with a
- * booking-contracts/ key prefix. Reuses the shared DocumentMetadata entity.
+ * S3 storage for booking contract documents with a booking-contracts/ key prefix.
+ * Reuses the shared DocumentMetadata entity.
  */
 @Service
 public class AwsS3ContractStorageService implements ContractStorageService {

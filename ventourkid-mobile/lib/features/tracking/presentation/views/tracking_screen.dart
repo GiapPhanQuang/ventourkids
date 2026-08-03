@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../data/datasources/tracking_remote_data_source.dart';
 import '../../domain/models/tracker_location_view_model.dart';
@@ -241,7 +242,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('SOS chưa gửi được: $error'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.accentRed,
           ),
         );
     }
@@ -397,16 +398,19 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
   Widget build(BuildContext context) {
     final selected = _selectedLocation;
     return Scaffold(
+      backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
         leading: buildAppBackLeading(context),
         title: const Text('Theo dõi an toàn'),
         actions: [
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
             child: Chip(
+              backgroundColor: AppTheme.primarySoft,
               avatar: Icon(
                 _connection == 'LIVE' ? Icons.sensors : Icons.sync_problem,
                 size: 17,
+                color: AppTheme.primary,
               ),
               label: Text(
                 _connection == 'LIVE'
@@ -414,6 +418,10 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                     : _connection == 'POLLING'
                     ? 'Polling'
                     : 'Đang nối',
+                style: const TextStyle(
+                  color: AppTheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               visualDensity: VisualDensity.compact,
             ),
@@ -446,6 +454,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
               left: 12,
               right: 12,
               child: MaterialBanner(
+                backgroundColor: AppTheme.primarySoft,
                 content: Text(_error!),
                 actions: [
                   TextButton(
@@ -462,10 +471,10 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
             builder: (context, controller) => Material(
               elevation: 12,
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(8),
+                top: Radius.circular(AppTheme.radiusLg),
               ),
               clipBehavior: Clip.antiAlias,
-              color: Theme.of(context).colorScheme.surface,
+              color: AppTheme.surface,
               child: ListView(
                 controller: controller,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -616,8 +625,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                       leading: Icon(
                         Icons.warning_amber,
                         color: alert.severity == 'CRITICAL'
-                            ? Colors.red
-                            : Colors.orange,
+                            ? AppTheme.accentRed
+                            : AppTheme.accentOrange,
                       ),
                       title: Text(alert.title),
                       subtitle: Text(alert.message),

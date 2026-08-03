@@ -411,7 +411,7 @@ class _OtpInput extends StatelessWidget {
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(
-              color: hasError ? AppTheme.accentRed : AppTheme.secondary,
+              color: hasError ? AppTheme.accentRed : AppTheme.primary,
               width: 2,
             ),
           ),

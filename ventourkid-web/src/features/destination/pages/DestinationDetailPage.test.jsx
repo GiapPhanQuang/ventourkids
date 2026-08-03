@@ -121,6 +121,16 @@ describe('DestinationDetailPage Map4D autocomplete', () => {
       expect(screen.getByLabelText(/vĩ độ/i)).toHaveValue(21.0405)
       expect(screen.getByLabelText(/kinh độ/i)).toHaveValue(105.7983)
     })
+
+    // Committed selection must not re-open autocomplete for the filled address.
+    const callsAfterSelect = map4dApi.autocompletePlaces.mock.calls.length
+    await new Promise((resolve) => window.setTimeout(resolve, 400))
+    expect(screen.queryByRole('button', { name: /bao tang dan toc hoc viet nam/i })).not.toBeInTheDocument()
+    expect(map4dApi.autocompletePlaces.mock.calls.length).toBe(callsAfterSelect)
+    expect(map4dApi.autocompletePlaces).not.toHaveBeenCalledWith(
+      'Duong Nguyen Van Huyen, Cau Giay, Ha Noi',
+      expect.anything(),
+    )
   })
 
   test('allows manual destination creation when Map4D autocomplete fails', async () => {

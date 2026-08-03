@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/providers.dart';
+import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 
 class AttachEvidenceScreen extends ConsumerStatefulWidget {
   const AttachEvidenceScreen({
@@ -107,113 +109,83 @@ class _AttachEvidenceScreenState extends ConsumerState<AttachEvidenceScreen> {
   @override
   Widget build(BuildContext context) {
     final file = _selectedFile;
-    return Scaffold(
-      backgroundColor: const Color(0xFF0F1117),
-      appBar: AppBar(
-        leading: buildAppBackLeading(context, color: Colors.white),
-        backgroundColor: const Color(0xFF1A1D27),
-        title: const Text(
-          'Đính kèm bằng chứng',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-      ),
+    return ParentPageScaffold(
+      title: 'Đính kèm bằng chứng',
+      leading: buildAppBackLeading(context),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
         children: [
-          _Panel(
-            children: [
-              OutlinedButton.icon(
-                onPressed: _submitting ? null : _pickImage,
-                icon: const Icon(Icons.image_outlined),
-                label: Text(file == null ? 'Chọn ảnh' : 'Đổi ảnh'),
-              ),
-              if (file != null) ...[
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.file(
-                    File(file.path),
-                    height: 180,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
+          ParentCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _submitting ? null : _pickImage,
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(file == null ? 'Chọn ảnh' : 'Đổi ảnh'),
+                ),
+                if (file != null) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    child: Image.file(
+                      File(file.path),
+                      height: 180,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  file.name,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
+                  const SizedBox(height: 8),
+                  Text(
+                    file.name,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 14),
-          _Panel(
-            children: [
-              TextField(
-                controller: _noteController,
-                minLines: 3,
-                maxLines: 5,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  labelText: 'Ghi chú',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  hintText:
-                      'Mô tả thêm tình huống hoặc xác nhận từ hiện trường',
-                  hintStyle: TextStyle(color: Colors.white38),
-                  border: OutlineInputBorder(),
+          ParentCard(
+            child: Column(
+              children: [
+                TextField(
+                  controller: _noteController,
+                  minLines: 3,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'Ghi chú',
+                    hintText:
+                        'Mô tả thêm tình huống hoặc xác nhận từ hiện trường',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _descriptionController,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(
-                  labelText: 'Mô tả ngắn',
-                  labelStyle: TextStyle(color: Colors.white70),
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Mô tả ngắn',
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 20),
-          ElevatedButton.icon(
+          FilledButton.icon(
             onPressed: _submitting ? null : _submit,
             icon: _submitting
                 ? const SizedBox(
                     height: 18,
                     width: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Icon(Icons.cloud_upload_outlined),
             label: const Text('Lưu bằng chứng'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF7C3AED),
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(48),
-            ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1D27),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
       ),
     );
   }

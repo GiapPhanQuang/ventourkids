@@ -202,7 +202,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               side: BorderSide(
                                 color: Colors.white.withValues(alpha: 0.45),
                               ),
-                              activeColor: AppTheme.neutral950,
+                              activeColor: AppTheme.cta,
+                              checkColor: Colors.white,
                               onChanged: (value) {
                                 setState(() => _rememberMe = value ?? false);
                               },
