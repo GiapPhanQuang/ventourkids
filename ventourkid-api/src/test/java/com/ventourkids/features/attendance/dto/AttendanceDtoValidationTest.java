@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -114,7 +115,7 @@ class AttendanceDtoValidationTest {
     void offlineSyncRejectsEmptyRecordsBoundary() {
         OfflineSyncRequest request = new OfflineSyncRequest(List.of());
 
-        assertThat(violatedProperties(request)).containsExactlyInAnyOrder("records");
+        assertThat(violatedProperties(request)).containsExactlyInAnyOrder("syncPayload");
     }
 
     @Test
@@ -132,6 +133,39 @@ class AttendanceDtoValidationTest {
                 "records[0].planItemId",
                 "records[0].rosterStudentId",
                 "records[0].finalStatus");
+    }
+
+    @Test
+    void offlineSyncAcceptsGenericAttendanceCommand() {
+        OfflineSyncRequest request = new OfflineSyncRequest(null, List.of(new OfflineSyncRequest.CommandItem(
+                UUID.randomUUID(),
+                "ATTENDANCE_MARK",
+                null,
+                null,
+                null,
+                Map.of(
+                        "attendanceSessionId", UUID.randomUUID().toString(),
+                        "planItemId", UUID.randomUUID().toString(),
+                        "rosterStudentId", UUID.randomUUID().toString(),
+                        "finalStatus", "PRESENT"))));
+
+        assertThat(validator.validate(request)).isEmpty();
+    }
+
+    @Test
+    void offlineSyncRejectsCommandMissingEnvelopeFields() {
+        OfflineSyncRequest request = new OfflineSyncRequest(null, List.of(new OfflineSyncRequest.CommandItem(
+                null,
+                "",
+                null,
+                null,
+                null,
+                null)));
+
+        assertThat(violatedProperties(request)).containsExactlyInAnyOrder(
+                "commands[0].clientMutationId",
+                "commands[0].type",
+                "commands[0].payload");
     }
 
     private Set<String> violatedProperties(Object request) {

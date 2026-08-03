@@ -1200,9 +1200,6 @@ public class TourMediaService {
     }
 
     private void publishMediaEvent(String eventType, MediaEventPayload payload) {
-        if (!kafkaEnabled) {
-            return;
-        }
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             kafkaEventPublisher.publishMediaEvent(eventType, payload);
             return;

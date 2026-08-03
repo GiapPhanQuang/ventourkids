@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
@@ -304,15 +305,40 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
   }
 
   Widget _buildEvidenceSection(IncidentReport incident) {
+    final evidenceTourId = incident.tourInstanceId ?? incident.tourId;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Bằng chứng (${incident.evidences.length})',
-          style: const TextStyle(
-            color: Colors.white70,
-            fontWeight: FontWeight.bold,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Bằng chứng (${incident.evidences.length})',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                final query = Uri(
+                  queryParameters: {'tourId': evidenceTourId},
+                ).query;
+                await context.push('/incident/${incident.id}/evidence?$query');
+                if (mounted) {
+                  await ref
+                      .read(incidentViewModelProvider.notifier)
+                      .loadIncidentDetail(incident.id);
+                }
+              },
+              icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+              label: const Text('Thêm'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFA78BFA),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         if (incident.evidences.isEmpty)
@@ -352,10 +378,11 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                         height: 160,
                         width: double.infinity,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Text(
-                          'Không tải được ảnh',
-                          style: TextStyle(color: Colors.white54),
-                        ),
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Text(
+                              'Không tải được ảnh',
+                              style: TextStyle(color: Colors.white54),
+                            ),
                       ),
                     )
                   else

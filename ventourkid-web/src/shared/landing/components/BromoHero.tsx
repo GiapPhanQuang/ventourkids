@@ -2,6 +2,8 @@ import { ArrowUpRight, Compass } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
 import { useRef, type ReactNode } from 'react'
 
+import LanguageSwitcher from '../../i18n/LanguageSwitcher'
+
 const heroVideo = '/videos/home-banner.mp4'
 
 const heritageImage =
@@ -199,8 +201,11 @@ function BromoHero() {
           ))}
         </motion.nav>
 
-        <motion.div className="hidden sm:block" variants={riseMotion}>
-          <HeroButton compact>Xem gói tour</HeroButton>
+        <motion.div className="flex items-center gap-2" variants={riseMotion}>
+          <LanguageSwitcher variant="hero" />
+          <div className="hidden sm:block">
+            <HeroButton compact>Xem gói tour</HeroButton>
+          </div>
         </motion.div>
       </motion.header>
 

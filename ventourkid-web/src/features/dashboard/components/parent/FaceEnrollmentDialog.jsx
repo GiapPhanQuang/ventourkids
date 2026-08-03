@@ -26,11 +26,11 @@ import {
 } from '../../api/parentDashboardApi'
 
 const POSES = [
-  { key: 'center', label: 'Chinh giua', hint: 'Nhin thang vao camera' },
-  { key: 'right', label: 'Phai', hint: 'Quay mat nhe sang phai' },
-  { key: 'left', label: 'Trai', hint: 'Quay mat nhe sang trai' },
-  { key: 'up', label: 'Len', hint: 'Ngang mat nhe len' },
-  { key: 'down', label: 'Xuong', hint: 'Cui mat nhe xuong' },
+  { key: 'center', label: 'Chính giữa', hint: 'Nhìn thẳng vào camera' },
+  { key: 'right', label: 'Phải', hint: 'Quay mặt nhẹ sang phải' },
+  { key: 'left', label: 'Trái', hint: 'Quay mặt nhẹ sang trái' },
+  { key: 'up', label: 'Lên', hint: 'Ngẩng mặt nhẹ lên' },
+  { key: 'down', label: 'Xuống', hint: 'Cúi mặt nhẹ xuống' },
 ]
 
 const CENTER_POSE_KEY = 'center'
@@ -86,25 +86,25 @@ const getFaceMetrics = (face, video) => {
 
 const assessFacePose = (faces, video, poseKey = CENTER_POSE_KEY) => {
   if (!video?.videoWidth || !video?.videoHeight) {
-    return { ready: false, message: 'Camera chua san sang' }
+    return { ready: false, message: 'Camera chưa sẵn sàng' }
   }
   if (!faces?.length) {
-    return { ready: false, message: 'Dua mat vao khung hinh' }
+    return { ready: false, message: 'Đưa mặt vào khung hình' }
   }
   if (faces.length > 1) {
-    return { ready: false, message: 'Chi giu mot khuon mat trong khung' }
+    return { ready: false, message: 'Chỉ giữ một khuôn mặt trong khung' }
   }
 
   const face = faces[0]
   const metrics = getFaceMetrics(face, video)
   if (metrics.widthRatio < 0.18 || metrics.heightRatio < 0.22) {
-    return { ready: false, message: 'Tien mat gan camera hon' }
+    return { ready: false, message: 'Tiến mặt gần camera hơn' }
   }
   if (metrics.widthRatio > 0.72 || metrics.heightRatio > 0.86) {
-    return { ready: false, message: 'Lui mat xa camera mot chut' }
+    return { ready: false, message: 'Lùi mặt xa camera một chút' }
   }
   if (metrics.centerOffsetX > 0.14 || metrics.centerOffsetY > 0.16) {
-    return { ready: false, message: 'Can mat vao giua khung' }
+    return { ready: false, message: 'Căn mặt vào giữa khung' }
   }
 
   const leftEye = getLandmarkCenter(face, ['left eye', 'left_eye'])
@@ -113,13 +113,13 @@ const assessFacePose = (faces, video, poseKey = CENTER_POSE_KEY) => {
   const mouth = getLandmarkCenter(face, ['mouth', 'lip'])
 
   if (!leftEye || !rightEye || !nose) {
-    return { ready: true, message: 'Da phat hien mot khuon mat trong khung' }
+    return { ready: true, message: 'Đã phát hiện một khuôn mặt trong khung' }
   }
 
   const eyeDistance = Math.abs(rightEye.x - leftEye.x)
   const eyeTilt = eyeDistance === 0 ? 1 : Math.abs(rightEye.y - leftEye.y) / eyeDistance
   if (eyeTilt > 0.08) {
-    return { ready: false, message: 'Giu dau thang, khong nghieng' }
+    return { ready: false, message: 'Giữ đầu thẳng, không nghiêng' }
   }
 
   const yawOffset = (nose.x - metrics.faceCenterX) / metrics.width
@@ -127,29 +127,29 @@ const assessFacePose = (faces, video, poseKey = CENTER_POSE_KEY) => {
 
   if (poseKey === CENTER_POSE_KEY) {
     if (Math.abs(yawOffset) > 0.11) {
-      return { ready: false, message: 'Nhin thang vao camera' }
+      return { ready: false, message: 'Nhìn thẳng vào camera' }
     }
     if (mouth) {
       const mouthOffset = Math.abs(mouth.x - metrics.faceCenterX) / metrics.width
       if (mouthOffset > 0.14 || mouth.y <= Math.min(leftEye.y, rightEye.y)) {
-        return { ready: false, message: 'Giu mat thang va tu nhien' }
+        return { ready: false, message: 'Giữ mặt thẳng và tự nhiên' }
       }
     }
   }
   if (poseKey === 'right' && yawOffset > -0.06) {
-    return { ready: false, message: 'Quay mat nhe sang phai' }
+    return { ready: false, message: 'Quay mặt nhẹ sang phải' }
   }
   if (poseKey === 'left' && yawOffset < 0.06) {
-    return { ready: false, message: 'Quay mat nhe sang trai' }
+    return { ready: false, message: 'Quay mặt nhẹ sang trái' }
   }
   if (poseKey === 'up' && pitchOffset > 0.01) {
-    return { ready: false, message: 'Ngang mat nhe len' }
+    return { ready: false, message: 'Ngẩng mặt nhẹ lên' }
   }
   if (poseKey === 'down' && pitchOffset < 0.05) {
-    return { ready: false, message: 'Cui mat nhe xuong' }
+    return { ready: false, message: 'Cúi mặt nhẹ xuống' }
   }
 
-  return { ready: true, message: `${POSES.find((pose) => pose.key === poseKey)?.label || 'Goc mat'} da on dinh` }
+  return { ready: true, message: `${POSES.find((pose) => pose.key === poseKey)?.label || 'Góc mặt'} đã ổn định` }
 }
 
 function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
@@ -179,7 +179,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
   const activePoseInfo = POSES.find((pose) => pose.key === activePose) || POSES[0]
   const isUpdateMode = ['ENROLLED', 'ACTIVE', 'ENROLLING', 'NEEDS_RECAPTURE', 'FAILED'].includes(child?.faceEnrollment?.status)
   const targetStudentId = child?.rosterStudentId || child?.studentId || child?.id || ''
-  const actionLabel = isUpdateMode ? 'Cap nhat khuon mat' : 'Dang ky khuon mat'
+  const actionLabel = isUpdateMode ? 'Cập nhật khuôn mặt' : 'Đăng ký khuôn mặt'
 
   useEffect(() => {
     if (!open) return undefined
@@ -221,7 +221,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
         }
         setCameraReady(true)
       } catch (cameraException) {
-        setCameraError(cameraException?.message || 'Khong mo duoc camera')
+        setCameraError(cameraException?.message || 'Không mở được camera')
       }
     }
 
@@ -260,7 +260,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
     const video = videoRef.current
     const canvas = canvasRef.current
     if (!video || !canvas || !video.videoWidth || !video.videoHeight) {
-      throw new Error('Camera chua san sang')
+      throw new Error('Camera chưa sẵn sàng')
     }
 
     canvas.width = video.videoWidth
@@ -272,7 +272,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
       canvas.toBlob(resolve, 'image/jpeg', 0.9)
     })
     if (!blob) {
-      throw new Error('Khong tao duoc anh tu camera')
+      throw new Error('Không tạo được ảnh từ camera')
     }
 
     const oldUrl = urlsRef.current[poseKey]
@@ -325,7 +325,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
       setCountdown(0)
       await captureFrame(poseKey)
     } catch (captureException) {
-      setError(captureException?.message || 'Khong the chup lai anh')
+      setError(captureException?.message || 'Không thể chụp lại ảnh')
     } finally {
       setCapturing(false)
       setCountdown(0)
@@ -335,7 +335,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
 
   const waitForPoseDetection = async (poseKey, runId) => {
     if (!faceDetectorRef.current) {
-      throw new Error('Trinh duyet chua ho tro FaceDetector. Hay chup theo dem nguoc hoac tai anh len.')
+      throw new Error('Trình duyệt chưa hỗ trợ FaceDetector. Hãy chụp theo đếm ngược hoặc tải ảnh lên.')
     }
 
     let stableElapsed = 0
@@ -359,7 +359,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
     }
 
     if (autoRunRef.current === runId) {
-      throw new Error(`Chua phat hien on dinh goc ${POSES.find((pose) => pose.key === poseKey)?.label || poseKey}.`)
+      throw new Error(`Chưa phát hiện ổn định góc ${POSES.find((pose) => pose.key === poseKey)?.label || poseKey}.`)
     }
     return false
   }
@@ -367,7 +367,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
   const captureFrontalCenter = async ({ showSuccess = true } = {}) => {
     const runId = autoRunRef.current + 1
     autoRunRef.current = runId
-    setAutoStatus('Dang tim mat thang...')
+    setAutoStatus('Đang tìm mặt thẳng...')
     setAutoCaptureActive(true)
     setActivePose(CENTER_POSE_KEY)
 
@@ -400,7 +400,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
     try {
       await captureFrontalCenter()
     } catch (captureException) {
-      setError(captureException?.message || 'Khong the tu chup mat thang')
+      setError(captureException?.message || 'Không thể tự chụp mặt thẳng')
     }
   }
 
@@ -429,9 +429,9 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
     const saveCount = Object.values(capturesToSave).filter(Boolean).length
     if (!targetStudentId || saveCount < POSES.length || saving) {
       if (!targetStudentId) {
-        setError('Khong tim thay ID hoc sinh de luu khuon mat')
+        setError('Không tìm thấy ID học sinh để lưu khuôn mặt')
       } else if (saveCount < POSES.length) {
-        setError('Can chup du 5 goc mat truoc khi luu')
+        setError('Cần chụp đủ 5 góc mặt trước khi lưu')
       }
       return
     }
@@ -446,16 +446,16 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
       const needsRecapture = ['NEEDS_RECAPTURE', 'FAILED'].includes(response.enrollmentStatus)
       const vectorMessage = embeddingDimension > 0
         ? `va tao vector ${embeddingDimension} chieu`
-        : 'va dang cho InsightFace tao vector'
+        : 'và đang chờ InsightFace tạo vector'
       const displayedVectorMessage = needsRecapture
-        ? 'nhung InsightFace chua tao duoc vector, vui long chup lai anh ro mat'
+        ? 'nhưng InsightFace chưa tạo được vector, vui lòng chụp lại ảnh rõ mặt'
         : vectorMessage
       setSuccess(`${isUpdateMode ? 'Da cap nhat' : 'Da luu'} ${savedCount} anh ${displayedVectorMessage}`)
       await onCompleted?.(response)
     } catch (saveException) {
       const message = saveException?.details?.message
         || saveException?.message
-        || (isUpdateMode ? 'Khong the cap nhat khuon mat' : 'Khong the luu dang ky khuon mat')
+        || (isUpdateMode ? 'Không thể cập nhật khuôn mặt' : 'Không thể lưu đăng ký khuôn mặt')
       setError(message)
     } finally {
       setSaving(false)
@@ -476,7 +476,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
       setAutoCaptureActive(Boolean(faceDetectorRef.current))
       for (const pose of POSES) {
         setActivePose(pose.key)
-        setAutoStatus(faceDetectorRef.current ? `Dang nhan dien goc ${pose.label}...` : pose.hint)
+        setAutoStatus(faceDetectorRef.current ? `Đang nhận diện góc ${pose.label}...` : pose.hint)
         if (faceDetectorRef.current) {
           await waitForPoseDetection(pose.key, runId)
           setCountdown(1)
@@ -491,10 +491,10 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
         nextCaptures[pose.key] = await captureFrame(pose.key)
         await sleep(450)
       }
-      setSuccess('Da tu chup du 5 goc. Dang luu khuon mat...')
+      setSuccess('Đã tự chụp đủ 5 góc. Đang lưu khuôn mặt...')
       await saveCaptures(nextCaptures)
     } catch (captureException) {
-      setError(captureException?.message || 'Khong the chup du 5 goc mat')
+      setError(captureException?.message || 'Không thể chụp đủ 5 góc mặt')
     } finally {
       setCapturing(false)
       setCountdown(0)
@@ -518,7 +518,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Box>
             <Typography variant="h6" sx={{ fontWeight: 900 }}>
-              {actionLabel} hoc sinh
+              {actionLabel} học sinh
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {child?.fullName || child?.displayName || 'Hoc sinh'}
@@ -542,7 +542,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
           {success && <Alert severity="success">{success}</Alert>}
           {!faceDetectorSupported && cameraReady && (
             <Alert severity="info">
-              Trinh duyet chua ho tro tu detect tu dong. Van co the chup theo dem nguoc hoac tai anh len.
+              Trình duyệt chưa hỗ trợ tự detect tự động. Vẫn có thể chụp theo đếm ngược hoặc tải ảnh lên.
             </Alert>
           )}
           {autoStatus && <Alert severity="info">{autoStatus}</Alert>}
@@ -598,7 +598,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
                     {activePoseInfo.label}
                   </Typography>
                   <Typography variant="body2">
-                    {autoCaptureActive ? (autoStatus || 'Dang detect khuon mat') : activePoseInfo.hint}
+                    {autoCaptureActive ? (autoStatus || 'Đang detect khuôn mặt') : activePoseInfo.hint}
                   </Typography>
                 </Stack>
               </Box>
@@ -623,7 +623,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
           </Stack>
 
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
-            Da chup {capturedCount}/5 anh. Can du 5 goc mat de luu cho diem danh.
+            Đã chụp {capturedCount}/5 ảnh. Cần đủ 5 góc mặt để lưu cho điểm danh.
           </Typography>
 
           <Box
@@ -684,7 +684,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
                         disabled={capturing || saving || autoCaptureActive}
                         sx={{ alignSelf: 'flex-start', px: 0, minWidth: 0, fontSize: '0.7rem' }}
                       >
-                        Xoa anh
+                        Xóa ảnh
                       </Button>
                     )}
                   </Stack>
@@ -718,7 +718,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
           onClick={handleAutoFrontalCapture}
           disabled={!cameraReady || !faceDetectorSupported || capturing || saving || autoCaptureActive}
         >
-          {autoCaptureActive ? 'Dang detect...' : 'Auto mat thang'}
+          {autoCaptureActive ? 'Đang detect...' : 'Auto mặt thẳng'}
         </Button>
         <Button
           variant="outlined"
@@ -726,7 +726,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
           onClick={handleAutoCapture}
           disabled={!cameraReady || capturing || saving || autoCaptureActive}
         >
-          {capturing ? 'Dang chup...' : 'Tu chup va luu 5 goc'}
+          {capturing ? 'Đang chụp...' : 'Tự chụp và lưu 5 góc'}
         </Button>
         <Button
           variant="outlined"
@@ -734,7 +734,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
           onClick={() => fileInputRef.current?.click()}
           disabled={capturing || saving || autoCaptureActive}
         >
-          Tai 5 anh
+          Tải 5 ảnh
         </Button>
         <Button
           variant="contained"
@@ -742,7 +742,7 @@ function FaceEnrollmentDialog({ open, child, onClose, onCompleted }) {
           onClick={handleSave}
           disabled={!targetStudentId || capturedCount < POSES.length || capturing || saving || autoCaptureActive}
         >
-          {saving ? 'Dang luu...' : isUpdateMode ? 'Luu cap nhat' : 'Luu dang ky'}
+          {saving ? 'Đang lưu...' : isUpdateMode ? 'Lưu cập nhật' : 'Lưu đăng ký'}
         </Button>
       </DialogActions>
     </Dialog>

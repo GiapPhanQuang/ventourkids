@@ -22,6 +22,8 @@ import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import com.ventourkids.features.identity.entity.DocumentMetadata;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.tracking.entity.TrackerAssignment;
+import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -34,14 +36,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
  * Implementation of field-side incident operations (UC-INC-01, UC-INC-02, UC-EMG-01).
  *
- * <p>TODO (Phase 4): Wire in Tracker and Checkpoint cross-context lookups
- * for auto-attach on LOST_STUDENT incidents when those APIs are available.</p>
+ * <p>LOST_STUDENT reports auto-attach the latest tracker assignment snapshot
+ * when a student or vehicle tracker is available.</p>
  */
 @Service
 public class IncidentServiceImpl implements IncidentService {
@@ -52,19 +55,22 @@ public class IncidentServiceImpl implements IncidentService {
     private final IncidentTourContextResolver tourContextResolver;
     private final IncidentDisplayContextService displayContextService;
     private final MediaStorageService mediaStorageService;
+    private final TrackerAssignmentRepository trackerAssignmentRepository;
 
     public IncidentServiceImpl(IncidentReportRepository incidentRepository,
             ApplicationEventPublisher eventPublisher,
             ObjectMapper objectMapper,
             IncidentTourContextResolver tourContextResolver,
             IncidentDisplayContextService displayContextService,
-            MediaStorageService mediaStorageService) {
+            MediaStorageService mediaStorageService,
+            TrackerAssignmentRepository trackerAssignmentRepository) {
         this.incidentRepository = incidentRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
         this.tourContextResolver = tourContextResolver;
         this.displayContextService = displayContextService;
         this.mediaStorageService = mediaStorageService;
+        this.trackerAssignmentRepository = trackerAssignmentRepository;
     }
 
     @Override
@@ -178,9 +184,6 @@ public class IncidentServiceImpl implements IncidentService {
         report.setOfflineCreated(req.isOfflineCreated());
         report.setEvidences(IncidentEvidenceSupport.emptyList());
 
-        // TODO (Phase 4): replace the placeholder telemetry envelope with
-        // live Tracker/Checkpoint service lookups when those APIs are available.
-
         IncidentReport saved = incidentRepository.save(report);
 
         eventPublisher.publishEvent(new MissingStudentEscalatedEvent(
@@ -264,16 +267,27 @@ public class IncidentServiceImpl implements IncidentService {
         snapshot.put("reporterLongitude", req.getReporterLongitude());
         snapshot.put("reportedAt", Instant.now().toString());
 
+        Optional<TrackerAssignment> assignment = Optional.empty();
         if ("STUDENT_GPS".equals(trackerType)) {
             snapshot.put("studentDeviceId", req.getStudentDeviceId());
-            snapshot.put("lookupStatus", req.getStudentDeviceId() == null
-                    ? "DEVICE_ID_NOT_PROVIDED"
-                    : "PENDING_TRACKER_MODULE");
+            assignment = trackerAssignmentRepository.findByRosterStudentIdAndActiveTrue(req.getMissingStudentId());
         } else if ("VEHICLE_GPS".equals(trackerType)) {
             snapshot.put("vehicleId", req.getVehicleId());
+            if (req.getVehicleId() != null) {
+                assignment = trackerAssignmentRepository.findByOperationVehicleIdAndActiveTrue(req.getVehicleId())
+                        .stream()
+                        .findFirst();
+            }
+        }
+
+        if (assignment.isPresent()) {
+            appendTrackerAssignmentSnapshot(snapshot, assignment.get());
+        } else if ("STUDENT_GPS".equals(trackerType)) {
+            snapshot.put("lookupStatus", "STUDENT_TRACKER_NOT_FOUND");
+        } else if ("VEHICLE_GPS".equals(trackerType)) {
             snapshot.put("lookupStatus", req.getVehicleId() == null
                     ? "VEHICLE_ID_NOT_PROVIDED"
-                    : "PENDING_TRACKER_MODULE");
+                    : "VEHICLE_TRACKER_NOT_FOUND");
         } else {
             snapshot.put("lookupStatus", "NO_TRACKER_AVAILABLE");
         }
@@ -303,6 +317,31 @@ public class IncidentServiceImpl implements IncidentService {
             case "VEHICLE_GPS" -> "VEHICLE";
             default -> "NONE";
         };
+    }
+
+    private void appendTrackerAssignmentSnapshot(Map<String, Object> snapshot, TrackerAssignment assignment) {
+        snapshot.put("lookupStatus", "FOUND");
+        snapshot.put("assignmentId", assignment.getId());
+        snapshot.put("deviceId", assignment.getDeviceId());
+        snapshot.put("operationPlanId", assignment.getOperationPlanId());
+        snapshot.put("operationVehicleId", assignment.getOperationVehicleId());
+        snapshot.put("rosterStudentId", assignment.getRosterStudentId());
+        snapshot.put("targetType", assignment.getTargetType());
+        snapshot.put("targetId", assignment.getTargetId());
+        snapshot.put("assignmentVersion", assignment.getVersion());
+        snapshot.put("assignmentUpdatedAt", assignment.getUpdatedAt());
+        snapshot.put("lastLocation", parseTrackerLastLocation(assignment.getLastLocation()));
+    }
+
+    private Object parseTrackerLastLocation(String lastLocationJson) {
+        if (lastLocationJson == null || lastLocationJson.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(lastLocationJson, Object.class);
+        } catch (Exception ignored) {
+            return Map.of("raw", lastLocationJson);
+        }
     }
 
     @SuppressWarnings("unchecked")

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../providers.dart';
 
@@ -49,17 +50,19 @@ class _ReplacementScannerScreenState
       final preview = await ref
           .read(trackingRemoteDataSourceProvider)
           .previewReplacement(widget.assignmentId, value);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _preview = preview;
           _busy = false;
         });
+      }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = error.toString();
           _busy = false;
         });
+      }
     }
   }
 
@@ -86,11 +89,24 @@ class _ReplacementScannerScreenState
           .replaceDevice(widget.assignmentId, payload, reason);
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted)
+      final status = ApiException.maybeFrom(error)?.statusCode;
+      if (status == null || status >= 500) {
+        await ref
+            .read(trackingOfflineOutboxProvider)
+            .enqueueTrackerReplacement(
+              assignmentId: widget.assignmentId,
+              newDeviceQrPayload: payload,
+              reason: reason,
+            );
+        if (mounted) Navigator.of(context).pop(true);
+        return;
+      }
+      if (mounted) {
         setState(() {
           _error = error.toString();
           _busy = false;
         });
+      }
     }
   }
 

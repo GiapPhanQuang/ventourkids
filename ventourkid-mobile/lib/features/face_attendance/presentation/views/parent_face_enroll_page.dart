@@ -86,7 +86,7 @@ class _ParentFaceEnrollPageState extends ConsumerState<ParentFaceEnrollPage> {
     try {
       if (widget.operationPlanId.trim().isEmpty) {
         throw StateError(
-          'Chua xac dinh duoc tour de cap quyen diem danh khuon mat.',
+          'Chưa xác định được tour để cấp quyền điểm danh khuôn mặt.',
         );
       }
       final faceRemote = ref.read(faceRemoteDataSourceProvider);
@@ -489,8 +489,9 @@ String _poseHint(MobileFacePose pose) {
 
 String _friendlyError(Object error) {
   final text = error.toString().replaceFirst('Exception: ', '');
-  if (text.contains('Chua xac dinh duoc tour')) {
-    return 'Chua xac dinh duoc tour cua hoc sinh. Vui long lien ket lai chuyen di truoc khi dang ky khuon mat.';
+  if (text.contains('Chưa xác định được tour') ||
+      text.contains('Chua xac dinh duoc tour')) {
+    return 'Chưa xác định được tour của học sinh. Vui lòng liên kết lại chuyến đi trước khi đăng ký khuôn mặt.';
   }
   if (text.contains('FACE-AUTHZ-001') || text.contains('FACE_ATTENDANCE')) {
     return 'Học sinh chưa được xác nhận quyền điểm danh khuôn mặt cho tour này. Cần bật consent FACE_ATTENDANCE trước khi lưu 5 góc mặt.';

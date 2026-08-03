@@ -42,14 +42,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-import com.ventourkids.common.exception.AppException;
 
 class AuthServiceTest {
     private AccountRepository accountRepository;
@@ -64,6 +63,7 @@ class AuthServiceTest {
     private RateLimitService rateLimitService;
     private JwtTokenProvider jwtTokenProvider;
     private RefreshTokenService refreshTokenService;
+    private JwtBlacklistService jwtBlacklistService;
     private GoogleTokenProvider googleTokenProvider;
     private AuthService authService;
 
@@ -81,6 +81,7 @@ class AuthServiceTest {
         rateLimitService = mock(RateLimitService.class);
         jwtTokenProvider = mock(JwtTokenProvider.class);
         refreshTokenService = mock(RefreshTokenService.class);
+        jwtBlacklistService = mock(JwtBlacklistService.class);
         googleTokenProvider = mock(GoogleTokenProvider.class);
 
         AuthProperties properties = new AuthProperties(
@@ -103,7 +104,7 @@ class AuthServiceTest {
                 properties,
                 jwtTokenProvider,
                 refreshTokenService,
-                mock(JwtBlacklistService.class),
+                jwtBlacklistService,
                 googleTokenProvider
         );
     }
@@ -378,6 +379,79 @@ class AuthServiceTest {
         assertEquals(account.getId(), response.accountId());
         assertEquals(List.of(AccountRole.PARENT), response.roles());
         assertEquals(List.of("TOUR_VIEW"), response.permissions());
+    }
+
+    @Test
+    void getSessionRejectsLockedAccount() {
+        Account account = activeParent();
+        account.setStatus(AccountStatus.LOCKED);
+        when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.getSession(account.getId()));
+
+        assertEquals("AUTH_ACCOUNT_INACTIVE", exception.getCode());
+        verify(accountPermissionRepository, never()).findPermissionCodesByAccountId(any(UUID.class));
+        verify(accountRoleAssignmentRepository, never()).findRoleCodesByAccountId(any(UUID.class));
+    }
+
+    @Test
+    void refreshRotatesRefreshTokenIssuesClaimsFromLiveGrantsAndBlacklistsOldAccessToken() {
+        Account account = activeParent();
+        when(refreshTokenService.rotate("refresh-token"))
+                .thenReturn(new RefreshTokenService.RotatedRefreshToken(account, "rotated-refresh-token"));
+        when(accountRoleAssignmentRepository.findRoleCodesByAccountId(account.getId()))
+                .thenReturn(List.of("PARENT"));
+        when(accountPermissionRepository.findPermissionCodesByAccountId(account.getId()))
+                .thenReturn(List.of("TOUR_VIEW", "MEDIA_VIEW"));
+        when(jwtTokenProvider.generateAccessToken(
+                eq(account),
+                eq(List.of("PARENT")),
+                eq(List.of("TOUR_VIEW", "MEDIA_VIEW"))))
+                .thenReturn("new-access-token");
+        when(jwtTokenProvider.extractJti("old-access-token")).thenReturn(Optional.of("old-jti"));
+        when(jwtTokenProvider.getAccessTtlSeconds()).thenReturn(900L);
+
+        AuthTokensResponse response = authService.refresh(
+                "refresh-token",
+                "old-access-token",
+                new AuthRequestContext("192.0.2.10", "JUnit"));
+
+        assertEquals("new-access-token", response.accessToken());
+        assertEquals("rotated-refresh-token", response.refreshToken());
+        verify(jwtBlacklistService).blacklist("old-jti", 900L);
+    }
+
+    @Test
+    void refreshRejectsLockedAccountAndRevokesAllRefreshSessions() {
+        Account account = activeParent();
+        account.setStatus(AccountStatus.LOCKED);
+        when(refreshTokenService.rotate("refresh-token"))
+                .thenReturn(new RefreshTokenService.RotatedRefreshToken(account, "rotated-refresh-token"));
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> authService.refresh(
+                        "refresh-token",
+                        "old-access-token",
+                        new AuthRequestContext("192.0.2.10", "JUnit")));
+
+        assertEquals("AUTH_ACCOUNT_INACTIVE", exception.getCode());
+        verify(refreshTokenService).revokeAll(account);
+        verify(jwtTokenProvider, never()).generateAccessToken(any(), any(), any());
+        verify(jwtBlacklistService, never()).blacklist(any(), anyLong());
+    }
+
+    @Test
+    void logoutBlacklistsAccessTokenAndRevokesRefreshToken() {
+        when(jwtTokenProvider.extractJti("access-token")).thenReturn(Optional.of("access-jti"));
+        when(jwtTokenProvider.getAccessTtlSeconds()).thenReturn(900L);
+
+        authService.logout("access-token", "refresh-token");
+
+        verify(jwtBlacklistService).blacklist("access-jti", 900L);
+        verify(refreshTokenService).revoke("refresh-token");
     }
 
     @Test

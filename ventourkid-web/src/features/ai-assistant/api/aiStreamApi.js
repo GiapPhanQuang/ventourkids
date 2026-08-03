@@ -1,4 +1,5 @@
 import { env } from '../../../core/config/env'
+import { getAppLanguage } from '../../../shared/i18n/languageStore'
 
 function parseSseEvents(buffer) {
   const events = []
@@ -40,7 +41,7 @@ export async function streamAiMessage(conversationId, question, handlers = {}) {
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
-      'Accept-Language': 'vi',
+      'Accept-Language': getAppLanguage(),
     },
     body: JSON.stringify({ conversationId, question }),
   })

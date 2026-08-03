@@ -397,6 +397,25 @@ class BookingServiceImplTest {
         assertThat(response.id()).isEqualTo(BOOKING_ID);
     }
 
+    @Test
+    void findById_withSchoolRepresentativeFromDifferentSchool_shouldThrowAccessDenied() {
+        UUID bookingSchoolId = UUID.randomUUID();
+        UUID otherSchoolSeatProfileId = UUID.randomUUID();
+        Booking booking = bookingWithStatus(BookingStatus.PROPOSAL_SENT);
+        booking.setSchoolId(bookingSchoolId);
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(schoolRepresentativeProfileRepository.findById(otherSchoolSeatProfileId))
+                .thenReturn(Optional.of(profileOfSchool(UUID.randomUUID())));
+
+        AppException ex = assertThrows(AppException.class, () -> bookingService.findById(
+                BOOKING_ID,
+                otherSchoolSeatProfileId,
+                Set.of("SCHOOL_REPRESENTATIVE")));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_ACCESS_DENIED");
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
     // === create() — kênh OFFLINE (ADR-ALT-01): sale tạo hộ, tự sở hữu, không round-robin ===
     @Test
     void create_offlineBySales_shouldOwnDirectlyWithoutRoundRobin() {
