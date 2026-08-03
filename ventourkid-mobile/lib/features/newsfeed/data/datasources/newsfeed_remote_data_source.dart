@@ -8,6 +8,13 @@ abstract interface class NewsfeedRemoteDataSource {
     String? category,
     String? keyword,
   });
+
+  Future<BlogPostPreview> toggleBlogLike({required String postId});
+
+  Future<BlogPostPreview> addBlogComment({
+    required String postId,
+    required String content,
+  });
 }
 
 class NewsfeedRemoteDataSourceImpl implements NewsfeedRemoteDataSource {
@@ -34,5 +41,33 @@ class NewsfeedRemoteDataSourceImpl implements NewsfeedRemoteDataSource {
         .whereType<Map<String, dynamic>>()
         .map(BlogPostPreview.fromJson)
         .toList();
+  }
+
+  @override
+  Future<BlogPostPreview> toggleBlogLike({required String postId}) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/blog-posts/$postId/like',
+    );
+    return _blogFromResponse(response.data);
+  }
+
+  @override
+  Future<BlogPostPreview> addBlogComment({
+    required String postId,
+    required String content,
+  }) async {
+    final response = await _dio.dio.post<Map<String, dynamic>>(
+      '/v1/blog-posts/$postId/comments',
+      data: {'content': content},
+    );
+    return _blogFromResponse(response.data);
+  }
+
+  BlogPostPreview _blogFromResponse(Map<String, dynamic>? response) {
+    final data = response?['data'];
+    if (data is! Map<String, dynamic>) {
+      throw StateError('Invalid blog post response');
+    }
+    return BlogPostPreview.fromJson(data);
   }
 }

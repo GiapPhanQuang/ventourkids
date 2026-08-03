@@ -64,18 +64,17 @@ class TourMediaServiceTest {
     private final KafkaEventPublisher kafkaEventPublisher = mock(KafkaEventPublisher.class);
     private final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
     private final NotificationService notificationService = mock(NotificationService.class);
+    private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver =
+            mock(com.ventourkids.common.identity.AccountDisplayNameResolver.class);
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
+    private TourMediaService serviceWithKafka;
     private com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
     private final List<MediaFaceMatch> savedFaceMatches = new ArrayList<>();
 
-    @BeforeEach
-    void setUp() {
-        consentGateService = mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
-        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
-        savedFaceMatches.clear();
-        service = new TourMediaService(
+    private TourMediaService buildService(boolean kafkaEnabled) {
+        return new TourMediaService(
                 tourMediaRepository,
                 mediaFaceMatchRepository,
                 auditLogRepository,
@@ -91,9 +90,22 @@ class TourMediaServiceTest {
                 new MediaMetrics(meterRegistry),
                 jdbcTemplate,
                 notificationService,
-                false,
+                kafkaEnabled,
                 true,
-                consentGateService);
+                consentGateService,
+                accountDisplayNameResolver);
+    }
+
+    @BeforeEach
+    void setUp() {
+        consentGateService = mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
+        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
+        savedFaceMatches.clear();
+        // Kafka tắt: xử lý khuôn mặt chạy inline (shouldProcessImageInline) — mặc định cho hầu hết test.
+        service = buildService(false);
+        // Kafka bật: publishMediaEvent/publishSearchOutbox thoát sớm khi tắt Kafka, nên các test
+        // assert sự kiện media phải dùng instance này.
+        serviceWithKafka = buildService(true);
 
         when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {
             TourMedia media = invocation.getArgument(0);
@@ -186,6 +198,8 @@ class TourMediaServiceTest {
                 file);
 
         assertThat(response.mediaType()).isEqualTo(MediaType.IMAGE);
+        // Không còn duyệt trước khi hiển thị: media lên là APPROVED ngay.
+        assertThat(savedMedia.get().getStatus()).isEqualTo(MediaStatus.APPROVED);
         assertThat(response.faceProcessingStatus()).isEqualTo(FaceProcessingStatus.COMPLETED);
         assertThat(response.detectedFaceCount()).isEqualTo(1);
         assertThat(response.faceMatches().get(0).studentId()).isEqualTo(studentId);
@@ -326,7 +340,7 @@ class TourMediaServiceTest {
         when(mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId()))
                 .thenReturn("https://cdn.example/media.jpg");
 
-        MediaItemResponse response = service.moderate(
+        MediaItemResponse response = serviceWithKafka.moderate(
                 actorId,
                 Set.of("MEDIA_MODERATE"),
                 mediaId,
@@ -515,7 +529,7 @@ class TourMediaServiceTest {
         when(mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId()))
                 .thenReturn("https://cdn.example/media.jpg");
 
-        MediaItemResponse response = service.hideByPolicy(
+        MediaItemResponse response = serviceWithKafka.hideByPolicy(
                 actorId,
                 Set.of("MEDIA_MODERATE"),
                 mediaId,
@@ -582,7 +596,7 @@ class TourMediaServiceTest {
         when(faceVectorService.lookupRosterStudentDisplayName(matchedStudentId)).thenReturn("Tran Match");
         when(faceVectorService.lookupRosterStudentDisplayName(lowConfidenceStudentId)).thenReturn("Tran Low");
 
-        service.processUploadedMediaFaces(mediaId);
+        serviceWithKafka.processUploadedMediaFaces(mediaId);
 
         assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.COMPLETED);
         assertThat(savedFaceMatches)
@@ -609,7 +623,7 @@ class TourMediaServiceTest {
         metadata.setOriginalFilename("post-cover.jpg");
         when(documentMetadataRepository.findById(media.getDocumentMetadataId())).thenReturn(Optional.of(metadata));
 
-        service.processUploadedMediaFaces(mediaId);
+        serviceWithKafka.processUploadedMediaFaces(mediaId);
 
         assertThat(savedMedia.get().getFaceProcessingStatus()).isEqualTo(FaceProcessingStatus.NOT_REQUIRED);
         assertThat(savedFaceMatches).isEmpty();

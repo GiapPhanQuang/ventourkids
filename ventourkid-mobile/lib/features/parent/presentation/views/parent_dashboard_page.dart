@@ -511,7 +511,7 @@ class ParentDashboardPage extends ConsumerWidget {
                   title: 'Media',
                   children: [
                     _InfoRow(
-                      label: 'Media đã duyệt',
+                      label: 'Media chuyến đi',
                       value: '${trip.approvedMediaCount} ảnh/video',
                     ),
                   ],
@@ -590,7 +590,7 @@ class ParentDashboardPage extends ConsumerWidget {
             const _PolicyBanner(
               icon: Icons.photo_camera_outlined,
               text:
-                  'Media gửi lên sẽ ở trạng thái chờ duyệt trước khi hiển thị cho phụ huynh khác.',
+                  'Media gửi lên sẽ hiển thị ngay cho mọi người trong chuyến đi.',
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(

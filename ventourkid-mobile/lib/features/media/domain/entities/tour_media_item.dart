@@ -124,12 +124,20 @@ class TourMediaFaceMatch {
   factory TourMediaFaceMatch.fromJson(Map<String, dynamic> json) {
     return TourMediaFaceMatch(
       id: json['id']?.toString(),
-      studentId: json['studentId']?.toString(),
-      studentDisplayName: json['studentDisplayName']?.toString(),
+      studentId:
+          json['studentId']?.toString() ?? json['student_id']?.toString(),
+      studentDisplayName:
+          json['studentDisplayName']?.toString() ??
+          json['student_display_name']?.toString() ??
+          json['studentName']?.toString() ??
+          json['student_name']?.toString(),
       boundingBox:
           json['boundingBox']?.toString() ?? json['bounding_box']?.toString(),
       confidence: double.tryParse(json['confidence']?.toString() ?? '') ?? 0,
-      matchStatus: json['matchStatus']?.toString() ?? 'UNKNOWN',
+      matchStatus:
+          json['matchStatus']?.toString() ??
+          json['match_status']?.toString() ??
+          'UNKNOWN',
     );
   }
 }
@@ -179,19 +187,23 @@ class TourMediaComment {
     required this.id,
     required this.accountId,
     required this.content,
+    this.authorName,
     this.createdAt,
   });
 
   final String id;
   final String accountId;
   final String content;
+  final String? authorName;
   final DateTime? createdAt;
 
   factory TourMediaComment.fromJson(Map<String, dynamic> json) {
+    final authorName = _firstString(json, ['authorName', 'author_name']);
     return TourMediaComment(
       id: _firstString(json, ['id']),
       accountId: _firstString(json, ['accountId', 'account_id']),
       content: _firstString(json, ['content']),
+      authorName: authorName.isEmpty ? null : authorName,
       createdAt: DateTime.tryParse(
         _firstString(json, ['createdAt', 'created_at']),
       ),
