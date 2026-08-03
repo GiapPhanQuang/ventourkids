@@ -5,6 +5,7 @@ import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.roster.entity.RosterStatus;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.management.operationplan.dto.GuideAssignmentCoverage;
 import com.ventourkids.management.operationplan.dto.ReadyCheckResponse;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -58,6 +59,8 @@ class OperationPlanReadyValidatorTest {
     @Mock
     private TourGuideProfileRepository tourGuideProfileRepository;
     @Mock
+    private GuideAssignmentCoverageService guideAssignmentCoverageService;
+    @Mock
     private InsuranceReadyGate insuranceReadyGate;
     @Mock
     private MealAllergyReadyGate mealAllergyReadyGate;
@@ -77,7 +80,7 @@ class OperationPlanReadyValidatorTest {
                 planItemRepository,
                 accompanyingRepository,
                 bookingRosterStudentRepository,
-                tourGuideProfileRepository,
+                guideAssignmentCoverageService,
                 gateProperties,
                 insuranceReadyGate,
                 mealAllergyReadyGate);
@@ -139,6 +142,8 @@ class OperationPlanReadyValidatorTest {
         lenient().when(accompanyingRepository.countByOperationVehicleIdAndRosterStatus(any(), any()))
                 .thenReturn(0L);
         lenient().when(tourGuideProfileRepository.findById(guideProfileId)).thenReturn(Optional.of(guide));
+        lenient().when(guideAssignmentCoverageService.evaluate(plan)).thenReturn(
+                new GuideAssignmentCoverage(1, 1, 0, List.of(), List.of(), List.of()));
         lenient().when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
                 .thenReturn(List.of(checkpoint));
         lenient().when(planItemRepository.findByOperationPlanIdOrderBySortOrderAsc(plan.getId()))
@@ -165,6 +170,9 @@ class OperationPlanReadyValidatorTest {
                 plan.getId(), RosterStatus.ACTIVE)).thenReturn(0L);
         lenient().when(vehicleRosterRepository.countByOperationPlanIdAndActiveTrue(plan.getId())).thenReturn(0L);
         lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicleId)).thenReturn(0L);
+        when(guideAssignmentCoverageService.evaluate(plan)).thenReturn(new GuideAssignmentCoverage(
+                0, 0, 0, List.of(), List.of(),
+                List.of("Chưa có học sinh ACTIVE để kiểm tra hướng dẫn viên.")));
         gateProperties.setMealAllergyEnabled(true);
 
         ReadyCheckResponse result = validator.check(plan);

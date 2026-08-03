@@ -15,11 +15,12 @@ import {
   listAuthorizationRecords,
 } from '../api/authorizationRecordApi'
 import {
-  assignAccompanyingVehicle,
   assignOperationVehicleTracker,
+  clearVehicleGuidePlacement,
   createOperationVehicle,
   deleteOperationVehicle,
   linkOperationVehicleToRegistry,
+  placeVehicleGuide,
   updateOperationVehicle,
 } from '../api/operationVehicleApi'
 import { listPlanTrackerAssignments, unassignTracker } from '../api/opPlanTrackingApi'
@@ -445,7 +446,7 @@ function VehicleDetail({
     if (!guide) return
     setAssigningGuide(true)
     try {
-      await assignAccompanyingVehicle(plan.id, guide.id, { operationVehicleId: vehicle.id })
+      await placeVehicleGuide(plan.id, vehicle.id, { accompanyingId: guide.id })
       toast.success('Đã xếp HDV lên xe.')
       reload()
     } catch (error) {
@@ -458,7 +459,7 @@ function VehicleDetail({
   const handleUnassignGuide = async (guide) => {
     setUnassigningGuideId(guide.id)
     try {
-      await assignAccompanyingVehicle(plan.id, guide.id, { operationVehicleId: null })
+      await clearVehicleGuidePlacement(plan.id, vehicle.id)
       toast.success('Đã gỡ HDV khỏi xe.')
       reload()
     } catch (error) {

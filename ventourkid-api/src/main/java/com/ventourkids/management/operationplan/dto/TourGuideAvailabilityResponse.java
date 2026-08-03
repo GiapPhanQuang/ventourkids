@@ -32,7 +32,10 @@ public record TourGuideAvailabilityResponse(
         boolean timeOverlap,
         boolean inProgressElsewhere,
         String summary,
-        List<Conflict> conflicts) {
+        List<Conflict> conflicts,
+        /** True when intent=PLACE and status is TIME_OVERLAP or IN_PROGRESS. */
+        boolean placeBlocked,
+        String placeBlockReason) {
 
     public record Conflict(
             UUID operationPlanId,
@@ -53,7 +56,9 @@ public record TourGuideAvailabilityResponse(
             boolean timeOverlap,
             boolean inProgressElsewhere,
             String summary,
-            List<Conflict> conflicts) {
+            List<Conflict> conflicts,
+            boolean placeBlocked,
+            String placeBlockReason) {
         return new TourGuideAvailabilityResponse(
                 guide.id(),
                 guide.guideCode(),
@@ -72,6 +77,8 @@ public record TourGuideAvailabilityResponse(
                 timeOverlap,
                 inProgressElsewhere,
                 summary,
-                conflicts);
+                conflicts,
+                placeBlocked,
+                placeBlockReason);
     }
 }

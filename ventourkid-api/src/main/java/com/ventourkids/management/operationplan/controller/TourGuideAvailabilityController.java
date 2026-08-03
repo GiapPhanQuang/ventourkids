@@ -31,9 +31,10 @@ public class TourGuideAvailabilityController {
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'TOURGUIDE_VIEW')")
     public ResponseEntity<ApiResponse<List<TourGuideAvailabilityResponse>>> search(
             @PathVariable UUID planId,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false, defaultValue = "SEARCH") String intent) {
         return ResponseEntity.ok(ApiResponse.success(
                 "Tour guide availability",
-                availabilityService.searchForPlan(planId, keyword)));
+                availabilityService.searchForPlan(planId, keyword, intent)));
     }
 }
