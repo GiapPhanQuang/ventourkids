@@ -9,6 +9,7 @@ import com.ventourkids.features.media.entity.FaceMatchStatus;
 import com.ventourkids.features.media.entity.MediaFaceMatch;
 import com.ventourkids.features.media.entity.TourMedia;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,6 +31,15 @@ public class TourMediaMapper {
             String fileUrl,
             List<MediaFaceMatch> faceMatches,
             UUID viewerAccountId) {
+        return toItemResponse(media, fileUrl, faceMatches, viewerAccountId, Map.of());
+    }
+
+    public MediaItemResponse toItemResponse(
+            TourMedia media,
+            String fileUrl,
+            List<MediaFaceMatch> faceMatches,
+            UUID viewerAccountId,
+            Map<UUID, String> fullNamesByStudentId) {
         return new MediaItemResponse(
                 media.getId(),
                 media.getTourId(),
@@ -48,7 +58,7 @@ public class TourMediaMapper {
                 media.getFaceProcessingError(),
                 media.getCapturedAt(),
                 media.getCreatedAt(),
-                toFaceResponses(faceMatches),
+                toFaceResponses(faceMatches, fullNamesByStudentId),
                 toInteractionResponse(media.getInteractions(), viewerAccountId));
     }
 
@@ -64,11 +74,22 @@ public class TourMediaMapper {
     }
 
     public List<FaceMatchResponse> toFaceResponses(List<MediaFaceMatch> faceMatches) {
+        return toFaceResponses(faceMatches, java.util.Map.of());
+    }
+
+    /**
+     * @param fullNamesByStudentId tên đầy đủ giải mã ở tầng đọc; ghi đè tên đã che lưu trong
+     *                             media_face_matches. DB vẫn giữ bản che, chỉ response mới có
+     *                             tên thật.
+     */
+    public List<FaceMatchResponse> toFaceResponses(
+            List<MediaFaceMatch> faceMatches,
+            java.util.Map<UUID, String> fullNamesByStudentId) {
         return safeFaceMatches(faceMatches).stream()
                 .sorted(Comparator
                         .comparingInt((MediaFaceMatch match) -> faceMatchRank(match.getMatchStatus()))
                         .thenComparing(MediaFaceMatch::getConfidence, Comparator.nullsLast(Comparator.reverseOrder())))
-                .map(this::toFaceResponse)
+                .map(match -> toFaceResponse(match, fullNamesByStudentId))
                 .toList();
     }
 
@@ -89,11 +110,16 @@ public class TourMediaMapper {
         return 9;
     }
 
-    private FaceMatchResponse toFaceResponse(MediaFaceMatch match) {
+    private FaceMatchResponse toFaceResponse(
+            MediaFaceMatch match,
+            java.util.Map<UUID, String> fullNamesByStudentId) {
+        String fullName = match.getStudentId() == null
+                ? null
+                : fullNamesByStudentId.get(match.getStudentId());
         return new FaceMatchResponse(
                 match.getId(),
                 match.getStudentId(),
-                match.getStudentDisplayName(),
+                StringUtils.hasText(fullName) ? fullName : match.getStudentDisplayName(),
                 match.getConfidence(),
                 match.getBoundingBox(),
                 match.getProvider(),

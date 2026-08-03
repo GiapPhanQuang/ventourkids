@@ -80,6 +80,7 @@ public class FaceVectorService {
     private final String expectedFaceModelVersion;
     private final int expectedEmbeddingDimension;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
+    private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
 
     public FaceVectorService(
             DocumentMetadataRepository documentMetadataRepository,
@@ -92,7 +93,9 @@ public class FaceVectorService {
             @Value("${media.insightface.embedding-model-name:InsightFace}") String expectedFaceModelName,
             @Value("${media.insightface.embedding-model-version:buffalo_l}") String expectedFaceModelVersion,
             @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension,
-            com.ventourkids.features.authorization.service.ConsentGateService consentGateService) {
+            com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver) {
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
         this.jdbcTemplate = jdbcTemplate;
@@ -1187,14 +1190,16 @@ public class FaceVectorService {
         Integer allowed = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying accompanying
-                JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
+                -- alias "field_grant": GRANT là từ khoá bảo lưu của Postgres,
+                -- dùng làm alias không trích dẫn sẽ lỗi cú pháp.
+                JOIN trip_field_grants field_grant ON field_grant.accompanying_id = accompanying.id
                 WHERE accompanying.operation_plan_id = ?
                   AND accompanying.account_id = ?
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
-                  AND grant.status = 'ACTIVE'
-                  AND grant.expires_at > now()
-                  AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  AND field_grant.status = 'ACTIVE'
+                  AND field_grant.expires_at > now()
+                  AND field_grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """, Integer.class, roster.operationPlanId(), actorId);
         if (allowed == null || allowed == 0) {
             throw new AppException("FACE-TEACHER-SCOPE-001",
@@ -1817,6 +1822,9 @@ public class FaceVectorService {
         if (rosterStudentId == null) {
             return null;
         }
+        // CỐ Ý trả tên đã che: giá trị này được ghi vào media_face_matches.student_display_name,
+        // tức là nằm lại trong DB. Tên đầy đủ chỉ được giải mã ở tầng đọc khi trả về API
+        // (xem TourMediaService.resolveFullNames) để dữ liệu tại chỗ luôn ở dạng che.
         try {
             return jdbcTemplate.queryForObject("""
                     SELECT COALESCE(brs.full_name_masked, 'Student ' || brs.row_number)

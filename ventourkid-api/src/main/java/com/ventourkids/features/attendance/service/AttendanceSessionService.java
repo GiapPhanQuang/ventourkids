@@ -75,6 +75,7 @@ public class AttendanceSessionService {
     private final CheckpointProgressService checkpointProgressService;
     private final TrackingIncidentService trackingIncidentService;
     private final TrackerReplacementService trackerReplacementService;
+    private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
@@ -87,7 +88,9 @@ public class AttendanceSessionService {
             ApplicationEventPublisher eventPublisher,
             CheckpointProgressService checkpointProgressService,
             TrackingIncidentService trackingIncidentService,
-            TrackerReplacementService trackerReplacementService) {
+            TrackerReplacementService trackerReplacementService,
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver) {
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -192,6 +195,12 @@ public class AttendanceSessionService {
         List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
         List<UUID> vehicleFilters = resolveStudentVehicleFilters(
                 actorVehicleIds, operationVehicleId);
+        // Giáo viên đi cùng đoàn phụ trách cả chuyến đi, không riêng xe mình: khi client
+        // không chỉ định xe (màn đăng ký khuôn mặt) thì trả toàn bộ học sinh của tour.
+        // Có chỉ định xe (màn điểm danh) thì vẫn lọc theo xe đó như cũ.
+        if (operationVehicleId == null && isAccompanyingTeacher(actorId, tourId)) {
+            vehicleFilters = List.of();
+        }
 
         String groupColumn = rosterGroupColumn();
         String groupSelect = groupColumn == null
@@ -225,7 +234,9 @@ public class AttendanceSessionService {
                 SELECT DISTINCT
                     brs.id AS roster_student_id,
                     brs.student_code_hash AS student_code,
-                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                    brs.full_name_encrypted,
+                    brs.full_name_masked,
+                    brs.row_number,
                     NULL::date AS date_of_birth,
                     brs.gender,
                     %s,
@@ -236,12 +247,16 @@ public class AttendanceSessionService {
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   %s
-                ORDER BY brs.class_name, full_name
+                ORDER BY brs.class_name, brs.row_number
                 """.formatted(groupSelect, vehicleJoin, vehicleClause),
                 (rs, rowNum) -> new ActiveAttendanceStudentResponse(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getString("student_code"),
-                        rs.getString("full_name"),
+                        // Giải mã trong Java: JdbcTemplate không chạy @Convert của entity.
+                        rosterStudentNameResolver.resolve(
+                                rs.getString("full_name_encrypted"),
+                                rs.getString("full_name_masked"),
+                                (Integer) rs.getObject("row_number")),
                         rs.getObject("date_of_birth", LocalDate.class),
                         rs.getString("gender"),
                         rs.getObject("class_id", UUID.class),
@@ -892,7 +907,9 @@ public class AttendanceSessionService {
                 SELECT
                     r.%1$s AS roster_student_id,
                     %2$s AS checkpoint_id,
-                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.%1$s::text) AS full_name,
+                    brs.full_name_encrypted,
+                    brs.full_name_masked,
+                    brs.row_number,
                     r.final_status,
                     r.method,
                     r.confidence
@@ -902,12 +919,15 @@ public class AttendanceSessionService {
                 LEFT JOIN booking_roster_students brs
                     ON brs.id = r.%1$s
                 WHERE r.session_id = ?
-                ORDER BY checkpoint_id ASC, full_name ASC
+                ORDER BY checkpoint_id ASC, brs.row_number ASC
                 """.formatted(studentColumn, checkpointSelect),
                 (rs, rowNum) -> new AttendanceSessionResultsResponse.RecordItem(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getObject("checkpoint_id", UUID.class),
-                        rs.getString("full_name"),
+                        rosterStudentNameResolver.resolve(
+                                rs.getString("full_name_encrypted"),
+                                rs.getString("full_name_masked"),
+                                (Integer) rs.getObject("row_number")),
                         rs.getString("final_status"),
                         rs.getString("method"),
                         rs.getBigDecimal("confidence")),
@@ -1429,6 +1449,29 @@ public class AttendanceSessionService {
                 actorId,
                 actorId,
                 actorId);
+    }
+
+    /**
+     * Tài khoản có phải giáo viên/GVCN được phân công đi cùng chuyến đi này không.
+     * Phạm vi của giáo viên là cả tour — trùng với quy tắc mà FaceVectorService
+     * .hasAssignedTeacherFaceCaptureScope đang áp dụng cho việc đăng ký khuôn mặt.
+     */
+    private boolean isAccompanyingTeacher(UUID actorId, UUID tourId) {
+        if (actorId == null || tourId == null) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM booking_roster_accompanying
+                WHERE operation_plan_id = ?
+                  AND account_id = ?
+                  AND participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND roster_status = 'ACTIVE'
+                """,
+                Integer.class,
+                tourId,
+                actorId);
+        return count != null && count > 0;
     }
 
     private List<UUID> resolveStudentVehicleFilters(

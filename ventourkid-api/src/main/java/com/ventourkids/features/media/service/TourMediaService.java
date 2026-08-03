@@ -91,6 +91,7 @@ public class TourMediaService {
     private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver;
+    private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
     private volatile Boolean tourMediaHasGroupIdColumn;
 
     public TourMediaService(
@@ -112,7 +113,9 @@ public class TourMediaService {
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
             com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
-            com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver) {
+            com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver,
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver) {
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.accountDisplayNameResolver = accountDisplayNameResolver;
         this.tourMediaRepository = tourMediaRepository;
         this.mediaFaceMatchRepository = mediaFaceMatchRepository;
@@ -250,6 +253,9 @@ public class TourMediaService {
             String caption,
             List<MultipartFile> files) {
         validateUploadBatch(files);
+        // Cả lô chia chung một group_id để client gom lại thành MỘT bài đăng nhiều ảnh/video.
+        // Client tự truyền groupId thì tôn trọng; không truyền thì sinh mới cho lô này.
+        UUID postGroupId = groupId != null ? groupId : UUID.randomUUID();
         return files.stream()
                 .map(file -> uploadAsAccompanyingParent(
                         actorId,
@@ -258,7 +264,7 @@ public class TourMediaService {
                         tourId,
                         activityId,
                         checkpointId,
-                        groupId,
+                        postGroupId,
                         caption,
                         file))
                 .toList();
@@ -884,7 +890,20 @@ public class TourMediaService {
     private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId) {
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
         List<MediaFaceMatch> matches = findFaceMatches(media.getId());
-        return mapper.toItemResponse(media, url, matches, viewerAccountId);
+        // media_face_matches lưu tên đã che; giải mã tên thật ở đây để chỉ response mới có
+        // tên đầy đủ, dữ liệu trong DB giữ nguyên dạng che.
+        return mapper.toItemResponse(media, url, matches, viewerAccountId, resolveFullNames(matches));
+    }
+
+    private Map<UUID, String> resolveFullNames(List<MediaFaceMatch> matches) {
+        if (matches == null || matches.isEmpty()) {
+            return Map.of();
+        }
+        return rosterStudentNameResolver.resolveByRosterStudentIds(
+                matches.stream()
+                        .map(MediaFaceMatch::getStudentId)
+                        .filter(java.util.Objects::nonNull)
+                        .toList());
     }
 
     private Page<MediaItemResponse> getReviewQueueFromDatabase(UUID tourId, Pageable pageable) {
