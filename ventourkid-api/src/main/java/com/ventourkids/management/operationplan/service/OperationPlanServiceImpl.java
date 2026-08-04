@@ -364,7 +364,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 OperationPrepTaskCategory.EXPERIENCE, true, now));
         plan.getPrepTasks().add(seededPrep(
                 "Theo dõi đồng thuận khuôn mặt",
-                "Theo dõi phụ huynh phản hồi consent face (không chặn READY).",
+                "Theo dõi PH phản hồi hoặc ghi ủy quyền giấy (FACE) trước READY.",
                 OperationPrepTaskCategory.MEDIA, false, now));
         operationPlanRepository.save(plan);
     }

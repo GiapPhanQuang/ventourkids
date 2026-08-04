@@ -436,7 +436,7 @@ class OperationPlanReadyValidatorTest {
         plan.setRosterLockedAt(null);
         when(faceEnrollmentStatusQuery.countEnrolledActive(plan.getId())).thenReturn(3L);
         when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class), any()))
-                .thenReturn(2L);
+                .thenReturn(0L);
 
         ReadyCheckResponse result = validator.check(plan);
 
@@ -446,7 +446,27 @@ class OperationPlanReadyValidatorTest {
         assertThat(result.nextAction().fixTab()).isEqualTo("Danh sách");
         assertThat(result.nextAction().stage()).isEqualTo("ROSTER");
         assertThat(result.softSignals()).extracting(com.ventourkids.management.operationplan.dto.ReadySoftSignal::code)
-                .contains("FACE_ENROLLMENT", "CONSENT_PENDING");
+                .contains("FACE_ENROLLMENT")
+                .doesNotContain("CONSENT_PENDING");
+        assertThat(gate(result, "G-CONSENT").passed()).isTrue();
+    }
+
+    @Test
+    void check_consentGateFails_whenActiveStudentsLackFaceAuthRecord() {
+        OperationPlan plan = makePlan();
+        stubAllPassing(plan);
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Long.class), any()))
+                .thenReturn(4L);
+
+        ReadyCheckResponse result = validator.check(plan);
+
+        assertThat(result.ready()).isFalse();
+        assertThat(gate(result, "G-CONSENT").passed()).isFalse();
+        assertThat(gate(result, "G-CONSENT").fixTab()).isEqualTo("Đồng thuận");
+        assertThat(gate(result, "G-CONSENT").message())
+                .isEqualTo("4 học sinh chưa có phản hồi/ủy quyền khuôn mặt.");
+        assertThat(result.softSignals()).extracting(com.ventourkids.management.operationplan.dto.ReadySoftSignal::code)
+                .doesNotContain("CONSENT_PENDING");
     }
 
     private com.ventourkids.management.operationplan.dto.ReadyGateResult gate(ReadyCheckResponse response,

@@ -53,4 +53,5 @@ export const READY_GATE_LABELS = {
   'G17-meal': 'Dị ứng thực phẩm (MEAL)',
   'G-PREP': 'Việc chuẩn bị quan trọng',
   'G-EXECUTION-ITEMS': 'Hạng mục thực thi (điểm danh / livestream)',
+  'G-CONSENT': 'Đồng thuận khuôn mặt (PH hoặc ủy quyền giấy)',
 }

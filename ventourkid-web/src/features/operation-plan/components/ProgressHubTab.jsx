@@ -8,11 +8,12 @@ import { getOperationPlanReadyCheck } from '../api/operationPlanApi'
 import { READY_GATE_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
-const STAGE_ORDER = ['ROSTER', 'SEATING', 'RESOURCES', 'ITINERARY', 'PREP', 'LAUNCH']
+const STAGE_ORDER = ['ROSTER', 'SEATING', 'RESOURCES', 'CONSENT', 'ITINERARY', 'PREP', 'LAUNCH']
 const STAGE_LABELS = {
   ROSTER: 'Danh sách',
   SEATING: 'Phân xe',
   RESOURCES: 'Tài nguyên',
+  CONSENT: 'Đồng thuận',
   ITINERARY: 'Lịch trình',
   PREP: 'Chuẩn bị',
   LAUNCH: 'Sẵn sàng khởi hành',
@@ -101,7 +102,7 @@ export default function ProgressHubTab({
                 disabled={!onNavigateTab || !nextGate.fixTab}
                 icon={<ChevronRight size={15} />}
               >
-                {nextGate.fixTab ? `Mở tab ${nextGate.fixTab}` : 'Xử lý điều kiện'}
+                {nextGate.fixTab ? `Mở ${nextGate.fixTab}` : 'Xử lý điều kiện'}
               </Button>
             </div>
           ) : (
