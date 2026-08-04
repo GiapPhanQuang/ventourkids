@@ -51,6 +51,8 @@ public class ParentAssignedTourQueryService {
         List<AssignedTourFact> tours = namedParameterJdbcTemplate.query("""
                         SELECT DISTINCT
                             brs.student_id,
+                            tp.id AS tour_package_id,
+                            tp.status AS package_status,
                             COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
                             b.status,
                             b.desired_tour_date
@@ -69,7 +71,9 @@ public class ParentAssignedTourQueryService {
                         studentNames.get(rs.getObject("student_id", UUID.class)),
                         rs.getString("tour_name"),
                         rs.getString("status"),
-                        rs.getObject("desired_tour_date", LocalDate.class)
+                        rs.getObject("desired_tour_date", LocalDate.class),
+                        rs.getObject("tour_package_id", UUID.class),
+                        rs.getString("package_status")
                 ));
         return Optional.of(new ParentAssignedTourSummary(links.size(), List.copyOf(studentNames.values()), tours));
     }
@@ -85,7 +89,17 @@ public class ParentAssignedTourQueryService {
             String childDisplayName,
             String tourName,
             String status,
-            LocalDate tourStartDate
+            LocalDate tourStartDate,
+            UUID tourPackageId,
+            String packageStatus
     ) {
+        public Optional<UUID> publicTourPackageId() {
+            if (tourPackageId == null || packageStatus == null) {
+                return Optional.empty();
+            }
+            return "PUBLISHED".equalsIgnoreCase(packageStatus)
+                    ? Optional.of(tourPackageId)
+                    : Optional.empty();
+        }
     }
 }

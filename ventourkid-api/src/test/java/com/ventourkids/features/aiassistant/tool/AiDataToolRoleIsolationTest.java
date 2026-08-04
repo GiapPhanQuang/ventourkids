@@ -5,6 +5,7 @@ import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
 import com.ventourkids.features.aiassistant.service.AiPolicyService;
 import com.ventourkids.features.booking.service.SchoolTourRequestSummaryService;
 import com.ventourkids.features.roster.service.ParentAssignedTourQueryService;
+import com.ventourkids.management.tourcatalog.dto.PublicTourPackageResponse;
 import com.ventourkids.management.tourcatalog.service.PublicTourPackageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,22 @@ class AiDataToolRoleIsolationTest {
     void setUp() {
         when(aiPolicyService.dataToolsEnabled()).thenReturn(true);
         lenient().when(publicTourPackageService.countPublished()).thenReturn(7L);
+        lenient().when(publicTourPackageService.searchPublic(null, null, null, null, null, null, "da lat")).thenReturn(List.of(
+                new PublicTourPackageResponse(
+                        UUID.randomUUID(),
+                        "Tour Đà Lạt",
+                        "Lớp 5",
+                        "demo",
+                        2,
+                        30,
+                        40,
+                        null,
+                        List.of(),
+                        List.of("Đà Lạt"),
+                        List.of(),
+                        List.of()
+                )
+        ));
         lenient().when(schoolTourRequestSummaryService.summarizeForAccount(accountId)).thenReturn(Optional.of(
                 new SchoolTourRequestSummaryService.SchoolTourRequestSummary("THCS A", 2L, Map.of("PENDING", 2L))
         ));
@@ -55,6 +72,8 @@ class AiDataToolRoleIsolationTest {
         AiDataToolRegistry registry = new AiDataToolRegistry(List.of(
                 new SchoolTourRequestSummaryDataTool(schoolTourRequestSummaryService),
                 new ParentAssignedToursDataTool(parentAssignedTourQueryService),
+                new PublicTourDetailDataTool(publicTourPackageService),
+                new PublicTourSearchDataTool(publicTourPackageService),
                 new PublicTourCountDataTool(publicTourPackageService)
         ));
         router = new AiDataToolRouter(aiPolicyService, registry);
@@ -109,6 +128,20 @@ class AiDataToolRoleIsolationTest {
     @Test
     void publicTool_doesNotMatchScopedParentPhrasing() {
         assertTrue(router.route("có bao nhiêu tour của con tôi", guest()).isEmpty());
+    }
+
+    @Test
+    void guest_searchQuestion_prefersSearchTool() {
+        Optional<AiDataToolResult> result = router.route("tour đi Đà Lạt có gì", guest());
+        assertTrue(result.isPresent());
+        assertEquals(PublicTourDetailDataTool.CODE, result.get().toolCode());
+    }
+
+    @Test
+    void guest_broadTourQuestion_stillUsesSearchTool() {
+        Optional<AiDataToolResult> result = router.route("bên mình đang có tour nào vậy", guest());
+        assertTrue(result.isPresent());
+        assertEquals(PublicTourSearchDataTool.CODE, result.get().toolCode());
     }
 
     private AiQueryClientContext guest() {

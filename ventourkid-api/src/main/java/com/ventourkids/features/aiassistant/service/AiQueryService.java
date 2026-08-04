@@ -5,6 +5,7 @@ import com.ventourkids.features.aiassistant.config.AiConstants;
 import com.ventourkids.features.aiassistant.config.AiProperties;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
 import com.ventourkids.features.aiassistant.dto.AiSourceItem;
+import com.ventourkids.features.aiassistant.dto.AiSuggestedTour;
 import com.ventourkids.features.aiassistant.model.AiChatResponseType;
 import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
 import com.ventourkids.features.aiassistant.model.AiQueryPipelineResult;
@@ -12,7 +13,11 @@ import com.ventourkids.features.aiassistant.model.RagRetrievalResult;
 import com.ventourkids.features.aiassistant.model.ScoredChunk;
 import com.ventourkids.features.aiassistant.tool.AiDataToolResult;
 import com.ventourkids.features.aiassistant.tool.AiDataToolRouter;
+import com.ventourkids.features.aiassistant.tool.AiTourSuggestionMapper;
 import com.ventourkids.features.aiassistant.tool.ParentAssignedToursDataTool;
+import com.ventourkids.features.aiassistant.tool.PublicTourDetailDataTool;
+import com.ventourkids.features.aiassistant.tool.PublicTourSearchDataTool;
+import com.ventourkids.features.aiassistant.tool.SchoolTourRequestDetailDataTool;
 import com.ventourkids.features.aiassistant.tool.SchoolTourRequestSummaryDataTool;
 import com.ventourkids.integration.openai.OpenAiChatClient;
 import com.ventourkids.integration.openai.OpenAiChatModels;
@@ -68,7 +73,7 @@ public class AiQueryService {
     }
 
     public QueryResult finalizeLlmAnswer(String question, String answer, List<ScoredChunk> scoredChunks) {
-        return finalizeLlmAnswer(question, answer, scoredChunks, AiChatResponseType.RAG);
+        return finalizeLlmAnswer(question, answer, scoredChunks, AiChatResponseType.RAG, List.of());
     }
 
     public QueryResult finalizeLlmAnswer(
@@ -76,6 +81,15 @@ public class AiQueryService {
             String answer,
             List<ScoredChunk> scoredChunks,
             AiChatResponseType pipelineType) {
+        return finalizeLlmAnswer(question, answer, scoredChunks, pipelineType, List.of());
+    }
+
+    public QueryResult finalizeLlmAnswer(
+            String question,
+            String answer,
+            List<ScoredChunk> scoredChunks,
+            AiChatResponseType pipelineType,
+            List<AiSuggestedTour> suggestedTours) {
         String fallbackMessage = chatbotConfigService.getFallbackMessage();
         if (!StringUtils.hasText(answer)) {
             return new QueryResult(ungroundedResponse(fallbackMessage), AiChatResponseType.FALLBACK);
@@ -86,9 +100,10 @@ public class AiQueryService {
             return new QueryResult(ungroundedResponse(fallbackMessage), AiChatResponseType.FALLBACK);
         }
 
+        List<AiSuggestedTour> safeSuggestions = suggestedTours == null ? List.of() : suggestedTours;
         if (pipelineType == AiChatResponseType.DATA_TOOL) {
             return new QueryResult(
-                    new AiQueryResponse(trimmedAnswer, true, null, List.of()),
+                    new AiQueryResponse(trimmedAnswer, true, null, List.of(), safeSuggestions),
                     AiChatResponseType.DATA_TOOL
             );
         }
@@ -99,7 +114,8 @@ public class AiQueryService {
                         trimmedAnswer,
                         grounded,
                         grounded && aiPolicyService.showSourceReference() ? AiConstants.SOURCE_DISCLAIMER : null,
-                        grounded && aiPolicyService.showSourceReference() ? toSources(scoredChunks) : List.of()
+                        grounded && aiPolicyService.showSourceReference() ? toSources(scoredChunks) : List.of(),
+                        List.of()
                 ),
                 grounded ? AiChatResponseType.RAG : AiChatResponseType.FALLBACK
         );
@@ -110,7 +126,13 @@ public class AiQueryService {
             AiQueryPipelineResult.Llm llm = resolved.llmRequest();
             try {
                 String answer = openAiChatClient.generate(llm.systemPrompt(), llm.userPrompt());
-                return finalizeLlmAnswer(question, answer, llm.scoredChunks(), llm.responseType()).response();
+                return finalizeLlmAnswer(
+                        question,
+                        answer,
+                        llm.scoredChunks(),
+                        llm.responseType(),
+                        llm.suggestedTours()
+                ).response();
             } catch (AppException exception) {
                 if (isRecoverableAiInfrastructureError(exception)) {
                     return ungroundedResponse(chatbotConfigService.getFallbackMessage());
@@ -162,7 +184,24 @@ public class AiQueryService {
 
         Optional<AiDataToolResult> dataToolResult = dataToolRouter.route(question, safeContext);
         if (dataToolResult.isPresent()) {
-            return dataToolLlm(question, history, dataToolResult.get(), safeContext);
+            AiDataToolResult toolResult = dataToolResult.get();
+            List<AiSuggestedTour> suggestedTours = AiTourSuggestionMapper.from(toolResult);
+            // Backend-rendered lists must skip LLM paraphrase — models often collapse numbered lines.
+            if (toolResult.hasFormattedAnswer()) {
+                return new ResolvedQuery(
+                        new AiQueryResponse(
+                                toolResult.formattedAnswer().trim(),
+                                true,
+                                null,
+                                List.of(),
+                                suggestedTours
+                        ),
+                        AiChatResponseType.DATA_TOOL,
+                        null,
+                        toolResult.toolCode()
+                );
+            }
+            return dataToolLlm(question, history, toolResult, suggestedTours, safeContext);
         }
 
         Optional<String> instantAnswer = Optional.empty();
@@ -234,6 +273,7 @@ public class AiQueryService {
             String question,
             List<OpenAiChatModels.ChatMessage> history,
             AiDataToolResult toolResult,
+            List<AiSuggestedTour> suggestedTours,
             AiQueryClientContext context) {
         String fallbackMessage = chatbotConfigService.getFallbackMessage();
         String systemPrompt = buildSystemPrompt(fallbackMessage, context) + """
@@ -243,6 +283,10 @@ public class AiQueryService {
                 - Ghi rõ đây là số liệu tại thời điểm truy vấn; nếu facts có phạm vi theo vai trò thì chỉ áp dụng cho tài khoản đang đăng nhập.
                 - Không đề cập SQL, database hay cơ chế nội bộ.
                 - Không tiết lộ email, số điện thoại, mã UUID, hay dữ liệu của người dùng/học sinh khác.
+                - Khi trình bày danh sách đánh số, MỖI mục phải nằm trên một dòng riêng.
+                - Bắt buộc có ký tự xuống dòng trước mục kế tiếp (ví dụ trước "2.", "3.", ...).
+                - Nếu một mục có thêm dòng phụ (điểm đến, giá, trạng thái...), đặt dòng phụ ở dòng mới bắt đầu bằng "  - ".
+                - Không gộp hai mục vào cùng một dòng dưới bất kỳ hình thức nào.
                 """
                 + dataToolPrivacyInstruction(toolResult.toolCode());
         String userPrompt = """
@@ -261,7 +305,8 @@ public class AiQueryService {
                         history,
                         List.of(),
                         AiChatResponseType.DATA_TOOL,
-                        toolResult.toolCode()
+                        toolResult.toolCode(),
+                        suggestedTours
                 ),
                 toolResult.toolCode()
         );
@@ -325,6 +370,27 @@ public class AiQueryService {
                     
                     Tool đại diện trường — bảo mật:
                     - Chỉ tổng hợp yêu cầu booking của trường đang đăng nhập; không so sánh trường khác.
+                    """;
+        }
+        if (SchoolTourRequestDetailDataTool.CODE.equals(toolCode)) {
+            return """
+                    
+                    Tool chi tiết yêu cầu trường — bảo mật:
+                    - Chỉ dùng danh sách request trong facts; không suy diễn trạng thái ngoài dữ liệu trả về.
+                    - Không tiết lộ mã nội bộ, thông tin liên hệ, hoặc dữ liệu booking của trường khác.
+                    """;
+        }
+        if (PublicTourSearchDataTool.CODE.equals(toolCode) || PublicTourDetailDataTool.CODE.equals(toolCode)) {
+            return """
+                    
+                    Tool tra cứu tour công khai:
+                    - Chỉ trình bày thông tin từ catalog PUBLISHED (tên tour, mô tả, giá niêm yết, lịch trình tóm tắt).
+                    - Không suy luận tồn chỗ, hợp đồng, hoặc dữ liệu vận hành nội bộ.
+                    - Khi liệt kê nhiều tour, dùng format cố định:
+                      1. **Tên tour**
+                         - Điểm đến: ...
+                         - Giá từ: ...
+                    - Bắt buộc có một dòng trống giữa hai mục liên tiếp để tránh dính số thứ tự.
                     """;
         }
         return """
