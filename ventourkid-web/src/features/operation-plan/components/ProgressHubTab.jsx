@@ -112,6 +112,23 @@ export default function ProgressHubTab({
         </div>
       </Card>
 
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card padded={false} className="p-3">
+          <p className="flex items-center gap-1.5 text-xs text-slate-500"><Users size={14} /> Học sinh</p>
+          <p className="mt-1 text-lg font-semibold text-slate-900">{loadingRosterStats ? '—' : studentTotalActive}</p>
+        </Card>
+        <Card padded={false} className="p-3">
+          <p className="flex items-center gap-1.5 text-xs text-slate-500"><Bus size={14} /> Xe</p>
+          <p className="mt-1 text-lg font-semibold text-slate-900">{plan.vehicles?.length || 0}</p>
+        </Card>
+        <Card padded={false} className="p-3">
+          <p className="flex items-center gap-1.5 text-xs text-slate-500"><ClipboardCheck size={14} /> Khuôn mặt</p>
+          <p className="mt-1 text-lg font-semibold text-slate-900">
+            {loadingRosterStats ? '—' : `${faceEnrolledCount}/${studentTotalActive}`}
+          </p>
+        </Card>
+      </div>
+
       {check?.softSignals?.length ? (
         <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
           {check.softSignals.map((signal) => (
@@ -177,23 +194,6 @@ export default function ProgressHubTab({
           ))}
         </div>
       </Card>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="p-3">
-          <p className="flex items-center gap-1.5 text-xs text-slate-500"><Users size={14} /> Học sinh</p>
-          <p className="mt-1 text-lg font-semibold text-slate-900">{loadingRosterStats ? '—' : studentTotalActive}</p>
-        </Card>
-        <Card className="p-3">
-          <p className="flex items-center gap-1.5 text-xs text-slate-500"><Bus size={14} /> Xe</p>
-          <p className="mt-1 text-lg font-semibold text-slate-900">{plan.vehicles?.length || 0}</p>
-        </Card>
-        <Card className="p-3">
-          <p className="flex items-center gap-1.5 text-xs text-slate-500"><ClipboardCheck size={14} /> Khuôn mặt</p>
-          <p className="mt-1 text-lg font-semibold text-slate-900">
-            {loadingRosterStats ? '—' : `${faceEnrolledCount}/${studentTotalActive}`}
-          </p>
-        </Card>
-      </div>
     </div>
   )
 }

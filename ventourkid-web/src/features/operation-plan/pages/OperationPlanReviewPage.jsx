@@ -19,8 +19,8 @@ import {
 import ProgressHubTab from '../components/ProgressHubTab'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
-import OpPlanStepRail from '../components/OpPlanStepRail'
-import { buildWorkspaceSteps } from '../components/opPlanUi'
+import OpPlanPhaseNav from '../components/OpPlanPhaseNav'
+import { buildWorkspacePhases } from '../components/opPlanUi'
 
 const CheckpointsTab = lazy(() => import('../components/CheckpointsTab'))
 const VehiclesTab = lazy(() => import('../components/VehiclesTab'))
@@ -112,7 +112,7 @@ function OperationPlanReviewPage() {
 
   if (loading || !plan) return <OpPlanPageSkeleton />
 
-  const workspaceSteps = buildWorkspaceSteps({
+  const workspacePhases = buildWorkspacePhases({
     includeInsurance: Boolean(plan.rosterLockedAt),
     includeConsent: Boolean(plan.rosterLockedAt),
     includeClosing: ['IN_PROGRESS', 'COMPLETED'].includes(plan.status),
@@ -178,8 +178,8 @@ function OperationPlanReviewPage() {
         Bỏ qua điều hướng, tới nội dung
       </a>
 
-      <div className="mt-4 grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
-        <OpPlanStepRail steps={workspaceSteps} active={tab} onChange={setTab} />
+      <div className="mt-4 space-y-4">
+        <OpPlanPhaseNav model={workspacePhases} active={tab} onChange={setTab} />
         <div id="op-plan-review-main" className="min-w-0" role="region" aria-label={tab}>
           {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
           <Suspense fallback={<OpPlanTabSkeleton />}>

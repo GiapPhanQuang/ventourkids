@@ -31,10 +31,10 @@ import {
 import ProgressHubTab from '../components/ProgressHubTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
-import OpPlanStepRail from '../components/OpPlanStepRail'
+import OpPlanPhaseNav from '../components/OpPlanPhaseNav'
 import OpPlanWorkflowStepper from '../components/OpPlanWorkflowStepper'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
-import { buildWorkspaceSteps } from '../components/opPlanUi'
+import { buildWorkspacePhases } from '../components/opPlanUi'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
 
 // Keep the first navigation focused on the overview. Each operational tool is
@@ -161,22 +161,25 @@ function OperationPlanWorkspacePage() {
     toast.message('Mở tab Báo cáo sau tour — xem checklist & báo cáo vận hành (WF5).')
   }
 
-  const workspaceSteps = useMemo(() => {
-    if (!plan) return { primary: [], secondary: [], all: [] }
+  const workspacePhases = useMemo(() => {
+    if (!plan) return { phases: [], all: [] }
     const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE' && t.status !== 'NOT_APPLICABLE').length
     const includeClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
-    const steps = buildWorkspaceSteps({
+    const model = buildWorkspacePhases({
       includeInsurance: Boolean(plan.rosterLockedAt),
       includeClosing,
       includeConsent: Boolean(plan.rosterLockedAt),
     })
     if (importantPending > 0) {
-      steps.primary = steps.primary.map((t) =>
-        t.id === 'Chuẩn bị' ? { ...t, badge: importantPending } : t,
-      )
-      steps.all = [...steps.primary, ...steps.secondary]
+      model.phases = model.phases.map((phase) => ({
+        ...phase,
+        sections: phase.sections.map((s) =>
+          s.id === 'Chuẩn bị' ? { ...s, badge: importantPending } : s,
+        ),
+      }))
+      model.all = model.phases.flatMap((p) => p.sections)
     }
-    return steps
+    return model
   }, [plan])
 
   if (loading || !plan) {
@@ -324,8 +327,8 @@ function OperationPlanWorkspacePage() {
         Bỏ qua điều hướng, tới nội dung
       </a>
 
-      <div className="mt-4 grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
-        <OpPlanStepRail steps={workspaceSteps} active={tab} onChange={setTab} />
+      <div className="mt-4 space-y-4">
+        <OpPlanPhaseNav model={workspacePhases} active={tab} onChange={setTab} />
 
         <div id="op-plan-main" className="min-w-0" role="region" aria-label={tab}>
           {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
