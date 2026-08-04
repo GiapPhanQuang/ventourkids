@@ -196,7 +196,9 @@ function BookingDetailPage() {
         }
       />
 
-      {operationPlan?.rosterLockedAt ? <ConsentStatusPanel plan={operationPlan} schoolView /> : null}
+      {operationPlan?.rosterLockedAt ? (
+        <ConsentStatusPanel plan={operationPlan} booking={booking} schoolView />
+      ) : null}
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 

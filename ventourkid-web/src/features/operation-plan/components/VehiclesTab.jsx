@@ -594,6 +594,7 @@ function VehicleDetail({
                 <p className="mt-0.5 text-xs text-neutral-500">
                   {person.assignedClassName ? `Phụ trách: ${person.assignedClassName}` : '—'}
                   {person.phone || person.phoneMasked ? ` · ${person.phone || person.phoneMasked}` : ''}
+                  {person.email ? ` · ${person.email}` : ''}
                 </p>
               </li>
             ))}
@@ -990,8 +991,8 @@ function VehiclesTab({
       {showRoster && faceMissing > 0 ? (
         <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
           <ScanFace size={14} className="shrink-0" />
-          {faceMissing} học sinh còn thiếu dữ liệu khuôn mặt ({faceEnrolledCount}/{studentTotalActive} đã đủ).
-          Hoàn tất dữ liệu trước khi chuyển sang tab Đồng thuận.
+          {faceMissing} học sinh chưa có dữ liệu khuôn mặt ({faceEnrolledCount}/{studentTotalActive}).
+          Cần hoàn tất đồng thuận (tab Đồng thuận hoặc ủy quyền giấy) trước khi được phép thu thập khuôn mặt.
         </div>
       ) : null}
 

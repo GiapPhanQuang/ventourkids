@@ -347,7 +347,12 @@ function OperationPlanWorkspacePage() {
             {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
             {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
             {tab === 'Đồng thuận' && plan.rosterLockedAt && (
-              <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} />
+              <ConsentStatusPanel
+                plan={plan}
+                booking={booking}
+                canDispatch={canEdit || canVerifyInsurance}
+                onRecorded={reload}
+              />
             )}
             {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
             {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}

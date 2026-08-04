@@ -66,6 +66,7 @@ public class AccompanyingQueryService {
                 adult.getFullNameMasked(),
                 adult.getPhone(),
                 adult.getPhoneMasked(),
+                adult.getEmail(),
                 adult.getAssignedClassName(),
                 adult.getOperationVehicleId(),
                 adult.getRosterStatus(),

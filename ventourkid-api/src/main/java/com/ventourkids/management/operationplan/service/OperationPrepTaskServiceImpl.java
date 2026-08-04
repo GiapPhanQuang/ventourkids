@@ -107,7 +107,7 @@ public class OperationPrepTaskServiceImpl implements OperationPrepTaskService {
                         OperationPrepTaskCategory.STAFF, true, now),
                 seededTask("Rà soát lịch trình và toạ độ", "Bổ sung toạ độ checkpoint; xác nhận dị ứng nếu có bữa MEAL.",
                         OperationPrepTaskCategory.EXPERIENCE, true, now),
-                seededTask("Theo dõi đồng thuận khuôn mặt", "Theo dõi phụ huynh phản hồi consent face (không chặn READY).",
+                seededTask("Theo dõi đồng thuận khuôn mặt", "Theo dõi PH phản hồi hoặc ghi ủy quyền giấy (FACE) trước READY.",
                         OperationPrepTaskCategory.MEDIA, false, now));
         plan.getPrepTasks().addAll(seeded);
         planRepository.save(plan);

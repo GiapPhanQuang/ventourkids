@@ -48,6 +48,8 @@ public class RosterTemplateValidator {
             Map.entry("sodienthoaiphuhuynh", "parentPhone"),
             Map.entry("parentemail", "parentEmail"),
             Map.entry("emailphuhuynh", "parentEmail"),
+            Map.entry("emaillienhe", "parentEmail"),
+            Map.entry("contactemail", "parentEmail"),
             Map.entry("email", "parentEmail"),
             Map.entry("class", "className"),
             Map.entry("classname", "className"),

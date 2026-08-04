@@ -21,6 +21,7 @@ const EMPTY_FORM = {
   participantRole: 'TEACHER',
   fullName: '',
   phone: '',
+  email: '',
   assignedClassName: '',
   operationVehicleId: '',
 }
@@ -44,6 +45,7 @@ export default function AccompanyingFormDialog({ open, bookingId, vehicles = [],
             participantRole: adult.participantRole || 'TEACHER',
             fullName: adult.fullName || '',
             phone: adult.phone || '',
+            email: adult.email || '',
             assignedClassName: adult.assignedClassName || '',
             operationVehicleId: adult.operationVehicleId || '',
           }
@@ -62,6 +64,10 @@ export default function AccompanyingFormDialog({ open, bookingId, vehicles = [],
       toast.error('Số điện thoại không hợp lệ.')
       return
     }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error('Email liên hệ không hợp lệ.')
+      return
+    }
 
     setSaving(true)
     try {
@@ -69,6 +75,7 @@ export default function AccompanyingFormDialog({ open, bookingId, vehicles = [],
         participantRole: form.participantRole,
         fullName: form.fullName.trim(),
         phone: form.phone.trim() || null,
+        email: form.email.trim() || null,
         assignedClassName: form.assignedClassName.trim() || null,
         operationVehicleId: form.operationVehicleId || null,
       }
@@ -128,15 +135,25 @@ export default function AccompanyingFormDialog({ open, bookingId, vehicles = [],
               inputMode="tel"
             />
             <TextField
-              label="Lớp phụ trách"
-              value={form.assignedClassName}
-              onChange={(event) => setField('assignedClassName', event.target.value)}
+              label="Email liên hệ"
+              type="email"
+              value={form.email}
+              onChange={(event) => setField('email', event.target.value)}
               fullWidth
               size="small"
               disabled={saving}
-              placeholder="Ví dụ: 5A1"
+              autoComplete="email"
             />
           </Stack>
+          <TextField
+            label="Lớp phụ trách"
+            value={form.assignedClassName}
+            onChange={(event) => setField('assignedClassName', event.target.value)}
+            fullWidth
+            size="small"
+            disabled={saving}
+            placeholder="Ví dụ: 5A1"
+          />
           <FormControl fullWidth size="small">
             <InputLabel id="accompanying-vehicle-label">Xe đi cùng</InputLabel>
             <Select

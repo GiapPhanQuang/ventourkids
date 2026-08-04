@@ -33,6 +33,7 @@ public record ReadyGateResult(
                 case "G-EXECUTION-ITEMS" -> new Meta("ITINERARY", "Lịch trình", 50);
                 case "G-PREP" -> new Meta("PREP", "Chuẩn bị", 60);
                 case "G16-insurance" -> new Meta("PREP", "Bảo hiểm", 65);
+                case "G-CONSENT" -> new Meta("CONSENT", "Đồng thuận", 55);
                 default -> new Meta("LAUNCH", "Sẵn sàng", 100);
             };
         }

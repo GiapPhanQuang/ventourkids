@@ -20,6 +20,7 @@ public record AccompanyingAdultResponse(
         String fullNameMasked,
         String phone,
         String phoneMasked,
+        String email,
         String assignedClassName,
         UUID operationVehicleId,
         AccompanyingRosterStatus rosterStatus,

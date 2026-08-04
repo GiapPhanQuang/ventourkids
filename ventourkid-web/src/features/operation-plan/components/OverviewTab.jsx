@@ -74,9 +74,9 @@ function OverviewTab({
         ? 'Chưa có học sinh'
         : faceComplete
           ? 'Đủ dữ liệu khuôn mặt'
-          : `${faceMissing} em còn thiếu`,
+          : `${faceMissing} em còn thiếu — cần đồng thuận trước khi thu thập`,
       tone: studentTotalActive === 0 ? 'neutral' : faceComplete ? 'success' : 'warning',
-      tab: 'Danh sách phân xe',
+      tab: plan.rosterLockedAt ? 'Đồng thuận' : 'Danh sách',
     },
     {
       icon: ListChecks,
