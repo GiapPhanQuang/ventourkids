@@ -992,7 +992,7 @@ function VehiclesTab({
         <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
           <ScanFace size={14} className="shrink-0" />
           {faceMissing} học sinh chưa có dữ liệu khuôn mặt ({faceEnrolledCount}/{studentTotalActive}).
-          Cần hoàn tất đồng thuận (tab Đồng thuận hoặc ủy quyền giấy) trước khi được phép thu thập khuôn mặt.
+          Cần hoàn tất đồng thuận (tab Đồng thuận — PH phản hồi qua link) trước khi được phép thu thập khuôn mặt.
         </div>
       ) : null}
 

@@ -85,7 +85,6 @@ export function RosterTable({
   onSelectionChange,
   onInvite,
   onResend,
-  onRecordAuthorization,
   inviteStatusMap = {}, // map[studentId -> outcome string] from invitation status query
   // Server-side pagination
   totalElements = 0,
@@ -123,8 +122,7 @@ export function RosterTable({
   }
 
   const showInviteFeature = !!operationPlanId && !!onInvite
-  const showAuthFeature = !!operationPlanId && !!onRecordAuthorization
-  const showSelection = showInviteFeature || showAuthFeature
+  const showSelection = showInviteFeature
 
   return (
     <Paper
@@ -197,19 +195,6 @@ export function RosterTable({
                     </Button>
                   )}
                 </>
-              )}
-              {showAuthFeature && (
-                <Button
-                  id="roster-record-auth-btn"
-                  size="small"
-                  variant="outlined"
-                  color="secondary"
-                  disabled={selectedIds.length === 0 || studentsLoading}
-                  onClick={() => onRecordAuthorization(selectedIds)}
-                  sx={{ fontWeight: 700, textTransform: 'none' }}
-                >
-                  Ghi ủy quyền ({selectedIds.length})
-                </Button>
               )}
               {onRefresh && (
                 <Chip

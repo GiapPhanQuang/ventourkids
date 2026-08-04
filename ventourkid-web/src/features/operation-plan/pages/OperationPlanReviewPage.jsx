@@ -197,7 +197,7 @@ function OperationPlanReviewPage() {
             {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
             {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
             {tab === 'Đồng thuận' && plan.rosterLockedAt && (
-              <ConsentStatusPanel plan={plan} booking={booking} />
+              <ConsentStatusPanel plan={plan} />
             )}
             {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
             {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}

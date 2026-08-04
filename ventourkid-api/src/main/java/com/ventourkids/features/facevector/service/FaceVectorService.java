@@ -1156,7 +1156,7 @@ public class FaceVectorService {
         boolean teacherCaptureScope = hasAssignedTeacherFaceCaptureScope(actorId, roster);
         if (teacherCaptureScope) {
             // Teachers may enroll only when FACE_ATTENDANCE is actively granted
-            // (parent consent or Ops/school paper authorization). Explicit decline blocks.
+            // (parent consent or deadline auto-decline). Explicit decline blocks.
             assertTeacherFaceEnrollmentConsent(roster);
             return;
         }

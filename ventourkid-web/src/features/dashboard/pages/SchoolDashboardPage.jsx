@@ -178,7 +178,7 @@ const activities = [
 
 const readinessItems = [
   { label: 'Hồ sơ bắt buộc', value: 92, detail: '131/142 hoàn tất', color: 'success' },
-  { label: 'Điểm danh khuôn mặt', value: 86, detail: '122 granted • 8 paper', color: 'info' },
+  { label: 'Điểm danh khuôn mặt', value: 86, detail: '122 granted • 20 declined', color: 'info' },
   { label: 'Media / Live Stream', value: 79, detail: '112 granted • 18 pending', color: 'warning' },
   { label: 'Selected Tracker', value: 100, detail: '12 granted • 130 N/A', color: 'secondary' },
 ]

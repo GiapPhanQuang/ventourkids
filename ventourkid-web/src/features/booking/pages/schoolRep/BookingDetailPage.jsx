@@ -197,7 +197,7 @@ function BookingDetailPage() {
       />
 
       {operationPlan?.rosterLockedAt ? (
-        <ConsentStatusPanel plan={operationPlan} booking={booking} schoolView />
+        <ConsentStatusPanel plan={operationPlan} schoolView />
       ) : null}
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
@@ -260,8 +260,7 @@ function BookingDetailPage() {
                 ) : null}
                 {operationPlan && booking.channel !== 'OFFLINE' ? (
                   <p className="text-neutral-500">
-                    Ủy quyền giấy (điểm danh khuôn mặt): ghi nhận trên trang Roster — chọn học sinh rồi
-                    bấm &quot;Ghi ủy quyền&quot;.
+                    Đồng thuận khuôn mặt: Ops gửi link cho phụ huynh trên tab Đồng thuận; hết hạn chưa phản hồi thì hệ thống tự từ chối khuôn mặt.
                   </p>
                 ) : null}
               </div>

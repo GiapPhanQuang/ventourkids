@@ -134,16 +134,3 @@ export function canInviteParents(user) {
   if (hasAnyPermission(user, CROSS_SCHOOL_PERMISSIONS)) return true
   return getUserRole(user) === USER_ROLES.SCHOOL_REPRESENTATIVE
 }
-
-/** Staff recording authorizations (ops / TM / sales with manage perms). */
-export function canRecordAuthorizationsAsStaff(user) {
-  return hasAnyPermission(user, [
-    PERMISSIONS.OPERATIONPLAN_MANAGE,
-    PERMISSIONS.OPERATIONPLAN_APPROVE,
-    PERMISSIONS.BOOKING_MANAGE,
-  ])
-}
-
-export function canRecordAuthorizationsAsSchool(user) {
-  return getUserRole(user) === USER_ROLES.SCHOOL_REPRESENTATIVE
-}

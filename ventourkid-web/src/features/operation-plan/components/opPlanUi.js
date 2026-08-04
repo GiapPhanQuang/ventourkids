@@ -78,7 +78,7 @@ export function buildWorkspacePhases({ includeInsurance, includeClosing, include
   ]
 
   if (includeConsent) {
-    phases[0].sections.push(section('Đồng thuận', MailCheck, 'Consent PH hoặc ghi ủy quyền giấy (chặn READY)'))
+    phases[0].sections.push(section('Đồng thuận', MailCheck, 'Consent PH qua link; hết hạn tự từ chối (chặn READY)'))
   }
   if (includeInsurance) {
     phases[1].sections.push(section('Bảo hiểm', Shield, 'Hồ sơ bảo hiểm chuyến'))

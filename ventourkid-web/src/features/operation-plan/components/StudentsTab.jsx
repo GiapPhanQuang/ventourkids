@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronLeft, ChevronRight, FileCheck2, MessageSquare, Navigation, Upload, Users } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MessageSquare, Navigation, Upload, Users } from 'lucide-react'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
 import EmptyState from '../../../shared/components/ui/EmptyState'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
 import { useAuthStore } from '../../auth/store/authStore'
-import { canInviteParents, canRecordAuthorizationsAsStaff } from '../../auth/accessControl'
+import { canInviteParents } from '../../auth/accessControl'
 import { assignStudentToVehicle } from '../api/operationPlanApi'
 import {
   AUTHORIZATION_SCOPE_LABELS,
@@ -23,7 +23,6 @@ import RosterImportModal from '../../roster/components/RosterImportModal'
 import InviteParentDialog from '../../roster/components/InviteParentDialog'
 import FaceEnrollmentBadge from './FaceEnrollmentBadge'
 import LockRosterButton from './LockRosterButton'
-import RecordAuthorizationDialog from './RecordAuthorizationDialog'
 import SelectedStudentGpsModal from './SelectedStudentGpsModal'
 
 const INVITE_OUTCOME_LABEL = {
@@ -75,7 +74,6 @@ function StudentRow({
   onUnassignGps,
   unassigningGpsId,
   canInvite,
-  showAuthSelect,
   selected,
   onToggleSelect,
   inviteOutcome,
@@ -102,7 +100,7 @@ function StudentRow({
   return (
     <div className="flex items-center justify-between gap-3 border-b border-neutral-100 py-2.5 last:border-0">
       <div className="flex min-w-0 items-start gap-2">
-        {canInvite || canEdit || showAuthSelect ? (
+        {canInvite || canEdit ? (
           <input
             type="checkbox"
             className="mt-1"
@@ -194,7 +192,6 @@ function ClassGroupedList({
   unassigningGpsId,
   emptyText,
   canInvite,
-  showAuthSelect,
   selectedIds,
   onToggleSelect,
   inviteStatusMap,
@@ -228,7 +225,6 @@ function ClassGroupedList({
               onUnassignGps={onUnassignGps}
               unassigningGpsId={unassigningGpsId}
               canInvite={canInvite}
-              showAuthSelect={showAuthSelect}
               selected={selectedIds?.has(s.id)}
               onToggleSelect={onToggleSelect}
               inviteOutcome={inviteStatusMap?.[s.id]}
@@ -250,7 +246,6 @@ const PAGE_SIZE = 50
 function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStatsChange }) {
   const user = useAuthStore((state) => state.user)
   const canInvite = canInviteParents(user)
-  const canRecordAuth = canRecordAuthorizationsAsStaff(user)
   const [importOpen, setImportOpen] = useState(false)
   const [students, setStudents] = useState([])
   const [page, setPage] = useState(0)
@@ -264,7 +259,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
   const [inviteStatusMap, setInviteStatusMap] = useState({})
   const [fieldInviteByPhone, setFieldInviteByPhone] = useState({})
   const [parentInviteModal, setParentInviteModal] = useState({ open: false, isResend: false })
-  const [authDialogOpen, setAuthDialogOpen] = useState(false)
   const [authRecords, setAuthRecords] = useState([])
   const [unassigningGpsId, setUnassigningGpsId] = useState(null)
 
@@ -461,7 +455,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     },
     unassigningGpsId,
     canInvite,
-    showAuthSelect: canRecordAuth,
     selectedIds,
     onToggleSelect: toggleSelect,
     inviteStatusMap,
@@ -499,29 +492,12 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     />
   ) : null
 
-  const authDialog = canRecordAuth ? (
-    <RecordAuthorizationDialog
-      open={authDialogOpen}
-      onClose={() => setAuthDialogOpen(false)}
-      operationPlanId={plan.id}
-      students={selectedStudentsForInvite}
-      booking={booking}
-      mode="staff"
-      onSuccess={() => {
-        void loadAuthRecords()
-        setSelectedIds(new Set())
-        reload?.()
-      }}
-    />
-  ) : null
-
   if (loading && students.length === 0) {
     return (
       <>
         <p className="py-8 text-center text-sm text-neutral-500">Đang tải học sinh...</p>
         {importModal}
         {inviteDialog}
-        {authDialog}
       </>
     )
   }
@@ -537,7 +513,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
         />
         {importModal}
         {inviteDialog}
-        {authDialog}
       </>
     )
   }
@@ -572,17 +547,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
                 Gửi lại
               </Button>
             </>
-          )}
-          {canRecordAuth && (
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<FileCheck2 size={14} />}
-              disabled={selectedIds.size === 0}
-              onClick={() => setAuthDialogOpen(true)}
-            >
-              Ghi ủy quyền ({selectedIds.size})
-            </Button>
           )}
           <LockRosterButton
             plan={plan}
@@ -699,7 +663,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       )}
       {importModal}
       {inviteDialog}
-      {authDialog}
       <SelectedStudentGpsModal
         open={Boolean(gpsTarget)}
         student={gpsTarget}

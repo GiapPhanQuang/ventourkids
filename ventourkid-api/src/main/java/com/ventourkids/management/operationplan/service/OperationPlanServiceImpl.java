@@ -364,7 +364,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 OperationPrepTaskCategory.EXPERIENCE, true, now));
         plan.getPrepTasks().add(seededPrep(
                 "Theo dõi đồng thuận khuôn mặt",
-                "Theo dõi PH phản hồi hoặc ghi ủy quyền giấy (FACE) trước READY.",
+                "Theo dõi PH phản hồi qua link; hết hạn chưa trả lời thì hệ thống tự từ chối khuôn mặt.",
                 OperationPrepTaskCategory.MEDIA, false, now));
         plan.getPrepTasks().add(seededPrep(
                 "Hoàn tất đăng ký khuôn mặt còn thiếu",

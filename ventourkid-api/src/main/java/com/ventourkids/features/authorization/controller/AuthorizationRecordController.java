@@ -21,8 +21,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * School-managed authorization records — FACE_ATTENDANCE opt-in per student × tour.
- * GPS / media / livestream are mandatory tour terms (not parental opt-in scopes).
+ * FACE_ATTENDANCE authorization records (read + disabled paper write).
+ * Consent is parent-link or deadline auto-decline only; Ops/school paper recording is retired.
  */
 @RestController
 @RequestMapping("/api/v1/operation-plans/{operationPlanId}/authorization-records")
@@ -47,7 +47,7 @@ public class AuthorizationRecordController {
                 authorizationRecordService.listActive(operationPlanId, rosterStudentId)));
     }
 
-    /** Ops / TM / Sales — paper or phone-proxy FACE consent. */
+    /** @deprecated Paper FACE consent — disabled; kept for clients that still call the route. */
     @PostMapping
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE', 'BOOKING_MANAGE')")
     public ResponseEntity<ApiResponse<List<AuthorizationRecordResponse>>> recordByStaff(
@@ -59,7 +59,7 @@ public class AuthorizationRecordController {
                 authorizationRecordService.recordByStaff(operationPlanId, accountId, request)));
     }
 
-    /** School Rep (ONLINE booking only) — paper FACE consent collected at school. */
+    /** @deprecated Paper FACE consent — disabled. */
     @PostMapping("/school")
     @PreAuthorize("hasRole('SCHOOL_REPRESENTATIVE')")
     public ResponseEntity<ApiResponse<List<AuthorizationRecordResponse>>> recordBySchool(

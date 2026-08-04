@@ -502,7 +502,7 @@ String _friendlyError(Object error) {
     return 'Bạn chưa được phân quyền đăng ký khuôn mặt trên tour này.';
   }
   if (text.contains('FACE-AUTHZ-001') || text.contains('FACE_ATTENDANCE')) {
-    return 'Học sinh chưa được đồng thuận điểm danh khuôn mặt cho tour này. Cần phụ huynh đồng ý (hoặc Ops/Trường ghi ủy quyền giấy) trước khi lưu 5 góc mặt.';
+    return 'Học sinh chưa được đồng thuận điểm danh khuôn mặt cho tour này. Cần phụ huynh đồng ý qua link trước khi lưu 5 góc mặt.';
   }
   if (text.contains('SocketException') ||
       text.contains('connection') ||
