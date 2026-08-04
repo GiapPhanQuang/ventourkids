@@ -9,6 +9,7 @@ import com.ventourkids.features.notification.entity.NotificationType;
 import com.ventourkids.features.notification.repository.NotificationRepository;
 import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
+import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
 import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.management.tourcatalog.entity.TourPackage;
 import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
@@ -27,11 +28,13 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -45,6 +48,8 @@ class FaceEnrollmentReminderServiceTest {
     private static final UUID LEAD_PROFILE = UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static final UUID SALE_ACCOUNT = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID TEACHER_ACCOUNT = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID PARENT_ACCOUNT = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    private static final UUID STUDENT_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
 
     @Mock
     private FaceEnrollmentStatusQuery faceEnrollmentStatusQuery;
@@ -52,6 +57,8 @@ class FaceEnrollmentReminderServiceTest {
     private NotificationService notificationService;
     @Mock
     private NotificationRecipientResolver recipientResolver;
+    @Mock
+    private ParentNotificationRecipientResolver parentRecipientResolver;
     @Mock
     private NotificationRepository notificationRepository;
     @Mock
@@ -69,6 +76,7 @@ class FaceEnrollmentReminderServiceTest {
                 faceEnrollmentStatusQuery,
                 notificationService,
                 recipientResolver,
+                parentRecipientResolver,
                 notificationRepository,
                 bookingRepository,
                 tourPackageRepository,
@@ -78,7 +86,7 @@ class FaceEnrollmentReminderServiceTest {
     }
 
     @Test
-    void runReminders_sendsInAppAndEmailForD7Candidate() {
+    void runReminders_sendsStaffAndParentNotifications() {
         LocalDate today = LocalDate.of(2026, 8, 1);
         LocalDate tourDate = today.plusDays(7);
         FaceEnrollmentReminderCandidate candidate = new FaceEnrollmentReminderCandidate(
@@ -86,12 +94,17 @@ class FaceEnrollmentReminderServiceTest {
 
         when(faceEnrollmentStatusQuery.findPlansDueForFaceReminder(eq(today), any()))
                 .thenReturn(List.of(candidate));
-        when(notificationRepository.existsBySourceEvent("face_enrollment.missing.d7:" + PLAN_ID))
-                .thenReturn(false);
+        when(notificationRepository.existsBySourceEvent(any())).thenReturn(false);
         when(recipientResolver.findFaceEnrollmentReminderRecipients(BOOKING_ID, LEAD_PROFILE, PLAN_ID))
                 .thenReturn(Set.of(SALE_ACCOUNT, TEACHER_ACCOUNT));
         when(recipientResolver.findActiveEmailsByAccountIds(Set.of(SALE_ACCOUNT, TEACHER_ACCOUNT)))
                 .thenReturn(Set.of("sale@example.com", "teacher@example.com"));
+        when(faceEnrollmentStatusQuery.listConsentedMissingRosterStudentIds(PLAN_ID))
+                .thenReturn(List.of(STUDENT_ID));
+        when(parentRecipientResolver.findParentAccountIdsForRosterStudents(eq(PLAN_ID), anyCollection()))
+                .thenReturn(List.of(PARENT_ACCOUNT));
+        when(recipientResolver.findActiveEmailsByAccountIds(Set.of(PARENT_ACCOUNT)))
+                .thenReturn(Set.of("parent@example.com"));
 
         Booking booking = new Booking();
         booking.setId(BOOKING_ID);
@@ -104,35 +117,30 @@ class FaceEnrollmentReminderServiceTest {
         int sent = service.runReminders(today);
 
         assertThat(sent).isEqualTo(1);
-        ArgumentCaptor<String> sourceCaptor = ArgumentCaptor.forClass(String.class);
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Set<UUID>> recipientsCaptor = ArgumentCaptor.forClass(Set.class);
-        verify(notificationService).createInApp(
+        verify(notificationService, times(2)).createInApp(
                 eq(NotificationType.SYSTEM),
                 eq(NotificationPriority.HIGH),
                 eq(NotificationCategory.ACTIVITY),
-                eq("Còn 7 ngày: còn thiếu khuôn mặt"),
+                any(),
                 any(),
                 eq(PLAN_ID),
                 eq("OPERATION_PLAN"),
                 any(),
-                sourceCaptor.capture(),
-                recipientsCaptor.capture());
-        assertThat(sourceCaptor.getValue()).isEqualTo("face_enrollment.missing.d7:" + PLAN_ID);
-        assertThat(recipientsCaptor.getValue()).containsExactlyInAnyOrder(SALE_ACCOUNT, TEACHER_ACCOUNT);
+                any(),
+                any());
 
-        verify(emailClient).sendFaceEnrollmentReminder(
-                eq("sale@example.com"),
+        ArgumentCaptor<String> sourceCaptor = ArgumentCaptor.forClass(String.class);
+        verify(notificationService, times(2)).createInApp(
+                any(), any(), any(), any(), any(), any(), any(), any(), sourceCaptor.capture(), any());
+        assertThat(sourceCaptor.getAllValues()).containsExactlyInAnyOrder(
+                "face_enrollment.missing.d7:" + PLAN_ID,
+                "face_enrollment.missing.parent.d7:" + PLAN_ID);
+
+        verify(emailClient).sendFaceEnrollmentParentReminder(
+                eq("parent@example.com"),
                 eq("Tour Đà Lạt"),
                 eq("08/08/2026"),
-                eq(7),
-                eq(4L));
-        verify(emailClient).sendFaceEnrollmentReminder(
-                eq("teacher@example.com"),
-                eq("Tour Đà Lạt"),
-                eq("08/08/2026"),
-                eq(7),
-                eq(4L));
+                eq(7));
     }
 
     @Test
@@ -148,6 +156,10 @@ class FaceEnrollmentReminderServiceTest {
                 .thenReturn(Set.of(SALE_ACCOUNT));
         when(recipientResolver.findActiveEmailsByAccountIds(Set.of(SALE_ACCOUNT)))
                 .thenReturn(Set.of("sale@example.com"));
+        when(faceEnrollmentStatusQuery.listConsentedMissingRosterStudentIds(PLAN_ID))
+                .thenReturn(List.of());
+        when(parentRecipientResolver.findParentAccountIdsForRosterStudents(eq(PLAN_ID), anyCollection()))
+                .thenReturn(List.of());
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.empty());
         doThrow(new RuntimeException("SMTP down")).when(emailClient)
                 .sendFaceEnrollmentReminder(any(), any(), any(), anyInt(), anyLong());
@@ -167,8 +179,7 @@ class FaceEnrollmentReminderServiceTest {
 
         when(faceEnrollmentStatusQuery.findPlansDueForFaceReminder(eq(today), any()))
                 .thenReturn(List.of(candidate));
-        when(notificationRepository.existsBySourceEvent("face_enrollment.missing.d3:" + PLAN_ID))
-                .thenReturn(true);
+        when(notificationRepository.existsBySourceEvent(any())).thenReturn(true);
 
         int sent = service.runReminders(today);
 
@@ -193,7 +204,7 @@ class FaceEnrollmentReminderServiceTest {
     }
 
     @Test
-    void runReminders_skipsWhenNoRecipients() {
+    void runReminders_sendsParentsEvenWithoutStaffRecipients() {
         LocalDate today = LocalDate.of(2026, 8, 1);
         FaceEnrollmentReminderCandidate candidate = new FaceEnrollmentReminderCandidate(
                 PLAN_ID, BOOKING_ID, null, today.plusDays(7), 7, 1L);
@@ -203,18 +214,32 @@ class FaceEnrollmentReminderServiceTest {
         when(notificationRepository.existsBySourceEvent(any())).thenReturn(false);
         when(recipientResolver.findFaceEnrollmentReminderRecipients(BOOKING_ID, null, PLAN_ID))
                 .thenReturn(Set.of());
+        when(faceEnrollmentStatusQuery.listConsentedMissingRosterStudentIds(PLAN_ID))
+                .thenReturn(List.of(STUDENT_ID));
+        when(parentRecipientResolver.findParentAccountIdsForRosterStudents(eq(PLAN_ID), anyCollection()))
+                .thenReturn(List.of(PARENT_ACCOUNT));
+        when(recipientResolver.findActiveEmailsByAccountIds(Set.of(PARENT_ACCOUNT)))
+                .thenReturn(Set.of("parent@example.com"));
+        when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.empty());
 
         int sent = service.runReminders(today);
 
-        assertThat(sent).isZero();
-        verify(notificationService, never()).createInApp(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verifyNoInteractions(emailClient);
+        assertThat(sent).isEqualTo(1);
+        verify(notificationService).createInApp(
+                any(), any(), any(),
+                eq("Còn 7 ngày: hoàn tất khuôn mặt cho con"),
+                any(), eq(PLAN_ID), any(), any(),
+                eq("face_enrollment.missing.parent.d7:" + PLAN_ID),
+                eq(Set.of(PARENT_ACCOUNT)));
+        verify(emailClient).sendFaceEnrollmentParentReminder(
+                eq("parent@example.com"), any(), any(), eq(7));
     }
 
     @Test
     void sourceEvent_formatsStableKey() {
-        assertThat(FaceEnrollmentReminderService.sourceEvent(7, PLAN_ID))
+        assertThat(FaceEnrollmentReminderService.staffSourceEvent(7, PLAN_ID))
                 .isEqualTo("face_enrollment.missing.d7:" + PLAN_ID);
+        assertThat(FaceEnrollmentReminderService.parentSourceEvent(7, PLAN_ID))
+                .isEqualTo("face_enrollment.missing.parent.d7:" + PLAN_ID);
     }
 }

@@ -14,7 +14,7 @@ public interface EmailClient {
         throw new UnsupportedOperationException("Account invitation email is not supported");
     }
 
-    /** D-N reminder: consented students still missing face embeddings. */
+    /** D-N reminder: consented students still missing face embeddings (sale / ops / teachers). */
     default void sendFaceEnrollmentReminder(
             String email,
             String tourName,
@@ -22,5 +22,14 @@ public interface EmailClient {
             int daysBefore,
             long missingCount) {
         throw new UnsupportedOperationException("Face enrollment reminder email is not supported");
+    }
+
+    /** D-N reminder for linked parents of students still missing face embeddings. */
+    default void sendFaceEnrollmentParentReminder(
+            String email,
+            String tourName,
+            String tourDateLabel,
+            int daysBefore) {
+        throw new UnsupportedOperationException("Face enrollment parent reminder email is not supported");
     }
 }

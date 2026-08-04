@@ -115,6 +115,35 @@ public class FaceEnrollmentStatusQuery {
         return count == null ? 0L : count;
     }
 
+    /** Roster student IDs with FACE_ATTENDANCE granted but no ACTIVE primary embedding. */
+    public List<UUID> listConsentedMissingRosterStudentIds(UUID operationPlanId) {
+        if (operationPlanId == null) {
+            return List.of();
+        }
+        return namedParameterJdbcTemplate.query("""
+                SELECT brs.id
+                FROM booking_roster_students brs
+                JOIN authorization_records ar
+                  ON ar.operation_plan_id = brs.operation_plan_id
+                 AND ar.roster_student_id = brs.id
+                 AND ar.scope = 'FACE_ATTENDANCE'
+                 AND ar.authorized = true
+                 AND ar.superseded_at IS NULL
+                WHERE brs.operation_plan_id = :operationPlanId
+                  AND brs.roster_status = 'ACTIVE'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM face_embedding fe
+                      WHERE fe.roster_student_id = brs.id
+                        AND fe.status = 'ACTIVE'
+                        AND fe.is_primary = true
+                  )
+                ORDER BY brs.class_name, brs.full_name_masked
+                """,
+                new MapSqlParameterSource("operationPlanId", operationPlanId),
+                (rs, rowNum) -> rs.getObject("id", UUID.class));
+    }
+
     /**
      * Plans whose tour date is exactly {@code today + offset} for any configured offset,
      * with at least one consented student still missing a face embedding.
