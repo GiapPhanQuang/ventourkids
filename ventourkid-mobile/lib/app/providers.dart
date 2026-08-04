@@ -111,6 +111,7 @@ final parentDashboardRepositoryProvider = Provider<ParentDashboardRepository>((
     localDataSource: ref.watch(parentDashboardLocalDataSourceProvider),
     remoteDataSource: ref.watch(parentDashboardRemoteDataSourceProvider),
     livestreamRemoteDataSource: ref.watch(livestreamRemoteDataSourceProvider),
+    parentLinkRemoteDataSource: ref.watch(parentLinkRemoteDataSourceProvider),
   );
 });
 

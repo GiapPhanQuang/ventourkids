@@ -189,7 +189,7 @@ class AuthTopBar extends StatelessWidget {
                   ],
                 ),
               ),
-              const LanguageSwitcher(),
+              const LanguageSwitcher(tone: LanguageSwitcherTone.onPrimary),
             ],
           ),
         ),

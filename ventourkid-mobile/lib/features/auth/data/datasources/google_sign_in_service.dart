@@ -30,16 +30,25 @@ class GoogleSignInServiceImpl implements GoogleSignInService {
   Future<GoogleSignInResult> signIn() async {
     await _initialize();
 
-    final account = await _googleSignIn.authenticate();
-    final authorization = await _authorizationFor(account);
-    final accessToken = authorization.accessToken;
-    if (accessToken.isEmpty) {
-      throw const GoogleSignInServiceException(
-        'Google did not return an access token.',
+    try {
+      final account = await _googleSignIn.authenticate();
+      final authorization = await _authorizationFor(account);
+      final accessToken = authorization.accessToken;
+      if (accessToken.isEmpty) {
+        throw const GoogleSignInServiceException(
+          'Google did not return an access token.',
+        );
+      }
+
+      return GoogleSignInResult(accessToken: accessToken, email: account.email);
+    } on GoogleSignInException catch (error) {
+      if (_isCanceled(error)) {
+        throw const GoogleSignInCancelledException();
+      }
+      throw GoogleSignInServiceException(
+        'Không thể đăng nhập Google. Vui lòng thử lại.',
       );
     }
-
-    return GoogleSignInResult(accessToken: accessToken, email: account.email);
   }
 
   Future<void> _initialize() async {
@@ -72,6 +81,20 @@ class GoogleSignInServiceImpl implements GoogleSignInService {
 
     return account.authorizationClient.authorizeScopes(_scopes);
   }
+
+  static bool _isCanceled(GoogleSignInException error) {
+    final codeName = error.code.name.toLowerCase();
+    if (codeName.contains('cancel')) {
+      return true;
+    }
+    final message = error.description?.toLowerCase() ?? '';
+    return message.contains('cancel') || message.contains('cancelled');
+  }
+}
+
+/// User dismissed the Google account picker (e.g. system back).
+class GoogleSignInCancelledException implements Exception {
+  const GoogleSignInCancelledException();
 }
 
 class GoogleSignInServiceException implements Exception {

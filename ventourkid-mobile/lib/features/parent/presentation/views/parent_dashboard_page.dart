@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/i18n/language_switcher.dart';
@@ -927,6 +928,14 @@ class ParentDashboardPage extends ConsumerWidget {
                   onWatchLive: () => _openLivestream(context, ref, data),
                   onWatchVod: () => _openReplayHistory(context, data),
                 ),
+              if (data.pendingTripLinks.isNotEmpty || data.children.isEmpty) ...[
+                const SizedBox(height: 24),
+                _PendingTripLinkSection(
+                  activities: data.pendingTripLinks,
+                  linkedChildrenCount: data.children.length,
+                  onLink: () => _showLinkChild(context, ref, data),
+                ),
+              ],
               const SizedBox(height: 24),
               _QuickAccessSection(
                 actions: parentPinnedQuickActions(data.quickActions),
@@ -1042,6 +1051,227 @@ class _NoActiveTourCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PendingTripLinkSection extends StatelessWidget {
+  const _PendingTripLinkSection({
+    required this.activities,
+    required this.linkedChildrenCount,
+    required this.onLink,
+  });
+
+  final List<ParentPendingTripLink> activities;
+  final int linkedChildrenCount;
+  final VoidCallback onLink;
+
+  String _formatDate(String? value) {
+    if (value == null || value.isEmpty) return '-';
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value;
+    return DateFormat('dd/MM/yyyy').format(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Match web: hide empty section when parent already has linked children.
+    if (activities.isEmpty && linkedChildrenCount > 0) {
+      return const SizedBox.shrink();
+    }
+
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ParentSectionHeader(
+          title: 'Hoạt động chờ liên kết học sinh',
+          subtitle: activities.isEmpty
+              ? 'Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.'
+              : 'Roster khớp SĐT tài khoản của bạn. Chọn hoạt động để liên kết đúng học sinh.',
+          trailing: activities.isEmpty
+              ? null
+              : Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                    border: Border.all(
+                      color: AppTheme.cta.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    '${activities.length} chờ',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppTheme.cta,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 12),
+        if (activities.isEmpty)
+          _DashboardCard(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: AppTheme.primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Khi nhà trường có roster khớp SĐT của bạn, hoạt động sẽ hiện tại đây.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < activities.length; i++) ...[
+            _PendingTripLinkCard(
+              activity: activities[i],
+              dateLabel: _formatDate(activities[i].tourDate),
+              onLink: onLink,
+            ),
+            if (i < activities.length - 1) const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+}
+
+class _PendingTripLinkCard extends StatelessWidget {
+  const _PendingTripLinkCard({
+    required this.activity,
+    required this.dateLabel,
+    required this.onLink,
+  });
+
+  final ParentPendingTripLink activity;
+  final String dateLabel;
+  final VoidCallback onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return _DashboardCard(
+      emphasized: true,
+      primaryBorder: true,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    activity.displayTourName,
+                    style: textTheme.titleSmall?.copyWith(
+                      color: AppTheme.ink,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                    border: Border.all(
+                      color: AppTheme.cta.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    'Chờ liên kết',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppTheme.cta,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _PendingMetaRow(
+              icon: Icons.school_outlined,
+              label: activity.schoolName?.trim().isNotEmpty == true
+                  ? activity.schoolName!.trim()
+                  : 'Trường',
+            ),
+            const SizedBox(height: 6),
+            _PendingMetaRow(
+              icon: Icons.event_outlined,
+              label: dateLabel,
+            ),
+            const SizedBox(height: 6),
+            _PendingMetaRow(
+              icon: Icons.phone_iphone_outlined,
+              label: activity.parentPhoneMasked?.trim().isNotEmpty == true
+                  ? activity.parentPhoneMasked!.trim()
+                  : 'SĐT trong roster',
+            ),
+            if (activity.pendingStudentCount > 0) ...[
+              const SizedBox(height: 6),
+              _PendingMetaRow(
+                icon: Icons.groups_outlined,
+                label: '${activity.pendingStudentCount} học sinh chờ liên kết',
+              ),
+            ],
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: onLink,
+              icon: const Icon(Icons.add_link_rounded, size: 18),
+              label: const Text('Liên kết học sinh'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(48, 44),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PendingMetaRow extends StatelessWidget {
+  const _PendingMetaRow({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: AppTheme.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppTheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
