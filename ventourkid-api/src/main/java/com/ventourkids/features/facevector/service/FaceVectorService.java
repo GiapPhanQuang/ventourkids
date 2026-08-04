@@ -9,6 +9,7 @@ import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceImageUploadResponse;
+import com.ventourkids.features.facevector.dto.FaceNeedsEnrollStudentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
@@ -1192,12 +1193,11 @@ public class FaceVectorService {
     }
 
     /**
-     * A teacher assigned to the tour (booking_roster_accompanying, role TEACHER/HOMEROOM_TEACHER,
-     * ACTIVE) with an active FACE_ENROLLMENT_CAPTURE grant may enroll faces for students in that
-     * tour only when FACE_ATTENDANCE consent is granted. Parent decline is a hard block.
+     * Teachers/GVCN assigned to a vehicle with FACE_ENROLLMENT_CAPTURE may enroll faces only for
+     * students actively rostered on that same vehicle, and only when FACE_ATTENDANCE is granted.
      */
     private boolean hasAssignedTeacherFaceCaptureScope(UUID actorId, RosterFaceRow roster) {
-        if (actorId == null) {
+        if (actorId == null || roster.rosterStudentId() == null) {
             return false;
         }
         Integer assignments = jdbcTemplate.queryForObject("""
@@ -1228,7 +1228,141 @@ public class FaceVectorService {
                     "Teachers may enroll faces only within their assigned tour",
                     HttpStatus.FORBIDDEN);
         }
+        Integer onVehicle = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM booking_roster_accompanying accompanying
+                JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
+                JOIN operation_vehicle_rosters ovr
+                  ON ovr.operation_plan_id = accompanying.operation_plan_id
+                 AND ovr.roster_student_id = ?
+                 AND ovr.active = true
+                 AND ovr.operation_vehicle_id = accompanying.operation_vehicle_id
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.account_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND accompanying.operation_vehicle_id IS NOT NULL
+                  AND grant.status = 'ACTIVE'
+                  AND grant.expires_at > now()
+                  AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                """, Integer.class, roster.rosterStudentId(), roster.operationPlanId(), actorId);
+        if (onVehicle == null || onVehicle == 0) {
+            throw new AppException(
+                    "FACE-TEACHER-VEHICLE-001",
+                    "Giáo viên chỉ được đăng ký khuôn mặt cho học sinh trên xe được phân công.",
+                    HttpStatus.FORBIDDEN);
+        }
         return true;
+    }
+
+    /**
+     * Students on the actor's assigned vehicle(s) who already have FACE_ATTENDANCE consent
+     * but still lack an ACTIVE primary face embedding — for late teacher-assisted enrollment.
+     * Available before trip day (unlike offline attendance templates).
+     */
+    @Transactional(readOnly = true)
+    public List<FaceNeedsEnrollStudentResponse> listStudentsNeedingFaceEnroll(UUID actorId, UUID tourId) {
+        ensureTeacherFaceAssistAccess(actorId, tourId);
+        List<UUID> vehicleIds = findTeacherAssignedVehicleIds(actorId, tourId);
+        if (vehicleIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = vehicleIds.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(", "));
+        List<Object> args = new ArrayList<>();
+        args.add(tourId);
+        args.addAll(vehicleIds);
+        return jdbcTemplate.query("""
+                SELECT
+                    brs.id AS roster_student_id,
+                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                    brs.class_name,
+                    ovr.operation_vehicle_id,
+                    COALESCE(ov.vehicle_type, ov.plate_number, 'Xe') AS vehicle_label
+                FROM booking_roster_students brs
+                JOIN operation_vehicle_rosters ovr
+                  ON ovr.roster_student_id = brs.id
+                 AND ovr.active = true
+                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
+                JOIN authorization_records ar
+                  ON ar.operation_plan_id = brs.operation_plan_id
+                 AND ar.roster_student_id = brs.id
+                 AND ar.scope = 'FACE_ATTENDANCE'
+                 AND ar.authorized = true
+                 AND ar.superseded_at IS NULL
+                WHERE brs.operation_plan_id = ?
+                  AND brs.roster_status = 'ACTIVE'
+                  AND ovr.operation_vehicle_id IN (%s)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM face_embedding fe
+                      WHERE fe.roster_student_id = brs.id
+                        AND fe.status = 'ACTIVE'
+                        AND fe.is_primary = true
+                  )
+                ORDER BY brs.class_name, full_name
+                """.formatted(placeholders),
+                (rs, rowNum) -> new FaceNeedsEnrollStudentResponse(
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getString("full_name"),
+                        rs.getString("class_name"),
+                        rs.getObject("operation_vehicle_id", UUID.class),
+                        rs.getString("vehicle_label")),
+                args.toArray());
+    }
+
+    private void ensureTeacherFaceAssistAccess(UUID actorId, UUID tourId) {
+        try {
+            Boolean ok = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM operation_plans op
+                        JOIN booking_roster_accompanying accompanying
+                          ON accompanying.operation_plan_id = op.id
+                        JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
+                        WHERE op.id = ?
+                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                          AND accompanying.account_id = ?
+                          AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                          AND accompanying.roster_status = 'ACTIVE'
+                          AND grant.status = 'ACTIVE'
+                          AND grant.expires_at > now()
+                          AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                    )
+                    """,
+                    Boolean.class,
+                    tourId,
+                    actorId);
+            if (!Boolean.TRUE.equals(ok)) {
+                throw new AppException(
+                        "FACE-TEACHER-SCOPE-001",
+                        "Teachers may enroll faces only within their assigned tour",
+                        HttpStatus.FORBIDDEN);
+            }
+        } catch (EmptyResultDataAccessException exception) {
+            throw new AppException(
+                    "FACE-TEACHER-SCOPE-001",
+                    "Teachers may enroll faces only within their assigned tour",
+                    HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private List<UUID> findTeacherAssignedVehicleIds(UUID actorId, UUID tourId) {
+        return jdbcTemplate.query("""
+                SELECT DISTINCT accompanying.operation_vehicle_id
+                FROM booking_roster_accompanying accompanying
+                JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.account_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND accompanying.operation_vehicle_id IS NOT NULL
+                  AND grant.status = 'ACTIVE'
+                  AND grant.expires_at > now()
+                  AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                """,
+                (rs, rowNum) -> rs.getObject("operation_vehicle_id", UUID.class),
+                tourId,
+                actorId);
     }
 
     private boolean actorHasActiveParentTripLink(UUID actorId, RosterFaceRow roster) {

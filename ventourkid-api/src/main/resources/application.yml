@@ -147,6 +147,12 @@ app:
     # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
     sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
     field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
+  face-enrollment:
+    # Daily at 08:00 — remind when tour is D-7 / D-3 and consented students still lack embeddings.
+    reminder-cron: ${FACE_ENROLLMENT_REMINDER_CRON:0 0 8 * * *}
+    reminder-days: ${FACE_ENROLLMENT_REMINDER_DAYS:7,3}
+    # Also email sale / lead operator / vehicle teachers via SMTP (Gmail when spring.mail is configured).
+    reminder-email-enabled: ${FACE_ENROLLMENT_REMINDER_EMAIL_ENABLED:true}
   operation-plan:
     ready-gates:
       # G16: ≥1 insurance file with status VERIFIED (TM)

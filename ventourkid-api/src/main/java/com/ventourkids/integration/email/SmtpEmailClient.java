@@ -84,6 +84,32 @@ public class SmtpEmailClient implements EmailClient {
         send(email, subject, plain, html, "account invitation");
     }
 
+    @Override
+    public void sendFaceEnrollmentReminder(
+            String email,
+            String tourName,
+            String tourDateLabel,
+            int daysBefore,
+            long missingCount) {
+        String safeTour = StringUtils.hasText(tourName) ? tourName : "Tour";
+        String datePart = StringUtils.hasText(tourDateLabel) ? " (ngày " + tourDateLabel + ")" : "";
+        String subject = "Còn " + daysBefore + " ngày: còn thiếu khuôn mặt – VentourKids";
+        String plain = "Tour " + safeTour + datePart + ": còn " + missingCount
+                + " học sinh đã đồng thuận khuôn mặt nhưng chưa có dữ liệu. "
+                + "Vui lòng nhắc phụ huynh hoặc giáo viên trên xe hỗ trợ đăng ký khuôn mặt trước ngày đi.";
+        String html = "<div style=\"font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#173042\">"
+                + "<h2 style=\"color:#0c5757\">Nhắc đăng ký khuôn mặt</h2>"
+                + "<p>Tour <strong>" + escapeHtml(safeTour) + "</strong>"
+                + escapeHtml(datePart) + " còn <strong>" + daysBefore + " ngày</strong>.</p>"
+                + "<p>Hiện còn <strong>" + missingCount
+                + "</strong> học sinh đã đồng thuận điểm danh khuôn mặt nhưng chưa có dữ liệu khuôn mặt.</p>"
+                + "<p>Vui lòng nhắc phụ huynh hoàn tất enroll, hoặc giáo viên trên xe hỗ trợ lấy khuôn mặt hộ "
+                + "(chỉ với học sinh đã đồng thuận).</p>"
+                + "<p style=\"font-size:12px;color:#64748b\">Email tự động từ VentourKids — D-"
+                + daysBefore + ".</p></div>";
+        send(email, subject, plain, html, "face enrollment reminder");
+    }
+
     private void send(String recipient, String subject, String plain, String html, String purpose) {
         validateConfiguration();
         try {

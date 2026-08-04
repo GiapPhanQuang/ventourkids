@@ -495,6 +495,12 @@ String _friendlyError(Object error) {
   if (text.contains('FACE-AUTHZ-DECLINED')) {
     return 'Phụ huynh đã từ chối đồng thuận khuôn mặt. Không thể lấy dữ liệu khuôn mặt hộ học sinh này.';
   }
+  if (text.contains('FACE-TEACHER-VEHICLE-001')) {
+    return 'Chỉ được đăng ký khuôn mặt cho học sinh trên xe được phân công.';
+  }
+  if (text.contains('FACE-TEACHER-SCOPE-001')) {
+    return 'Bạn chưa được phân quyền đăng ký khuôn mặt trên tour này.';
+  }
   if (text.contains('FACE-AUTHZ-001') || text.contains('FACE_ATTENDANCE')) {
     return 'Học sinh chưa được đồng thuận điểm danh khuôn mặt cho tour này. Cần phụ huynh đồng ý (hoặc Ops/Trường ghi ủy quyền giấy) trước khi lưu 5 góc mặt.';
   }

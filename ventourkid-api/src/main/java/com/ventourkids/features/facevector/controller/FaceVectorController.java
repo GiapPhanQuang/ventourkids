@@ -5,6 +5,7 @@ import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureRequest;
 import com.ventourkids.features.facevector.dto.FaceAttendanceCaptureResponse;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentRequest;
 import com.ventourkids.features.facevector.dto.FaceEnrollmentResponse;
+import com.ventourkids.features.facevector.dto.FaceNeedsEnrollStudentResponse;
 import com.ventourkids.features.facevector.dto.MultiAngleFaceEnrollmentResponse;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.facevector.dto.FaceSearchResult;
@@ -144,6 +145,17 @@ public class FaceVectorController {
     @PostMapping("/search")
     public ApiResponse<List<FaceSearchResult>> search(@Valid @RequestBody FaceSearchRequest request) {
         return ApiResponse.success("Face candidates retrieved", faceVectorService.search(request));
+    }
+
+    @Operation(summary = "List consented students on the teacher's assigned vehicle(s) who still lack face enrollment")
+    @GetMapping("/tours/{tourId}/students/needs-enroll")
+    @PreAuthorize(AttendanceSecurityExpressions.CAN_OPERATE_ATTENDANCE)
+    public ApiResponse<List<FaceNeedsEnrollStudentResponse>> listStudentsNeedingFaceEnroll(
+            @PathVariable UUID tourId,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Students needing face enrollment retrieved",
+                faceVectorService.listStudentsNeedingFaceEnroll(actorId(authentication), tourId));
     }
 
     @Operation(summary = "Download active tour face templates for mobile offline attendance")

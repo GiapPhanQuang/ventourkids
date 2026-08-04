@@ -13,4 +13,14 @@ public interface EmailClient {
     default void sendAccountInvitation(String email, String inviteUrl, String inviteKind) {
         throw new UnsupportedOperationException("Account invitation email is not supported");
     }
+
+    /** D-N reminder: consented students still missing face embeddings. */
+    default void sendFaceEnrollmentReminder(
+            String email,
+            String tourName,
+            String tourDateLabel,
+            int daysBefore,
+            long missingCount) {
+        throw new UnsupportedOperationException("Face enrollment reminder email is not supported");
+    }
 }

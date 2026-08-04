@@ -311,7 +311,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     final actions = [
       _ActionItem(
         title: 'Đăng ký khuôn mặt',
-        subtitle: 'Gắn khuôn mặt học sinh theo tour',
+        subtitle: widget.role == GuideDashboardRole.teacher
+            ? 'HS đã đồng thuận, còn thiếu mặt trên xe bạn'
+            : 'Gắn khuôn mặt học sinh trên xe được phân công',
         icon: Icons.face_retouching_natural_rounded,
         accent: AppTheme.primary,
         onTap: () => _openFaceEnroll(context, ref),
@@ -577,33 +579,29 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       return;
     }
     try {
+      if (widget.role == GuideDashboardRole.teacher) {
+        await _openTeacherNeedsEnroll(context, ref, tour);
+        return;
+      }
       final students = await ref
           .read(offlineAttendanceRepositoryProvider)
           .refreshStudents(tour.tourId);
       if (!context.mounted) return;
       if (students.isEmpty) {
-        _showMessage(context, 'Tour này chưa có danh sách học sinh.');
+        _showMessage(context, 'Xe của bạn chưa có danh sách học sinh.');
         return;
       }
-      final selected = await showModalBottomSheet<AttendanceStudent>(
-        context: context,
-        showDragHandle: true,
-        builder: (sheetContext) => SafeArea(
-          child: ListView.separated(
-            shrinkWrap: true,
-            itemCount: students.length,
-            separatorBuilder: (context, index) => const Divider(height: 1),
-            itemBuilder: (_, index) {
-              final student = students[index];
-              return ListTile(
-                leading: const Icon(Icons.face_retouching_natural_rounded),
-                title: Text(student.fullName),
-                subtitle: Text(student.className ?? 'Học sinh trong tour'),
-                onTap: () => Navigator.of(sheetContext).pop(student),
-              );
-            },
-          ),
-        ),
+      final selected = await _pickStudentSheet(
+        context,
+        students
+            .map(
+              (s) => _FaceEnrollPickItem(
+                rosterStudentId: s.rosterStudentId,
+                fullName: s.fullName,
+                subtitle: s.className ?? 'Học sinh trên xe',
+              ),
+            )
+            .toList(growable: false),
       );
       if (!context.mounted || selected == null) return;
       _openFaceEnrollForStudent(context, tour, selected);
@@ -614,10 +612,105 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     }
   }
 
+  Future<void> _openTeacherNeedsEnroll(
+    BuildContext context,
+    WidgetRef ref,
+    AttendanceTour tour,
+  ) async {
+    try {
+      final students = await ref
+          .read(faceRemoteDataSourceProvider)
+          .listStudentsNeedingEnroll(tour.tourId);
+      if (!context.mounted) return;
+      if (students.isEmpty) {
+        _showMessage(
+          context,
+          'Không còn học sinh nào trên xe bạn đã đồng thuận nhưng chưa có khuôn mặt.',
+        );
+        return;
+      }
+      final selected = await _pickStudentSheet(
+        context,
+        students
+            .map(
+              (s) {
+                final parts = <String>[
+                  if (s.className != null && s.className!.trim().isNotEmpty)
+                    s.className!.trim(),
+                  if (s.vehicleLabel != null && s.vehicleLabel!.trim().isNotEmpty)
+                    s.vehicleLabel!.trim(),
+                ];
+                return _FaceEnrollPickItem(
+                  rosterStudentId: s.rosterStudentId,
+                  fullName: s.fullName,
+                  subtitle: parts.isEmpty
+                      ? 'Cần đăng ký khuôn mặt'
+                      : parts.join(' · '),
+                );
+              },
+            )
+            .toList(growable: false),
+        title: 'Còn thiếu khuôn mặt (${students.length})',
+      );
+      if (!context.mounted || selected == null) return;
+      _openFaceEnrollForStudent(context, tour, selected);
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      final text = error.toString();
+      if (text.contains('FACE-TEACHER-SCOPE-001')) {
+        _showMessage(
+          context,
+          'Bạn chưa được phân quyền đăng ký khuôn mặt trên tour này.',
+        );
+        return;
+      }
+      _showMessage(context, 'Không thể tải danh sách học sinh cần đăng ký.');
+    }
+  }
+
+  Future<_FaceEnrollPickItem?> _pickStudentSheet(
+    BuildContext context,
+    List<_FaceEnrollPickItem> students, {
+    String title = 'Chọn học sinh',
+  }) {
+    return showModalBottomSheet<_FaceEnrollPickItem>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: students.length + 1,
+          separatorBuilder: (context, index) =>
+              index == 0 ? const SizedBox.shrink() : const Divider(height: 1),
+          itemBuilder: (_, index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              );
+            }
+            final student = students[index - 1];
+            return ListTile(
+              leading: const Icon(Icons.face_retouching_natural_rounded),
+              title: Text(student.fullName),
+              subtitle: Text(student.subtitle),
+              onTap: () => Navigator.of(sheetContext).pop(student),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void _openFaceEnrollForStudent(
     BuildContext context,
     AttendanceTour tour,
-    AttendanceStudent student,
+    _FaceEnrollPickItem student,
   ) {
     context.push(
       '/face-enroll',
@@ -675,6 +768,18 @@ class _ActionItem {
   final IconData icon;
   final Color accent;
   final VoidCallback onTap;
+}
+
+class _FaceEnrollPickItem {
+  const _FaceEnrollPickItem({
+    required this.rosterStudentId,
+    required this.fullName,
+    required this.subtitle,
+  });
+
+  final String rosterStudentId;
+  final String fullName;
+  final String subtitle;
 }
 
 class _PrimaryActionTile extends StatelessWidget {
