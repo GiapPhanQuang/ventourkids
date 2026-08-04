@@ -291,8 +291,8 @@ class AuthField extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final hasError = errorText != null;
     final labelColor = lightOnGlass
-        ? Colors.white.withValues(alpha: 0.82)
-        : AppTheme.neutral500;
+        ? Colors.white.withValues(alpha: 0.9)
+        : AppTheme.onSurfaceVariant;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,13 +323,18 @@ class AuthField extends StatelessWidget {
             onChanged: onChanged,
             textInputAction: textInputAction,
             inputFormatters: inputFormatters,
-            style: textTheme.bodyMedium?.copyWith(color: AppTheme.neutral950),
+            cursorColor: AppTheme.primary,
+            style: textTheme.bodyMedium?.copyWith(
+              color: AppTheme.neutral950,
+              fontWeight: FontWeight.w600,
+            ),
             decoration: InputDecoration(
               hintText: placeholder,
               hintStyle: textTheme.bodyMedium?.copyWith(
-                color: AppTheme.neutral400,
+                color: AppTheme.neutral500,
+                fontWeight: FontWeight.w500,
               ),
-              prefixIcon: Icon(icon, size: 20, color: AppTheme.neutral500),
+              prefixIcon: Icon(icon, size: 20, color: AppTheme.neutral700),
               suffixIcon: suffix,
               filled: true,
               fillColor: Colors.white,
@@ -583,7 +588,7 @@ class RequirementChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isMet ? AppTheme.accentGreen : AppTheme.neutral400;
+    final color = isMet ? AppTheme.accentGreen : AppTheme.neutral500;
 
     return Row(
       mainAxisSize: MainAxisSize.min,

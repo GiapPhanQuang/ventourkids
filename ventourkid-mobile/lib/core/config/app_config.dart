@@ -1,7 +1,7 @@
 class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.0.117:8080/api',
+    defaultValue: 'https://mass-holder-vpn-own.trycloudflare.com/api',
   );
 
   static const String appEnv = String.fromEnvironment(

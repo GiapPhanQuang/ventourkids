@@ -185,7 +185,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           _obscurePassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: AppTheme.neutral500,
+                          color: AppTheme.neutral700,
                         ),
                       ),
                     ),

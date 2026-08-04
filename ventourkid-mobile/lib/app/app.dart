@@ -142,6 +142,9 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
       title: 'VentourKid',
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
+      // Product UI is light-first; incomplete dark tokens make headings
+      // nearly invisible when the OS is in dark mode.
+      themeMode: ThemeMode.light,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
     );
