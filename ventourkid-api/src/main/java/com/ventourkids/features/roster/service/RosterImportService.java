@@ -367,6 +367,7 @@ public class RosterImportService {
                 bookingRosterService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
             }
             if (replaceAccompanying) {
+                // REPLACE PH/GVCN/GV từ file trường — không xoá TOUR_GUIDE đã gán xe (Ops).
                 accompanyingService.markActiveRowsDeleted(operationPlan.getId(), deletedAt);
             }
         }

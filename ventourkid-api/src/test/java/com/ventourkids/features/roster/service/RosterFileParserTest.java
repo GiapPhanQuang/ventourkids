@@ -39,7 +39,7 @@ class RosterFileParserTest {
     @Test
     void parsesUnifiedTemplate_withSoXeAndLoaiXe() {
         MockMultipartFile file = csv("""
-                Họ và tên HS,Ngày sinh,Lớp,SĐT phụ huynh,Email phụ huynh,Mã định danh,Số xe,Loại Xe
+                Họ và tên HS,Ngày sinh,Lớp,SĐT phụ huynh,Email liên hệ,Mã định danh,Số xe,Loại Xe
                 Student One,14/3/2019,6A1,0901234567,parent@example.com,201900000001,Xe Số 01,Xe 45 chỗ
                 """);
 
@@ -79,9 +79,11 @@ class RosterFileParserTest {
                 .hasSize(3);
         assertThat(workbook.classVehicleMappings()).isEmpty();
         assertThat(workbook.students().get(0).identityNumber()).isNotBlank();
-        assertThat(workbook.students().get(0).parentEmail()).isEqualTo("parent001@example.com");
+        assertThat(workbook.students().get(0).parentEmail()).isEqualTo("parent.demo1@example.com");
         assertThat(workbook.students().get(0).vehicleLabel()).isEqualToIgnoringCase("Xe 01");
         assertThat(workbook.students().get(0).vehicleType()).contains("45");
+        assertThat(workbook.accompanying())
+                .anySatisfy(row -> assertThat(row.email()).isNotBlank());
     }
 
     private MockMultipartFile csv(String content) {

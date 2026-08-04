@@ -23,6 +23,7 @@ const INVITE_OUTCOME_LABEL = {
   LINKED_EXISTING: 'Đã liên kết',
   LINKED_EXISTING_ACTIVE: 'Đã liên kết',
   SKIPPED_NO_PHONE: 'Thiếu SĐT',
+  SKIPPED_NO_CONTACT: 'Thiếu email/SĐT',
   SKIPPED_ROLE: 'Không mời (role)',
   FAILED: 'Lỗi',
   NOT_INVITED: 'Chưa mời',
@@ -88,6 +89,7 @@ function AccompanyingRow({
             {accompanyingRoleLabel(adult.participantRole)}
             {adult.assignedClassName ? ` · ${adult.assignedClassName}` : ''}
             {adult.phone || adult.phoneMasked ? ` · ${adult.phone || adult.phoneMasked}` : ''}
+            {adult.email ? ` · ${adult.email}` : ''}
           </p>
           <div className="mt-1 flex flex-wrap gap-1">
             {inviteOutcome ? (

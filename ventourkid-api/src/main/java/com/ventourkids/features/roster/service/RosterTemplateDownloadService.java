@@ -26,19 +26,20 @@ public class RosterTemplateDownloadService {
             "Mã định danh",
             "Tên phụ huynh",
             "SĐT phụ huynh",
-            "Email phụ huynh",
+            "Email liên hệ",
             "Lưu ý đặc biệt",
             "Số xe",
             "Loại Xe"
     };
 
-    // Một sheet gộp: dòng có "Ngày sinh" = PH/GVCN/GV được parser nhận là người đi kèm.
+    // Một sheet gộp: dòng có "Ngày sinh" = PH/GVCN/GV → người đi kèm.
+    // Cột "Email liên hệ": HS = email PH; dòng người lớn = email của chính họ (ghi thẳng accompanying).
     private static final String[][] SAMPLE_ROWS = {
             { "1", "Nguyễn Văn An", "15/03/2015", "5A", "001234567890", "Nguyễn Thị Bình", "0912345678", "binh@example.com", "Dị ứng hải sản nhẹ", "Xe 01", "Xe 45 chỗ" },
             { "2", "Trần Thị Bích", "20/07/2015", "5A", "001234567891", "Trần Văn Nam", "0987654321", "nam@example.com", "", "Xe 01", "Xe 45 chỗ" },
-            { "3", "Lê Thị Hoa", "PH", "5A", "", "", "0901234567", "", "Phụ huynh đi kèm lớp 5A", "Xe 01", "Xe 45 chỗ" },
-            { "4", "Võ Thị Minh", "GVCN", "5A", "", "", "0911222333", "", "Giáo viên chủ nhiệm đi cùng", "Xe 01", "Xe 45 chỗ" },
-            { "5", "Phạm Văn Long", "GV", "5B", "", "", "0933444555", "", "Giáo viên đi cùng", "Xe 02", "Xe 29 chỗ" }
+            { "3", "Lê Thị Hoa", "PH", "5A", "", "", "0901234567", "hoa.parent@example.com", "Phụ huynh đi kèm lớp 5A", "Xe 01", "Xe 45 chỗ" },
+            { "4", "Võ Thị Minh", "GVCN", "5A", "", "", "0911222333", "minh.gvcn@example.com", "Giáo viên chủ nhiệm đi cùng", "Xe 01", "Xe 45 chỗ" },
+            { "5", "Phạm Văn Long", "GV", "5B", "", "", "0933444555", "long.gv@example.com", "Giáo viên đi cùng", "Xe 02", "Xe 29 chỗ" }
     };
 
     private static final int[] COLUMN_WIDTHS = {

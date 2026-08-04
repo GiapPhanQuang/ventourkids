@@ -67,6 +67,10 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
     @Column(name = "phone_hash", length = 128)
     private String phoneHash;
 
+    @Convert(converter = AesStringConverter.class)
+    @Column(name = "email_encrypted", length = 512)
+    private String emailEncrypted;
+
     @Column(name = "accompanying_identity_hash", nullable = false, length = 128)
     private String accompanyingIdentityHash;
 
@@ -119,6 +123,22 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
                                      String accompanyingIdentityHash,
                                      String assignedClassName,
                                      Instant retentionExpiresAt) {
+        this(operationPlan, schoolId, importBatch, rowNumber, participantRole, fullName, phone, null,
+                phoneHash, accompanyingIdentityHash, assignedClassName, retentionExpiresAt);
+    }
+
+    public BookingRosterAccompanying(OperationPlan operationPlan,
+                                     UUID schoolId,
+                                     RosterImportBatch importBatch,
+                                     Integer rowNumber,
+                                     AccompanyingParticipantRole participantRole,
+                                     String fullName,
+                                     String phone,
+                                     String email,
+                                     String phoneHash,
+                                     String accompanyingIdentityHash,
+                                     String assignedClassName,
+                                     Instant retentionExpiresAt) {
         this.id = UUID.randomUUID();
         this.operationPlan = operationPlan;
         this.schoolId = schoolId;
@@ -130,6 +150,7 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.phoneEncrypted = blankToNull(phone);
         this.phoneMasked = maskPhone(phone);
         this.phoneHash = blankToNull(phoneHash);
+        this.emailEncrypted = blankToNull(email);
         this.accompanyingIdentityHash = accompanyingIdentityHash;
         this.assignedClassName = blankToNull(assignedClassName);
         this.retentionExpiresAt = retentionExpiresAt;
@@ -144,6 +165,20 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
                                  String accompanyingIdentityHash,
                                  String assignedClassName,
                                  Instant retentionExpiresAt) {
+        updateFromImport(importBatch, rowNumber, participantRole, fullName, phone, null, phoneHash,
+                accompanyingIdentityHash, assignedClassName, retentionExpiresAt);
+    }
+
+    public void updateFromImport(RosterImportBatch importBatch,
+                                 Integer rowNumber,
+                                 AccompanyingParticipantRole participantRole,
+                                 String fullName,
+                                 String phone,
+                                 String email,
+                                 String phoneHash,
+                                 String accompanyingIdentityHash,
+                                 String assignedClassName,
+                                 Instant retentionExpiresAt) {
         this.importBatch = importBatch;
         this.rowNumber = rowNumber;
         this.participantRole = participantRole;
@@ -152,6 +187,7 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.phoneEncrypted = blankToNull(phone);
         this.phoneMasked = maskPhone(phone);
         this.phoneHash = blankToNull(phoneHash);
+        this.emailEncrypted = blankToNull(email);
         this.accompanyingIdentityHash = accompanyingIdentityHash;
         this.assignedClassName = blankToNull(assignedClassName);
         this.retentionExpiresAt = retentionExpiresAt;
@@ -166,12 +202,24 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
                                     String phoneHash,
                                     String accompanyingIdentityHash,
                                     String assignedClassName) {
+        updateManualDetails(participantRole, fullName, phone, null, phoneHash, accompanyingIdentityHash,
+                assignedClassName);
+    }
+
+    public void updateManualDetails(AccompanyingParticipantRole participantRole,
+                                    String fullName,
+                                    String phone,
+                                    String email,
+                                    String phoneHash,
+                                    String accompanyingIdentityHash,
+                                    String assignedClassName) {
         this.participantRole = participantRole;
         this.fullNameEncrypted = fullName;
         this.fullNameMasked = maskName(fullName);
         this.phoneEncrypted = blankToNull(phone);
         this.phoneMasked = maskPhone(phone);
         this.phoneHash = blankToNull(phoneHash);
+        this.emailEncrypted = blankToNull(email);
         this.accompanyingIdentityHash = accompanyingIdentityHash;
         this.assignedClassName = blankToNull(assignedClassName);
         this.updatedAt = Instant.now();
@@ -183,6 +231,7 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
         this.phoneEncrypted = null;
         this.phoneMasked = null;
         this.phoneHash = null;
+        this.emailEncrypted = null;
         this.assignedClassName = null;
         this.rosterStatus = AccompanyingRosterStatus.ANONYMIZED;
         this.anonymizedAt = anonymizedAt;
@@ -264,6 +313,10 @@ public class BookingRosterAccompanying implements Persistable<UUID> {
 
     public String getPhoneHash() {
         return phoneHash;
+    }
+
+    public String getEmail() {
+        return emailEncrypted;
     }
 
     public String getAccompanyingIdentityHash() {

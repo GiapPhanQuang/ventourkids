@@ -53,6 +53,7 @@ public class BookingRosterAccompanyingService {
                 phone_encrypted,
                 phone_masked,
                 phone_hash,
+                email_encrypted,
                 accompanying_identity_hash,
                 assigned_class_name,
                 roster_status,
@@ -60,7 +61,7 @@ public class BookingRosterAccompanyingService {
                 retention_expires_at,
                 created_at,
                 updated_at
-            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
     private final BookingRosterAccompanyingRepository accompanyingRepository;
@@ -97,16 +98,17 @@ public class BookingRosterAccompanyingService {
      */
     public BookingRosterAccompanying createManual(OperationPlan operationPlan, UUID schoolId,
             LocalDate desiredTourDate, AccompanyingParticipantRole participantRole, String fullName, String phone,
-            String assignedClassName, UUID operationVehicleId) {
+            String email, String assignedClassName, UUID operationVehicleId) {
         fullName = fullName.trim();
         phone = blankToNull(phone);
+        email = blankToNull(email);
         assignedClassName = blankToNull(assignedClassName);
         String phoneHash = identityService.accompanyingPhoneHash(phone);
         String identityHash = identityService.accompanyingIdentityHash(operationPlan.getId(), participantRole,
                 fullName, phone);
         assertNoDuplicate(operationPlan.getId(), identityHash, null);
         BookingRosterAccompanying adult = new BookingRosterAccompanying(operationPlan, schoolId, null, null,
-                participantRole, fullName, phone, phoneHash, identityHash, assignedClassName,
+                participantRole, fullName, phone, email, phoneHash, identityHash, assignedClassName,
                 retentionDeadline(desiredTourDate));
         adult.setOperationVehicleId(resolveVehicleId(operationPlan.getId(), operationVehicleId));
         return accompanyingRepository.save(adult);
@@ -115,8 +117,8 @@ public class BookingRosterAccompanyingService {
     /** Edits a teacher/accompanying-parent roster row while preserving its account and vehicle links. */
     @Transactional
     public BookingRosterAccompanying updateManual(UUID operationPlanId, UUID accompanyingId,
-            AccompanyingParticipantRole participantRole, String fullName, String phone, String assignedClassName,
-            UUID operationVehicleId) {
+            AccompanyingParticipantRole participantRole, String fullName, String phone, String email,
+            String assignedClassName, UUID operationVehicleId) {
         BookingRosterAccompanying adult = accompanyingRepository.findById(accompanyingId)
                 .filter(row -> operationPlanId.equals(row.getOperationPlanId()))
                 .orElseThrow(() -> new AppException("ACCOMPANYING_NOT_FOUND",
@@ -128,12 +130,13 @@ public class BookingRosterAccompanyingService {
 
         fullName = fullName.trim();
         phone = blankToNull(phone);
+        email = blankToNull(email);
         assignedClassName = blankToNull(assignedClassName);
         String phoneHash = identityService.accompanyingPhoneHash(phone);
         String identityHash = identityService.accompanyingIdentityHash(operationPlanId, participantRole,
                 fullName, phone);
         assertNoDuplicate(operationPlanId, identityHash, accompanyingId);
-        adult.updateManualDetails(participantRole, fullName, phone, phoneHash, identityHash, assignedClassName);
+        adult.updateManualDetails(participantRole, fullName, phone, email, phoneHash, identityHash, assignedClassName);
         adult.setOperationVehicleId(resolveVehicleId(operationPlanId, operationVehicleId));
         return accompanyingRepository.save(adult);
     }
@@ -276,12 +279,17 @@ public class BookingRosterAccompanyingService {
         accompanyingRepository.saveAll(updates.stream().map(AccompanyingUpdate::existing).toList());
     }
 
+    /**
+     * Soft-delete ACTIVE school-roster adults on REPLACE import.
+     * Keeps {@link AccompanyingParticipantRole#TOUR_GUIDE} (Ops gán HDV vào xe).
+     */
     public void markActiveRowsDeleted(UUID operationPlanId, Instant deletedAt) {
-        accompanyingRepository.markRowsDeletedByOperationPlanId(
+        accompanyingRepository.markSchoolRosterRowsDeletedByOperationPlanId(
                 operationPlanId,
                 AccompanyingRosterStatus.ACTIVE,
                 AccompanyingRosterStatus.DELETED,
-                deletedAt);
+                deletedAt,
+                AccompanyingParticipantRole.TOUR_GUIDE);
     }
 
     public BookingRosterAccompanying referenceById(UUID id) {
@@ -302,13 +310,14 @@ public class BookingRosterAccompanyingService {
         ps.setString(9, encrypt(source.phone()));
         ps.setString(10, maskPhone(source.phone()));
         ps.setString(11, blankToNull(row.phoneHash()));
-        ps.setString(12, row.accompanyingIdentityHash());
-        ps.setString(13, blankToNull(source.assignedClassName()));
-        ps.setString(14, AccompanyingRosterStatus.ACTIVE.name());
-        ps.setString(15, AccompanyingProvisionStatus.PENDING.name());
-        ps.setTimestamp(16, Timestamp.from(row.retentionExpiresAt()));
-        ps.setTimestamp(17, Timestamp.from(now));
+        ps.setString(12, encrypt(source.email()));
+        ps.setString(13, row.accompanyingIdentityHash());
+        ps.setString(14, blankToNull(source.assignedClassName()));
+        ps.setString(15, AccompanyingRosterStatus.ACTIVE.name());
+        ps.setString(16, AccompanyingProvisionStatus.PENDING.name());
+        ps.setTimestamp(17, Timestamp.from(row.retentionExpiresAt()));
         ps.setTimestamp(18, Timestamp.from(now));
+        ps.setTimestamp(19, Timestamp.from(now));
     }
 
     private void apply(BookingRosterAccompanying existing, AccompanyingPersistRow row) {
@@ -318,6 +327,7 @@ public class BookingRosterAccompanyingService {
                 row.row().participantRole(),
                 row.row().fullName(),
                 row.row().phone(),
+                row.row().email(),
                 row.phoneHash(),
                 row.accompanyingIdentityHash(),
                 row.row().assignedClassName(),

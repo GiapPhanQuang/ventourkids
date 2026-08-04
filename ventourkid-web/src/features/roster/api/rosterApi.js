@@ -87,7 +87,7 @@ export const rosterApi = {
     const url = window.URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = 'ventourkids-roster-template.xlsx'
+    anchor.download = 'ventourkids-roster-template-v3.xlsx'
     document.body.appendChild(anchor)
     anchor.click()
     anchor.remove()

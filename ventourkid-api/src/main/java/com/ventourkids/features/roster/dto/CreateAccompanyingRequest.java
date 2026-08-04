@@ -20,6 +20,9 @@ public class CreateAccompanyingRequest {
     @Pattern(regexp = "^$|^\\+?[0-9]{9,15}$")
     private String phone;
 
+    @Size(max = 255)
+    private String email;
+
     @Size(max = 80)
     private String assignedClassName;
 
@@ -47,6 +50,14 @@ public class CreateAccompanyingRequest {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
     }
 
     public String getAssignedClassName() {

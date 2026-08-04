@@ -594,6 +594,7 @@ function VehicleDetail({
                 <p className="mt-0.5 text-xs text-neutral-500">
                   {person.assignedClassName ? `Phụ trách: ${person.assignedClassName}` : '—'}
                   {person.phone || person.phoneMasked ? ` · ${person.phone || person.phoneMasked}` : ''}
+                  {person.email ? ` · ${person.email}` : ''}
                 </p>
               </li>
             ))}

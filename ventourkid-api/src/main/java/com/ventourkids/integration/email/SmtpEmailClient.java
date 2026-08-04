@@ -63,6 +63,27 @@ public class SmtpEmailClient implements EmailClient {
         send(email, subject, plain, html, "consent invitation");
     }
 
+    @Override
+    public void sendAccountInvitation(String email, String inviteUrl, String inviteKind) {
+        boolean fieldAdult = "FIELD_ADULT".equalsIgnoreCase(inviteKind);
+        String subject = fieldAdult
+                ? "Lời mời kích hoạt tài khoản người đi kèm – VentourKids"
+                : "Lời mời kích hoạt tài khoản phụ huynh – VentourKids";
+        String roleLabel = fieldAdult ? "người đi kèm / giáo viên" : "phụ huynh";
+        String plain = "Kính gửi quý vị, vui lòng mở link sau để kích hoạt tài khoản " + roleLabel
+                + " VentourKids: " + inviteUrl;
+        String html = "<div style=\"font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#173042\">"
+                + "<h2 style=\"color:#0c5757\">Kích hoạt tài khoản VentourKids</h2>"
+                + "<p>Kính gửi quý vị,</p>"
+                + "<p>Bạn được mời tạo tài khoản <strong>" + escapeHtml(roleLabel)
+                + "</strong> trên VentourKids để theo dõi chuyến đi của học sinh.</p>"
+                + "<p><a href=\"" + escapeHtml(inviteUrl)
+                + "\" style=\"display:inline-block;background:#0c5757;color:white;padding:12px 20px;border-radius:8px;text-decoration:none\">Mở link kích hoạt</a></p>"
+                + "<p style=\"font-size:12px;color:#64748b\">Nếu nút không hoạt động, dán URL sau vào trình duyệt:<br>"
+                + escapeHtml(inviteUrl) + "</p></div>";
+        send(email, subject, plain, html, "account invitation");
+    }
+
     private void send(String recipient, String subject, String plain, String html, String purpose) {
         validateConfiguration();
         try {

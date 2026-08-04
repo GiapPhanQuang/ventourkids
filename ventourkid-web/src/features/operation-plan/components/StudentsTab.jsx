@@ -32,6 +32,7 @@ const INVITE_OUTCOME_LABEL = {
   LINKED_EXISTING_ACTIVE: 'Đã liên kết',
   LINKED_EXISTING: 'Đã liên kết',
   SKIPPED_NO_PHONE: 'Thiếu SĐT',
+  SKIPPED_NO_CONTACT: 'Thiếu email/SĐT',
   FAILED: 'Lỗi',
   NOT_INVITED: 'Chưa mời',
 }
