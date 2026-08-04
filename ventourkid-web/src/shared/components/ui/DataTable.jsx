@@ -2,14 +2,14 @@
 // columns: { key, header, render(row), className? }[]
 export default function DataTable({ columns, rows, onRowClick }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="w-full min-w-[640px] text-left text-sm">
         <thead>
-          <tr className="border-b border-neutral-200 bg-neutral-50/60">
+          <tr className="border-b border-slate-200 bg-slate-50/80">
             {columns.map((col) => (
               <th
                 key={col.key}
-                className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-neutral-400"
+                className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500"
               >
                 {col.header}
               </th>
@@ -21,10 +21,12 @@ export default function DataTable({ columns, rows, onRowClick }) {
             <tr
               key={row.id}
               onClick={() => onRowClick?.(row)}
-              className={`border-b border-neutral-100 last:border-0 ${onRowClick ? 'cursor-pointer hover:bg-neutral-50' : ''}`}
+              className={`border-b border-slate-100 last:border-0 transition-colors duration-150 ${
+                onRowClick ? 'cursor-pointer hover:bg-sky-50/40' : ''
+              }`}
             >
               {columns.map((col) => (
-                <td key={col.key} className={`px-4 py-3.5 align-middle text-neutral-700 ${col.className ?? ''}`}>
+                <td key={col.key} className={`px-4 py-3.5 align-middle text-slate-700 ${col.className ?? ''}`}>
                   {typeof col.render === 'function' ? col.render(row) : row[col.key]}
                 </td>
               ))}

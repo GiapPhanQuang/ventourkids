@@ -14,7 +14,7 @@ import {
 } from '../api/authorizationRecordApi'
 
 /**
- * School-managed paper consent (BR-23/24) — record 4 scopes for selected students.
+ * School-managed paper consent — record FACE_ATTENDANCE for selected students.
  * mode: 'school' (School Rep ONLINE only) | 'staff' (Ops/Sale; phone attestation when required)
  *
  * Pass `booking` (preferred) or legacy `bookingChannel` + `representativeHasAccount`.
@@ -117,7 +117,7 @@ export default function RecordAuthorizationDialog({
       <div className="w-full max-w-lg space-y-3 rounded-xl bg-white p-4 shadow-xl">
         <h3 className="text-sm font-semibold text-neutral-900">Ghi nhận ủy quyền (giấy)</h3>
         <p className="text-xs text-neutral-600">
-          Trường đã thu giấy ngoài app. Ghi 4 phạm vi theo từng học sinh đã chọn
+          Trường đã thu giấy ngoài app. Ghi đồng thuận điểm danh khuôn mặt theo từng học sinh đã chọn
           {students.length ? ` (${students.length})` : ''}.
           {names.length ? (
             <span className="mt-1 block text-neutral-500">

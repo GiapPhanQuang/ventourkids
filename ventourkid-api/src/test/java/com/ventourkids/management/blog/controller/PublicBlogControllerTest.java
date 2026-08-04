@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,7 +38,7 @@ class PublicBlogControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private BlogPostService blogPostService;
 
     @Test
@@ -56,7 +56,8 @@ class PublicBlogControllerTest {
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
-                NO_INTERACTIONS);
+                NO_INTERACTIONS,
+                List.of());
         // "guest" không phải UUID nên controller coi như khách chưa đăng nhập → viewer null.
         when(blogPostService.findPublished(BlogPostCategory.NEWS, "khoi hanh", null))
                 .thenReturn(List.of(response));
@@ -87,7 +88,8 @@ class PublicBlogControllerTest {
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse("2026-07-20T00:00:00Z"),
-                NO_INTERACTIONS);
+                NO_INTERACTIONS,
+                List.of());
         when(blogPostService.findPublishedBySlug("thong-bao", null)).thenReturn(response);
 
         mockMvc.perform(get("/api/v1/public/blog-posts/{slug}", "thong-bao")

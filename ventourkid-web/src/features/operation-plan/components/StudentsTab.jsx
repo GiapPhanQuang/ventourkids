@@ -46,9 +46,6 @@ function formatVehicleOption(v) {
 
 const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
-  MEDIA_VISIBILITY: 'Media',
-  LIVESTREAM_ACCESS: 'Live',
-  GPS_TRACKING: 'GPS',
 }
 
 function bookingLabel(booking) {
@@ -388,6 +385,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     const map = {}
     for (const row of authRecords) {
       if (!row?.rosterStudentId || !row.scope) continue
+      if (row.scope !== 'FACE_ATTENDANCE') continue
       if (!map[row.rosterStudentId]) map[row.rosterStudentId] = []
       map[row.rosterStudentId].push({
         scope: row.scope,

@@ -43,3 +43,18 @@ export async function assignAccompanyingVehicle(planId, accompanyingId, payload)
   )
   return unwrap(response)
 }
+
+export async function placeVehicleGuide(planId, vehicleRowId, payload) {
+  const response = await axiosClient.post(
+    `/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/guide-placement`,
+    payload,
+  )
+  return unwrap(response)
+}
+
+export async function clearVehicleGuidePlacement(planId, vehicleRowId) {
+  const response = await axiosClient.delete(
+    `/v1/operation-plans/${planId}/vehicles/${vehicleRowId}/guide-placement`,
+  )
+  return unwrap(response)
+}

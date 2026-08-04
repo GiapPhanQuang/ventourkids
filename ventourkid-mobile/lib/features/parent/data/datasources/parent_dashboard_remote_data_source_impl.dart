@@ -54,6 +54,7 @@ class ParentDashboardRemoteDataSourceImpl
     required String operationPlanId,
     required String otpCode,
     required Map<String, bool> scopes,
+    required bool acceptedMandatoryTerms,
   }) async {
     await _dio.dio.post(
       '/v1/parents/children/$rosterStudentId/trip-consents',
@@ -62,6 +63,7 @@ class ParentDashboardRemoteDataSourceImpl
         'noticeVersion': 'trip-consent-v1',
         'otpCode': otpCode,
         'scopes': scopes,
+        'acceptedMandatoryTerms': acceptedMandatoryTerms,
       },
     );
   }
@@ -81,5 +83,21 @@ class ParentDashboardRemoteDataSourceImpl
         if (row['scope'] != null)
           row['scope'].toString(): row['authorized'] == true,
     };
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getTourHistory({
+    required String rosterStudentId,
+    int? year,
+  }) async {
+    final response = await _dio.dio.get(
+      '/v1/parents/children/$rosterStudentId/tours/history',
+      queryParameters: {if (year != null) 'year': year},
+    );
+    final list = response.data['data'] as List<dynamic>? ?? const [];
+    return list
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 }

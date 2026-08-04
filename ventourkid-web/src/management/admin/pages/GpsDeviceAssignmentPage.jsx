@@ -20,7 +20,7 @@ import { assignGpsDevice } from '../api/gpsDeviceAdminApi'
 
 const TARGET_TYPES = [
   { value: 'VEHICLE', label: 'Xe' },
-  { value: 'SELECTED_STUDENT', label: 'Hoc sinh duoc chon' },
+  { value: 'SELECTED_STUDENT', label: 'Học sinh được chọn' },
 ]
 
 function GpsDeviceAssignmentPage() {
@@ -56,7 +56,7 @@ function GpsDeviceAssignmentPage() {
       setAssignment(response)
       toast.success('Da gan thiet bi GPS')
     } catch (error) {
-      toast.error(error.message || 'Khong the gan thiet bi GPS')
+      toast.error(error.message || 'Không thể gắn thiết bị GPS')
     } finally {
       setBusy(false)
     }
@@ -66,7 +66,7 @@ function GpsDeviceAssignmentPage() {
     <Box>
       <AppPageHeader
         title="Gan thiet bi GPS"
-        description="Tour operator gan thiet bi GPS da duoc admin provisioning vao xe hoac doi tuong theo doi trong ke hoach van hanh."
+        description="Tour operator gắn thiết bị GPS đã được admin provisioning vào xe hoặc đối tượng theo dõi trong kế hoạch vận hành."
       />
 
       <Card component="form" onSubmit={handleAssign} variant="outlined" sx={{ borderRadius: 2, maxWidth: 840 }}>
@@ -86,7 +86,7 @@ function GpsDeviceAssignmentPage() {
             <TextField fullWidth label="Operation plan ID" onChange={update('operationPlanId')} required size="small" value={form.operationPlanId} />
             <TextField
               fullWidth
-              label="Ly do theo doi hoc sinh"
+              label="Lý do theo dõi học sinh"
               onChange={update('selectedTrackerReason')}
               required={assignmentNeedsReason}
               size="small"
@@ -112,7 +112,7 @@ function GpsDeviceAssignmentPage() {
 
       {assignment && (
         <Alert severity="success" sx={{ mt: 2 }} variant="outlined">
-          Assignment {assignment.id} dang active cho {assignment.targetType}.
+          Assignment {assignment.id} đang active cho {assignment.targetType}.
         </Alert>
       )}
     </Box>

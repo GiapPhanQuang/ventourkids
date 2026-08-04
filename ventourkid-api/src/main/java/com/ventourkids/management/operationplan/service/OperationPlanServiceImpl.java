@@ -37,7 +37,10 @@ import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskCategory;
 import com.ventourkids.management.operationplan.entity.OperationPrepTaskItem;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskSource;
+import com.ventourkids.management.operationplan.entity.OperationPrepTaskStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.event.OperationPlanEvents;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
@@ -143,6 +146,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeCheckpointsBySortOrder(plan.getId());
         seedBoardingAttendanceIfEmpty(plan);
         dedupeBoardingAttendance(plan.getId());
+        seedDefaultPrepTasksIfEmpty(plan);
         backfillSchoolCoordsOnSchoolSlots(plan);
         return plan;
     }
@@ -329,6 +333,55 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         dedupeBoardingAttendance(plan.getId());
         // Plans seeded before school-coords inheritance: fill PICKUP/DROPOFF if still blank.
         backfillSchoolCoordsOnSchoolSlots(plan);
+        seedDefaultPrepTasksIfEmpty(plan);
+    }
+
+    /** Idempotent default important checklist so G-PREP is actionable without manual create. */
+    private void seedDefaultPrepTasksIfEmpty(OperationPlan plan) {
+        if (plan.getPrepTasks() != null && !plan.getPrepTasks().isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        plan.getPrepTasks().add(seededPrep(
+                "Xác nhận sĩ số và chốt danh sách",
+                "Đối chiếu hợp đồng, import roster, xác nhận BR-55 và lock roster.",
+                OperationPrepTaskCategory.STAFF, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Phân xe và kiểm tra sức chứa",
+                "Xếp học sinh/người đi kèm đủ chỗ trên từng xe.",
+                OperationPrepTaskCategory.STAFF, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Gán tracker GPS cho xe đang chở HS",
+                "Mỗi xe có học sinh phải có thiết bị GPS trước READY.",
+                OperationPrepTaskCategory.OTHER, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Xếp hướng dẫn viên lên từng xe",
+                "Mỗi xe đang chở học sinh phải có HDV ACTIVE.",
+                OperationPrepTaskCategory.STAFF, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Rà soát lịch trình và toạ độ",
+                "Bổ sung toạ độ checkpoint; xác nhận dị ứng nếu có bữa MEAL.",
+                OperationPrepTaskCategory.EXPERIENCE, true, now));
+        plan.getPrepTasks().add(seededPrep(
+                "Theo dõi đồng thuận khuôn mặt",
+                "Theo dõi phụ huynh phản hồi consent face (không chặn READY).",
+                OperationPrepTaskCategory.MEDIA, false, now));
+        operationPlanRepository.save(plan);
+    }
+
+    private OperationPrepTaskItem seededPrep(
+            String title, String description, OperationPrepTaskCategory category, boolean important, Instant now) {
+        OperationPrepTaskItem task = new OperationPrepTaskItem();
+        task.setId(UUID.randomUUID());
+        task.setTitle(title);
+        task.setDescription(description);
+        task.setCategory(category);
+        task.setImportant(important);
+        task.setSource(OperationPrepTaskSource.SEEDED);
+        task.setStatus(OperationPrepTaskStatus.TODO);
+        task.setCreatedAt(now);
+        task.setUpdatedAt(now);
+        return task;
     }
 
     /**
@@ -730,7 +783,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         }
         config.remove("operationVehicleId");
         validatePlanItem(planId, item);
-        item.setConfig(writeConfig(config));
+        item.setActiveConfig(writeConfig(config));
         return toPlanItemResponse(operationPlanItemRepository.save(item));
     }
 
@@ -758,16 +811,18 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         item.setPlannedEnd(req.getPlannedEnd());
         if (req.getConfig() != null) {
             if (item.isRequired() && KIND_ATTENDANCE.equals(item.getItemKind())) {
-                Map<String, Object> merged = new HashMap<>(readConfig(item.getConfig()));
+                Map<String, Object> merged = new HashMap<>(readConfig(item.getActiveConfig()));
                 merged.putAll(req.getConfig());
                 merged.put("perVehicle", true);
                 merged.put("legType", "BOARDING");
-                item.setConfig(writeConfig(merged));
+                item.setActiveConfig(writeConfig(merged));
             } else {
                 Map<String, Object> normalized = new HashMap<>(req.getConfig());
                 normalized.remove("operationVehicleId");
-                normalized.putIfAbsent("audienceScope", "VEHICLE");
-                item.setConfig(writeConfig(normalized));
+                if (KIND_LIVESTREAM.equals(item.getItemKind())) {
+                    normalized.putIfAbsent("audienceScope", "VEHICLE");
+                }
+                item.setActiveConfig(writeConfig(normalized));
             }
         }
         validatePlanItem(planId, item);
@@ -893,7 +948,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Set<UUID> anchorsWithAlightingHeadcount = attendanceItems.stream()
-                .filter(item -> "ALIGHTING".equals(readConfig(item.getConfig()).get("legType")))
+                .filter(item -> "ALIGHTING".equals(readConfig(item.getActiveConfig()).get("legType")))
                 .map(OperationPlanItem::getAnchorCheckpointId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -909,10 +964,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         .filter(OperationPlanItem::isRequired)
                         .findFirst()
                         .ifPresent(item -> {
-                            Map<String, Object> config = new HashMap<>(readConfig(item.getConfig()));
+                            Map<String, Object> config = new HashMap<>(readConfig(item.getActiveConfig()));
                             if (config.remove("vehicleInspectionRequired") != null
                                     || config.remove("vehicleInspectionItems") != null) {
-                                item.setConfig(writeConfig(config));
+                                item.setActiveConfig(writeConfig(config));
                                 if (item.getTitle().startsWith("Giáo viên kiểm tra xe")) {
                                     item.setTitle("Điểm danh lên xe — đón tại trường");
                                 }
@@ -931,7 +986,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         inspection.setTitle("Giáo viên kiểm tra tình trạng xe");
                         inspection.setPlannedStart(pickup.getPlannedStart());
                         inspection.setSortOrder(-1);
-                        inspection.setConfig(writeConfig(Map.of(
+                        inspection.setVehicleInspectionConfig(writeConfig(Map.of(
                                 "perVehicle", true,
                                 "actorRole", "TEACHER",
                                 "guideVisibility", "WAIT_ONLY",
@@ -966,7 +1021,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                     boardingConfig.put("perVehicle", true);
                     boardingConfig.put("legType", "BOARDING");
                     boardingConfig.put("attendanceMode", "BOARDING");
-                    item.setConfig(writeConfig(boardingConfig));
+                    item.setAttendanceConfig(writeConfig(boardingConfig));
                     toSave.add(item);
                     anchorsWithAttendance.add(anchor.getId());
                 }
@@ -993,7 +1048,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             item.setTitle("Kiểm soát sĩ số xuống xe");
             item.setPlannedStart(arrival.getPlannedStart());
             item.setSortOrder(order++);
-            item.setConfig(writeConfig(Map.of(
+            item.setAttendanceConfig(writeConfig(Map.of(
                     "perVehicle", true,
                     "legType", "ALIGHTING",
                     "attendanceMode", "HEADCOUNT",
@@ -1077,8 +1132,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         List<OperationPrepTaskResponse> prepTasks = plan.getPrepTasks().stream()
                 .sorted(java.util.Comparator.comparing(OperationPrepTaskItem::getCreatedAt))
                 .map(t -> new OperationPrepTaskResponse(t.getId(), t.getTitle(), t.getDescription(),
-                        t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(), t.isImportant(),
-                        t.getDueOffsetDays()))
+                        t.getNote(), t.getCategory(), t.getQuantity(), t.getStatus(), t.getSource(),
+                        t.isImportant(), t.getDueOffsetDays()))
                 .toList();
         List<OperationPlanItemResponse> planItems = operationPlanItemRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(plan.getId())
@@ -1096,6 +1151,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     }
 
     private OperationPlanItemResponse toPlanItemResponse(OperationPlanItem item) {
+        Map<String, Object> attendance = readConfig(item.getAttendanceConfig());
+        Map<String, Object> livestream = readConfig(item.getLivestreamConfig());
+        Map<String, Object> vehicleInspection = readConfig(item.getVehicleInspectionConfig());
+        Map<String, Object> active = readConfig(item.getActiveConfig());
         return new OperationPlanItemResponse(
                 item.getId(),
                 item.getItemKind(),
@@ -1107,7 +1166,10 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 item.getPlannedStart(),
                 item.getPlannedEnd(),
                 item.getSortOrder(),
-                readConfig(item.getConfig()),
+                active,
+                attendance,
+                livestream,
+                vehicleInspection,
                 executionService.summarize(item));
     }
 

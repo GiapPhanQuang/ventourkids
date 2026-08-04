@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../shared/theme/app_theme.dart';
 import '../../../shared/widgets/app_back_leading.dart';
+import '../../../shared/widgets/parent_ui.dart';
 
 class TripConsentPage extends ConsumerStatefulWidget {
   const TripConsentPage({
@@ -21,26 +23,12 @@ class TripConsentPage extends ConsumerStatefulWidget {
 }
 
 class _TripConsentPageState extends ConsumerState<TripConsentPage> {
-  static const _labels = <String, (String, String)>{
-    'FACE_ATTENDANCE': (
-      'Điểm danh khuôn mặt',
-      'Nếu từ chối, giáo viên sẽ điểm danh thủ công.',
-    ),
-    'GPS_TRACKING': (
-      'Vị trí GPS (xe và cá nhân)',
-      'Theo dõi vị trí xe và thiết bị GPS cá nhân trong thời gian tour.',
-    ),
-    'MEDIA_VISIBILITY': (
-      'Ảnh và video',
-      'Theo phạm vi đã thông báo cho chuyến đi.',
-    ),
-    'LIVESTREAM_ACCESS': (
-      'Livestream',
-      'Cho phép con xuất hiện trong buổi phát trực tiếp.',
-    ),
-  };
+  static const _mandatoryTerms =
+      'Tham gia chuyến đi bao gồm xử lý bắt buộc: GPS xe, ảnh/video nội bộ (không quảng cáo), và livestream nội bộ có kiểm soát người xem.';
+
   final _otpController = TextEditingController();
-  final _scopes = <String, bool>{for (final key in _labels.keys) key: false};
+  bool _faceAuthorized = false;
+  bool _acceptedTerms = false;
   bool _sendingOtp = false;
   bool _submitting = false;
   String? _otpDestination;
@@ -60,8 +48,8 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
             rosterStudentId: widget.rosterStudentId,
             operationPlanId: widget.operationPlanId,
           );
-      if (mounted) {
-        setState(() => _scopes.addAll(choices));
+      if (mounted && choices.containsKey('FACE_ATTENDANCE')) {
+        setState(() => _faceAuthorized = choices['FACE_ATTENDANCE'] == true);
       }
     } catch (_) {
       // A history read failure must not prevent a parent from making a new choice.
@@ -101,6 +89,10 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
   }
 
   Future<void> _submit() async {
+    if (!_acceptedTerms) {
+      setState(() => _error = 'Bạn cần chấp nhận điều khoản vận hành bắt buộc.');
+      return;
+    }
     if (_otpController.text.length != 6) {
       setState(() => _error = 'Vui lòng nhập mã OTP gồm 6 chữ số.');
       return;
@@ -110,17 +102,16 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
       _error = null;
     });
     try {
-      await ref
-          .read(parentDashboardRemoteDataSourceProvider)
-          .submitTripConsents(
+      await ref.read(parentDashboardRemoteDataSourceProvider).submitTripConsents(
             rosterStudentId: widget.rosterStudentId,
             operationPlanId: widget.operationPlanId,
             otpCode: _otpController.text,
-            scopes: _scopes,
+            scopes: {'FACE_ATTENDANCE': _faceAuthorized},
+            acceptedMandatoryTerms: true,
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã lưu lựa chọn đồng thuận.')),
+          const SnackBar(content: Text('Đã lưu phản hồi đồng thuận.')),
         );
         Navigator.of(context).pop(true);
       }
@@ -139,83 +130,121 @@ class _TripConsentPageState extends ConsumerState<TripConsentPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      leading: buildAppBackLeading(context),
-      title: const Text('Đồng thuận dữ liệu'),
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(
-          'Lựa chọn cho ${widget.studentName}',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Bạn có thể đồng ý hoặc từ chối từng mục đích và thay đổi lựa chọn sau này.',
-        ),
-        const SizedBox(height: 16),
-        ..._labels.entries.map(
-          (entry) => Card(
-            child: CheckboxListTile(
-              value: _scopes[entry.key],
-              onChanged: (value) =>
-                  setState(() => _scopes[entry.key] = value ?? false),
-              title: Text(entry.value.$1),
-              subtitle: Text(entry.value.$2),
-              controlAffinity: ListTileControlAffinity.leading,
+  Widget build(BuildContext context) {
+    return ParentPageScaffold(
+      title: 'Đồng thuận dữ liệu',
+      leading: buildAppBackLeading(
+        context,
+        fallbackRoute: '/parent/dashboard',
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+        children: [
+          ParentSectionHeader(
+            title: 'Xác nhận cho ${widget.studentName}',
+            subtitle:
+                'Chấp nhận điều khoản chuyến bắt buộc và lựa chọn điểm danh khuôn mặt.',
+          ),
+          const SizedBox(height: 12),
+          ParentCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Điều khoản vận hành bắt buộc',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                const Text(_mandatoryTerms),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _acceptedTerms,
+                  onChanged: (value) =>
+                      setState(() => _acceptedTerms = value ?? false),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text(
+                    'Tôi chấp nhận điều khoản GPS / media nội bộ / livestream.',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _sendingOtp ? null : _sendOtp,
-                icon: const Icon(Icons.sms_outlined),
-                label: Text(
-                  _sendingOtp
-                      ? 'Đang gửi…'
-                      : _otpDestination == null
+          const SizedBox(height: 12),
+          ParentCard(
+            padding: EdgeInsets.zero,
+            emphasized: _faceAuthorized,
+            child: CheckboxListTile(
+              value: _faceAuthorized,
+              onChanged: (value) =>
+                  setState(() => _faceAuthorized = value ?? false),
+              secondary: ParentIconWell(
+                icon: Icons.face_retouching_natural_rounded,
+                backgroundColor: _faceAuthorized
+                    ? AppTheme.primarySoft
+                    : AppTheme.neutral100,
+                iconColor: _faceAuthorized
+                    ? AppTheme.primary
+                    : AppTheme.onSurfaceVariant,
+              ),
+              title: const Text(
+                'Điểm danh khuôn mặt (tùy chọn)',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text(
+                'Nếu từ chối, giáo viên sẽ điểm danh thủ công.',
+              ),
+              activeColor: AppTheme.primary,
+              controlAffinity: ListTileControlAffinity.trailing,
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _sendingOtp ? null : _sendOtp,
+            icon: const Icon(Icons.sms_outlined),
+            label: Text(
+              _sendingOtp
+                  ? 'Đang gửi…'
+                  : _otpDestination == null
                       ? 'Gửi OTP'
                       : 'Gửi lại OTP',
-                ),
-              ),
+            ),
+          ),
+          if (_otpDestination != null) ...[
+            const SizedBox(height: 10),
+            ParentBanner(
+              text: 'Mã OTP đã gửi tới $_otpDestination.',
+              tone: ParentBannerTone.success,
+              icon: Icons.check_circle_outline,
             ),
           ],
-        ),
-        if (_otpDestination != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('Mã OTP đã gửi tới $_otpDestination.'),
-          ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _otpController,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          decoration: const InputDecoration(
-            labelText: 'Mã OTP xác nhận',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _otpController,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(
+              labelText: 'Mã OTP xác nhận',
+              counterText: '',
             ),
           ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: Text(_submitting ? 'Đang lưu…' : 'Xác nhận đồng thuận'),
-        ),
-      ],
-    ),
-  );
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            ParentBanner(
+              text: _error!,
+              tone: ParentBannerTone.danger,
+              icon: Icons.error_outline,
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: !_acceptedTerms || _submitting ? null : _submit,
+            child: Text(_submitting ? 'Đang lưu…' : 'Xác nhận phản hồi'),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -15,7 +15,7 @@ import { completeTourClosing } from '../api/tourClosingApi'
 import { READY_GATE_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 
-function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
+function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onNavigateTab }) {
   const [check, setCheck] = useState(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -102,7 +102,7 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
       {needsPhoneProxy && rosterGate && !rosterGate.passed ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
           Booking này cần xác nhận sĩ số / chốt danh sách qua <strong>điện thoại (phone proxy)</strong> trên
-          tab Danh sách phân xe — không chờ trường bấm trên portal.
+          tab Danh sách — không chờ trường bấm trên portal.
         </div>
       ) : null}
 
@@ -137,8 +137,10 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
         </div>
 
         <ul className="mt-5 divide-y divide-slate-100">
-          {check.gates.map((gate) => (
-            <li key={gate.code} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+          {check.gates.map((gate) => {
+            const canNavigate = !gate.passed && onNavigateTab && gate.fixTab
+            const content = (
+              <>
               {gate.passed ? (
                 <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden />
               ) : (
@@ -150,8 +152,24 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
                   <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{gate.message}</p>
                 ) : null}
               </div>
-            </li>
-          ))}
+              </>
+            )
+            return canNavigate ? (
+              <li key={gate.code}>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab(gate.fixTab)}
+                  className="flex w-full cursor-pointer items-start gap-3 rounded-lg py-3 text-left transition-colors hover:bg-blue-50 first:pt-0"
+                >
+                  {content}
+                </button>
+              </li>
+            ) : (
+              <li key={gate.code} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                {content}
+              </li>
+            )
+          })}
         </ul>
 
         {check.warnings?.length > 0 ? (
@@ -165,7 +183,7 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
         ) : null}
       </Card>
 
-      {plan.status === 'APPROVED' && (
+      {canEdit && plan.status === 'APPROVED' && (
         <div className="relative">
           {locking ? (
             <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
@@ -182,7 +200,7 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
           </Button>
         </div>
       )}
-      {plan.status === 'READY' && (
+      {canOperate && plan.status === 'READY' && (
         <div className="flex flex-wrap gap-2">
           <Button
             icon={starting ? <InlineSpinner size={14} className="border-t-white" /> : <Play size={14} />}
@@ -199,7 +217,7 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
           </Link>
         </div>
       )}
-      {plan.status === 'IN_PROGRESS' && (
+      {canOperate && plan.status === 'IN_PROGRESS' && (
         <div className="flex flex-wrap gap-2">
           <Button
             icon={completing ? <InlineSpinner size={14} className="border-t-white" /> : <Flag size={14} />}
@@ -216,7 +234,7 @@ function ReadyCheckTab({ plan, booking, reload, canOverrideCompletion }) {
           </Link>
         </div>
       )}
-      {plan.status !== 'APPROVED' && plan.status !== 'READY' && plan.status !== 'IN_PROGRESS' && (
+      {canOperate && plan.status !== 'APPROVED' && plan.status !== 'READY' && plan.status !== 'IN_PROGRESS' && (
         <p className="text-xs text-slate-500">
           Chỉ khoá được sau khi Quản lý tour duyệt (trạng thái &quot;Đã duyệt&quot;). Sau READY có thể bắt đầu chuyến và mở Tracking.
         </p>

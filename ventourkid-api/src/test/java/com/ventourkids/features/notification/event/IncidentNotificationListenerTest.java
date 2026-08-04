@@ -9,6 +9,8 @@ import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.notification.entity.NotificationCategory;
 import com.ventourkids.features.notification.entity.NotificationPriority;
 import com.ventourkids.features.notification.entity.NotificationType;
+import com.ventourkids.features.notification.service.GuideNotificationRecipientResolver;
+import com.ventourkids.features.notification.service.NotificationRecipientResolver;
 import com.ventourkids.features.notification.service.NotificationService;
 import com.ventourkids.features.notification.service.ParentNotificationRecipientResolver;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,10 @@ class IncidentNotificationListenerTest {
     private NotificationService notificationService;
     @Mock
     private ParentNotificationRecipientResolver recipientResolver;
+    @Mock
+    private NotificationRecipientResolver notificationRecipientResolver;
+    @Mock
+    private GuideNotificationRecipientResolver guideRecipientResolver;
     @Mock
     private IncidentReportRepository incidentReportRepository;
 
@@ -104,6 +110,8 @@ class IncidentNotificationListenerTest {
         when(incidentReportRepository.findById(INCIDENT_ID)).thenReturn(Optional.of(report));
         when(recipientResolver.findParentAccountIdsForRosterStudents(TOUR_ID, List.of(STUDENT_ID)))
                 .thenReturn(List.of(PARENT_ID));
+        when(notificationRecipientResolver.findActiveAccountIdsByRoleTypes(any())).thenReturn(Set.of());
+        when(guideRecipientResolver.findAssignedGuideAccountIds(TOUR_ID)).thenReturn(Set.of());
 
         listener.onMissingStudentEscalated(new MissingStudentEscalatedEvent(
                 INCIDENT_ID,

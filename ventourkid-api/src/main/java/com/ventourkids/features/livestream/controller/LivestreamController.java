@@ -184,7 +184,8 @@ public class LivestreamController {
             @RequestParam(required = false) UUID sessionId,
             Principal principal) {
 
-        LivestreamSessionResponse response = livestreamService.getSessionInfo(tourId, sessionId);
+        LivestreamSessionResponse response = livestreamService.getSessionInfo(
+                tourId, sessionId, UUID.fromString(principal.getName()));
         return ApiResponse.success("Session info retrieved", response);
     }
 

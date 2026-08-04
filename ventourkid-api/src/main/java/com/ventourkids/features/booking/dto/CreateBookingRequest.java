@@ -2,7 +2,6 @@ package com.ventourkids.features.booking.dto;
 
 import com.ventourkids.features.booking.entity.BookingChannel;
 import jakarta.validation.constraints.Future;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -17,8 +16,7 @@ public class CreateBookingRequest {
     /** Optional — Tour Package Management module chưa tồn tại; booking có thể tạo trước khi gắn gói tour. */
     private UUID tourPackageId;
 
-    @Min(1)
-    @Max(1000)
+    @Min(0)
     private int expectedStudentCount;
 
     @NotBlank

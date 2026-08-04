@@ -13,5 +13,8 @@ public record ConsentPackageRequest(
         @NotBlank String title,
         @NotBlank String noticeText,
         Instant deadlineAt,
+        /** Opt-in scope copy — currently FACE_ATTENDANCE only. */
         @NotNull Map<String, String> scopeDescriptions,
+        /** Mandatory GPS / media / livestream tour terms shown to parents. */
+        String mandatoryTourTerms,
         @NotEmpty Set<UUID> rosterStudentIds) {}

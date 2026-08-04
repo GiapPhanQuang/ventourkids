@@ -25,22 +25,23 @@ export default function BookingSummaryHeader({ booking }) {
     {
       icon: User,
       label: contactLabel,
-      value: isOfflineBooking(booking) && booking.representativeHasAccount
-        ? `${repLine || '—'} · Sales quản lý`
-        : repLine || '—',
+      value:
+        isOfflineBooking(booking) && booking.representativeHasAccount
+          ? `${repLine || '—'} · Sales quản lý`
+          : repLine || '—',
     },
   ]
 
   return (
-    <div className="mb-6 grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border border-neutral-200 bg-white px-5 py-4 lg:grid-cols-4">
+    <div className="mb-6 grid grid-cols-2 gap-x-5 gap-y-4 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50/80 px-5 py-4 lg:grid-cols-4">
       {items.map(({ icon: Icon, label, value }) => (
         <div key={label} className="flex items-start gap-2.5">
-          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500">
-            <Icon size={15} />
+          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+            <Icon size={15} aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-xs text-neutral-400">{label}</p>
-            <p className="truncate text-sm font-medium text-neutral-900" title={value}>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{label}</p>
+            <p className="truncate text-sm font-semibold text-slate-900" title={value}>
               {value}
             </p>
           </div>

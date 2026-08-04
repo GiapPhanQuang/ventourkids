@@ -17,10 +17,17 @@ abstract interface class ParentDashboardRemoteDataSource {
     required String operationPlanId,
     required String otpCode,
     required Map<String, bool> scopes,
+    required bool acceptedMandatoryTerms,
   });
 
   Future<Map<String, bool>> getTripConsents({
     required String rosterStudentId,
     required String operationPlanId,
+  });
+
+  /// Completed / expired-link tours for post-tour history + feedback CTA.
+  Future<List<Map<String, dynamic>>> getTourHistory({
+    required String rosterStudentId,
+    int? year,
   });
 }

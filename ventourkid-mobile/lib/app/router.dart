@@ -18,6 +18,7 @@ import '../features/face_attendance/presentation/views/parent_face_enroll_page.d
 import '../features/guide/presentation/views/guide_dashboard_page.dart';
 import '../features/guide/presentation/views/guide_itinerary_page.dart';
 import '../features/tour_closing/presentation/views/tour_closing_page.dart';
+import '../features/vehicle_inspection/presentation/views/vehicle_inspection_confirm_page.dart';
 import '../features/notification/presentation/views/notifications_page.dart';
 import '../features/livestream/presentation/views/guide_active_stream_page.dart';
 import '../features/livestream/presentation/views/guide_live_setup_page.dart';
@@ -28,6 +29,7 @@ import '../features/livestream/presentation/views/parent_replay_player_page.dart
 import '../features/media/presentation/views/media_timeline_page.dart';
 import '../features/newsfeed/presentation/views/newsfeed_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
+import '../features/parent/presentation/views/parent_post_tour_feedback_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
 import '../features/incident/routes.dart';
@@ -138,6 +140,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const ParentDashboardPage(),
       ),
       GoRoute(
+        path: '/parent/feedback',
+        builder: (context, state) {
+          final tourId = state.uri.queryParameters['tourId'] ?? '';
+          final tourName = state.uri.queryParameters['tourName'];
+          return ParentPostTourFeedbackPage(
+            tourId: tourId,
+            tourName: tourName,
+          );
+        },
+      ),
+      GoRoute(
         path: '/guide/dashboard',
         builder: (context, state) => const GuideDashboardPage(),
       ),
@@ -155,6 +168,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final tourId = state.uri.queryParameters['tourId'] ?? '';
           return GuideItineraryPage(tourId: tourId);
+        },
+      ),
+      GoRoute(
+        path: '/teacher/vehicle-inspection',
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          return VehicleInspectionConfirmPage(
+            tourId: q['tourId'] ?? '',
+            planItemId: q['planItemId'] ?? '',
+            operationVehicleId: q['vehicleId'],
+            vehicleLabel: q['vehicleLabel'],
+            itemTitle: q['title'],
+          );
         },
       ),
       GoRoute(

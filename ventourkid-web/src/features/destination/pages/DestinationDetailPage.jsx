@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   Building2,
@@ -122,7 +122,11 @@ function DestinationDetailPage() {
   const [placeQuery, setPlaceQuery] = useState('')
   const [placeSuggestions, setPlaceSuggestions] = useState([])
   const [placeLoading, setPlaceLoading] = useState(false)
+  const [placeDetailLoading, setPlaceDetailLoading] = useState(false)
   const [placeError, setPlaceError] = useState('')
+  // After picking a suggestion we keep the address in the input but must not
+  // re-open the dropdown by auto-searching that same committed string.
+  const committedPlaceQueryRef = useRef(null)
 
   const {
     register,
@@ -138,6 +142,20 @@ function DestinationDetailPage() {
 
   useEffect(() => {
     const keyword = placeQuery.trim()
+    if (
+      committedPlaceQueryRef.current !== null &&
+      placeQuery === committedPlaceQueryRef.current
+    ) {
+      const clearId = window.setTimeout(() => {
+        setPlaceSuggestions([])
+        setPlaceLoading(false)
+        setPlaceError('')
+      }, 0)
+      return () => {
+        window.clearTimeout(clearId)
+      }
+    }
+
     if (keyword.length < 2 || !canManage) {
       const clearId = window.setTimeout(() => {
         setPlaceSuggestions([])
@@ -153,7 +171,11 @@ function DestinationDetailPage() {
     const timer = window.setTimeout(() => {
       setPlaceLoading(true)
       autocompletePlaces(keyword, { signal: controller.signal })
-        .then((items) => { setPlaceSuggestions(items); setPlaceError('') })
+        .then((items) => {
+          if (controller.signal.aborted) return
+          setPlaceSuggestions(items)
+          setPlaceError('')
+        })
         .catch((err) => {
           if (err.name === 'AbortError') return
           setPlaceSuggestions([])
@@ -212,7 +234,8 @@ function DestinationDetailPage() {
 
   const applyMap4dPlace = async (prediction) => {
     if (!prediction?.place_id) return
-    setPlaceLoading(true)
+    setPlaceSuggestions([])
+    setPlaceDetailLoading(true)
     try {
       const detail = await getPlaceDetail(prediction.place_id)
       const location = detail?.geometry?.location || {}
@@ -229,14 +252,16 @@ function DestinationDetailPage() {
       if (location.lat != null) setValue('latitude', Number(location.lat), { shouldDirty: true, shouldValidate: true })
       if (location.lng != null) setValue('longitude', Number(location.lng), { shouldDirty: true, shouldValidate: true })
 
-      setPlaceQuery(address || prediction.description || name)
+      const nextQuery = address || prediction.description || name
+      committedPlaceQueryRef.current = nextQuery
+      setPlaceQuery(nextQuery)
       setPlaceSuggestions([])
       setShowExtra(true)
       toast.success('Đã lấy tọa độ từ Map4D.')
     } catch (err) {
       toast.error(err?.message || 'Không lấy được chi tiết địa điểm.')
     } finally {
-      setPlaceLoading(false)
+      setPlaceDetailLoading(false)
     }
   }
 
@@ -313,11 +338,15 @@ function DestinationDetailPage() {
                     value={placeQuery}
                     placeholder="Nhập tên hoặc địa chỉ để điền tự động..."
                     onChange={(e) => {
-                      if (!readOnly) setPlaceQuery(e.target.value)
+                      if (readOnly) return
+                      committedPlaceQueryRef.current = null
+                      setPlaceQuery(e.target.value)
                     }}
                   />
-                  {placeLoading && (
-                    <span className="shrink-0 text-xs text-neutral-400 animate-pulse">Đang tìm...</span>
+                  {(placeLoading || placeDetailLoading) && (
+                    <span className="shrink-0 text-xs text-neutral-400 animate-pulse">
+                      {placeDetailLoading ? 'Đang lấy tọa độ...' : 'Đang tìm...'}
+                    </span>
                   )}
                 </div>
 

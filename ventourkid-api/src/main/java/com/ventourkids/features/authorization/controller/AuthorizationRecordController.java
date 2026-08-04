@@ -16,7 +16,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * School-managed authorization records (BR-23/24/29) — 4 scopes per student × tour.
+ * School-managed authorization records — FACE_ATTENDANCE opt-in per student × tour.
+ * GPS / media / livestream are mandatory tour terms (not parental opt-in scopes).
  */
 @RestController
 @RequestMapping("/api/v1/operation-plans/{operationPlanId}/authorization-records")

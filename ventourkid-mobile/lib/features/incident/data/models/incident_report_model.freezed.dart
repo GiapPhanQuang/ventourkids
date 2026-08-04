@@ -24,6 +24,8 @@ mixin _$IncidentReportModel {
   String get id => throw _privateConstructorUsedError;
   String get tourId => throw _privateConstructorUsedError;
   String? get tourInstanceId => throw _privateConstructorUsedError;
+  String? get tourName => throw _privateConstructorUsedError;
+  String? get schoolName => throw _privateConstructorUsedError;
   String get reporterId => throw _privateConstructorUsedError;
   String get reporterRole => throw _privateConstructorUsedError;
   String get incidentType => throw _privateConstructorUsedError;
@@ -69,6 +71,8 @@ abstract class $IncidentReportModelCopyWith<$Res> {
     String id,
     String tourId,
     String? tourInstanceId,
+    String? tourName,
+    String? schoolName,
     String reporterId,
     String reporterRole,
     String incidentType,
@@ -112,6 +116,8 @@ class _$IncidentReportModelCopyWithImpl<$Res, $Val extends IncidentReportModel>
     Object? id = null,
     Object? tourId = null,
     Object? tourInstanceId = freezed,
+    Object? tourName = freezed,
+    Object? schoolName = freezed,
     Object? reporterId = null,
     Object? reporterRole = null,
     Object? incidentType = null,
@@ -148,6 +154,14 @@ class _$IncidentReportModelCopyWithImpl<$Res, $Val extends IncidentReportModel>
             tourInstanceId: freezed == tourInstanceId
                 ? _value.tourInstanceId
                 : tourInstanceId // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            tourName: freezed == tourName
+                ? _value.tourName
+                : tourName // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            schoolName: freezed == schoolName
+                ? _value.schoolName
+                : schoolName // ignore: cast_nullable_to_non_nullable
                       as String?,
             reporterId: null == reporterId
                 ? _value.reporterId
@@ -256,6 +270,8 @@ abstract class _$$IncidentReportModelImplCopyWith<$Res>
     String id,
     String tourId,
     String? tourInstanceId,
+    String? tourName,
+    String? schoolName,
     String reporterId,
     String reporterRole,
     String incidentType,
@@ -298,6 +314,8 @@ class __$$IncidentReportModelImplCopyWithImpl<$Res>
     Object? id = null,
     Object? tourId = null,
     Object? tourInstanceId = freezed,
+    Object? tourName = freezed,
+    Object? schoolName = freezed,
     Object? reporterId = null,
     Object? reporterRole = null,
     Object? incidentType = null,
@@ -334,6 +352,14 @@ class __$$IncidentReportModelImplCopyWithImpl<$Res>
         tourInstanceId: freezed == tourInstanceId
             ? _value.tourInstanceId
             : tourInstanceId // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        tourName: freezed == tourName
+            ? _value.tourName
+            : tourName // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        schoolName: freezed == schoolName
+            ? _value.schoolName
+            : schoolName // ignore: cast_nullable_to_non_nullable
                   as String?,
         reporterId: null == reporterId
             ? _value.reporterId
@@ -435,6 +461,8 @@ class _$IncidentReportModelImpl implements _IncidentReportModel {
     required this.id,
     required this.tourId,
     this.tourInstanceId,
+    this.tourName,
+    this.schoolName,
     required this.reporterId,
     required this.reporterRole,
     required this.incidentType,
@@ -469,6 +497,10 @@ class _$IncidentReportModelImpl implements _IncidentReportModel {
   final String tourId;
   @override
   final String? tourInstanceId;
+  @override
+  final String? tourName;
+  @override
+  final String? schoolName;
   @override
   final String reporterId;
   @override
@@ -532,7 +564,7 @@ class _$IncidentReportModelImpl implements _IncidentReportModel {
 
   @override
   String toString() {
-    return 'IncidentReportModel(id: $id, tourId: $tourId, tourInstanceId: $tourInstanceId, reporterId: $reporterId, reporterRole: $reporterRole, incidentType: $incidentType, severity: $severity, status: $status, title: $title, description: $description, incidentTime: $incidentTime, locationText: $locationText, latitude: $latitude, longitude: $longitude, affectedStudentIds: $affectedStudentIds, lastCheckpointId: $lastCheckpointId, acknowledgedBy: $acknowledgedBy, acknowledgedAt: $acknowledgedAt, resolvedBy: $resolvedBy, resolvedAt: $resolvedAt, resolutionNote: $resolutionNote, offlineCreated: $offlineCreated, evidences: $evidences, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'IncidentReportModel(id: $id, tourId: $tourId, tourInstanceId: $tourInstanceId, tourName: $tourName, schoolName: $schoolName, reporterId: $reporterId, reporterRole: $reporterRole, incidentType: $incidentType, severity: $severity, status: $status, title: $title, description: $description, incidentTime: $incidentTime, locationText: $locationText, latitude: $latitude, longitude: $longitude, affectedStudentIds: $affectedStudentIds, lastCheckpointId: $lastCheckpointId, acknowledgedBy: $acknowledgedBy, acknowledgedAt: $acknowledgedAt, resolvedBy: $resolvedBy, resolvedAt: $resolvedAt, resolutionNote: $resolutionNote, offlineCreated: $offlineCreated, evidences: $evidences, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -544,6 +576,10 @@ class _$IncidentReportModelImpl implements _IncidentReportModel {
             (identical(other.tourId, tourId) || other.tourId == tourId) &&
             (identical(other.tourInstanceId, tourInstanceId) ||
                 other.tourInstanceId == tourInstanceId) &&
+            (identical(other.tourName, tourName) ||
+                other.tourName == tourName) &&
+            (identical(other.schoolName, schoolName) ||
+                other.schoolName == schoolName) &&
             (identical(other.reporterId, reporterId) ||
                 other.reporterId == reporterId) &&
             (identical(other.reporterRole, reporterRole) ||
@@ -599,6 +635,8 @@ class _$IncidentReportModelImpl implements _IncidentReportModel {
     id,
     tourId,
     tourInstanceId,
+    tourName,
+    schoolName,
     reporterId,
     reporterRole,
     incidentType,
@@ -645,6 +683,8 @@ abstract class _IncidentReportModel implements IncidentReportModel {
     required final String id,
     required final String tourId,
     final String? tourInstanceId,
+    final String? tourName,
+    final String? schoolName,
     required final String reporterId,
     required final String reporterRole,
     required final String incidentType,
@@ -678,6 +718,10 @@ abstract class _IncidentReportModel implements IncidentReportModel {
   String get tourId;
   @override
   String? get tourInstanceId;
+  @override
+  String? get tourName;
+  @override
+  String? get schoolName;
   @override
   String get reporterId;
   @override

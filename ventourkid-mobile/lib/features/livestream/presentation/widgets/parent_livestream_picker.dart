@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/parent_ui.dart';
 import '../../data/models/livestream_setup_models.dart';
 
 Future<ParentActiveLivestream?> showParentLivestreamPicker(
@@ -20,7 +22,10 @@ Future<ParentActiveLivestream?> showParentLivestreamPicker(
           'Hiện không có phiên phát sóng nào bạn được phép xem.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Đóng'),
+          ),
         ],
       ),
     );
@@ -34,6 +39,7 @@ Future<ParentActiveLivestream?> showParentLivestreamPicker(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
+    backgroundColor: AppTheme.surface,
     builder: (ctx) {
       return SafeArea(
         child: Padding(
@@ -44,24 +50,34 @@ Future<ParentActiveLivestream?> showParentLivestreamPicker(
             children: [
               Text(
                 'Chọn luồng phát sóng',
-                style: Theme.of(ctx).textTheme.titleLarge,
+                style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                      color: AppTheme.onSurface,
+                      fontWeight: FontWeight.w800,
+                    ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Có ${filtered.length} livestream đang diễn ra',
                 style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                ),
+                      color: AppTheme.onSurfaceVariant,
+                    ),
               ),
               const SizedBox(height: 12),
               ...filtered.map(
-                (session) => Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: const Icon(Icons.live_tv, color: Colors.red),
-                    title: Text(session.title ?? session.tourName),
-                    subtitle: Text(session.subtitle),
-                    trailing: const Icon(Icons.chevron_right),
+                (session) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ParentListTileCard(
+                    title: session.title ?? session.tourName,
+                    subtitle: session.subtitle,
+                    leading: const ParentIconWell(
+                      icon: Icons.live_tv,
+                      backgroundColor: Color(0xFFFFEDD5),
+                      iconColor: AppTheme.cta,
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: AppTheme.primary,
+                    ),
                     onTap: () => Navigator.pop(ctx, session),
                   ),
                 ),

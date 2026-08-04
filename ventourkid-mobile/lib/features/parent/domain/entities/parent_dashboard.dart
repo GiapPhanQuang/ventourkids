@@ -282,18 +282,22 @@ class ParentMediaSubmission {
 
 class ParentPostTourHistory {
   const ParentPostTourHistory({
+    required this.tourId,
     required this.tourName,
     required this.dateLabel,
     required this.retentionLabel,
     required this.attendanceSummary,
     required this.incidentSummary,
     required this.mediaSummary,
+    this.canSubmitFeedback = true,
   });
 
+  final String tourId;
   final String tourName;
   final String dateLabel;
   final String retentionLabel;
   final String attendanceSummary;
   final String incidentSummary;
   final String mediaSummary;
+  final bool canSubmitFeedback;
 }

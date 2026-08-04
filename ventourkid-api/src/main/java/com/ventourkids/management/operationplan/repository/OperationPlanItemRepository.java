@@ -33,8 +33,8 @@ public interface OperationPlanItemRepository extends JpaRepository<OperationPlan
               AND b.item_kind = 'ATTENDANCE'
               AND a.anchor_checkpoint_id IS NOT NULL
               AND a.anchor_checkpoint_id = b.anchor_checkpoint_id
-              AND COALESCE(a.config ->> 'legType', 'BOARDING')
-                    = COALESCE(b.config ->> 'legType', 'BOARDING')
+              AND COALESCE(a.attendance_config ->> 'legType', 'BOARDING')
+                    = COALESCE(b.attendance_config ->> 'legType', 'BOARDING')
               AND (a.created_at > b.created_at
                    OR (a.created_at = b.created_at AND a.id > b.id))
             """, nativeQuery = true)

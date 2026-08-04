@@ -23,6 +23,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   GuideTourItinerary? _itinerary;
   bool _loading = true;
   bool _completingCheckpoint = false;
+  bool _isTeacher = false;
   String? _openingPlanItemId;
   String? _error;
   _ItineraryFeedback? _feedback;
@@ -30,7 +31,13 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_loadItinerary);
+    Future.microtask(() async {
+      final role = await ref.read(routeGuardsProvider).userRole;
+      if (mounted) {
+        setState(() => _isTeacher = role == 'TEACHER');
+      }
+      await _loadItinerary();
+    });
   }
 
   void _showFeedback({
@@ -79,7 +86,8 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       final apiError = ApiException.maybeFrom(error);
       setState(() {
         _loading = false;
-        _error = apiError?.message ??
+        _error =
+            apiError?.message ??
             error.toString().replaceFirst('Exception: ', '');
       });
     }
@@ -106,15 +114,17 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       _feedback = null;
     });
     try {
-      final result =
-          await ref.read(offlineAttendanceRepositoryProvider).completeCheckpoint(
-                tourId: widget.tourId,
-                operationVehicleId: vehicleId,
-                checkpointId: checkpointId,
-              );
+      final result = await ref
+          .read(offlineAttendanceRepositoryProvider)
+          .completeCheckpoint(
+            tourId: widget.tourId,
+            operationVehicleId: vehicleId,
+            checkpointId: checkpointId,
+          );
       if (!mounted) return;
       final nextName = itinerary.nextCheckpointName;
-      final promptClosing = result['promptTourClosing'] == true ||
+      final promptClosing =
+          result['promptTourClosing'] == true ||
           (result['completedCheckpointKind']?.toString().toUpperCase() ==
               'DROPOFF');
       _showFeedback(
@@ -154,8 +164,8 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
       if (!mounted) return;
       final apiError = ApiException.maybeFrom(error);
       final code = _apiErrorCode(apiError);
-      final rawMessage = apiError?.message ??
-          error.toString().replaceFirst('Exception: ', '');
+      final rawMessage =
+          apiError?.message ?? error.toString().replaceFirst('Exception: ', '');
       if (code == 'CP_ATTENDANCE_REQUIRED' ||
           rawMessage.toLowerCase().contains('điểm danh')) {
         _showFeedback(
@@ -163,7 +173,7 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           message: rawMessage.contains('điểm danh')
               ? rawMessage
               : 'Chưa hoàn thành điểm danh bắt buộc tại mốc này. '
-                  'Hãy điểm danh xong rồi thử lại.',
+                    'Hãy điểm danh xong rồi thử lại.',
           isError: true,
         );
       } else {
@@ -231,14 +241,44 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
     try {
       final isLivestream = item.itemKind.toUpperCase() == 'LIVESTREAM';
       if (item.itemKind.toUpperCase() == 'VEHICLE_INSPECTION') {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Mốc kiểm tra xe do giáo viên xác nhận — HDV chỉ theo dõi trạng thái.',
+        if (!_isTeacher) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Mốc kiểm tra xe do giáo viên xác nhận — HDV chỉ theo dõi trạng thái.',
+                ),
               ),
-            ),
-          );
+            );
+          }
+          return;
+        }
+        if (item.completed) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Mốc kiểm tra xe đã được xác nhận.'),
+              ),
+            );
+          }
+          return;
+        }
+        final vehicleId = _resolveAttendanceVehicle(itinerary, item);
+        final confirmed = await context.push<bool>(
+          Uri(
+            path: '/teacher/vehicle-inspection',
+            queryParameters: {
+              'tourId': widget.tourId,
+              'planItemId': item.planItemId,
+              if (vehicleId.isNotEmpty) 'vehicleId': vehicleId,
+              if ((item.vehicleLabel ?? '').isNotEmpty)
+                'vehicleLabel': item.vehicleLabel!,
+              if (item.title.trim().isNotEmpty) 'title': item.title,
+            },
+          ).toString(),
+        );
+        if (confirmed == true && mounted) {
+          await _loadItinerary();
         }
         return;
       }
@@ -360,7 +400,9 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   @override
   Widget build(BuildContext context) {
     final itinerary = _itinerary;
-    final tree = itinerary == null ? const <GuideItineraryTreeNode>[] : buildGuideItineraryTree(itinerary);
+    final tree = itinerary == null
+        ? const <GuideItineraryTreeNode>[]
+        : buildGuideItineraryTree(itinerary);
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -379,13 +421,12 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           ),
         ],
       ),
-      body: Column(
+      body: _GuideRoleScope(
+        isTeacher: _isTeacher,
+        child: Column(
         children: [
           if (_feedback != null)
-            _TopFeedbackBanner(
-              feedback: _feedback!,
-              onDismiss: _clearFeedback,
-            ),
+            _TopFeedbackBanner(feedback: _feedback!, onDismiss: _clearFeedback),
           Expanded(
             child: RefreshIndicator(
               onRefresh: _loadItinerary,
@@ -446,26 +487,23 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                         ],
                         Text(
                           'Lịch trình theo điểm đến và hoạt động',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
+                          style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           'Hiển thị địa điểm, hoạt động và các mốc điểm danh/livestream của xe bạn — giống lịch trình trên web.',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: AppTheme.onSurfaceVariant,
-                                    height: 1.45,
-                                  ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppTheme.onSurfaceVariant,
+                                height: 1.45,
+                              ),
                         ),
                         const SizedBox(height: 16),
                         if (itinerary.currentCheckpointId != null &&
                             itinerary.currentCheckpointId!.isNotEmpty) ...[
                           _CheckpointProgressBanner(
-                            currentName:
-                                itinerary.currentCheckpointName ?? '—',
+                            currentName: itinerary.currentCheckpointName ?? '—',
                             nextName: itinerary.nextCheckpointName,
                             completing: _completingCheckpoint,
                             onComplete: () =>
@@ -493,9 +531,11 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
                                 destinationName: node.destinationName,
                                 activityCount: node.activities.length,
                                 children: [
-                                  for (var i = 0;
-                                      i < node.activities.length;
-                                      i++)
+                                  for (
+                                    var i = 0;
+                                    i < node.activities.length;
+                                    i++
+                                  )
                                     _ActivityBlock(
                                       activityName:
                                           node.activities[i].activityName,
@@ -516,7 +556,29 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
           ),
         ],
       ),
+      ),
     );
+  }
+}
+
+class _GuideRoleScope extends InheritedWidget {
+  const _GuideRoleScope({
+    required this.isTeacher,
+    required super.child,
+  });
+
+  final bool isTeacher;
+
+  static bool isTeacherOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<_GuideRoleScope>()
+            ?.isTeacher ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(_GuideRoleScope oldWidget) {
+    return isTeacher != oldWidget.isTeacher;
   }
 }
 
@@ -533,18 +595,16 @@ class _ItineraryFeedback {
 }
 
 class _TopFeedbackBanner extends StatelessWidget {
-  const _TopFeedbackBanner({
-    required this.feedback,
-    required this.onDismiss,
-  });
+  const _TopFeedbackBanner({required this.feedback, required this.onDismiss});
 
   final _ItineraryFeedback feedback;
   final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    final accent =
-        feedback.isError ? const Color(0xFFDC2626) : AppTheme.accentGreen;
+    final accent = feedback.isError
+        ? const Color(0xFFDC2626)
+        : AppTheme.accentGreen;
     final bg = feedback.isError
         ? const Color(0xFFFEF2F2)
         : AppTheme.accentGreen.withValues(alpha: 0.10);
@@ -623,10 +683,7 @@ class _TopFeedbackBanner extends StatelessWidget {
 }
 
 class _CompleteCheckpointDialog extends StatelessWidget {
-  const _CompleteCheckpointDialog({
-    required this.currentName,
-    this.nextName,
-  });
+  const _CompleteCheckpointDialog({required this.currentName, this.nextName});
 
   final String currentName;
   final String? nextName;
@@ -690,10 +747,7 @@ class _CompleteCheckpointDialog extends StatelessWidget {
                         color: AppTheme.onSurfaceVariant.withValues(alpha: 0.8),
                       ),
                     ),
-                    _DialogStopRow(
-                      label: 'Tiếp theo',
-                      name: nextName!,
-                    ),
+                    _DialogStopRow(label: 'Tiếp theo', name: nextName!),
                   ],
                 ],
               ),
@@ -833,10 +887,7 @@ class _CheckpointProgressBanner extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             currentName,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
           const SizedBox(height: 4),
           Text(
@@ -861,9 +912,7 @@ class _CheckpointProgressBanner extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.check_circle_outline, size: 18),
-              label: Text(
-                completing ? 'Đang lưu…' : 'Hoàn thành mốc này',
-              ),
+              label: Text(completing ? 'Đang lưu…' : 'Hoàn thành mốc này'),
             ),
           ),
         ],
@@ -945,8 +994,10 @@ class _DestinationItineraryCard extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.surfaceLow,
                     borderRadius: BorderRadius.circular(999),
@@ -983,10 +1034,7 @@ class _DestinationItineraryCard extends StatelessWidget {
 }
 
 class _ActivityBlock extends StatelessWidget {
-  const _ActivityBlock({
-    required this.activityName,
-    required this.child,
-  });
+  const _ActivityBlock({required this.activityName, required this.child});
 
   final String activityName;
   final Widget child;
@@ -1020,10 +1068,7 @@ class _ActivityBlock extends StatelessWidget {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: child,
-          ),
+          Padding(padding: const EdgeInsets.all(10), child: child),
         ],
       ),
     );
@@ -1319,8 +1364,10 @@ class _CheckpointGroup extends StatelessWidget {
               if (isCurrent || isCompleted)
                 Container(
                   margin: const EdgeInsets.only(left: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: isCompleted
                         ? AppTheme.accentGreen.withValues(alpha: 0.14)
@@ -1466,20 +1513,21 @@ class _NestedPlanItemTile extends StatelessWidget {
     final isLivestream = item.isLivestream;
     final isAttendance = item.isAttendance;
     final isVehicleInspection = item.isVehicleInspection;
+    final isTeacher = _GuideRoleScope.isTeacherOf(context);
     final isCompleted = item.completed;
     final inProgress =
         item.executionStatus.toUpperCase() == 'IN_PROGRESS' && !isCompleted;
     // Once the checkpoint is completed, no reopen attendance/livestream.
-    final canRetryAttendance =
-        isAttendance && isCompleted && !actionsLocked;
-    final canRetryLivestream =
-        isLivestream && isCompleted && !actionsLocked;
+    final canRetryAttendance = isAttendance && isCompleted && !actionsLocked;
+    final canRetryLivestream = isLivestream && isCompleted && !actionsLocked;
     final canRetry = canRetryAttendance || canRetryLivestream;
-    final showAction = !isVehicleInspection &&
-        !actionsLocked &&
-        (!isCompleted || canRetry);
+    final showTeacherInspection =
+        isVehicleInspection && isTeacher && !isCompleted;
+    final showAction =
+        showTeacherInspection ||
+        (!isVehicleInspection && !actionsLocked && (!isCompleted || canRetry));
     final accent = isVehicleInspection
-        ? Colors.amber.shade800
+        ? (isCompleted ? AppTheme.accentGreen : AppTheme.cta)
         : actionsLocked && isCompleted
         ? AppTheme.accentGreen
         : canRetryLivestream
@@ -1492,6 +1540,7 @@ class _NestedPlanItemTile extends StatelessWidget {
 
     String actionLabel() {
       if (opening) return 'Đang mở…';
+      if (showTeacherInspection) return 'Kiểm tra & xác nhận xe';
       if (canRetryLivestream) return 'Phát sóng lại · lần 2+';
       if (isLivestream && inProgress) return 'Tiếp tục phát sóng';
       if (isLivestream) return 'Bắt đầu phát sóng';
@@ -1501,7 +1550,10 @@ class _NestedPlanItemTile extends StatelessWidget {
     }
 
     String statusChipLabel() {
-      if (isVehicleInspection) return 'Chờ giáo viên xác nhận';
+      if (isVehicleInspection && isCompleted) return 'Đã xác nhận';
+      if (isVehicleInspection) {
+        return isTeacher ? 'Chờ bạn xác nhận' : 'Chờ giáo viên xác nhận';
+      }
       if (actionsLocked && (isAttendance || isLivestream)) {
         return isCompleted ? 'Đã khóa theo mốc' : 'Mốc đã hoàn thành';
       }
@@ -1567,10 +1619,7 @@ class _NestedPlanItemTile extends StatelessWidget {
                   ],
                 ),
               ),
-              _StatusChip(
-                label: statusChipLabel(),
-                color: accent,
-              ),
+              _StatusChip(label: statusChipLabel(), color: accent),
             ],
           ),
           if ((item.vehicleLabel ?? '').isNotEmpty) ...[
@@ -1621,8 +1670,10 @@ class _NestedPlanItemTile extends StatelessWidget {
           if (isVehicleInspection) ...[
             const SizedBox(height: 8),
             Text(
-              'Giáo viên sẽ xác nhận tình trạng xe. HDV không thao tác bước này '
-              'và không cần chờ để chuyển checkpoint.',
+              isTeacher
+                  ? 'Xác nhận checklist an toàn xe và ký bằng OTP trước khi tour vận hành.'
+                  : 'Giáo viên sẽ xác nhận tình trạng xe. HDV không thao tác bước này '
+                      'và không cần chờ để chuyển checkpoint.',
               style: TextStyle(
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.9),
                 fontSize: 11,
@@ -1706,6 +1757,9 @@ class _NestedPlanItemTile extends StatelessWidget {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(42),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
+                        backgroundColor: showTeacherInspection
+                            ? AppTheme.cta
+                            : null,
                       ),
                       icon: opening
                           ? const SizedBox.square(
@@ -1716,7 +1770,9 @@ class _NestedPlanItemTile extends StatelessWidget {
                               ),
                             )
                           : Icon(
-                              isLivestream
+                              showTeacherInspection
+                                  ? Icons.verified_user_outlined
+                                  : isLivestream
                                   ? Icons.play_arrow_rounded
                                   : Icons.fact_check_outlined,
                               size: 18,
@@ -1761,11 +1817,7 @@ class _StatusChip extends StatelessWidget {
 }
 
 class _MessageCard extends StatelessWidget {
-  const _MessageCard({
-    required this.icon,
-    required this.message,
-    this.color,
-  });
+  const _MessageCard({required this.icon, required this.message, this.color});
 
   final IconData icon;
   final String message;

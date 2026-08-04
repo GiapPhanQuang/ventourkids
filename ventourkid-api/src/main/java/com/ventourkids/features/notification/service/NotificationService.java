@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -53,7 +54,12 @@ public class NotificationService {
         this.demoEnabled = demoEnabled;
     }
 
-    @Transactional
+    /**
+     * REQUIRES_NEW: {@code @TransactionalEventListener(AFTER_COMMIT)} chạy trong
+     * {@code afterCompletion} của TX gốc — lúc đó synchronization vẫn active nên
+     * {@code REQUIRED} sẽ “join” TX đã commit → Hibernate báo "no transaction is in progress".
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public UUID createInApp(NotificationType type,
                             NotificationPriority priority,
                             NotificationCategory category,

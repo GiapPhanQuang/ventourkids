@@ -4,6 +4,8 @@ import com.ventourkids.management.blog.entity.BlogPostCategory;
 import com.ventourkids.management.blog.entity.BlogPostStatus;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public record BlogPostResponse(
@@ -19,6 +21,7 @@ public record BlogPostResponse(
         Instant publishedAt,
         Instant createdAt,
         Instant updatedAt,
-        BlogInteractionResponse interactions
+        BlogInteractionResponse interactions,
+        List<Map<String, Object>> media
 ) {
 }

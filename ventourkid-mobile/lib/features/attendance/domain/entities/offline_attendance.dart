@@ -86,6 +86,167 @@ class AttendanceCheckpoint {
   }
 }
 
+class VehicleInspectionOtpResult {
+  const VehicleInspectionOtpResult({
+    required this.maskedDestination,
+    this.cooldownSeconds = 59,
+  });
+
+  final String maskedDestination;
+  final int cooldownSeconds;
+
+  factory VehicleInspectionOtpResult.fromJson(Map<String, dynamic> json) {
+    return VehicleInspectionOtpResult(
+      maskedDestination:
+          json['maskedDestination']?.toString() ??
+          json['maskedPhone']?.toString() ??
+          'SĐT đã đăng ký',
+      cooldownSeconds:
+          int.tryParse(json['cooldownSeconds']?.toString() ?? '') ?? 59,
+    );
+  }
+}
+
+class VehicleInspectionConfirmResult {
+  const VehicleInspectionConfirmResult({
+    required this.confirmed,
+    this.confirmedAt,
+  });
+
+  final bool confirmed;
+  final DateTime? confirmedAt;
+
+  factory VehicleInspectionConfirmResult.fromJson(Map<String, dynamic> json) {
+    return VehicleInspectionConfirmResult(
+      confirmed:
+          json['confirmed'] == true ||
+          json['confirmed']?.toString().toLowerCase() == 'true',
+      confirmedAt: _parseDate(json['confirmedAt']),
+    );
+  }
+}
+
+class PreTripChecklist {
+  const PreTripChecklist({
+    required this.tourId,
+    required this.confirmed,
+    required this.items,
+    this.confirmedAt,
+    this.confirmedBy,
+  });
+
+  final String tourId;
+  final bool confirmed;
+  final DateTime? confirmedAt;
+  final String? confirmedBy;
+  final List<PreTripChecklistItem> items;
+
+  bool get requiredItemsDone => items
+      .where((item) => item.important)
+      .every((item) => item.checked || item.status == 'NOT_APPLICABLE');
+
+  PreTripChecklist copyWith({
+    bool? confirmed,
+    DateTime? confirmedAt,
+    String? confirmedBy,
+    List<PreTripChecklistItem>? items,
+  }) {
+    return PreTripChecklist(
+      tourId: tourId,
+      confirmed: confirmed ?? this.confirmed,
+      confirmedAt: confirmedAt ?? this.confirmedAt,
+      confirmedBy: confirmedBy ?? this.confirmedBy,
+      items: items ?? this.items,
+    );
+  }
+
+  factory PreTripChecklist.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    return PreTripChecklist(
+      tourId: json['tourId']?.toString() ?? '',
+      confirmed:
+          json['confirmed'] == true ||
+          json['confirmed']?.toString().toLowerCase() == 'true',
+      confirmedAt: _parseDate(json['confirmedAt']),
+      confirmedBy: json['confirmedBy']?.toString(),
+      items: rawItems is List
+          ? rawItems
+                .whereType<Map<String, dynamic>>()
+                .map(PreTripChecklistItem.fromJson)
+                .toList()
+          : const <PreTripChecklistItem>[],
+    );
+  }
+}
+
+class PreTripChecklistItem {
+  const PreTripChecklistItem({
+    required this.id,
+    required this.title,
+    required this.checked,
+    required this.important,
+    required this.status,
+    this.description,
+    this.note,
+    this.category,
+    this.quantity,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final String? description;
+  final String? note;
+  final String? category;
+  final int? quantity;
+  final bool important;
+  final String status;
+  final bool checked;
+  final DateTime? updatedAt;
+
+  PreTripChecklistItem copyWith({bool? checked, String? note}) {
+    return PreTripChecklistItem(
+      id: id,
+      title: title,
+      description: description,
+      note: note ?? this.note,
+      category: category,
+      quantity: quantity,
+      important: important,
+      status: checked == null
+          ? status
+          : checked
+          ? 'DONE'
+          : 'TODO',
+      checked: checked ?? this.checked,
+      updatedAt: updatedAt,
+    );
+  }
+
+  Map<String, dynamic> toUpdateJson() {
+    return {'id': id, 'checked': checked, 'note': note};
+  }
+
+  factory PreTripChecklistItem.fromJson(Map<String, dynamic> json) {
+    return PreTripChecklistItem(
+      id: json['id']?.toString() ?? '',
+      title: json['title']?.toString() ?? 'Checklist',
+      description: json['description']?.toString(),
+      note: json['note']?.toString(),
+      category: json['category']?.toString(),
+      quantity: int.tryParse(json['quantity']?.toString() ?? ''),
+      important:
+          json['important'] == true ||
+          json['important']?.toString().toLowerCase() == 'true',
+      status: json['status']?.toString() ?? 'TODO',
+      checked:
+          json['checked'] == true ||
+          json['checked']?.toString().toLowerCase() == 'true',
+      updatedAt: _parseDate(json['updatedAt']),
+    );
+  }
+}
+
 class AttendanceStudent {
   const AttendanceStudent({
     required this.rosterStudentId,
@@ -146,6 +307,7 @@ class AttendanceSessionDraft {
     required this.startedAt,
     this.sessionName,
     this.sessionType,
+    this.closedAt,
   });
 
   final String sessionId;
@@ -158,6 +320,7 @@ class AttendanceSessionDraft {
   final DateTime startedAt;
   final String? sessionName;
   final String? sessionType;
+  final DateTime? closedAt;
 
   factory AttendanceSessionDraft.fromJson(Map<String, dynamic> json) {
     return AttendanceSessionDraft(
@@ -171,6 +334,7 @@ class AttendanceSessionDraft {
       startedAt: _parseDate(json['startedAt']) ?? DateTime.now().toUtc(),
       sessionName: json['sessionName']?.toString(),
       sessionType: json['sessionType']?.toString(),
+      closedAt: _parseDate(json['closedAt']),
     );
   }
 
@@ -186,6 +350,7 @@ class AttendanceSessionDraft {
       'startedAt': startedAt.toUtc().toIso8601String(),
       'sessionName': sessionName,
       'sessionType': sessionType,
+      'closedAt': closedAt?.toUtc().toIso8601String(),
     };
   }
 }
@@ -320,9 +485,84 @@ class OfflineAttendanceMark {
       'attendanceSessionId': attendanceSessionId,
       'planItemId': planItemId,
       'rosterStudentId': rosterStudentId,
-      'finalStatus': finalStatus,
+      'finalStatus': finalStatus.toUpperCase() == 'LATE'
+          ? 'ABSENT'
+          : finalStatus,
       'recordedAt': recordedAt.toUtc().toIso8601String(),
       'reason': reason,
+    };
+  }
+}
+
+class OfflineSyncCommand {
+  const OfflineSyncCommand({
+    required this.localId,
+    required this.clientMutationId,
+    required this.type,
+    required this.clientCreatedAt,
+    required this.payload,
+    this.syncResult,
+  });
+
+  final String localId;
+  final String clientMutationId;
+  final String type;
+  final DateTime clientCreatedAt;
+  final Map<String, dynamic> payload;
+  final String? syncResult;
+
+  bool get isPendingSync => syncResult == null;
+
+  String get syncKey => clientMutationId;
+
+  factory OfflineSyncCommand.fromJson(Map<String, dynamic> json) {
+    final payload = json['payload'];
+    return OfflineSyncCommand(
+      localId: json['localId']?.toString() ?? '',
+      clientMutationId: json['clientMutationId']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      clientCreatedAt:
+          _parseDate(json['clientCreatedAt']) ?? DateTime.now().toUtc(),
+      payload: payload is Map<String, dynamic>
+          ? payload
+          : payload is Map
+          ? Map<String, dynamic>.from(payload)
+          : const {},
+      syncResult: json['syncResult']?.toString(),
+    );
+  }
+
+  OfflineSyncCommand copyWith({
+    Map<String, dynamic>? payload,
+    String? syncResult,
+  }) {
+    return OfflineSyncCommand(
+      localId: localId,
+      clientMutationId: clientMutationId,
+      type: type,
+      clientCreatedAt: clientCreatedAt,
+      payload: payload ?? this.payload,
+      syncResult: syncResult,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'localId': localId,
+      'clientMutationId': clientMutationId,
+      'type': type,
+      'clientCreatedAt': clientCreatedAt.toUtc().toIso8601String(),
+      'payload': payload,
+      'syncResult': syncResult,
+    };
+  }
+
+  Map<String, dynamic> toSyncJson() {
+    return {
+      'clientMutationId': clientMutationId,
+      'type': type,
+      'clientCreatedAt': clientCreatedAt.toUtc().toIso8601String(),
+      'payload': payload,
     };
   }
 }
@@ -332,18 +572,26 @@ class OfflineSyncSummary {
     required this.synced,
     required this.conflicts,
     required this.records,
+    required this.commands,
   });
 
   final int synced;
   final int conflicts;
   final List<OfflineSyncRecordResult> records;
+  final List<OfflineSyncCommandResult> commands;
 
   factory OfflineSyncSummary.empty() {
-    return const OfflineSyncSummary(synced: 0, conflicts: 0, records: []);
+    return const OfflineSyncSummary(
+      synced: 0,
+      conflicts: 0,
+      records: [],
+      commands: [],
+    );
   }
 
   factory OfflineSyncSummary.fromJson(Map<String, dynamic> json) {
     final records = json['records'];
+    final commands = json['commands'];
     return OfflineSyncSummary(
       synced: int.tryParse(json['synced']?.toString() ?? '') ?? 0,
       conflicts: int.tryParse(json['conflicts']?.toString() ?? '') ?? 0,
@@ -353,6 +601,37 @@ class OfflineSyncSummary {
                 .map(OfflineSyncRecordResult.fromJson)
                 .toList()
           : const [],
+      commands: commands is List
+          ? commands
+                .whereType<Map<String, dynamic>>()
+                .map(OfflineSyncCommandResult.fromJson)
+                .toList()
+          : const [],
+    );
+  }
+}
+
+class OfflineSyncCommandResult {
+  const OfflineSyncCommandResult({
+    required this.clientMutationId,
+    required this.type,
+    required this.result,
+    this.conflictCode,
+  });
+
+  final String clientMutationId;
+  final String type;
+  final String result;
+  final String? conflictCode;
+
+  String get syncKey => clientMutationId;
+
+  factory OfflineSyncCommandResult.fromJson(Map<String, dynamic> json) {
+    return OfflineSyncCommandResult(
+      clientMutationId: json['clientMutationId']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      result: json['result']?.toString() ?? 'UNKNOWN',
+      conflictCode: json['conflictCode']?.toString(),
     );
   }
 }

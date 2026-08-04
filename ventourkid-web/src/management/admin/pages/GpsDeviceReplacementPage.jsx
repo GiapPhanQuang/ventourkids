@@ -40,7 +40,7 @@ function GpsDeviceReplacementPage() {
       setForm({ oldAssignmentId: '', newDeviceQrPayload: '', reason: '' })
       toast.success('Da thay thiet bi GPS')
     } catch (error) {
-      toast.error(error.message || 'Khong the thay thiet bi GPS')
+      toast.error(error.message || 'Không thể thay thiết bị GPS')
     } finally {
       setBusy(false)
     }
@@ -50,7 +50,7 @@ function GpsDeviceReplacementPage() {
     <Box>
       <AppPageHeader
         title="Thay thiet bi GPS"
-        description="Tour guide quet QR thiet bi moi de thay cho assignment dang gap su co trong chuyen di."
+        description="Tour guide quét QR thiết bị mới để thay cho assignment đang gặp sự cố trong chuyến đi."
       />
 
       <Card component="form" onSubmit={handleReplace} variant="outlined" sx={{ borderRadius: 2, maxWidth: 840 }}>
@@ -96,7 +96,7 @@ function GpsDeviceReplacementPage() {
 
       {assignment && (
         <Alert severity="success" sx={{ mt: 2 }} variant="outlined">
-          Assignment moi {assignment.id} dang active cho {assignment.targetType}.
+          Assignment mới {assignment.id} đang active cho {assignment.targetType}.
         </Alert>
       )}
     </Box>

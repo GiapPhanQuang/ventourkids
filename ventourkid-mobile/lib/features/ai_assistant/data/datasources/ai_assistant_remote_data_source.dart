@@ -104,7 +104,6 @@ class AiAssistantRemoteDataSourceImpl implements AiAssistantRemoteDataSource {
         responseType: ResponseType.stream,
         headers: const {
           'Accept': 'text/event-stream',
-          'Accept-Language': 'vi',
           'Cache-Control': 'no-cache',
         },
         receiveTimeout: const Duration(minutes: 2),

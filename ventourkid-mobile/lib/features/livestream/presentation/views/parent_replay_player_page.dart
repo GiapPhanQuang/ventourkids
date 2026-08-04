@@ -122,7 +122,10 @@ class _ParentReplayPlayerPageState
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context),
+        leading: buildAppBackLeading(
+          context,
+          fallbackRoute: '/parent/dashboard',
+        ),
         title: Text(widget.title ?? replay?.title ?? 'Xem lại'),
       ),
       body: _loading
@@ -144,7 +147,7 @@ class _ParentReplayPlayerPageState
                       if (!controller.value.isPlaying)
                         IconButton.filled(
                           style: IconButton.styleFrom(
-                            backgroundColor: const Color(0xD94299E1),
+                            backgroundColor: AppTheme.primary.withValues(alpha: 0.85),
                             foregroundColor: Colors.white,
                             iconSize: 48,
                           ),
@@ -162,9 +165,9 @@ class _ParentReplayPlayerPageState
                       VideoProgressIndicator(
                         controller,
                         allowScrubbing: true,
-                        colors: const VideoProgressColors(
-                          playedColor: Color(0xFF4299E1),
-                          bufferedColor: Color(0x664299E1),
+                        colors: VideoProgressColors(
+                          playedColor: AppTheme.primary,
+                          bufferedColor: AppTheme.primary.withValues(alpha: 0.4),
                           backgroundColor: AppTheme.outlineVariant,
                         ),
                       ),

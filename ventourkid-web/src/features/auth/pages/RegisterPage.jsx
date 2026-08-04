@@ -67,8 +67,8 @@ const termsSections = [
     body: 'Ứng dụng có thể xử lý họ tên, số điện thoại, email, liên kết phụ huynh-học sinh, hồ sơ, trạng thái đồng ý, điểm danh, vị trí thiết bị, hình ảnh/video, thông tin sự cố, thông báo và nhật ký hệ thống cho mục đích tổ chức tour, bảo vệ an toàn, hỗ trợ người dùng và lập báo cáo.',
   },
   {
-    title: '4. Quản lý đồng ý riêng biệt',
-    body: 'Các phạm vi như điểm danh bằng khuôn mặt, tracker cá nhân cho trẻ được chọn, hình ảnh/livestream và tham gia chuyến đi được quản lý riêng. Phụ huynh/người giám hộ có thể cấp hoặc rút đồng ý theo quyền được cấp; khi pháp luật yêu cầu, hệ thống có thể cần xác nhận bổ sung từ trẻ hoặc người đại diện hợp pháp. Việc rút đồng ý có thể làm hạn chế một số tính năng liên quan.',
+    title: '4. Đồng thuận khuôn mặt và điều khoản chuyến',
+    body: 'Điểm danh bằng khuôn mặt cần đồng ý riêng của phụ huynh/người giám hộ và có thể rút lại. GPS xe, ảnh/video nội bộ (không quảng cáo) và livestream nội bộ là điều kiện tham gia chuyến đi, được thông báo trong điều khoản chuyến. Việc rút đồng ý khuôn mặt có thể làm điểm danh chuyển sang hình thức thủ công.',
   },
   {
     title: '5. Hình ảnh, livestream và nội dung tải lên',

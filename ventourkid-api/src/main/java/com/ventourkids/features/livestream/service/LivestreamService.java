@@ -210,8 +210,14 @@ public class LivestreamService {
         UUID tourId = item.operationPlanId();
         UUID operationVehicleId = item.operationVehicleId();
         UUID checkpointId = item.checkpointId();
-        LivestreamAudienceScope audienceScope = item.audienceScope();
-        List<UUID> audienceVehicleIds = item.audienceVehicleIds();
+        // Guide mobile chọn audience lúc start — ưu tiên request; thiếu thì lấy từ plan item.
+        LivestreamAudienceScope audienceScope = request.audienceScope() != null
+                ? request.audienceScope()
+                : item.audienceScope();
+        List<UUID> audienceVehicleIds = request.audienceVehicleIds() != null
+                && !request.audienceVehicleIds().isEmpty()
+                ? List.copyOf(request.audienceVehicleIds())
+                : item.audienceVehicleIds();
         validateLegacyLivestreamFields(request, item);
         ensurePlanExecutable(tourId);
 
@@ -471,11 +477,10 @@ public class LivestreamService {
                         "LIV_PLAN_ITEM_INVALID",
                         "Livestream plan item not found",
                         HttpStatus.NOT_FOUND));
-        Map<String, Object> config = readPlanItemConfig(entity.getConfig());
+        Map<String, Object> config = readPlanItemConfig(entity.getLivestreamConfig());
         LivestreamAudienceScope scope;
         try {
-            scope = LivestreamAudienceScope.valueOf(
-                    String.valueOf(config.getOrDefault("audienceScope", "VEHICLE")));
+            scope = parseAudienceScope(String.valueOf(config.getOrDefault("audienceScope", "VEHICLE")));
         } catch (IllegalArgumentException exception) {
             throw new AppException(
                     "LIV_PLAN_ITEM_INCOMPLETE",
@@ -502,7 +507,7 @@ public class LivestreamService {
                         tourId, "LIVESTREAM").stream()
                 .filter(item -> myVehicleIds.contains(item.getOperationVehicleId()))
                 .map(item -> {
-                    Map<String, Object> config = readPlanItemConfig(item.getConfig());
+                    Map<String, Object> config = readPlanItemConfig(item.getLivestreamConfig());
                     List<UUID> audiences = parseAudienceVehicleIds(config);
                     return new GuideLivestreamSetupOptionsResponse.LivestreamSetupPlanItemOption(
                             item.getId(), item.getAnchorCheckpointId(), item.getOperationVehicleId(),
@@ -511,6 +516,18 @@ public class LivestreamService {
                             audiences);
                 })
                 .toList();
+    }
+
+    private static LivestreamAudienceScope parseAudienceScope(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return LivestreamAudienceScope.VEHICLE;
+        }
+        String normalized = raw.trim();
+        // Legacy alias từ ready-gate cũ.
+        if ("ALL_TOUR".equalsIgnoreCase(normalized)) {
+            return LivestreamAudienceScope.TOUR;
+        }
+        return LivestreamAudienceScope.valueOf(normalized);
     }
 
     private Map<String, Object> readPlanItemConfig(String raw) {
@@ -660,7 +677,7 @@ public class LivestreamService {
      * @throws AppException {@code LIV-004 404} nếu không tìm thấy.
      */
     @Transactional(readOnly = true)
-    public LivestreamSessionResponse getSessionInfo(UUID tourId, UUID sessionId) {
+    public LivestreamSessionResponse getSessionInfo(UUID tourId, UUID sessionId, UUID accountId) {
         LivestreamSession session;
         if (sessionId != null) {
             session = sessionRepository.findById(sessionId)
@@ -669,11 +686,18 @@ public class LivestreamService {
                     .orElseThrow(() -> new AppException(
                             "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
         } else {
-            session = sessionRepository
-                    .findFirstByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
-                    .orElseThrow(() -> new AppException(
-                            "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND));
+            List<LivestreamSession> watchable = sessionRepository
+                    .findAllByTourIdAndStatusOrderByStartedAtDesc(tourId, LivestreamStatus.LIVE)
+                    .stream()
+                    .filter(s -> accessService.canWatchSession(accountId, s))
+                    .toList();
+            if (watchable.isEmpty()) {
+                throw new AppException(
+                        "LIV-004", "No active livestream for this tour", HttpStatus.NOT_FOUND);
+            }
+            session = watchable.get(0);
         }
+        accessService.assertCanWatch(accountId, session);
         return mapSession(session);
     }
 

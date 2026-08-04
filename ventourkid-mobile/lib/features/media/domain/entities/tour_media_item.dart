@@ -124,12 +124,20 @@ class TourMediaFaceMatch {
   factory TourMediaFaceMatch.fromJson(Map<String, dynamic> json) {
     return TourMediaFaceMatch(
       id: json['id']?.toString(),
-      studentId: json['studentId']?.toString(),
-      studentDisplayName: json['studentDisplayName']?.toString(),
+      studentId:
+          json['studentId']?.toString() ?? json['student_id']?.toString(),
+      studentDisplayName:
+          json['studentDisplayName']?.toString() ??
+          json['student_display_name']?.toString() ??
+          json['studentName']?.toString() ??
+          json['student_name']?.toString(),
       boundingBox:
           json['boundingBox']?.toString() ?? json['bounding_box']?.toString(),
       confidence: double.tryParse(json['confidence']?.toString() ?? '') ?? 0,
-      matchStatus: json['matchStatus']?.toString() ?? 'UNKNOWN',
+      matchStatus:
+          json['matchStatus']?.toString() ??
+          json['match_status']?.toString() ??
+          'UNKNOWN',
     );
   }
 }

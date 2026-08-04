@@ -9,12 +9,11 @@ import com.ventourkids.features.attendance.dto.ActiveAttendanceTourResponse;
 import com.ventourkids.features.attendance.dto.AttendanceRecordResponse;
 import com.ventourkids.features.attendance.dto.AttendanceSessionResultsResponse;
 import com.ventourkids.features.attendance.dto.CloseAttendanceSessionResponse;
-import com.ventourkids.features.attendance.dto.OfflineSyncRequest;
-import com.ventourkids.features.attendance.dto.OfflineSyncResponse;
 import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -34,7 +33,9 @@ import static org.mockito.Mockito.when;
 
 class AttendanceSessionControllerTest {
     private final AttendanceSessionService attendanceSessionService = mock(AttendanceSessionService.class);
-    private final AttendanceSessionController controller = new AttendanceSessionController(attendanceSessionService);
+    private final VehicleInspectionService vehicleInspectionService = mock(VehicleInspectionService.class);
+    private final AttendanceSessionController controller =
+            new AttendanceSessionController(attendanceSessionService, vehicleInspectionService);
 
     @Test
     void listActiveToursDelegatesAuthenticatedActor() {
@@ -264,32 +265,6 @@ class AttendanceSessionControllerTest {
         assertThat(response.data().summary()).containsEntry("PRESENT", 20);
         assertThat(response.data().summary()).containsEntry("ABSENT", 2);
         verify(attendanceSessionService).closeSession(actorId, sessionId);
-    }
-
-    @Test
-    void syncOfflineDelegatesAuthenticatedActorAndReturnsConflictSummary() {
-        UUID actorId = UUID.randomUUID();
-        OfflineSyncRequest request = new OfflineSyncRequest(List.of(new OfflineSyncRequest.RecordItem(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                "PRESENT",
-                Instant.parse("2026-08-02T01:15:00Z"),
-                "Offline scan")));
-        OfflineSyncResponse serviceResponse = new OfflineSyncResponse(
-                1,
-                0,
-                List.of(new OfflineSyncResponse.RecordResult(
-                        request.records().get(0).attendanceSessionId(),
-                        request.records().get(0).rosterStudentId(),
-                        "SYNCED")));
-        when(attendanceSessionService.syncOffline(actorId, request)).thenReturn(serviceResponse);
-
-        ApiResponse<OfflineSyncResponse> response = controller.syncOffline(request, authentication(actorId));
-
-        assertThat(response.message()).isEqualTo("Offline attendance records processed");
-        assertThat(response.data().synced()).isEqualTo(1);
-        verify(attendanceSessionService).syncOffline(actorId, request);
     }
 
     private Authentication authentication(UUID actorId) {

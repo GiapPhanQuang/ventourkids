@@ -17,7 +17,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 /**
- * Mirrors AwsS3ContractStorageService/AwsS3ProofDocumentStorageService with an
+ * S3 storage for operation-plan insurance documents with an
  * operation-plan-insurances/ key prefix. Reuses the shared DocumentMetadata entity.
  */
 @Service

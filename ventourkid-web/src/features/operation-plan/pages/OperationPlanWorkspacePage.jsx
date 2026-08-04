@@ -15,7 +15,7 @@ import {
   submitOperationPlanForReview,
 } from '../api/operationPlanApi'
 import { rosterApi } from '../../roster/api/rosterApi'
-import { getBooking } from '../../booking/api/bookingApi'
+import { getBooking, getActiveProposal } from '../../booking/api/bookingApi'
 import BookingSummaryHeader from '../../booking/components/BookingSummaryHeader'
 import {
   bookingRequiresPhoneProxy,
@@ -23,13 +23,18 @@ import {
   phoneProxyAttestationCopy,
 } from '../../booking/utils/bookingChannel'
 import { STATUS_LABELS } from '../constants'
-import OverviewTab from '../components/OverviewTab'
+import {
+  formatImportedVsContracted,
+  resolveContractedStudentCount,
+  rosterCountDiffers,
+} from '../utils/rosterContractCount'
+import ProgressHubTab from '../components/ProgressHubTab'
 import ContractDrawer from '../components/ContractDrawer'
 import OpPlanAlertBanner from '../components/OpPlanAlertBanner'
-import OpPlanTabs from '../components/OpPlanTabs'
+import OpPlanPhaseNav from '../components/OpPlanPhaseNav'
 import OpPlanWorkflowStepper from '../components/OpPlanWorkflowStepper'
 import { OpPlanPageSkeleton, OpPlanTabSkeleton } from '../components/OpPlanLoadingSkeleton'
-import { buildWorkspaceTabs } from '../components/opPlanUi'
+import { buildWorkspacePhases } from '../components/opPlanUi'
 import ConsentStatusPanel from '../components/ConsentStatusPanel'
 
 // Keep the first navigation focused on the overview. Each operational tool is
@@ -49,9 +54,10 @@ function OperationPlanWorkspacePage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const canVerifyInsurance = hasAnyPermission(user, [PERMISSIONS.OPERATIONPLAN_APPROVE])
-  const [tab, setTab] = useState('Tổng quan')
+  const [tab, setTab] = useState('Tiến độ')
   const [plan, setPlan] = useState(null)
   const [booking, setBooking] = useState(null)
+  const [proposal, setProposal] = useState(null)
   const [accompanying, setAccompanying] = useState([])
   const [studentTotalActive, setStudentTotalActive] = useState(0)
   const [faceEnrolledCount, setFaceEnrolledCount] = useState(0)
@@ -76,6 +82,9 @@ function OperationPlanWorkspacePage() {
           .then(setBooking)
           .catch(() => setBooking(null))
           .finally(() => setLoadingBooking(false))
+        getActiveProposal(detail.bookingId)
+          .then(setProposal)
+          .catch(() => setProposal(null))
         rosterApi
           .listStudents(detail.bookingId, { status: 'ACTIVE', page: 0, size: 1 })
           .then((page) => {
@@ -92,6 +101,8 @@ function OperationPlanWorkspacePage() {
           .then(setAccompanying)
           .catch(() => setAccompanying([]))
           .finally(() => setLoadingAccompanying(false))
+      } else {
+        setProposal(null)
       }
       return detail
     } catch (error) {
@@ -150,16 +161,25 @@ function OperationPlanWorkspacePage() {
     toast.message('Mở tab Báo cáo sau tour — xem checklist & báo cáo vận hành (WF5).')
   }
 
-  const workspaceTabs = useMemo(() => {
-    if (!plan) return []
+  const workspacePhases = useMemo(() => {
+    if (!plan) return { phases: [], all: [] }
     const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE' && t.status !== 'NOT_APPLICABLE').length
     const includeClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
-    return buildWorkspaceTabs({
+    const model = buildWorkspacePhases({
       includeInsurance: Boolean(plan.rosterLockedAt),
       includeClosing,
-    }).map((t) =>
-      t.id === 'Chuẩn bị' && importantPending > 0 ? { ...t, badge: importantPending } : t,
-    )
+      includeConsent: Boolean(plan.rosterLockedAt),
+    })
+    if (importantPending > 0) {
+      model.phases = model.phases.map((phase) => ({
+        ...phase,
+        sections: phase.sections.map((s) =>
+          s.id === 'Chuẩn bị' ? { ...s, badge: importantPending } : s,
+        ),
+      }))
+      model.all = model.phases.flatMap((p) => p.sections)
+    }
+    return model
   }, [plan])
 
   if (loading || !plan) {
@@ -174,9 +194,11 @@ function OperationPlanWorkspacePage() {
   const tabProps = {
     plan,
     booking,
+    proposal,
     accompanying,
     reload,
     canEdit,
+    canOperate: true,
     canVerify: canVerifyInsurance,
     canOverrideCompletion: canVerifyInsurance,
     studentTotalActive,
@@ -191,13 +213,18 @@ function OperationPlanWorkspacePage() {
   }
 
   const schoolTitle = booking?.schoolName || plan.schoolName || 'Kế hoạch vận hành'
+  const contractedStudentCount = resolveContractedStudentCount({ booking, proposal })
+  const rosterHeaderCount = contractedStudentCount != null
+    ? `${formatImportedVsContracted(studentTotalActive, contractedStudentCount)} học sinh (đã import / theo hợp đồng)`
+    : `${studentTotalActive || 0} học sinh`
+  const rosterMismatch = rosterCountDiffers(studentTotalActive, contractedStudentCount)
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: 'Kế hoạch vận hành', to: '/operator/operation-plans' }, { label: schoolTitle }]}
         title={schoolTitle}
-        description={`Ngày vận hành: ${plan.plannedDate || '—'} · ${studentTotalActive || plan.expectedStudentCount || 0} học sinh`}
+        description={`Ngày vận hành: ${plan.plannedDate || '—'} · ${rosterHeaderCount}${rosterMismatch ? ' ⚠ lệch sĩ số' : ''}`}
         onRefresh={handleRefresh}
         refreshing={refreshing}
         actions={
@@ -271,8 +298,6 @@ function OperationPlanWorkspacePage() {
         </OpPlanAlertBanner>
       ) : null}
 
-      {plan.rosterLockedAt ? <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} /> : null}
-
       {showOpsLinks ? (
         <OpPlanAlertBanner variant="ops" title="Vận hành thời gian thực">
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -282,21 +307,10 @@ function OperationPlanWorkspacePage() {
             <Link className="font-medium text-blue-700 underline-offset-2 hover:underline" to={`/tours/${plan.id}/livestream`}>
               Livestream
             </Link>
-            {canStart ? (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
-                onClick={handleStart}
-                disabled={starting}
-              >
-                {starting ? <InlineSpinner size={12} /> : null}
-                {starting ? 'Đang bắt đầu…' : 'Bắt đầu chuyến'}
-              </button>
-            ) : null}
             {showClosing ? (
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleComplete}
               >
                 Báo cáo sau tour
@@ -306,21 +320,39 @@ function OperationPlanWorkspacePage() {
         </OpPlanAlertBanner>
       ) : null}
 
-      <OpPlanTabs tabs={workspaceTabs} active={tab} onChange={setTab} />
+      <a
+        href="#op-plan-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-blue-700 focus:shadow"
+      >
+        Bỏ qua điều hướng, tới nội dung
+      </a>
 
-      <div className="mt-6" role="tabpanel">
-        {tab === 'Tổng quan' && <OverviewTab {...tabProps} />}
-        <Suspense fallback={<OpPlanTabSkeleton />}>
-          {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
-          {tab === 'Danh sách phân xe' && <VehiclesTab {...tabProps} />}
-          {tab === 'Hướng dẫn viên' && <GuideAssignmentTab {...tabProps} />}
-          {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
-          {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
-          {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
-          {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
-          {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
-          {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
-        </Suspense>
+      <div className="mt-4 space-y-4">
+        <OpPlanPhaseNav model={workspacePhases} active={tab} onChange={setTab} />
+
+        <div id="op-plan-main" className="min-w-0" role="region" aria-label={tab}>
+          {tab === 'Tiến độ' && <ProgressHubTab {...tabProps} />}
+          <Suspense fallback={<OpPlanTabSkeleton />}>
+            {tab === 'Lịch trình' && <CheckpointsTab {...tabProps} />}
+            {tab === 'Danh sách' && <VehiclesTab {...tabProps} stage="roster" />}
+            {tab === 'Phân xe' && <VehiclesTab {...tabProps} stage="seating" />}
+            {tab === 'Tài nguyên' && (
+              <div className="space-y-6">
+                <VehiclesTab {...tabProps} stage="resources" />
+                <GuideAssignmentTab {...tabProps} />
+              </div>
+            )}
+            {tab === 'Lưu ý đặc biệt' && <NotesTab {...tabProps} />}
+            {tab === 'Người đi kèm' && <AccompanyingTab {...tabProps} />}
+            {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
+            {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
+            {tab === 'Đồng thuận' && plan.rosterLockedAt && (
+              <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} />
+            )}
+            {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
+            {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
+          </Suspense>
+        </div>
       </div>
 
       <ContractDrawer

@@ -25,8 +25,9 @@ import {
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
 import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
+import PostTourFeedbackPanel from './PostTourFeedbackPanel'
 
-const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
+const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử', 'Đánh giá sau tour']
 
 function BookingDetailPage() {
   const { id } = useParams()
@@ -54,7 +55,7 @@ function BookingDetailPage() {
             .then((pkg) => isMounted() && setTourPackage(pkg))
             .catch(() => isMounted() && setTourPackage(null))
         }
-        if (data?.status === 'CONFIRMED' && data?.channel !== 'OFFLINE') {
+        if (['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(data?.status) && data?.channel !== 'OFFLINE') {
           getOperationPlanByBooking(data.id)
             .then((plan) => isMounted() && setOperationPlan(plan))
             .catch(() => isMounted() && setOperationPlan(null))
@@ -111,7 +112,7 @@ function BookingDetailPage() {
   // ADR-ALT-01: OFFLINE bookings are sales-owned — school cannot cancel on portal.
   const canCancel = !isOffline && ['DRAFT', 'PENDING', 'IN_CONSULTATION'].includes(booking.status)
   const acceptedVersion = versions.find((v) => v.status === 'ACCEPTED') || versions[0]
-  const canUploadSignedContract = contract?.status === 'APPROVED_FOR_SIGNING'
+  const canUploadSignedContract = ['DRAFT', 'PENDING_REVIEW', 'APPROVED_FOR_SIGNING'].includes(contract?.status)
 
   const handleSignedContractUpload = async (event) => {
     const file = event.target.files?.[0]
@@ -257,7 +258,7 @@ function BookingDetailPage() {
                 ) : null}
                 {operationPlan && booking.channel !== 'OFFLINE' ? (
                   <p className="text-neutral-500">
-                    Ủy quyền giấy (face/media/livestream/GPS): ghi nhận trên trang Roster — chọn học sinh rồi
+                    Ủy quyền giấy (điểm danh khuôn mặt): ghi nhận trên trang Roster — chọn học sinh rồi
                     bấm &quot;Ghi ủy quyền&quot;.
                   </p>
                 ) : null}
@@ -376,6 +377,10 @@ function BookingDetailPage() {
               </div>
             )}
           </Card>
+        )}
+
+        {tab === 'Đánh giá sau tour' && (
+          <PostTourFeedbackPanel planId={operationPlan?.id} bookingStatus={booking.status} />
         )}
       </div>
 

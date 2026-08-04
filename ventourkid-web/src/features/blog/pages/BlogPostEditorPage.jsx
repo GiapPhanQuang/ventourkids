@@ -26,10 +26,25 @@ const EMPTY_FORM = {
   content: '',
   coverImageUrl: '',
   category: 'NEWS',
+  mediaJson: '[]',
 }
 
 const inputClasses =
   'w-full rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-neutral-400 disabled:bg-neutral-50 disabled:text-neutral-500'
+
+function stringifyMedia(media) {
+  return JSON.stringify(Array.isArray(media) ? media : [], null, 2)
+}
+
+function parseMediaJson(value) {
+  const trimmed = value?.trim()
+  if (!trimmed) return []
+  const parsed = JSON.parse(trimmed)
+  if (!Array.isArray(parsed)) {
+    throw new Error('Media phải là một mảng JSON.')
+  }
+  return parsed
+}
 
 function Field({ label, error, hint, children }) {
   return (
@@ -73,6 +88,7 @@ function BlogPostEditorPage() {
           content: data.content ?? '',
           coverImageUrl: data.coverImageUrl ?? '',
           category: data.category ?? 'NEWS',
+          mediaJson: stringifyMedia(data.media),
         })
       })
       .catch((error) => {
@@ -86,13 +102,21 @@ function BlogPostEditorPage() {
   const coverImageUrl = useWatch({ control, name: 'coverImageUrl' })
 
   const onSubmit = async (values) => {
+    let media
+    try {
+      media = parseMediaJson(values.mediaJson)
+    } catch (error) {
+      toast.error(error?.message || 'Media không đúng định dạng JSON.')
+      return
+    }
     setSaving(true)
     const payload = {
-      ...values,
       title: values.title.trim(),
       excerpt: values.excerpt.trim(),
       content: values.content.trim(),
       coverImageUrl: values.coverImageUrl.trim(),
+      category: values.category,
+      media,
     }
     try {
       if (isNew) {
@@ -276,6 +300,30 @@ function BlogPostEditorPage() {
                 src={resolveBlogMediaUrl(coverImageUrl)}
               />
             ) : null}
+          </Card>
+          <Card>
+            <Field
+              label="Media đính kèm"
+              error={errors.mediaJson}
+              hint="JSON array ảnh/video; mỗi item có thể có url, mediaType, caption, students, faceMatches."
+            >
+              <textarea
+                className={`${inputClasses} font-mono`}
+                disabled={readOnly}
+                rows={9}
+                spellCheck={false}
+                {...register('mediaJson', {
+                  validate: (value) => {
+                    try {
+                      parseMediaJson(value)
+                      return true
+                    } catch (error) {
+                      return error?.message || 'Media không đúng định dạng JSON.'
+                    }
+                  },
+                })}
+              />
+            </Field>
           </Card>
           <div className="flex flex-wrap gap-2">
             {!readOnly ? <Button disabled={saving} type="submit">{isNew ? 'Lưu bản nháp' : 'Lưu thay đổi'}</Button> : null}

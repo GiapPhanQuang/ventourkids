@@ -725,9 +725,19 @@ public class ParentChildService {
         if (!request.operationPlanId().equals(access.operationPlanId())) {
             throw new AppException("PAR-CONSENT-PLAN", "Parent trip link does not match plan", HttpStatus.FORBIDDEN);
         }
+        if (!Boolean.TRUE.equals(request.acceptedMandatoryTerms())) {
+            throw new AppException("CONSENT_TERMS_REQUIRED",
+                    "Mandatory tour terms (GPS, media, livestream) must be accepted", HttpStatus.BAD_REQUEST);
+        }
+        if (request.scopes() == null || !request.scopes().containsKey("FACE_ATTENDANCE") || request.scopes().size() != 1) {
+            throw new AppException("CONSENT_SCOPES_INVALID",
+                    "Only FACE_ATTENDANCE opt-in consent is required", HttpStatus.BAD_REQUEST);
+        }
         parentTripLinkService.verifyConsentOtp(parentId, request.operationPlanId(), access.rosterStudentId(), request.otpCode());
+        Map<String, Object> proof = new java.util.LinkedHashMap<>();
+        proof.put("acceptedMandatoryTerms", true);
         return authorizationRecordService.recordParentTripConsents(request.operationPlanId(), access.rosterStudentId(),
-                parentId, request.noticeVersion(), request.scopes());
+                parentId, request.noticeVersion(), request.scopes(), proof);
     }
 
     @Transactional(readOnly = true)

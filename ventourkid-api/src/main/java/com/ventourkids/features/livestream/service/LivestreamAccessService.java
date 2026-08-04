@@ -37,8 +37,12 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class LivestreamAccessService {
 
-    private static final Set<String> STAFF_OVERRIDE_AUTHORITIES = Set.of(
-            "LIVESTREAM_MANAGE");
+    /** Quyền/role được xem mọi livestream — audience chỉ áp dụng phụ huynh. */
+    private static final Set<String> STAFF_WATCH_ALL_AUTHORITIES = Set.of(
+            "LIVESTREAM_MANAGE",
+            "ROLE_ADMIN",
+            "ROLE_TOUR_MANAGER",
+            "ROLE_TOUR_OPERATOR_STAFF");
 
     private final JdbcTemplate jdbcTemplate;
     private final OperationPlanRepository operationPlanRepository;
@@ -159,7 +163,8 @@ public class LivestreamAccessService {
         if (session == null) {
             return false;
         }
-        if (hasStaffOverride()) {
+        // Operator / Manager / Admin / LIVESTREAM_MANAGE: xem tất cả — không áp audience.
+        if (hasStaffWatchAll()) {
             return true;
         }
         if (isTourGuideAccount(accountId)) {
@@ -170,31 +175,40 @@ public class LivestreamAccessService {
             return false;
         }
 
-        if (tripFieldGrantService.hasActive(
-                accountId,
-                session.getTourId(),
-                TripFieldGrantService.CAP_LIVESTREAM_VIEW,
-                session.getOperationVehicleId())) {
-            return true;
-        }
-
+        // Giáo viên theo phân công xe/tour (không dùng ma trận audience của parent).
         if (hasAuthority("LIVESTREAM_VIEW") && hasActiveTeacherAssignment(accountId, session)) {
             return true;
         }
 
-        if (!hasActiveParentLink(accountId, session.getTourId())) {
-            return false;
+        boolean parentOnTour = hasActiveParentLink(accountId, session.getTourId());
+        if (parentOnTour) {
+            // Phụ huynh (kể cả đang có trip-field grant): chỉ audience scope quyết định.
+            return parentAllowedByAudience(accountId, session);
         }
 
+        // Người lớn đi kèm / grant hiện trường — theo xe được cấp, không phải parent audience.
+        return tripFieldGrantService.hasActive(
+                accountId,
+                session.getTourId(),
+                TripFieldGrantService.CAP_LIVESTREAM_VIEW,
+                session.getOperationVehicleId());
+    }
+
+    /** Phụ huynh được xem session theo audienceScope đã gắn trên phiên. */
+    public boolean parentAllowedByAudience(UUID accountId, LivestreamSession session) {
         LivestreamAudienceScope scope = session.getAudienceScope() != null
                 ? session.getAudienceScope() : LivestreamAudienceScope.VEHICLE;
         return switch (scope) {
             case TOUR -> true;
-            case VEHICLE -> resolveParentVehicleIds(accountId, session.getTourId()).contains(session.getOperationVehicleId());
+            case VEHICLE -> resolveParentVehicleIds(accountId, session.getTourId())
+                    .contains(session.getOperationVehicleId());
             case SELECTED_VEHICLES -> {
                 Set<UUID> audienceVehicleIds = audienceRepository.findBySessionId(session.getId()).stream()
                         .map(a -> a.getOperationVehicleId())
                         .collect(Collectors.toSet());
+                if (audienceVehicleIds.isEmpty()) {
+                    yield false;
+                }
                 Set<UUID> parentVehicleIds = resolveParentVehicleIds(accountId, session.getTourId());
                 yield parentVehicleIds.stream().anyMatch(audienceVehicleIds::contains);
             }
@@ -281,7 +295,11 @@ public class LivestreamAccessService {
     }
 
     private boolean hasStaffOverride() {
-        return hasAnyAuthority(STAFF_OVERRIDE_AUTHORITIES);
+        return hasStaffWatchAll();
+    }
+
+    private boolean hasStaffWatchAll() {
+        return hasAnyAuthority(STAFF_WATCH_ALL_AUTHORITIES);
     }
 
     private boolean hasAuthority(String authority) {

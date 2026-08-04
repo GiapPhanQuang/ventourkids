@@ -210,16 +210,20 @@ function sortedFaceMatches(matches = []) {
 }
 
 function attendanceStatusColor(status) {
-  if (status === 'PRESENT') return 'success'
-  if (status === 'ABSENT') return 'error'
-  if (status === 'LATE') return 'warning'
+  const normalized = normalizeAttendanceStatus(status)
+  if (normalized === 'PRESENT') return 'success'
+  if (normalized === 'ABSENT') return 'error'
   return 'default'
 }
 
+function normalizeAttendanceStatus(status) {
+  return status === 'LATE' ? 'ABSENT' : status
+}
+
 function attendanceStatusLabel(status) {
-  if (status === 'PRESENT') return '\u0110\u00e3 \u0111i\u1ec3m danh'
-  if (status === 'ABSENT') return 'V\u1eafng'
-  if (status === 'LATE') return 'Tr\u1ec5'
+  const normalized = normalizeAttendanceStatus(status)
+  if (normalized === 'PRESENT') return '\u0110\u00e3 \u0111i\u1ec3m danh'
+  if (normalized === 'ABSENT') return 'V\u1eafng'
   return 'Ch\u01b0a \u0111i\u1ec3m danh'
 }
 
@@ -570,10 +574,10 @@ function FaceOpsConsolePage() {
       .map((record) => [String(record.rosterStudentId), record]))
   }, [attendanceSessionResults, selectedAttendanceCheckpointId])
   const attendanceStatusCounts = useMemo(() => {
-    const counts = { PRESENT: 0, ABSENT: 0, LATE: 0, PENDING: 0 }
+    const counts = { PRESENT: 0, ABSENT: 0, PENDING: 0 }
     activeTourStudents.forEach((student) => {
       const studentId = String(student.rosterStudentId || student.studentId || '')
-      const status = attendanceRecordByStudentId.get(studentId)?.status || 'PENDING'
+      const status = normalizeAttendanceStatus(attendanceRecordByStudentId.get(studentId)?.status || 'PENDING')
       counts[status] = (counts[status] || 0) + 1
     })
     return counts
@@ -931,9 +935,7 @@ function FaceOpsConsolePage() {
     const studentId = String(student?.rosterStudentId || student?.studentId || '').trim()
     const label = finalStatus === 'ABSENT'
       ? 'Mark student absent'
-      : finalStatus === 'LATE'
-        ? 'Mark student late'
-        : 'Mark student present'
+      : 'Mark student present'
     return runRequest(label, async () => {
       requireValue(sessionId, 'Session ID')
       requireValue(selectedAttendanceCheckpointId, 'Checkpoint ID')
@@ -942,8 +944,6 @@ function FaceOpsConsolePage() {
         finalStatus,
         reason: finalStatus === 'ABSENT'
           ? 'Manual absent from Face Ops roster'
-          : finalStatus === 'LATE'
-            ? 'Manual late from Face Ops roster'
           : 'Manual present from Face Ops roster',
         checkpointId: selectedAttendanceCheckpointId,
       })
@@ -1007,7 +1007,7 @@ function FaceOpsConsolePage() {
 
   const captureFaceImage = () => runRequest('Capture attendance image', async () => {
     const file = await captureAttendanceFrame()
-    setAutoScanStatus('Da chup anh. Bam Gui luu diem danh de luu ket qua.')
+    setAutoScanStatus('Đã chụp ảnh. Bấm Gửi lưu điểm danh để lưu kết quả.')
     return {
       fileName: file.name,
       fileSize: file.size,
@@ -1027,14 +1027,14 @@ function FaceOpsConsolePage() {
     if (sessionForm.tourId) {
       await loadAttendanceTourSessions(sessionForm.tourId)
     }
-    setAutoScanStatus('Da ket thuc session. Hoc sinh chua diem danh duoc tu dong danh vang.')
+    setAutoScanStatus('Đã kết thúc session. Học sinh chưa điểm danh được tự động đánh vắng.')
     return { ...closed, attendanceResults }
   })
 
   const latestDetectedStudentMessage = (scanResult) => {
     const capture = scanResult?.capture
     if (capture?.result !== 'MATCHED') {
-      return 'Chua nhan dien duoc hoc sinh, tiep tuc quet.'
+      return 'Chưa nhận diện được học sinh, tiếp tục quét.'
     }
     const ids = [
       capture.matchedRosterStudentId,
@@ -1044,8 +1044,8 @@ function FaceOpsConsolePage() {
     ].filter(Boolean).map(String)
     const student = activeTourStudents.find((item) => ids.includes(String(item.rosterStudentId || item.studentId)))
     const confidence = capture.confidence == null ? '' : ` (${Math.round(Number(capture.confidence) * 100)}%)`
-    if (!student) return `Da diem danh thanh cong${confidence}.`
-    return `Da diem danh ${student.fullName}${student.className ? ` - lop ${student.className}` : ''}${confidence}.`
+    if (!student) return `Đã điểm danh thành công${confidence}.`
+    return `Đã điểm danh ${student.fullName}${student.className ? ` - lớp ${student.className}` : ''}${confidence}.`
   }
 
   const cancelAutoScan = () => {
@@ -1071,11 +1071,11 @@ function FaceOpsConsolePage() {
           window.setTimeout(resolve, 1500)
         })
         const file = await captureAttendanceFrame()
-        setAutoScanStatus('Da chup anh. Dang gui diem danh...')
+        setAutoScanStatus('Đã chụp ảnh. Đang gửi điểm danh...')
         const scanResult = await scanFaceAttendanceFile(file)
         setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
-          ? 'Da nhan dien va luu diem danh.'
-          : 'Da chup anh va hien thi ket qua can kiem tra.')
+          ? 'Đã nhận diện và lưu điểm danh.'
+          : 'Đã chụp ảnh và hiển thị kết quả cần kiểm tra.')
         return {
           fileName: file.name,
           fileSize: file.size,
@@ -1107,8 +1107,8 @@ function FaceOpsConsolePage() {
             const file = await captureAttendanceFrame()
             const scanResult = await scanFaceAttendanceFile(file)
             setAutoScanStatus(scanResult.capture?.result === 'MATCHED'
-              ? 'Da nhan dien va luu diem danh.'
-              : 'Da chup anh va hien thi ket qua can kiem tra.')
+              ? 'Đã nhận diện và lưu điểm danh.'
+              : 'Đã chụp ảnh và hiển thị kết quả cần kiểm tra.')
             return {
               fileName: file.name,
               fileSize: file.size,
@@ -1158,7 +1158,7 @@ function FaceOpsConsolePage() {
     })
     let scans = 0
     try {
-      setAutoScanStatus('Dang san sang quet hoc sinh dau tien...')
+      setAutoScanStatus('Đang sẵn sàng quét học sinh đầu tiên...')
       while (autoScanRunRef.current === runId) {
         if (faceDetectorRef.current) {
           let stableElapsed = 0
@@ -1166,7 +1166,7 @@ function FaceOpsConsolePage() {
           for (let attempt = 0; autoScanRunRef.current === runId && attempt < maxAttempts; attempt += 1) {
             const faces = await faceDetectorRef.current.detect(videoRef.current)
             const assessment = assessFrontalFace(faces, videoRef.current)
-            setAutoScanStatus(assessment.ready ? 'Giu khuon mat on dinh...' : assessment.message)
+            setAutoScanStatus(assessment.ready ? 'Giữ khuôn mặt ổn định...' : assessment.message)
             if (assessment.ready) {
               stableElapsed += FRONTAL_SCAN_INTERVAL_MS
               if (stableElapsed >= FRONTAL_STABLE_MS) break
@@ -1177,16 +1177,16 @@ function FaceOpsConsolePage() {
           }
           if (autoScanRunRef.current !== runId) break
         } else {
-          setAutoScanStatus('Trinh duyet khong ho tro FaceDetector, tu chup sau 1.5 giay...')
+          setAutoScanStatus('Trình duyệt không hỗ trợ FaceDetector, tự chụp sau 1.5 giây...')
           await pause(1500)
         }
 
-        setAutoScanStatus('Da thay khuon mat. Dang gui diem danh...')
+        setAutoScanStatus('Đã thấy khuôn mặt. Đang gửi điểm danh...')
         const file = await captureAttendanceFrame()
         const scanResult = await scanFaceAttendanceFile(file, scanSessionId)
         scans += 1
         const message = latestDetectedStudentMessage(scanResult)
-        setAutoScanStatus(`${message} Moi hoc sinh tiep theo vao khung hinh.`)
+        setAutoScanStatus(`${message} Mời học sinh tiếp theo vào khung hình.`)
         setResult({
           action: 'Continuous face attendance',
           receivedAt: new Date().toISOString(),
@@ -1833,7 +1833,6 @@ function FaceOpsConsolePage() {
             <TextField select fullWidth label="Final status" size="small" value={overrideForm.finalStatus} onChange={(e) => setOverrideForm({ ...overrideForm, finalStatus: e.target.value })}>
               <MenuItem value="PRESENT">PRESENT</MenuItem>
               <MenuItem value="ABSENT">ABSENT</MenuItem>
-              <MenuItem value="LATE">LATE</MenuItem>
             </TextField>
           </Grid>
           <Grid size={{ xs: 12, md: 8 }}><AppTextField label="Reason" value={overrideForm.reason} onChange={(e) => setOverrideForm({ ...overrideForm, reason: e.target.value })} /></Grid>
@@ -2058,7 +2057,6 @@ function FaceOpsConsolePage() {
               <Chip label={`${selectedCheckpointSessions.length} session tại checkpoint`} size="small" variant="outlined" />
               <Chip label={`${activeTourStudents.length || selectedTour?.rosterCount || 0} học sinh`} size="small" />
               <Chip color="success" label={`Có mặt ${attendanceStatusCounts.PRESENT || 0}`} size="small" />
-              <Chip color="warning" label={`Trễ ${attendanceStatusCounts.LATE || 0}`} size="small" />
               <Chip color="error" label={`Vắng ${attendanceStatusCounts.ABSENT || 0}`} size="small" />
               <Chip label={`Chưa điểm danh ${attendanceStatusCounts.PENDING || 0}`} size="small" />
               {hasSessionId ? <Chip color="primary" label={`Session ${sessionId.slice(0, 8)}`} size="small" variant="outlined" /> : null}
@@ -2208,7 +2206,7 @@ function FaceOpsConsolePage() {
           </Grid>
         </FormSection>
       ) : (
-        <Alert severity="info" variant="outlined">Session đang ở chế độ thủ công. Chọn học sinh trong danh sách bên dưới để đánh có mặt, vắng hoặc trễ.</Alert>
+        <Alert severity="info" variant="outlined">Session đang ở chế độ thủ công. Chọn học sinh trong danh sách bên dưới để đánh có mặt hoặc vắng.</Alert>
       )}
 
       <FormSection title="Trạng thái học sinh trong session">
@@ -2235,7 +2233,7 @@ function FaceOpsConsolePage() {
                     record?.method ? attendanceMethodLabel(record.method) : null,
                     formatConfidence(record?.confidence),
                   ].filter(Boolean).join(' | ')
-                  const manualLoading = isLoading('Mark student present') || isLoading('Mark student late') || isLoading('Mark student absent')
+                  const manualLoading = isLoading('Mark student present') || isLoading('Mark student absent')
 
                   return (
                     <Box
@@ -2263,7 +2261,6 @@ function FaceOpsConsolePage() {
                       </Stack>
                       <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', flex: '0 0 320px' }} useFlexGap>
                         <Button disabled={!hasSessionId || manualLoading || autoScanActive} loading={isLoading('Mark student present')} onClick={() => markStudentAttendance(student, 'PRESENT')} size="small" startIcon={<CheckCircleOutlineOutlinedIcon />} variant="outlined">Có mặt</Button>
-                        <Button disabled={!hasSessionId || manualLoading || autoScanActive} loading={isLoading('Mark student late')} onClick={() => markStudentAttendance(student, 'LATE')} size="small" variant="outlined">Trễ</Button>
                         <Button color="error" disabled={!hasSessionId || manualLoading || autoScanActive} loading={isLoading('Mark student absent')} onClick={() => markStudentAttendance(student, 'ABSENT')} size="small" startIcon={<CloseOutlinedIcon />} variant="outlined">Vắng</Button>
                       </Stack>
                     </Box>

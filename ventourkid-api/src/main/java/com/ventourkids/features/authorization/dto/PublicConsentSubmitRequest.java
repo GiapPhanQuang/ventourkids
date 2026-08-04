@@ -7,4 +7,7 @@ import java.util.Map;
 
 public record PublicConsentSubmitRequest(
         @NotBlank @Pattern(regexp = "\\d{6}") String otpCode,
-        @NotNull Map<String, Boolean> scopes) {}
+        /** Opt-in scopes — must include FACE_ATTENDANCE only. */
+        @NotNull Map<String, Boolean> scopes,
+        /** Parent must accept mandatory GPS / media / livestream tour terms. */
+        @NotNull Boolean acceptedMandatoryTerms) {}

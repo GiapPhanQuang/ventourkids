@@ -70,7 +70,7 @@ public interface IncidentService {
     /**
      * List incidents for a tour, optionally filtered by status.
      */
-    List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter);
+    List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter, UUID actorId);
 
     /**
      * List incidents reported by a specific field actor (Guide/Teacher self-view).
