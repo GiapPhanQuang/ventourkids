@@ -90,19 +90,27 @@ class VehicleInspectionOtpResult {
   const VehicleInspectionOtpResult({
     required this.maskedDestination,
     this.cooldownSeconds = 59,
+    this.deliveryChannel = 'EMAIL',
   });
 
   final String maskedDestination;
   final int cooldownSeconds;
 
+  /// EMAIL or SMS — channel that actually delivered the OTP.
+  final String deliveryChannel;
+
+  bool get deliveredByEmail => deliveryChannel.toUpperCase() == 'EMAIL';
+
   factory VehicleInspectionOtpResult.fromJson(Map<String, dynamic> json) {
+    final channel = json['deliveryChannel']?.toString().toUpperCase();
     return VehicleInspectionOtpResult(
       maskedDestination:
           json['maskedDestination']?.toString() ??
           json['maskedPhone']?.toString() ??
-          'SĐT đã đăng ký',
+          'địa chỉ đã đăng ký',
       cooldownSeconds:
           int.tryParse(json['cooldownSeconds']?.toString() ?? '') ?? 59,
+      deliveryChannel: channel == 'SMS' ? 'SMS' : 'EMAIL',
     );
   }
 }
