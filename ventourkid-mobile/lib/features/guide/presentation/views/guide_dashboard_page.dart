@@ -312,7 +312,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       _ActionItem(
         title: 'Đăng ký khuôn mặt',
         subtitle: widget.role == GuideDashboardRole.teacher
-            ? 'HS đã đồng thuận, còn thiếu mặt trên xe bạn'
+            ? 'HS đã đồng thuận, còn thiếu mặt trên xe bạn (trước ngày đi ≤7 ngày)'
             : 'Gắn khuôn mặt học sinh trên xe được phân công',
         icon: Icons.face_retouching_natural_rounded,
         accent: AppTheme.primary,

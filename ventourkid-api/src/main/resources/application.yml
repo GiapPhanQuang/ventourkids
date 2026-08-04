@@ -153,6 +153,8 @@ app:
     reminder-days: ${FACE_ENROLLMENT_REMINDER_DAYS:7,3}
     # Also email sale / lead operator / vehicle teachers via SMTP (Gmail when spring.mail is configured).
     reminder-email-enabled: ${FACE_ENROLLMENT_REMINDER_EMAIL_ENABLED:true}
+    # Show CONFIRMED tours on GV/HDV dashboard when desired_tour_date is within today..today+N (pre-trip face enroll).
+    prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
   operation-plan:
     ready-gates:
       # G16: ≥1 insurance file with status VERIFIED (TM)

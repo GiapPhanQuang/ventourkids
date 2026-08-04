@@ -45,6 +45,7 @@ import com.ventourkids.management.operationplan.service.OperationPlanStateMachin
 import com.ventourkids.management.operationplan.service.OperationPlanTransitionEvent;
 import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -83,6 +84,8 @@ public class AttendanceSessionService {
     private final CheckpointProgressService checkpointProgressService;
     private final TrackingIncidentService trackingIncidentService;
     private final TrackerReplacementService trackerReplacementService;
+    /** CONFIRMED tours with desired_tour_date in [today, today+N] appear on GV/HDV dashboards for pre-trip prep (face enroll). */
+    private final int prepLeadDays;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
@@ -95,7 +98,8 @@ public class AttendanceSessionService {
             ApplicationEventPublisher eventPublisher,
             CheckpointProgressService checkpointProgressService,
             TrackingIncidentService trackingIncidentService,
-            TrackerReplacementService trackerReplacementService) {
+            TrackerReplacementService trackerReplacementService,
+            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -107,6 +111,7 @@ public class AttendanceSessionService {
         this.checkpointProgressService = checkpointProgressService;
         this.trackingIncidentService = trackingIncidentService;
         this.trackerReplacementService = trackerReplacementService;
+        this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
     @Transactional(readOnly = true)
@@ -133,7 +138,9 @@ public class AttendanceSessionService {
                     ON brs.operation_plan_id = op.id
                    AND brs.roster_status = 'ACTIVE'
                 WHERE (b.status = 'ONGOING'
-                   OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date))
+                   OR (b.status = 'CONFIRMED'
+                       AND b.desired_tour_date >= current_date
+                       AND b.desired_tour_date <= current_date + ?))
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                   AND (
                       EXISTS (
@@ -185,6 +192,7 @@ public class AttendanceSessionService {
                         rs.getObject("school_id", UUID.class),
                         rs.getString("school_name"),
                         rs.getInt("roster_count")),
+                prepLeadDays,
                 actorId,
                 actorId,
                 actorId,
