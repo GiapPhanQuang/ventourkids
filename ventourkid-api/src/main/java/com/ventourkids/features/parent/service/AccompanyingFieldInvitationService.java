@@ -300,7 +300,8 @@ public class AccompanyingFieldInvitationService {
         // already owned by a different account (idx_accounts_email_lower / phone unique).
         final String normalizedPhone = phone;
         final String normalizedEmail = email;
-        Account account = resolveOrCreateAccount(normalizedPhone, normalizedEmail, requiredRole);
+        String rosterFullName = StringUtils.hasText(row.getFullName()) ? row.getFullName().trim() : null;
+        Account account = resolveOrCreateAccount(normalizedPhone, normalizedEmail, requiredRole, rosterFullName);
 
         List<String> roleCodes = roleAssignmentRepository.findRoleCodesByAccountId(account.getId());
         boolean isStaff = roleCodes.stream().anyMatch(STAFF_ROLES_CONFLICT::contains);
@@ -320,6 +321,7 @@ public class AccompanyingFieldInvitationService {
         }
 
         UserProfile profile = ensureProfile(account, requiredRole);
+        applyRosterDisplayName(account, profile, rosterFullName);
 
         // Seed / update trip_field_grants
         TripFieldGrant grant = upsertTripFieldGrant(account.getId(), operationPlanId, accompanyingId,
@@ -496,14 +498,15 @@ public class AccompanyingFieldInvitationService {
      * person is Track-A parent with email and a phone-only field provisional account), prefer the
      * already-activated account and never copy a unique contact onto the other row.
      */
-    private Account resolveOrCreateAccount(String phone, String email, AccountRole requiredRole) {
+    private Account resolveOrCreateAccount(String phone, String email, AccountRole requiredRole,
+                                           String rosterFullName) {
         Account byPhone = StringUtils.hasText(phone)
                 ? accountRepository.findByPhoneNumber(phone).orElse(null) : null;
         Account byEmail = StringUtils.hasText(email)
                 ? accountRepository.findByEmailIgnoreCase(email).orElse(null) : null;
 
         if (byPhone == null && byEmail == null) {
-            return createAccount(phone, email, requiredRole, null);
+            return createAccount(phone, email, requiredRole, rosterFullName);
         }
         if (byPhone != null && byEmail == null) {
             attachMissingContactsIfFree(byPhone, phone, email);
@@ -558,16 +561,56 @@ public class AccompanyingFieldInvitationService {
         }
     }
 
-    private Account createAccount(String phone, String email, AccountRole role, String maskedName) {
+    private Account createAccount(String phone, String email, AccountRole role, String rosterFullName) {
         Account account = new Account();
         account.setPhoneNumber(phone);
         account.setEmail(email);
-        account.setFullName(role == AccountRole.TEACHER ? "Giáo viên" : "Phụ huynh đi cùng");
+        account.setFullName(resolveFieldDisplayName(rosterFullName, role));
         account.setPasswordHash(null);
         account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.ACTIVE);
         account.setMustChangePassword(true);
         return accountRepository.saveAndFlush(account);
+    }
+
+    private void applyRosterDisplayName(Account account, UserProfile profile, String rosterFullName) {
+        if (!StringUtils.hasText(rosterFullName)) {
+            return;
+        }
+        String trimmed = truncateName(rosterFullName.trim());
+        boolean updateAccount = account.isMustChangePassword()
+                || isProvisionalDisplayName(account.getFullName());
+        if (updateAccount && !trimmed.equals(account.getFullName())) {
+            account.setFullName(trimmed);
+            accountRepository.save(account);
+        }
+        if (profile != null && isProvisionalDisplayName(profile.getFullName())
+                && !trimmed.equals(profile.getFullName())) {
+            profile.setFullName(trimmed);
+            userProfileRepository.save(profile);
+        }
+    }
+
+    private static String resolveFieldDisplayName(String rosterFullName, AccountRole role) {
+        if (StringUtils.hasText(rosterFullName)) {
+            return truncateName(rosterFullName.trim());
+        }
+        return role == AccountRole.TEACHER ? "Giáo viên" : "Phụ huynh đi cùng";
+    }
+
+    private static boolean isProvisionalDisplayName(String name) {
+        if (!StringUtils.hasText(name)) {
+            return true;
+        }
+        String n = name.trim();
+        return "Phụ huynh".equalsIgnoreCase(n)
+                || "Giáo viên".equalsIgnoreCase(n)
+                || "Phụ huynh đi cùng".equalsIgnoreCase(n)
+                || "Phụ huynh đi kèm".equalsIgnoreCase(n);
+    }
+
+    private static String truncateName(String name) {
+        return name.length() <= 150 ? name : name.substring(0, 150);
     }
 
     private static String normalizeEmail(String email) {

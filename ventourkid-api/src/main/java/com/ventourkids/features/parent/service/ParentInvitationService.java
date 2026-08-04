@@ -391,6 +391,7 @@ public class ParentInvitationService {
         }
         attachMissingContactsIfFree(account, group.phone, group.email);
         UserProfile profile = ensureParentProfile(account);
+        applyRosterDisplayName(account, profile, resolveParentDisplayName(group));
 
         for (RosterStudent student : students) {
             checkParentCap(student.id(), profile.getId());
@@ -435,7 +436,7 @@ public class ParentInvitationService {
         Account account = new Account();
         account.setPhoneNumber(group.phone);
         account.setEmail(group.email);
-        account.setFullName("Phụ huynh");
+        account.setFullName(resolveParentDisplayName(group));
         account.setPasswordHash(null);
         account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.ACTIVE);
@@ -624,6 +625,48 @@ public class ParentInvitationService {
                 });
     }
 
+    private void applyRosterDisplayName(Account account, UserProfile profile, String rosterFullName) {
+        if (!StringUtils.hasText(rosterFullName)) {
+            return;
+        }
+        String trimmed = truncateName(rosterFullName.trim());
+        boolean updateAccount = account.isMustChangePassword()
+                || isProvisionalDisplayName(account.getFullName());
+        if (updateAccount && !trimmed.equals(account.getFullName())) {
+            account.setFullName(trimmed);
+            accountRepository.save(account);
+        }
+        if (profile != null && isProvisionalDisplayName(profile.getFullName())
+                && !trimmed.equals(profile.getFullName())) {
+            profile.setFullName(trimmed);
+            userProfileRepository.save(profile);
+        }
+    }
+
+    private static String resolveParentDisplayName(ContactGroup group) {
+        for (RosterStudent student : group.students) {
+            if (StringUtils.hasText(student.parentName())) {
+                return truncateName(student.parentName().trim());
+            }
+        }
+        return "Phụ huynh";
+    }
+
+    private static boolean isProvisionalDisplayName(String name) {
+        if (!StringUtils.hasText(name)) {
+            return true;
+        }
+        String n = name.trim();
+        return "Phụ huynh".equalsIgnoreCase(n)
+                || "Giáo viên".equalsIgnoreCase(n)
+                || "Phụ huynh đi cùng".equalsIgnoreCase(n)
+                || "Phụ huynh đi kèm".equalsIgnoreCase(n);
+    }
+
+    private static String truncateName(String name) {
+        return name.length() <= 150 ? name : name.substring(0, 150);
+    }
+
     // =========================================================================
     // Roster helpers (via JdbcTemplate to avoid roster entity coupling)
     // =========================================================================
@@ -632,6 +675,7 @@ public class ParentInvitationService {
         List<RosterStudent> rows = jdbcTemplate.query("""
                 SELECT brs.id,
                        brs.full_name_masked AS student_name,
+                       brs.parent_name_encrypted,
                        brs.parent_phone_encrypted,
                        brs.parent_phone_masked,
                        brs.parent_email_encrypted,
@@ -648,12 +692,25 @@ public class ParentInvitationService {
                 (rs, rowNum) -> new RosterStudent(
                         rs.getObject("id", UUID.class),
                         rs.getString("student_name"),
+                        decryptName(rs.getString("parent_name_encrypted")),
                         rs.getString("parent_phone_encrypted"),
                         rs.getString("parent_phone_masked"),
                         rs.getString("parent_email_encrypted"),
                         rs.getDate("tour_date") == null ? null : rs.getDate("tour_date").toLocalDate()),
                 rosterStudentId, operationPlanId);
         return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private String decryptName(String encrypted) {
+        if (!StringUtils.hasText(encrypted)) {
+            return null;
+        }
+        try {
+            return aesStringConverter.convertToEntityAttribute(encrypted);
+        } catch (RosterEncryptionException ex) {
+            log.warn("Failed to decrypt parent name: {}", ex.getMessage());
+            return null;
+        }
     }
 
     private String decryptPhone(String encrypted) {
@@ -817,6 +874,7 @@ public class ParentInvitationService {
     private record RosterStudent(
             UUID id,
             String studentName,
+            String parentName,
             String phoneEncrypted,
             String phoneMasked,
             String emailEncrypted,
