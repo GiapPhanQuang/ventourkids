@@ -32,6 +32,21 @@ public class ConsentGateService {
         return authorizationRecordRepository.isAuthorized(operationPlanId, rosterStudentId, scope);
     }
 
+    /**
+     * True when an active FACE_ATTENDANCE record exists with {@code authorized=false}
+     * (parent declined, or Ops recorded an explicit denial).
+     */
+    @Transactional(readOnly = true)
+    public boolean isFaceAttendanceDeclined(UUID operationPlanId, UUID rosterStudentId) {
+        if (operationPlanId == null || rosterStudentId == null) {
+            return false;
+        }
+        return authorizationRecordRepository
+                .findActive(operationPlanId, rosterStudentId, AuthorizationScope.FACE_ATTENDANCE)
+                .filter(record -> !record.isAuthorized())
+                .isPresent();
+    }
+
     @Transactional(readOnly = true)
     public boolean anyAuthorized(UUID operationPlanId, Collection<UUID> rosterStudentIds, AuthorizationScope scope) {
         if (operationPlanId == null || rosterStudentIds == null || rosterStudentIds.isEmpty() || scope == null) {

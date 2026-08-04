@@ -1147,12 +1147,19 @@ public class FaceVectorService {
         if (roster.operationPlanId() == null) {
             return;
         }
+        // Linked parent may enroll their own child (mobile re-grants consent on submit).
         if (actorHasActiveParentTripLink(actorId, roster)) {
             return;
         }
-        if (hasAssignedTeacherFaceCaptureScope(actorId, roster)) {
+
+        boolean teacherCaptureScope = hasAssignedTeacherFaceCaptureScope(actorId, roster);
+        if (teacherCaptureScope) {
+            // Teachers may enroll only when FACE_ATTENDANCE is actively granted
+            // (parent consent or Ops/school paper authorization). Explicit decline blocks.
+            assertTeacherFaceEnrollmentConsent(roster);
             return;
         }
+
         if (!consentGateService.isAuthorized(
                 roster.operationPlanId(),
                 roster.rosterStudentId(),
@@ -1164,10 +1171,30 @@ public class FaceVectorService {
         }
     }
 
+    private void assertTeacherFaceEnrollmentConsent(RosterFaceRow roster) {
+        if (consentGateService.isAuthorized(
+                roster.operationPlanId(),
+                roster.rosterStudentId(),
+                com.ventourkids.features.authorization.entity.AuthorizationScope.FACE_ATTENDANCE)) {
+            return;
+        }
+        if (consentGateService.isFaceAttendanceDeclined(
+                roster.operationPlanId(), roster.rosterStudentId())) {
+            throw new AppException(
+                    "FACE-AUTHZ-DECLINED",
+                    "Phụ huynh đã từ chối đồng thuận thu thập khuôn mặt. Giáo viên không được lấy dữ liệu khuôn mặt hộ học sinh này.",
+                    HttpStatus.FORBIDDEN);
+        }
+        throw new AppException(
+                "FACE-AUTHZ-001",
+                "Student is not authorized for FACE_ATTENDANCE on this tour",
+                HttpStatus.FORBIDDEN);
+    }
+
     /**
      * A teacher assigned to the tour (booking_roster_accompanying, role TEACHER/HOMEROOM_TEACHER,
-     * ACTIVE) with an active FACE_ENROLLMENT_CAPTURE grant may enroll faces for ANY student in that
-     * tour. The homeroom per-class restriction was removed — assignment to the tour is the sole scope.
+     * ACTIVE) with an active FACE_ENROLLMENT_CAPTURE grant may enroll faces for students in that
+     * tour only when FACE_ATTENDANCE consent is granted. Parent decline is a hard block.
      */
     private boolean hasAssignedTeacherFaceCaptureScope(UUID actorId, RosterFaceRow roster) {
         if (actorId == null) {

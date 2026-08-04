@@ -492,8 +492,11 @@ String _friendlyError(Object error) {
       text.contains('Chua xac dinh duoc tour')) {
     return 'Chưa xác định được tour của học sinh. Vui lòng liên kết lại chuyến đi trước khi đăng ký khuôn mặt.';
   }
+  if (text.contains('FACE-AUTHZ-DECLINED')) {
+    return 'Phụ huynh đã từ chối đồng thuận khuôn mặt. Không thể lấy dữ liệu khuôn mặt hộ học sinh này.';
+  }
   if (text.contains('FACE-AUTHZ-001') || text.contains('FACE_ATTENDANCE')) {
-    return 'Học sinh chưa được xác nhận quyền điểm danh khuôn mặt cho tour này. Cần bật consent FACE_ATTENDANCE trước khi lưu 5 góc mặt.';
+    return 'Học sinh chưa được đồng thuận điểm danh khuôn mặt cho tour này. Cần phụ huynh đồng ý (hoặc Ops/Trường ghi ủy quyền giấy) trước khi lưu 5 góc mặt.';
   }
   if (text.contains('SocketException') ||
       text.contains('connection') ||
