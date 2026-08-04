@@ -9,6 +9,15 @@ public record AiQueryResponse(
         String answer,
         boolean grounded,
         String sourceDisclaimer,
-        List<AiSourceItem> sources
+        List<AiSourceItem> sources,
+        List<AiSuggestedTour> suggestedTours
 ) {
+    public AiQueryResponse {
+        sources = sources == null ? List.of() : List.copyOf(sources);
+        suggestedTours = suggestedTours == null ? List.of() : List.copyOf(suggestedTours);
+    }
+
+    public AiQueryResponse(String answer, boolean grounded, String sourceDisclaimer, List<AiSourceItem> sources) {
+        this(answer, grounded, sourceDisclaimer, sources, List.of());
+    }
 }

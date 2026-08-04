@@ -57,7 +57,7 @@ public class ParentAssignedToursDataTool implements AiDataTool {
     }
 
     @Override
-    public AiDataToolResult execute(AiQueryClientContext context) {
+    public AiDataToolResult execute(String question, AiQueryClientContext context) {
         return assignedTourQueryService.listForAccount(context.accountId())
                 .map(this::toResult)
                 .orElseGet(this::profileMissingResult);
@@ -75,6 +75,7 @@ public class ParentAssignedToursDataTool implements AiDataTool {
             if (tour.tourStartDate() != null) {
                 row.put("tourStartDate", tour.tourStartDate().toString());
             }
+            tour.publicTourPackageId().ifPresent(id -> row.put("publicTourId", id.toString()));
             tours.add(row);
         }
         facts.put("assignedTours", tours);

@@ -1,8 +1,8 @@
 package com.ventourkids.features.aiassistant.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.aiassistant.dto.AiQueryResponse;
+import com.ventourkids.features.aiassistant.dto.AiSuggestedTour;
 import com.ventourkids.features.aiassistant.entity.AiConversation;
 import com.ventourkids.features.aiassistant.model.AiChatResponseType;
 import com.ventourkids.features.aiassistant.model.AiQueryClientContext;
@@ -105,7 +105,8 @@ public class AiStreamService {
                     question,
                     answerBuilder.toString(),
                     llm.scoredChunks(),
-                    llm.responseType()
+                    llm.responseType(),
+                    llm.suggestedTours()
             );
             conversationService.saveAssistantMessage(
                     conversationId,
@@ -161,7 +162,35 @@ public class AiStreamService {
         payload.put("answer", response.answer());
         payload.put("grounded", response.grounded());
         payload.put("disclaimer", chatbotConfigService.getDisclaimer());
+        List<Map<String, Object>> suggestedTours = toSuggestedTourPayload(response.suggestedTours());
+        if (!suggestedTours.isEmpty()) {
+            payload.put("suggestedTours", suggestedTours);
+        }
         sendEvent(emitter, "done", payload);
+    }
+
+    private List<Map<String, Object>> toSuggestedTourPayload(List<AiSuggestedTour> tours) {
+        if (tours == null || tours.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        for (AiSuggestedTour tour : tours) {
+            if (tour == null || tour.id() == null || tour.name() == null) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", tour.id());
+            row.put("name", tour.name());
+            row.put("path", tour.path() != null ? tour.path() : "/tour-packages/" + tour.id());
+            if (tour.priceFrom() != null) {
+                row.put("priceFrom", tour.priceFrom());
+            }
+            if (tour.destination() != null) {
+                row.put("destination", tour.destination());
+            }
+            rows.add(row);
+        }
+        return rows;
     }
 
     private void sendEvent(SseEmitter emitter, String eventName, Map<String, Object> payload) {

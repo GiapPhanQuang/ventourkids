@@ -24,6 +24,6 @@ public class AiDataToolRouter {
                 .filter(tool -> tool.isAllowed(context))
                 .filter(tool -> tool.matches(question))
                 .findFirst()
-                .map(tool -> tool.execute(context));
+                .map(tool -> tool.execute(question, context));
     }
 }
