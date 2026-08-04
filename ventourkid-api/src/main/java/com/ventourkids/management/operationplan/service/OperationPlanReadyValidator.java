@@ -36,7 +36,8 @@ import java.util.UUID;
  * {@link OperationReadyGateProperties} flag is off — see EDS-000 §9.3 "degrade graceful".
  *
  * <p>Progress Hub enrichment: each gate carries stage/fixTab/priority; softSignals cover face
- * enrollment without blocking READY. G-CONSENT (active FACE auth record per student) is a hard gate.
+ * enrollment without blocking READY. G-CONSENT requires a FACE auth record, or the consent
+ * package deadline must already have passed (auto-decline / treated as declined).
  */
 @Component
 public class OperationPlanReadyValidator {
@@ -129,18 +130,22 @@ public class OperationPlanReadyValidator {
         return signals;
     }
 
-    /** Hard gate: every ACTIVE student needs an active FACE_ATTENDANCE authorization_records row. */
+    /**
+     * Hard gate: every ACTIVE student needs an active FACE_ATTENDANCE record, OR the plan's
+     * consent package deadline must already have passed (treated as declined pending/after job).
+     */
     private ReadyGateResult checkConsent(OperationPlan plan) {
         long missing = countConsentUnresolved(plan.getId());
         boolean passed = missing == 0;
         return ReadyGateResult.of("G-CONSENT", passed,
-                passed ? null : missing + " học sinh chưa có phản hồi/ủy quyền khuôn mặt.");
+                passed ? null : missing + " học sinh chưa có phản hồi khuôn mặt (còn trong hạn đồng thuận).");
     }
 
     private long countConsentUnresolved(UUID planId) {
         Long count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM booking_roster_students brs
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND NOT EXISTS (
@@ -150,6 +155,17 @@ public class OperationPlanReadyValidator {
                       AND ar.roster_student_id = brs.id
                       AND ar.scope = 'FACE_ATTENDANCE'
                       AND ar.superseded_at IS NULL
+                  )
+                  AND NOT (
+                      op.parent_consent_package IS NOT NULL
+                      AND op.parent_consent_package ? 'deadlineAt'
+                      AND CASE
+                            WHEN jsonb_typeof(op.parent_consent_package -> 'deadlineAt') = 'string'
+                                THEN NULLIF(op.parent_consent_package ->> 'deadlineAt', '')::timestamptz
+                            WHEN jsonb_typeof(op.parent_consent_package -> 'deadlineAt') = 'number'
+                                THEN to_timestamp((op.parent_consent_package ->> 'deadlineAt')::double precision)
+                            ELSE NULL
+                          END < now()
                   )
                 """, Long.class, planId);
         return count == null ? 0L : count;

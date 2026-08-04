@@ -464,7 +464,7 @@ class OperationPlanReadyValidatorTest {
         assertThat(gate(result, "G-CONSENT").passed()).isFalse();
         assertThat(gate(result, "G-CONSENT").fixTab()).isEqualTo("Đồng thuận");
         assertThat(gate(result, "G-CONSENT").message())
-                .isEqualTo("4 học sinh chưa có phản hồi/ủy quyền khuôn mặt.");
+                .isEqualTo("4 học sinh chưa có phản hồi khuôn mặt (còn trong hạn đồng thuận).");
         assertThat(result.softSignals()).extracting(com.ventourkids.management.operationplan.dto.ReadySoftSignal::code)
                 .doesNotContain("CONSENT_PENDING");
     }

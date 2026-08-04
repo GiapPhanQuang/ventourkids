@@ -155,6 +155,9 @@ app:
     reminder-email-enabled: ${FACE_ENROLLMENT_REMINDER_EMAIL_ENABLED:true}
     # Show CONFIRMED tours on GV/HDV dashboard when desired_tour_date is within today..today+N (pre-trip face enroll).
     prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
+  face-consent:
+    # Materialize FACE_ATTENDANCE declines when parent_consent_package.deadlineAt has passed with no response.
+    deadline-decline-cron: ${FACE_CONSENT_DEADLINE_DECLINE_CRON:0 */15 * * * *}
   operation-plan:
     ready-gates:
       # G16: ≥1 insurance file with status VERIFIED (TM)
