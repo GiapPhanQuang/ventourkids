@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/i18n/app_language.dart';
+import '../shared/i18n/translations.dart';
 import '../shared/theme/app_theme.dart';
 import 'providers.dart';
 import 'router.dart';
@@ -27,6 +30,8 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
     WidgetsBinding.instance.addObserver(this);
     _initDeepLinks();
     Future.microtask(_bootstrapNotifications);
+    // Preload all translation catalogs so the first render is already localized.
+    unawaited(preloadTranslations());
   }
 
   Future<void> _bootstrapNotifications() async {
@@ -137,6 +142,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
+    final language = ref.watch(appLanguageControllerProvider);
 
     return MaterialApp.router(
       title: 'VentourKid',
@@ -145,6 +151,18 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
       // Product UI is light-first; incomplete dark tokens make headings
       // nearly invisible when the OS is in dark mode.
       themeMode: ThemeMode.light,
+      // Localization: support Vietnamese, English, Korean.
+      locale: Locale(language.htmlLang ?? language.code),
+      supportedLocales: const [
+        Locale('vi'),
+        Locale('en'),
+        Locale('ko'),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       routerConfig: router,
       debugShowCheckedModeBanner: false,
     );

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../theme/app_theme.dart';
 import 'app_language.dart';
+import 'app_localizations.dart';
 
 enum LanguageSwitcherTone {
   /// White / light canvas (default AppBar).
@@ -31,7 +32,7 @@ class LanguageSwitcher extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return PopupMenuButton<String>(
-      tooltip: 'Chọn ngôn ngữ',
+      tooltip: ref.tr('Chọn ngôn ngữ'),
       offset: const Offset(0, 10),
       position: PopupMenuPosition.under,
       elevation: 10,
