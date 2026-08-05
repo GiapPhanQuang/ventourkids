@@ -20,6 +20,7 @@ import ProfilePage from '../features/profile/pages/ProfilePage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import ContactPage from '../shared/landing/pages/ContactPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
@@ -36,6 +37,7 @@ import RolePermissionManagementPage from '../management/admin/pages/RolePermissi
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
+import ContactSiteManagementPage from '../management/admin/pages/ContactSiteManagementPage'
 import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
 import MediaReviewPage from '../management/admin/pages/MediaReviewPage'
 import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
@@ -128,6 +130,10 @@ export const router = createBrowserRouter([
       {
         path: '/home',
         element: <LandingPage />,
+      },
+      {
+        path: '/contact',
+        element: <ContactPage />,
       },
       {
         path: '/login',
@@ -297,6 +303,10 @@ export const router = createBrowserRouter([
               {
                 path: '/management/system-policies',
                 element: adminOnly(<SystemPoliciesPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
+              },
+              {
+                path: '/management/contact-site',
+                element: adminOnly(<ContactSiteManagementPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
               },
               {
                 path: '/management/ai-assistant',

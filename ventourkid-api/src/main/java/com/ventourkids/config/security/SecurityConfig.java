@@ -113,6 +113,8 @@ public class SecurityConfig {
                                                 .hasAuthority("AUDIT_LOG_VIEW")
                                                 .requestMatchers("/api/v1/admin/system-policies/**")
                                                 .hasAuthority("SYSTEM_POLICY_MANAGE")
+                                                .requestMatchers("/api/v1/admin/contact-site/**")
+                                                .hasAuthority("SYSTEM_POLICY_MANAGE")
                                                 .requestMatchers("/api/v1/admin/ai-chatbot/**")
                                                 .hasAuthority("AI_CHATBOT_MANAGE")
                                                 .requestMatchers("/api/v1/admin/retention-policies/**")
