@@ -22,7 +22,6 @@ import '../features/livestream/data/repositories/livestream_repository_impl.dart
 import '../features/livestream/domain/repositories/livestream_repository.dart';
 import '../features/livestream/presentation/viewmodels/livestream_view_model.dart';
 import '../features/livestream/presentation/viewmodels/livestream_view_state.dart';
-import '../features/media/data/datasources/media_activity_local_data_source.dart';
 import '../features/media/data/datasources/media_remote_data_source.dart';
 import '../features/newsfeed/data/datasources/newsfeed_remote_data_source.dart';
 
@@ -163,11 +162,6 @@ final livestreamViewModelProvider =
 final mediaRemoteDataSourceProvider = Provider<MediaRemoteDataSource>((ref) {
   return MediaRemoteDataSourceImpl(ref.watch(dioClientProvider));
 });
-
-final mediaActivityLocalDataSourceProvider =
-    Provider<MediaActivityLocalDataSource>((ref) {
-      return const MediaActivityLocalDataSourceImpl();
-    });
 
 final newsfeedRemoteDataSourceProvider = Provider<NewsfeedRemoteDataSource>((
   ref,

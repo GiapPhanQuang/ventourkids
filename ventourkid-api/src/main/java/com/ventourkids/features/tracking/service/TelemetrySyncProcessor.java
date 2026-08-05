@@ -1,5 +1,6 @@
 package com.ventourkids.features.tracking.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.ventourkids.features.tracking.entity.*;
@@ -30,6 +31,7 @@ public class TelemetrySyncProcessor {
     private final TrackingSseService trackingSseService;
     private final GpsDeviceRepository gpsDeviceRepository;
     private final TrackingEtaService trackingEtaService;
+    private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
     private final GeoMath geoMath;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -57,7 +59,9 @@ public class TelemetrySyncProcessor {
                 lastLoc.put("batteryLevel", event.getBatteryLevel() != null ? event.getBatteryLevel() : 100);
                 lastLoc.put("signalStatus", device.getSignalStatus());
                 lastLoc.put("recordedAt", event.getRecordedAt() != null ? event.getRecordedAt().toString() : Instant.now().toString());
+                lastLoc.put("locationSource", StudentVehicleLocationProxyService.LOCATION_SOURCE_DEVICE);
 
+                // Persist raw student/device location for separation detection.
                 assignment.setLastLocation(objectMapper.writeValueAsString(lastLoc));
 
                 if (assignment.getOperationPlanId() != null && event.getLatitude() != null && event.getLongitude() != null) {
@@ -90,11 +94,84 @@ public class TelemetrySyncProcessor {
                 trackerAssignmentRepository.save(assignment);
                 gpsDeviceRepository.save(device);
 
-                trackingSseService.publishEvent(assignment.getOperationPlanId(), "location.updated", lastLoc);
+                ObjectNode ssePayload = lastLoc.deepCopy();
+                StudentVehicleLocationProxyService.ProxyDecision proxy =
+                        studentVehicleLocationProxyService.resolve(assignment);
+                if (proxy.proxy() && proxy.vehicleCoordinates() != null) {
+                    ssePayload.put("latitude", proxy.vehicleCoordinates().latitude().doubleValue());
+                    ssePayload.put("longitude", proxy.vehicleCoordinates().longitude().doubleValue());
+                    ssePayload.put("locationSource", StudentVehicleLocationProxyService.LOCATION_SOURCE_VEHICLE_PROXY);
+                    if (proxy.coLocatedVehicleId() != null) {
+                        ssePayload.put("coLocatedVehicleId", proxy.coLocatedVehicleId().toString());
+                    }
+                    if (proxy.vehicleSignalStatus() != null) {
+                        ssePayload.put("signalStatus", proxy.vehicleSignalStatus());
+                    }
+                }
+
+                trackingSseService.publishEvent(assignment.getOperationPlanId(), "location.updated", ssePayload);
+                publishProxiedStudentLocations(assignment);
             } catch (Exception e) {
                 log.error("Error processing telemetry for device {}", device.getDeviceCode(), e);
             }
         });
+    }
+
+    /**
+     * When a vehicle tracker moves, fan out proxy location updates for students currently
+     * co-located on that bus so the map stays in sync without waiting for student telemetry.
+     */
+    private void publishProxiedStudentLocations(TrackerAssignment vehicleAssignment) {
+        if (!"VEHICLE".equalsIgnoreCase(vehicleAssignment.getTargetType())
+                || vehicleAssignment.getOperationVehicleId() == null
+                || vehicleAssignment.getOperationPlanId() == null) {
+            return;
+        }
+        StudentVehicleLocationProxyService.PlanContext context =
+                studentVehicleLocationProxyService.loadPlanContext(vehicleAssignment.getOperationPlanId());
+        for (TrackerAssignment studentAssignment :
+                trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(vehicleAssignment.getOperationPlanId())) {
+            if (!"SELECTED_STUDENT".equalsIgnoreCase(studentAssignment.getTargetType())) {
+                continue;
+            }
+            StudentVehicleLocationProxyService.ProxyDecision proxy =
+                    studentVehicleLocationProxyService.resolveWithContext(studentAssignment, context);
+            if (!proxy.proxy()
+                    || proxy.vehicleCoordinates() == null
+                    || !vehicleAssignment.getOperationVehicleId().equals(proxy.coLocatedVehicleId())) {
+                continue;
+            }
+            try {
+                ObjectNode payload = objectMapper.createObjectNode();
+                payload.put("assignmentId", studentAssignment.getId().toString());
+                payload.put("targetType", studentAssignment.getTargetType());
+                if (studentAssignment.getRosterStudentId() != null) {
+                    payload.put("targetId", studentAssignment.getRosterStudentId().toString());
+                    payload.put("rosterStudentId", studentAssignment.getRosterStudentId().toString());
+                }
+                payload.put("deviceId", studentAssignment.getDeviceId().toString());
+                payload.put("latitude", proxy.vehicleCoordinates().latitude().doubleValue());
+                payload.put("longitude", proxy.vehicleCoordinates().longitude().doubleValue());
+                payload.put("locationSource", StudentVehicleLocationProxyService.LOCATION_SOURCE_VEHICLE_PROXY);
+                payload.put("coLocatedVehicleId", proxy.coLocatedVehicleId().toString());
+                if (proxy.vehicleSignalStatus() != null) {
+                    payload.put("signalStatus", proxy.vehicleSignalStatus());
+                }
+                if (studentAssignment.getLastLocation() != null) {
+                    JsonNode existing = objectMapper.readTree(studentAssignment.getLastLocation());
+                    if (existing.hasNonNull("recordedAt")) {
+                        payload.put("recordedAt", existing.get("recordedAt").asText());
+                    }
+                    if (existing.hasNonNull("batteryLevel")) {
+                        payload.put("batteryLevel", existing.get("batteryLevel").asInt());
+                    }
+                }
+                trackingSseService.publishEvent(
+                        vehicleAssignment.getOperationPlanId(), "location.updated", payload);
+            } catch (Exception ex) {
+                log.warn("Failed to publish proxied student location for {}", studentAssignment.getId(), ex);
+            }
+        }
     }
 
     private void processGeofence(TrackerAssignment assignment, GpsDevice device, TelemetryEvent event) throws Exception {

@@ -134,6 +134,14 @@ public class AnalyticsController {
         BookingActor actor = actorResolver.resolve(authentication);
         boolean isSalesStaff = actor.roles().contains("SALES_STAFF");
         boolean isTourManager = actor.roles().contains("TOUR_MANAGER");
+        boolean isAdmin = actor.roles().contains("ADMIN");
+        boolean isTourOperator = actor.roles().contains("TOUR_OPERATOR_STAFF");
+
+        // Analytics is only for Sales Staff / Tour Manager (not Admin or Operator).
+        if (isAdmin || (isTourOperator && !isTourManager && !isSalesStaff)) {
+            throw new AppException("ANALYTICS_SCOPE_DENIED",
+                    "This role cannot open analytics", HttpStatus.FORBIDDEN);
+        }
 
         // Pure Sales Staff cannot open TM analytics (and vice versa).
         if (isSalesStaff && !isTourManager && requested == AnalyticsAudience.TOUR_MANAGER) {
@@ -146,8 +154,15 @@ public class AnalyticsController {
         }
 
         if (requested == AnalyticsAudience.SALES) {
-            UUID salesProfileId = isSalesStaff ? actor.profileId() : null;
-            return AnalyticsScope.sales(salesProfileId);
+            if (!isSalesStaff) {
+                throw new AppException("ANALYTICS_SCOPE_DENIED",
+                        "Only Sales Staff can open Sales analytics", HttpStatus.FORBIDDEN);
+            }
+            return AnalyticsScope.sales(actor.profileId());
+        }
+        if (!isTourManager) {
+            throw new AppException("ANALYTICS_SCOPE_DENIED",
+                    "Only Tour Manager can open Tour Manager analytics", HttpStatus.FORBIDDEN);
         }
         return AnalyticsScope.tourManager();
     }

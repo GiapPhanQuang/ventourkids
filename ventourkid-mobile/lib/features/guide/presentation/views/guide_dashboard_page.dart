@@ -511,6 +511,22 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         ),
       ),
       _ActionItem(
+        title: 'Theo dõi',
+        subtitle: completed
+            ? 'Xem lại vị trí xe và học sinh GPS của tour'
+            : 'Xe đang đi đâu · học sinh GPS trên bản đồ',
+        icon: Iconsax.location,
+        accent: const Color(0xFF0F766E),
+        onTap: () {
+          final tourId = _activeTourId;
+          if (tourId != null && tourId.isNotEmpty) {
+            context.push('/tracking/$tourId');
+          } else {
+            context.push('/tracking');
+          }
+        },
+      ),
+      _ActionItem(
         title: 'Báo cáo sự cố',
         subtitle: completed
             ? 'Tour đã hoàn tất — không còn tạo báo cáo sự cố mới'

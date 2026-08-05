@@ -223,10 +223,13 @@ export const router = createBrowserRouter([
               { path: '/sales/contract-revenue', element: requirePerm(<ContractRevenuePage />, PERMISSIONS.CONTRACT_MANAGE) },
               {
                 path: '/sales/analytics',
-                element: requirePerm(
-                  <SalesAnalyticsPage />,
-                  PERMISSIONS.CONTRACT_MANAGE,
-                  PERMISSIONS.BOOKING_VIEW,
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.SALES_STAFF]}
+                    permissions={[PERMISSIONS.CONTRACT_MANAGE, PERMISSIONS.BOOKING_VIEW]}
+                  >
+                    <SalesAnalyticsPage />
+                  </AccessRoute>
                 ),
               },
               // === Booking feature (MF02) — Tour Manager contract review ===
@@ -234,10 +237,13 @@ export const router = createBrowserRouter([
               { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },
               {
                 path: '/tour-manager/analytics',
-                element: requirePerm(
-                  <TourManagerAnalyticsPage />,
-                  PERMISSIONS.OPERATIONPLAN_VIEW,
-                  PERMISSIONS.OPERATIONPLAN_APPROVE,
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.TOUR_MANAGER]}
+                    permissions={[PERMISSIONS.OPERATIONPLAN_VIEW, PERMISSIONS.OPERATIONPLAN_APPROVE]}
+                  >
+                    <TourManagerAnalyticsPage />
+                  </AccessRoute>
                 ),
               },
               // === Incident Management (Epic 17) ===
