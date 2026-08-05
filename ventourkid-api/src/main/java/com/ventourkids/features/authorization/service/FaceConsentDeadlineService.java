@@ -96,7 +96,7 @@ public class FaceConsentDeadlineService {
                 WHERE brs.roster_status = 'ACTIVE'
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                   AND op.parent_consent_package IS NOT NULL
-                  AND op.parent_consent_package ? 'deadlineAt'
+                  AND jsonb_exists(op.parent_consent_package, 'deadlineAt')
                   AND CASE
                         WHEN jsonb_typeof(op.parent_consent_package -> 'deadlineAt') = 'string'
                             THEN NULLIF(op.parent_consent_package ->> 'deadlineAt', '')::timestamptz
