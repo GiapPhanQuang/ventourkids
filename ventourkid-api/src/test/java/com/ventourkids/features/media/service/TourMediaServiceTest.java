@@ -117,7 +117,8 @@ class TourMediaServiceTest {
             TourMedia media = savedMedia.get();
             return media != null && mediaId.equals(media.getId()) ? Optional.of(media) : Optional.empty();
         });
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(UUID.class))).thenReturn(1);
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), any(UUID.class)))
+                .thenReturn("IN_PROGRESS");
         when(mediaFaceMatchRepository.save(any(MediaFaceMatch.class))).thenAnswer(invocation -> {
             MediaFaceMatch match = invocation.getArgument(0);
             if (match.getId() == null) {
@@ -202,6 +203,32 @@ class TourMediaServiceTest {
         assertThat(response.faceMatches().get(0).matchStatus()).isEqualTo(FaceMatchStatus.MATCHED);
         verify(insightFaceClient).embed(any(byte[].class), anyString());
         verify(faceVectorService).findBestTourMediaMatch(eq(tourId), eq(groupId), any(), eq(new BigDecimal("0.45")));
+    }
+
+    @Test
+    void uploadRejectsWhenOperationPlanCompleted() {
+        UUID tourId = UUID.randomUUID();
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq(tourId)))
+                .thenReturn("COMPLETED");
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "late.jpg",
+                "image/jpeg",
+                "fake-image".getBytes());
+
+        assertThatThrownBy(() -> service.uploadAsAccompanyingParent(
+                UUID.randomUUID(),
+                "TOUR_GUIDE",
+                tourId,
+                null,
+                null,
+                null,
+                null,
+                file))
+                .isInstanceOf(AppException.class)
+                .hasMessage("Cannot upload media after the tour is completed");
+
+        verify(mediaStorageService, never()).uploadTourMedia(any(byte[].class), anyString(), anyString(), any(UUID.class));
     }
 
     @Test

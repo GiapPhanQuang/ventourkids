@@ -11,9 +11,16 @@ import '../widgets/incident_card.dart';
 
 /// Screen 3.2.43 — Incident Management (Guide/Teacher list view).
 class IncidentListScreen extends ConsumerStatefulWidget {
-  const IncidentListScreen({super.key, required this.tourId});
+  const IncidentListScreen({
+    super.key,
+    required this.tourId,
+    this.readOnly = false,
+  });
 
   final String tourId;
+
+  /// When true (tour COMPLETED), hide create FAB — view existing reports only.
+  final bool readOnly;
 
   @override
   ConsumerState<IncidentListScreen> createState() => _IncidentListScreenState();
@@ -91,7 +98,7 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
                   )
                   .toList(),
             ),
-      floatingActionButton: widget.tourId.isEmpty
+      floatingActionButton: widget.tourId.isEmpty || widget.readOnly
           ? null
           : FloatingActionButton.extended(
               onPressed: () =>
@@ -104,6 +111,35 @@ class _IncidentListScreenState extends ConsumerState<IncidentListScreen>
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
+      bottomNavigationBar: widget.readOnly
+          ? SafeArea(
+              child: Material(
+                color: AppTheme.neutral100,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: 18,
+                        color: AppTheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Tour đã hoàn tất — chỉ xem sự cố đã ghi. Không thể tạo báo cáo mới.',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppTheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : null,
     );
   }
 }

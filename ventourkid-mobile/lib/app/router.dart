@@ -37,6 +37,14 @@ import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_
 import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_operations_screen.dart';
 import 'providers.dart';
 
+bool _isTruthyQuery(String? value) {
+  final normalized = value?.trim().toLowerCase();
+  return normalized == '1' ||
+      normalized == 'true' ||
+      normalized == 'yes' ||
+      normalized == 'y';
+}
+
 bool _isPublicAuthRoute(String path) {
   if ({
     '/login',
@@ -332,6 +340,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             studentId: state.uri.queryParameters['studentId'],
             studentName: state.uri.queryParameters['studentName'],
             activityId: state.uri.queryParameters['activityId'],
+            readOnlyUpload: _isTruthyQuery(state.uri.queryParameters['readOnly']) ||
+                _isTruthyQuery(state.uri.queryParameters['tourCompleted']),
           );
         },
       ),

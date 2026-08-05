@@ -7,15 +7,111 @@ class AttendanceTour {
     this.tourDate,
     this.schoolId,
     this.schoolName,
+    this.bookingStatus,
+    this.operationPlanStatus,
+    this.closingChecklistStatus,
+    this.completedAt,
   });
 
   final String tourId;
   final String tourName;
+  /// Display-oriented status from API (plan/closing preferred over booking).
   final String status;
   final DateTime? tourDate;
   final String? schoolId;
   final String? schoolName;
   final int rosterCount;
+  final String? bookingStatus;
+  final String? operationPlanStatus;
+  final String? closingChecklistStatus;
+  final DateTime? completedAt;
+
+  bool get isCompleted {
+    final plan = (operationPlanStatus ?? status).toUpperCase();
+    final closing = (closingChecklistStatus ?? '').toUpperCase();
+    return plan == 'COMPLETED' || closing == 'COMPLETED' || status.toUpperCase() == 'COMPLETED';
+  }
+
+  bool get isReadyToComplete =>
+      (closingChecklistStatus ?? status).toUpperCase() == 'READY_TO_COMPLETE';
+
+  /// Active-tab grace window after COMPLETED (matches API `op.updated_at + 24h`).
+  static const activeCompletedGrace = Duration(hours: 24);
+
+  /// History retention hint (matches API history window default).
+  static const historyRetention = Duration(days: 30);
+
+  /// Remaining time on “Đang chạy” after complete; null if not applicable.
+  Duration? get activeGraceRemaining {
+    if (!isCompleted || completedAt == null) return null;
+    final left = completedAt!.add(activeCompletedGrace).difference(DateTime.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Vietnamese label for the completed grace countdown on the active tab.
+  String get activeGraceLabelVi {
+    final left = activeGraceRemaining;
+    if (left == null) {
+      return 'Tour đã hoàn tất · còn hiển thị trong 24 giờ';
+    }
+    if (left <= Duration.zero) {
+      return 'Tour đã hoàn tất · sắp ẩn khỏi tab Đang chạy';
+    }
+    final hours = left.inHours;
+    final minutes = left.inMinutes.remainder(60);
+    if (hours > 0) {
+      return 'Tour đã hoàn tất · còn hiển thị $hours giờ $minutes phút';
+    }
+    if (minutes > 0) {
+      return 'Tour đã hoàn tất · còn hiển thị $minutes phút';
+    }
+    return 'Tour đã hoàn tất · còn hiển thị dưới 1 phút';
+  }
+
+  /// Vietnamese label for history retention (30 days).
+  String get historyRetentionLabelVi {
+    if (completedAt == null) {
+      return 'Tour đã hoàn tất · xem lại trong 30 ngày';
+    }
+    final left =
+        completedAt!.add(historyRetention).difference(DateTime.now());
+    if (left.isNegative || left <= Duration.zero) {
+      return 'Tour đã hoàn tất · sắp hết hạn xem lại';
+    }
+    final days = left.inDays;
+    if (days > 0) {
+      return 'Tour đã hoàn tất · còn xem lại $days ngày';
+    }
+    final hours = left.inHours;
+    if (hours > 0) {
+      return 'Tour đã hoàn tất · còn xem lại $hours giờ';
+    }
+    return 'Tour đã hoàn tất · còn xem lại dưới 1 giờ';
+  }
+
+  /// Vietnamese label for HDV/GV dashboard chips.
+  String get statusLabelVi {
+    switch (status.toUpperCase()) {
+      case 'COMPLETED':
+        return 'Đã hoàn tất';
+      case 'READY_TO_COMPLETE':
+        return 'Sẵn sàng đóng';
+      case 'IN_PROGRESS':
+      case 'ONGOING':
+        return 'Đang vận hành';
+      case 'READY':
+        return 'Sẵn sàng';
+      case 'APPROVED':
+        return 'Đã duyệt';
+      case 'PLANNING':
+      case 'DRAFT':
+        return 'Đang lập kế hoạch';
+      case 'CONFIRMED':
+        return 'Đã xác nhận';
+      default:
+        return status.isEmpty ? '—' : status;
+    }
+  }
 
   factory AttendanceTour.fromJson(Map<String, dynamic> json) {
     return AttendanceTour(
@@ -26,6 +122,10 @@ class AttendanceTour {
       schoolId: json['schoolId']?.toString(),
       schoolName: json['schoolName']?.toString(),
       rosterCount: int.tryParse(json['rosterCount']?.toString() ?? '') ?? 0,
+      bookingStatus: json['bookingStatus']?.toString(),
+      operationPlanStatus: json['operationPlanStatus']?.toString(),
+      closingChecklistStatus: json['closingChecklistStatus']?.toString(),
+      completedAt: _parseDate(json['completedAt']),
     );
   }
 
@@ -38,6 +138,10 @@ class AttendanceTour {
       'schoolId': schoolId,
       'schoolName': schoolName,
       'rosterCount': rosterCount,
+      'bookingStatus': bookingStatus,
+      'operationPlanStatus': operationPlanStatus,
+      'closingChecklistStatus': closingChecklistStatus,
+      'completedAt': completedAt?.toIso8601String(),
     };
   }
 }
