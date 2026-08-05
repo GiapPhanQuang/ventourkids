@@ -271,12 +271,24 @@ public class TourMediaService {
         if (tourId == null || ZERO_UUID.equals(tourId)) {
             throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
         }
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM operation_plans WHERE id = ?",
-                Integer.class,
-                tourId);
-        if (count == null || count == 0) {
+        String status;
+        try {
+            status = jdbcTemplate.queryForObject(
+                    "SELECT status FROM operation_plans WHERE id = ?",
+                    String.class,
+                    tourId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
+        if (status == null || status.isBlank()) {
+            throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
+        // Tour đã COMPLETED: chỉ xem media trong cửa sổ retention, không nhận upload mới.
+        if ("COMPLETED".equalsIgnoreCase(status.trim())) {
+            throw new AppException(
+                    "MED-030",
+                    "Cannot upload media after the tour is completed",
+                    HttpStatus.CONFLICT);
         }
     }
 
@@ -676,17 +688,55 @@ public class TourMediaService {
         accessPolicyService.assertCanDeleteByPolicy(actorId, authorities);
         requirePolicyReason(request);
         TourMedia media = findMedia(mediaId);
+        if (media.getIncidentId() != null) {
+            throw new AppException("MED-019", "Incident-linked media cannot be deleted by MEDIA retention policy",
+                    HttpStatus.CONFLICT);
+        }
 
+        hardDeleteMediaContent(media, actorId, request.reason());
+        return toItemResponse(media, actorId);
+    }
+
+    /**
+     * Post-tour MEDIA retention purge: hard-delete APPROVED media for a completed plan,
+     * excluding incident-linked rows and document ids used as incident evidence.
+     *
+     * @return number of media items purged
+     */
+    @Transactional
+    public int hardDeleteExpiredForTour(UUID tourId, Set<UUID> excludedDocumentMetadataIds, String reason) {
+        List<TourMedia> candidates = tourMediaRepository.findByTourIdAndStatusAndIncidentIdIsNull(
+                tourId, MediaStatus.APPROVED);
+        int deleted = 0;
+        Set<UUID> excluded = excludedDocumentMetadataIds == null ? Set.of() : excludedDocumentMetadataIds;
+        for (TourMedia media : candidates) {
+            if (excluded.contains(media.getDocumentMetadataId())) {
+                continue;
+            }
+            hardDeleteMediaContent(media, null, reason);
+            deleted++;
+        }
+        return deleted;
+    }
+
+    private void hardDeleteMediaContent(TourMedia media, UUID actorId, String reason) {
+        mediaFaceMatchRepository.deleteByMediaId(media.getId());
+        UUID documentId = media.getDocumentMetadataId();
         media.setStatus(MediaStatus.DELETED);
-        media.setRejectionReason(request.reason());
+        media.setRejectionReason(reason);
         media.setReviewedAt(Instant.now());
         media.setReviewedByAccountId(actorId);
-        TourMedia saved = tourMediaRepository.save(media);
+        tourMediaRepository.save(media);
 
-        recordAudit(saved.getId(), actorId, "DELETE_BY_POLICY", request.reason());
-        publishPolicyEvent("MEDIA_DELETED_BY_POLICY", saved, request.reason());
-        publishSearchOutbox("MEDIA_DELETED_BY_POLICY", saved);
-        return toItemResponse(saved, actorId);
+        try {
+            mediaStorageService.delete(documentId);
+        } catch (RuntimeException exception) {
+            log.warn("Unable to hard-delete media storage for {}: {}", media.getId(), exception.getMessage());
+        }
+
+        recordAudit(media.getId(), actorId, "DELETE_BY_POLICY", reason);
+        publishPolicyEvent("MEDIA_DELETED_BY_POLICY", media, reason);
+        publishSearchOutbox("MEDIA_DELETED_BY_POLICY", media);
     }
 
     @Transactional

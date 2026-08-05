@@ -1,0 +1,514 @@
+package com.ventourkids.features.analytics.service;
+
+import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.analytics.dto.AnalyticsOverviewResponse;
+import com.ventourkids.features.analytics.dto.FeedbackAnalyticsResponse;
+import com.ventourkids.features.analytics.dto.MonthlyRevenueResponse;
+import com.ventourkids.features.analytics.dto.RevenueDrilldownResponse;
+import com.ventourkids.features.analytics.dto.TourPackageStatsResponse;
+import com.ventourkids.features.analytics.dto.TourStatusAnalyticsResponse;
+import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingStatus;
+import com.ventourkids.features.booking.entity.BookingVersion;
+import com.ventourkids.features.booking.entity.Contract;
+import com.ventourkids.features.booking.repository.BookingRepository;
+import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.tourclosing.entity.TourClosingChecklist;
+import com.ventourkids.features.tourclosing.repository.TourClosingChecklistRepository;
+import com.ventourkids.management.operationplan.entity.OperationPlan;
+import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+public class AnalyticsService {
+
+    public static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    private final ContractRepository contractRepository;
+    private final BookingRepository bookingRepository;
+    private final OperationPlanRepository operationPlanRepository;
+    private final TourPackageRepository tourPackageRepository;
+    private final TourClosingChecklistRepository checklistRepository;
+
+    public AnalyticsService(
+            ContractRepository contractRepository,
+            BookingRepository bookingRepository,
+            OperationPlanRepository operationPlanRepository,
+            TourPackageRepository tourPackageRepository,
+            TourClosingChecklistRepository checklistRepository) {
+        this.contractRepository = contractRepository;
+        this.bookingRepository = bookingRepository;
+        this.operationPlanRepository = operationPlanRepository;
+        this.tourPackageRepository = tourPackageRepository;
+        this.checklistRepository = checklistRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public AnalyticsOverviewResponse overview(LocalDate from, LocalDate to, AnalyticsScope scope) {
+        DateRange range = resolveRange(from, to);
+        if (scope.isSales()) {
+            List<Contract> contracts = recognizedContractsInRange(range, scope);
+            BigDecimal revenue = contracts.stream()
+                    .map(Contract::getConfirmedTotalAmount)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            return new AnalyticsOverviewResponse(
+                    revenue,
+                    contracts.size(),
+                    bookingsInRange(range, scope).size(),
+                    null,
+                    0,
+                    "VND");
+        }
+
+        // Tour Manager: ops + feedback KPIs; revenue is org-wide context only
+        List<Contract> contracts = recognizedContractsInRange(range, scope);
+        BigDecimal revenue = contracts.stream()
+                .map(Contract::getConfirmedTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        FeedbackAgg feedback = aggregateFeedback(range, null, scope);
+        return new AnalyticsOverviewResponse(
+                revenue,
+                contracts.size(),
+                operationPlansInRange(range).size(),
+                feedback.average(),
+                feedback.count(),
+                "VND");
+    }
+
+    @Transactional(readOnly = true)
+    public MonthlyRevenueResponse monthlyRevenue(int year, AnalyticsScope scope) {
+        requireSalesAudience(scope, "Monthly revenue is Sales-scoped");
+        int safeYear = year > 0 ? year : LocalDate.now(VN_ZONE).getYear();
+        Map<Integer, BigDecimal> revenueByMonth = new HashMap<>();
+        Map<Integer, Long> countByMonth = new HashMap<>();
+        for (int m = 1; m <= 12; m++) {
+            revenueByMonth.put(m, BigDecimal.ZERO);
+            countByMonth.put(m, 0L);
+        }
+
+        for (Contract contract : allRecognizedContracts(scope)) {
+            if (contract.getConfirmedTotalAmount() == null || contract.getRevenueRecognizedAt() == null) {
+                continue;
+            }
+            ZonedDateTime zdt = contract.getRevenueRecognizedAt().atZone(VN_ZONE);
+            if (zdt.getYear() != safeYear) {
+                continue;
+            }
+            int month = zdt.getMonthValue();
+            revenueByMonth.merge(month, contract.getConfirmedTotalAmount(), BigDecimal::add);
+            countByMonth.merge(month, 1L, Long::sum);
+        }
+
+        List<MonthlyRevenueResponse.MonthlyRevenuePoint> months = new ArrayList<>();
+        for (int m = 1; m <= 12; m++) {
+            months.add(new MonthlyRevenueResponse.MonthlyRevenuePoint(
+                    m, revenueByMonth.get(m), countByMonth.get(m)));
+        }
+        return new MonthlyRevenueResponse(safeYear, "VND", months);
+    }
+
+    @Transactional(readOnly = true)
+    public RevenueDrilldownResponse revenueDrilldown(int year, int month, AnalyticsScope scope) {
+        requireSalesAudience(scope, "Revenue drill-down is Sales-scoped");
+        int safeYear = year > 0 ? year : LocalDate.now(VN_ZONE).getYear();
+        int safeMonth = Math.min(12, Math.max(1, month));
+        Map<UUID, String> packageNames = packageNameMap();
+
+        List<RevenueDrilldownResponse.RevenueDrilldownItem> items = new ArrayList<>();
+        for (Contract contract : allRecognizedContracts(scope)) {
+            if (contract.getConfirmedTotalAmount() == null || contract.getRevenueRecognizedAt() == null) {
+                continue;
+            }
+            ZonedDateTime zdt = contract.getRevenueRecognizedAt().atZone(VN_ZONE);
+            if (zdt.getYear() != safeYear || zdt.getMonthValue() != safeMonth) {
+                continue;
+            }
+            Booking booking = bookingOf(contract);
+            UUID packageId = booking != null ? booking.getTourPackageId() : null;
+            items.add(new RevenueDrilldownResponse.RevenueDrilldownItem(
+                    contract.getId(),
+                    booking != null ? booking.getId() : null,
+                    packageId,
+                    packageId != null ? packageNames.get(packageId) : null,
+                    schoolNameOf(contract),
+                    contract.getConfirmedTotalAmount(),
+                    contract.getConfirmedCurrency() != null ? contract.getConfirmedCurrency() : "VND",
+                    contract.getRevenueRecognizedAt()));
+        }
+        return new RevenueDrilldownResponse(safeYear, safeMonth, items);
+    }
+
+    @Transactional(readOnly = true)
+    public TourStatusAnalyticsResponse tourStatus(LocalDate from, LocalDate to, AnalyticsScope scope) {
+        DateRange range = resolveRange(from, to);
+
+        if (scope.isSales()) {
+            Map<BookingStatus, Long> bookingCounts = new EnumMap<>(BookingStatus.class);
+            for (BookingStatus status : BookingStatus.values()) {
+                bookingCounts.put(status, 0L);
+            }
+            for (Booking booking : bookingsInRange(range, scope)) {
+                bookingCounts.merge(booking.getStatus(), 1L, Long::sum);
+            }
+            List<TourStatusAnalyticsResponse.StatusCount> bookingStatuses = bookingCounts.entrySet().stream()
+                    .filter(e -> e.getValue() > 0)
+                    .sorted(Map.Entry.<BookingStatus, Long>comparingByValue().reversed())
+                    .map(e -> new TourStatusAnalyticsResponse.StatusCount(e.getKey().name(), e.getValue()))
+                    .toList();
+            return new TourStatusAnalyticsResponse(bookingStatuses, List.of());
+        }
+
+        Map<String, Long> planCounts = new LinkedHashMap<>();
+        for (OperationPlan plan : operationPlansInRange(range)) {
+            planCounts.merge(plan.getStatus().name(), 1L, Long::sum);
+        }
+        List<TourStatusAnalyticsResponse.StatusCount> planStatuses = planCounts.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .map(e -> new TourStatusAnalyticsResponse.StatusCount(e.getKey(), e.getValue()))
+                .toList();
+        return new TourStatusAnalyticsResponse(List.of(), planStatuses);
+    }
+
+    @Transactional(readOnly = true)
+    public TourPackageStatsResponse tourPackages(LocalDate from, LocalDate to, int limit, AnalyticsScope scope) {
+        DateRange range = resolveRange(from, to);
+        int safeLimit = limit > 0 ? Math.min(limit, 50) : 20;
+
+        Map<UUID, String> packageNames = packageNameMap();
+        Map<UUID, long[]> bookingStats = new HashMap<>();
+        for (Booking booking : bookingsInRange(range, scope)) {
+            UUID packageId = booking.getTourPackageId();
+            if (packageId == null) {
+                continue;
+            }
+            long[] stats = bookingStats.computeIfAbsent(packageId, id -> new long[2]);
+            stats[0]++;
+            if (booking.getStatus() == BookingStatus.CONFIRMED
+                    || booking.getStatus() == BookingStatus.COMPLETED) {
+                stats[1]++;
+            }
+        }
+
+        Map<UUID, BigDecimal> revenueByPackage = new HashMap<>();
+        for (Contract contract : recognizedContractsInRange(range, scope)) {
+            Booking booking = bookingOf(contract);
+            if (booking == null || booking.getTourPackageId() == null || contract.getConfirmedTotalAmount() == null) {
+                continue;
+            }
+            revenueByPackage.merge(booking.getTourPackageId(), contract.getConfirmedTotalAmount(), BigDecimal::add);
+        }
+
+        Map<UUID, FeedbackAgg> feedbackByPackage = scope.isTourManager()
+                ? feedbackByPackage(range)
+                : Map.of();
+
+        List<TourPackageStatsResponse.TourPackageStatItem> items = bookingStats.entrySet().stream()
+                .map(entry -> {
+                    UUID packageId = entry.getKey();
+                    long[] stats = entry.getValue();
+                    FeedbackAgg fb = feedbackByPackage.getOrDefault(packageId, FeedbackAgg.EMPTY);
+                    return new TourPackageStatsResponse.TourPackageStatItem(
+                            packageId,
+                            packageNames.getOrDefault(packageId, "Gói không tên"),
+                            stats[0],
+                            stats[1],
+                            revenueByPackage.getOrDefault(packageId, BigDecimal.ZERO),
+                            scope.isTourManager() ? fb.average() : null,
+                            scope.isTourManager() ? fb.count() : 0);
+                })
+                .sorted(Comparator.comparingLong(TourPackageStatsResponse.TourPackageStatItem::bookingCount).reversed())
+                .limit(safeLimit)
+                .toList();
+
+        return new TourPackageStatsResponse(items);
+    }
+
+    @Transactional(readOnly = true)
+    public FeedbackAnalyticsResponse feedback(LocalDate from, LocalDate to, UUID tourPackageId, AnalyticsScope scope) {
+        requireTourManagerAudience(scope, "Feedback analytics is Tour Manager-scoped");
+        DateRange range = resolveRange(from, to);
+        Map<UUID, String> packageNames = packageNameMap();
+        Map<UUID, OperationPlan> plansById = operationPlanRepository.findAll().stream()
+                .collect(Collectors.toMap(OperationPlan::getId, p -> p, (a, b) -> a));
+        Map<UUID, Booking> bookingsById = bookingRepository.findAll().stream()
+                .collect(Collectors.toMap(Booking::getId, b -> b, (a, b) -> a));
+
+        long[] dist = new long[6];
+        List<FeedbackAnalyticsResponse.FeedbackItem> recent = new ArrayList<>();
+        long sum = 0;
+        long count = 0;
+
+        for (TourClosingChecklist checklist : checklistRepository.findAll()) {
+            OperationPlan plan = plansById.get(checklist.getOperationPlanId());
+            if (plan == null || !inRange(plan.getPlannedDate(), range)) {
+                continue;
+            }
+            Booking booking = bookingsById.get(plan.getBookingId());
+            UUID packageId = booking != null ? booking.getTourPackageId() : null;
+            if (tourPackageId != null && !tourPackageId.equals(packageId)) {
+                continue;
+            }
+            List<Map<String, Object>> feedbacks = checklist.getFeedbacks();
+            if (feedbacks == null) {
+                continue;
+            }
+            for (Map<String, Object> entry : feedbacks) {
+                Integer rating = toInt(entry.get("rating"));
+                if (rating == null || rating < 1 || rating > 5) {
+                    continue;
+                }
+                Instant submittedAt = parseInstant(entry.get("submittedAt"));
+                if (submittedAt != null) {
+                    LocalDate submittedDate = submittedAt.atZone(VN_ZONE).toLocalDate();
+                    if (submittedDate.isBefore(range.from()) || submittedDate.isAfter(range.to())) {
+                        continue;
+                    }
+                }
+                dist[rating]++;
+                sum += rating;
+                count++;
+                recent.add(new FeedbackAnalyticsResponse.FeedbackItem(
+                        checklist.getOperationPlanId(),
+                        packageId,
+                        packageId != null ? packageNames.get(packageId) : null,
+                        stringOrNull(entry.get("actorRole")),
+                        rating,
+                        stringOrNull(entry.get("comment")),
+                        submittedAt != null ? submittedAt.toString() : null));
+            }
+        }
+
+        recent.sort(Comparator.comparing(
+                FeedbackAnalyticsResponse.FeedbackItem::submittedAt,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        if (recent.size() > 50) {
+            recent = recent.subList(0, 50);
+        }
+
+        List<FeedbackAnalyticsResponse.RatingBucket> buckets = new ArrayList<>();
+        for (int r = 1; r <= 5; r++) {
+            buckets.add(new FeedbackAnalyticsResponse.RatingBucket(r, dist[r]));
+        }
+
+        Double average = count == 0 ? null
+                : BigDecimal.valueOf(sum).divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP).doubleValue();
+
+        return new FeedbackAnalyticsResponse(average, count, buckets, recent);
+    }
+
+    private void requireSalesAudience(AnalyticsScope scope, String message) {
+        if (!scope.isSales()) {
+            throw new AppException("ANALYTICS_SCOPE_DENIED", message, HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private void requireTourManagerAudience(AnalyticsScope scope, String message) {
+        if (!scope.isTourManager()) {
+            throw new AppException("ANALYTICS_SCOPE_DENIED", message, HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private boolean matchesSalesFilter(Booking booking, AnalyticsScope scope) {
+        if (scope.salesStaffProfileId() == null) {
+            return true;
+        }
+        return scope.salesStaffProfileId().equals(booking.getSalesStaffProfileId());
+    }
+
+    private List<Contract> allRecognizedContracts(AnalyticsScope scope) {
+        return contractRepository.findByRevenueRecognizedAtIsNotNullOrderByRevenueRecognizedAtDesc().stream()
+                .filter(c -> c.getConfirmedTotalAmount() != null && c.getRevenueRecognizedAt() != null)
+                .filter(c -> {
+                    if (scope.salesStaffProfileId() == null) {
+                        return true;
+                    }
+                    Booking booking = bookingOf(c);
+                    return booking != null && matchesSalesFilter(booking, scope);
+                })
+                .toList();
+    }
+
+    private List<Contract> recognizedContractsInRange(DateRange range, AnalyticsScope scope) {
+        Instant fromInstant = range.from().atStartOfDay(VN_ZONE).toInstant();
+        Instant toInstant = range.to().plusDays(1).atStartOfDay(VN_ZONE).toInstant();
+        return allRecognizedContracts(scope).stream()
+                .filter(c -> !c.getRevenueRecognizedAt().isBefore(fromInstant)
+                        && c.getRevenueRecognizedAt().isBefore(toInstant))
+                .toList();
+    }
+
+    private List<Booking> bookingsInRange(DateRange range, AnalyticsScope scope) {
+        return bookingRepository.findAll().stream()
+                .filter(b -> inRange(b.getDesiredTourDate(), range))
+                .filter(b -> matchesSalesFilter(b, scope))
+                .toList();
+    }
+
+    private List<OperationPlan> operationPlansInRange(DateRange range) {
+        return operationPlanRepository.findAll().stream()
+                .filter(p -> inRange(p.getPlannedDate(), range))
+                .toList();
+    }
+
+    private Map<UUID, FeedbackAgg> feedbackByPackage(DateRange range) {
+        Map<UUID, OperationPlan> plansById = operationPlanRepository.findAll().stream()
+                .collect(Collectors.toMap(OperationPlan::getId, p -> p, (a, b) -> a));
+        Map<UUID, Booking> bookingsById = bookingRepository.findAll().stream()
+                .collect(Collectors.toMap(Booking::getId, b -> b, (a, b) -> a));
+        Map<UUID, FeedbackAgg.Mutable> mutable = new HashMap<>();
+
+        for (TourClosingChecklist checklist : checklistRepository.findAll()) {
+            OperationPlan plan = plansById.get(checklist.getOperationPlanId());
+            if (plan == null || !inRange(plan.getPlannedDate(), range)) {
+                continue;
+            }
+            Booking booking = bookingsById.get(plan.getBookingId());
+            if (booking == null || booking.getTourPackageId() == null) {
+                continue;
+            }
+            UUID packageId = booking.getTourPackageId();
+            FeedbackAgg.Mutable agg = mutable.computeIfAbsent(packageId, id -> new FeedbackAgg.Mutable());
+            List<Map<String, Object>> feedbacks = checklist.getFeedbacks();
+            if (feedbacks == null) {
+                continue;
+            }
+            for (Map<String, Object> entry : feedbacks) {
+                Integer rating = toInt(entry.get("rating"));
+                if (rating != null && rating >= 1 && rating <= 5) {
+                    agg.add(rating);
+                }
+            }
+        }
+
+        Map<UUID, FeedbackAgg> result = new HashMap<>();
+        mutable.forEach((id, m) -> result.put(id, m.toAgg()));
+        return result;
+    }
+
+    private FeedbackAgg aggregateFeedback(DateRange range, UUID tourPackageId, AnalyticsScope scope) {
+        FeedbackAnalyticsResponse response = feedback(range.from(), range.to(), tourPackageId, scope);
+        return new FeedbackAgg(response.averageRating(), response.ratingCount());
+    }
+
+    private Map<UUID, String> packageNameMap() {
+        return tourPackageRepository.findAll().stream()
+                .collect(Collectors.toMap(TourPackage::getId, TourPackage::getName, (a, b) -> a));
+    }
+
+    private static Booking bookingOf(Contract contract) {
+        BookingVersion version = contract.getBookingVersion();
+        return version != null ? version.getBooking() : null;
+    }
+
+    private static String schoolNameOf(Contract contract) {
+        Map<String, String> vars = contract.getVariables();
+        if (vars == null) {
+            return null;
+        }
+        String name = vars.get("ten_truong");
+        return StringUtils.hasText(name) ? name.trim() : null;
+    }
+
+    private static boolean inRange(LocalDate date, DateRange range) {
+        return date != null && !date.isBefore(range.from()) && !date.isAfter(range.to());
+    }
+
+    private static DateRange resolveRange(LocalDate from, LocalDate to) {
+        LocalDate today = LocalDate.now(VN_ZONE);
+        LocalDate start = from != null ? from : LocalDate.of(today.getYear(), 1, 1);
+        LocalDate end = to != null ? to : today;
+        if (end.isBefore(start)) {
+            LocalDate tmp = start;
+            start = end;
+            end = tmp;
+        }
+        return new DateRange(start, end);
+    }
+
+    private static Integer toInt(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static Instant parseInstant(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Instant instant) {
+            return instant;
+        }
+        try {
+            return Instant.parse(String.valueOf(value));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static String stringOrNull(Object value) {
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() || "null".equalsIgnoreCase(text) ? null : text;
+    }
+
+    private record DateRange(LocalDate from, LocalDate to) {
+    }
+
+    private record FeedbackAgg(Double average, long count) {
+        static final FeedbackAgg EMPTY = new FeedbackAgg(null, 0);
+
+        static final class Mutable {
+            long sum;
+            long count;
+
+            void add(int rating) {
+                sum += rating;
+                count++;
+            }
+
+            FeedbackAgg toAgg() {
+                if (count == 0) {
+                    return EMPTY;
+                }
+                double avg = BigDecimal.valueOf(sum)
+                        .divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP)
+                        .doubleValue();
+                return new FeedbackAgg(avg, count);
+            }
+        }
+    }
+}

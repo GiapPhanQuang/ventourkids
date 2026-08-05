@@ -28,6 +28,7 @@ import GpsFixedOutlinedIcon from '@mui/icons-material/GpsFixedOutlined'
 import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import ContactMailOutlinedIcon from '@mui/icons-material/ContactMailOutlined'
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
 import MenuIcon from '@mui/icons-material/Menu'
@@ -57,6 +58,7 @@ import AirportShuttleOutlinedIcon from '@mui/icons-material/AirportShuttleOutlin
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import { toast } from 'sonner'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
@@ -126,6 +128,7 @@ const adminNavSections = [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
+      { label: 'Phân tích', path: '/tour-manager/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.GPS_DEVICE_MANAGE },
       { label: 'Gan thiet bi GPS', path: '/operations/gps-assignments', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKING_ASSIGN },
@@ -137,6 +140,7 @@ const adminNavSections = [
       { label: 'Media bài viết', path: '/management/media?prefix=blog-media/', icon: ArticleOutlinedIcon, permission: PERMISSIONS.MEDIA_MANAGE },
       { label: 'Audit log', path: '/management/audit-logs', icon: HistoryOutlinedIcon, permission: PERMISSIONS.AUDIT_LOG_VIEW },
       { label: 'Chính sách hệ thống', path: '/management/system-policies', icon: SettingsOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
+      { label: 'Liên hệ công khai', path: '/management/contact-site', icon: ContactMailOutlinedIcon, permission: PERMISSIONS.SYSTEM_POLICY_MANAGE },
       { label: 'Trợ lý AI', path: '/management/ai-assistant', icon: LightbulbOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
       { label: 'Knowledge chunks', path: '/management/ai-knowledge-chunks', icon: MenuBookOutlinedIcon, permission: PERMISSIONS.AI_CHATBOT_MANAGE },
       { label: 'Blog & tin tức', path: '/management/blog-posts', icon: ArticleOutlinedIcon, permission: PERMISSIONS.BLOG_MANAGE },
@@ -168,9 +172,11 @@ const staffNavSections = [
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
       { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW },
+      { label: 'Phân tích', path: '/sales/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
+      { label: 'Phân tích', path: '/tour-manager/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },

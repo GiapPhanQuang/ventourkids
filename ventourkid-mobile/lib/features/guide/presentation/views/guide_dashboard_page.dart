@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +14,8 @@ import '../../../attendance/domain/entities/offline_attendance.dart';
 
 enum GuideDashboardRole { guide, teacher }
 
+enum _TourListTab { active, upcoming, history }
+
 class GuideDashboardPage extends ConsumerStatefulWidget {
   const GuideDashboardPage({super.key, this.role = GuideDashboardRole.guide});
 
@@ -22,20 +26,48 @@ class GuideDashboardPage extends ConsumerStatefulWidget {
 }
 
 class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
-  List<AttendanceTour> _tours = const [];
-  String? _selectedTourId;
+  List<AttendanceTour> _activeTours = const [];
+  List<AttendanceTour> _upcomingTours = const [];
+  List<AttendanceTour> _historyTours = const [];
+  final Map<_TourListTab, String?> _selectedByTab = {};
+  _TourListTab _tab = _TourListTab.active;
   bool _loadingTours = true;
   String? _tourError;
   bool _showMoreActions = false;
+  Timer? _graceTicker;
+  /// Bumps UI so completed grace countdown re-renders.
+  int _graceTick = 0;
 
   @override
   void initState() {
     super.initState();
+    _graceTicker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      setState(() => _graceTick++);
+      final tour = _activeTour;
+      if (tour != null &&
+          tour.isCompleted &&
+          tour.activeGraceRemaining == Duration.zero) {
+        _loadTours();
+      }
+    });
     Future.microtask(() async {
       await ref.read(notificationRealtimeProvider.notifier).start();
       await _loadTours();
     });
   }
+
+  @override
+  void dispose() {
+    _graceTicker?.cancel();
+    super.dispose();
+  }
+
+  List<AttendanceTour> get _tours => switch (_tab) {
+        _TourListTab.active => _activeTours,
+        _TourListTab.upcoming => _upcomingTours,
+        _TourListTab.history => _historyTours,
+      };
 
   Future<void> _loadTours() async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
@@ -44,21 +76,35 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       _tourError = null;
     });
     try {
-      final tours = await repository.refreshTours();
+      final results = await Future.wait([
+        repository.refreshTours(),
+        repository.listUpcomingTours(days: 30),
+        repository.listTourHistory(days: 30),
+      ]);
       if (!mounted) return;
       setState(() {
-        _tours = tours;
-        _selectedTourId = _tourOrFirst(_selectedTourId, tours);
+        _activeTours = results[0];
+        _upcomingTours = results[1];
+        _historyTours = results[2];
+        for (final tab in _TourListTab.values) {
+          final list = switch (tab) {
+            _TourListTab.active => _activeTours,
+            _TourListTab.upcoming => _upcomingTours,
+            _TourListTab.history => _historyTours,
+          };
+          _selectedByTab[tab] = _tourOrFirst(_selectedByTab[tab], list);
+        }
       });
     } on Object catch (error) {
       final cachedTours = await repository.getCachedTours();
       if (!mounted) return;
       setState(() {
-        _tours = cachedTours;
-        _selectedTourId = _tourOrFirst(_selectedTourId, cachedTours);
+        _activeTours = cachedTours;
+        _selectedByTab[_TourListTab.active] =
+            _tourOrFirst(_selectedByTab[_TourListTab.active], cachedTours);
         _tourError = cachedTours.isEmpty
             ? error.toString().replaceFirst('Exception: ', '')
-            : 'Đang dùng danh sách tour đã lưu trên máy.';
+            : 'Đang dùng danh sách tour đã lưu trên máy (tab Đang chạy).';
       });
     } finally {
       if (mounted) {
@@ -68,7 +114,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   }
 
   String? get _activeTourId =>
-      _selectedTourId ?? (_tours.isEmpty ? null : _tours.first.tourId);
+      _selectedByTab[_tab] ?? (_tours.isEmpty ? null : _tours.first.tourId);
 
   AttendanceTour? get _activeTour {
     final tourId = _activeTourId;
@@ -88,12 +134,20 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
 
   String get _newsfeedActor => _isTeacher ? 'Giáo viên' : 'Tour guide';
 
-  String get _tourSectionLabel =>
-      _isTeacher ? 'Tour được phân công' : 'Tour đang quản lý';
+  String get _tourSectionLabel => switch (_tab) {
+        _TourListTab.active =>
+          _isTeacher ? 'Tour đang chạy' : 'Tour đang quản lý',
+        _TourListTab.upcoming => 'Tour sắp tới (30 ngày)',
+        _TourListTab.history => 'Lịch sử tour (30 ngày)',
+      };
 
-  String get _noTourMessage => _isTeacher
-      ? 'Chưa có tour được phân công.'
-      : 'Chưa có tour đang quản lý.';
+  String get _noTourMessage => switch (_tab) {
+        _TourListTab.active => _isTeacher
+            ? 'Chưa có tour đang chạy hôm nay.'
+            : 'Chưa có tour đang chạy. Xem tab Sắp tới hoặc Đã xong.',
+        _TourListTab.upcoming => 'Chưa có tour sắp tới trong 30 ngày.',
+        _TourListTab.history => 'Chưa có tour hoàn tất trong 30 ngày gần đây.',
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -148,15 +202,24 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _buildTourTabs(),
+              const SizedBox(height: 16),
               _GuideSectionHeader(
                 title: _tourSectionLabel,
                 subtitle: tour == null
                     ? null
-                    : 'Thao tác bên dưới áp dụng cho tour đang chọn.',
+                    : switch (_tab) {
+                        _TourListTab.active =>
+                          'Thao tác bên dưới áp dụng cho tour đang chọn.',
+                        _TourListTab.upcoming =>
+                          'Chuẩn bị trước ngày đi (đăng ký khuôn mặt…).',
+                        _TourListTab.history =>
+                          'Chỉ xem lại — thao tác vận hành đã khóa.',
+                      },
               ),
               const SizedBox(height: 12),
               _buildTourHero(),
-              if (_tourError != null && _tours.isNotEmpty) ...[
+              if (_tourError != null && _activeTours.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(
                   _tourError!,
@@ -181,6 +244,65 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildTourTabs() {
+    Widget chip(_TourListTab tab, String label, int count) {
+      final selected = _tab == tab;
+      return Expanded(
+        child: Material(
+          color: selected ? AppTheme.primary : AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          child: InkWell(
+            onTap: () => setState(() => _tab = tab),
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                border: Border.all(
+                  color: selected ? AppTheme.primary : AppTheme.neutral200,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: selected ? Colors.white : AppTheme.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: selected
+                          ? Colors.white.withValues(alpha: 0.9)
+                          : AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        chip(_TourListTab.active, 'Đang chạy', _activeTours.length),
+        const SizedBox(width: 8),
+        chip(_TourListTab.upcoming, 'Sắp tới', _upcomingTours.length),
+        const SizedBox(width: 8),
+        chip(_TourListTab.history, 'Đã xong', _historyTours.length),
+      ],
     );
   }
 
@@ -240,7 +362,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
               children: [
                 Row(
                   children: [
-                    _StatusChip(label: tour.statusLabel),
+                    _StatusChip(
+                      label: tour.statusLabelVi,
+                      completed: tour.isCompleted,
+                    ),
                     const Spacer(),
                     if (canSwitch)
                       TextButton.icon(
@@ -269,6 +394,29 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                     meta,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (tour.isCompleted || _tab == _TourListTab.history) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    // Rebuild driven by [_graceTick] timer so remaining time shrinks.
+                    _tab == _TourListTab.history
+                        ? tour.historyRetentionLabelVi
+                        : tour.activeGraceLabelVi,
+                    key: ValueKey('grace-$_graceTick-${tour.tourId}'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: const Color(0xFF15803D),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ] else if (_tab == _TourListTab.upcoming) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Tour sắp tới · có thể chuẩn bị trước ngày đi',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -308,36 +456,74 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   }
 
   Widget _buildPrimaryActions(bool hasTour) {
+    final completed =
+        _activeTour?.isCompleted == true || _tab == _TourListTab.history;
+    final viewEnabled = hasTour;
+    final prepOrRunEnabled = hasTour && !completed;
+
+    bool enabledFor(_ActionItem item) {
+      if (!hasTour) return false;
+      if (item.operational) {
+        // Face + itinerary: ok for active/upcoming; locked on history/completed
+        return prepOrRunEnabled;
+      }
+      return viewEnabled;
+    }
+
     final actions = [
       _ActionItem(
         title: 'Đăng ký khuôn mặt',
-        subtitle: widget.role == GuideDashboardRole.teacher
-            ? 'HS đã đồng thuận, còn thiếu mặt trên xe bạn (trước ngày đi ≤7 ngày)'
+        subtitle: completed
+            ? 'Tour đã hoàn tất — không còn đăng ký khuôn mặt'
+            : _tab == _TourListTab.upcoming
+            ? 'Chuẩn bị trước ngày đi (trong 30 ngày)'
+            : widget.role == GuideDashboardRole.teacher
+            ? 'HS đã đồng thuận, còn thiếu mặt trên xe bạn'
             : 'Gắn khuôn mặt học sinh trên xe được phân công',
         icon: Icons.face_retouching_natural_rounded,
         accent: AppTheme.primary,
         onTap: () => _openFaceEnroll(context, ref),
+        operational: true,
       ),
       _ActionItem(
         title: 'Quản lý lịch trình',
-        subtitle: 'Đưa đón, điểm dừng và tiến độ',
+        subtitle: completed
+            ? 'Tour đã hoàn tất — thao tác lịch trình đã khóa'
+            : _tab == _TourListTab.upcoming
+            ? 'Xem kế hoạch trước ngày đi'
+            : 'Đưa đón, điểm dừng và tiến độ',
         icon: Iconsax.map,
         accent: AppTheme.primary,
         onTap: () => _openTourScopedRoute(context, '/guide/itinerary'),
+        operational: true,
       ),
       _ActionItem(
         title: 'Ảnh chuyến đi',
-        subtitle: 'Xem và quản lý media tour',
+        subtitle: completed
+            ? 'Chỉ xem thư viện — tour đã hoàn tất (không chụp/quay mới)'
+            : 'Xem và tải media tour',
         icon: Iconsax.gallery,
         accent: const Color(0xFF1D4ED8),
-        onTap: () => _openTourScopedRoute(context, '/media/timeline'),
+        onTap: () => _openTourScopedRoute(
+          context,
+          '/media/timeline',
+          readOnly: completed,
+        ),
       ),
       _ActionItem(
         title: 'Báo cáo sự cố',
-        subtitle: 'Ghi nhận và theo dõi sự cố',
+        subtitle: completed
+            ? 'Tour đã hoàn tất — không còn tạo báo cáo sự cố mới'
+            : 'Ghi nhận và theo dõi sự cố',
         icon: Iconsax.warning_2,
         accent: const Color(0xFFEA580C),
-        onTap: () => _openTourScopedRoute(context, '/incident/list'),
+        onTap: () => _openTourScopedRoute(
+          context,
+          '/incident/list',
+          readOnly: completed,
+        ),
+        // Locked after COMPLETED: field reporting closes with the tour.
+        operational: true,
       ),
     ];
 
@@ -346,8 +532,13 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         for (var i = 0; i < actions.length; i++) ...[
           _PrimaryActionTile(
             item: actions[i],
-            enabled: hasTour,
-            onDisabledTap: () => _showMessage(context, _noTourMessage),
+            enabled: enabledFor(actions[i]),
+            onDisabledTap: () => _showMessage(
+              context,
+              !hasTour
+                  ? _noTourMessage
+                  : 'Tour đã hoàn tất — thao tác vận hành đã khóa. Mở “Đóng tour” để xem lại.',
+            ),
           ),
           if (i < actions.length - 1) const SizedBox(height: 10),
         ],
@@ -356,6 +547,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   }
 
   Widget _buildMoreActions(bool hasTour) {
+    final completed =
+        _activeTour?.isCompleted == true || _tab == _TourListTab.history;
+    final upcoming = _tab == _TourListTab.upcoming;
     final more = [
       _ActionItem(
         title: 'Newsfeed',
@@ -373,7 +567,11 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       ),
       _ActionItem(
         title: 'Đóng tour',
-        subtitle: 'Hoàn tất và khóa thao tác tour',
+        subtitle: upcoming
+            ? 'Chỉ mở khi tour đang chạy / đã hoàn tất'
+            : completed
+            ? 'Xem checklist đã khóa (chỉ đọc)'
+            : 'Hoàn tất và khóa thao tác tour',
         icon: Icons.flag_outlined,
         accent: AppTheme.cta,
         onTap: () => _openTourScopedRoute(context, '/closing'),
@@ -444,8 +642,15 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 for (var i = 0; i < more.length; i++) ...[
                   _PrimaryActionTile(
                     item: more[i],
-                    enabled: hasTour || more[i].title == 'Trợ lý AI',
-                    onDisabledTap: () => _showMessage(context, _noTourMessage),
+                    enabled: more[i].title == 'Trợ lý AI'
+                        || (hasTour &&
+                            !(upcoming && more[i].title == 'Đóng tour')),
+                    onDisabledTap: () => _showMessage(
+                      context,
+                      upcoming && more[i].title == 'Đóng tour'
+                          ? 'Tour sắp tới chưa chạy — đóng tour khi đang vận hành.'
+                          : _noTourMessage,
+                    ),
                     compact: true,
                   ),
                   if (i < more.length - 1) const SizedBox(height: 10),
@@ -560,16 +765,27 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       },
     );
     if (selected == null || !mounted) return;
-    setState(() => _selectedTourId = selected.tourId);
+    setState(() => _selectedByTab[_tab] = selected.tourId);
   }
 
-  void _openTourScopedRoute(BuildContext context, String route) {
+  void _openTourScopedRoute(
+    BuildContext context,
+    String route, {
+    bool readOnly = false,
+  }) {
     final tourId = _activeTourId;
     if (tourId == null || tourId.isEmpty) {
       _showMessage(context, _noTourMessage);
       return;
     }
-    context.push('$route?tourId=$tourId');
+    final uri = Uri(
+      path: route,
+      queryParameters: {
+        'tourId': tourId,
+        if (readOnly) 'readOnly': '1',
+      },
+    );
+    context.push(uri.toString());
   }
 
   Future<void> _openFaceEnroll(BuildContext context, WidgetRef ref) async {
@@ -766,6 +982,7 @@ class _ActionItem {
     required this.icon,
     required this.accent,
     required this.onTap,
+    this.operational = false,
   });
 
   final String title;
@@ -773,6 +990,8 @@ class _ActionItem {
   final IconData icon;
   final Color accent;
   final VoidCallback onTap;
+  /// When true, action is locked after tour COMPLETED.
+  final bool operational;
 }
 
 class _FaceEnrollPickItem {
@@ -871,25 +1090,27 @@ class _PrimaryActionTile extends StatelessWidget {
 }
 
 class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.label});
+  const _StatusChip({required this.label, this.completed = false});
 
   final String label;
+  final bool completed;
 
   @override
   Widget build(BuildContext context) {
+    final bg = completed ? const Color(0xFF15803D) : AppTheme.primary;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: AppTheme.primary,
+        color: bg,
         borderRadius: BorderRadius.circular(AppTheme.radiusPill),
       ),
       child: Text(
         label,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w800,
-          letterSpacing: 0.3,
+          letterSpacing: 0.2,
         ),
       ),
     );

@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Clock3, Mail, MailCheck, MessageSquareText, Search, Send, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
+import {
+  consentDeadlineHint,
+  defaultConsentDeadlineLocal,
+  isConsentDeadlineTooLate,
+  latestConsentDeadlineLocal,
+} from '../../consent/consentDeadlineUtils'
 import { dispatchConsentPackage, getConsentStatuses, getSchoolConsentStatuses } from '../../consent/api/consentApi'
 
 const DEFAULT_DESCRIPTIONS = {
@@ -41,12 +47,23 @@ export default function ConsentStatusPanel({
   const [sending, setSending] = useState(false)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [recipientQuery, setRecipientQuery] = useState('')
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     version: `trip-consent-${plan.plannedDate || 'v1'}`,
     title: 'Đồng thuận dữ liệu chuyến đi',
     noticeText: 'Vui lòng xác nhận điều khoản vận hành bắt buộc của chuyến đi và lựa chọn đồng ý điểm danh khuôn mặt (tùy chọn).',
-    deadlineAt: '',
-  })
+    deadlineAt: defaultConsentDeadlineLocal(plan.plannedDate),
+  }))
+  const deadlineMax = useMemo(() => latestConsentDeadlineLocal(plan.plannedDate), [plan.plannedDate])
+  const deadlineHint = useMemo(() => consentDeadlineHint(plan.plannedDate), [plan.plannedDate])
+
+  const openConsentForm = () => {
+    setForm((current) => ({
+      ...current,
+      version: `trip-consent-${plan.plannedDate || 'v1'}`,
+      deadlineAt: current.deadlineAt || defaultConsentDeadlineLocal(plan.plannedDate),
+    }))
+    setShowForm(true)
+  }
   const load = useCallback((silent = false) => {
     if (!silent) setLoading(true)
     const loader = schoolView ? getSchoolConsentStatuses : getConsentStatuses
@@ -62,6 +79,18 @@ export default function ConsentStatusPanel({
   const dispatch = async () => {
     if (selectedIds.size === 0) {
       toast.warning('Hãy chọn ít nhất một học sinh để gửi gói consent.')
+      return
+    }
+    if (!form.deadlineAt) {
+      toast.warning('Hãy chọn hạn phản hồi trước nhắc đăng ký khuôn mặt D-7.')
+      return
+    }
+    if (isConsentDeadlineTooLate(plan.plannedDate, form.deadlineAt)) {
+      toast.error(`Hạn phản hồi phải trước 07:59 ngày D-7 (tối đa ${deadlineMax.replace('T', ' ')}) để kịp nhắc đăng ký khuôn mặt.`)
+      return
+    }
+    if (new Date(form.deadlineAt) <= new Date()) {
+      toast.error('Hạn phản hồi phải ở tương lai.')
       return
     }
     setSending(true)
@@ -112,7 +141,7 @@ export default function ConsentStatusPanel({
         </div>
         <div className="flex flex-wrap gap-2">
           {canDispatch && plan.rosterLockedAt ? (
-            <Button size="sm" icon={<Send size={14} />} onClick={() => setShowForm((v) => !v)}>
+            <Button size="sm" icon={<Send size={14} />} onClick={() => (showForm ? setShowForm(false) : openConsentForm())}>
               Tạo và gửi gói consent
             </Button>
           ) : null}
@@ -126,7 +155,17 @@ export default function ConsentStatusPanel({
       {showForm && (
         <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
           <label className="text-xs font-medium text-slate-700">Phiên bản<input className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.version} onChange={(e) => setForm((f) => ({ ...f, version: e.target.value }))} /></label>
-          <label className="text-xs font-medium text-slate-700">Hạn phản hồi<input type="datetime-local" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.deadlineAt} onChange={(e) => setForm((f) => ({ ...f, deadlineAt: e.target.value }))} /></label>
+          <label className="text-xs font-medium text-slate-700">
+            Hạn phản hồi
+            <input
+              type="datetime-local"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+              value={form.deadlineAt}
+              max={deadlineMax || undefined}
+              onChange={(e) => setForm((f) => ({ ...f, deadlineAt: e.target.value }))}
+            />
+            <span className="mt-1 block text-[11px] font-normal text-slate-500">{deadlineHint}</span>
+          </label>
           <label className="text-xs font-medium text-slate-700 sm:col-span-2">Tiêu đề<input className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} /></label>
           <label className="text-xs font-medium text-slate-700 sm:col-span-2">Nội dung thông báo<textarea rows={3} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.noticeText} onChange={(e) => setForm((f) => ({ ...f, noticeText: e.target.value }))} /></label>
           <fieldset className="sm:col-span-2 overflow-hidden rounded-xl border border-slate-200 bg-white">

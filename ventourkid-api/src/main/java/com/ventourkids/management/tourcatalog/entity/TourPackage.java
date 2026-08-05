@@ -15,7 +15,9 @@ import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -73,6 +75,18 @@ public class TourPackage {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "name_i18n", columnDefinition = "jsonb")
+    private Map<String, String> nameI18n = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "target_grade_i18n", columnDefinition = "jsonb")
+    private Map<String, String> targetGradeI18n = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "description_i18n", columnDefinition = "jsonb")
+    private Map<String, String> descriptionI18n = new HashMap<>();
 
     @OneToMany(mappedBy = "tourPackage", cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     private List<TourPackageItineraryItem> itineraryItems = new ArrayList<>();
@@ -203,5 +217,53 @@ public class TourPackage {
 
     public void setTags(String[] tags) {
         this.tags = tags != null ? tags : new String[0];
+    }
+
+    public Map<String, String> getNameI18n() {
+        return nameI18n != null ? nameI18n : new HashMap<>();
+    }
+
+    public void setNameI18n(Map<String, String> nameI18n) {
+        this.nameI18n = nameI18n != null ? nameI18n : new HashMap<>();
+    }
+
+    public Map<String, String> getTargetGradeI18n() {
+        return targetGradeI18n != null ? targetGradeI18n : new HashMap<>();
+    }
+
+    public void setTargetGradeI18n(Map<String, String> targetGradeI18n) {
+        this.targetGradeI18n = targetGradeI18n != null ? targetGradeI18n : new HashMap<>();
+    }
+
+    public Map<String, String> getDescriptionI18n() {
+        return descriptionI18n != null ? descriptionI18n : new HashMap<>();
+    }
+
+    public void setDescriptionI18n(Map<String, String> descriptionI18n) {
+        this.descriptionI18n = descriptionI18n != null ? descriptionI18n : new HashMap<>();
+    }
+
+    public String getLocalizedName(String languageCode) {
+        if (languageCode != null && nameI18n != null && nameI18n.containsKey(languageCode.toLowerCase())) {
+            String val = nameI18n.get(languageCode.toLowerCase());
+            if (val != null && !val.isBlank()) return val;
+        }
+        return nameI18n != null ? nameI18n.getOrDefault("vi", name) : name;
+    }
+
+    public String getLocalizedTargetGrade(String languageCode) {
+        if (languageCode != null && targetGradeI18n != null && targetGradeI18n.containsKey(languageCode.toLowerCase())) {
+            String val = targetGradeI18n.get(languageCode.toLowerCase());
+            if (val != null) return val;
+        }
+        return targetGradeI18n != null ? targetGradeI18n.getOrDefault("vi", targetGrade) : targetGrade;
+    }
+
+    public String getLocalizedDescription(String languageCode) {
+        if (languageCode != null && descriptionI18n != null && descriptionI18n.containsKey(languageCode.toLowerCase())) {
+            String val = descriptionI18n.get(languageCode.toLowerCase());
+            if (val != null) return val;
+        }
+        return descriptionI18n != null ? descriptionI18n.getOrDefault("vi", description) : description;
     }
 }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { Box, ButtonBase } from '@mui/material'
 
 import {
   APP_LANGUAGES,
@@ -6,50 +7,137 @@ import {
   setAppLanguage,
   subscribeToLanguage,
 } from './languageStore'
+import { translatePhrase } from './translations'
 
-const variantClasses = {
+// Variant style configs using MUI sx-compatible objects
+const variantStyles = {
   dashboard: {
-    root: 'inline-flex items-center rounded-full border border-neutral-200 bg-white p-0.5 shadow-sm',
-    button: 'min-w-9 rounded-full px-2.5 py-1 text-xs font-bold transition',
-    active: 'bg-neutral-900 !text-white',
-    inactive: 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950',
+    root: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      borderRadius: '999px',
+      border: '1px solid',
+      borderColor: 'divider',
+      bgcolor: 'background.paper',
+      p: '2px',
+      boxShadow: '0 1px 2px rgba(0,0,0,0.07)',
+    },
+    button: {
+      borderRadius: '999px',
+      minWidth: 36,
+      px: 1.25,
+      py: 0.5,
+      fontSize: '0.72rem',
+      fontWeight: 700,
+      letterSpacing: '0.04em',
+      transition: 'all 0.15s ease',
+    },
+    active: {
+      bgcolor: 'text.primary',
+      color: 'background.paper',
+    },
+    inactive: {
+      color: 'text.secondary',
+      '&:hover': {
+        bgcolor: 'action.hover',
+        color: 'text.primary',
+      },
+    },
   },
   hero: {
-    root: 'inline-flex items-center rounded-full border border-white/35 bg-white/18 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md',
-    button: 'min-w-9 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:text-sm',
-    active: 'bg-white !text-neutral-950',
-    inactive: '!text-white hover:bg-white/15',
+    root: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      borderRadius: '999px',
+      border: '1px solid rgba(255,255,255,0.35)',
+      bgcolor: 'rgba(255,255,255,0.18)',
+      p: '4px',
+      backdropFilter: 'blur(12px)',
+      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.25)',
+    },
+    button: {
+      borderRadius: '999px',
+      minWidth: 36,
+      px: 1.25,
+      py: 0.75,
+      fontSize: '0.72rem',
+      fontWeight: 700,
+      letterSpacing: '0.04em',
+      transition: 'all 0.15s ease',
+    },
+    active: {
+      bgcolor: '#FFFFFF',
+      color: '#111827',
+    },
+    inactive: {
+      color: '#FFFFFF',
+      '&:hover': {
+        bgcolor: 'rgba(255,255,255,0.15)',
+      },
+    },
   },
   light: {
-    root: 'inline-flex items-center rounded-full border border-neutral-200 bg-white p-0.5',
-    button: 'min-w-9 rounded-full px-2.5 py-1 text-xs font-bold transition',
-    active: 'bg-neutral-900 !text-white',
-    inactive: 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950',
+    root: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      borderRadius: '999px',
+      border: '1px solid',
+      borderColor: 'divider',
+      bgcolor: 'background.paper',
+      p: '2px',
+    },
+    button: {
+      borderRadius: '999px',
+      minWidth: 36,
+      px: 1.25,
+      py: 0.5,
+      fontSize: '0.72rem',
+      fontWeight: 700,
+      letterSpacing: '0.04em',
+      transition: 'all 0.15s ease',
+    },
+    active: {
+      bgcolor: 'text.primary',
+      color: 'background.paper',
+    },
+    inactive: {
+      color: 'text.secondary',
+      '&:hover': {
+        bgcolor: 'action.hover',
+        color: 'text.primary',
+      },
+    },
   },
 }
 
-function LanguageSwitcher({ variant = 'light', className = '' }) {
+function LanguageSwitcher({ variant = 'light', sx = {} }) {
   const language = useSyncExternalStore(subscribeToLanguage, getAppLanguage, getAppLanguage)
-  const classes = variantClasses[variant] ?? variantClasses.light
+  const styles = variantStyles[variant] ?? variantStyles.light
 
   return (
-    <div aria-label="Chọn ngôn ngữ" className={`${classes.root} ${className}`.trim()}>
+    <Box
+      aria-label={translatePhrase('Chọn ngôn ngữ', language)}
+      role="group"
+      sx={{ ...styles.root, ...sx }}
+    >
       {APP_LANGUAGES.map((item) => {
         const active = item.code === language
         return (
-          <button
+          <ButtonBase
             aria-pressed={active}
-            className={`${classes.button} ${active ? classes.active : classes.inactive}`}
             key={item.code}
             onClick={() => setAppLanguage(item.code)}
-            title={item.label}
-            type="button"
+            title={translatePhrase(item.label, language)}
+            sx={{
+              ...styles.button,
+              ...(active ? styles.active : styles.inactive),
+            }}
           >
             {item.shortLabel}
-          </button>
+          </ButtonBase>
         )
       })}
-    </div>
+    </Box>
   )
 }
 

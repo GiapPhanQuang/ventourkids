@@ -14,4 +14,7 @@ public interface MediaStorageService {
     byte[] download(java.util.UUID documentMetadataId);
 
     String generatePresignedGetUrl(java.util.UUID documentMetadataId);
+
+    /** Hard-delete the S3 object and {@code document_metadata} row when present. */
+    void delete(java.util.UUID documentMetadataId);
 }

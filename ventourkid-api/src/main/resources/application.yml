@@ -157,6 +157,7 @@ app:
     prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
   face-consent:
     # Materialize FACE_ATTENDANCE declines when parent_consent_package.deadlineAt has passed with no response.
+    # Consent deadline must be before app.face-enrollment.reminder-days (D-7 08:00 VN); see FaceConsentDeadlinePolicy.
     deadline-decline-cron: ${FACE_CONSENT_DEADLINE_DECLINE_CRON:0 */15 * * * *}
   operation-plan:
     ready-gates:
@@ -273,6 +274,12 @@ monitoring:
     initial-delay-ms: ${BUSINESS_METRICS_INITIAL_DELAY_MS:30000}
 
 ventourkids:
+  retention:
+    face-cron: ${RETENTION_FACE_CRON:0 15 * * * *}
+    media-cron: ${RETENTION_MEDIA_CRON:0 0 3 * * *}
+    roster-cron: ${RETENTION_ROSTER_CRON:0 30 3 * * *}
+    media-reminder-cron: ${RETENTION_MEDIA_REMINDER_CRON:0 0 9 * * *}
+    media-reminder-days: ${RETENTION_MEDIA_REMINDER_DAYS:7,3,1}
   kafka:
     enabled: ${KAFKA_ENABLED:false}
     topics:
@@ -352,12 +359,26 @@ ai:
     auto-threshold: ${AI_VECTOR_STORE_AUTO_THRESHOLD:500}
     snapshot-fallback: ${AI_VECTOR_STORE_SNAPSHOT_FALLBACK:true}
 
+booking:
+  contract:
+    ocr:
+      # vietocr = internal VietOCR microservice; off = prefill from proposal only
+      engine: ${CONTRACT_OCR_ENGINE:vietocr}
+      base-url: ${VIETOCR_BASE_URL:http://localhost:8089}
+      docker-base-url: ${VIETOCR_DOCKER_BASE_URL:http://vietocr:8089}
+      fallback-base-urls: ${VIETOCR_FALLBACK_BASE_URLS:http://host.docker.internal:${VIETOCR_PORT:-8089},http://localhost:${VIETOCR_PORT:-8089}}
+      api-key: ${VIETOCR_API_KEY:}
+      timeout-seconds: ${VIETOCR_TIMEOUT_SECONDS:120}
+      max-pages: ${CONTRACT_OCR_MAX_PAGES:2}
+      min-text-chars: ${CONTRACT_OCR_MIN_TEXT_CHARS:80}
+      render-dpi: ${CONTRACT_OCR_RENDER_DPI:144}
+
 openai:
   api-key: ${OPENAI_API_KEY:}
   base-url: ${OPENAI_BASE_URL:https://api.openai.com}
   embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
   chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
-  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}
+  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:60}
 
 # ─── Incident Management (Epic 17) ────────────────────────────────────────────
 # BR-102: Unacknowledged OPEN incidents are auto-escalated after this many minutes.

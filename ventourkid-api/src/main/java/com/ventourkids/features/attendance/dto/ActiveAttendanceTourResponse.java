@@ -1,22 +1,26 @@
 package com.ventourkids.features.attendance.dto;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Tour trong danh sách "tour đang quản lý" của HDV/GV. {@code tourId} là operation_plans.id nên
- * {@code status} phải là trạng thái điều hành (operation_plans.status), không phải trạng thái
- * booking — trước đây trả b.status khiến UI hiện "CONFIRMED" cho một kế hoạch còn PLANNING.
- * {@code bookingStatus} giữ lại trạng thái booking cho client nào cần.
+ * Active tour card for GV/HDV dashboards. {@code tourId} is operation_plans.id, so
+ * {@link #status()} is a display-oriented operational code (plan/closing preferred over booking) —
+ * returning the raw booking status previously showed "CONFIRMED" for a plan still in PLANNING.
+ * {@code bookingStatus} keeps the booking status for clients that need it.
  */
 public record ActiveAttendanceTourResponse(
         UUID tourId,
         String tourName,
         String status,
-        String bookingStatus,
         LocalDate tourDate,
         UUID schoolId,
         String schoolName,
-        int rosterCount
+        int rosterCount,
+        String bookingStatus,
+        String operationPlanStatus,
+        String closingChecklistStatus,
+        Instant completedAt
 ) {
 }

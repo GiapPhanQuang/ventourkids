@@ -1,5 +1,13 @@
 import { useState } from 'react'
+import CloseIcon from '@mui/icons-material/Close'
+import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
+import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined'
+import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
+import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -15,13 +23,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import CloseIcon from '@mui/icons-material/Close'
-import PhotoCameraOutlinedIcon from '@mui/icons-material/PhotoCameraOutlined'
-import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
-import AccessTimeOutlinedIcon from '@mui/icons-material/AccessTimeOutlined'
-import OpenInFullOutlinedIcon from '@mui/icons-material/OpenInFullOutlined'
-import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
-import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 
 import { viewableMediaUrl } from '../../../../shared/utils/mediaUrl'
 
@@ -274,6 +275,7 @@ function ApprovedMediaGallery({
   onLoadMore,
   hasMore = false,
   loadingMore = false,
+  retentionBanner = null,
 }) {
   const [activeItem, setActiveItem] = useState(null)
   const selectedChild = children.find((child) => child.childLinkKey === selectedChildKey)
@@ -297,6 +299,12 @@ function ApprovedMediaGallery({
             <Chip label={childName(selectedChild)} size="small" color="primary" variant="outlined" sx={{ fontWeight: 700 }} />
           ) : null}
         </Stack>
+
+        {retentionBanner ? (
+          <Alert severity="warning" sx={{ mb: 2.5, borderRadius: 3 }}>
+            {retentionBanner}
+          </Alert>
+        ) : null}
 
         <Grid container spacing={1.5} sx={{ mb: 2.5 }}>
           <Grid item xs={12} sm={6}>

@@ -294,6 +294,8 @@ class ParentPostTourHistory {
     required this.incidentSummary,
     required this.mediaSummary,
     this.canSubmitFeedback = true,
+    this.mediaRetentionDaysRemaining,
+    this.showMediaRetentionBanner = false,
   });
 
   final String tourId;
@@ -304,6 +306,8 @@ class ParentPostTourHistory {
   final String incidentSummary;
   final String mediaSummary;
   final bool canSubmitFeedback;
+  final int? mediaRetentionDaysRemaining;
+  final bool showMediaRetentionBanner;
 }
 
 /// Experience activity waiting for the parent to link a roster student (OTP).

@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,46 @@ public class Contract {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** OCR suggestion — not authoritative. */
+    @Column(name = "ocr_total_amount", precision = 14, scale = 2)
+    private BigDecimal ocrTotalAmount;
+
+    @Column(name = "ocr_deposit_amount", precision = 14, scale = 2)
+    private BigDecimal ocrDepositAmount;
+
+    @Column(name = "ocr_currency", length = 8)
+    private String ocrCurrency;
+
+    @Column(name = "ocr_confidence", precision = 5, scale = 4)
+    private BigDecimal ocrConfidence;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "ocr_raw_json", columnDefinition = "jsonb")
+    private Map<String, Object> ocrRawJson;
+
+    @Column(name = "ocr_extracted_at")
+    private Instant ocrExtractedAt;
+
+    /** Sales-confirmed amounts — source of truth for revenue. */
+    @Column(name = "confirmed_total_amount", precision = 14, scale = 2)
+    private BigDecimal confirmedTotalAmount;
+
+    @Column(name = "confirmed_deposit_amount", precision = 14, scale = 2)
+    private BigDecimal confirmedDepositAmount;
+
+    @Column(name = "confirmed_currency", length = 8)
+    private String confirmedCurrency;
+
+    @Column(name = "amounts_confirmed_at")
+    private Instant amountsConfirmedAt;
+
+    @Column(name = "amounts_confirmed_by")
+    private UUID amountsConfirmedBy;
+
+    /** Set when finalize recognizes revenue from confirmed_total_amount. */
+    @Column(name = "revenue_recognized_at")
+    private Instant revenueRecognizedAt;
 
     @PrePersist
     void prePersist() {
@@ -211,5 +252,101 @@ public class Contract {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public BigDecimal getOcrTotalAmount() {
+        return ocrTotalAmount;
+    }
+
+    public void setOcrTotalAmount(BigDecimal ocrTotalAmount) {
+        this.ocrTotalAmount = ocrTotalAmount;
+    }
+
+    public BigDecimal getOcrDepositAmount() {
+        return ocrDepositAmount;
+    }
+
+    public void setOcrDepositAmount(BigDecimal ocrDepositAmount) {
+        this.ocrDepositAmount = ocrDepositAmount;
+    }
+
+    public String getOcrCurrency() {
+        return ocrCurrency;
+    }
+
+    public void setOcrCurrency(String ocrCurrency) {
+        this.ocrCurrency = ocrCurrency;
+    }
+
+    public BigDecimal getOcrConfidence() {
+        return ocrConfidence;
+    }
+
+    public void setOcrConfidence(BigDecimal ocrConfidence) {
+        this.ocrConfidence = ocrConfidence;
+    }
+
+    public Map<String, Object> getOcrRawJson() {
+        return ocrRawJson;
+    }
+
+    public void setOcrRawJson(Map<String, Object> ocrRawJson) {
+        this.ocrRawJson = ocrRawJson;
+    }
+
+    public Instant getOcrExtractedAt() {
+        return ocrExtractedAt;
+    }
+
+    public void setOcrExtractedAt(Instant ocrExtractedAt) {
+        this.ocrExtractedAt = ocrExtractedAt;
+    }
+
+    public BigDecimal getConfirmedTotalAmount() {
+        return confirmedTotalAmount;
+    }
+
+    public void setConfirmedTotalAmount(BigDecimal confirmedTotalAmount) {
+        this.confirmedTotalAmount = confirmedTotalAmount;
+    }
+
+    public BigDecimal getConfirmedDepositAmount() {
+        return confirmedDepositAmount;
+    }
+
+    public void setConfirmedDepositAmount(BigDecimal confirmedDepositAmount) {
+        this.confirmedDepositAmount = confirmedDepositAmount;
+    }
+
+    public String getConfirmedCurrency() {
+        return confirmedCurrency;
+    }
+
+    public void setConfirmedCurrency(String confirmedCurrency) {
+        this.confirmedCurrency = confirmedCurrency;
+    }
+
+    public Instant getAmountsConfirmedAt() {
+        return amountsConfirmedAt;
+    }
+
+    public void setAmountsConfirmedAt(Instant amountsConfirmedAt) {
+        this.amountsConfirmedAt = amountsConfirmedAt;
+    }
+
+    public UUID getAmountsConfirmedBy() {
+        return amountsConfirmedBy;
+    }
+
+    public void setAmountsConfirmedBy(UUID amountsConfirmedBy) {
+        this.amountsConfirmedBy = amountsConfirmedBy;
+    }
+
+    public Instant getRevenueRecognizedAt() {
+        return revenueRecognizedAt;
+    }
+
+    public void setRevenueRecognizedAt(Instant revenueRecognizedAt) {
+        this.revenueRecognizedAt = revenueRecognizedAt;
     }
 }

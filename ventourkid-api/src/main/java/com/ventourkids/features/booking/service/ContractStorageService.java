@@ -10,4 +10,7 @@ public interface ContractStorageService {
     DocumentMetadata uploadSignedContract(MultipartFile file);
 
     String generatePresignedGetUrl(UUID documentId);
+
+    /** Download signed PDF bytes for OCR / amount extraction. */
+    byte[] download(UUID documentId);
 }

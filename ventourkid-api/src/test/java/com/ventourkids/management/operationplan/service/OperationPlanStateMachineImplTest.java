@@ -137,6 +137,32 @@ class OperationPlanStateMachineImplTest {
         assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.COMPLETED);
         verify(bookingStateMachine).transition(eq(booking), eq(BookingTransitionEvent.TOUR_COMPLETED),
                 eq(Set.of("SYSTEM")), eq(actorAccountId), any());
+        verify(bookingStateMachine, never()).transition(eq(booking), eq(BookingTransitionEvent.TOUR_STARTED),
+                any(), any(), any());
+    }
+
+    @Test
+    void transition_complete_healsConfirmedBookingThenCompletes() {
+        OperationPlan plan = makePlan(OperationPlanStatus.IN_PROGRESS);
+        Booking booking = new Booking();
+        booking.setId(plan.getBookingId());
+        booking.setStatus(BookingStatus.CONFIRMED);
+        when(bookingRepository.findById(plan.getBookingId())).thenReturn(Optional.of(booking));
+        UUID actorAccountId = UUID.randomUUID();
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            booking.setStatus(BookingStatus.ONGOING);
+            return null;
+        }).when(bookingStateMachine).transition(
+                eq(booking), eq(BookingTransitionEvent.TOUR_STARTED), any(), any(), any());
+
+        stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, null);
+
+        assertThat(plan.getStatus()).isEqualTo(OperationPlanStatus.COMPLETED);
+        verify(bookingStateMachine).transition(eq(booking), eq(BookingTransitionEvent.TOUR_STARTED),
+                eq(Set.of("SYSTEM")), eq(actorAccountId), eq("HEAL_BOOKING_BEFORE_TOUR_COMPLETED"));
+        verify(bookingStateMachine).transition(eq(booking), eq(BookingTransitionEvent.TOUR_COMPLETED),
+                eq(Set.of("SYSTEM")), eq(actorAccountId), any());
     }
 
     @Test

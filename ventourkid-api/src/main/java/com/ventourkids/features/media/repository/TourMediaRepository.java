@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 @Repository
@@ -19,6 +20,8 @@ public interface TourMediaRepository extends JpaRepository<TourMedia, UUID> {
     Page<TourMedia> findByStatus(MediaStatus status, Pageable pageable);
 
     Page<TourMedia> findByTourIdAndStatus(UUID tourId, MediaStatus status, Pageable pageable);
+
+    List<TourMedia> findByTourIdAndStatusAndIncidentIdIsNull(UUID tourId, MediaStatus status);
 
     /**
      * Timeline chung của tour. mediaType/activityId/checkpointId đều tùy chọn nên newsfeed

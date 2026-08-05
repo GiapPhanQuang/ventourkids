@@ -20,6 +20,7 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
 import com.ventourkids.management.operationplan.dto.LockRosterRequest;
 import com.ventourkids.management.operationplan.dto.OperationPlanDetailResponse;
@@ -95,6 +96,8 @@ class OperationPlanServiceImplTest {
     @Mock
     private ActivityRepository activityRepository;
     @Mock
+    private TourPackageRepository tourPackageRepository;
+    @Mock
     private OperationPlanStateMachine stateMachine;
     @Mock
     private OperationPlanReadyValidator readyValidator;
@@ -115,7 +118,7 @@ class OperationPlanServiceImplTest {
                 operationCheckpointRepository, operationVehicleRepository, operationVehicleRosterRepository,
                 operationPlanItemRepository, bookingRosterStudentRepository, tourGuideProfileRepository,
                 bookingVersionRepository, bookingRepository, schoolRepository,
-                schoolRepresentativeProfileRepository, activityRepository, stateMachine,
+                schoolRepresentativeProfileRepository, activityRepository, tourPackageRepository, stateMachine,
                 readyValidator, executionService, resourceAvailabilityService, operationVehicleService, eventPublisher);
         // findAll-style lists mặc định rỗng cho toDetail() — test nào cần dữ liệu cụ thể tự stub đè.
         // prepTasks không cần stub — mặc định rỗng ngay từ field initializer của OperationPlan.
@@ -133,6 +136,9 @@ class OperationPlanServiceImplTest {
         lenient().when(operationPlanItemRepository.repointItemsFromDuplicateCheckpoints(any())).thenReturn(0);
         lenient().when(operationCheckpointRepository.deleteDuplicateCheckpointsBySortOrder(any())).thenReturn(0);
         lenient().when(executionService.findIncompleteRequiredAttendanceItems(any())).thenReturn(List.of());
+        lenient().when(bookingRepository.findAllById(any())).thenReturn(List.of());
+        lenient().when(schoolRepository.findAllById(any())).thenReturn(List.of());
+        lenient().when(tourPackageRepository.findAllById(any())).thenReturn(List.of());
     }
 
     private BookingItineraryItem item(ActivityKind kind, String title, UUID activityId, Instant start) {

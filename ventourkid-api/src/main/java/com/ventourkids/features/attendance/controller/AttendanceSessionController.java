@@ -62,6 +62,26 @@ public class AttendanceSessionController {
                 attendanceSessionService.listActiveTours(actorId(authentication)));
     }
 
+    @Operation(summary = "List upcoming assigned tours (default 30 days ahead)")
+    @GetMapping("/attendance/upcoming-tours")
+    public ApiResponse<List<ActiveAttendanceTourResponse>> listUpcomingTours(
+            @RequestParam(defaultValue = "30") int days,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Upcoming attendance tours retrieved",
+                attendanceSessionService.listUpcomingTours(actorId(authentication), days));
+    }
+
+    @Operation(summary = "List completed tour history (default last 30 days)")
+    @GetMapping("/attendance/tour-history")
+    public ApiResponse<List<ActiveAttendanceTourResponse>> listTourHistory(
+            @RequestParam(defaultValue = "30") int days,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Tour history retrieved",
+                attendanceSessionService.listTourHistory(actorId(authentication), days));
+    }
+
     @Operation(summary = "List students assigned to an active attendance tour")
     @GetMapping("/attendance/active-tours/{tourId}/students")
     public ApiResponse<List<ActiveAttendanceStudentResponse>> listActiveTourStudents(

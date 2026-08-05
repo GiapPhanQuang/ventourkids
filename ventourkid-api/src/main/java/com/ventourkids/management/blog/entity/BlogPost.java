@@ -13,6 +13,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,18 @@ public class BlogPost {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "title_i18n", columnDefinition = "jsonb")
+    private Map<String, String> titleI18n = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "excerpt_i18n", columnDefinition = "jsonb")
+    private Map<String, String> excerptI18n = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "content_i18n", columnDefinition = "jsonb")
+    private Map<String, String> contentI18n = new HashMap<>();
 
     @Column(name = "cover_image_url", length = 1000)
     private String coverImageUrl;
@@ -99,6 +112,37 @@ public class BlogPost {
     public void setStatus(BlogPostStatus status) { this.status = status; }
     public Instant getPublishedAt() { return publishedAt; }
     public void setPublishedAt(Instant publishedAt) { this.publishedAt = publishedAt; }
+    public Map<String, String> getTitleI18n() { return titleI18n != null ? titleI18n : new HashMap<>(); }
+    public void setTitleI18n(Map<String, String> titleI18n) { this.titleI18n = titleI18n != null ? titleI18n : new HashMap<>(); }
+    public Map<String, String> getExcerptI18n() { return excerptI18n != null ? excerptI18n : new HashMap<>(); }
+    public void setExcerptI18n(Map<String, String> excerptI18n) { this.excerptI18n = excerptI18n != null ? excerptI18n : new HashMap<>(); }
+    public Map<String, String> getContentI18n() { return contentI18n != null ? contentI18n : new HashMap<>(); }
+    public void setContentI18n(Map<String, String> contentI18n) { this.contentI18n = contentI18n != null ? contentI18n : new HashMap<>(); }
+
+    public String getLocalizedTitle(String languageCode) {
+        if (languageCode != null && titleI18n != null && titleI18n.containsKey(languageCode.toLowerCase())) {
+            String val = titleI18n.get(languageCode.toLowerCase());
+            if (val != null && !val.isBlank()) return val;
+        }
+        return titleI18n != null ? titleI18n.getOrDefault("vi", title) : title;
+    }
+
+    public String getLocalizedExcerpt(String languageCode) {
+        if (languageCode != null && excerptI18n != null && excerptI18n.containsKey(languageCode.toLowerCase())) {
+            String val = excerptI18n.get(languageCode.toLowerCase());
+            if (val != null) return val;
+        }
+        return excerptI18n != null ? excerptI18n.getOrDefault("vi", excerpt) : excerpt;
+    }
+
+    public String getLocalizedContent(String languageCode) {
+        if (languageCode != null && contentI18n != null && contentI18n.containsKey(languageCode.toLowerCase())) {
+            String val = contentI18n.get(languageCode.toLowerCase());
+            if (val != null) return val;
+        }
+        return contentI18n != null ? contentI18n.getOrDefault("vi", content) : content;
+    }
+
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 

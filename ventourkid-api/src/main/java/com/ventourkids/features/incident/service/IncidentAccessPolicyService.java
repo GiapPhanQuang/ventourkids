@@ -60,6 +60,31 @@ public class IncidentAccessPolicyService {
                 HttpStatus.FORBIDDEN);
     }
 
+    /**
+     * New field reports are blocked once the operation plan is COMPLETED
+     * (post-tour grace is view-only for guides/teachers).
+     */
+    public void assertCanCreateReportOnTour(UUID actorId, TourContext tour) {
+        assertCanReportOnTour(actorId, tour);
+        assertOperationPlanAllowsNewIncidents(tour);
+    }
+
+    private void assertOperationPlanAllowsNewIncidents(TourContext tour) {
+        if (tour == null || tour.operationPlanId() == null) {
+            return;
+        }
+        String status = jdbcTemplate.query(
+                "SELECT status FROM operation_plans WHERE id = ?",
+                rs -> rs.next() ? rs.getString(1) : null,
+                tour.operationPlanId());
+        if (status != null && "COMPLETED".equalsIgnoreCase(status.trim())) {
+            throw new AppException(
+                    "INC_TOUR_COMPLETED",
+                    "Cannot create incident reports after the tour is completed",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
     public void assertCanViewTour(UUID actorId, TourContext tour) {
         requireActor(actorId);
         if (tour == null || tour.bookingId() == null) {

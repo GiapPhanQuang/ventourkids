@@ -24,6 +24,7 @@ class MediaTimelinePage extends ConsumerStatefulWidget {
     this.studentId,
     this.studentName,
     this.activityId,
+    this.readOnlyUpload = false,
   });
 
   final String tourId;
@@ -31,12 +32,16 @@ class MediaTimelinePage extends ConsumerStatefulWidget {
   final String? studentName;
   final String? activityId;
 
+  /// When true (tour COMPLETED / history), capture & upload are locked; view-only.
+  final bool readOnlyUpload;
+
   @override
   ConsumerState<MediaTimelinePage> createState() => _MediaTimelinePageState();
 }
 
 class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
-  static const _filters = ['ALL', 'PHOTOS', 'VIDEOS'];
+  static const _parentFilters = ['ALL', 'MY_CHILD', 'PHOTOS', 'VIDEOS'];
+  static const _staffFilters = ['ALL', 'PHOTOS', 'VIDEOS'];
   static const _allowedMediaExtensions = [
     'jpg',
     'jpeg',
@@ -48,8 +53,11 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   ];
   final _picker = ImagePicker();
   final _tourIdController = TextEditingController();
+  final _activityIdFilterController = TextEditingController();
+  final _studentNameController = TextEditingController();
+  final _searchController = TextEditingController();
   final _captionController = TextEditingController();
-  Timer? _reloadDebounce;
+  Timer? _studentSearchDebounce;
   String _filter = 'ALL';
   late Future<List<TourMediaItem>> _future;
   bool _uploading = false;
@@ -59,8 +67,46 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   String? _selectedCheckpointId;
   String? _selectedActivityId;
   List<_SelectedMediaFile> _selectedFiles = const [];
+  String? _userRole;
+
+  String? get _linkedStudentId {
+    final value = widget.studentId?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  String? get _linkedStudentName {
+    final value = widget.studentName?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  bool get _isFieldStaff {
+    final role = (_userRole ?? '').toUpperCase();
+    return role == 'TOUR_GUIDE' || role == 'TEACHER';
+  }
+
+  /// Parent filter "Con của tôi" — ẩn với HDV/GV (trừ khi mở kèm studentId từ luồng phụ huynh).
+  bool get _showMyChildFilter {
+    if (!_isFieldStaff) return true;
+    return _linkedStudentId != null;
+  }
+
+  List<String> get _filters =>
+      _showMyChildFilter ? _parentFilters : _staffFilters;
+
+  bool get _uploadsEnabled => !widget.readOnlyUpload;
+
+  String get _fallbackRoute {
+    final role = (_userRole ?? '').toUpperCase();
+    if (role == 'TOUR_GUIDE' || role == 'TEACHER') {
+      return '/guide/dashboard';
+    }
+    return '/parent/dashboard';
+  }
 
   String get _activeTourId => _tourIdController.text.trim();
+  String get _activityFilterId => _activityIdFilterController.text.trim();
+  String get _studentFilterName => _studentNameController.text.trim();
+  String get _searchTerm => _searchController.text.trim().toLowerCase();
   bool get _hasValidTourId =>
       _isValidUuid(_activeTourId) && !_isZeroUuid(_activeTourId);
 
@@ -68,14 +114,46 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   void initState() {
     super.initState();
     _tourIdController.text = widget.tourId.trim();
+    final initialActivityId = widget.activityId?.trim();
+    if (initialActivityId != null && initialActivityId.isNotEmpty) {
+      _activityIdFilterController.text = initialActivityId;
+    }
+    final linkedStudentName = _linkedStudentName;
+    if (linkedStudentName != null) {
+      _studentNameController.text = linkedStudentName;
+    }
+    if (_showMyChildFilter &&
+        (_linkedStudentId != null || linkedStudentName != null)) {
+      _filter = 'MY_CHILD';
+    }
     _future = _load();
-    Future.microtask(_loadUploadContext);
+    Future.microtask(() async {
+      await _resolveUserRole();
+      if (!mounted) return;
+      await _loadUploadContext();
+    });
+  }
+
+  Future<void> _resolveUserRole() async {
+    final role = await ref.read(routeGuardsProvider).userRole;
+    if (!mounted) return;
+    setState(() {
+      _userRole = role;
+      // Role resolved after first frame — drop MY_CHILD if staff without linked child.
+      if (!_showMyChildFilter && _filter == 'MY_CHILD') {
+        _filter = 'ALL';
+        _future = _load();
+      }
+    });
   }
 
   @override
   void dispose() {
-    _reloadDebounce?.cancel();
+    _studentSearchDebounce?.cancel();
     _tourIdController.dispose();
+    _activityIdFilterController.dispose();
+    _studentNameController.dispose();
+    _searchController.dispose();
     _captionController.dispose();
     super.dispose();
   }
@@ -84,9 +162,22 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     if (!_hasValidTourId) {
       return Future.value(const []);
     }
+    if (_filter == 'MY_CHILD' &&
+        _linkedStudentId == null &&
+        _studentFilterName.isEmpty) {
+      return Future.value(const []);
+    }
     return ref
         .read(mediaRemoteDataSourceProvider)
-        .getTimeline(tourId: _activeTourId, filter: _filter);
+        .getTimeline(
+          tourId: _activeTourId,
+          activityId: _activityFilterId.isEmpty ? null : _activityFilterId,
+          filter: _filter,
+          studentId: _filter == 'MY_CHILD' ? _linkedStudentId : null,
+          studentName: _filter == 'MY_CHILD' && _studentFilterName.isNotEmpty
+              ? _studentFilterName
+              : null,
+        );
   }
 
   void _reload() {
@@ -95,9 +186,17 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     });
   }
 
+  void _scheduleStudentSearch() {
+    _studentSearchDebounce?.cancel();
+    _studentSearchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted || _filter != 'MY_CHILD') return;
+      _reload();
+    });
+  }
+
   void _scheduleTimelineReload({bool refreshUploadContext = false}) {
-    _reloadDebounce?.cancel();
-    _reloadDebounce = Timer(const Duration(milliseconds: 450), () {
+    _studentSearchDebounce?.cancel();
+    _studentSearchDebounce = Timer(const Duration(milliseconds: 450), () {
       if (!mounted) return;
       _reload();
       if (refreshUploadContext) {
@@ -106,26 +205,33 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
     });
   }
 
-  /// Gom media cùng group_id thành một bài đăng. Media cũ chưa có group_id thì
-  /// đứng riêng một bài, khoá theo chính id của nó.
-  List<_MediaPost> _groupIntoPosts(List<TourMediaItem> items) {
-    final byGroup = <String, List<TourMediaItem>>{};
-    for (final item in items) {
-      final key = item.groupId?.trim().isNotEmpty == true
-          ? 'group:${item.groupId!.trim()}'
-          : 'single:${item.id}';
-      byGroup.putIfAbsent(key, () => <TourMediaItem>[]).add(item);
-    }
-    final posts = byGroup.entries
-        .map((entry) => _MediaPost(key: entry.key, items: entry.value))
-        .toList();
-    posts.sort((left, right) {
-      final leftDate = left.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-      final rightDate =
-          right.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-      return rightDate.compareTo(leftDate);
-    });
-    return posts;
+  List<TourMediaItem> _applyLocalSearch(List<TourMediaItem> items) {
+    final activityId = _activityFilterId.toLowerCase();
+    final query = _searchTerm;
+    if (query.isEmpty && activityId.isEmpty) return items;
+    return items.where((item) {
+      if (activityId.isNotEmpty &&
+          item.activityId?.toLowerCase() != activityId) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      final values = <String?>[
+        item.caption,
+        item.tourId,
+        item.activityId,
+        item.checkpointId,
+        item.groupId,
+        item.mediaType,
+        item.faceProcessingStatus,
+        _dateLabel(item.createdAt),
+        ...item.faceMatches.map(
+          (match) => match.studentDisplayName ?? match.studentId ?? '',
+        ),
+      ];
+      return values.any(
+        (value) => value?.toLowerCase().contains(query) == true,
+      );
+    }).toList();
   }
 
   Future<void> _openMediaDetail(TourMediaItem item) async {
@@ -182,6 +288,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _pickGallery() async {
+    if (!_ensureUploadsEnabled()) return;
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: _allowedMediaExtensions,
@@ -213,16 +320,31 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _pickCamera() async {
+    if (!_ensureUploadsEnabled()) return;
     final file = await _picker.pickImage(source: ImageSource.camera);
     _selectXFile(file, isVideo: false);
   }
 
   Future<void> _recordVideo() async {
+    if (!_ensureUploadsEnabled()) return;
     final file = await _picker.pickVideo(
       source: ImageSource.camera,
       maxDuration: const Duration(minutes: 2),
     );
     _selectXFile(file, isVideo: true);
+  }
+
+  bool _ensureUploadsEnabled() {
+    if (_uploadsEnabled) return true;
+    if (!mounted) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Tour đã hoàn tất — chỉ xem thư viện. Không thể chụp/quay/tải media mới.',
+        ),
+      ),
+    );
+    return false;
   }
 
   void _selectXFile(XFile? file, {required bool isVideo}) {
@@ -272,6 +394,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
   }
 
   Future<void> _uploadSelectedFile() async {
+    if (!_ensureUploadsEnabled()) return;
     if (!_hasValidTourId) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -346,7 +469,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
         appBar: AppBar(
           leading: buildAppBackLeading(
             context,
-            fallbackRoute: '/parent/dashboard',
+            fallbackRoute: _fallbackRoute,
           ),
           title: const Text('Thư viện ảnh chuyến đi'),
           actions: [
@@ -389,7 +512,7 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
       builder: (context, snapshot) {
         final isWaiting = snapshot.connectionState == ConnectionState.waiting;
         final allItems = snapshot.data ?? const <TourMediaItem>[];
-        final posts = _groupIntoPosts(allItems);
+        final items = _applyLocalSearch(allItems);
         return RefreshIndicator(
           onRefresh: _refreshTimeline,
           child: CustomScrollView(
@@ -401,7 +524,16 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                   filters: _filters,
                   selected: _filter,
                   tourIdController: _tourIdController,
+                  activityIdFilterController: _activityIdFilterController,
+                  studentNameController: _studentNameController,
+                  searchController: _searchController,
                   captionController: _captionController,
+                  linkedStudentName: _linkedStudentName,
+                  hasLinkedStudent: _linkedStudentId != null,
+                  uploadsEnabled: _uploadsEnabled,
+                  myChildFilterLabel: (_userRole ?? '').toUpperCase() == 'TEACHER'
+                      ? 'Học sinh'
+                      : 'Con của tôi',
                   selectedFiles: _selectedFiles,
                   checkpoints: _checkpoints,
                   activities: _activities,
@@ -413,8 +545,11 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                     setState(() => _filter = value);
                     _reload();
                   },
+                  onStudentChanged: _scheduleStudentSearch,
+                  onSearchChanged: () => setState(() {}),
                   onTourChanged: () =>
                       _scheduleTimelineReload(refreshUploadContext: true),
+                  onActivityFilterChanged: _scheduleTimelineReload,
                   onCheckpointChanged: (value) =>
                       setState(() => _selectedCheckpointId = value),
                   onActivityChanged: (value) =>
@@ -434,14 +569,18 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
                   hasScrollBody: false,
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (posts.isEmpty)
-                const SliverFillRemaining(
+              else if (items.isEmpty)
+                SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(
                     child: Padding(
-                      padding: EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(24),
                       child: Text(
-                        'Chưa có ảnh nào trong chuyến đi này.',
+                        _filter == 'MY_CHILD' &&
+                                _linkedStudentId == null &&
+                                _studentFilterName.isEmpty
+                            ? 'Nhập tên học sinh để tìm ảnh đã được InsightFace nhận diện.'
+                            : 'Chưa có ảnh nào trong chuyến đi này.',
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -450,12 +589,18 @@ class _MediaTimelinePageState extends ConsumerState<MediaTimelinePage> {
               else
                 SliverPadding(
                   padding: const EdgeInsets.all(16),
-                  sliver: SliverList.separated(
-                    itemCount: posts.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) => _MediaPostCard(
-                      post: posts[index],
-                      onOpenItem: _openMediaDetail,
+                  sliver: SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 240,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.78,
+                        ),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) => _MediaTile(
+                      item: items[index],
+                      onTap: () => _openMediaDetail(items[index]),
                     ),
                   ),
                 ),
@@ -472,7 +617,14 @@ class _Toolbar extends StatelessWidget {
     required this.filters,
     required this.selected,
     required this.tourIdController,
+    required this.activityIdFilterController,
+    required this.studentNameController,
+    required this.searchController,
     required this.captionController,
+    required this.linkedStudentName,
+    required this.hasLinkedStudent,
+    required this.uploadsEnabled,
+    required this.myChildFilterLabel,
     required this.selectedFiles,
     required this.checkpoints,
     required this.activities,
@@ -481,7 +633,10 @@ class _Toolbar extends StatelessWidget {
     required this.uploading,
     required this.loadingUploadContext,
     required this.onFilterChanged,
+    required this.onStudentChanged,
+    required this.onSearchChanged,
     required this.onTourChanged,
+    required this.onActivityFilterChanged,
     required this.onCheckpointChanged,
     required this.onActivityChanged,
     required this.onRefreshUploadContext,
@@ -496,7 +651,14 @@ class _Toolbar extends StatelessWidget {
   final List<String> filters;
   final String selected;
   final TextEditingController tourIdController;
+  final TextEditingController activityIdFilterController;
+  final TextEditingController studentNameController;
+  final TextEditingController searchController;
   final TextEditingController captionController;
+  final String? linkedStudentName;
+  final bool hasLinkedStudent;
+  final bool uploadsEnabled;
+  final String myChildFilterLabel;
   final List<_SelectedMediaFile> selectedFiles;
   final List<AttendanceCheckpoint> checkpoints;
   final List<MediaActivityRecord> activities;
@@ -505,7 +667,10 @@ class _Toolbar extends StatelessWidget {
   final bool uploading;
   final bool loadingUploadContext;
   final ValueChanged<String> onFilterChanged;
+  final VoidCallback onStudentChanged;
+  final VoidCallback onSearchChanged;
   final VoidCallback onTourChanged;
+  final VoidCallback onActivityFilterChanged;
   final ValueChanged<String?> onCheckpointChanged;
   final ValueChanged<String?> onActivityChanged;
   final VoidCallback onRefreshUploadContext;
@@ -518,6 +683,7 @@ class _Toolbar extends StatelessWidget {
 
   String _filterLabel(String filter) => switch (filter) {
     'ALL' => 'Tất cả',
+    'MY_CHILD' => myChildFilterLabel,
     'PHOTOS' => 'Ảnh',
     'VIDEOS' => 'Video',
     _ => filter,
@@ -561,6 +727,42 @@ class _Toolbar extends StatelessWidget {
                   .toList(),
             ),
           ),
+          if (selected == 'MY_CHILD' &&
+              hasLinkedStudent &&
+              linkedStudentName != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Chip(
+                avatar: const Icon(Icons.verified_user_outlined, size: 18),
+                label: Text(linkedStudentName!),
+              ),
+            ),
+          ],
+          if (selected == 'MY_CHILD' && !hasLinkedStudent) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: studentNameController,
+              decoration: const InputDecoration(
+                labelText: 'Tên học sinh',
+                helperText:
+                    'Tự tìm trong các ảnh đã được InsightFace nhận diện.',
+                prefixIcon: Icon(Icons.face_retouching_natural_outlined),
+                suffixIcon: Icon(Icons.search_rounded),
+              ),
+              onChanged: (_) => onStudentChanged(),
+              onSubmitted: (_) => onStudentChanged(),
+            ),
+          ],
+          const SizedBox(height: 10),
+          TextField(
+            controller: searchController,
+            decoration: const InputDecoration(
+              labelText: 'Tìm media',
+              prefixIcon: Icon(Icons.search_rounded),
+            ),
+            onChanged: (_) => onSearchChanged(),
+          ),
           const SizedBox(height: 6),
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -586,6 +788,16 @@ class _Toolbar extends StatelessWidget {
                   ),
                   onChanged: (_) => onTourChanged(),
                   onSubmitted: (_) => onTourChanged(),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: activityIdFilterController,
+                  decoration: const InputDecoration(
+                    labelText: 'Activity ID',
+                    prefixIcon: Icon(Icons.directions_run_outlined),
+                  ),
+                  onChanged: (_) => onActivityFilterChanged(),
+                  onSubmitted: (_) => onActivityFilterChanged(),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -693,7 +905,38 @@ class _Toolbar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          if (selectedFiles.isNotEmpty) ...[
+          if (!uploadsEnabled) ...[
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.neutral100,
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                border: Border.all(color: AppTheme.neutral200),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 20,
+                    color: AppTheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Tour đã hoàn tất — thư viện chỉ xem. Không thể chụp ảnh, quay video hay tải media mới.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (selectedFiles.isNotEmpty && uploadsEnabled) ...[
             Row(
               children: [
                 Expanded(
@@ -725,297 +968,56 @@ class _Toolbar extends StatelessWidget {
             ),
             const SizedBox(height: 10),
           ],
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: uploading ? null : onPickGallery,
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Thư viện'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: uploading ? null : onPickCamera,
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('Chụp ảnh'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: uploading ? null : onRecordVideo,
-              icon: const Icon(Icons.videocam_outlined),
-              label: const Text('Quay video'),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: uploading || selectedFiles.isEmpty ? null : onUpload,
-              icon: uploading
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.cloud_upload_outlined),
-              label: Text(
-                uploading
-                    ? 'Đang tải ${selectedFiles.length} mục...'
-                    : selectedFiles.isEmpty
-                    ? 'Tải media lên'
-                    : 'Tải lên ${selectedFiles.length} mục',
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Một bài đăng = các media cùng group_id, tức cùng một lần tải lên.
-class _MediaPost {
-  _MediaPost({required this.key, required List<TourMediaItem> items})
-    : items = [...items]..sort((left, right) {
-        final leftDate =
-            left.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final rightDate =
-            right.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-        return leftDate.compareTo(rightDate);
-      });
-
-  final String key;
-  final List<TourMediaItem> items;
-
-  DateTime? get createdAt => items.first.createdAt;
-
-  String? get caption {
-    for (final item in items) {
-      final value = item.caption?.trim();
-      if (value != null && value.isNotEmpty) return value;
-    }
-    return null;
-  }
-
-  int get photoCount =>
-      items.where((item) => item.mediaType.toUpperCase() != 'VIDEO').length;
-
-  int get videoCount =>
-      items.where((item) => item.mediaType.toUpperCase() == 'VIDEO').length;
-
-  /// Tên các học sinh được nhận diện trong cả bài đăng, không lặp.
-  List<String> get studentNames {
-    final names = <String>{};
-    for (final item in items) {
-      for (final match in item.faceMatches) {
-        final name = match.studentDisplayName?.trim();
-        if (name != null && name.isNotEmpty) names.add(name);
-      }
-    }
-    return names.toList();
-  }
-}
-
-class _MediaPostCard extends StatelessWidget {
-  const _MediaPostCard({required this.post, required this.onOpenItem});
-
-  final _MediaPost post;
-  final ValueChanged<TourMediaItem> onOpenItem;
-
-  String get _countLabel {
-    final parts = <String>[];
-    if (post.photoCount > 0) parts.add('${post.photoCount} ảnh');
-    if (post.videoCount > 0) parts.add('${post.videoCount} video');
-    return parts.join(' · ');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final students = post.studentNames;
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-        border: Border.all(color: AppTheme.neutral200),
-        boxShadow: AppTheme.shadowSm,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _MediaPostGallery(post: post, onOpenItem: onOpenItem),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (uploadsEnabled) ...[
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        post.caption ?? 'Bài đăng chuyến đi',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _dateLabel(post.createdAt),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppTheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: uploading ? null : onPickGallery,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Thư viện'),
+                  ),
                 ),
-                if (_countLabel.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    _countLabel,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppTheme.onSurfaceVariant,
-                    ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: uploading ? null : onPickCamera,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Chụp ảnh'),
                   ),
-                ],
-                if (students.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: students
-                        .map(
-                          (name) => Chip(
-                            visualDensity: VisualDensity.compact,
-                            avatar: const Icon(
-                              Icons.face_retouching_natural_outlined,
-                              size: 16,
-                            ),
-                            label: Text(name),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ],
+                ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Ảnh bìa lớn khi bài chỉ có 1 media; nhiều media thì xếp lưới xem trước.
-class _MediaPostGallery extends StatelessWidget {
-  const _MediaPostGallery({required this.post, required this.onOpenItem});
-
-  final _MediaPost post;
-  final ValueChanged<TourMediaItem> onOpenItem;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = post.items;
-    if (items.length == 1) {
-      return AspectRatio(
-        aspectRatio: 4 / 3,
-        child: _MediaThumb(
-          item: items.first,
-          onTap: () => onOpenItem(items.first),
-        ),
-      );
-    }
-    final preview = items.take(4).toList();
-    final remaining = items.length - preview.length;
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 2,
-        crossAxisSpacing: 2,
-      ),
-      itemCount: preview.length,
-      itemBuilder: (context, index) {
-        final item = preview[index];
-        final isLast = index == preview.length - 1 && remaining > 0;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            _MediaThumb(item: item, onTap: () => onOpenItem(item)),
-            if (isLast)
-              IgnorePointer(
-                child: ColoredBox(
-                  color: Colors.black54,
-                  child: Center(
-                    child: Text(
-                      '+$remaining',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: uploading ? null : onRecordVideo,
+                icon: const Icon(Icons.videocam_outlined),
+                label: const Text('Quay video'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: uploading || selectedFiles.isEmpty ? null : onUpload,
+                icon: uploading
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_upload_outlined),
+                label: Text(
+                  uploading
+                      ? 'Đang tải ${selectedFiles.length} mục...'
+                      : selectedFiles.isEmpty
+                      ? 'Tải media lên'
+                      : 'Tải lên ${selectedFiles.length} mục',
                 ),
               ),
+            ),
           ],
-        );
-      },
-    );
-  }
-}
-
-class _MediaThumb extends StatelessWidget {
-  const _MediaThumb({required this.item, required this.onTap});
-
-  final TourMediaItem item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = resolveMediaUrl(item.fileUrl);
-    final isVideo = item.mediaType.toUpperCase() == 'VIDEO';
-    return InkWell(
-      onTap: onTap,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (!isVideo && isViewableMediaUrl(url))
-            Image.network(
-              url,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) =>
-                  progress == null ? child : const _ImageLoading(),
-              errorBuilder: (context, error, stackTrace) =>
-                  const _ImageFallback(),
-            )
-          else
-            const ColoredBox(
-              color: Colors.black12,
-              child: Icon(Icons.play_circle_outline_rounded, size: 40),
-            ),
-          if (isVideo)
-            const IgnorePointer(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Padding(
-                  padding: EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.videocam_rounded,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -1585,6 +1587,129 @@ class _FaceBoxPainter extends CustomPainter {
   bool shouldRepaint(covariant _FaceBoxPainter oldDelegate) {
     return oldDelegate.matches != matches || oldDelegate.imageSize != imageSize;
   }
+}
+
+class _MediaTile extends StatelessWidget {
+  const _MediaTile({required this.item, required this.onTap});
+
+  final TourMediaItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bestMatch = item.faceMatches.isEmpty ? null : item.faceMatches.first;
+    final imageUrl = resolveMediaUrl(item.fileUrl);
+    return Material(
+      color: AppTheme.surfaceLowest,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppTheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: item.mediaType == 'VIDEO'
+                    ? const ColoredBox(
+                        color: Colors.black12,
+                        child: Icon(
+                          Icons.play_circle_outline_rounded,
+                          size: 48,
+                        ),
+                      )
+                    : isViewableMediaUrl(imageUrl)
+                    ? Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) {
+                          if (progress == null) return child;
+                          return const _ImageLoading();
+                        },
+                        errorBuilder: (context, error, stackTrace) =>
+                            const _ImageFallback(),
+                      )
+                    : const _ImageFallback(),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.caption?.isNotEmpty == true
+                          ? item.caption!
+                          : item.mediaType == 'VIDEO'
+                          ? 'Video chuyến đi'
+                          : 'Ảnh chuyến đi',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      bestMatch == null
+                          ? _faceStatusLabel(item.faceProcessingStatus)
+                          : '${bestMatch.studentDisplayName ?? bestMatch.studentId} ${(bestMatch.confidence * 100).round()}%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(
+                          item.interactions.likedByCurrentUser
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 16,
+                          color: item.interactions.likedByCurrentUser
+                              ? AppTheme.accentRed
+                              : AppTheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${item.interactions.likeCount}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppTheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(width: 10),
+                        const Icon(
+                          Icons.mode_comment_outlined,
+                          size: 16,
+                          color: AppTheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${item.interactions.commentCount}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: AppTheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _faceStatusLabel(String status) => switch (status) {
+    'PROCESSING' => 'Đang phân loại khuôn mặt',
+    'COMPLETED' => 'Đã phân loại khuôn mặt',
+    'FAILED' => 'Không phân loại được khuôn mặt',
+    _ => 'Chưa yêu cầu phân loại',
+  };
 }
 
 class _ImageLoading extends StatelessWidget {

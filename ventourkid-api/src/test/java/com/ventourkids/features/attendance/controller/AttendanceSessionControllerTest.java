@@ -44,11 +44,14 @@ class AttendanceSessionControllerTest {
                 UUID.randomUUID(),
                 "Zoo field trip",
                 "IN_PROGRESS",
-                "ONGOING",
                 LocalDate.parse("2026-08-02"),
                 UUID.randomUUID(),
                 "Sunrise School",
-                32);
+                32,
+                "ONGOING",
+                "IN_PROGRESS",
+                null,
+                null);
         when(attendanceSessionService.listActiveTours(actorId)).thenReturn(List.of(tour));
 
         ApiResponse<List<ActiveAttendanceTourResponse>> response = controller.listActiveTours(authentication(actorId));
@@ -57,6 +60,56 @@ class AttendanceSessionControllerTest {
         assertThat(response.message()).isEqualTo("Active attendance tours retrieved");
         assertThat(response.data()).containsExactly(tour);
         verify(attendanceSessionService).listActiveTours(actorId);
+    }
+
+    @Test
+    void listUpcomingToursDelegatesWithDays() {
+        UUID actorId = UUID.randomUUID();
+        ActiveAttendanceTourResponse tour = new ActiveAttendanceTourResponse(
+                UUID.randomUUID(),
+                "Museum trip",
+                "CONFIRMED",
+                LocalDate.parse("2026-08-20"),
+                UUID.randomUUID(),
+                "Sunrise School",
+                20,
+                "CONFIRMED",
+                "READY",
+                null,
+                null);
+        when(attendanceSessionService.listUpcomingTours(actorId, 30)).thenReturn(List.of(tour));
+
+        ApiResponse<List<ActiveAttendanceTourResponse>> response =
+                controller.listUpcomingTours(30, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Upcoming attendance tours retrieved");
+        assertThat(response.data()).containsExactly(tour);
+        verify(attendanceSessionService).listUpcomingTours(actorId, 30);
+    }
+
+    @Test
+    void listTourHistoryDelegatesWithDays() {
+        UUID actorId = UUID.randomUUID();
+        ActiveAttendanceTourResponse tour = new ActiveAttendanceTourResponse(
+                UUID.randomUUID(),
+                "Past trip",
+                "COMPLETED",
+                LocalDate.parse("2026-07-20"),
+                UUID.randomUUID(),
+                "Sunrise School",
+                18,
+                "COMPLETED",
+                "COMPLETED",
+                "COMPLETED",
+                Instant.parse("2026-07-20T15:00:00Z"));
+        when(attendanceSessionService.listTourHistory(actorId, 30)).thenReturn(List.of(tour));
+
+        ApiResponse<List<ActiveAttendanceTourResponse>> response =
+                controller.listTourHistory(30, authentication(actorId));
+
+        assertThat(response.message()).isEqualTo("Tour history retrieved");
+        assertThat(response.data()).containsExactly(tour);
+        verify(attendanceSessionService).listTourHistory(actorId, 30);
     }
 
     @Test

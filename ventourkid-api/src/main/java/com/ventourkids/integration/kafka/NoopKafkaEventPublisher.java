@@ -82,4 +82,9 @@ public class NoopKafkaEventPublisher extends KafkaEventPublisher {
         log.trace("[Kafka-NOOP] trackingEvent skipped: {}", eventType);
     }
 
+    @Override
+    public void publishConsentEvent(String eventType, Object payload) {
+        log.trace("[Kafka-NOOP] consentEvent skipped: {}", eventType);
+    }
+
 }

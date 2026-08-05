@@ -20,6 +20,7 @@ import ProfilePage from '../features/profile/pages/ProfilePage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
 import ModulePlaceholderPage from '../shared/components/ModulePlaceholderPage'
 import LandingPage from '../shared/landing/pages/LandingPage'
+import ContactPage from '../shared/landing/pages/ContactPage'
 import StudentRosterPage from '../features/roster/pages/StudentRosterPage'
 import LiveOperationsPage from '../features/livestream/pages/LiveOperationsPage'
 import LivestreamViewerPage from '../features/livestream/pages/LivestreamViewerPage'
@@ -36,6 +37,7 @@ import RolePermissionManagementPage from '../management/admin/pages/RolePermissi
 import SessionManagementPage from '../management/admin/pages/SessionManagementPage'
 import SystemPoliciesPage from '../management/admin/pages/SystemPoliciesPage'
 import AiChatbotManagementPage from '../management/admin/pages/AiChatbotManagementPage'
+import ContactSiteManagementPage from '../management/admin/pages/ContactSiteManagementPage'
 import MediaManagementPage from '../management/admin/pages/MediaManagementPage'
 import MediaReviewPage from '../management/admin/pages/MediaReviewPage'
 import AiKnowledgeChunksPage from '../management/admin/pages/AiKnowledgeChunksPage'
@@ -47,6 +49,9 @@ import SalesBookingDetailPage from '../features/booking/pages/sales/BookingDetai
 import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPage'
 import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
 import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
+import ContractRevenuePage from '../features/booking/pages/sales/ContractRevenuePage'
+import SalesAnalyticsPage from '../features/analytics/pages/SalesAnalyticsPage'
+import TourManagerAnalyticsPage from '../features/analytics/pages/TourManagerAnalyticsPage'
 import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
 import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
@@ -125,6 +130,10 @@ export const router = createBrowserRouter([
       {
         path: '/home',
         element: <LandingPage />,
+      },
+      {
+        path: '/contact',
+        element: <ContactPage />,
       },
       {
         path: '/login',
@@ -211,9 +220,26 @@ export const router = createBrowserRouter([
               { path: '/sales/bookings/:id/proposal/new', element: requirePerm(<CreateProposalPage />, PERMISSIONS.BOOKING_MANAGE) },
               { path: '/sales/bookings/:id/contract/upload', element: requirePerm(<UploadContractPage />, PERMISSIONS.CONTRACT_MANAGE) },
               { path: '/sales/contracts/:contractId/submit', element: requirePerm(<SubmitApprovalPage />, PERMISSIONS.CONTRACT_MANAGE) },
+              { path: '/sales/contract-revenue', element: requirePerm(<ContractRevenuePage />, PERMISSIONS.CONTRACT_MANAGE) },
+              {
+                path: '/sales/analytics',
+                element: requirePerm(
+                  <SalesAnalyticsPage />,
+                  PERMISSIONS.CONTRACT_MANAGE,
+                  PERMISSIONS.BOOKING_VIEW,
+                ),
+              },
               // === Booking feature (MF02) — Tour Manager contract review ===
               { path: '/tour-manager/contracts', element: requirePerm(<PendingContractsPage />, PERMISSIONS.CONTRACT_APPROVE) },
               { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },
+              {
+                path: '/tour-manager/analytics',
+                element: requirePerm(
+                  <TourManagerAnalyticsPage />,
+                  PERMISSIONS.OPERATIONPLAN_VIEW,
+                  PERMISSIONS.OPERATIONPLAN_APPROVE,
+                ),
+              },
               // === Incident Management (Epic 17) ===
               { path: '/tour-manager/incidents', element: requirePerm(<IncidentManagementPage />, PERMISSIONS.INCIDENT_MANAGE) },
               { path: '/tour-manager/incidents/statistics', element: requirePerm(<IncidentStatisticsPage />, PERMISSIONS.INCIDENT_MANAGE) },
@@ -277,6 +303,10 @@ export const router = createBrowserRouter([
               {
                 path: '/management/system-policies',
                 element: adminOnly(<SystemPoliciesPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
+              },
+              {
+                path: '/management/contact-site',
+                element: adminOnly(<ContactSiteManagementPage />, PERMISSIONS.SYSTEM_POLICY_MANAGE),
               },
               {
                 path: '/management/ai-assistant',

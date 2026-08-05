@@ -1,6 +1,8 @@
 package com.ventourkids.features.booking.service;
 
+import com.ventourkids.features.booking.dto.ConfirmContractAmountsRequest;
 import com.ventourkids.features.booking.dto.ContractResponse;
+import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
 import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
 import com.ventourkids.features.booking.entity.ContractStatus;
 import org.springframework.web.multipart.MultipartFile;
@@ -10,7 +12,7 @@ import java.util.UUID;
 
 /**
  * Vòng đời hợp đồng rút gọn:
- * shell (APPROVED_FOR_SIGNING) → attachSignedFile → SIGNED → finalize.
+ * shell (APPROVED_FOR_SIGNING) → attachSignedFile → extract/confirm amounts → finalize.
  * API legacy template/submitReview/approve vẫn giữ cho dữ liệu cũ.
  */
 public interface ContractService {
@@ -34,12 +36,23 @@ public interface ContractService {
     ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
             java.util.Set<String> actorRoles, UUID actorAccountId);
 
+    /** VietOCR local assist — đọc tổng/cọc từ PDF đã ký (gợi ý, chưa ghi doanh thu). */
+    ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,
+            UUID actorAccountId);
+
+    /** Sales xác nhận số tiền — nguồn sự thật trước finalize. */
+    ContractResponse confirmAmounts(UUID contractId, ConfirmContractAmountsRequest request, UUID salesProfileId,
+            UUID actorAccountId);
+
     /**
-     * Hoàn tất hợp đồng SIGNED. Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
+     * Hoàn tất hợp đồng SIGNED (yêu cầu đã confirm amounts). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
      * (contract-as-acceptance) → PROPOSAL_ACCEPTED rồi TOUR_CONFIRMED; kênh ONLINE: TOUR_CONFIRMED.
-     * Cả hai: tạo OperationPlan (BR-30, idempotent).
+     * Ghi nhận doanh thu = confirmed_total_amount.
      */
     ContractResponse finalizeSignedContract(UUID contractId, UUID salesProfileId, UUID actorAccountId);
+
+    /** Doanh thu từ hợp đồng đã finalize (revenue_recognized_at not null). */
+    List<ContractRevenueItemResponse> listRecognizedRevenue();
 
     /** TM duyệt NỘI DUNG trước ký: PENDING_REVIEW → APPROVED_FOR_SIGNING. */
     ContractResponse approve(UUID contractId, UUID tourManagerProfileId, UUID actorAccountId);

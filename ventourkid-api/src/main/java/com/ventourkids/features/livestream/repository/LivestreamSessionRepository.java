@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
 
 /**
  * Repository truy cập dữ liệu cho {@link LivestreamSession}.
@@ -104,4 +105,31 @@ public interface LivestreamSessionRepository extends JpaRepository<LivestreamSes
      */
     @Query("SELECT s FROM LivestreamSession s WHERE s.status = :status AND s.s3Url IS NOT NULL ORDER BY s.endedAt DESC")
     List<LivestreamSession> findRecentEndedWithRecording(LivestreamStatus status, Pageable pageable);
+
+    @Query("""
+            SELECT s FROM LivestreamSession s
+            WHERE s.tourId = :tourId
+              AND s.s3Url IS NOT NULL
+              AND s.recordingRetentionExpiresAt IS NOT NULL
+              AND s.recordingRetentionExpiresAt <= :now
+            """)
+    List<LivestreamSession> findExpiredRecordingsByTourId(
+            @org.springframework.data.repository.query.Param("tourId") UUID tourId,
+            @org.springframework.data.repository.query.Param("now") Instant now);
+
+    @Query("""
+            SELECT s FROM LivestreamSession s
+            WHERE s.tourId = :tourId
+              AND s.s3Url IS NOT NULL
+            """)
+    List<LivestreamSession> findAllByTourIdWithRecording(
+            @org.springframework.data.repository.query.Param("tourId") UUID tourId);
+
+    @Query("""
+            SELECT s FROM LivestreamSession s
+            WHERE s.s3Url IS NOT NULL
+              AND s.recordingRetentionExpiresAt IS NOT NULL
+              AND s.recordingRetentionExpiresAt <= :now
+            """)
+    List<LivestreamSession> findExpiredRecordings(@org.springframework.data.repository.query.Param("now") Instant now);
 }
