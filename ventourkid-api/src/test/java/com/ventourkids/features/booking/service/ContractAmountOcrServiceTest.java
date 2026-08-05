@@ -1,8 +1,8 @@
 package com.ventourkids.features.booking.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ventourkids.integration.openai.OpenAiChatClient;
-import com.ventourkids.integration.openai.OpenAiProperties;
+import com.ventourkids.features.booking.config.ContractOcrProperties;
+import com.ventourkids.integration.vietocr.VietOcrClient;
+import com.ventourkids.integration.vietocr.VietOcrExtractAmountsResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -10,42 +10,76 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class ContractAmountOcrServiceTest {
 
-    @Mock OpenAiChatClient openAiChatClient;
+    @Mock VietOcrClient vietOcrClient;
 
     private ContractAmountOcrService service;
 
     @BeforeEach
     void setUp() {
-        OpenAiProperties properties = new OpenAiProperties("sk-test", "https://api.openai.com",
-                "text-embedding-3-small", "gpt-4o-mini", 60);
-        service = new ContractAmountOcrService(openAiChatClient, properties, new ObjectMapper());
+        ContractOcrProperties properties = new ContractOcrProperties(
+                "vietocr",
+                "http://localhost:8089",
+                "http://vietocr:8089",
+                "",
+                "",
+                120,
+                2,
+                80,
+                144f);
+        service = new ContractAmountOcrService(properties, vietOcrClient);
     }
 
     @Test
-    void parseResult_readsJsonAmounts() {
-        ContractAmountOcrService.ExtractionResult result = service.parseResult(
-                "{\"totalAmount\":15000000,\"depositAmount\":4500000,\"currency\":\"VND\",\"confidence\":0.91}",
-                "TEXT");
+    void mapResponse_readsVietOcrPayload() {
+        VietOcrExtractAmountsResponse response = new VietOcrExtractAmountsResponse(
+                "vietocr",
+                "TEXT",
+                new BigDecimal("15000000"),
+                new BigDecimal("4500000"),
+                "VND",
+                new BigDecimal("0.91"),
+                "tổng giá trị 15.000.000",
+                0,
+                Map.of("proposalTotal", 15000000),
+                List.of("total_keyword:tổng giá trị"));
+
+        ContractAmountOcrService.ExtractionResult result = service.mapResponse(
+                response,
+                new BigDecimal("15000000"),
+                new BigDecimal("4500000"));
 
         assertThat(result.totalAmount()).isEqualByComparingTo("15000000");
         assertThat(result.depositAmount()).isEqualByComparingTo("4500000");
         assertThat(result.currency()).isEqualTo("VND");
         assertThat(result.confidence()).isEqualByComparingTo("0.91");
+        assertThat(result.rawJson()).containsEntry("engine", "vietocr");
     }
 
     @Test
-    void parseResult_unwrapsMarkdownFence() {
-        ContractAmountOcrService.ExtractionResult result = service.parseResult(
-                "```json\n{\"totalAmount\":1000,\"depositAmount\":null,\"currency\":\"VND\",\"confidence\":0.4}\n```",
-                "VISION");
+    void extract_whenEngineOff_returnsProposalWithoutCallingClient() {
+        ContractOcrProperties offProperties = new ContractOcrProperties(
+                "off", "", "", "", "", 120, 2, 80, 144f);
+        ContractAmountOcrService offService = new ContractAmountOcrService(offProperties, vietOcrClient);
 
-        assertThat(result.totalAmount()).isEqualByComparingTo(BigDecimal.valueOf(1000));
-        assertThat(result.depositAmount()).isNull();
+        ContractAmountOcrService.ExtractionResult result = offService.extract(
+                new byte[] {1, 2, 3},
+                new BigDecimal("10000000"),
+                new BigDecimal("2000000"));
+
+        assertThat(result.totalAmount()).isEqualByComparingTo("10000000");
+        assertThat(result.depositAmount()).isEqualByComparingTo("2000000");
+        assertThat(result.rawJson()).containsEntry("engine", "off");
+        verify(vietOcrClient, never()).extractAmounts(any(), any(), any(), any());
     }
 }

@@ -84,7 +84,7 @@ function SubmitApprovalPage() {
         }
       } catch (error) {
         if (!cancelled) {
-          toast.warning(error?.message || 'Không quét được OCR — nhập tay tổng giá trị.')
+          toast.warning(error?.message || 'Không quét được VietOCR — nhập tay tổng giá trị.')
         }
       } finally {
         if (!cancelled) setExtracting(false)
@@ -111,7 +111,7 @@ function SubmitApprovalPage() {
       syncAmountInputs(updated)
       toast.success('Đã quét lại số tiền từ PDF.')
     } catch (error) {
-      toast.error(error?.message || 'Quét OCR thất bại.')
+      toast.error(error?.message || 'Quét VietOCR thất bại.')
     } finally {
       setExtracting(false)
     }
@@ -201,17 +201,17 @@ function SubmitApprovalPage() {
               <div>
                 <p className="text-sm font-semibold text-slate-900">Số tiền hợp đồng</p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  OCR chỉ là gợi ý. Giá trị đề xuất: tổng {formatMoney(contract.totalValue)} · cọc{' '}
+                  VietOCR (nội bộ) chỉ là gợi ý. Giá trị đề xuất: tổng {formatMoney(contract.totalValue)} · cọc{' '}
                   {formatMoney(contract.proposalDepositAmount)}.
                 </p>
               </div>
               <Button size="sm" variant="outline" icon={<ScanSearch size={14} />} disabled={extracting} onClick={handleExtract}>
-                {extracting ? 'Đang quét…' : 'Quét OCR'}
+                {extracting ? 'Đang quét…' : 'Quét VietOCR'}
               </Button>
             </div>
             {contract.ocrExtractedAt ? (
               <p className="text-[11px] text-slate-500">
-                OCR: tổng {formatMoney(contract.ocrTotalAmount)} · cọc {formatMoney(contract.ocrDepositAmount)}
+                VietOCR: tổng {formatMoney(contract.ocrTotalAmount)} · cọc {formatMoney(contract.ocrDepositAmount)}
                 {contract.ocrConfidence != null ? ` · tin cậy ${(Number(contract.ocrConfidence) * 100).toFixed(0)}%` : ''}
               </p>
             ) : extracting ? (

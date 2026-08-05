@@ -147,7 +147,7 @@ export async function finalizeContract(contractId) {
   return unwrap(response)
 }
 
-/** OpenAI OCR — gợi ý tổng/cọc từ PDF đã ký. */
+/** VietOCR local service — gợi ý tổng/cọc từ PDF đã ký. */
 export async function extractContractAmounts(contractId) {
   const response = await axiosClient.post(`/v1/contracts/${contractId}/extract-amounts`)
   return unwrap(response)

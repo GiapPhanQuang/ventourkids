@@ -36,7 +36,7 @@ public interface ContractService {
     ContractResponse attachSignedFile(UUID contractId, MultipartFile file, UUID actorProfileId,
             java.util.Set<String> actorRoles, UUID actorAccountId);
 
-    /** OpenAI OCR assist — đọc tổng/cọc từ PDF đã ký (gợi ý, chưa ghi doanh thu). */
+    /** VietOCR local assist — đọc tổng/cọc từ PDF đã ký (gợi ý, chưa ghi doanh thu). */
     ContractResponse extractAmounts(UUID contractId, UUID actorProfileId, java.util.Set<String> actorRoles,
             UUID actorAccountId);
 
