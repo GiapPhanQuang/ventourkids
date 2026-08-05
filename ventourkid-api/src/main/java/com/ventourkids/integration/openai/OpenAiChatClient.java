@@ -64,6 +64,43 @@ public class OpenAiChatClient {
         }
     }
 
+    /**
+     * Multimodal chat for Vision OCR (e.g. contract page images as PNG base64).
+     * @param imagePngBase64 list of base64-encoded PNG pages (no data: prefix)
+     */
+    public String generateWithImages(String systemPrompt, String userPrompt, List<String> imagePngBase64) {
+        requireConfigured();
+        try {
+            List<dev.langchain4j.data.message.Content> parts = new ArrayList<>();
+            parts.add(dev.langchain4j.data.message.TextContent.from(userPrompt));
+            if (imagePngBase64 != null) {
+                for (String b64 : imagePngBase64) {
+                    if (StringUtils.hasText(b64)) {
+                        parts.add(dev.langchain4j.data.message.ImageContent.from(b64, "image/png"));
+                    }
+                }
+            }
+            ChatResponse response = chatModel().chat(List.of(
+                    SystemMessage.from(systemPrompt),
+                    UserMessage.from(parts.toArray(dev.langchain4j.data.message.Content[]::new))
+            ));
+            String content = response != null && response.aiMessage() != null
+                    ? response.aiMessage().text()
+                    : null;
+            if (!StringUtils.hasText(content)) {
+                throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI returned blank content",
+                        HttpStatus.SERVICE_UNAVAILABLE);
+            }
+            return content.trim();
+        } catch (AppException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            log.warn("OpenAI vision request failed: {}", exception.getMessage());
+            throw new AppException("AI_SERVICE_UNAVAILABLE", "OpenAI vision request failed",
+                    HttpStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
     public void streamGenerate(
             String systemPrompt,
             List<OpenAiChatModels.ChatMessage> history,

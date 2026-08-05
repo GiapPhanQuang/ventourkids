@@ -141,9 +141,31 @@ export async function updateContractClauses(contractId, clauseBodies) {
 
 // Hoàn tất hợp đồng ĐÃ KÝ (SIGNED). Kênh OFFLINE: bản ký = trường chấp nhận đề xuất
 // (contract-as-acceptance) → booking ACCEPTED rồi CONFIRMED + tạo operation plan.
+// Yêu cầu đã confirm amounts (OCR + Sales xác nhận).
 export async function finalizeContract(contractId) {
   const response = await axiosClient.patch(`/v1/contracts/${contractId}/finalize`)
   return unwrap(response)
+}
+
+/** OpenAI OCR — gợi ý tổng/cọc từ PDF đã ký. */
+export async function extractContractAmounts(contractId) {
+  const response = await axiosClient.post(`/v1/contracts/${contractId}/extract-amounts`)
+  return unwrap(response)
+}
+
+/** Sales xác nhận số tiền trước finalize — nguồn sự thật doanh thu. */
+export async function confirmContractAmounts(contractId, { confirmedTotalAmount, confirmedDepositAmount, currency = 'VND' }) {
+  const response = await axiosClient.patch(`/v1/contracts/${contractId}/confirm-amounts`, {
+    confirmedTotalAmount,
+    confirmedDepositAmount,
+    currency,
+  })
+  return unwrap(response)
+}
+
+export async function listContractRevenue() {
+  const response = await axiosClient.get('/v1/contracts/revenue')
+  return unwrap(response, [])
 }
 
 // Tải file Word (.doc) render server-side — trả blob, tự kích hoạt download.

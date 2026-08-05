@@ -47,6 +47,7 @@ import SalesBookingDetailPage from '../features/booking/pages/sales/BookingDetai
 import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPage'
 import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
 import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
+import ContractRevenuePage from '../features/booking/pages/sales/ContractRevenuePage'
 import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
 import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
@@ -211,6 +212,7 @@ export const router = createBrowserRouter([
               { path: '/sales/bookings/:id/proposal/new', element: requirePerm(<CreateProposalPage />, PERMISSIONS.BOOKING_MANAGE) },
               { path: '/sales/bookings/:id/contract/upload', element: requirePerm(<UploadContractPage />, PERMISSIONS.CONTRACT_MANAGE) },
               { path: '/sales/contracts/:contractId/submit', element: requirePerm(<SubmitApprovalPage />, PERMISSIONS.CONTRACT_MANAGE) },
+              { path: '/sales/contract-revenue', element: requirePerm(<ContractRevenuePage />, PERMISSIONS.CONTRACT_MANAGE) },
               // === Booking feature (MF02) — Tour Manager contract review ===
               { path: '/tour-manager/contracts', element: requirePerm(<PendingContractsPage />, PERMISSIONS.CONTRACT_APPROVE) },
               { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },

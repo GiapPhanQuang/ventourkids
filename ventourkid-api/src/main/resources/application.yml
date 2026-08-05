@@ -363,8 +363,9 @@ openai:
   api-key: ${OPENAI_API_KEY:}
   base-url: ${OPENAI_BASE_URL:https://api.openai.com}
   embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+  # gpt-4o-mini supports vision for scanned contract amount OCR
   chat-model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
-  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:30}
+  timeout-seconds: ${OPENAI_TIMEOUT_SECONDS:60}
 
 # ─── Incident Management (Epic 17) ────────────────────────────────────────────
 # BR-102: Unacknowledged OPEN incidents are auto-escalated after this many minutes.
