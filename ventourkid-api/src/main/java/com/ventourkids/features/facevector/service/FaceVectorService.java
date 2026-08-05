@@ -82,6 +82,7 @@ public class FaceVectorService {
     private final int expectedEmbeddingDimension;
     private final com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
+    private final int prepLeadDays;
 
     public FaceVectorService(
             DocumentMetadataRepository documentMetadataRepository,
@@ -95,7 +96,9 @@ public class FaceVectorService {
             @Value("${media.insightface.embedding-model-version:buffalo_l}") String expectedFaceModelVersion,
             @Value("${media.insightface.embedding-dimension:512}") int expectedEmbeddingDimension,
             com.ventourkids.features.authorization.service.ConsentGateService consentGateService,
-            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver) {
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
+            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
+        this.prepLeadDays = Math.max(0, prepLeadDays);
         this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.documentMetadataRepository = documentMetadataRepository;
         this.insightFaceClient = insightFaceClient;
@@ -1236,7 +1239,7 @@ public class FaceVectorService {
         Integer onVehicle = jdbcTemplate.queryForObject("""
                 SELECT count(*)
                 FROM booking_roster_accompanying accompanying
-                JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
+                JOIN trip_field_grants tfg ON tfg.accompanying_id = accompanying.id
                 JOIN operation_vehicle_rosters ovr
                   ON ovr.operation_plan_id = accompanying.operation_plan_id
                  AND ovr.roster_student_id = ?
@@ -1247,9 +1250,9 @@ public class FaceVectorService {
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
                   AND accompanying.operation_vehicle_id IS NOT NULL
-                  AND grant.status = 'ACTIVE'
-                  AND grant.expires_at > now()
-                  AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  AND tfg.status = 'ACTIVE'
+                  AND tfg.expires_at > now()
+                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """, Integer.class, roster.rosterStudentId(), roster.operationPlanId(), actorId);
         if (onVehicle == null || onVehicle == 0) {
             throw new AppException(
@@ -1323,15 +1326,15 @@ public class FaceVectorService {
                         FROM operation_plans op
                         JOIN booking_roster_accompanying accompanying
                           ON accompanying.operation_plan_id = op.id
-                        JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
+                        JOIN trip_field_grants tfg ON tfg.accompanying_id = accompanying.id
                         WHERE op.id = ?
                           AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                           AND accompanying.account_id = ?
                           AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                           AND accompanying.roster_status = 'ACTIVE'
-                          AND grant.status = 'ACTIVE'
-                          AND grant.expires_at > now()
-                          AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                          AND tfg.status = 'ACTIVE'
+                          AND tfg.expires_at > now()
+                          AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                     )
                     """,
                     Boolean.class,
@@ -1355,15 +1358,15 @@ public class FaceVectorService {
         return jdbcTemplate.query("""
                 SELECT DISTINCT accompanying.operation_vehicle_id
                 FROM booking_roster_accompanying accompanying
-                JOIN trip_field_grants grant ON grant.accompanying_id = accompanying.id
+                JOIN trip_field_grants tfg ON tfg.accompanying_id = accompanying.id
                 WHERE accompanying.operation_plan_id = ?
                   AND accompanying.account_id = ?
                   AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
                   AND accompanying.roster_status = 'ACTIVE'
                   AND accompanying.operation_vehicle_id IS NOT NULL
-                  AND grant.status = 'ACTIVE'
-                  AND grant.expires_at > now()
-                  AND grant.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
+                  AND tfg.status = 'ACTIVE'
+                  AND tfg.expires_at > now()
+                  AND tfg.capabilities::text LIKE '%FACE_ENROLLMENT_CAPTURE%'
                 """,
                 (rs, rowNum) -> rs.getObject("operation_vehicle_id", UUID.class),
                 tourId,
@@ -1659,6 +1662,11 @@ public class FaceVectorService {
         return null;
     }
 
+    /**
+     * Cửa sổ và tập actor phải khớp {@code AttendanceSessionService.ensureManagedTourInPrepWindow}:
+     * cùng một tour hiện trên dashboard thì mọi màn chuẩn bị phải mở được. Trước đây guard này ép
+     * đúng ngày đi và bỏ sót HDV/GV chỉ có bản ghi trong booking_roster_accompanying.
+     */
     private void ensureManagedActiveTour(UUID actorId, UUID tourId) {
         try {
             Boolean active = jdbcTemplate.queryForObject("""
@@ -1669,7 +1677,9 @@ public class FaceVectorService {
                         WHERE op.id = ?
                           AND (
                               b.status = 'ONGOING'
-                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                              OR (b.status = 'CONFIRMED'
+                                  AND b.desired_tour_date >= current_date
+                                  AND b.desired_tour_date <= current_date + ?)
                           )
                           AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                           AND (
@@ -1685,15 +1695,39 @@ public class FaceVectorService {
                               )
                               OR EXISTS (
                                   SELECT 1
+                                  FROM booking_roster_accompanying bra
+                                  JOIN user_profiles guide
+                                    ON guide.id = bra.user_profile_id
+                                  WHERE bra.operation_plan_id = op.id
+                                    AND bra.participant_role = 'TOUR_GUIDE'
+                                    AND bra.roster_status = 'ACTIVE'
+                                    AND bra.operation_vehicle_id IS NOT NULL
+                                    AND guide.account_id = ?
+                                    AND guide.role_type = 'TOUR_GUIDE'
+                                    AND COALESCE(guide.status, 'ACTIVE') = 'ACTIVE'
+                              )
+                              OR EXISTS (
+                                  SELECT 1
                                   FROM jsonb_array_elements(COALESCE(op.staff, '[]'::jsonb)) staff_entry
                                   WHERE (NULLIF(staff_entry->>'accountId', ''))::uuid = ?
                                     AND COALESCE((staff_entry->>'active')::boolean, true)
+                              )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM booking_roster_accompanying accompanying
+                                  WHERE accompanying.operation_plan_id = op.id
+                                    AND accompanying.account_id = ?
+                                    AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                                    AND accompanying.roster_status = 'ACTIVE'
                               )
                           )
                     )
                     """,
                     Boolean.class,
                     tourId,
+                    prepLeadDays,
+                    actorId,
+                    actorId,
                     actorId,
                     actorId);
             if (!Boolean.TRUE.equals(active)) {
@@ -1960,10 +1994,13 @@ public class FaceVectorService {
             return Optional.empty();
         }
         UUID schoolId = resolveSchoolIdForTour(tourId, null);
+        // KHÔNG lọc theo nhóm khi nhận diện media: groupId của media là nhóm album/khuôn mặt,
+        // không phải nhóm lớp (class_id) trong roster; hơn nữa một ảnh có thể chứa học sinh
+        // khác lớp. Nhận diện theo toàn bộ roster của tour (school + operation_plan).
         List<FaceSearchResult> results = searchSimilar(
                 schoolId,
                 tourId,
-                groupId,
+                null,
                 validateEmbedding(embedding),
                 1);
         if (results.isEmpty()) {

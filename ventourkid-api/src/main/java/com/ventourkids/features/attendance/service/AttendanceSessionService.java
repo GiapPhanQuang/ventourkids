@@ -123,7 +123,8 @@ public class AttendanceSessionService {
                 SELECT
                     op.id AS tour_id,
                     COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
-                    b.status,
+                    op.status AS plan_status,
+                    b.status AS booking_status,
                     b.desired_tour_date,
                     COALESCE(b.school_id, srp.school_id) AS school_id,
                     s.name AS school_name,
@@ -184,13 +185,14 @@ public class AttendanceSessionService {
                             AND accompanying.roster_status = 'ACTIVE'
                       )
                   )
-                GROUP BY op.id, b.id, tp.name, b.status, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
+                GROUP BY op.id, b.id, tp.name, op.status, b.status, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
                 """,
                 (rs, rowNum) -> new ActiveAttendanceTourResponse(
                         rs.getObject("tour_id", UUID.class),
                         rs.getString("tour_name"),
-                        rs.getString("status"),
+                        rs.getString("plan_status"),
+                        rs.getString("booking_status"),
                         rs.getObject("desired_tour_date", LocalDate.class),
                         rs.getObject("school_id", UUID.class),
                         rs.getString("school_name"),
@@ -207,7 +209,7 @@ public class AttendanceSessionService {
             UUID actorId,
             UUID tourId,
             UUID operationVehicleId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
         List<UUID> vehicleFilters = resolveStudentVehicleFilters(
                 actorVehicleIds, operationVehicleId);
@@ -283,7 +285,7 @@ public class AttendanceSessionService {
 
     @Transactional(readOnly = true)
     public List<ActiveAttendanceCheckpointResponse> listActiveTourCheckpoints(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         return jdbcTemplate.query("""
                 SELECT
                     i.id AS plan_item_id,
@@ -316,7 +318,7 @@ public class AttendanceSessionService {
 
     @Transactional(readOnly = true)
     public ActiveAttendanceItineraryResponse getActiveTourItinerary(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         List<ActiveAttendanceItineraryVehicleResponse> myVehicles = jdbcTemplate.query("""
                 SELECT ov.id,
                        COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS label
@@ -505,7 +507,7 @@ public class AttendanceSessionService {
 
     @Transactional
     public PreTripChecklistResponse getPreTripChecklist(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         OperationPlan plan = getOperationPlanOrThrow(tourId);
         if (ensureDefaultPreTripTasks(plan)) {
             operationPlanRepository.save(plan);
@@ -518,7 +520,7 @@ public class AttendanceSessionService {
             UUID actorId,
             UUID tourId,
             UpdatePreTripChecklistRequest request) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         OperationPlan plan = getOperationPlanOrThrow(tourId);
         ensureDefaultPreTripTasks(plan);
         Map<UUID, OperationPrepTaskItem> byId = new LinkedHashMap<>();
@@ -581,7 +583,7 @@ public class AttendanceSessionService {
 
     @Transactional(readOnly = true)
     public List<ActiveAttendanceSessionResponse> listActiveTourSessions(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         String sessionNameSelect = hasAttendanceSessionNameColumn()
                 ? "s.session_name"
                 : "NULL::text";
@@ -1611,7 +1613,24 @@ public class AttendanceSessionService {
         return List.of();
     }
 
+    /**
+     * Chỉ cho thao tác trong đúng ngày đi — dùng cho hành động vận hành thật (chốt checkpoint,
+     * mở phiên điểm danh).
+     */
     private void ensureManagedActiveTour(UUID actorId, UUID tourId) {
+        ensureManagedTour(actorId, tourId, 0);
+    }
+
+    /**
+     * Nới tới cửa sổ chuẩn bị ({@code prepLeadDays}) cho các màn đọc/chuẩn bị trước chuyến. Phải
+     * khớp cửa sổ của {@link #listActiveTours(UUID)}: dashboard đã hiện tour thì mọi màn chuẩn bị
+     * của tour đó phải mở được, nếu không HDV bấm vào đâu cũng nhận "Active tour not found".
+     */
+    private void ensureManagedTourInPrepWindow(UUID actorId, UUID tourId) {
+        ensureManagedTour(actorId, tourId, prepLeadDays);
+    }
+
+    private void ensureManagedTour(UUID actorId, UUID tourId, int leadDays) {
         try {
             Boolean active = jdbcTemplate.queryForObject("""
                     SELECT EXISTS (
@@ -1621,7 +1640,9 @@ public class AttendanceSessionService {
                         WHERE op.id = ?
                           AND (
                               b.status = 'ONGOING'
-                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                              OR (b.status = 'CONFIRMED'
+                                  AND b.desired_tour_date >= current_date
+                                  AND b.desired_tour_date <= current_date + ?)
                           )
                           AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                           AND (
@@ -1667,6 +1688,7 @@ public class AttendanceSessionService {
                     """,
                     Boolean.class,
                     tourId,
+                    leadDays,
                     actorId,
                     actorId,
                     actorId,

@@ -150,10 +150,21 @@ class TourClosingServiceTest {
     void getOrCreate_rejectsPlanNotInProgress() {
         plan.setStatus(OperationPlanStatus.READY);
         when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
-        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.empty());
 
         AppException ex = assertThrows(AppException.class, () -> service.getOrCreate(planId));
         assertThat(ex.getCode()).isEqualTo("CLS-007");
+    }
+
+    @Test
+    void getOrCreate_rejectsExistingChecklistWhenPlanNotInProgress() {
+        // Checklist cũ còn sót lại từ lúc kế hoạch từng chạy: không được mở lại khi kế hoạch
+        // đã quay về PLANNING, nếu không UI hiện "IN_PROGRESS" cho tour chưa khởi hành.
+        plan.setStatus(OperationPlanStatus.PLANNING);
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+
+        AppException ex = assertThrows(AppException.class, () -> service.getOrCreate(planId));
+        assertThat(ex.getCode()).isEqualTo("CLS-007");
+        verify(checklistRepository, never()).findByOperationPlanId(planId);
     }
 
     @Test

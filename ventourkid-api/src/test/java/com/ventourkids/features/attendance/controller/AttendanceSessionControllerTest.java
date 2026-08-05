@@ -43,7 +43,8 @@ class AttendanceSessionControllerTest {
         ActiveAttendanceTourResponse tour = new ActiveAttendanceTourResponse(
                 UUID.randomUUID(),
                 "Zoo field trip",
-                "ACTIVE",
+                "IN_PROGRESS",
+                "ONGOING",
                 LocalDate.parse("2026-08-02"),
                 UUID.randomUUID(),
                 "Sunrise School",

@@ -11,11 +11,26 @@ class AttendanceTour {
 
   final String tourId;
   final String tourName;
+
+  /// Trạng thái điều hành (operation_plans.status), không phải trạng thái booking.
   final String status;
   final DateTime? tourDate;
   final String? schoolId;
   final String? schoolName;
   final int rosterCount;
+
+  /// Nhãn tiếng Việt cho chip trạng thái; giữ nguyên mã lạ để còn debug được.
+  String get statusLabel => switch (status.toUpperCase()) {
+    'PENDING_PLANNING' => 'Chờ lập kế hoạch',
+    'PLANNING' => 'Đang lập kế hoạch',
+    'IN_REVIEW' => 'Chờ duyệt',
+    'APPROVED' => 'Đã duyệt',
+    'READY' => 'Sẵn sàng khởi hành',
+    'IN_PROGRESS' => 'Đang diễn ra',
+    'COMPLETED' => 'Đã hoàn thành',
+    'CANCELLED' => 'Đã hủy',
+    _ => status,
+  };
 
   factory AttendanceTour.fromJson(Map<String, dynamic> json) {
     return AttendanceTour(

@@ -171,6 +171,9 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
         .trim();
 
     switch (code) {
+      case 'CLS-007':
+        return 'Tour chưa khởi hành nên chưa mở được phần đóng tour. '
+            'Chức năng này chỉ dùng khi tour đang diễn ra hoặc đã hoàn thành.';
       case 'CLS-015':
         return 'Không nhận diện được mã QR thiết bị. '
             'Hãy quét lại mã trên thiết bị GPS hoặc nhập mã thủ công.';

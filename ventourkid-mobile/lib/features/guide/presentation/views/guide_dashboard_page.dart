@@ -240,7 +240,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
               children: [
                 Row(
                   children: [
-                    _StatusChip(label: tour.status),
+                    _StatusChip(label: tour.statusLabel),
                     const Spacer(),
                     if (canSwitch)
                       TextButton.icon(
@@ -605,9 +605,14 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       );
       if (!context.mounted || selected == null) return;
       _openFaceEnrollForStudent(context, tour, selected);
-    } on Object catch (_) {
+    } on Object catch (error) {
+      // Nuốt lỗi khiến mọi sự cố đều thành một câu chung, lỗi thật chỉ nằm trong log backend.
       if (context.mounted) {
-        _showMessage(context, 'Không thể tải danh sách học sinh.');
+        _showMessage(
+          context,
+          'Không thể tải danh sách học sinh: '
+          '${error.toString().replaceFirst('Exception: ', '')}',
+        );
       }
     }
   }
@@ -879,7 +884,7 @@ class _StatusChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTheme.radiusPill),
       ),
       child: Text(
-        label.toUpperCase(),
+        label,
         style: const TextStyle(
           color: Colors.white,
           fontSize: 10,

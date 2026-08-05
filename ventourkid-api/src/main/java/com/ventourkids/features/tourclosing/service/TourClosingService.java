@@ -1433,14 +1433,18 @@ public class TourClosingService {
         OperationPlan plan = operationPlanRepository.findById(operationPlanId)
                 .orElseThrow(() -> new AppException("CLS-002", "Operation plan not found", HttpStatus.NOT_FOUND));
 
+        // Guard phải chạy cho cả bản ghi đã tồn tại: nếu chỉ chặn lúc tạo thì một checklist cũ
+        // (kế hoạch từng IN_PROGRESS rồi quay lại PLANNING) vẫn mở được và hiện trạng thái
+        // IN_PROGRESS cho một tour chưa khởi hành.
+        if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS
+                && plan.getStatus() != OperationPlanStatus.COMPLETED) {
+            throw new AppException("CLS-007",
+                    "Closing checklist is only available when plan is IN_PROGRESS or COMPLETED",
+                    HttpStatus.CONFLICT);
+        }
+
         return checklistRepository.findByOperationPlanId(operationPlanId)
                 .orElseGet(() -> {
-                    if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS
-                            && plan.getStatus() != OperationPlanStatus.COMPLETED) {
-                        throw new AppException("CLS-007",
-                                "Closing checklist is only available when plan is IN_PROGRESS or COMPLETED",
-                                HttpStatus.CONFLICT);
-                    }
                     TourClosingChecklist created = new TourClosingChecklist();
                     created.setOperationPlanId(operationPlanId);
                     created.setStatus(TourClosingStatus.IN_PROGRESS);
