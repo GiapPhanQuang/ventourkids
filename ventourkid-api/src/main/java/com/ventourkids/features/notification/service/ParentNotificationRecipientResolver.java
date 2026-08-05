@@ -23,20 +23,37 @@ public class ParentNotificationRecipientResolver {
     }
 
     public List<UUID> findParentAccountIdsForTour(UUID operationPlanId) {
+        return findParentAccountIdsForTour(operationPlanId, false);
+    }
+
+    /**
+     * Includes EXPIRED trip links — used after tour COMPLETED for retention reminders.
+     */
+    public List<UUID> findParentAccountIdsForTourIncludingExpired(UUID operationPlanId) {
+        return findParentAccountIdsForTour(operationPlanId, true);
+    }
+
+    private List<UUID> findParentAccountIdsForTour(UUID operationPlanId, boolean includeExpired) {
         if (operationPlanId == null) {
             return List.of();
         }
+        String statusClause = includeExpired
+                ? "pl.status IN ('ACTIVE', 'EXPIRED')"
+                : "pl.status = 'ACTIVE'";
+        String expiryClause = includeExpired
+                ? ""
+                : " AND (pl.expires_at IS NULL OR pl.expires_at > now())";
         return jdbcTemplate.query("""
                 SELECT DISTINCT COALESCE(pl.parent_user_id, up.account_id) AS account_id
                 FROM parent_links pl
                 LEFT JOIN user_profiles up ON up.id = pl.parent_profile_id
                     AND up.role_type = 'PARENT'
                 WHERE pl.operation_plan_id = ?
-                  AND pl.status = 'ACTIVE'
+                  AND %s
                   AND pl.link_type = 'TRIP'
-                  AND (pl.expires_at IS NULL OR pl.expires_at > now())
+                  %s
                   AND COALESCE(pl.parent_user_id, up.account_id) IS NOT NULL
-                """,
+                """.formatted(statusClause, expiryClause),
                 (rs, rowNum) -> rs.getObject("account_id", UUID.class),
                 operationPlanId);
     }

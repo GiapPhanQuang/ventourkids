@@ -58,6 +58,9 @@ public class KafkaEventPublisher {
     @Value("${ventourkids.kafka.topics.tracking-events:tracking.telemetry.v1}")
     private String trackingEventsTopic;
 
+    @Value("${ventourkids.kafka.topics.consent-events:consent.events}")
+    private String consentEventsTopic;
+
     public KafkaEventPublisher(KafkaTemplate<String, DomainEvent> kafkaTemplate,
                                MeterRegistry meterRegistry) {
         this.kafkaTemplate = kafkaTemplate;
@@ -110,6 +113,10 @@ public class KafkaEventPublisher {
 
     public void publishTrackingEventAndWait(String eventType, Object payload) {
         publish(trackingEventsTopic, eventType, "tracking", payload).join();
+    }
+
+    public void publishConsentEvent(String eventType, Object payload) {
+        publish(consentEventsTopic, eventType, "consent", payload);
     }
 
     // -------------------------------------------------------------------------

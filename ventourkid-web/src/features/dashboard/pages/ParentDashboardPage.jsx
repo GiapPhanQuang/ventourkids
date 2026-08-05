@@ -426,6 +426,28 @@ function ParentDashboardPage() {
     return children.filter((child) => child.tripLinkStatus === 'ACTIVE').length
   }, [children])
 
+  const mediaRetentionBanner = useMemo(() => {
+    const warnings = (tourHistory || [])
+      .map((tour) => {
+        const days = tour.media_retention_days_remaining ?? tour.mediaRetentionDaysRemaining
+        const show = tour.show_media_retention_banner ?? tour.showMediaRetentionBanner
+        const mediaCount = Number(tour.media_count || 0)
+        if (!show || typeof days !== 'number' || days < 0 || mediaCount <= 0) {
+          return null
+        }
+        return {
+          days,
+          name: tour.tour_name || 'chuyến đi',
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.days - b.days)
+
+    if (warnings.length === 0) return null
+    const nearest = warnings[0]
+    return `Ảnh tour còn ${nearest.days} ngày trước khi xóa (${nearest.name}). Hãy xem và lưu lại những khoảnh khắc quan trọng.`
+  }, [tourHistory])
+
   return (
     <Box sx={{ p: { xs: 2, sm: 3, md: 4 }, maxWidth: 1380, mx: 'auto' }}>
       <ParentHeroBanner
@@ -454,6 +476,12 @@ function ParentDashboardPage() {
       {childrenError && (
         <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
           {childrenError}
+        </Alert>
+      )}
+
+      {mediaRetentionBanner && (
+        <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
+          {mediaRetentionBanner}
         </Alert>
       )}
 
@@ -517,6 +545,7 @@ function ParentDashboardPage() {
                 onSearchTermChange={setMediaSearchTerm}
                 onSelectChild={setSelectedChildKey}
                 onTourChange={setMediaTourId}
+                retentionBanner={mediaRetentionBanner}
                 searchTerm={mediaSearchTerm}
                 selectedChildKey={selectedChild?.childLinkKey || ''}
                 selectedTourId={mediaTourId}

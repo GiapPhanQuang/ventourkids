@@ -55,16 +55,29 @@ class ParentDashboardMapper {
             .toString();
     final mediaCount = row['media_count'] ?? row['mediaCount'] ?? 0;
     final incidentCount = row['incident_count'] ?? row['incidentCount'] ?? 0;
+    final daysRemaining =
+        row['media_retention_days_remaining'] ??
+        row['mediaRetentionDaysRemaining'];
+    final showBanner =
+        row['show_media_retention_banner'] == true ||
+        row['showMediaRetentionBanner'] == true;
+    final retentionLabel = showBanner && daysRemaining is num
+        ? 'Ảnh tour còn ${daysRemaining.toInt()} ngày trước khi xóa'
+        : 'Trong thời hạn xem lại sau tour';
 
     return ParentPostTourHistory(
       tourId: tourId,
       tourName: tourName,
       dateLabel: _formatDate(dateRaw?.toString()),
-      retentionLabel: 'Trong thời hạn xem lại sau tour',
+      retentionLabel: retentionLabel,
       attendanceSummary: _attendanceLabel(attendance),
       incidentSummary: '$incidentCount sự cố',
       mediaSummary: '$mediaCount ảnh/video đã duyệt',
       canSubmitFeedback: tourId.isNotEmpty,
+      mediaRetentionDaysRemaining: daysRemaining is num
+          ? daysRemaining.toInt()
+          : null,
+      showMediaRetentionBanner: showBanner,
     );
   }
 

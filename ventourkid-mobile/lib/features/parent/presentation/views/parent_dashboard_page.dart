@@ -780,6 +780,23 @@ class ParentDashboardPage extends ConsumerWidget {
               text:
                   'Sau khi tour đóng, dữ liệu realtime và livestream live không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ. Bạn có thể gửi đánh giá chuyến đi.',
             ),
+            if (data.postTourHistory.any((h) => h.showMediaRetentionBanner)) ...[
+              const SizedBox(height: 12),
+              _PolicyBanner(
+                icon: Icons.warning_amber_rounded,
+                text: () {
+                  final nearest = [...data.postTourHistory]
+                      .where((h) => h.showMediaRetentionBanner)
+                      .toList()
+                    ..sort(
+                      (a, b) => (a.mediaRetentionDaysRemaining ?? 99)
+                          .compareTo(b.mediaRetentionDaysRemaining ?? 99),
+                    );
+                  final days = nearest.first.mediaRetentionDaysRemaining ?? 0;
+                  return 'Ảnh tour còn $days ngày trước khi xóa. Hãy xem và lưu lại những khoảnh khắc quan trọng.';
+                }(),
+              ),
+            ],
             const SizedBox(height: 12),
             for (final history in data.postTourHistory) ...[
               _HistoryTile(

@@ -274,6 +274,12 @@ monitoring:
     initial-delay-ms: ${BUSINESS_METRICS_INITIAL_DELAY_MS:30000}
 
 ventourkids:
+  retention:
+    face-cron: ${RETENTION_FACE_CRON:0 15 * * * *}
+    media-cron: ${RETENTION_MEDIA_CRON:0 0 3 * * *}
+    roster-cron: ${RETENTION_ROSTER_CRON:0 30 3 * * *}
+    media-reminder-cron: ${RETENTION_MEDIA_REMINDER_CRON:0 0 9 * * *}
+    media-reminder-days: ${RETENTION_MEDIA_REMINDER_DAYS:7,3,1}
   kafka:
     enabled: ${KAFKA_ENABLED:false}
     topics:
