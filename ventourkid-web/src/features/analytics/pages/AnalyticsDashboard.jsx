@@ -71,12 +71,12 @@ function formatMoney(value) {
   return Number(value).toLocaleString('vi-VN')
 }
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10)
-}
-
 function yearStartIso(year) {
   return `${year}-01-01`
+}
+
+function yearEndIso(year) {
+  return `${year}-12-31`
 }
 
 /**
@@ -92,8 +92,10 @@ export default function AnalyticsDashboard({
   const isSales = role === 'sales'
   const nowYear = new Date().getFullYear()
   const [year, setYear] = useState(nowYear)
+  // Default through year-end so upcoming visit dates (e.g. confirmed tours next week) still appear.
+  // Revenue KPIs still only count contracts with revenue_recognized_at.
   const [from, setFrom] = useState(yearStartIso(nowYear))
-  const [to, setTo] = useState(todayIso())
+  const [to, setTo] = useState(yearEndIso(nowYear))
   const [loading, setLoading] = useState(true)
 
   const [overview, setOverview] = useState(null)
@@ -220,9 +222,7 @@ export default function AnalyticsDashboard({
     const y = Number(nextYear)
     setYear(y)
     setFrom(yearStartIso(y))
-    if (Number(to.slice(0, 4)) !== y) {
-      setTo(y === nowYear ? todayIso() : `${y}-12-31`)
-    }
+    setTo(yearEndIso(y))
   }
 
   return (
@@ -288,7 +288,7 @@ export default function AnalyticsDashboard({
           </div>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
             {isSales
-              ? 'Phạm vi: booking & doanh thu HĐ trong portfolio Sales của bạn.'
+              ? 'Booking/funnel lọc theo ngày tham quan. Doanh thu chỉ đếm HĐ đã ghi nhận (finalize), không phải mọi booking đã xác nhận.'
               : 'Phạm vi: kế hoạch vận hành toàn hệ thống và phản hồi sau tour.'}
           </p>
         </div>
