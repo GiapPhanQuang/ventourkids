@@ -22,7 +22,6 @@ import com.ventourkids.features.parent.entity.ParentInvitation;
 import com.ventourkids.features.parent.entity.TripFieldGrant;
 import com.ventourkids.features.parent.repository.ParentInvitationRepository;
 import com.ventourkids.features.parent.repository.TripFieldGrantRepository;
-import com.ventourkids.features.parent.service.ParentInvitationService.SmsAfterCommitEvent;
 import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
@@ -222,13 +221,27 @@ public class AccompanyingFieldInvitationService {
         try {
             return doProcess(actorAccountId, operationPlanId, accompanyingId, forceResend);
         } catch (AppException ex) {
-            return failedResult(accompanyingId, null, null, null,
+            return failedResult(accompanyingId,
+                    rowName(accompanyingId), rowPhone(accompanyingId), null,
                     ex.getCode(), ex.getMessage());
         } catch (Exception ex) {
             log.error("Error inviting accompanying {} for plan {}", accompanyingId, operationPlanId, ex);
-            return failedResult(accompanyingId, null, null, null,
+            return failedResult(accompanyingId,
+                    rowName(accompanyingId), rowPhone(accompanyingId), null,
                     "FIELD_INVITE_INTERNAL", "Internal error");
         }
+    }
+
+    private String rowName(UUID accompanyingId) {
+        return accompanyingRepository.findById(accompanyingId)
+                .map(BookingRosterAccompanying::getFullNameMasked)
+                .orElse(null);
+    }
+
+    private String rowPhone(UUID accompanyingId) {
+        return accompanyingRepository.findById(accompanyingId)
+                .map(BookingRosterAccompanying::getPhoneMasked)
+                .orElse(null);
     }
 
     private FieldInvitationItemResult doProcess(
@@ -254,22 +267,28 @@ public class AccompanyingFieldInvitationService {
                     "Role " + row.getParticipantRole() + " is not invited in this MVP");
         }
 
-        // phoneEncrypted is @Convert(AesStringConverter) — getter already returns plaintext
+        // phoneEncrypted / emailEncrypted are @Convert(AesStringConverter) — getters return plaintext
         String phone = row.getPhone();
-        if (!StringUtils.hasText(phone)) {
+        String email = normalizeEmail(row.getEmail());
+        if (!StringUtils.hasText(phone) && !StringUtils.hasText(email)) {
             return new FieldInvitationItemResult(
                     accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
                     row.getParticipantRole().name(), null, null, null,
-                    "SKIPPED_NO_PHONE", null, null);
+                    "SKIPPED_NO_CONTACT", null, null);
         }
 
-        try {
-            phone = phoneNumberValidator.requireE164(phone);
-        } catch (AppException ex) {
-            return new FieldInvitationItemResult(
-                    accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
-                    row.getParticipantRole().name(), null, null, null,
-                    "SKIPPED_NO_PHONE", null, "Phone normalization failed");
+        if (StringUtils.hasText(phone)) {
+            try {
+                phone = phoneNumberValidator.requireE164(phone);
+            } catch (AppException ex) {
+                if (!StringUtils.hasText(email)) {
+                    return new FieldInvitationItemResult(
+                            accompanyingId, row.getFullNameMasked(), row.getPhoneMasked(),
+                            row.getParticipantRole().name(), null, null, null,
+                            "SKIPPED_NO_PHONE", null, "Phone normalization failed");
+                }
+                phone = null;
+            }
         }
 
         // Determine required account role based on participant role
@@ -277,10 +296,12 @@ public class AccompanyingFieldInvitationService {
                 || row.getParticipantRole() == AccompanyingParticipantRole.HOMEROOM_TEACHER)
                 ? AccountRole.TEACHER : AccountRole.PARENT;
 
-        // Find or create account
+        // Find or create account (phone preferred, else email). Never attach a contact
+        // already owned by a different account (idx_accounts_email_lower / phone unique).
         final String normalizedPhone = phone;
-        Account account = accountRepository.findByPhoneNumber(normalizedPhone)
-                .orElseGet(() -> createAccount(normalizedPhone, requiredRole, row.getFullNameMasked()));
+        final String normalizedEmail = email;
+        String rosterFullName = StringUtils.hasText(row.getFullName()) ? row.getFullName().trim() : null;
+        Account account = resolveOrCreateAccount(normalizedPhone, normalizedEmail, requiredRole, rosterFullName);
 
         List<String> roleCodes = roleAssignmentRepository.findRoleCodesByAccountId(account.getId());
         boolean isStaff = roleCodes.stream().anyMatch(STAFF_ROLES_CONFLICT::contains);
@@ -300,6 +321,7 @@ public class AccompanyingFieldInvitationService {
         }
 
         UserProfile profile = ensureProfile(account, requiredRole);
+        applyRosterDisplayName(account, profile, rosterFullName);
 
         // Seed / update trip_field_grants
         TripFieldGrant grant = upsertTripFieldGrant(account.getId(), operationPlanId, accompanyingId,
@@ -327,7 +349,8 @@ public class AccompanyingFieldInvitationService {
                     .findPending(account.getId(), operationPlanId, ParentInvitation.KIND_FIELD_ADULT)
                     .isPresent();
             ParentInvitation invitation = doSendFieldInvitation(
-                    actorAccountId, operationPlanId, accompanyingId, account, profile, normalizedPhone, grant, forceResend);
+                    actorAccountId, operationPlanId, accompanyingId, account, profile,
+                    normalizedPhone, normalizedEmail, grant, forceResend);
             invitationId = invitation.getId();
             // Update grant with invitation reference
             grant.setInvitationId(invitationId);
@@ -349,7 +372,7 @@ public class AccompanyingFieldInvitationService {
 
     private ParentInvitation doSendFieldInvitation(
             UUID actorAccountId, UUID operationPlanId, UUID accompanyingId,
-            Account account, UserProfile profile, String phone,
+            Account account, UserProfile profile, String phone, String email,
             TripFieldGrant grant, boolean forceResend) {
 
         if (forceResend) {
@@ -384,8 +407,8 @@ public class AccompanyingFieldInvitationService {
         invitationRepository.save(invitation);
 
         String url = properties.buildInvitationUrl(rawToken);
-        String smsMessage = properties.buildFieldSmsMessage(url);
-        eventPublisher.publishEvent(new SmsAfterCommitEvent(phone, smsMessage));
+        eventPublisher.publishEvent(new ParentInvitationService.InviteDeliveryAfterCommitEvent(
+                email, phone, url, "FIELD_ADULT"));
 
         return invitation;
     }
@@ -470,15 +493,132 @@ public class AccompanyingFieldInvitationService {
     // Account helpers
     // =========================================================================
 
-    private Account createAccount(String phone, AccountRole role, String maskedName) {
+    /**
+     * Resolve account by phone then email. If both hit different accounts (common when the same
+     * person is Track-A parent with email and a phone-only field provisional account), prefer the
+     * already-activated account and never copy a unique contact onto the other row.
+     */
+    private Account resolveOrCreateAccount(String phone, String email, AccountRole requiredRole,
+                                           String rosterFullName) {
+        Account byPhone = StringUtils.hasText(phone)
+                ? accountRepository.findByPhoneNumber(phone).orElse(null) : null;
+        Account byEmail = StringUtils.hasText(email)
+                ? accountRepository.findByEmailIgnoreCase(email).orElse(null) : null;
+
+        if (byPhone == null && byEmail == null) {
+            return createAccount(phone, email, requiredRole, rosterFullName);
+        }
+        if (byPhone != null && byEmail == null) {
+            attachMissingContactsIfFree(byPhone, phone, email);
+            return byPhone;
+        }
+        if (byEmail != null && byPhone == null) {
+            attachMissingContactsIfFree(byEmail, phone, email);
+            return byEmail;
+        }
+        if (byPhone.getId().equals(byEmail.getId())) {
+            return byPhone;
+        }
+
+        Account preferred;
+        if (!byEmail.isMustChangePassword() && byPhone.isMustChangePassword()) {
+            preferred = byEmail;
+        } else if (!byPhone.isMustChangePassword() && byEmail.isMustChangePassword()) {
+            preferred = byPhone;
+        } else {
+            preferred = byPhone;
+        }
+        log.info("Field invite contact maps to two accounts phoneId={} emailId={} — using {}",
+                byPhone.getId(), byEmail.getId(), preferred.getId());
+        attachMissingContactsIfFree(preferred, phone, email);
+        return preferred;
+    }
+
+    private void attachMissingContactsIfFree(Account account, String phone, String email) {
+        boolean dirty = false;
+        if (StringUtils.hasText(email) && !StringUtils.hasText(account.getEmail())) {
+            Account owner = accountRepository.findByEmailIgnoreCase(email).orElse(null);
+            if (owner == null || owner.getId().equals(account.getId())) {
+                account.setEmail(email);
+                dirty = true;
+            } else {
+                log.warn("Skip attaching email to account {} — already on account {}",
+                        account.getId(), owner.getId());
+            }
+        }
+        if (StringUtils.hasText(phone) && !StringUtils.hasText(account.getPhoneNumber())) {
+            Account owner = accountRepository.findByPhoneNumber(phone).orElse(null);
+            if (owner == null || owner.getId().equals(account.getId())) {
+                account.setPhoneNumber(phone);
+                dirty = true;
+            } else {
+                log.warn("Skip attaching phone to account {} — already on account {}",
+                        account.getId(), owner.getId());
+            }
+        }
+        if (dirty) {
+            accountRepository.save(account);
+        }
+    }
+
+    private Account createAccount(String phone, String email, AccountRole role, String rosterFullName) {
         Account account = new Account();
         account.setPhoneNumber(phone);
-        account.setFullName(role == AccountRole.TEACHER ? "Giáo viên" : "Phụ huynh đi cùng");
+        account.setEmail(email);
+        account.setFullName(resolveFieldDisplayName(rosterFullName, role));
         account.setPasswordHash(null);
         account.setAuthProvider(AuthProvider.LOCAL);
         account.setStatus(AccountStatus.ACTIVE);
         account.setMustChangePassword(true);
         return accountRepository.saveAndFlush(account);
+    }
+
+    private void applyRosterDisplayName(Account account, UserProfile profile, String rosterFullName) {
+        if (!StringUtils.hasText(rosterFullName)) {
+            return;
+        }
+        String trimmed = truncateName(rosterFullName.trim());
+        boolean updateAccount = account.isMustChangePassword()
+                || isProvisionalDisplayName(account.getFullName());
+        if (updateAccount && !trimmed.equals(account.getFullName())) {
+            account.setFullName(trimmed);
+            accountRepository.save(account);
+        }
+        if (profile != null && isProvisionalDisplayName(profile.getFullName())
+                && !trimmed.equals(profile.getFullName())) {
+            profile.setFullName(trimmed);
+            userProfileRepository.save(profile);
+        }
+    }
+
+    private static String resolveFieldDisplayName(String rosterFullName, AccountRole role) {
+        if (StringUtils.hasText(rosterFullName)) {
+            return truncateName(rosterFullName.trim());
+        }
+        return role == AccountRole.TEACHER ? "Giáo viên" : "Phụ huynh đi cùng";
+    }
+
+    private static boolean isProvisionalDisplayName(String name) {
+        if (!StringUtils.hasText(name)) {
+            return true;
+        }
+        String n = name.trim();
+        return "Phụ huynh".equalsIgnoreCase(n)
+                || "Giáo viên".equalsIgnoreCase(n)
+                || "Phụ huynh đi cùng".equalsIgnoreCase(n)
+                || "Phụ huynh đi kèm".equalsIgnoreCase(n);
+    }
+
+    private static String truncateName(String name) {
+        return name.length() <= 150 ? name : name.substring(0, 150);
+    }
+
+    private static String normalizeEmail(String email) {
+        if (!StringUtils.hasText(email)) {
+            return null;
+        }
+        String trimmed = email.trim().toLowerCase();
+        return trimmed.contains("@") ? trimmed : null;
     }
 
     private void assignRole(Account account, AccountRole role) {
@@ -548,7 +688,7 @@ public class AccompanyingFieldInvitationService {
                 case "INVITED"        -> invited++;
                 case "RESENT"         -> resent++;
                 case "LINKED_EXISTING" -> linked++;
-                case "SKIPPED_NO_PHONE" -> skippedPhone++;
+                case "SKIPPED_NO_PHONE", "SKIPPED_NO_CONTACT" -> skippedPhone++;
                 case "SKIPPED_ROLE"   -> skippedRole++;
                 case "FAILED"         -> failed++;
                 default -> {}

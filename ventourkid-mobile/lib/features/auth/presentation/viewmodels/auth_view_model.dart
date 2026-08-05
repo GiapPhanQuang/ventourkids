@@ -61,10 +61,10 @@ class AuthViewModel extends StateNotifier<AuthViewState> {
   }
 
   /// Clears tokens when the JWT role is not allowed on mobile.
-  /// Returns the blocked-role message, or null if the role is allowed / unknown.
+  /// Returns the blocked-role message, or null if the role is allowed.
   Future<String?> rejectIfMobileRoleBlocked() async {
     final role = await _repository.getUserRole();
-    if (role == null || isMobileAllowedRole(role)) {
+    if (isMobileAllowedRole(role)) {
       return null;
     }
     try {

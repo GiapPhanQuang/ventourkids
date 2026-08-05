@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../features/auth/domain/mobile_roles.dart';
 import 'token_storage.dart';
 
 class SecureTokenStorage implements TokenStorage {
@@ -44,10 +45,12 @@ class SecureTokenStorage implements TokenStorage {
     final payload = await _decodeAccessTokenPayload();
     if (payload == null) return null;
     final roles = payload['roles'];
-    if (roles is List && roles.isNotEmpty) {
-      return roles.first?.toString();
-    }
-    return null;
+    if (roles is! List || roles.isEmpty) return null;
+    final codes = roles
+        .map((r) => r?.toString() ?? '')
+        .where((r) => r.isNotEmpty)
+        .toList(growable: false);
+    return resolveMobileSessionRole(codes);
   }
 
   @override

@@ -4,6 +4,8 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.identity.entity.Account;
 import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.roster.entity.AccompanyingParticipantRole;
+import com.ventourkids.features.roster.entity.AccompanyingRosterStatus;
 import com.ventourkids.features.roster.entity.BookingRosterAccompanying;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterAccompanyingRepository;
@@ -21,6 +23,7 @@ import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
+import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.entity.OperationPlanStatus;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
@@ -82,6 +85,10 @@ class OperationVehicleServiceImplTest {
     private TrackerAssignmentService trackerAssignmentService;
     @Mock
     private OperationResourceAvailabilityService resourceAvailabilityService;
+    @Mock
+    private com.ventourkids.features.roster.service.BookingRosterAccompanyingService accompanyingService;
+    @Mock
+    private com.ventourkids.features.booking.repository.BookingRepository bookingRepository;
 
     private OperationVehicleService service;
 
@@ -90,7 +97,7 @@ class OperationVehicleServiceImplTest {
         service = new OperationVehicleServiceImpl(vehicleRepository, vehicleRosterRepository, planRepository,
                 registryVehicleRepository, rosterStudentRepository, accompanyingRepository,
                 tourGuideProfileRepository, trackerRepository, trackerService, trackerAssignmentRepository,
-                trackerAssignmentService, resourceAvailabilityService);
+                trackerAssignmentService, resourceAvailabilityService, accompanyingService, bookingRepository);
     }
 
     private OperationPlan makePlan(OperationPlanStatus status) {
@@ -266,6 +273,14 @@ class OperationVehicleServiceImplTest {
         when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
         when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         when(tourGuideProfileRepository.findById(activeGuide.getId())).thenReturn(Optional.of(activeGuide));
+        when(accompanyingRepository.findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                vehicle.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of());
+        when(vehicleRepository.existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+                plan.getId(), activeGuide.getId(), vehicle.getId())).thenReturn(false);
+        when(accompanyingRepository.findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                plan.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of());
         when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId()))
                 .thenReturn(0L);
@@ -277,6 +292,196 @@ class OperationVehicleServiceImplTest {
 
         assertThat(res.tourGuideProfileId()).isEqualTo(activeGuide.getId());
         assertThat(res.tourGuideFullName()).isEqualTo("Trần Văn B");
+        verify(resourceAvailabilityService).validateGuide(plan.getId(), activeGuide.getId());
+    }
+
+    @Test
+    void assignGuide_whenGuideAlreadyOnOtherVehicle_throwsConflict() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        TourGuideProfile activeGuide = new TourGuideProfile();
+        activeGuide.setId(UUID.randomUUID());
+        activeGuide.setStatus(TourGuideStatus.ACTIVE);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(tourGuideProfileRepository.findById(activeGuide.getId())).thenReturn(Optional.of(activeGuide));
+        when(vehicleRepository.existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+                plan.getId(), activeGuide.getId(), vehicle.getId())).thenReturn(true);
+
+        AssignVehicleGuideRequest req = new AssignVehicleGuideRequest();
+        req.setTourGuideProfileId(activeGuide.getId());
+
+        assertThatThrownBy(() -> service.assignGuide(plan.getId(), vehicle.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_GUIDE_ALREADY_ON_VEHICLE");
+        verify(vehicleRepository, never()).save(any());
+    }
+
+    @Test
+    void assignAccompanying_tourGuide_callsValidateGuideAndSyncsPrimary() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        UUID guideProfileId = UUID.randomUUID();
+        BookingRosterAccompanying adult = mockAccompanying(plan.getId());
+        when(adult.getParticipantRole()).thenReturn(AccompanyingParticipantRole.TOUR_GUIDE);
+        when(adult.getUserProfileId()).thenReturn(guideProfileId);
+        when(adult.getOperationVehicleId()).thenReturn(null);
+        TourGuideProfile activeGuide = new TourGuideProfile();
+        activeGuide.setId(guideProfileId);
+        activeGuide.setStatus(TourGuideStatus.ACTIVE);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(accompanyingRepository.findById(adult.getId())).thenReturn(Optional.of(adult));
+        when(accompanyingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(accompanyingRepository.findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                vehicle.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of());
+        when(vehicleRepository.existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+                plan.getId(), guideProfileId, vehicle.getId())).thenReturn(false);
+        when(accompanyingRepository.findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                plan.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of());
+        when(tourGuideProfileRepository.findById(guideProfileId)).thenReturn(Optional.of(activeGuide));
+        when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AssignAccompanyingVehicleRequest req = new AssignAccompanyingVehicleRequest();
+        req.setOperationVehicleId(vehicle.getId());
+        service.assignAccompanying(plan.getId(), adult.getId(), req, UUID.randomUUID(), false);
+
+        verify(resourceAvailabilityService).validateGuide(plan.getId(), guideProfileId);
+        assertThat(vehicle.getTourGuideProfileId()).isEqualTo(guideProfileId);
+    }
+
+    @Test
+    void assignAccompanying_tourGuide_whenSlotOccupied_throwsConflict() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        BookingRosterAccompanying existing = mockAccompanying(plan.getId());
+        when(existing.getId()).thenReturn(UUID.randomUUID());
+        BookingRosterAccompanying adult = mockAccompanying(plan.getId());
+        when(adult.getParticipantRole()).thenReturn(AccompanyingParticipantRole.TOUR_GUIDE);
+        when(adult.getUserProfileId()).thenReturn(UUID.randomUUID());
+        when(adult.getOperationVehicleId()).thenReturn(null);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(accompanyingRepository.findById(adult.getId())).thenReturn(Optional.of(adult));
+        when(accompanyingRepository.findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                vehicle.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of(existing));
+
+        AssignAccompanyingVehicleRequest req = new AssignAccompanyingVehicleRequest();
+        req.setOperationVehicleId(vehicle.getId());
+
+        assertThatThrownBy(() -> service.assignAccompanying(plan.getId(), adult.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_GUIDE_SLOT_OCCUPIED");
+        verify(accompanyingRepository, never()).save(any());
+    }
+
+    @Test
+    void assignAccompanying_tourGuide_whenAlreadyOnOtherVehicle_throwsConflict() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        UUID otherVehicleId = UUID.randomUUID();
+        UUID guideProfileId = UUID.randomUUID();
+        BookingRosterAccompanying adult = mockAccompanying(plan.getId());
+        when(adult.getParticipantRole()).thenReturn(AccompanyingParticipantRole.TOUR_GUIDE);
+        when(adult.getUserProfileId()).thenReturn(guideProfileId);
+        when(adult.getOperationVehicleId()).thenReturn(null);
+        BookingRosterAccompanying otherPlacement = mockAccompanying(plan.getId());
+        when(otherPlacement.getId()).thenReturn(UUID.randomUUID());
+        when(otherPlacement.getUserProfileId()).thenReturn(guideProfileId);
+        when(otherPlacement.getOperationVehicleId()).thenReturn(otherVehicleId);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(accompanyingRepository.findById(adult.getId())).thenReturn(Optional.of(adult));
+        when(accompanyingRepository.findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                vehicle.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of());
+        when(vehicleRepository.existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+                plan.getId(), guideProfileId, vehicle.getId())).thenReturn(false);
+        when(accompanyingRepository.findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                plan.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of(otherPlacement));
+
+        AssignAccompanyingVehicleRequest req = new AssignAccompanyingVehicleRequest();
+        req.setOperationVehicleId(vehicle.getId());
+
+        assertThatThrownBy(() -> service.assignAccompanying(plan.getId(), adult.getId(), req, UUID.randomUUID(), false))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_GUIDE_ALREADY_ON_VEHICLE");
+        verify(accompanyingRepository, never()).save(any());
+    }
+
+    @Test
+    void placeGuide_withAccompanyingId_assignsAndSyncsPrimary() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        UUID guideProfileId = UUID.randomUUID();
+        BookingRosterAccompanying adult = mockAccompanying(plan.getId());
+        when(adult.getParticipantRole()).thenReturn(AccompanyingParticipantRole.TOUR_GUIDE);
+        when(adult.getUserProfileId()).thenReturn(guideProfileId);
+        when(adult.getOperationVehicleId()).thenReturn(null);
+        TourGuideProfile activeGuide = new TourGuideProfile();
+        activeGuide.setId(guideProfileId);
+        activeGuide.setStatus(TourGuideStatus.ACTIVE);
+        Account account = new Account();
+        account.setFullName("Nguyễn Văn A");
+        activeGuide.setAccount(account);
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(accompanyingRepository.findById(adult.getId())).thenReturn(Optional.of(adult));
+        when(accompanyingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(accompanyingRepository.findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                vehicle.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of());
+        when(vehicleRepository.existsByOperationPlanIdAndTourGuideProfileIdAndIdNot(
+                plan.getId(), guideProfileId, vehicle.getId())).thenReturn(false);
+        when(accompanyingRepository.findByOperationPlan_IdAndParticipantRoleAndRosterStatus(
+                plan.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of());
+        when(tourGuideProfileRepository.findById(guideProfileId)).thenReturn(Optional.of(activeGuide));
+        when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId()))
+                .thenReturn(0L);
+
+        PlaceVehicleGuideRequest req = new PlaceVehicleGuideRequest();
+        req.setAccompanyingId(adult.getId());
+        OperationVehicleResponse res = service.placeGuide(plan.getId(), vehicle.getId(), req,
+                UUID.randomUUID(), false);
+
+        verify(adult).setOperationVehicleId(vehicle.getId());
+        assertThat(vehicle.getTourGuideProfileId()).isEqualTo(guideProfileId);
+        assertThat(res.tourGuideProfileId()).isEqualTo(guideProfileId);
+        verify(resourceAvailabilityService).validateGuide(plan.getId(), guideProfileId);
+    }
+
+    @Test
+    void clearGuidePlacement_clearsAccompanyingAndPrimary() {
+        OperationPlan plan = makePlan(OperationPlanStatus.PLANNING);
+        OperationVehicle vehicle = makeVehicle(plan.getId());
+        UUID guideProfileId = UUID.randomUUID();
+        vehicle.setTourGuideProfileId(guideProfileId);
+        BookingRosterAccompanying adult = mockAccompanying(plan.getId());
+        when(adult.getParticipantRole()).thenReturn(AccompanyingParticipantRole.TOUR_GUIDE);
+        when(adult.getUserProfileId()).thenReturn(guideProfileId);
+        when(adult.getOperationVehicleId()).thenReturn(vehicle.getId());
+        when(planRepository.findById(plan.getId())).thenReturn(Optional.of(plan));
+        when(vehicleRepository.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        when(accompanyingRepository.findByOperationVehicleIdAndParticipantRoleAndRosterStatus(
+                vehicle.getId(), AccompanyingParticipantRole.TOUR_GUIDE, AccompanyingRosterStatus.ACTIVE))
+                .thenReturn(List.of(adult));
+        when(accompanyingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(vehicleRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(vehicleRosterRepository.countByOperationVehicleIdAndActiveTrue(vehicle.getId()))
+                .thenReturn(0L);
+
+        OperationVehicleResponse res = service.clearGuidePlacement(plan.getId(), vehicle.getId(),
+                UUID.randomUUID(), false);
+
+        verify(adult).setOperationVehicleId(null);
+        assertThat(vehicle.getTourGuideProfileId()).isNull();
+        assertThat(res.tourGuideProfileId()).isNull();
     }
 
     // Gán tracker không AVAILABLE → chặn (mirror TC-132 cho R3).

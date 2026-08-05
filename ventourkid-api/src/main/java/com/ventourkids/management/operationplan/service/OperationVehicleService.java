@@ -7,6 +7,7 @@ import com.ventourkids.management.operationplan.dto.AssignVehicleTrackerRequest;
 import com.ventourkids.management.operationplan.dto.CreateOperationVehicleRequest;
 import com.ventourkids.management.operationplan.dto.LinkVehicleRequest;
 import com.ventourkids.management.operationplan.dto.OperationVehicleResponse;
+import com.ventourkids.management.operationplan.dto.PlaceVehicleGuideRequest;
 import com.ventourkids.management.operationplan.dto.UpdateOperationVehicleRequest;
 
 import java.util.List;
@@ -32,8 +33,19 @@ public interface OperationVehicleService {
     OperationVehicleResponse link(UUID planId, UUID vehicleRowId, LinkVehicleRequest req, UUID actorAccountId,
             boolean actorIsManagerOrAdmin);
 
-    /** Check registry R1 ACTIVE (TDD OPPLAN-TC-132) — lỗi TGD_GUIDE_NOT_ACTIVE nếu không. */
+    /** Check registry R1 ACTIVE (TDD OPPLAN-TC-132) — lỗi TGD_GUIDE_NOT_ACTIVE nếu không. Prefer placement API. */
     OperationVehicleResponse assignGuide(UUID planId, UUID vehicleRowId, AssignVehicleGuideRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    /**
+     * Atomic place: ensure accompanying TOUR_GUIDE on plan + set vehicle + sync primary.
+     * Body must include accompanyingId or registryGuideId.
+     */
+    OperationVehicleResponse placeGuide(UUID planId, UUID vehicleRowId, PlaceVehicleGuideRequest req,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin);
+
+    /** Clear accompanying TOUR_GUIDE on this vehicle and primary guide slot. */
+    OperationVehicleResponse clearGuidePlacement(UUID planId, UUID vehicleRowId,
             UUID actorAccountId, boolean actorIsManagerOrAdmin);
 
     /** Check registry R3 AVAILABLE. */

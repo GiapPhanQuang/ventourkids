@@ -65,7 +65,9 @@ class ParentAssignedTourQueryServiceTest {
                         "Be An",
                         "Tour Da Lat",
                         "SCHEDULED",
-                        LocalDate.of(2026, 8, 1)
+                        LocalDate.of(2026, 8, 1),
+                        UUID.randomUUID(),
+                        "PUBLISHED"
                 )));
 
         Optional<ParentAssignedTourQueryService.ParentAssignedTourSummary> summary = service.listForAccount(accountId);

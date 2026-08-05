@@ -31,12 +31,12 @@ const OUTCOME_CONFIG = {
   INVITED: {
     label: 'Đã gửi lời mời',
     color: 'success',
-    description: 'SMS mời đã được gửi thành công',
+    description: 'Đã gửi qua email (ưu tiên) hoặc SMS',
   },
   RESENT: {
     label: 'Gửi lại',
     color: 'info',
-    description: 'SMS mời đã được gửi lại',
+    description: 'Đã gửi lại lời mời qua email/SMS',
   },
   LINKED_EXISTING_ACTIVE: {
     label: 'Đã liên kết',
@@ -47,6 +47,11 @@ const OUTCOME_CONFIG = {
     label: 'Bỏ qua — Thiếu SĐT',
     color: 'warning',
     description: 'Không tìm thấy SĐT phụ huynh trong hồ sơ',
+  },
+  SKIPPED_NO_CONTACT: {
+    label: 'Bỏ qua — Thiếu email/SĐT',
+    color: 'warning',
+    description: 'Cần ít nhất email hoặc SĐT phụ huynh để gửi lời mời',
   },
   FAILED: {
     label: 'Thất bại',
@@ -90,7 +95,7 @@ export function InviteParentDialog({
   const [result, setResult] = useState(null) // ParentInvitationBatchResponse | null
   const [error, setError] = useState(null)
 
-  const title = isResend ? 'Gửi lại lời mời phụ huynh' : 'Mời phụ huynh qua SMS'
+  const title = isResend ? 'Gửi lại lời mời phụ huynh' : 'Mời phụ huynh (email / SMS)'
 
   async function handleConfirm() {
     if (!operationPlanId) return
@@ -150,23 +155,22 @@ export function InviteParentDialog({
         {!result && (
           <>
             <DialogContentText sx={{ mb: 2 }}>
-              Hệ thống sẽ gửi SMS mời cho phụ huynh của{' '}
+              Hệ thống sẽ gửi lời mời (ưu tiên email, thiếu/lỗi email thì SMS) cho phụ huynh của{' '}
               <b>{selectedStudents.length}</b> học sinh đã chọn.
               {!isResend && (
-                <> SMS sẽ chứa link kích hoạt tài khoản có hiệu lực <b>72 giờ</b>.</>
+                <> Link kích hoạt tài khoản có hiệu lực <b>72 giờ</b>.</>
               )}
               {isResend && (
-                <> Chỉ những phụ huynh chưa kích hoạt tài khoản mới nhận được SMS mới.</>
+                <> Chỉ những phụ huynh chưa kích hoạt tài khoản mới nhận lời mời mới.</>
               )}
             </DialogContentText>
 
             <Alert severity="info" icon={<PhoneOutlinedIcon />} sx={{ mb: 2 }}>
-              Hệ thống sẽ kiểm tra SĐT và tự động bỏ qua học sinh không có số điện thoại phụ huynh.
-              Phụ huynh đã có tài khoản kích hoạt sẽ được liên kết không cần gửi lại SMS.
+              Cần ít nhất email hoặc SĐT phụ huynh. Phụ huynh đã kích hoạt sẽ được liên kết, không gửi lại lời mời.
             </Alert>
 
             <Alert severity="warning" icon={<WarningAmberIcon />}>
-              Không gửi mật khẩu qua SMS. Phụ huynh sẽ tự đặt mật khẩu khi kích hoạt tài khoản.
+              Không gửi mật khẩu qua email/SMS. Phụ huynh tự đặt mật khẩu khi kích hoạt tài khoản.
             </Alert>
 
             {/* Selected student preview */}
@@ -301,8 +305,8 @@ export function InviteParentDialog({
               {loading
                 ? 'Đang gửi...'
                 : isResend
-                ? 'Gửi lại SMS mời'
-                : `Gửi SMS mời (${selectedStudents.length})`}
+                ? 'Gửi lại lời mời'
+                : `Gửi lời mời (${selectedStudents.length})`}
             </Button>
           </>
         ) : (

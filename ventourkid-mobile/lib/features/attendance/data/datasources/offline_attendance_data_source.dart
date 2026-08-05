@@ -72,7 +72,10 @@ abstract interface class AttendanceRemoteDataSource {
     required String reason,
   });
 
-  Future<OfflineSyncSummary> syncOffline(List<OfflineAttendanceMark> records);
+  Future<OfflineSyncSummary> syncOffline(
+    List<OfflineAttendanceMark> records, {
+    List<OfflineSyncCommand> commands = const [],
+  });
 }
 
 class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
@@ -325,14 +328,20 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
 
   @override
   Future<OfflineSyncSummary> syncOffline(
-    List<OfflineAttendanceMark> records,
-  ) async {
-    if (records.isEmpty) {
+    List<OfflineAttendanceMark> records, {
+    List<OfflineSyncCommand> commands = const [],
+  }) async {
+    if (records.isEmpty && commands.isEmpty) {
       return OfflineSyncSummary.empty();
     }
     final response = await _dio.dio.post<Map<String, dynamic>>(
       '/v1/offline/sync',
-      data: {'records': records.map((record) => record.toSyncJson()).toList()},
+      data: {
+        if (records.isNotEmpty)
+          'records': records.map((record) => record.toSyncJson()).toList(),
+        if (commands.isNotEmpty)
+          'commands': commands.map((command) => command.toSyncJson()).toList(),
+      },
     );
     final data = response.data?['data'];
     if (data is! Map<String, dynamic>) {
@@ -390,6 +399,12 @@ abstract interface class AttendanceLocalDataSource {
 
   Future<void> upsertMark(OfflineAttendanceMark mark);
 
+  Future<List<OfflineSyncCommand>> getCommandQueue();
+
+  Future<List<OfflineSyncCommand>> getPendingCommands({String? sessionId});
+
+  Future<void> upsertCommand(OfflineSyncCommand command);
+
   Future<void> replacePendingSessionId({
     required String localSessionId,
     required AttendanceSessionDraft serverSession,
@@ -402,6 +417,7 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   static const _toursKey = 'attendance.offline.tours';
   static const _activeSessionKey = 'attendance.offline.activeSession';
   static const _queueKey = 'attendance.offline.queue';
+  static const _commandsKey = 'attendance.offline.commands';
   static const _checkpointsPrefix = 'attendance.offline.checkpoints.';
   static const _studentsPrefix = 'attendance.offline.students.';
   static const _faceTemplatesPrefix = 'attendance.offline.faceTemplates.';
@@ -547,6 +563,42 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
   }
 
   @override
+  Future<List<OfflineSyncCommand>> getCommandQueue() async {
+    final rows = await _readList(_commandsKey);
+    return rows.map(OfflineSyncCommand.fromJson).toList();
+  }
+
+  @override
+  Future<List<OfflineSyncCommand>> getPendingCommands({
+    String? sessionId,
+  }) async {
+    final queue = await getCommandQueue();
+    return queue
+        .where(
+          (command) =>
+              command.isPendingSync &&
+              (sessionId == null ||
+                  command.payload['attendanceSessionId']?.toString() ==
+                      sessionId),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> upsertCommand(OfflineSyncCommand command) async {
+    final queue = await getCommandQueue();
+    final index = queue.indexWhere(
+      (record) => record.syncKey == command.syncKey,
+    );
+    if (index >= 0) {
+      queue[index] = command;
+    } else {
+      queue.add(command);
+    }
+    await _saveCommandQueue(queue);
+  }
+
+  @override
   Future<void> replacePendingSessionId({
     required String localSessionId,
     required AttendanceSessionDraft serverSession,
@@ -561,34 +613,88 @@ class AttendanceLocalDataSourceImpl implements AttendanceLocalDataSource {
     }).toList();
     await _saveQueue(next);
 
+    final commandQueue = await getCommandQueue();
+    final nextCommands = commandQueue.map((command) {
+      final sessionId = command.payload['attendanceSessionId']?.toString();
+      if (sessionId != localSessionId || !command.isPendingSync) {
+        return command;
+      }
+      return command.copyWith(
+        payload: {
+          ...command.payload,
+          'attendanceSessionId': serverSession.sessionId,
+        },
+      );
+    }).toList();
+    await _saveCommandQueue(nextCommands);
+
     final activeSession = await getActiveSession();
     if (activeSession?.sessionId == localSessionId) {
-      await saveActiveSession(serverSession);
+      await saveActiveSession(
+        AttendanceSessionDraft(
+          sessionId: serverSession.sessionId,
+          planItemId: serverSession.planItemId,
+          tourId: serverSession.tourId,
+          checkpointId: serverSession.checkpointId,
+          operationVehicleId: serverSession.operationVehicleId,
+          status: activeSession!.status,
+          studentCount: serverSession.studentCount,
+          startedAt: serverSession.startedAt,
+          closedAt: activeSession.closedAt ?? serverSession.closedAt,
+          sessionName: serverSession.sessionName,
+          sessionType: serverSession.sessionType,
+        ),
+      );
     }
   }
 
   @override
   Future<void> applySyncSummary(OfflineSyncSummary summary) async {
-    if (summary.records.isEmpty) return;
-    final resultByKey = {
-      for (final record in summary.records) record.syncKey: record.result,
-    };
-    final queue = await getQueue();
-    final next = <OfflineAttendanceMark>[];
-    for (final mark in queue) {
-      final result = resultByKey[mark.syncKey];
-      if (result == null) {
-        next.add(mark);
-      } else if (result != 'SYNCED') {
-        next.add(mark.copyWith(syncResult: result));
+    if (summary.records.isNotEmpty) {
+      final resultByKey = {
+        for (final record in summary.records) record.syncKey: record.result,
+      };
+      final queue = await getQueue();
+      final next = <OfflineAttendanceMark>[];
+      for (final mark in queue) {
+        final result = resultByKey[mark.syncKey];
+        if (result == null) {
+          next.add(mark);
+        } else if (result != 'SYNCED') {
+          next.add(mark.copyWith(syncResult: result));
+        }
       }
+      await _saveQueue(next);
     }
-    await _saveQueue(next);
+
+    if (summary.commands.isNotEmpty) {
+      final resultByKey = {
+        for (final command in summary.commands) command.syncKey: command.result,
+      };
+      final queue = await getCommandQueue();
+      final next = <OfflineSyncCommand>[];
+      for (final command in queue) {
+        final result = resultByKey[command.syncKey];
+        if (result == null) {
+          next.add(command);
+        } else if (result != 'SYNCED') {
+          next.add(command.copyWith(syncResult: result));
+        }
+      }
+      await _saveCommandQueue(next);
+    }
   }
 
   Future<void> _saveQueue(List<OfflineAttendanceMark> queue) async {
     await _writeList(
       _queueKey,
+      queue.map((record) => record.toJson()).toList(),
+    );
+  }
+
+  Future<void> _saveCommandQueue(List<OfflineSyncCommand> queue) async {
+    await _writeList(
+      _commandsKey,
       queue.map((record) => record.toJson()).toList(),
     );
   }
@@ -796,6 +902,40 @@ class OfflineAttendanceRepository {
     return _remote.closeSession(sessionId);
   }
 
+  Future<void> queueCloseSession(AttendanceSessionDraft session) async {
+    final now = DateTime.now().toUtc();
+    final mutationId = _clientMutationId(now);
+    await _local.upsertCommand(
+      OfflineSyncCommand(
+        localId: 'cmd-close-${session.sessionId}-${now.microsecondsSinceEpoch}',
+        clientMutationId: mutationId,
+        type: 'ATTENDANCE_SESSION_CLOSE',
+        clientCreatedAt: now,
+        payload: {
+          'attendanceSessionId': session.sessionId,
+          'planItemId': session.planItemId,
+          'tourId': session.tourId,
+          'checkpointId': session.checkpointId,
+        },
+      ),
+    );
+    await _local.saveActiveSession(
+      AttendanceSessionDraft(
+        sessionId: session.sessionId,
+        planItemId: session.planItemId,
+        tourId: session.tourId,
+        checkpointId: session.checkpointId,
+        operationVehicleId: session.operationVehicleId,
+        status: 'CLOSED',
+        studentCount: session.studentCount,
+        startedAt: session.startedAt,
+        closedAt: now,
+        sessionName: session.sessionName,
+        sessionType: session.sessionType,
+      ),
+    );
+  }
+
   Future<AttendanceRecordItem> overrideRecord({
     required String sessionId,
     required String rosterStudentId,
@@ -816,6 +956,14 @@ class OfflineAttendanceRepository {
 
   Future<List<OfflineAttendanceMark>> getPendingQueue({String? sessionId}) {
     return _local.getPendingQueue(sessionId: sessionId);
+  }
+
+  Future<List<OfflineSyncCommand>> getCommandQueue() {
+    return _local.getCommandQueue();
+  }
+
+  Future<List<OfflineSyncCommand>> getPendingCommands({String? sessionId}) {
+    return _local.getPendingCommands(sessionId: sessionId);
   }
 
   Future<void> markStudent({
@@ -845,7 +993,10 @@ class OfflineAttendanceRepository {
       sessionId: sessionId,
     );
     final records = await _local.getPendingQueue(sessionId: effectiveSessionId);
-    final summary = await _remote.syncOffline(records);
+    final commands = await _local.getPendingCommands(
+      sessionId: effectiveSessionId,
+    );
+    final summary = await _remote.syncOffline(records, commands: commands);
     await _local.applySyncSummary(summary);
     return summary;
   }
@@ -854,10 +1005,16 @@ class OfflineAttendanceRepository {
     String? sessionId,
   }) async {
     var records = await _local.getPendingQueue(sessionId: sessionId);
-    final localSessionIds = records
-        .map((record) => record.attendanceSessionId)
-        .where((id) => id.startsWith('local-'))
-        .toSet();
+    var commands = await _local.getPendingCommands(sessionId: sessionId);
+    final localSessionIds = {
+      ...records
+          .map((record) => record.attendanceSessionId)
+          .where((id) => id.startsWith('local-')),
+      ...commands
+          .map((command) => command.payload['attendanceSessionId']?.toString())
+          .whereType<String>()
+          .where((id) => id.startsWith('local-')),
+    };
     if (localSessionIds.isEmpty) {
       return sessionId;
     }
@@ -885,9 +1042,19 @@ class OfflineAttendanceRepository {
     records = await _local.getPendingQueue(
       sessionId: remappedRequestedSessionId,
     );
+    commands = await _local.getPendingCommands(
+      sessionId: remappedRequestedSessionId,
+    );
     if (records.any(
-      (record) => record.attendanceSessionId.startsWith('local-'),
-    )) {
+          (record) => record.attendanceSessionId.startsWith('local-'),
+        ) ||
+        commands.any(
+          (command) =>
+              command.payload['attendanceSessionId']?.toString().startsWith(
+                'local-',
+              ) ==
+              true,
+        )) {
       throw StateError(
         'Some offline attendance sessions could not be prepared for sync.',
       );
@@ -918,4 +1085,10 @@ bool _looksOffline(Object error) {
       text.contains('failed host lookup') ||
       text.contains('connection refused') ||
       text.contains('connection reset');
+}
+
+String _clientMutationId(DateTime time) {
+  final micros = time.microsecondsSinceEpoch.toRadixString(16);
+  final padded = micros.padLeft(12, '0');
+  return '00000000-0000-4000-8000-${padded.substring(padded.length - 12)}';
 }

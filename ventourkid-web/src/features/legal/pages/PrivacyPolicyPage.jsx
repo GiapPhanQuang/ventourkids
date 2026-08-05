@@ -58,7 +58,7 @@ function PrivacyPolicyPage() {
               <Typography color="#0D1B2A" variant="subtitle2" sx={{ fontWeight: 700 }}>Sinh trắc học và theo dõi</Typography>
             </Stack>
             <Typography component="p" sx={{ mb: '0 !important', mt: 0.75 }} variant="body2">
-              Dữ liệu khuôn mặt phục vụ hỗ trợ điểm danh, vị trí GPS/LBS, lịch sử điểm danh, sự cố an toàn và nội dung media/live stream chỉ được xử lý khi có phạm vi chấp thuận và quyền truy cập phù hợp.
+              Dữ liệu khuôn mặt phục vụ hỗ trợ điểm danh chỉ được xử lý khi phụ huynh đồng ý (consent). Vị trí GPS xe, media nội bộ và livestream nội bộ là điều kiện vận hành của chuyến đi (không dùng quảng cáo công khai) và được thông báo trong điều khoản chuyến.
             </Typography>
           </Paper>
         </Stack>

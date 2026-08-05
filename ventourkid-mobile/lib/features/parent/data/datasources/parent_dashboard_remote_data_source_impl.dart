@@ -54,6 +54,7 @@ class ParentDashboardRemoteDataSourceImpl
     required String operationPlanId,
     required String otpCode,
     required Map<String, bool> scopes,
+    required bool acceptedMandatoryTerms,
   }) async {
     await _dio.dio.post(
       '/v1/parents/children/$rosterStudentId/trip-consents',
@@ -62,6 +63,7 @@ class ParentDashboardRemoteDataSourceImpl
         'noticeVersion': 'trip-consent-v1',
         'otpCode': otpCode,
         'scopes': scopes,
+        'acceptedMandatoryTerms': acceptedMandatoryTerms,
       },
     );
   }

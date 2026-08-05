@@ -10,6 +10,8 @@ class IncidentReportModel with _$IncidentReportModel {
     required String id,
     required String tourId,
     String? tourInstanceId,
+    String? tourName,
+    String? schoolName,
     required String reporterId,
     required String reporterRole,
     required String incidentType,

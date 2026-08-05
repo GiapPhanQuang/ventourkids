@@ -71,7 +71,6 @@ class TourMediaServiceTest {
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
     private TourMediaService serviceWithKafka;
-    private com.ventourkids.features.authorization.service.ConsentGateService consentGateService;
     private final AtomicReference<TourMedia> savedMedia = new AtomicReference<>();
     private final List<MediaFaceMatch> savedFaceMatches = new ArrayList<>();
 
@@ -94,15 +93,12 @@ class TourMediaServiceTest {
                 notificationService,
                 kafkaEnabled,
                 true,
-                consentGateService,
                 accountDisplayNameResolver,
                 rosterStudentNameResolver);
     }
 
     @BeforeEach
     void setUp() {
-        consentGateService = mock(com.ventourkids.features.authorization.service.ConsentGateService.class);
-        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(true);
         savedFaceMatches.clear();
         // Kafka tắt: xử lý khuôn mặt chạy inline (shouldProcessImageInline) — mặc định cho hầu hết test.
         service = buildService(false);
@@ -485,12 +481,11 @@ class TourMediaServiceTest {
     }
 
     @Test
-    void myChildTimelineSkipsConsentGateForSearchAllStudentsActor() {
+    void myChildTimelineForSearchAllStudentsActor() {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
-        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(false);
         when(tourMediaRepository.findVisibleMediaForStudent(
                 eq(tourId), eq(studentId), isNull(), isNull(), isNull(), any(),
                 eq(new BigDecimal("0.72")), eq(pageable)))
@@ -513,16 +508,19 @@ class TourMediaServiceTest {
     }
 
     @Test
-    void myChildTimelineStillEnforcesConsentGateForParents() {
+    void myChildTimelineAllowsParentWithoutMediaConsent() {
         UUID actorId = UUID.randomUUID();
         UUID tourId = UUID.randomUUID();
         UUID linkedStudentId = UUID.randomUUID();
         PageRequest pageable = PageRequest.of(0, 20);
-        when(consentGateService.isAuthorized(any(), any(), any())).thenReturn(false);
         when(jdbcTemplate.queryForList(anyString(), eq(UUID.class), any(), any(), any()))
                 .thenReturn(List.of(linkedStudentId));
+        when(tourMediaRepository.findVisibleMediaForStudent(
+                eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable)))
+                .thenReturn(Page.empty(pageable));
 
-        assertThatThrownBy(() -> service.getTourTimeline(
+        service.getTourTimeline(
                 actorId,
                 Set.of("MEDIA_VIEW"),
                 tourId,
@@ -531,9 +529,11 @@ class TourMediaServiceTest {
                 null,
                 null,
                 null,
-                pageable))
-                .isInstanceOf(AppException.class)
-                .hasMessageContaining("MEDIA_VISIBILITY");
+                pageable);
+
+        verify(tourMediaRepository).findVisibleMediaForStudent(
+                eq(tourId), eq(linkedStudentId), isNull(), isNull(), isNull(), any(),
+                eq(new BigDecimal("0.72")), eq(pageable));
     }
 
     @Test

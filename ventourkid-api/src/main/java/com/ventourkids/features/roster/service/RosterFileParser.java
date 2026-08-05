@@ -280,9 +280,9 @@ public class RosterFileParser {
     }
 
     /**
-     * Cột "Ngày sinh" (dateOfBirth) đọc ra được vai trò (PH/GVCN/HDV/Y tế...) → dòng người lớn đi
-     * kèm, lấy tên/SĐT/lớp từ đúng cột tài liệu trường dùng cho người lớn (Họ và tên HS/SĐT phụ
-     * huynh/Lớp thay vì Tên phụ huynh/Quan hệ với HS). Không parse được vai trò → dòng học sinh.
+     * Cột "Ngày sinh" parse được vai trò (PH/GVCN/HDV/Y tế...) → dòng người lớn đi kèm.
+     * Tên / SĐT / Email liên hệ / Lớp trên cùng hàng ghi thẳng vào accompanying
+     * (không join sang HS). Không parse được vai trò → dòng học sinh.
      */
     private void classifyStudentRow(Map<String, String> values, int rowNumber, String source,
             List<RosterRow> students, List<AccompanyingRow> accompanying) {
@@ -294,6 +294,7 @@ public class RosterFileParser {
                     values.getOrDefault("fullName", ""),
                     role,
                     values.getOrDefault("parentPhone", ""),
+                    blankToNull(values.get("parentEmail")),
                     values.getOrDefault("className", ""),
                     blankToNull(values.get("vehicleLabel"))));
             return;
@@ -328,6 +329,7 @@ public class RosterFileParser {
                     values.getOrDefault("fullName", ""),
                     role,
                     values.getOrDefault("phone", ""),
+                    blankToNull(values.get("email")),
                     values.getOrDefault("assignedClassName", ""),
                     blankToNull(values.get("vehicleLabel"))));
         }
@@ -445,6 +447,7 @@ public class RosterFileParser {
                     values.getOrDefault("fullName", ""),
                     role,
                     values.getOrDefault("phone", ""),
+                    blankToNull(values.get("email")),
                     values.getOrDefault("assignedClassName", ""),
                     blankToNull(values.get("vehicleLabel"))));
         }

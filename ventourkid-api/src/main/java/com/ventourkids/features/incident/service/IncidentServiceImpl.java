@@ -56,6 +56,7 @@ public class IncidentServiceImpl implements IncidentService {
     private final IncidentDisplayContextService displayContextService;
     private final MediaStorageService mediaStorageService;
     private final TrackerAssignmentRepository trackerAssignmentRepository;
+    private final IncidentAccessPolicyService accessPolicy;
 
     public IncidentServiceImpl(IncidentReportRepository incidentRepository,
             ApplicationEventPublisher eventPublisher,
@@ -63,7 +64,8 @@ public class IncidentServiceImpl implements IncidentService {
             IncidentTourContextResolver tourContextResolver,
             IncidentDisplayContextService displayContextService,
             MediaStorageService mediaStorageService,
-            TrackerAssignmentRepository trackerAssignmentRepository) {
+            TrackerAssignmentRepository trackerAssignmentRepository,
+            IncidentAccessPolicyService accessPolicy) {
         this.incidentRepository = incidentRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
@@ -71,12 +73,14 @@ public class IncidentServiceImpl implements IncidentService {
         this.displayContextService = displayContextService;
         this.mediaStorageService = mediaStorageService;
         this.trackerAssignmentRepository = trackerAssignmentRepository;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
     @Transactional
     public IncidentReportResponse createIncident(CreateIncidentRequest req, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(req.getTourId(), req.getTourInstanceId());
+        accessPolicy.assertCanReportOnTour(actorId, tour);
 
         IncidentReport report = new IncidentReport();
         report.setTourId(tour.bookingId());
@@ -117,6 +121,8 @@ public class IncidentServiceImpl implements IncidentService {
     @Transactional
     public IncidentEvidenceResponse attachEvidence(UUID incidentId, AttachEvidenceRequest req, UUID actorId) {
         IncidentReport report = getReportOrThrow(incidentId);
+        accessPolicy.assertCanReportOnTour(
+                actorId, new TourContext(report.getTourId(), report.getTourInstanceId(), false));
         if (report.getStatus() == IncidentStatus.CLOSED) {
             throw new AppException("INC_ALREADY_CLOSED",
                     "Cannot attach evidence to a closed incident", HttpStatus.CONFLICT);
@@ -146,6 +152,7 @@ public class IncidentServiceImpl implements IncidentService {
                     "Only image files are supported for incident evidence", HttpStatus.BAD_REQUEST);
         }
         TourContext tour = tourContextResolver.resolve(tourId, tourId);
+        accessPolicy.assertCanReportOnTour(actorId, tour);
         UUID storageTourId = tour.operationPlanId() != null ? tour.operationPlanId() : tour.bookingId();
         try {
             byte[] bytes = file.getBytes();
@@ -163,6 +170,7 @@ public class IncidentServiceImpl implements IncidentService {
     @Transactional
     public IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(req.getTourId(), null);
+        accessPolicy.assertCanReportOnTour(actorId, tour);
 
         // UC-EMG-01: Create a LOST_STUDENT / CRITICAL incident with auto-attached context.
         IncidentReport report = new IncidentReport();
@@ -202,12 +210,15 @@ public class IncidentServiceImpl implements IncidentService {
     @Override
     public IncidentReportResponse getIncidentById(UUID incidentId, UUID actorId) {
         IncidentReport report = getReportOrThrow(incidentId);
+        accessPolicy.assertCanViewIncident(actorId, report);
         return toDetailResponse(report);
     }
 
     @Override
-    public List<IncidentSummaryResponse> getIncidentsByTour(UUID tourId, IncidentStatus statusFilter) {
+    public List<IncidentSummaryResponse> getIncidentsByTour(
+            UUID tourId, IncidentStatus statusFilter, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(tourId, null);
+        accessPolicy.assertCanViewTour(actorId, tour);
         List<IncidentReport> reports = tour.incomingWasOperationPlan() && tour.operationPlanId() != null
                 ? listByOperationPlan(tour.operationPlanId(), statusFilter)
                 : listByBooking(tour.bookingId(), statusFilter);
@@ -234,7 +245,7 @@ public class IncidentServiceImpl implements IncidentService {
 
     @Override
     public List<IncidentSummaryResponse> getIncidentsByStudent(UUID studentId, UUID requestingParentId) {
-        // TODO: validate that requestingParentId is actually linked to studentId (UC-PAR-09, BR-59).
+        accessPolicy.assertParentLinkedToStudent(requestingParentId, studentId, null);
         return incidentRepository.findByAffectedStudentId(studentId.toString())
                 .stream().map(this::toSummaryResponse).toList();
     }

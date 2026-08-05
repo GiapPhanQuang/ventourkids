@@ -1,9 +1,12 @@
 package com.ventourkids.features.facevector.service;
 
+import com.ventourkids.features.facevector.dto.FaceEnrollmentReminderCandidate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -79,6 +82,138 @@ public class FaceEnrollmentStatusQuery {
                 new MapSqlParameterSource("operationPlanId", operationPlanId),
                 Long.class);
         return count == null ? 0L : count;
+    }
+
+    /**
+     * ACTIVE students with FACE_ATTENDANCE granted who still lack an ACTIVE primary embedding.
+     */
+    public long countConsentedMissingEmbedding(UUID operationPlanId) {
+        if (operationPlanId == null) {
+            return 0L;
+        }
+        Long count = namedParameterJdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM booking_roster_students brs
+                JOIN authorization_records ar
+                  ON ar.operation_plan_id = brs.operation_plan_id
+                 AND ar.roster_student_id = brs.id
+                 AND ar.scope = 'FACE_ATTENDANCE'
+                 AND ar.authorized = true
+                 AND ar.superseded_at IS NULL
+                WHERE brs.operation_plan_id = :operationPlanId
+                  AND brs.roster_status = 'ACTIVE'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM face_embedding fe
+                      WHERE fe.roster_student_id = brs.id
+                        AND fe.status = 'ACTIVE'
+                        AND fe.is_primary = true
+                  )
+                """,
+                new MapSqlParameterSource("operationPlanId", operationPlanId),
+                Long.class);
+        return count == null ? 0L : count;
+    }
+
+    /** Roster student IDs with FACE_ATTENDANCE granted but no ACTIVE primary embedding. */
+    public List<UUID> listConsentedMissingRosterStudentIds(UUID operationPlanId) {
+        if (operationPlanId == null) {
+            return List.of();
+        }
+        return namedParameterJdbcTemplate.query("""
+                SELECT brs.id
+                FROM booking_roster_students brs
+                JOIN authorization_records ar
+                  ON ar.operation_plan_id = brs.operation_plan_id
+                 AND ar.roster_student_id = brs.id
+                 AND ar.scope = 'FACE_ATTENDANCE'
+                 AND ar.authorized = true
+                 AND ar.superseded_at IS NULL
+                WHERE brs.operation_plan_id = :operationPlanId
+                  AND brs.roster_status = 'ACTIVE'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM face_embedding fe
+                      WHERE fe.roster_student_id = brs.id
+                        AND fe.status = 'ACTIVE'
+                        AND fe.is_primary = true
+                  )
+                ORDER BY brs.class_name, brs.full_name_masked
+                """,
+                new MapSqlParameterSource("operationPlanId", operationPlanId),
+                (rs, rowNum) -> rs.getObject("id", UUID.class));
+    }
+
+    /**
+     * Plans whose tour date is exactly {@code today + offset} for any configured offset,
+     * with at least one consented student still missing a face embedding.
+     */
+    public List<FaceEnrollmentReminderCandidate> findPlansDueForFaceReminder(
+            LocalDate today,
+            Collection<Integer> dayOffsets) {
+        if (today == null || dayOffsets == null || dayOffsets.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> offsets = dayOffsets.stream()
+                .filter(offset -> offset != null && offset > 0)
+                .distinct()
+                .sorted()
+                .toList();
+        if (offsets.isEmpty()) {
+            return List.of();
+        }
+        List<LocalDate> targetDates = offsets.stream().map(today::plusDays).toList();
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("today", today)
+                .addValue("targetDates", targetDates);
+
+        List<FaceEnrollmentReminderCandidate> rows = namedParameterJdbcTemplate.query("""
+                SELECT
+                    op.id AS plan_id,
+                    op.booking_id,
+                    op.lead_operator_staff_profile_id,
+                    COALESCE(op.planned_date, b.desired_tour_date) AS tour_date,
+                    (COALESCE(op.planned_date, b.desired_tour_date) - CAST(:today AS date)) AS days_before,
+                    (
+                        SELECT COUNT(*)
+                        FROM booking_roster_students brs
+                        JOIN authorization_records ar
+                          ON ar.operation_plan_id = brs.operation_plan_id
+                         AND ar.roster_student_id = brs.id
+                         AND ar.scope = 'FACE_ATTENDANCE'
+                         AND ar.authorized = true
+                         AND ar.superseded_at IS NULL
+                        WHERE brs.operation_plan_id = op.id
+                          AND brs.roster_status = 'ACTIVE'
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM face_embedding fe
+                              WHERE fe.roster_student_id = brs.id
+                                AND fe.status = 'ACTIVE'
+                                AND fe.is_primary = true
+                          )
+                    ) AS missing_count
+                FROM operation_plans op
+                JOIN bookings b ON b.id = op.booking_id
+                WHERE op.status NOT IN ('COMPLETED', 'CANCELLED')
+                  AND COALESCE(op.planned_date, b.desired_tour_date) IN (:targetDates)
+                """,
+                params,
+                (rs, rowNum) -> new FaceEnrollmentReminderCandidate(
+                        rs.getObject("plan_id", UUID.class),
+                        rs.getObject("booking_id", UUID.class),
+                        rs.getObject("lead_operator_staff_profile_id", UUID.class),
+                        rs.getObject("tour_date", LocalDate.class),
+                        rs.getInt("days_before"),
+                        rs.getLong("missing_count")));
+
+        List<FaceEnrollmentReminderCandidate> result = new ArrayList<>();
+        for (FaceEnrollmentReminderCandidate row : rows) {
+            if (row.missingCount() > 0) {
+                result.add(row);
+            }
+        }
+        return List.copyOf(result);
     }
 
     public String statusFor(UUID rosterStudentId) {

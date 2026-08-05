@@ -64,7 +64,7 @@ public class ConsentDeliveryListener {
             try {
                 notificationService.createInApp(NotificationType.SYSTEM, NotificationPriority.HIGH,
                         NotificationCategory.ACTIVITY, "Cần xác nhận đồng thuận dữ liệu",
-                        "Vui lòng xác nhận từng lựa chọn cho " + event.studentName(), event.operationPlanId(),
+                        "Vui lòng xác nhận đồng thuận khuôn mặt và điều khoản chuyến cho " + event.studentName(), event.operationPlanId(),
                         "OPERATION_PLAN", Map.of("actionPath", "/consent/" + tokenFrom(event.consentUrl())),
                         "PARENT_CONSENT_REQUESTED", Set.of(event.accountId()));
                 channels.add("IN_APP");

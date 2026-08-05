@@ -99,7 +99,7 @@ class BookingRosterAccompanyingServiceTest {
 
         BookingRosterAccompanying result = service.createManual(
                 plan, schoolId, LocalDate.of(2026, 8, 15), AccompanyingParticipantRole.TEACHER,
-                "Nguyễn Thị Mai", "0908000002", "5A", vehicle.getId());
+                "Nguyễn Thị Mai", "0908000002", null, "5A", vehicle.getId());
 
         assertThat(result.getOperationVehicleId()).isEqualTo(vehicle.getId());
     }
@@ -114,7 +114,7 @@ class BookingRosterAccompanyingServiceTest {
 
         assertThatThrownBy(() -> service.createManual(
                 plan, schoolId, LocalDate.of(2026, 8, 15), AccompanyingParticipantRole.ACCOMPANYING_PARENT,
-                "Lê Thị Hương", "0908000001", "5A", vehicle.getId()))
+                "Lê Thị Hương", "0908000001", null, "5A", vehicle.getId()))
                 .isInstanceOf(AppException.class)
                 .hasFieldOrPropertyWithValue("code", "OPVEH_NOT_FOUND");
     }

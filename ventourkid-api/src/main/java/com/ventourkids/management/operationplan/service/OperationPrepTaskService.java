@@ -15,4 +15,10 @@ public interface OperationPrepTaskService {
 
     OperationPrepTaskResponse updateStatus(UUID planId, UUID taskId, UpdatePrepTaskStatusRequest req,
             UUID actorAccountId);
+
+    /**
+     * Idempotent: when prep_tasks is empty, seed a standard important checklist so G-PREP
+     * is actionable without Ops creating tasks by hand.
+     */
+    int seedDefaultPrepTasksIfEmpty(UUID planId);
 }

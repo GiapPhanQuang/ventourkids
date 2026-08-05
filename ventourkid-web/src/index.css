@@ -66,6 +66,18 @@ body.landing-page-body::-webkit-scrollbar {
   display: none;
 }
 
+/* Hide scrollbar chrome on app sidebars (scroll still works). */
+.sidebar-scroll-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar-scroll-hide::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html.landing-page-html {
     scroll-behavior: auto;

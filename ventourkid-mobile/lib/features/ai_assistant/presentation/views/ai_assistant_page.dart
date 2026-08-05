@@ -70,7 +70,10 @@ class _AiAssistantPageState extends ConsumerState<AiAssistantPage> {
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context),
+        leading: buildAppBackLeading(
+          context,
+          fallbackRoute: '/parent/dashboard',
+        ),
         title: const Text('Trợ lý VentourKid'),
         actions: [
           IconButton(

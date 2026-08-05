@@ -50,7 +50,10 @@ class _ParentReplayHistoryPageState
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       appBar: AppBar(
-        leading: buildAppBackLeading(context),
+        leading: buildAppBackLeading(
+          context,
+          fallbackRoute: '/parent/dashboard',
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

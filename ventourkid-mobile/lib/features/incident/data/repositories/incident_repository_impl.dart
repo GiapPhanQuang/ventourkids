@@ -187,6 +187,8 @@ class IncidentRepositoryImpl implements IncidentRepository {
         id: m.id,
         tourId: m.tourId,
         tourInstanceId: m.tourInstanceId,
+        tourName: m.tourName,
+        schoolName: m.schoolName,
         reporterId: m.reporterId,
         incidentType: IncidentType.fromJson(m.incidentType),
         severity: IncidentSeverity.fromJson(m.severity),

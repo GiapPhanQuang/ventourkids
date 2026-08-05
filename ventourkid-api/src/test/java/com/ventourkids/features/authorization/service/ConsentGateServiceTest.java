@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -39,34 +41,89 @@ class ConsentGateServiceTest {
     }
 
     @Test
-    void isAuthorized_delegatesToRepository() {
+    void isAuthorized_faceDelegatesToRepository() {
         UUID planId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
-        when(authorizationRecordRepository.isAuthorized(planId, studentId, AuthorizationScope.LIVESTREAM_ACCESS))
+        when(authorizationRecordRepository.isAuthorized(planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
                 .thenReturn(true);
+
+        assertThat(consentGateService.isAuthorized(planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
+                .isTrue();
+    }
+
+    @Test
+    void isAuthorized_mandatoryTourTermsAlwaysAllowed() {
+        UUID planId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
 
         assertThat(consentGateService.isAuthorized(planId, studentId, AuthorizationScope.LIVESTREAM_ACCESS))
                 .isTrue();
+        assertThat(consentGateService.isAuthorized(planId, studentId, AuthorizationScope.MEDIA_VISIBILITY))
+                .isTrue();
+        assertThat(consentGateService.isAuthorized(planId, studentId, AuthorizationScope.GPS_TRACKING))
+                .isTrue();
+        verify(authorizationRecordRepository, never()).isAuthorized(planId, studentId, AuthorizationScope.LIVESTREAM_ACCESS);
     }
 
     @Test
     void anyAuthorized_returnsFalseWhenEmptyStudents() {
         assertThat(consentGateService.anyAuthorized(
-                UUID.randomUUID(), List.of(), AuthorizationScope.MEDIA_VISIBILITY))
+                UUID.randomUUID(), List.of(), AuthorizationScope.FACE_ATTENDANCE))
                 .isFalse();
     }
 
     @Test
-    void anyAuthorized_trueWhenRepositoryFindsRows() {
+    void anyAuthorized_mandatoryTourTermsAlwaysAllowed() {
         UUID planId = UUID.randomUUID();
         UUID studentId = UUID.randomUUID();
-        AuthorizationRecord row = new AuthorizationRecord();
-        when(authorizationRecordRepository.findAuthorizedStudents(
-                planId, List.of(studentId), AuthorizationScope.GPS_TRACKING))
-                .thenReturn(List.of(row));
 
         assertThat(consentGateService.anyAuthorized(
                 planId, List.of(studentId), AuthorizationScope.GPS_TRACKING))
                 .isTrue();
+    }
+
+    @Test
+    void anyAuthorized_faceDelegatesToRepository() {
+        UUID planId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        AuthorizationRecord row = new AuthorizationRecord();
+        when(authorizationRecordRepository.findAuthorizedStudents(
+                planId, List.of(studentId), AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(List.of(row));
+
+        assertThat(consentGateService.anyAuthorized(
+                planId, List.of(studentId), AuthorizationScope.FACE_ATTENDANCE))
+                .isTrue();
+    }
+
+    @Test
+    void isFaceAttendanceDeclined_trueWhenActiveUnauthorizedRecord() {
+        UUID planId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        AuthorizationRecord declined = new AuthorizationRecord();
+        declined.setAuthorized(false);
+        when(authorizationRecordRepository.findActive(
+                planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(java.util.Optional.of(declined));
+
+        assertThat(consentGateService.isFaceAttendanceDeclined(planId, studentId)).isTrue();
+    }
+
+    @Test
+    void isFaceAttendanceDeclined_falseWhenAuthorizedOrMissing() {
+        UUID planId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        AuthorizationRecord granted = new AuthorizationRecord();
+        granted.setAuthorized(true);
+        when(authorizationRecordRepository.findActive(
+                planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(java.util.Optional.of(granted));
+
+        assertThat(consentGateService.isFaceAttendanceDeclined(planId, studentId)).isFalse();
+
+        when(authorizationRecordRepository.findActive(
+                planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(java.util.Optional.empty());
+        assertThat(consentGateService.isFaceAttendanceDeclined(planId, studentId)).isFalse();
     }
 }

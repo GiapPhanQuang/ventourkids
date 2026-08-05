@@ -54,6 +54,7 @@ class _VehicleInspectionConfirmPageState
   bool _otpSent = false;
   bool _submitted = false;
   String? _maskedDestination;
+  String _deliveryChannel = 'EMAIL';
   String? _error;
 
   @override
@@ -140,6 +141,7 @@ class _VehicleInspectionConfirmPageState
       setState(() {
         _otpSent = true;
         _maskedDestination = result.maskedDestination;
+        _deliveryChannel = result.deliveryChannel;
         _sendingOtp = false;
       });
       _startCooldown(result.cooldownSeconds > 0 ? result.cooldownSeconds : 59);
@@ -284,6 +286,7 @@ class _VehicleInspectionConfirmPageState
                   secondsLeft: _secondsLeft,
                   timerText: _timerText,
                   maskedDestination: _maskedDestination,
+                  deliveryChannel: _deliveryChannel,
                   otpControllers: _otpControllers,
                   focusNodes: _focusNodes,
                   submitted: _submitted,
@@ -560,6 +563,7 @@ class _OtpSignatureSection extends StatelessWidget {
     required this.isOtpComplete,
     required this.onSendOtp,
     required this.onOtpChanged,
+    required this.deliveryChannel,
     this.maskedDestination,
   });
 
@@ -569,12 +573,15 @@ class _OtpSignatureSection extends StatelessWidget {
   final int secondsLeft;
   final String timerText;
   final String? maskedDestination;
+  final String deliveryChannel;
   final List<TextEditingController> otpControllers;
   final List<FocusNode> focusNodes;
   final bool submitted;
   final bool isOtpComplete;
   final VoidCallback onSendOtp;
   final void Function(int index, String value) onOtpChanged;
+
+  bool get _viaEmail => deliveryChannel.toUpperCase() == 'EMAIL';
 
   @override
   Widget build(BuildContext context) {
@@ -627,7 +634,7 @@ class _OtpSignatureSection extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         unlocked
-                            ? 'Mã OTP gửi về SĐT giáo viên đóng vai trò chữ ký điện tử.'
+                            ? 'Mã OTP ưu tiên gửi email; nếu lỗi sẽ gửi SMS dự phòng.'
                             : 'Hoàn tất checklist để mở bước ký OTP.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: AppTheme.onSurfaceVariant,
@@ -651,7 +658,7 @@ class _OtpSignatureSection extends StatelessWidget {
                   : onSendOtp,
               isLoading: sendingOtp,
               variant: AppButtonVariant.tonal,
-              icon: Icons.sms_outlined,
+              icon: Icons.mark_email_read_outlined,
             ),
             if (secondsLeft > 0) ...[
               const SizedBox(height: AppTheme.spaceSm),
@@ -688,15 +695,19 @@ class _OtpSignatureSection extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.check_circle_outline,
+                    Icon(
+                      _viaEmail
+                          ? Icons.mark_email_read_outlined
+                          : Icons.sms_outlined,
                       color: AppTheme.accentGreen,
                       size: 18,
                     ),
                     const SizedBox(width: AppTheme.spaceSm),
                     Expanded(
                       child: Text(
-                        'Đã gửi mã tới $maskedDestination',
+                        _viaEmail
+                            ? 'Đã gửi mã OTP qua email tới $maskedDestination'
+                            : 'Đã gửi mã OTP qua SMS tới $maskedDestination',
                         style: const TextStyle(
                           color: AppTheme.ink,
                           fontWeight: FontWeight.w600,

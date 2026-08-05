@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Building2, Calendar, FileText, Phone, Plus, Upload, User, Users } from 'lucide-react'
+import {
+  Building2,
+  Calendar,
+  Clock3,
+  FileSignature,
+  FileText,
+  Phone,
+  Plus,
+  Upload,
+  User,
+  Users,
+} from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -8,9 +19,11 @@ import Card from '../../../../shared/components/ui/Card'
 import EmptyState from '../../../../shared/components/ui/EmptyState'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../../shared/components/ui/StatusPill'
-import Tabs from '../../../../shared/components/ui/Tabs'
 import BookingSummaryHeader from '../../components/BookingSummaryHeader'
 import ProposalVersionsCard from '../../components/ProposalVersionsCard'
+import SalesBookingTabs from '../../components/SalesBookingTabs'
+import { SalesBookingDetailSkeleton } from '../../components/SalesBookingSkeleton'
+import { SALES_BOOKING_UI } from '../../components/salesBookingUi'
 import {
   declineBooking,
   getActiveProposal,
@@ -22,7 +35,25 @@ import {
 } from '../../api/bookingApi'
 import { bookingStatusLabel } from '../../constants'
 
-const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
+function InfoRow({ label, children }) {
+  return (
+    <div className="flex flex-col gap-0.5 border-b border-slate-100 py-2.5 last:border-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+      <dt className="shrink-0 text-xs font-medium text-slate-500">{label}</dt>
+      <dd className="text-sm font-medium text-slate-900 sm:text-right">{children}</dd>
+    </div>
+  )
+}
+
+function InfoSection({ icon: Icon, title, children }) {
+  return (
+    <Card>
+      <p className={SALES_BOOKING_UI.sectionLabel}>
+        <Icon size={13} aria-hidden /> {title}
+      </p>
+      <dl className="mt-2">{children}</dl>
+    </Card>
+  )
+}
 
 function BookingDetailPage() {
   const { id } = useParams()
@@ -32,40 +63,65 @@ function BookingDetailPage() {
   const [versions, setVersions] = useState([])
   const [contract, setContract] = useState(null)
   const [history, setHistory] = useState([])
-  const [tab, setTab] = useState(TABS[0])
+  const [tab, setTab] = useState('Thông tin')
   const [recordingReject, setRecordingReject] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
 
-  const reload = () => {
-    getBooking(id).then(setBooking).catch((error) => toast.error(error?.message))
-    getActiveProposal(id)
-      .then((p) => {
+  const reload = async () => {
+    try {
+      const b = await getBooking(id)
+      setBooking(b)
+      try {
+        const p = await getActiveProposal(id)
         setProposal(p)
-        // Contract gắn với BookingVersion — lấy hợp đồng đang có (nếu đã tạo) để hiển thị đúng.
-        getContractForVersion(p.id).then(setContract).catch(() => setContract(null))
-      })
-      .catch(() => {
+        const c = await getContractForVersion(p.id).catch(() => null)
+        setContract(c)
+      } catch {
         setProposal(null)
         setContract(null)
-      })
-    listProposalVersions(id).then(setVersions).catch(() => setVersions([]))
-    getBookingHistory(id).then(setHistory).catch(() => setHistory([]))
+      }
+      const [vers, hist] = await Promise.all([
+        listProposalVersions(id).catch(() => []),
+        getBookingHistory(id).catch(() => []),
+      ])
+      setVersions(vers)
+      setHistory(hist)
+    } catch (error) {
+      toast.error(error?.message || 'Không tải được booking.')
+    }
   }
 
-  useEffect(reload, [id])
+  useEffect(() => {
+    setLoading(true)
+    reload().finally(() => setLoading(false))
+  }, [id])
 
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await reload()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  if (loading && !booking) return <SalesBookingDetailSkeleton />
   if (!booking) return null
 
   const isOffline = booking.channel === 'OFFLINE'
-  // Tạo đề xuất từ PENDING = tự nhận booking (bỏ nút "Nhận xử lý"); từ IN_CONSULTATION = tạo bản thay thế
-  // sau khi nhà trường từ chối. Không cho tạo khi đang có đề xuất SENT chờ nhà trường phản hồi.
   const activeSent = proposal?.status === 'SENT'
   const canCreateProposal = (booking.status === 'PENDING' || booking.status === 'IN_CONSULTATION') && !activeSent
-  // Chỉ từ chối (chuyển round-robin) với booking ONLINE được phân — booking OFFLINE do chính sale tạo.
   const canDecline = booking.status === 'PENDING' && !isOffline
-  // Kênh OFFLINE: hợp đồng tạo được ngay khi đề xuất đang chờ trường (bản ký = chấp nhận);
-  // kênh ONLINE: chỉ sau khi trường bấm chấp nhận (ACCEPTED).
   const canStartContract = booking.status === 'ACCEPTED' || (isOffline && booking.status === 'PROPOSAL_SENT')
+
+  const tabs = [
+    { id: 'Thông tin', icon: Building2 },
+    { id: 'Đề xuất', icon: FileText, badge: versions.length || undefined },
+    { id: 'Hợp đồng', icon: FileSignature, badge: contract ? 1 : undefined },
+    { id: 'Lịch sử', icon: Clock3, badge: history.length || undefined },
+  ]
 
   const handleDecline = async () => {
     if (!window.confirm('Từ chối booking này? Booking sẽ được chuyển cho nhân viên kinh doanh kế tiếp.')) return
@@ -88,18 +144,27 @@ function BookingDetailPage() {
       toast.success('Đã ghi nhận trường từ chối đề xuất.')
       setRecordingReject(false)
       setRejectReason('')
-      reload()
+      await reload()
     } catch (error) {
       toast.error(error?.message || 'Không thể ghi nhận từ chối.')
     }
   }
 
+  const channelLabel =
+    booking.channel === 'OFFLINE'
+      ? booking.representativeHasAccount
+        ? 'Sales quản lý (OFFLINE) — trường đã có tài khoản'
+        : 'Sales quản lý (OFFLINE) — trường chưa dùng hệ thống'
+      : 'Trực tuyến (ONLINE)'
+
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Danh sách booking', to: '/sales/bookings' }, { label: booking.id }]}
+        crumbs={[{ label: 'Danh sách booking', to: '/sales/bookings' }, { label: booking.id.slice(0, 8) }]}
         title={booking.displayName || booking.schoolName || 'Booking chưa có tên'}
-        onRefresh={reload}
+        description={`${booking.schoolName || '—'} · ${booking.expectedStudentCount ?? '—'} HS · Ngày đi ${booking.desiredTourDate || '—'}`}
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
         actions={
           <>
             {isOffline ? (
@@ -107,7 +172,7 @@ function BookingDetailPage() {
                 Trường chưa dùng hệ thống
               </span>
             ) : null}
-            <StatusPill status={booking.status} />
+            <StatusPill status={booking.status} label={bookingStatusLabel(booking.status)} />
             {canDecline ? (
               <Button variant="outline" size="sm" onClick={handleDecline}>
                 Từ chối
@@ -119,113 +184,66 @@ function BookingDetailPage() {
 
       <BookingSummaryHeader booking={booking} />
 
-      <Tabs tabs={TABS} active={tab} onChange={setTab} />
+      <SalesBookingTabs tabs={tabs} active={tab} onChange={setTab} />
 
-      <div className="mt-6">
+      <div className="mt-6" role="tabpanel">
         {tab === 'Thông tin' && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Card>
-              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                <Building2 size={13} /> Nhà trường
-              </p>
-              <div className="mt-3 space-y-2 text-sm text-neutral-700">
-                <p>
-                  Tên trường: <span className="font-medium">{booking.schoolName || '—'}</span>
+            <InfoSection icon={Building2} title="Nhà trường">
+              <InfoRow label="Tên trường">{booking.schoolName || '—'}</InfoRow>
+              <InfoRow label="Địa chỉ">{booking.schoolAddress || '—'}</InfoRow>
+              <InfoRow label="SĐT trường">{booking.schoolPhone || '—'}</InfoRow>
+              {booking.schoolEmail ? <InfoRow label="Email trường">{booking.schoolEmail}</InfoRow> : null}
+            </InfoSection>
+
+            <InfoSection icon={User} title="Người liên hệ / đại diện">
+              <InfoRow label="Họ tên">{booking.representativeName || '—'}</InfoRow>
+              <InfoRow label="Chức danh">{booking.representativePositionTitle || '—'}</InfoRow>
+              <InfoRow label="Liên hệ">
+                <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                  <Phone size={12} className="text-slate-400" aria-hidden />
+                  {booking.contactPhone || '—'}
+                  {booking.contactEmail ? <span className="font-normal text-slate-500">· {booking.contactEmail}</span> : null}
+                </span>
+              </InfoRow>
+              {!booking.representativeHasAccount ? (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  Người liên hệ do sale quản lý — trường chưa dùng hệ thống.
                 </p>
-                <p>
-                  Địa chỉ: <span className="font-medium">{booking.schoolAddress || '—'}</span>
+              ) : isOffline ? (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  Booking OFFLINE do Sales quản lý — quyết định vẫn qua Sales / hợp đồng ký (không qua portal trường).
                 </p>
-                <p>
-                  SĐT trường: <span className="font-medium">{booking.schoolPhone || '—'}</span>
-                </p>
-                {booking.schoolEmail ? (
-                  <p>
-                    Email trường: <span className="font-medium">{booking.schoolEmail}</span>
-                  </p>
-                ) : null}
-              </div>
-            </Card>
-            <Card>
-              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                <User size={13} /> Người liên hệ / đại diện
-              </p>
-              <div className="mt-3 space-y-2 text-sm text-neutral-700">
-                <p>
-                  Họ tên: <span className="font-medium">{booking.representativeName || '—'}</span>
-                </p>
-                <p>
-                  Chức danh: <span className="font-medium">{booking.representativePositionTitle || '—'}</span>
-                </p>
-                <p className="flex items-center gap-1.5">
-                  <Phone size={12} className="text-neutral-400" />
-                  <span className="font-medium">{booking.contactPhone || '—'}</span>
-                  {booking.contactEmail ? <span className="text-neutral-400">· {booking.contactEmail}</span> : null}
-                </p>
-                {!booking.representativeHasAccount ? (
-                  <p className="text-xs text-amber-600">Người liên hệ do sale quản lý — trường chưa dùng hệ thống.</p>
-                ) : isOffline ? (
-                  <p className="text-xs text-amber-600">
-                    Booking OFFLINE do Sales quản lý — trường đã có tài khoản nhưng quyết định trên luồng này
-                    vẫn qua Sales / hợp đồng ký (không qua portal trường).
-                  </p>
-                ) : null}
-              </div>
-            </Card>
-            <Card>
-              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                <Calendar size={13} /> Thông tin chuyến tham quan
-              </p>
-              <div className="mt-3 space-y-2 text-sm text-neutral-700">
-                <p>
-                  Khối lớp: <span className="font-medium">{booking.targetGrade || '—'}</span>
-                </p>
-                <p>
-                  Ngày chuyến tham quan dự kiến: <span className="font-medium">{booking.desiredTourDate}</span>
-                </p>
-                {booking.specialRequirements ? (
-                  <p>
-                    Yêu cầu đặc biệt: <span className="font-medium">{booking.specialRequirements}</span>
-                  </p>
-                ) : null}
-              </div>
-            </Card>
-            <Card>
-              <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
-                <Users size={13} /> Số lượng & phụ trách
-              </p>
-              <div className="mt-3 space-y-2 text-sm text-neutral-700">
-                <p>
-                  Số học sinh dự kiến: <span className="font-medium">{booking.expectedStudentCount}</span>
-                </p>
-                <p>
-                  NV kinh doanh phụ trách: <span className="font-medium">{booking.salesStaffName || 'Chưa phân'}</span>
-                </p>
-                <p>
-                  Kênh:{' '}
-                  <span className="font-medium">
-                    {booking.channel === 'OFFLINE'
-                      ? booking.representativeHasAccount
-                        ? 'Sales quản lý (OFFLINE) — trường đã có tài khoản'
-                        : 'Sales quản lý (OFFLINE) — trường chưa dùng hệ thống'
-                      : 'Trực tuyến (ONLINE)'}
-                  </span>
-                </p>
-              </div>
-            </Card>
+              ) : null}
+            </InfoSection>
+
+            <InfoSection icon={Calendar} title="Chuyến tham quan">
+              <InfoRow label="Khối lớp">{booking.targetGrade || '—'}</InfoRow>
+              <InfoRow label="Ngày dự kiến">{booking.desiredTourDate || '—'}</InfoRow>
+              {booking.specialRequirements ? (
+                <InfoRow label="Yêu cầu đặc biệt">{booking.specialRequirements}</InfoRow>
+              ) : null}
+            </InfoSection>
+
+            <InfoSection icon={Users} title="Số lượng & phụ trách">
+              <InfoRow label="Số học sinh dự kiến">{booking.expectedStudentCount ?? '—'}</InfoRow>
+              <InfoRow label="NV kinh doanh">{booking.salesStaffName || 'Chưa phân'}</InfoRow>
+              <InfoRow label="Kênh">{channelLabel}</InfoRow>
+            </InfoSection>
           </div>
         )}
 
         {tab === 'Đề xuất' && (
           <div className="space-y-4">
             {isOffline && booking.status === 'PROPOSAL_SENT' && activeSent ? (
-              <Card>
-                <p className="text-sm font-semibold text-neutral-900">Trường phản hồi thế nào?</p>
-                <p className="mt-1 text-xs text-neutral-400">
-                  Trường đồng ý → chuyển sang tạo hợp đồng: bản ký + đóng dấu chính là xác nhận chấp nhận.
-                  Trường từ chối → ghi nhận kèm lý do để tạo đề xuất mới.
+              <Card className="border-sky-200 bg-sky-50/40">
+                <p className="text-sm font-semibold text-slate-900">Trường phản hồi thế nào?</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  Trường đồng ý → tạo hợp đồng (bản ký + đóng dấu = chấp nhận). Trường từ chối → ghi nhận lý do để tạo đề
+                  xuất mới.
                 </p>
                 {!recordingReject ? (
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2">
                     <Button size="sm" onClick={() => setTab('Hợp đồng')}>
                       Trường đồng ý — tạo hợp đồng
                     </Button>
@@ -234,15 +252,19 @@ function BookingDetailPage() {
                     </Button>
                   </div>
                 ) : (
-                  <div className="mt-3">
+                  <div className="mt-4">
+                    <label htmlFor="reject-reason" className={SALES_BOOKING_UI.label}>
+                      Lý do trường từ chối
+                    </label>
                     <textarea
+                      id="reject-reason"
                       rows={3}
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
-                      placeholder="Lý do trường từ chối (bắt buộc) — vd: giá vượt ngân sách, muốn đổi lịch trình..."
-                      className="w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm outline-none"
+                      placeholder="Vd: giá vượt ngân sách, muốn đổi lịch trình..."
+                      className={SALES_BOOKING_UI.input}
                     />
-                    <div className="mt-2 flex gap-2">
+                    <div className="mt-3 flex gap-2">
                       <Button variant="danger" size="sm" onClick={handleRecordRejection}>
                         Xác nhận ghi nhận từ chối
                       </Button>
@@ -259,10 +281,10 @@ function BookingDetailPage() {
               <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-neutral-900">
+                    <p className="text-sm font-semibold text-slate-900">
                       {versions.length ? 'Đề xuất trước đã bị từ chối' : 'Chưa có đề xuất'}
                     </p>
-                    <p className="mt-1 text-xs text-neutral-400">
+                    <p className="mt-1 text-xs leading-relaxed text-slate-500">
                       {versions.length
                         ? 'Điều chỉnh theo phản hồi của nhà trường và gửi lại phiên bản mới.'
                         : booking.status === 'PENDING'
@@ -280,13 +302,11 @@ function BookingDetailPage() {
             {versions.length ? (
               <ProposalVersionsCard versions={versions} />
             ) : !canCreateProposal ? (
-              <Card>
-                <EmptyState
-                  icon={FileText}
-                  title="Chưa có đề xuất nào"
-                  description="Đề xuất chỉ tạo được khi booking đang chờ xử lý hoặc đang tư vấn."
-                />
-              </Card>
+              <EmptyState
+                icon={FileText}
+                title="Chưa có đề xuất nào"
+                description="Đề xuất chỉ tạo được khi booking đang chờ xử lý hoặc đang tư vấn."
+              />
             ) : null}
           </div>
         )}
@@ -295,17 +315,17 @@ function BookingDetailPage() {
           <Card>
             {contract ? (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-neutral-900">Hợp đồng #{contract.id.slice(0, 8)}</p>
-                    <p className="mt-1 text-xs text-neutral-400">
+                    <p className="text-sm font-semibold text-slate-900">Hợp đồng #{contract.id.slice(0, 8)}</p>
+                    <p className="mt-1 text-xs text-slate-500">
                       {contract.signedDocumentId ? 'Đã đính kèm bản đã ký' : 'Chưa đính kèm bản đã ký'}
                     </p>
                   </div>
                   <StatusPill status={contract.status} />
                 </div>
                 {contract.content ? (
-                  <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-neutral-200 bg-neutral-50/60 p-4 text-sm text-neutral-700">
+                  <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-sm text-slate-700">
                     {contract.content}
                   </pre>
                 ) : null}
@@ -314,7 +334,7 @@ function BookingDetailPage() {
                     href={contract.signedFileUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex text-sm font-medium text-neutral-900 underline underline-offset-2"
+                    className="inline-flex cursor-pointer text-sm font-medium text-sky-800 underline underline-offset-2 transition-colors hover:text-sky-950"
                   >
                     Xem file đã ký (PDF)
                   </a>
@@ -327,13 +347,10 @@ function BookingDetailPage() {
                   </div>
                 ) : booking.status === 'CONFIRMED' ? (
                   <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                    <p className="text-sm font-semibold text-emerald-900">
-                      Chuyến đi đã được xác nhận
-                    </p>
+                    <p className="text-sm font-semibold text-emerald-900">Chuyến đi đã được xác nhận</p>
                     <p className="text-xs leading-relaxed text-emerald-800">
-                      Booking ở trạng thái{' '}
-                      <span className="font-semibold">đã xác nhận chuyến tham quan</span>. Kế hoạch vận hành đã được
-                      tạo — operator sẽ tiếp nhận để lập kế hoạch / chuẩn bị chuyến.
+                      Booking ở trạng thái <span className="font-semibold">đã xác nhận chuyến tham quan</span>. Kế hoạch
+                      vận hành đã được tạo — operator sẽ tiếp nhận để lập kế hoạch / chuẩn bị chuyến.
                     </p>
                     <Button to={`/sales/contracts/${contract.id}/submit`} size="sm" variant="outline">
                       Xem trạng thái xác nhận
@@ -369,28 +386,36 @@ function BookingDetailPage() {
         )}
 
         {tab === 'Lịch sử' && (
-          <Card padded={false}>
+          <Card>
             {history.length === 0 ? (
-              <div className="p-5 text-sm text-neutral-500">Chưa có lịch sử thay đổi trạng thái.</div>
+              <p className="text-sm text-slate-500">Chưa có lịch sử thay đổi trạng thái.</p>
             ) : (
-              <div className="divide-y divide-neutral-100 text-sm">
-                {history.map((h) => (
-                  <div key={h.id} className="flex items-center justify-between px-5 py-3.5">
-                    <span className="text-neutral-700">
+              <ol className="relative space-y-0 border-l border-slate-200 pl-5">
+                {history.map((h, index) => (
+                  <li key={h.id} className="relative pb-5 last:pb-0">
+                    <span
+                      className={`absolute -left-[1.4rem] top-1.5 size-2.5 rounded-full ring-4 ring-white ${
+                        index === 0 ? 'bg-sky-700' : 'bg-slate-300'
+                      }`}
+                      aria-hidden
+                    />
+                    <p className="text-sm font-medium text-slate-900">
                       {h.fromStatus
                         ? `${bookingStatusLabel(h.fromStatus)} → ${bookingStatusLabel(h.toStatus)}`
                         : `Tạo mới → ${bookingStatusLabel(h.toStatus)}`}
-                    </span>
-                    <span className="text-xs text-neutral-400">{new Date(h.occurredAt).toLocaleString('vi-VN')}</span>
-                  </div>
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {new Date(h.occurredAt).toLocaleString('vi-VN')}
+                    </p>
+                  </li>
                 ))}
-              </div>
+              </ol>
             )}
           </Card>
         )}
       </div>
 
-      <div className="mt-6">
+      <div className="mt-8 border-t border-slate-100 pt-4">
         <Button variant="ghost" onClick={() => navigate('/sales/bookings')}>
           Quay lại danh sách
         </Button>

@@ -45,6 +45,7 @@ class ParentDashboardData {
     this.incidents = const [],
     this.mediaSubmissions = const [],
     this.postTourHistory = const [],
+    this.pendingTripLinks = const [],
     this.isAccompanyingParent = false,
     this.schoolAllowsWelfareNote = false,
   });
@@ -62,6 +63,7 @@ class ParentDashboardData {
   final List<ParentIncidentReport> incidents;
   final List<ParentMediaSubmission> mediaSubmissions;
   final List<ParentPostTourHistory> postTourHistory;
+  final List<ParentPendingTripLink> pendingTripLinks;
   final bool isAccompanyingParent;
   final bool schoolAllowsWelfareNote;
 
@@ -81,6 +83,7 @@ class ParentDashboardData {
     List<ParentIncidentReport>? incidents,
     List<ParentMediaSubmission>? mediaSubmissions,
     List<ParentPostTourHistory>? postTourHistory,
+    List<ParentPendingTripLink>? pendingTripLinks,
     bool? isAccompanyingParent,
     bool? schoolAllowsWelfareNote,
   }) {
@@ -98,6 +101,7 @@ class ParentDashboardData {
       incidents: incidents ?? this.incidents,
       mediaSubmissions: mediaSubmissions ?? this.mediaSubmissions,
       postTourHistory: postTourHistory ?? this.postTourHistory,
+      pendingTripLinks: pendingTripLinks ?? this.pendingTripLinks,
       isAccompanyingParent: isAccompanyingParent ?? this.isAccompanyingParent,
       schoolAllowsWelfareNote:
           schoolAllowsWelfareNote ?? this.schoolAllowsWelfareNote,
@@ -300,4 +304,33 @@ class ParentPostTourHistory {
   final String incidentSummary;
   final String mediaSummary;
   final bool canSubmitFeedback;
+}
+
+/// Experience activity waiting for the parent to link a roster student (OTP).
+class ParentPendingTripLink {
+  const ParentPendingTripLink({
+    required this.operationPlanId,
+    this.bookingId,
+    this.schoolName,
+    this.tourName,
+    this.tourDate,
+    this.parentPhoneMasked,
+    this.pendingStudentCount = 0,
+  });
+
+  final String operationPlanId;
+  final String? bookingId;
+  final String? schoolName;
+  final String? tourName;
+  final String? tourDate;
+  final String? parentPhoneMasked;
+  final int pendingStudentCount;
+
+  String get activityLinkKey => [
+    operationPlanId,
+    if (bookingId != null && bookingId!.isNotEmpty) bookingId!,
+  ].join(':');
+
+  String get displayTourName =>
+      tourName?.trim().isNotEmpty == true ? tourName!.trim() : 'Hoạt động trải nghiệm';
 }

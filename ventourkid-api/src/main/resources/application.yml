@@ -147,6 +147,17 @@ app:
     # Default empty → code uses "{url}" only (carrier-safe; avoid ${...:{url}} brace clash)
     sms-template: ${PARENT_INVITE_SMS_TEMPLATE:}
     field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
+  face-enrollment:
+    # Daily at 08:00 — remind when tour is D-7 / D-3 and consented students still lack embeddings.
+    reminder-cron: ${FACE_ENROLLMENT_REMINDER_CRON:0 0 8 * * *}
+    reminder-days: ${FACE_ENROLLMENT_REMINDER_DAYS:7,3}
+    # Also email sale / lead operator / vehicle teachers via SMTP (Gmail when spring.mail is configured).
+    reminder-email-enabled: ${FACE_ENROLLMENT_REMINDER_EMAIL_ENABLED:true}
+    # Show CONFIRMED tours on GV/HDV dashboard when desired_tour_date is within today..today+N (pre-trip face enroll).
+    prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
+  face-consent:
+    # Materialize FACE_ATTENDANCE declines when parent_consent_package.deadlineAt has passed with no response.
+    deadline-decline-cron: ${FACE_CONSENT_DEADLINE_DECLINE_CRON:0 */15 * * * *}
   operation-plan:
     ready-gates:
       # G16: ≥1 insurance file with status VERIFIED (TM)
@@ -196,9 +207,10 @@ aws:
 media:
   insightface:
     enabled: ${INSIGHTFACE_ENABLED:false}
-    base-url: ${INSIGHTFACE_BASE_URL:}
-    docker-base-url: ${INSIGHTFACE_DOCKER_BASE_URL:http://insightface:8088}
-    fallback-base-urls: ${INSIGHTFACE_FALLBACK_BASE_URLS:http://host.docker.internal:${INSIGHTFACE_PORT:8088},http://localhost:${INSIGHTFACE_PORT:8088}}
+    # API trên host + InsightFace Docker (ports 8088:8088) → chỉ localhost.
+    base-url: ${INSIGHTFACE_BASE_URL:http://localhost:8088}
+    docker-base-url: ${INSIGHTFACE_DOCKER_BASE_URL:}
+    fallback-base-urls: ${INSIGHTFACE_FALLBACK_BASE_URLS:}
     api-key: ${INSIGHTFACE_API_KEY:}
     match-threshold: ${INSIGHTFACE_MATCH_THRESHOLD:0.55}
     candidate-threshold: ${INSIGHTFACE_CANDIDATE_THRESHOLD:0.45}

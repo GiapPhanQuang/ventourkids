@@ -163,6 +163,11 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     return s;
   }
 
+  String _encoded(String? value) {
+    if (value == null || value.trim().isEmpty) return "";
+    return base64UrlEncode(utf8.encode(value.trim())).replaceAll('=', '');
+  }
+
   Future<void> _sendTelemetry({bool isAuto = false}) async {
     if (!_isConnected || _client == null) return;
     
@@ -179,43 +184,55 @@ class _EmulatorScreenState extends State<EmulatorScreen> {
     final secretKey = _secretKeyController.text.trim();
     
     final nonce = const Uuid().v4().replaceAll('-', '');
-    final timeStr = "${DateTime.now().toUtc().toIso8601String().split('.')[0]}Z";
+    final now = DateTime.now().toUtc();
+    final timeStr = "${now.toIso8601String().split('.')[0]}Z";
+    final epochMillis = now.millisecondsSinceEpoch;
 
     final batteryLevel = 80;
     final signalQuality = 25;
     final sourceType = 'GPS';
     final eventType = 'POSITION';
+    final firmwareVersion = 'flutter-emulator-1.0.0';
+    final isBuffered = false;
 
     final canonicalPayload = [
-      deviceCode,
+      "v2",
+      _encoded(deviceCode),
+      _encoded(""), // credentialRef
+      "", // bootId
       "", // eventId
-      _sequenceNo.toString(),
-      nonce,
+      _encoded(nonce),
+      eventType.toUpperCase(),
       _canonicalDecimal(lat),
       _canonicalDecimal(lon),
-      timeStr,
       _canonicalDecimal(accuracy),
-      sourceType,
+      sourceType.toUpperCase(),
+      "", // headingDegrees
+      "", // altitudeMeters
       batteryLevel.toString(),
       signalQuality.toString(),
+      _encoded(firmwareVersion),
+      isBuffered ? "1" : "0",
+      epochMillis.toString() // recordedAt epochMillis
     ].join('|');
 
     final hmac = Hmac(sha256, utf8.encode(secretKey));
     final digest = hmac.convert(utf8.encode(canonicalPayload));
-    final signature = base64Encode(digest.bytes);
+    final signature = base64UrlEncode(digest.bytes).replaceAll('=', '');
 
     final payloadMap = {
       "deviceCode": deviceCode,
+      "protocolVersion": 2, // Explicit trigger for V2
       "eventType": eventType,
       "sourceType": sourceType,
       "batteryLevel": batteryLevel,
       "signalQuality": signalQuality,
       "sequenceNo": _sequenceNo,
-      "firmwareVersion": "flutter-emulator-1.0.0",
-      "buffered": false,
+      "firmwareVersion": firmwareVersion,
+      "buffered": isBuffered,
       if (lat != null) "latitude": lat,
       if (lon != null) "longitude": lon,
-      "accuracyMeters": accuracy,
+      if (accuracy != null) "accuracyMeters": accuracy,
       "recordedAt": timeStr,
       "nonce": nonce,
       "signature": signature

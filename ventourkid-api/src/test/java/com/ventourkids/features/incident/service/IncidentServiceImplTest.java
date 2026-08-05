@@ -104,6 +104,10 @@ class IncidentServiceImplTest {
 
     private TrackerAssignmentRepository trackerAssignmentRepository;
 
+    @Mock
+
+    private IncidentAccessPolicyService accessPolicy;
+
 
 
     private IncidentServiceImpl service;
@@ -128,7 +132,9 @@ class IncidentServiceImplTest {
 
                 mediaStorageService,
 
-                trackerAssignmentRepository);
+                trackerAssignmentRepository,
+
+                accessPolicy);
 
     }
 

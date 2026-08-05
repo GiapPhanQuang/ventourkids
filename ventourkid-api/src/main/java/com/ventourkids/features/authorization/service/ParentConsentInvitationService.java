@@ -37,7 +37,14 @@ import java.util.UUID;
 public class ParentConsentInvitationService {
     private static final String OTP_PREFIX = "public-consent:otp:";
     private static final String ATTEMPT_PREFIX = "public-consent:attempt:";
-    private static final Set<String> SCOPES = Set.of("FACE_ATTENDANCE", "GPS_TRACKING", "MEDIA_VISIBILITY", "LIVESTREAM_ACCESS");
+    /** Only face is parental opt-in; GPS/media/livestream are mandatory tour terms. */
+    private static final Set<String> OPT_IN_SCOPES = Set.of("FACE_ATTENDANCE");
+    static final String DEFAULT_MANDATORY_TOUR_TERMS =
+            "Tham gia chuyến đi đồng nghĩa với việc chấp nhận xử lý các dữ liệu vận hành bắt buộc sau:\n"
+                    + "1) Định vị GPS của xe trong thời gian diễn ra chuyến đi.\n"
+                    + "2) Chụp, lưu ảnh và video nội bộ phục vụ phụ huynh, nhà trường và đội vận hành — không dùng cho quảng cáo công khai.\n"
+                    + "3) Livestream nội bộ trong chuyến đi với phạm vi người xem được kiểm soát.\n"
+                    + "Đây là điều kiện tham gia dịch vụ, không phải lựa chọn riêng.";
 
     private final OperationPlanRepository planRepository;
     private final BookingRosterStudentRepository studentRepository;
@@ -67,12 +74,20 @@ public class ParentConsentInvitationService {
     public Map<String, Object> createAndDispatch(UUID planId, ConsentPackageRequest request) {
         OperationPlan plan = requirePlan(planId);
         if (plan.getRosterLockedAt() == null) throw new AppException("CONSENT_ROSTER_NOT_LOCKED", "Roster must be locked before sending consent", HttpStatus.CONFLICT);
-        validateScopes(request.scopeDescriptions().keySet());
+        validateOptInScopes(request.scopeDescriptions().keySet());
+        String mandatoryTerms = StringUtils.hasText(request.mandatoryTourTerms())
+                ? request.mandatoryTourTerms().trim()
+                : DEFAULT_MANDATORY_TOUR_TERMS;
         Map<String, Object> consentPackage = new LinkedHashMap<>();
-        consentPackage.put("version", request.version().trim()); consentPackage.put("title", request.title().trim());
-        consentPackage.put("noticeText", request.noticeText().trim()); consentPackage.put("deadlineAt", request.deadlineAt());
-        consentPackage.put("scopeDescriptions", request.scopeDescriptions()); consentPackage.put("createdAt", Instant.now().toString());
-        plan.setParentConsentPackage(consentPackage); planRepository.save(plan);
+        consentPackage.put("version", request.version().trim());
+        consentPackage.put("title", request.title().trim());
+        consentPackage.put("noticeText", request.noticeText().trim());
+        consentPackage.put("deadlineAt", request.deadlineAt());
+        consentPackage.put("scopeDescriptions", request.scopeDescriptions());
+        consentPackage.put("mandatoryTourTerms", mandatoryTerms);
+        consentPackage.put("createdAt", Instant.now().toString());
+        plan.setParentConsentPackage(consentPackage);
+        planRepository.save(plan);
 
         String publicBaseUrl = consentConfigurationService.publicBaseUrl();
         List<BookingRosterStudent> activeStudents = studentRepository.findByOperationPlan_IdAndRosterStatus(planId, RosterStatus.ACTIVE);
@@ -182,7 +197,12 @@ public class ParentConsentInvitationService {
 
     @Transactional
     public List<AuthorizationRecordResponse> submit(String token, PublicConsentSubmitRequest request) {
-        PublicLink link = requireLink(token); validateScopes(request.scopes().keySet());
+        PublicLink link = requireLink(token);
+        validateOptInScopes(request.scopes().keySet());
+        if (!Boolean.TRUE.equals(request.acceptedMandatoryTerms())) {
+            throw new AppException("CONSENT_TERMS_REQUIRED",
+                    "Mandatory tour terms (GPS, media, livestream) must be accepted", HttpStatus.BAD_REQUEST);
+        }
         String key = HashUtils.sha256(token); String stored = redis.opsForValue().get(OTP_PREFIX + key);
         if (stored == null) throw new AppException("CONSENT_OTP_EXPIRED", "Consent OTP expired", HttpStatus.BAD_REQUEST);
         if (!stored.equals(HashUtils.sha256(key + ":" + request.otpCode()))) {
@@ -190,12 +210,17 @@ public class ParentConsentInvitationService {
             if (attempts != null && attempts >= authProperties.otp().maxAttempts()) redis.delete(OTP_PREFIX + key);
             throw new AppException("CONSENT_OTP_INVALID", "Consent OTP is incorrect", HttpStatus.BAD_REQUEST);
         }
-        Map<String, Object> proof = Map.of("otpTransactionId", UUID.randomUUID().toString(), "tokenHash", key,
-                "noticeSnapshot", link.snapshot(), "verifiedAt", Instant.now().toString());
+        Map<String, Object> proof = new LinkedHashMap<>();
+        proof.put("otpTransactionId", UUID.randomUUID().toString());
+        proof.put("tokenHash", key);
+        proof.put("noticeSnapshot", link.snapshot());
+        proof.put("acceptedMandatoryTerms", true);
+        proof.put("verifiedAt", Instant.now().toString());
         List<AuthorizationRecordResponse> result = authorizationService.recordParentTripConsents(
-                link.planId(), link.studentId(), link.accountId(), String.valueOf(link.snapshot().get("version")), request.scopes(), proof);
-        boolean declined = request.scopes().values().stream().anyMatch(v -> !Boolean.TRUE.equals(v));
-        updateAttrs(link.linkId(), Map.of("consentStatus", declined ? "DECLINED" : "CONFIRMED",
+                link.planId(), link.studentId(), link.accountId(),
+                String.valueOf(link.snapshot().get("version")), request.scopes(), proof);
+        boolean faceDeclined = !Boolean.TRUE.equals(request.scopes().get("FACE_ATTENDANCE"));
+        updateAttrs(link.linkId(), Map.of("consentStatus", faceDeclined ? "DECLINED" : "CONFIRMED",
                 "consentRespondedAt", Instant.now().toString()));
         redis.delete(OTP_PREFIX + key); redis.delete(ATTEMPT_PREFIX + key);
         return result;
@@ -260,7 +285,12 @@ public class ParentConsentInvitationService {
     private Map<String,Object> readMap(String json) { try { return objectMapper.readValue(json,new TypeReference<>(){}); } catch(Exception e){ return new LinkedHashMap<>(); } }
     @SuppressWarnings("unchecked") private Map<String,Object> map(Object value){ return value instanceof Map<?,?> m ? (Map<String,Object>)m : Map.of(); }
     private String decrypt(String value){ if(!StringUtils.hasText(value)) return null; try{return new com.ventourkids.features.roster.service.AesStringConverter().convertToEntityAttribute(value);}catch(Exception e){return null;} }
-    private void validateScopes(Set<String> keys){ if(!keys.equals(SCOPES)) throw new AppException("CONSENT_SCOPES_INVALID","Exactly four consent scopes are required",HttpStatus.BAD_REQUEST); }
+    private void validateOptInScopes(Set<String> keys) {
+        if (!OPT_IN_SCOPES.equals(keys)) {
+            throw new AppException("CONSENT_SCOPES_INVALID",
+                    "Only FACE_ATTENDANCE opt-in consent is required", HttpStatus.BAD_REQUEST);
+        }
+    }
     private OperationPlan requirePlan(UUID id){return planRepository.findById(id).orElseThrow(()->new AppException("OPPLAN_NOT_FOUND","Operation plan not found",HttpStatus.NOT_FOUND));}
     private String tourName(UUID planId){return jdbc.queryForObject("SELECT COALESCE(tp.name,'Hoạt động trải nghiệm') FROM operation_plans op JOIN bookings b ON b.id=op.booking_id LEFT JOIN tour_packages tp ON tp.id=b.tour_package_id WHERE op.id=?",String.class,planId);}
     private String token(){byte[] b=new byte[32];random.nextBytes(b);return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}

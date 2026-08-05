@@ -13,6 +13,7 @@ import com.ventourkids.features.attendance.dto.OverrideAttendanceRecordRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionRequest;
 import com.ventourkids.features.attendance.dto.StartAttendanceSessionResponse;
 import com.ventourkids.features.attendance.service.AttendanceSessionService;
+import com.ventourkids.features.attendance.service.VehicleInspectionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -32,7 +33,9 @@ import static org.mockito.Mockito.when;
 
 class AttendanceSessionControllerTest {
     private final AttendanceSessionService attendanceSessionService = mock(AttendanceSessionService.class);
-    private final AttendanceSessionController controller = new AttendanceSessionController(attendanceSessionService);
+    private final VehicleInspectionService vehicleInspectionService = mock(VehicleInspectionService.class);
+    private final AttendanceSessionController controller =
+            new AttendanceSessionController(attendanceSessionService, vehicleInspectionService);
 
     @Test
     void listActiveToursDelegatesAuthenticatedActor() {

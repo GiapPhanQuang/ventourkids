@@ -266,7 +266,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                           _obscurePassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: AppTheme.outline,
+                          color: AppTheme.neutral700,
                         ),
                       ),
                     ),
@@ -298,7 +298,7 @@ class _RegisterParentPageState extends ConsumerState<RegisterParentPage> {
                           _obscureConfirmPassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: AppTheme.outline,
+                          color: AppTheme.neutral700,
                         ),
                       ),
                     ),

@@ -113,6 +113,44 @@ class OperationResourceAvailabilityServiceTest {
                 .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
     }
 
+    @Test
+    void validatePlanResources_validatesAssignedGuide() {
+        UUID planId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        UUID guideId = UUID.randomUUID();
+
+        OperationPlan plan = new OperationPlan();
+        plan.setId(planId);
+        plan.setStatus(OperationPlanStatus.APPROVED);
+
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(UUID.randomUUID());
+        vehicle.setOperationPlanId(planId);
+        vehicle.setTourGuideProfileId(guideId);
+
+        OperationPlan otherPlan = new OperationPlan();
+        otherPlan.setId(otherId);
+        otherPlan.setStatus(OperationPlanStatus.READY);
+        OperationVehicle otherVehicle = new OperationVehicle();
+        otherVehicle.setId(UUID.randomUUID());
+        otherVehicle.setOperationPlanId(otherId);
+        otherVehicle.setTourGuideProfileId(guideId);
+
+        when(vehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId)).thenReturn(List.of(vehicle));
+        when(vehicleRepository.findByTourGuideProfileId(guideId)).thenReturn(List.of(otherVehicle));
+        when(planRepository.findById(otherId)).thenReturn(Optional.of(otherPlan));
+        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(planId))
+                .thenReturn(window(planId,
+                        Instant.parse("2026-08-01T08:00:00Z"), Instant.parse("2026-08-01T10:00:00Z")));
+        when(checkpointRepository.findByOperationPlanIdOrderBySortOrderAsc(otherId))
+                .thenReturn(window(otherId,
+                        Instant.parse("2026-08-01T09:00:00Z"), Instant.parse("2026-08-01T11:00:00Z")));
+
+        assertThatThrownBy(() -> service.validatePlanResources(plan))
+                .isInstanceOf(AppException.class)
+                .hasFieldOrPropertyWithValue("code", "OPPLAN_RESOURCE_TIME_CONFLICT");
+    }
+
     private void stubOtherReservation(UUID candidateId, UUID otherId, UUID vehicleId,
             Instant candidateStart, Instant candidateEnd, Instant otherStart, Instant otherEnd) {
         OperationPlan otherPlan = new OperationPlan();

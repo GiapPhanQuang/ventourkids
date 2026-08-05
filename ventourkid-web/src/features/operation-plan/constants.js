@@ -47,9 +47,11 @@ export const READY_GATE_LABELS = {
   'G11-group': 'Học sinh đã xếp xe',
   'G11-vehicle': 'Xe đủ chỗ',
   'G11-guide': 'Xe có hướng dẫn viên',
+  'G11-tracker': 'Xe có thiết bị GPS',
   'G-COORD': 'Checkpoint có toạ độ',
   'G16-insurance': 'Bảo hiểm (đã VERIFIED)',
   'G17-meal': 'Dị ứng thực phẩm (MEAL)',
   'G-PREP': 'Việc chuẩn bị quan trọng',
   'G-EXECUTION-ITEMS': 'Hạng mục thực thi (điểm danh / livestream)',
+  'G-CONSENT': 'Đồng thuận khuôn mặt (PH qua link / hết hạn = từ chối)',
 }

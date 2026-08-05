@@ -15,11 +15,31 @@ function createMessageId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
+function normalizeSuggestedTours(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null
+      const id = item.id || item.publicTourId
+      const name = item.name || item.tourName
+      if (!id || !name) return null
+      return {
+        id: String(id),
+        name: String(name),
+        path: item.path || `/tour-packages/${id}`,
+        priceFrom: item.priceFrom ?? null,
+        destination: item.destination ?? null,
+      }
+    })
+    .filter(Boolean)
+}
+
 function mapServerMessage(message) {
   return {
     id: message.id || createMessageId(),
     role: message.role?.toLowerCase() === 'user' ? 'user' : 'assistant',
     content: message.content || '',
+    suggestedTours: normalizeSuggestedTours(message.suggestedTours),
   }
 }
 
@@ -131,9 +151,10 @@ export function useAiChat() {
         onDone: (payload) => {
           const answer = payload?.answer
           if (!answer) return
+          const suggestedTours = normalizeSuggestedTours(payload?.suggestedTours)
           setMessages((current) => current.map((message) => (
             message.id === assistantMessageId
-              ? { ...message, content: answer }
+              ? { ...message, content: answer, suggestedTours }
               : message
           )))
         },

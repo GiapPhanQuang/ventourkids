@@ -151,6 +151,14 @@ class _IncidentDetailScreenState extends ConsumerState<IncidentDetailScreen> {
                   const SizedBox(height: 20),
                   _InfoCard(
                     children: [
+                      if (incident.tourName != null &&
+                          incident.tourName!.trim().isNotEmpty)
+                        _InfoRow(
+                          label: 'Tour',
+                          value: incident.schoolName?.trim().isNotEmpty == true
+                              ? '${incident.tourName} · ${incident.schoolName}'
+                              : incident.tourName!,
+                        ),
                       _InfoRow(
                         label: 'Thời gian',
                         value: _formatDateTime(incident.incidentTime),

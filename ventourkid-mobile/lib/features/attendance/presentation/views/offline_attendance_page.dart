@@ -59,6 +59,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   List<AttendanceStudent> _students = const [];
   List<OfflineFaceTemplate> _faceTemplates = const [];
   List<OfflineAttendanceMark> _queue = const [];
+  List<OfflineSyncCommand> _commands = const [];
   AttendanceSessionResults? _sessionResults;
   AttendanceSessionDraft? _activeSession;
   String? _selectedTourId;
@@ -275,6 +276,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
         ? const <OfflineFaceTemplate>[]
         : await repository.getCachedFaceTemplates(selectedTourId);
     final queue = await repository.getQueue();
+    final commands = await repository.getCommandQueue();
 
     if (!mounted) return;
     setState(() {
@@ -290,6 +292,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _students = students;
       _faceTemplates = faceTemplates;
       _queue = queue;
+      _commands = commands;
     });
   }
 
@@ -631,15 +634,18 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       _setError('Chọn hoặc mở session trước khi kết thúc.');
       return;
     }
-    if (session.sessionId.startsWith('local-')) {
-      _setError('Session offline cần đồng bộ trước khi kết thúc trên server.');
-      return;
-    }
     setState(() {
       _closingSession = true;
       _message = null;
       _error = null;
     });
+    if (!_hasConnection || session.sessionId.startsWith('local-')) {
+      await _queueCloseSession(session);
+      if (mounted) {
+        setState(() => _closingSession = false);
+      }
+      return;
+    }
     try {
       final results = await ref
           .read(offlineAttendanceRepositoryProvider)
@@ -665,12 +671,41 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
       });
       await _loadSessions(session.tourId);
     } on Object catch (error) {
-      _setError(_friendlyError(error, fallback: 'Chưa kết thúc được session.'));
+      if (_looksOffline(error)) {
+        if (mounted) {
+          setState(() => _hasConnection = false);
+        }
+        await _queueCloseSession(session);
+      } else {
+        _setError(
+          _friendlyError(error, fallback: 'Chưa kết thúc được session.'),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() => _closingSession = false);
       }
     }
+  }
+
+  Future<void> _queueCloseSession(AttendanceSessionDraft session) async {
+    await ref
+        .read(offlineAttendanceRepositoryProvider)
+        .queueCloseSession(session);
+    final commands = await ref
+        .read(offlineAttendanceRepositoryProvider)
+        .getCommandQueue();
+    final activeSession = await ref
+        .read(offlineAttendanceRepositoryProvider)
+        .getActiveSession();
+    if (!mounted) return;
+    setState(() {
+      _commands = commands;
+      _activeSession = activeSession ?? _activeSession;
+      _message =
+          'Đã lưu lệnh đóng phiên trên máy. Khi có mạng, app sẽ đồng bộ bản ghi và đóng phiên trên server.';
+      _error = null;
+    });
   }
 
   Future<void> _markStudent(AttendanceStudent student, String status) async {
@@ -681,7 +716,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     }
     if (session.status.toUpperCase() == 'CLOSED') {
       _setError(
-        'Phiên đã đóng — không thể sửa Có/Vắng/Trễ. Mở phiên mới nếu cần cập nhật.',
+        'Phiên đã đóng — không thể sửa Có/Vắng. Mở phiên mới nếu cần cập nhật.',
       );
       return;
     }
@@ -935,7 +970,11 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     if (_syncing || !_hasConnection) return;
     final repository = ref.read(offlineAttendanceRepositoryProvider);
     final pendingRecords = await repository.getPendingQueue();
-    if (!mounted || !_hasConnection || _syncing || pendingRecords.isEmpty) {
+    final pendingCommands = await repository.getPendingCommands();
+    if (!mounted ||
+        !_hasConnection ||
+        _syncing ||
+        (pendingRecords.isEmpty && pendingCommands.isEmpty)) {
       return;
     }
     await _syncPending(showSnackBar: false, automatic: true);
@@ -946,7 +985,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     bool automatic = false,
   }) async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
-    final pending = (await repository.getPendingQueue()).length;
+    final pending =
+        (await repository.getPendingQueue()).length +
+        (await repository.getPendingCommands()).length;
     if (pending == 0) {
       if (!automatic && mounted) {
         setState(() {
@@ -967,10 +1008,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     try {
       final summary = await repository.syncPending();
       final queue = await repository.getQueue();
+      final commands = await repository.getCommandQueue();
       final activeSession = await repository.getActiveSession();
       if (!mounted) return;
       setState(() {
         _queue = queue;
+        _commands = commands;
         _activeSession = activeSession ?? _activeSession;
         _message = automatic
             ? 'Đã tự động sync ${summary.synced} bản ghi, ${summary.conflicts} conflict.'
@@ -1052,10 +1095,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   }
 
   int get _pendingCount =>
-      _queue.where((record) => record.isPendingSync).length;
+      _queue.where((record) => record.isPendingSync).length +
+      _commands.where((command) => command.isPendingSync).length;
 
   int get _conflictCount =>
-      _queue.where((record) => !record.isPendingSync).length;
+      _queue.where((record) => !record.isPendingSync).length +
+      _commands.where((command) => !command.isPendingSync).length;
 
   int get _markedCount {
     final records = _recordsByStudent;
@@ -1096,13 +1141,13 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
   String _statusForStudent(AttendanceStudent student) {
     final localMark = _marksByStudent[student.rosterStudentId];
     if (localMark != null && localMark.isPendingSync) {
-      return localMark.finalStatus;
+      return _normalizeAttendanceStatus(localMark.finalStatus);
     }
     final onlineRecord = _recordsByStudent[student.rosterStudentId];
     if (_hasConnection && onlineRecord != null) {
-      return onlineRecord.status;
+      return _normalizeAttendanceStatus(onlineRecord.status);
     }
-    return localMark?.finalStatus ?? 'PENDING';
+    return _normalizeAttendanceStatus(localMark?.finalStatus ?? 'PENDING');
   }
 
   bool _pendingSyncForStudent(AttendanceStudent student) {
@@ -1581,9 +1626,9 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                   child: Text(
                                     _sessionClosed
                                         ? 'Phiên đã đóng — đang xem kết quả đã chốt. '
-                                              'Không thể sửa Có / Vắng / Trễ trên phiên này.'
+                                              'Không thể sửa Có / Vắng trên phiên này.'
                                         : 'Chưa có phiên đang mở — nhấn «Mở phiên» ở trên '
-                                              'rồi mới chọn Có / Vắng / Trễ.',
+                                              'rồi mới chọn Có / Vắng.',
                                     style: TextStyle(
                                       color: _sessionClosed
                                           ? const Color(0xFF047857)
@@ -2036,11 +2081,6 @@ class _StudentTile extends StatelessWidget {
                   icon: Icon(Icons.close_rounded),
                   label: Text('Vắng'),
                 ),
-                ButtonSegment(
-                  value: 'LATE',
-                  icon: Icon(Icons.schedule_rounded),
-                  label: Text('Trễ'),
-                ),
               ],
             ),
           ),
@@ -2102,7 +2142,6 @@ class _StatusChip extends StatelessWidget {
     final color = switch (status) {
       'PRESENT' => AppTheme.accentGreen,
       'ABSENT' => AppTheme.accentRed,
-      'LATE' => AppTheme.accentOrange,
       'PENDING' => AppTheme.onSurfaceVariant,
       _ => AppTheme.onSurfaceVariant,
     };
@@ -2226,13 +2265,17 @@ class _EmptyBlock extends StatelessWidget {
 }
 
 String _statusLabel(String status) {
-  return switch (status) {
+  return switch (_normalizeAttendanceStatus(status)) {
     'PRESENT' => 'Có mặt',
     'ABSENT' => 'Vắng',
-    'LATE' => 'Trễ',
     'PENDING' => 'Chờ điểm danh',
     _ => status,
   };
+}
+
+String _normalizeAttendanceStatus(String status) {
+  final normalized = status.toUpperCase();
+  return normalized == 'LATE' ? 'ABSENT' : normalized;
 }
 
 String _sessionType(OfflineAttendanceMode mode) {

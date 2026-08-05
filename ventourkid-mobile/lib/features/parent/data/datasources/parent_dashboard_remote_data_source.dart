@@ -17,6 +17,7 @@ abstract interface class ParentDashboardRemoteDataSource {
     required String operationPlanId,
     required String otpCode,
     required Map<String, bool> scopes,
+    required bool acceptedMandatoryTerms,
   });
 
   Future<Map<String, bool>> getTripConsents({

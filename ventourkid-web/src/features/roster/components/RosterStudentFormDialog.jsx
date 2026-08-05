@@ -111,7 +111,7 @@ export default function RosterStudentFormDialog({
       return
     }
     if (form.parentEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.parentEmail.trim())) {
-      toast.error('Email phụ huynh không hợp lệ.')
+      toast.error('Email liên hệ không hợp lệ.')
       return
     }
 
@@ -239,7 +239,7 @@ export default function RosterStudentFormDialog({
                 disabled={saving}
               />
               <TextField
-                label="Email phụ huynh"
+                label="Email liên hệ"
                 type="email"
                 value={form.parentEmail}
                 onChange={(e) => setField('parentEmail', e.target.value)}

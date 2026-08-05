@@ -25,6 +25,8 @@ public class AuthorizationRecord {
     public static final String CHANNEL_SCHOOL_ONLINE = "SCHOOL_ONLINE";
     public static final String CHANNEL_PHONE_PROXY = "PHONE_PROXY";
     public static final String CHANNEL_PARENT_ONLINE = "PARENT_ONLINE";
+    /** Auto FACE decline after parent_consent_package.deadlineAt with no response. */
+    public static final String CHANNEL_DEADLINE_TIMEOUT = "DEADLINE_TIMEOUT";
 
     @Id
     private UUID id;
@@ -82,6 +84,10 @@ public class AuthorizationRecord {
         }
         if (createdAt == null) {
             createdAt = now;
+        }
+        // DB column is NOT NULL; Hibernate inserts null explicitly if unset (skips DEFAULT '{}').
+        if (consentProof == null) {
+            consentProof = Map.of();
         }
     }
 

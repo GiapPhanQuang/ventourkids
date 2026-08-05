@@ -31,6 +31,7 @@ const INVITE_OUTCOME_LABEL = {
   LINKED_EXISTING_ACTIVE: 'Đã liên kết',
   LINKED_EXISTING: 'Đã liên kết',
   SKIPPED_NO_PHONE: 'Thiếu SĐT',
+  SKIPPED_NO_CONTACT: 'Thiếu email/SĐT',
   FAILED: 'Lỗi',
   NOT_INVITED: 'Chưa mời',
 }
@@ -46,9 +47,6 @@ function formatVehicleOption(v) {
 
 const AUTH_SCOPE_SHORT = {
   FACE_ATTENDANCE: 'Face',
-  MEDIA_VISIBILITY: 'Media',
-  LIVESTREAM_ACCESS: 'Live',
-  GPS_TRACKING: 'GPS',
 }
 
 function bookingLabel(booking) {
@@ -388,6 +386,7 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     const map = {}
     for (const row of authRecords) {
       if (!row?.rosterStudentId || !row.scope) continue
+      if (row.scope !== 'FACE_ATTENDANCE') continue
       if (!map[row.rosterStudentId]) map[row.rosterStudentId] = []
       map[row.rosterStudentId].push({
         scope: row.scope,
@@ -493,15 +492,12 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
     />
   ) : null
 
-  const authDialog = null
-
   if (loading && students.length === 0) {
     return (
       <>
         <p className="py-8 text-center text-sm text-neutral-500">Đang tải học sinh...</p>
         {importModal}
         {inviteDialog}
-        {authDialog}
       </>
     )
   }
@@ -517,7 +513,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
         />
         {importModal}
         {inviteDialog}
-        {authDialog}
       </>
     )
   }
@@ -668,7 +663,6 @@ function StudentsTab({ plan, booking, accompanying = [], canEdit, reload, onStat
       )}
       {importModal}
       {inviteDialog}
-      {authDialog}
       <SelectedStudentGpsModal
         open={Boolean(gpsTarget)}
         student={gpsTarget}

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/i18n/language_switcher.dart';
@@ -8,6 +9,7 @@ import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../consent/presentation/trip_consent_page.dart';
+import '../../../livestream/presentation/widgets/parent_livestream_picker.dart';
 import '../../domain/entities/parent_dashboard.dart';
 import '../utils/parent_quick_action_ui.dart';
 import '../widgets/parent_link_child_flow.dart';
@@ -169,6 +171,67 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
+  void _openReplayHistory(BuildContext context, ParentDashboardData data) {
+    final tourId = _resolveTourId(data);
+    if (tourId == null) {
+      _showMessage(
+        context,
+        'Chưa có tour đang hoạt động để xem lại livestream.',
+      );
+      return;
+    }
+    context.push(
+      '/livestream/replay',
+      extra: {
+        'tourId': tourId,
+        'title': data.trip?.tourName ?? data.currentJourney.name,
+      },
+    );
+  }
+
+  Future<void> _openLivestream(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) async {
+    final tourId = _resolveTourId(data);
+    if (tourId == null) {
+      _showMessage(context, 'Chưa có tour đang hoạt động để xem livestream.');
+      return;
+    }
+
+    try {
+      final sessions = await ref
+          .read(livestreamRepositoryProvider)
+          .getParentActiveLivestreams();
+      if (!context.mounted) return;
+
+      final allowed = sessions.where((s) => s.tourId == tourId).toList();
+      final selected = await showParentLivestreamPicker(
+        context,
+        allowed,
+        tourIdFilter: tourId,
+      );
+      if (!context.mounted || selected == null) return;
+
+      context.push(
+        '/livestream/watch',
+        extra: {
+          'tourId': selected.tourId,
+          'sessionId': selected.sessionId,
+          'title': selected.title ?? selected.tourName,
+          'viewerRole': 'PARENT',
+        },
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      _showMessage(
+        context,
+        'Không tải được danh sách livestream. Vui lòng thử lại.',
+      );
+    }
+  }
+
   void _selectNavigation(
     BuildContext context,
     WidgetRef ref,
@@ -222,13 +285,13 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.authorizations:
         _showAuthorizations(context, ref, data);
       case ParentQuickActionKind.tripInfo:
-        _showTripInfo(context, data);
+        _showTripInfo(context, ref, data);
       case ParentQuickActionKind.incidents:
         _showIncidents(context, ref, data);
       case ParentQuickActionKind.mediaUpload:
         _showMediaUpload(context, data);
       case ParentQuickActionKind.livestream:
-        _showMessage(context, 'Livestream đã được ẩn khỏi dashboard.');
+        _openLivestream(context, ref, data);
       case ParentQuickActionKind.postTourHistory:
         _showPostTourHistory(context, data);
       case ParentQuickActionKind.media:
@@ -236,7 +299,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.newsfeed:
         _openNewsfeed(context, ref, data);
       case ParentQuickActionKind.trackingMap:
-        context.go('/tracking');
+        context.push('/tracking');
       case ParentQuickActionKind.aiAssistant:
         context.push('/ai-assistant');
       case ParentQuickActionKind.faceEnroll:
@@ -266,6 +329,11 @@ class ParentDashboardPage extends ConsumerWidget {
             children: [
               Row(
                 children: [
+                  IconButton(
+                    tooltip: 'Quay lại',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
                   Expanded(
                     child: Text(
                       title,
@@ -273,11 +341,6 @@ class ParentDashboardPage extends ConsumerWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Đóng',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
                   ),
                 ],
               ),
@@ -423,7 +486,7 @@ class ParentDashboardPage extends ConsumerWidget {
           const _PolicyBanner(
             icon: Icons.privacy_tip_outlined,
             text:
-                'Bạn có thể quản lý từng mục đích xử lý dữ liệu cho chuyến đi đang hoạt động.',
+                'Bạn có thể xác nhận điều khoản chuyến và đồng thuận điểm danh khuôn mặt cho chuyến đi đang hoạt động.',
           ),
           const SizedBox(height: 12),
           if (data.child?.rosterStudentId?.isNotEmpty == true &&
@@ -469,7 +532,11 @@ class ParentDashboardPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _showTripInfo(BuildContext context, ParentDashboardData data) {
+  Future<void> _showTripInfo(
+    BuildContext context,
+    WidgetRef ref,
+    ParentDashboardData data,
+  ) {
     final trip = data.trip;
     return _showPanel(
       context,
@@ -484,6 +551,29 @@ class ParentDashboardPage extends ConsumerWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (trip.livestreamActive) ...[
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      _openLivestream(context, ref, data);
+                    },
+                    icon: const Icon(Icons.live_tv_rounded),
+                    label: const Text('Xem livestream đang phát'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.accentRed,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    _openReplayHistory(context, data);
+                  },
+                  icon: const Icon(Icons.replay_circle_filled_outlined),
+                  label: const Text('Xem lại livestream (VOD)'),
+                ),
+                const SizedBox(height: 12),
                 _InfoCard(
                   title: trip.tourName,
                   children: [
@@ -496,6 +586,12 @@ class ParentDashboardPage extends ConsumerWidget {
                     _InfoRow(
                       label: 'Checkpoint tiếp theo',
                       value: trip.nextCheckpoint,
+                    ),
+                    _InfoRow(
+                      label: 'Livestream',
+                      value: trip.livestreamActive
+                          ? 'Đang phát — bạn được xem'
+                          : 'Chưa có phiên đang phát',
                     ),
                   ],
                 ),
@@ -653,48 +749,62 @@ class ParentDashboardPage extends ConsumerWidget {
     BuildContext context,
     ParentDashboardData data,
   ) {
+    final tourId = _resolveTourId(data);
     return _showPanel(
       context,
       title: 'Lịch sử sau tour',
-      child: data.postTourHistory.isEmpty
-          ? const _EmptyPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (tourId != null) ...[
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _openReplayHistory(context, data);
+              },
+              icon: const Icon(Icons.replay_circle_filled_outlined),
+              label: const Text('Xem lại livestream (VOD)'),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (data.postTourHistory.isEmpty)
+            const _EmptyPanel(
               icon: Icons.history_outlined,
               title: 'Chưa có lịch sử',
               description:
                   'Lịch sử tour đã đóng sẽ hiển thị trong thời hạn lưu trữ.',
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _PolicyBanner(
-                  icon: Icons.timer_outlined,
-                  text:
-                      'Sau khi tour đóng, dữ liệu realtime và livestream live không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ. Bạn có thể gửi đánh giá chuyến đi.',
-                ),
-                const SizedBox(height: 12),
-                for (final history in data.postTourHistory) ...[
-                  _HistoryTile(
-                    history: history,
-                    onFeedback: history.canSubmitFeedback &&
-                            history.tourId.isNotEmpty
-                        ? () {
-                            Navigator.of(context).pop();
-                            final uri = Uri(
-                              path: '/parent/feedback',
-                              queryParameters: {
-                                'tourId': history.tourId,
-                                if (history.tourName.trim().isNotEmpty)
-                                  'tourName': history.tourName,
-                              },
-                            );
-                            context.push(uri.toString());
-                          }
-                        : null,
-                  ),
-                  const SizedBox(height: 10),
-                ],
-              ],
+          else ...[
+            const _PolicyBanner(
+              icon: Icons.timer_outlined,
+              text:
+                  'Sau khi tour đóng, dữ liệu realtime và livestream live không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ. Bạn có thể gửi đánh giá chuyến đi.',
             ),
+            const SizedBox(height: 12),
+            for (final history in data.postTourHistory) ...[
+              _HistoryTile(
+                history: history,
+                onFeedback: history.canSubmitFeedback &&
+                        history.tourId.isNotEmpty
+                    ? () {
+                        Navigator.of(context).pop();
+                        final uri = Uri(
+                          path: '/parent/feedback',
+                          queryParameters: {
+                            'tourId': history.tourId,
+                            if (history.tourName.trim().isNotEmpty)
+                              'tourName': history.tourName,
+                          },
+                        );
+                        context.push(uri.toString());
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ],
+      ),
     );
   }
 
@@ -813,8 +923,19 @@ class ParentDashboardPage extends ConsumerWidget {
               else
                 _JourneyCard(
                   journey: data.currentJourney,
-                  onTap: () => _showTripInfo(context, data),
+                  livestreamActive: data.trip?.livestreamActive == true,
+                  onTap: () => _showTripInfo(context, ref, data),
+                  onWatchLive: () => _openLivestream(context, ref, data),
+                  onWatchVod: () => _openReplayHistory(context, data),
                 ),
+              if (data.pendingTripLinks.isNotEmpty || data.children.isEmpty) ...[
+                const SizedBox(height: 24),
+                _PendingTripLinkSection(
+                  activities: data.pendingTripLinks,
+                  linkedChildrenCount: data.children.length,
+                  onLink: () => _showLinkChild(context, ref, data),
+                ),
+              ],
               const SizedBox(height: 24),
               _QuickAccessSection(
                 actions: parentPinnedQuickActions(data.quickActions),
@@ -934,11 +1055,241 @@ class _NoActiveTourCard extends StatelessWidget {
   }
 }
 
+class _PendingTripLinkSection extends StatelessWidget {
+  const _PendingTripLinkSection({
+    required this.activities,
+    required this.linkedChildrenCount,
+    required this.onLink,
+  });
+
+  final List<ParentPendingTripLink> activities;
+  final int linkedChildrenCount;
+  final VoidCallback onLink;
+
+  String _formatDate(String? value) {
+    if (value == null || value.isEmpty) return '-';
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value;
+    return DateFormat('dd/MM/yyyy').format(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Match web: hide empty section when parent already has linked children.
+    if (activities.isEmpty && linkedChildrenCount > 0) {
+      return const SizedBox.shrink();
+    }
+
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ParentSectionHeader(
+          title: 'Hoạt động chờ liên kết học sinh',
+          subtitle: activities.isEmpty
+              ? 'Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.'
+              : 'Roster khớp SĐT tài khoản của bạn. Chọn hoạt động để liên kết đúng học sinh.',
+          trailing: activities.isEmpty
+              ? null
+              : Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                    border: Border.all(
+                      color: AppTheme.cta.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    '${activities.length} chờ',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppTheme.cta,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 12),
+        if (activities.isEmpty)
+          _DashboardCard(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: AppTheme.primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Khi nhà trường có roster khớp SĐT của bạn, hoạt động sẽ hiện tại đây.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.onSurfaceVariant,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < activities.length; i++) ...[
+            _PendingTripLinkCard(
+              activity: activities[i],
+              dateLabel: _formatDate(activities[i].tourDate),
+              onLink: onLink,
+            ),
+            if (i < activities.length - 1) const SizedBox(height: 10),
+          ],
+      ],
+    );
+  }
+}
+
+class _PendingTripLinkCard extends StatelessWidget {
+  const _PendingTripLinkCard({
+    required this.activity,
+    required this.dateLabel,
+    required this.onLink,
+  });
+
+  final ParentPendingTripLink activity;
+  final String dateLabel;
+  final VoidCallback onLink;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return _DashboardCard(
+      emphasized: true,
+      primaryBorder: true,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    activity.displayTourName,
+                    style: textTheme.titleSmall?.copyWith(
+                      color: AppTheme.ink,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusPill),
+                    border: Border.all(
+                      color: AppTheme.cta.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    'Chờ liên kết',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppTheme.cta,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _PendingMetaRow(
+              icon: Icons.school_outlined,
+              label: activity.schoolName?.trim().isNotEmpty == true
+                  ? activity.schoolName!.trim()
+                  : 'Trường',
+            ),
+            const SizedBox(height: 6),
+            _PendingMetaRow(
+              icon: Icons.event_outlined,
+              label: dateLabel,
+            ),
+            const SizedBox(height: 6),
+            _PendingMetaRow(
+              icon: Icons.phone_iphone_outlined,
+              label: activity.parentPhoneMasked?.trim().isNotEmpty == true
+                  ? activity.parentPhoneMasked!.trim()
+                  : 'SĐT trong roster',
+            ),
+            if (activity.pendingStudentCount > 0) ...[
+              const SizedBox(height: 6),
+              _PendingMetaRow(
+                icon: Icons.groups_outlined,
+                label: '${activity.pendingStudentCount} học sinh chờ liên kết',
+              ),
+            ],
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: onLink,
+              icon: const Icon(Icons.add_link_rounded, size: 18),
+              label: const Text('Liên kết học sinh'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(48, 44),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PendingMetaRow extends StatelessWidget {
+  const _PendingMetaRow({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: AppTheme.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppTheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _JourneyCard extends StatelessWidget {
-  const _JourneyCard({required this.journey, required this.onTap});
+  const _JourneyCard({
+    required this.journey,
+    required this.livestreamActive,
+    required this.onTap,
+    required this.onWatchLive,
+    required this.onWatchVod,
+  });
 
   final ParentJourneySummary journey;
+  final bool livestreamActive;
   final VoidCallback onTap;
+  final VoidCallback onWatchLive;
+  final VoidCallback onWatchVod;
 
   @override
   Widget build(BuildContext context) {
@@ -980,11 +1331,18 @@ class _JourneyCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  _StatusChip(
-                    label: journey.statusLabel,
-                    color: AppTheme.accentGreen,
-                    icon: Icons.radio_button_checked,
-                  ),
+                  if (livestreamActive)
+                    const _StatusChip(
+                      label: 'LIVE',
+                      color: AppTheme.accentRed,
+                      icon: Icons.fiber_manual_record,
+                    )
+                  else
+                    _StatusChip(
+                      label: journey.statusLabel,
+                      color: AppTheme.accentGreen,
+                      icon: Icons.radio_button_checked,
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -1041,6 +1399,34 @@ class _JourneyCard extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (livestreamActive) ...[
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: onWatchLive,
+                        icon: const Icon(Icons.live_tv_rounded, size: 18),
+                        label: const Text('Xem Live'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppTheme.accentRed,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onWatchVod,
+                      icon: const Icon(
+                        Icons.replay_circle_filled_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('Xem VOD'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -2152,11 +2538,16 @@ class _ParentDrawer extends StatelessWidget {
                   const SizedBox(height: 8),
                   _DrawerSectionLabel(label: 'An toàn & media'),
                   _DrawerNavTile(
+                    icon: Icons.live_tv_outlined,
+                    label: 'Livestream',
+                    onTap: () => onOpen(ParentQuickActionKind.livestream),
+                  ),
+                  _DrawerNavTile(
                     icon: Icons.location_on_outlined,
                     label: 'Theo dõi hành trình',
                     onTap: () {
                       Navigator.of(context).pop();
-                      context.go('/tracking');
+                      context.push('/tracking');
                     },
                   ),
                   _DrawerNavTile(

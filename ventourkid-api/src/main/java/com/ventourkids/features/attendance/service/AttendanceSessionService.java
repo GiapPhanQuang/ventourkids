@@ -45,6 +45,7 @@ import com.ventourkids.management.operationplan.service.OperationPlanStateMachin
 import com.ventourkids.management.operationplan.service.OperationPlanTransitionEvent;
 import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -70,7 +71,7 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class AttendanceSessionService {
-    private static final List<String> VALID_FINAL_STATUSES = List.of("PENDING", "PRESENT", "ABSENT", "LATE");
+    private static final List<String> VALID_FINAL_STATUSES = List.of("PENDING", "PRESENT", "ABSENT");
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -84,6 +85,8 @@ public class AttendanceSessionService {
     private final TrackingIncidentService trackingIncidentService;
     private final TrackerReplacementService trackerReplacementService;
     private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
+    /** CONFIRMED tours with desired_tour_date in [today, today+N] appear on GV/HDV dashboards for pre-trip prep (face enroll). */
+    private final int prepLeadDays;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
@@ -97,7 +100,8 @@ public class AttendanceSessionService {
             CheckpointProgressService checkpointProgressService,
             TrackingIncidentService trackingIncidentService,
             TrackerReplacementService trackerReplacementService,
-            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver) {
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
+            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
         this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
@@ -110,6 +114,7 @@ public class AttendanceSessionService {
         this.checkpointProgressService = checkpointProgressService;
         this.trackingIncidentService = trackingIncidentService;
         this.trackerReplacementService = trackerReplacementService;
+        this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
     @Transactional(readOnly = true)
@@ -136,7 +141,9 @@ public class AttendanceSessionService {
                     ON brs.operation_plan_id = op.id
                    AND brs.roster_status = 'ACTIVE'
                 WHERE (b.status = 'ONGOING'
-                   OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date))
+                   OR (b.status = 'CONFIRMED'
+                       AND b.desired_tour_date >= current_date
+                       AND b.desired_tour_date <= current_date + ?))
                   AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                   AND (
                       EXISTS (
@@ -188,6 +195,7 @@ public class AttendanceSessionService {
                         rs.getObject("school_id", UUID.class),
                         rs.getString("school_name"),
                         rs.getInt("roster_count")),
+                prepLeadDays,
                 actorId,
                 actorId,
                 actorId,
@@ -1215,6 +1223,35 @@ public class AttendanceSessionService {
                     continue;
                 }
 
+                if ("ATTENDANCE_SESSION_CLOSE".equals(type)) {
+                    UUID sessionId = parsePayloadUuid(command.payload(), "attendanceSessionId");
+                    try {
+                        CloseAttendanceSessionResponse closed = closeSession(actorId, sessionId);
+                        Map<String, Object> closeValue = new LinkedHashMap<>();
+                        closeValue.put("attendanceSessionId", closed.sessionId());
+                        closeValue.put("status", closed.status());
+                        closeValue.put("closedAt", closed.closedAt());
+                        closeValue.put("summary", closed.summary());
+                        synced++;
+                        commandResults.add(new OfflineSyncResponse.CommandResult(
+                                command.clientMutationId(),
+                                type,
+                                "SYNCED",
+                                null,
+                                null,
+                                closed.closedAt(),
+                                closeValue));
+                    } catch (AppException ex) {
+                        if ("ATT-003".equals(ex.getCode())) {
+                            synced++;
+                            commandResults.add(OfflineSyncResponse.CommandResult.synced(command.clientMutationId(), type));
+                        } else {
+                            throw ex;
+                        }
+                    }
+                    continue;
+                }
+
                 if ("TRACKER_REPLACEMENT".equals(type)) {
                     ReplaceTrackerRequest replaceRequest = objectMapper.convertValue(
                             command.payload(),
@@ -1248,6 +1285,7 @@ public class AttendanceSessionService {
                         null,
                         Map.of("supportedTypes", List.of(
                                 "ATTENDANCE_MARK",
+                                "ATTENDANCE_SESSION_CLOSE",
                                 "INCIDENT_CREATE",
                                 "CHECKPOINT_COMPLETE",
                                 "TRACKER_REPLACEMENT"))));
@@ -1255,6 +1293,22 @@ public class AttendanceSessionService {
         }
 
         return new OfflineSyncResponse(synced, conflicts, results, commandResults);
+    }
+
+    private UUID parsePayloadUuid(Map<String, Object> payload, String key) {
+        Object raw = payload.get(key);
+        if (raw == null || !StringUtils.hasText(raw.toString())) {
+            throw new AppException("OFFLINE_COMMAND_INVALID",
+                    "Offline command is missing required payload field: " + key,
+                    HttpStatus.BAD_REQUEST);
+        }
+        try {
+            return UUID.fromString(raw.toString());
+        } catch (IllegalArgumentException ex) {
+            throw new AppException("OFFLINE_COMMAND_INVALID",
+                    "Offline command payload field is not a valid UUID: " + key,
+                    HttpStatus.BAD_REQUEST);
+        }
     }
 
     private OfflineSyncResponse.RecordResult syncOfflineAttendanceRecord(
@@ -1638,8 +1692,8 @@ public class AttendanceSessionService {
         List<OperationPrepTaskItem> defaults = new ArrayList<>();
         defaults.add(defaultPreTripTask("Xác nhận danh sách học sinh",
                 "Đối chiếu roster đi tour, học sinh vắng/hủy và phân xe/nhóm.", OperationPrepTaskCategory.STAFF, true, now));
-        defaults.add(defaultPreTripTask("Kiểm tra consent của học sinh",
-                "Rà soát consent hình ảnh, điểm danh khuôn mặt, livestream/GPS nếu áp dụng.", OperationPrepTaskCategory.MEDIA, true, now));
+        defaults.add(defaultPreTripTask("Kiểm tra consent khuôn mặt",
+                "Rà soát đồng thuận điểm danh khuôn mặt; GPS/media/livestream là điều khoản chuyến bắt buộc.", OperationPrepTaskCategory.MEDIA, true, now));
         defaults.add(defaultPreTripTask("Kiểm tra liên hệ phụ huynh",
                 "Đảm bảo số liên hệ khẩn cấp của phụ huynh/người giám hộ đã sẵn sàng.", OperationPrepTaskCategory.STAFF, true, now));
         defaults.add(defaultPreTripTask("Rà soát ghi chú sức khỏe",
@@ -1828,6 +1882,9 @@ public class AttendanceSessionService {
 
     private String normalizeFinalStatus(String finalStatus) {
         String normalized = finalStatus == null ? "" : finalStatus.trim().toUpperCase(Locale.ROOT);
+        if ("LATE".equals(normalized)) {
+            normalized = "ABSENT";
+        }
         if (!VALID_FINAL_STATUSES.contains(normalized) || "PENDING".equals(normalized)) {
             throw new AppException("ATT-007", "Invalid final attendance status", HttpStatus.BAD_REQUEST);
         }
