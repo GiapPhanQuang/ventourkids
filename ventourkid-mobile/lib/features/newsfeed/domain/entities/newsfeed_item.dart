@@ -157,6 +157,78 @@ class NewsfeedItem {
       interactions: NewsfeedInteractions.fromMedia(media.interactions),
     );
   }
+
+  /// Gộp media cùng group_id thành MỘT bài đăng nhiều ảnh/video — group_id do
+  /// backend gán chung cho cả lô khi tải lên. Media cũ chưa có group_id thì
+  /// đứng riêng một bài, khoá theo chính id của nó.
+  ///
+  /// Lượt thích/bình luận lấy theo media đầu tiên của nhóm vì tương tác đang
+  /// gắn với từng media, chưa có khái niệm tương tác cấp bài đăng ở backend.
+  static List<NewsfeedItem> fromMediaGrouped(List<TourMediaItem> mediaItems) {
+    final byGroup = <String, List<TourMediaItem>>{};
+    for (final media in mediaItems) {
+      final key = media.groupId?.trim().isNotEmpty == true
+          ? 'group:${media.groupId!.trim()}'
+          : 'single:${media.id}';
+      byGroup.putIfAbsent(key, () => <TourMediaItem>[]).add(media);
+    }
+
+    final posts = <NewsfeedItem>[];
+    for (final group in byGroup.values) {
+      final sorted = [...group]..sort((left, right) {
+        final leftDate =
+            left.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final rightDate =
+            right.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return leftDate.compareTo(rightDate);
+      });
+      final first = sorted.first;
+      if (sorted.length == 1) {
+        posts.add(NewsfeedItem.fromMedia(first));
+        continue;
+      }
+
+      final caption = sorted
+          .map((media) => media.caption?.trim())
+          .firstWhere(
+            (value) => value != null && value.isNotEmpty,
+            orElse: () => null,
+          );
+      final studentNames = <String>{};
+      for (final media in sorted) {
+        for (final match in media.faceMatches) {
+          final name = match.studentDisplayName?.trim();
+          if (name != null && name.isNotEmpty) studentNames.add(name);
+        }
+      }
+
+      posts.add(
+        NewsfeedItem(
+          id: 'media-group-${first.groupId ?? first.id}',
+          serverId: first.id,
+          kind: NewsfeedItemKind.media,
+          title: caption?.isNotEmpty == true ? caption! : 'Bài đăng chuyến đi',
+          subtitle: studentNames.isEmpty ? null : studentNames.join(', '),
+          imageUrl: first.fileUrl,
+          mediaType: first.mediaType,
+          mediaAttachments: sorted
+              .map(NewsfeedMediaAttachment.fromMedia)
+              .toList(),
+          publishedAt: first.createdAt,
+          interactions: NewsfeedInteractions.fromMedia(first.interactions),
+        ),
+      );
+    }
+
+    posts.sort((left, right) {
+      final leftDate =
+          left.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final rightDate =
+          right.publishedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return rightDate.compareTo(leftDate);
+    });
+    return posts;
+  }
 }
 
 class NewsfeedMediaAttachment {

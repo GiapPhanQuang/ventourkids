@@ -1,5 +1,6 @@
 package com.ventourkids.management.operationplan.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,7 +33,7 @@ class OperationPlanExecutionServiceTest {
     @BeforeEach
     void setUp() {
         jdbcTemplate = mock(JdbcTemplate.class);
-        service = new OperationPlanExecutionService(jdbcTemplate);
+        service = new OperationPlanExecutionService(jdbcTemplate, new ObjectMapper());
     }
 
     // ---------- scheduleWarning (static, pure) ----------

@@ -52,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
@@ -171,6 +172,9 @@ class TourClosingServiceTest {
                         "CLOSED",
                         Map.of("total", 10, "present", 9, "absent", 1, "late", 0, "pending", 0),
                         List.of()));
+        // expected giờ = sĩ số roster ACTIVE toàn tour (countTourStudents), không lấy từ summary session.
+        when(jdbcTemplate.queryForObject(contains("booking_roster_students"), eq(Integer.class), eq(planId)))
+                .thenReturn(10);
         when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         TourClosingChecklistResponse response = service.confirmFinalAttendance(
@@ -243,15 +247,10 @@ class TourClosingServiceTest {
         when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
         when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
                 .thenReturn(List.of());
-        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
-                eq(planId), eq(checkpointId), eq(vehicleId), eq(vehicleId)))
-                .thenReturn(List.of(sessionId));
-        when(attendanceSessionService.getResults(sessionId)).thenReturn(
-                new AttendanceSessionResultsResponse(
-                        sessionId,
-                        "CLOSED",
-                        Map.of("total", 5, "present", 5, "absent", 0, "late", 0, "pending", 0),
-                        List.of()));
+        // Session cuối được suy ra từ tổng hợp DROPOFF toàn tour (summarizeDropoffAttendanceSql),
+        // không còn dò theo (plan, checkpoint, vehicle) như thiết kế cũ.
+        when(jdbcTemplate.queryForList(contains("attendance_sessions"), eq(planId)))
+                .thenReturn(List.of(Map.of("session_id", sessionId)));
         when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         service.syncHandoverAfterDropoff(planId, vehicleId, actorId, checkpointId);

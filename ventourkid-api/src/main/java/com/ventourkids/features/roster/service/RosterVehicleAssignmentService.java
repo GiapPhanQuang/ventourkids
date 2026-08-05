@@ -32,8 +32,10 @@ import java.util.regex.Pattern;
 @Service
 public class RosterVehicleAssignmentService {
 
+    // UNICODE_CHARACTER_CLASS: để \b coi ký tự có dấu ("ỗ") là word-char, nếu không thì \b cuối
+    // trượt trên "chỗ" (đúng chính tả) mà chỉ match "cho" — xem RosterVehicleAssignmentServiceTest.
     private static final Pattern SEAT_CAPACITY_IN_TYPE = Pattern.compile("\\b(\\d{1,3})\\s*ch(?:o|ỗ)\\b",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
 
     private static final String DEFAULT_VEHICLE_TYPE = "Xe 45 chỗ";
 

@@ -195,7 +195,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
             activityId: _selectedActivityId,
             checkpointId: _selectedCheckpointId,
           );
-      return items.map(NewsfeedItem.fromMedia).toList();
+      return NewsfeedItem.fromMediaGrouped(items);
     } on Object catch (error) {
       _mediaError = _mediaErrorMessage(error);
       return const [];

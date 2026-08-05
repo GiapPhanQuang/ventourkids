@@ -84,7 +84,7 @@ class TelemetryIngestServiceTest {
         when(signatureVerifier.verify(any(), eq(secret))).thenReturn(true);
         when(signatureVerifier.nonceHash(anyString())).thenReturn("nonce-hash");
         when(signatureVerifier.signatureHash(anyString())).thenReturn("sig-hash");
-        when(telemetryEventRepository.findByNonceHash("nonce-hash")).thenReturn(Optional.empty());
+        // Bỏ stub findByNonceHash: service không còn dedup nonce qua repo (nay dựa ràng buộc DB) → stub thừa.
         when(trackerAssignmentRepository.findByDeviceIdAndActiveTrue(sampleDevice.getId())).thenReturn(Optional.empty());
         when(telemetryEventRepository.save(any(TelemetryEvent.class))).thenAnswer(i -> {
             TelemetryEvent event = i.getArgument(0);
