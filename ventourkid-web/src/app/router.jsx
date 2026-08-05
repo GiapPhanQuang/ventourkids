@@ -48,6 +48,8 @@ import CreateProposalPage from '../features/booking/pages/sales/CreateProposalPa
 import UploadContractPage from '../features/booking/pages/sales/UploadContractPage'
 import SubmitApprovalPage from '../features/booking/pages/sales/SubmitApprovalPage'
 import ContractRevenuePage from '../features/booking/pages/sales/ContractRevenuePage'
+import SalesAnalyticsPage from '../features/analytics/pages/SalesAnalyticsPage'
+import TourManagerAnalyticsPage from '../features/analytics/pages/TourManagerAnalyticsPage'
 import CreateBookingRequestPage from '../features/booking/pages/schoolRep/CreateBookingRequestPage'
 import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
@@ -213,9 +215,25 @@ export const router = createBrowserRouter([
               { path: '/sales/bookings/:id/contract/upload', element: requirePerm(<UploadContractPage />, PERMISSIONS.CONTRACT_MANAGE) },
               { path: '/sales/contracts/:contractId/submit', element: requirePerm(<SubmitApprovalPage />, PERMISSIONS.CONTRACT_MANAGE) },
               { path: '/sales/contract-revenue', element: requirePerm(<ContractRevenuePage />, PERMISSIONS.CONTRACT_MANAGE) },
+              {
+                path: '/sales/analytics',
+                element: requirePerm(
+                  <SalesAnalyticsPage />,
+                  PERMISSIONS.CONTRACT_MANAGE,
+                  PERMISSIONS.BOOKING_VIEW,
+                ),
+              },
               // === Booking feature (MF02) — Tour Manager contract review ===
               { path: '/tour-manager/contracts', element: requirePerm(<PendingContractsPage />, PERMISSIONS.CONTRACT_APPROVE) },
               { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },
+              {
+                path: '/tour-manager/analytics',
+                element: requirePerm(
+                  <TourManagerAnalyticsPage />,
+                  PERMISSIONS.OPERATIONPLAN_VIEW,
+                  PERMISSIONS.OPERATIONPLAN_APPROVE,
+                ),
+              },
               // === Incident Management (Epic 17) ===
               { path: '/tour-manager/incidents', element: requirePerm(<IncidentManagementPage />, PERMISSIONS.INCIDENT_MANAGE) },
               { path: '/tour-manager/incidents/statistics', element: requirePerm(<IncidentStatisticsPage />, PERMISSIONS.INCIDENT_MANAGE) },
