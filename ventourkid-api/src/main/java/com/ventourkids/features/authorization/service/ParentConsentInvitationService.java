@@ -57,17 +57,20 @@ public class ParentConsentInvitationService {
     private final ApplicationEventPublisher eventPublisher;
     private final SecureRandom random = new SecureRandom();
     private final ConsentConfigurationService consentConfigurationService;
+    private final FaceConsentDeadlinePolicy consentDeadlinePolicy;
 
     public ParentConsentInvitationService(OperationPlanRepository planRepository,
             BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
             JdbcTemplate jdbc, ObjectMapper objectMapper, StringRedisTemplate redis, AuthProperties authProperties,
             SmsClient smsClient, ApplicationEventPublisher eventPublisher,
-            ConsentConfigurationService consentConfigurationService) {
+            ConsentConfigurationService consentConfigurationService,
+            FaceConsentDeadlinePolicy consentDeadlinePolicy) {
         this.planRepository = planRepository; this.studentRepository = studentRepository;
         this.authorizationService = authorizationService; this.jdbc = jdbc; this.objectMapper = objectMapper;
         this.redis = redis; this.authProperties = authProperties;
         this.smsClient = smsClient; this.eventPublisher = eventPublisher;
         this.consentConfigurationService = consentConfigurationService;
+        this.consentDeadlinePolicy = consentDeadlinePolicy;
     }
 
     @Transactional
@@ -75,6 +78,10 @@ public class ParentConsentInvitationService {
         OperationPlan plan = requirePlan(planId);
         if (plan.getRosterLockedAt() == null) throw new AppException("CONSENT_ROSTER_NOT_LOCKED", "Roster must be locked before sending consent", HttpStatus.CONFLICT);
         validateOptInScopes(request.scopeDescriptions().keySet());
+        Instant deadlineAt = request.deadlineAt() != null
+                ? request.deadlineAt()
+                : consentDeadlinePolicy.defaultDeadline(plan.getPlannedDate());
+        consentDeadlinePolicy.validateDeadline(plan.getPlannedDate(), deadlineAt);
         String mandatoryTerms = StringUtils.hasText(request.mandatoryTourTerms())
                 ? request.mandatoryTourTerms().trim()
                 : DEFAULT_MANDATORY_TOUR_TERMS;
@@ -82,7 +89,7 @@ public class ParentConsentInvitationService {
         consentPackage.put("version", request.version().trim());
         consentPackage.put("title", request.title().trim());
         consentPackage.put("noticeText", request.noticeText().trim());
-        consentPackage.put("deadlineAt", request.deadlineAt());
+        consentPackage.put("deadlineAt", deadlineAt);
         consentPackage.put("scopeDescriptions", request.scopeDescriptions());
         consentPackage.put("mandatoryTourTerms", mandatoryTerms);
         consentPackage.put("createdAt", Instant.now().toString());

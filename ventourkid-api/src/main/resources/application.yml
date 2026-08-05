@@ -157,6 +157,7 @@ app:
     prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
   face-consent:
     # Materialize FACE_ATTENDANCE declines when parent_consent_package.deadlineAt has passed with no response.
+    # Consent deadline must be before app.face-enrollment.reminder-days (D-7 08:00 VN); see FaceConsentDeadlinePolicy.
     deadline-decline-cron: ${FACE_CONSENT_DEADLINE_DECLINE_CRON:0 */15 * * * *}
   operation-plan:
     ready-gates:
