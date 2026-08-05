@@ -23,8 +23,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 8089
 ## Docker (compose profile `ocr` local / always-on in prod)
 
 ```bash
-# Local
-docker compose --profile ocr up -d vietocr
+# Local — flag --profile phải đứng trước lệnh up
+docker compose --profile ocr up -d --build vietocr
 
 # Production (VPS)
 docker compose -f docker-compose.prod.yml up -d vietocr
