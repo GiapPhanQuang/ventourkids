@@ -1,11 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../data/datasources/tour_closing_remote_data_source.dart';
 import 'closing_device_scanner_page.dart';
 
 /// WF5 Phase D — Guide closing checklist (auto handover from DROPOFF, GPS QR return).
@@ -26,6 +28,8 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
   String? _error;
   final _deviceCtrl = TextEditingController();
   bool _showManualDeviceEntry = false;
+  bool _completionDialogShown = false;
+  bool _pendingCompleteHintShown = false;
 
   @override
   void initState() {
@@ -39,14 +43,24 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  String get _checklistStatus =>
+      (_checklist?['status']?.toString() ?? '').toUpperCase();
+
+  bool get _isCompleted => _checklistStatus == 'COMPLETED';
+
+  bool get _isReadyToComplete =>
+      _checklistStatus == 'READY_TO_COMPLETE' && _ready?['ready'] == true;
+
+  Future<void> _load({bool fromAction = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final ds = ref.read(tourClosingRemoteDataSourceProvider);
-      final checklist = await ds.getChecklist(widget.tourId);
+      var checklist = await ds.getChecklist(widget.tourId);
+      // Auto-complete runs afterCommit — poll briefly so UI can flip to COMPLETED.
+      checklist = await _pollUntilCompletedOrSettle(ds, checklist);
       Map<String, dynamic>? ready;
       try {
         ready = await ds.getReadyCheck(widget.tourId);
@@ -58,6 +72,7 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
         _checklist = checklist;
         _ready = ready;
       });
+      await _afterChecklistLoaded(fromAction: fromAction);
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
@@ -66,6 +81,82 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<Map<String, dynamic>> _pollUntilCompletedOrSettle(
+    TourClosingRemoteDataSource ds,
+    Map<String, dynamic> checklist,
+  ) async {
+    var current = checklist;
+    final status = (current['status']?.toString() ?? '').toUpperCase();
+    if (status == 'COMPLETED' || status != 'READY_TO_COMPLETE') {
+      return current;
+    }
+    for (var i = 0; i < 4; i++) {
+      await Future<void>.delayed(Duration(milliseconds: 350 + i * 150));
+      if (!mounted) return current;
+      try {
+        current = await ds.getChecklist(widget.tourId);
+      } catch (_) {
+        return current;
+      }
+      if ((current['status']?.toString() ?? '').toUpperCase() == 'COMPLETED') {
+        return current;
+      }
+    }
+    return current;
+  }
+
+  Future<void> _afterChecklistLoaded({required bool fromAction}) async {
+    if (!mounted) return;
+    if (_isCompleted) {
+      if (!_completionDialogShown) {
+        _completionDialogShown = true;
+        await _showTourCompletedDialog();
+      }
+      return;
+    }
+    if (_isReadyToComplete && fromAction && !_pendingCompleteHintShown) {
+      _pendingCompleteHintShown = true;
+      await _showInfoPopup(
+        title: 'Đang hoàn tất tour…',
+        message:
+            'Checklist đã đủ điều kiện. Hệ thống đang tự khóa tour. '
+            'Nếu sau khi Refresh vẫn chưa thấy “Đã hoàn tất”, hãy liên hệ Operator trên Web.',
+      );
+    }
+  }
+
+  Future<void> _showTourCompletedDialog() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(
+          Icons.check_circle_outline_rounded,
+          color: Colors.green.shade700,
+          size: 40,
+        ),
+        title: const Text('Tour đã hoàn tất', textAlign: TextAlign.center),
+        content: const Text(
+          'Checklist đóng tour đã khóa.\n'
+          'Báo cáo / Word do Operator trên Web (tab Đóng tour).',
+          textAlign: TextAlign.center,
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              if (!mounted) return;
+              context.go('/guide/dashboard');
+            },
+            child: const Text('Về màn hình chính'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _run(
@@ -78,8 +169,12 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
     try {
       await action();
       if (!mounted) return;
-      await _load();
+      await _load(fromAction: true);
       if (!mounted) return;
+      if (_isCompleted) {
+        // Success dialog handled in _afterChecklistLoaded.
+        return;
+      }
       if (okPopupTitle != null && okPopupMessage != null) {
         await _showInfoPopup(
           title: okPopupTitle,
@@ -100,7 +195,7 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
   }
 
   Future<void> _scanDeviceQr() async {
-    if (_devicesFullyReturned()) return;
+    if (_isCompleted || _devicesFullyReturned()) return;
     final payload = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const ClosingDeviceScannerPage()),
     );
@@ -117,7 +212,7 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
   }
 
   Future<void> _returnManualCodes() async {
-    if (_devicesFullyReturned()) return;
+    if (_isCompleted || _devicesFullyReturned()) return;
     final codes = _deviceCtrl.text
         .split(RegExp(r'[,;\s]+'))
         .map((s) => s.trim())
@@ -257,6 +352,7 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
           'devices': gates['devices']?['ok'] == true,
           'incidents': gates['incidents']?['ok'] == true,
         };
+    final readOnly = _isCompleted;
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -266,14 +362,14 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
         actions: [
           IconButton(
             icon: const Icon(Iconsax.refresh),
-            onPressed: _busy ? null : _load,
+            onPressed: _busy ? null : () => _load(fromAction: true),
           ),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: _load,
+              onRefresh: () => _load(fromAction: true),
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
@@ -285,6 +381,29 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                         child: Text(_error!, style: TextStyle(color: Colors.red.shade900)),
                       ),
                     ),
+                  if (_isCompleted) ...[
+                    _StatusBanner(
+                      color: Colors.green,
+                      title: 'Tour đã hoàn tất',
+                      body:
+                          'Checklist đóng tour đã khóa. Báo cáo / Word do Operator trên Web (tab Đóng tour).',
+                      actionLabel: 'Về màn hình chính',
+                      onAction: () => context.go('/guide/dashboard'),
+                    ),
+                    const SizedBox(height: 12),
+                  ] else if (_isReadyToComplete) ...[
+                    _StatusBanner(
+                      color: Colors.orange,
+                      title: 'Đang hoàn tất tour…',
+                      body:
+                          'Checklist đã xanh. Hệ thống đang tự Complete. '
+                          'Bấm Refresh nếu chưa thấy trạng thái Đã hoàn tất — '
+                          'nếu vẫn chưa, liên hệ Operator trên Web.',
+                      actionLabel: 'Refresh',
+                      onAction: _busy ? null : () => _load(fromAction: true),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Text(
                     'Tour: ${widget.tourId}',
                     style: const TextStyle(fontSize: 12, color: Colors.black54),
@@ -339,7 +458,7 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                         style: TextStyle(fontSize: 13, color: Colors.black87),
                       ),
                     )
-                  else ...[
+                  else if (!readOnly) ...[
                     FilledButton.icon(
                       onPressed: _busy ? null : _scanDeviceQr,
                       icon: const Icon(Icons.qr_code_scanner),
@@ -376,24 +495,28 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
                       ),
                     ],
                   ],
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _run(
-                              () async {
-                                await ref
-                                    .read(tourClosingRemoteDataSourceProvider)
-                                    .refreshIncidents(widget.tourId);
-                              },
-                              okSnackMsg: 'Đã refresh sự cố',
-                            ),
-                    child: const Text('Refresh sự cố'),
-                  ),
+                  if (!readOnly) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _run(
+                                () async {
+                                  await ref
+                                      .read(tourClosingRemoteDataSourceProvider)
+                                      .refreshIncidents(widget.tourId);
+                                },
+                                okSnackMsg: 'Đã refresh sự cố',
+                              ),
+                      child: const Text('Refresh sự cố'),
+                    ),
+                  ],
                   const SizedBox(height: 24),
-                  const Text(
-                    'Tour tự Complete khi checklist xanh hết. Báo cáo / Word do Operator trên Web (tab Đóng tour).',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  Text(
+                    readOnly
+                        ? 'Tour đã khóa. Báo cáo / Word do Operator trên Web (tab Đóng tour).'
+                        : 'Tour tự Complete khi checklist xanh hết. Báo cáo / Word do Operator trên Web (tab Đóng tour).',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                 ],
               ),
@@ -560,5 +683,65 @@ class _TourClosingPageState extends ConsumerState<TourClosingPage> {
       default:
         return code;
     }
+  }
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({
+    required this.color,
+    required this.title,
+    required this.body,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final MaterialColor color;
+  final String title;
+  final String body;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: color.shade900,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            body,
+            style: TextStyle(fontSize: 13, color: color.shade900, height: 1.35),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(
+                onPressed: onAction,
+                style: FilledButton.styleFrom(
+                  backgroundColor: color.shade700,
+                ),
+                child: Text(actionLabel!),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

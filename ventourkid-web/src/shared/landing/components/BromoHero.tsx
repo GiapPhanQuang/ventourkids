@@ -42,8 +42,7 @@ const navItems = [
   { label: 'Trang chủ', href: '#home' },
   { label: 'Gói tour', href: '#packages' },
   { label: 'Tin tức', href: '#blog' },
-  { label: 'Khoảnh khắc', href: '#gallery' },
-  { label: 'Liên hệ', href: '#contact' },
+  { label: 'Liên hệ', href: '/contact' },
 ]
 
 const heroMotion = {

@@ -114,13 +114,17 @@ public class AttendanceSessionService {
         this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
-    @Transactional(readOnly = true)
-    public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
-        return jdbcTemplate.query("""
+    private static final String GUIDE_TOUR_SELECT = """
                 SELECT
                     op.id AS tour_id,
                     COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
-                    b.status,
+                    b.status AS booking_status,
+                    op.status AS operation_plan_status,
+                    tcc.status AS closing_checklist_status,
+                    CASE
+                        WHEN op.status = 'COMPLETED' THEN op.updated_at
+                        ELSE tcc.completed_at
+                    END AS completed_at,
                     b.desired_tour_date,
                     COALESCE(b.school_id, srp.school_id) AS school_id,
                     s.name AS school_name,
@@ -134,14 +138,14 @@ public class AttendanceSessionService {
                     ON s.id = COALESCE(b.school_id, srp.school_id)
                 LEFT JOIN tour_packages tp
                     ON tp.id = b.tour_package_id
+                LEFT JOIN tour_closing_checklists tcc
+                    ON tcc.operation_plan_id = op.id
                 LEFT JOIN booking_roster_students brs
                     ON brs.operation_plan_id = op.id
                    AND brs.roster_status = 'ACTIVE'
-                WHERE (b.status = 'ONGOING'
-                   OR (b.status = 'CONFIRMED'
-                       AND b.desired_tour_date >= current_date
-                       AND b.desired_tour_date <= current_date + ?))
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                """;
+
+    private static final String GUIDE_ASSIGNMENT_FILTER = """
                   AND (
                       EXISTS (
                           SELECT 1
@@ -181,22 +185,120 @@ public class AttendanceSessionService {
                             AND accompanying.roster_status = 'ACTIVE'
                       )
                   )
-                GROUP BY op.id, b.id, tp.name, b.status, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
+                """;
+
+    private static final String GUIDE_TOUR_GROUP_BY = """
+                GROUP BY op.id, b.id, tp.name, b.status, op.status, tcc.status, tcc.completed_at,
+                         op.updated_at, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
+                """;
+
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
+        // Operational window: running today / in progress / just completed (24h).
+        // Prep beyond today lives in listUpcomingTours.
+        return queryGuideTours("""
+                WHERE op.status <> 'CANCELLED'
+                  AND (
+                      b.status = 'ONGOING'
+                      OR op.status = 'IN_PROGRESS'
+                      OR (
+                          op.status = 'COMPLETED'
+                          AND op.updated_at >= now() - interval '24 hours'
+                      )
+                      OR (
+                          b.status = 'CONFIRMED'
+                          AND b.desired_tour_date = current_date
+                          AND op.status <> 'COMPLETED'
+                      )
+                  )
+                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
+                ORDER BY
+                    CASE WHEN op.status = 'COMPLETED' THEN 1 ELSE 0 END ASC,
+                    b.desired_tour_date ASC,
+                    tour_name ASC
+                """,
+                actorId, actorId, actorId, actorId);
+    }
+
+    /**
+     * Tours assigned to the actor with desired date in [today, today + days] that are not yet running/completed.
+     */
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
+        int window = Math.max(1, Math.min(days, 90));
+        return queryGuideTours("""
+                WHERE op.status NOT IN ('COMPLETED', 'CANCELLED', 'IN_PROGRESS')
+                  AND b.status IN ('CONFIRMED', 'ONGOING')
+                  AND b.desired_tour_date >= current_date
+                  AND b.desired_tour_date <= current_date + ?
+                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
                 """,
-                (rs, rowNum) -> new ActiveAttendanceTourResponse(
-                        rs.getObject("tour_id", UUID.class),
-                        rs.getString("tour_name"),
-                        rs.getString("status"),
-                        rs.getObject("desired_tour_date", LocalDate.class),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getString("school_name"),
-                        rs.getInt("roster_count")),
-                prepLeadDays,
-                actorId,
-                actorId,
-                actorId,
-                actorId);
+                window, actorId, actorId, actorId, actorId);
+    }
+
+    /**
+     * Completed tours assigned to the actor within the last {@code days} days.
+     */
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceTourResponse> listTourHistory(UUID actorId, int days) {
+        int window = Math.max(1, Math.min(days, 365));
+        return queryGuideTours("""
+                WHERE op.status = 'COMPLETED'
+                  AND op.updated_at >= now() - make_interval(days => ?)
+                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
+                ORDER BY op.updated_at DESC, tour_name ASC
+                """,
+                window, actorId, actorId, actorId, actorId);
+    }
+
+    private List<ActiveAttendanceTourResponse> queryGuideTours(String whereAndOrder, Object... args) {
+        return jdbcTemplate.query(
+                GUIDE_TOUR_SELECT + whereAndOrder,
+                (rs, rowNum) -> mapGuideTourRow(rs),
+                args);
+    }
+
+    private static ActiveAttendanceTourResponse mapGuideTourRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+        String bookingStatus = rs.getString("booking_status");
+        String planStatus = rs.getString("operation_plan_status");
+        String closingStatus = rs.getString("closing_checklist_status");
+        Instant completedAt = rs.getTimestamp("completed_at") != null
+                ? rs.getTimestamp("completed_at").toInstant()
+                : null;
+        return new ActiveAttendanceTourResponse(
+                rs.getObject("tour_id", UUID.class),
+                rs.getString("tour_name"),
+                resolveDisplayTourStatus(bookingStatus, planStatus, closingStatus),
+                rs.getObject("desired_tour_date", LocalDate.class),
+                rs.getObject("school_id", UUID.class),
+                rs.getString("school_name"),
+                rs.getInt("roster_count"),
+                bookingStatus,
+                planStatus,
+                closingStatus,
+                completedAt);
+    }
+
+    /**
+     * Prefer closing checklist / operation plan over booking status so HDV chips
+     * do not stay on CONFIRMED while the tour is already running or completed.
+     */
+    static String resolveDisplayTourStatus(String bookingStatus, String planStatus, String closingStatus) {
+        if ("COMPLETED".equalsIgnoreCase(planStatus) || "COMPLETED".equalsIgnoreCase(closingStatus)) {
+            return "COMPLETED";
+        }
+        if ("READY_TO_COMPLETE".equalsIgnoreCase(closingStatus)) {
+            return "READY_TO_COMPLETE";
+        }
+        if (planStatus != null && !planStatus.isBlank()) {
+            String plan = planStatus.trim().toUpperCase();
+            if ("IN_PROGRESS".equals(plan) || "READY".equals(plan) || "APPROVED".equals(plan)
+                    || "PLANNING".equals(plan) || "DRAFT".equals(plan)) {
+                return plan;
+            }
+        }
+        return bookingStatus != null && !bookingStatus.isBlank() ? bookingStatus.trim().toUpperCase() : "UNKNOWN";
     }
 
     @Transactional(readOnly = true)
@@ -1576,11 +1678,21 @@ public class AttendanceSessionService {
                         FROM operation_plans op
                         JOIN bookings b ON b.id = op.booking_id
                         WHERE op.id = ?
+                          AND op.status <> 'CANCELLED'
                           AND (
                               b.status = 'ONGOING'
-                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                              OR op.status = 'IN_PROGRESS'
+                              OR (
+                                  b.status = 'CONFIRMED'
+                                  AND b.desired_tour_date >= current_date
+                                  AND b.desired_tour_date <= current_date + ?
+                                  AND op.status <> 'COMPLETED'
+                              )
+                              OR (
+                                  op.status = 'COMPLETED'
+                                  AND op.updated_at >= now() - interval '30 days'
+                              )
                           )
-                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                           AND (
                               EXISTS (
                                   SELECT 1
@@ -1624,6 +1736,7 @@ public class AttendanceSessionService {
                     """,
                     Boolean.class,
                     tourId,
+                    Math.max(prepLeadDays, 30),
                     actorId,
                     actorId,
                     actorId,

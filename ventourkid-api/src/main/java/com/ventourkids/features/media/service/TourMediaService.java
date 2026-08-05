@@ -265,12 +265,24 @@ public class TourMediaService {
         if (tourId == null || ZERO_UUID.equals(tourId)) {
             throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
         }
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM operation_plans WHERE id = ?",
-                Integer.class,
-                tourId);
-        if (count == null || count == 0) {
+        String status;
+        try {
+            status = jdbcTemplate.queryForObject(
+                    "SELECT status FROM operation_plans WHERE id = ?",
+                    String.class,
+                    tourId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
+        if (status == null || status.isBlank()) {
+            throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
+        // Tour đã COMPLETED: chỉ xem media trong cửa sổ retention, không nhận upload mới.
+        if ("COMPLETED".equalsIgnoreCase(status.trim())) {
+            throw new AppException(
+                    "MED-030",
+                    "Cannot upload media after the tour is completed",
+                    HttpStatus.CONFLICT);
         }
     }
 

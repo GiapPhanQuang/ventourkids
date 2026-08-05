@@ -80,7 +80,7 @@ public class IncidentServiceImpl implements IncidentService {
     @Transactional
     public IncidentReportResponse createIncident(CreateIncidentRequest req, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(req.getTourId(), req.getTourInstanceId());
-        accessPolicy.assertCanReportOnTour(actorId, tour);
+        accessPolicy.assertCanCreateReportOnTour(actorId, tour);
 
         IncidentReport report = new IncidentReport();
         report.setTourId(tour.bookingId());
@@ -170,7 +170,7 @@ public class IncidentServiceImpl implements IncidentService {
     @Transactional
     public IncidentReportResponse handleMissingStudent(MissingStudentRequest req, UUID actorId) {
         TourContext tour = tourContextResolver.resolve(req.getTourId(), null);
-        accessPolicy.assertCanReportOnTour(actorId, tour);
+        accessPolicy.assertCanCreateReportOnTour(actorId, tour);
 
         // UC-EMG-01: Create a LOST_STUDENT / CRITICAL incident with auto-attached context.
         IncidentReport report = new IncidentReport();

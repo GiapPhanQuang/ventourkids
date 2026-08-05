@@ -4,7 +4,6 @@ import BromoHero from '../components/BromoHero'
 import BlogSection from '../sections/BlogSection'
 import BookingSection from '../sections/BookingSection'
 import FooterSection from '../sections/FooterSection'
-import MomentsSection from '../sections/MomentsSection'
 import PackagesSection from '../sections/PackagesSection'
 import TestimonialsSection from '../sections/TestimonialsSection'
 
@@ -23,7 +22,6 @@ function LandingPage() {
     <main className="min-h-screen overflow-x-clip bg-[#efefef] font-sans text-neutral-950">
       <div className="bg-white">
         <BromoHero />
-        <MomentsSection />
         <PackagesSection />
         <BlogSection />
         <TestimonialsSection />

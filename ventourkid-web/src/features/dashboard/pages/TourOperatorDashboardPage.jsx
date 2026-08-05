@@ -162,9 +162,9 @@ function PlanRow({ plan, actions }) {
       }}
     >
       <Box>
-        <Typography fontWeight={700}>{plan.schoolName || 'Chưa rõ trường'}</Typography>
-        <Typography color="text.secondary" variant="caption">
-          {formatDate(plan.plannedDate)}
+        <Typography fontWeight={700}>{plan.tourName || plan.schoolName || 'Chuyến tham quan'}</Typography>
+        <Typography color="text.secondary" variant="caption" display="block">
+          {[plan.schoolName, formatDate(plan.plannedDate)].filter(Boolean).join(' · ')}
         </Typography>
       </Box>
       <Chip size="small" color={statusChipColor(plan.status)} label={STATUS_LABELS[plan.status] || plan.status} />

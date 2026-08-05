@@ -71,6 +71,39 @@ class SchoolDedupeServiceTest {
     }
 
     @Test
+    void softMatch_whenSamePlaceNameButDifferentSchoolLevel() {
+        School existing = school("THCS Ứng Hòe", "Vĩnh Lại, Hải Phòng", "0241111111", null, null);
+        when(schoolRepository.findTop20ByNameUnaccent(anyString())).thenReturn(List.of(existing));
+        when(schoolRepository.findTop20ByPhoneDigitsContaining(anyString())).thenReturn(List.of());
+
+        List<SchoolDuplicateMatch> matches = service.findMatches(
+                new SchoolCandidate("Tiểu học Ứng Hòe", "Ứng Hòe, Vĩnh Lại, Hải Phòng", "0382458795", null, null));
+
+        assertThat(matches).isNotEmpty();
+        assertThat(matches.get(0).matchStrength()).isEqualTo(SchoolDedupeService.STRENGTH_SOFT);
+        assertThat(matches.get(0).reason()).containsIgnoringCase("cấp học");
+        assertThat(service.findHardMatch(
+                new SchoolCandidate("Tiểu học Ứng Hòe", "Ứng Hòe, Vĩnh Lại, Hải Phòng", "0382458795", null, null)))
+                .isEmpty();
+    }
+
+    @Test
+    void detectLevel_recognizesCommonVietnameseSchoolTypes() {
+        assertThat(SchoolDedupeService.detectLevel("Tiểu học Ứng Hòe"))
+                .isEqualTo(SchoolDedupeService.SchoolLevel.PRIMARY);
+        assertThat(SchoolDedupeService.detectLevel("THCS Ứng Hòe"))
+                .isEqualTo(SchoolDedupeService.SchoolLevel.LOWER_SECONDARY);
+        assertThat(SchoolDedupeService.detectLevel("THPT Lê Hồng Phong"))
+                .isEqualTo(SchoolDedupeService.SchoolLevel.UPPER_SECONDARY);
+        assertThat(SchoolDedupeService.levelsConflict(
+                SchoolDedupeService.SchoolLevel.PRIMARY,
+                SchoolDedupeService.SchoolLevel.LOWER_SECONDARY)).isTrue();
+        assertThat(SchoolDedupeService.levelsConflict(
+                SchoolDedupeService.SchoolLevel.LOWER_SECONDARY,
+                SchoolDedupeService.SchoolLevel.LOWER_SECONDARY)).isFalse();
+    }
+
+    @Test
     void findHardMatch_byNearbyCoordsAndSimilarName() {
         School existing = school("THCS Nguyen Du Q1", "Q1", "0243333333", 10.7769, 106.7009);
         when(schoolRepository.findTop20ByNameUnaccent(anyString())).thenReturn(List.of(existing));

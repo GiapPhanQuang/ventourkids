@@ -18,6 +18,8 @@ import com.ventourkids.features.roster.repository.BookingRosterStudentRepository
 import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.entity.ActivityKind;
 import com.ventourkids.management.activity.repository.ActivityRepository;
+import com.ventourkids.management.tourcatalog.entity.TourPackage;
+import com.ventourkids.management.tourcatalog.repository.TourPackageRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.management.operationplan.dto.AssignLeadRequest;
@@ -91,6 +93,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
     private final SchoolRepository schoolRepository;
     private final SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository;
     private final ActivityRepository activityRepository;
+    private final TourPackageRepository tourPackageRepository;
     private final OperationPlanStateMachine stateMachine;
     private final OperationPlanReadyValidator readyValidator;
     private final OperationPlanExecutionService executionService;
@@ -110,6 +113,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
             SchoolRepository schoolRepository,
             SchoolRepresentativeProfileRepository schoolRepresentativeProfileRepository,
             ActivityRepository activityRepository,
+            TourPackageRepository tourPackageRepository,
             OperationPlanStateMachine stateMachine,
             OperationPlanReadyValidator readyValidator,
             OperationPlanExecutionService executionService,
@@ -128,6 +132,7 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         this.schoolRepository = schoolRepository;
         this.schoolRepresentativeProfileRepository = schoolRepresentativeProfileRepository;
         this.activityRepository = activityRepository;
+        this.tourPackageRepository = tourPackageRepository;
         this.stateMachine = stateMachine;
         this.readyValidator = readyValidator;
         this.executionService = executionService;
@@ -447,14 +452,20 @@ public class OperationPlanServiceImpl implements OperationPlanService {
         Map<UUID, String> schoolNamesById = schoolRepository
                 .findAllById(bookingsById.values().stream().map(Booking::getSchoolId).filter(Objects::nonNull).toList())
                 .stream().collect(Collectors.toMap(School::getId, School::getName));
+        Map<UUID, String> tourNamesById = tourPackageRepository
+                .findAllById(bookingsById.values().stream().map(Booking::getTourPackageId).filter(Objects::nonNull).toList())
+                .stream().collect(Collectors.toMap(TourPackage::getId, TourPackage::getName));
 
         return plans.stream()
                 .map(p -> {
                     Booking booking = bookingsById.get(p.getBookingId());
                     String schoolName = booking != null ? schoolNamesById.get(booking.getSchoolId()) : null;
+                    String tourName = booking != null && booking.getTourPackageId() != null
+                            ? tourNamesById.get(booking.getTourPackageId())
+                            : null;
                     Integer studentCount = booking != null ? booking.getExpectedStudentCount() : null;
                     return new OperationPlanSummaryResponse(p.getId(), p.getBookingId(), p.getStatus().name(),
-                            p.getPlannedDate(), p.getLeadOperatorStaffProfileId(), schoolName, studentCount);
+                            p.getPlannedDate(), p.getLeadOperatorStaffProfileId(), schoolName, tourName, studentCount);
                 })
                 .toList();
     }

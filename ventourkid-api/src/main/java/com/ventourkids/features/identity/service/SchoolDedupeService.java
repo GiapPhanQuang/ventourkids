@@ -38,6 +38,15 @@ public class SchoolDedupeService {
             "truong", "thcs", "thpt", "tieu", "hoc", "mam", "non", "pho", "thong",
             "trung", "cap", "co", "so", "dai", "th", "pt");
 
+    /** School education level inferred from the raw name (before stopword stripping). */
+    enum SchoolLevel {
+        PRESCHOOL,
+        PRIMARY,
+        LOWER_SECONDARY,
+        UPPER_SECONDARY,
+        UNKNOWN
+    }
+
     private final SchoolRepository schoolRepository;
 
     public SchoolDedupeService(SchoolRepository schoolRepository) {
@@ -142,13 +151,21 @@ public class SchoolDedupeService {
         String existPhone = phoneDigits(existing.getPhone());
         String candAddr = normalizeAddress(candidate.addressLine());
         String existAddr = normalizeAddress(existing.getAddressLine());
+        boolean levelConflict = levelsConflict(detectLevel(candidate.name()), detectLevel(existing.getName()));
 
+        // Same school phone is always HARD — level wording in the name does not matter.
         if (candPhone.length() >= 9 && existPhone.length() >= 9
                 && candPhone.substring(candPhone.length() - 9).equals(existPhone.substring(existPhone.length() - 9))) {
             return Optional.of(toMatch(existing, STRENGTH_HARD, "Trùng số điện thoại trường"));
         }
 
+        // Core name equal after stripping "THCS"/"Tiểu học"/… — HARD only when levels are compatible.
+        // "Tiểu học Ứng Hòe" vs "THCS Ứng Hòe" share core "ung hoe" but are different schools → SOFT.
         if (StringUtils.hasText(candName) && candName.equals(existName)) {
+            if (levelConflict) {
+                return Optional.of(toMatch(existing, STRENGTH_SOFT,
+                        "Cùng địa danh nhưng khác cấp học — kiểm tra trước khi tạo mới"));
+            }
             return Optional.of(toMatch(existing, STRENGTH_HARD, "Trùng tên trường"));
         }
 
@@ -156,6 +173,10 @@ public class SchoolDedupeService {
         boolean addressSimilar = addressesSimilar(candAddr, existAddr);
 
         if (nameScore >= 0.72 && addressSimilar) {
+            if (levelConflict) {
+                return Optional.of(toMatch(existing, STRENGTH_SOFT,
+                        "Tên/địa chỉ gần giống nhưng khác cấp học — kiểm tra trước khi tạo mới"));
+            }
             return Optional.of(toMatch(existing, STRENGTH_HARD, "Tên và địa chỉ gần giống"));
         }
 
@@ -165,12 +186,18 @@ public class SchoolDedupeService {
                     candidate.latitude(), candidate.longitude(),
                     existing.getLatitude(), existing.getLongitude());
             if (meters <= HARD_DISTANCE_METERS && nameScore >= 0.45) {
+                if (levelConflict) {
+                    return Optional.of(toMatch(existing, STRENGTH_SOFT,
+                            String.format(Locale.ROOT,
+                                    "Gần vị trí bản đồ (%.0fm) nhưng khác cấp học — kiểm tra trước khi tạo mới",
+                                    meters)));
+                }
                 return Optional.of(toMatch(existing, STRENGTH_HARD,
                         String.format(Locale.ROOT, "Cùng vị trí bản đồ (%.0fm) và tên gần giống", meters)));
             }
         }
 
-        if (nameScore >= 0.5 || (nameScore >= 0.4 && addressSimilar)) {
+        if (nameScore >= 0.5 || (nameScore >= 0.4 && addressSimilar) || levelConflict && nameScore >= 0.35) {
             return Optional.of(toMatch(existing, STRENGTH_SOFT, "Có thể trùng — kiểm tra trước khi tạo mới"));
         }
 
@@ -211,6 +238,49 @@ public class SchoolDedupeService {
             sb.append(token);
         }
         return sb.toString();
+    }
+
+    /**
+     * Detects school level from the original name so "Tiểu học X" and "THCS X" are not treated
+     * as the same school after stopword stripping.
+     */
+    static SchoolLevel detectLevel(String value) {
+        if (!StringUtils.hasText(value)) {
+            return SchoolLevel.UNKNOWN;
+        }
+        String folded = fold(value);
+        folded = NON_ALNUM.matcher(folded).replaceAll(" ");
+        folded = MULTI_SPACE.matcher(folded).replaceAll(" ").trim();
+        if (folded.isEmpty()) {
+            return SchoolLevel.UNKNOWN;
+        }
+        String padded = " " + folded + " ";
+
+        if (padded.contains(" mam non ") || padded.contains(" mau giao ") || padded.contains(" nha tre ")) {
+            return SchoolLevel.PRESCHOOL;
+        }
+        if (padded.contains(" tieu hoc ") || padded.contains(" cap 1 ") || padded.contains(" cap i ")) {
+            return SchoolLevel.PRIMARY;
+        }
+        if (padded.contains(" thcs ")
+                || padded.contains(" trung hoc co so ")
+                || padded.contains(" cap 2 ")
+                || padded.contains(" cap ii ")) {
+            return SchoolLevel.LOWER_SECONDARY;
+        }
+        if (padded.contains(" thpt ")
+                || padded.contains(" trung hoc pho thong ")
+                || padded.contains(" cap 3 ")
+                || padded.contains(" cap iii ")) {
+            return SchoolLevel.UPPER_SECONDARY;
+        }
+        return SchoolLevel.UNKNOWN;
+    }
+
+    static boolean levelsConflict(SchoolLevel left, SchoolLevel right) {
+        return left != SchoolLevel.UNKNOWN
+                && right != SchoolLevel.UNKNOWN
+                && left != right;
     }
 
     static String normalizeAddress(String value) {
