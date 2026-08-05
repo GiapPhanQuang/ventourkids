@@ -15,8 +15,38 @@ import '../utils/parent_quick_action_ui.dart';
 import '../widgets/parent_link_child_flow.dart';
 import 'parent_more_actions_page.dart';
 
-class ParentDashboardPage extends ConsumerWidget {
-  const ParentDashboardPage({super.key});
+class ParentDashboardPage extends ConsumerStatefulWidget {
+  const ParentDashboardPage({
+    super.key,
+    this.initialRosterStudentId,
+    this.initialTourId,
+  });
+
+  final String? initialRosterStudentId;
+  final String? initialTourId;
+
+  @override
+  ConsumerState<ParentDashboardPage> createState() =>
+      _ParentDashboardPageState();
+}
+
+class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
+  @override
+  void initState() {
+    super.initState();
+    final rosterId = widget.initialRosterStudentId?.trim();
+    final tourId = widget.initialTourId?.trim();
+    if ((rosterId != null && rosterId.isNotEmpty) ||
+        (tourId != null && tourId.isNotEmpty)) {
+      Future.microtask(() {
+        if (!mounted) return;
+        ref.read(parentDashboardViewModelProvider.notifier).load(
+              selectedRosterStudentId: rosterId,
+              selectedTourId: tourId,
+            );
+      });
+    }
+  }
 
   String? _resolveTourId(ParentDashboardData data) {
     final tourId = data.trip?.tourId;
@@ -285,7 +315,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.authorizations:
         _showAuthorizations(context, ref, data);
       case ParentQuickActionKind.tripInfo:
-        _showTripInfo(context, ref, data);
+        context.push('/tours');
       case ParentQuickActionKind.incidents:
         _showIncidents(context, ref, data);
       case ParentQuickActionKind.mediaUpload:
@@ -293,7 +323,7 @@ class ParentDashboardPage extends ConsumerWidget {
       case ParentQuickActionKind.livestream:
         _openLivestream(context, ref, data);
       case ParentQuickActionKind.postTourHistory:
-        _showPostTourHistory(context, data);
+        context.push('/tours?tab=past');
       case ParentQuickActionKind.media:
         _openMediaTimeline(context, data);
       case ParentQuickActionKind.newsfeed:
@@ -841,7 +871,7 @@ class ParentDashboardPage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final viewState = ref.watch(parentDashboardViewModelProvider);
     final data = viewState.data;
     if (data != null) {

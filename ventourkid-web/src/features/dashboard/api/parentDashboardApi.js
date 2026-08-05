@@ -32,8 +32,11 @@ export const sendTripLinkOtp = async (operationPlanId, payload) =>
 export const verifyTripLinkOtp = async (rosterStudentId, otpCode) =>
   unwrap(await axiosClient.post(`/v1/parents/trip-links/${rosterStudentId}/verify`, { otpCode }))
 
-export const getChildCurrentTour = async (rosterStudentId) =>
-  unwrap(await axiosClient.get(`/v1/parents/children/${rosterStudentId}/tours/current`))
+export const getChildCurrentTour = async (rosterStudentId, params = {}) =>
+  unwrap(await axiosClient.get(`/v1/parents/children/${rosterStudentId}/tours/current`, { params }))
+
+export const getChildTours = async (rosterStudentId, params = {}) =>
+  unwrap(await axiosClient.get(`/v1/parents/children/${rosterStudentId}/tours`, { params }))
 
 export const getChildTourHistory = async (rosterStudentId, params = {}) =>
   unwrap(await axiosClient.get(`/v1/parents/children/${rosterStudentId}/tours/history`, { params }))

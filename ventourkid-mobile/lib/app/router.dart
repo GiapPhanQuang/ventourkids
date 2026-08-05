@@ -145,7 +145,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/parent/dashboard',
-        builder: (context, state) => const ParentDashboardPage(),
+        builder: (context, state) {
+          final rosterStudentId = state.uri.queryParameters['rosterStudentId'];
+          final tourId = state.uri.queryParameters['tourId'];
+          return ParentDashboardPage(
+            initialRosterStudentId: rosterStudentId,
+            initialTourId: tourId,
+          );
+        },
       ),
       GoRoute(
         path: '/parent/feedback',
@@ -419,7 +426,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(path: '/tours', builder: (context, state) => const ToursPage()),
+      GoRoute(
+        path: '/tours',
+        builder: (context, state) {
+          final tab = state.uri.queryParameters['tab'] ?? 'live';
+          return ToursPage(initialTab: tab);
+        },
+      ),
       ...incidentRoutes,
       GoRoute(
         path: '/tracking',

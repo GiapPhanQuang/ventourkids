@@ -16,6 +16,7 @@ import {
   getChildCurrentTour,
   getChildMedia,
   getChildTourHistory,
+  getChildTours,
   getLinkedChildren,
   getParentLinkPrerequisites,
   getTripLinkCandidates,
@@ -25,6 +26,7 @@ import {
 
 import ParentHeroBanner from '../components/parent/ParentHeroBanner'
 import ChildSelectorBar from '../components/parent/ChildSelectorBar'
+import ChildTourSwitcher from '../components/parent/ChildTourSwitcher'
 import ActiveTourCard from '../components/parent/ActiveTourCard'
 import ApprovedMediaGallery from '../components/parent/ApprovedMediaGallery'
 import TourHistoryList from '../components/parent/TourHistoryList'
@@ -99,7 +101,10 @@ function ParentDashboardPage() {
   const [openingLive, setOpeningLive] = useState(false)
 
   const [currentTour, setCurrentTour] = useState(null)
+  const [activeTours, setActiveTours] = useState([])
+  const [selectedTourId, setSelectedTourId] = useState('')
   const [tourHistory, setTourHistory] = useState([])
+  const [historyYear, setHistoryYear] = useState('')
   const [mediaSummary, setMediaSummary] = useState({ total: 0, media: [] })
   const [detailLoading, setDetailLoading] = useState(false)
   const [mediaLoading, setMediaLoading] = useState(false)
@@ -199,9 +204,16 @@ function ParentDashboardPage() {
   }, [refreshChildren, refreshTripCandidates])
 
   useEffect(() => {
+    setSelectedTourId('')
+    setHistoryYear('')
+  }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
     if (!selectedChild?.rosterStudentId) {
       const timer = setTimeout(() => {
         setCurrentTour(null)
+        setActiveTours([])
+        setSelectedTourId('')
         setTourHistory([])
       }, 0)
       return () => clearTimeout(timer)
@@ -211,23 +223,36 @@ function ParentDashboardPage() {
       if (active) setDetailLoading(true)
     }, 0)
 
+    const historyParams = historyYear ? { year: Number(historyYear) } : {}
     Promise.allSettled([
-      getChildCurrentTour(selectedChild.rosterStudentId),
-      getChildTourHistory(selectedChild.rosterStudentId),
+      getChildTours(selectedChild.rosterStudentId, historyParams),
+      getChildTourHistory(selectedChild.rosterStudentId, historyParams),
     ])
-      .then(([tourResult, historyResult]) => {
+      .then(([toursResult, historyResult]) => {
         if (!active) return
 
-        setCurrentTour(
-          tourResult.status === 'fulfilled' && Object.keys(tourResult.value || {}).length > 0
-            ? tourResult.value
-            : null,
-        )
+        const toursPayload = toursResult.status === 'fulfilled' ? toursResult.value : null
+        const activeList = Array.isArray(toursPayload?.active)
+          ? toursPayload.active
+          : [
+              ...(Array.isArray(toursPayload?.live) ? toursPayload.live : []),
+              ...(Array.isArray(toursPayload?.upcoming) ? toursPayload.upcoming : []),
+            ]
+        setActiveTours(activeList)
+
+        const preferredId =
+          activeList.find((item) => String(item.tour_id) === String(selectedTourId))?.tour_id
+          || activeList.find((item) => (item.tour_bucket || item.tourBucket) === 'live')?.tour_id
+          || activeList[0]?.tour_id
+          || ''
+        setSelectedTourId(preferredId ? String(preferredId) : '')
 
         setTourHistory(
           historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)
             ? historyResult.value
-            : [],
+            : Array.isArray(toursPayload?.past)
+              ? toursPayload.past
+              : [],
         )
       })
       .finally(() => {
@@ -237,7 +262,26 @@ function ParentDashboardPage() {
     return () => {
       active = false
     }
-  }, [selectedChild?.rosterStudentId])
+  }, [selectedChild?.rosterStudentId, historyYear])
+
+  useEffect(() => {
+    if (!selectedChild?.rosterStudentId || !selectedTourId) {
+      if (!selectedTourId) setCurrentTour(null)
+      return undefined
+    }
+    let active = true
+    getChildCurrentTour(selectedChild.rosterStudentId, { tourId: selectedTourId })
+      .then((tour) => {
+        if (!active) return
+        setCurrentTour(tour && Object.keys(tour || {}).length > 0 ? tour : null)
+      })
+      .catch(() => {
+        if (active) setCurrentTour(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedChild?.rosterStudentId, selectedTourId])
 
   useEffect(() => {
     setMediaTourId('')
@@ -516,6 +560,12 @@ function ParentDashboardPage() {
 
           <Grid container spacing={3}>
             <Grid item xs={12} lg={7}>
+              <ChildTourSwitcher
+                tours={activeTours}
+                selectedTourId={selectedTourId}
+                loading={detailLoading}
+                onSelect={(tourId) => setSelectedTourId(String(tourId))}
+              />
               <ActiveTourCard
                 selectedChild={selectedChild}
                 currentTour={currentTour}
@@ -530,7 +580,15 @@ function ParentDashboardPage() {
                 </Button>
               )}
 
-              <TourHistoryList history={tourHistory} />
+              <TourHistoryList
+                history={tourHistory}
+                childName={selectedChild?.fullName || selectedChild?.maskedFullName || selectedChild?.name}
+                year={historyYear}
+                onYearChange={setHistoryYear}
+                onOpenMedia={(tourId) => {
+                  if (tourId) setMediaTourId(String(tourId))
+                }}
+              />
             </Grid>
 
             <Grid item xs={12} lg={5}>

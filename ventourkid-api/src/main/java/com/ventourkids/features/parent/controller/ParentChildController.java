@@ -234,10 +234,22 @@ public class ParentChildController {
     @GetMapping("/children/{studentId}/tours/current")
     public ApiResponse<Map<String, Object>> getCurrentTour(
             @PathVariable UUID studentId,
+            @RequestParam(required = false) UUID tourId,
             Authentication authentication) {
         return ApiResponse.success(
                 "Current tour retrieved",
-                parentChildService.getCurrentTour(actorId(authentication), studentId));
+                parentChildService.getCurrentTour(actorId(authentication), studentId, tourId));
+    }
+
+    @Operation(summary = "List linked tours for a child (upcoming, live, and past)")
+    @GetMapping("/children/{studentId}/tours")
+    public ApiResponse<Map<String, Object>> listChildTours(
+            @PathVariable UUID studentId,
+            @RequestParam(required = false) Integer year,
+            Authentication authentication) {
+        return ApiResponse.success(
+                "Child tours retrieved",
+                parentChildService.listChildTours(actorId(authentication), studentId, year));
     }
 
     @Operation(summary = "View post-tour history for a linked child")

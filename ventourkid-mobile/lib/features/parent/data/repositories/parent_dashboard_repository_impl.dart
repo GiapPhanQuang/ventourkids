@@ -25,6 +25,7 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
   @override
   Future<ParentDashboardData> getDashboard({
     String? selectedRosterStudentId,
+    String? selectedTourId,
   }) async {
     final base = await _localDataSource.getDashboard();
     final pendingTripLinks = await _loadPendingTripLinks();
@@ -54,6 +55,7 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
       );
       final currentTour = await _remoteDataSource.getCurrentTour(
         rosterStudentId: selectedChild.rosterStudentId,
+        tourId: selectedTourId,
       );
       final activeLivestreams = await _livestreamRemoteDataSource
           .getParentActiveLivestreams();
