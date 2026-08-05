@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
-  ArrowUpRight,
-  Compass,
   LoaderCircle,
   MapPin,
   RefreshCw,
@@ -15,18 +13,11 @@ import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'mo
 import { listPublicTourPackages } from '../api/publicTourPackageApi'
 import { formatVnd } from '../constants'
 import BrandLogo from '../../../shared/landing/components/BrandLogo'
-import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
+import MarketingHeroHeader from '../../../shared/landing/components/MarketingHeroHeader'
 import { fadeUp, volcanoImage } from '../../../shared/landing/data/landingData'
 
 const fieldClass =
   'h-11 w-full rounded-full border border-neutral-200 bg-white px-4 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-900'
-
-const navItems = [
-  { label: 'Trang chủ', href: '/home' },
-  { label: 'Gói tour', href: '/tour-packages', active: true },
-  { label: 'Tin tức', href: '/home#blog' },
-  { label: 'Liên hệ', href: '/contact' },
-]
 
 function coverOf(tour) {
   if (!tour) return null
@@ -274,44 +265,7 @@ function PublicTourPackageListPage() {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.16),transparent_30%),linear-gradient(90deg,rgba(0,0,0,0.18),transparent_42%,rgba(0,0,0,0.12))]" />
 
         {/* Header hòa vào ảnh — cùng pattern BromoHero /home */}
-        <header className="bromo-hero-frame relative z-20 flex w-full items-center justify-between pt-4 sm:pt-8">
-          <Link className="flex items-center gap-3 !text-white" to="/home" aria-label="VentourKids trang chủ">
-            <span className="grid size-10 place-items-center rounded-full border-2 border-white sm:size-12">
-              <Compass className="size-5 sm:size-6" strokeWidth={2.5} />
-            </span>
-            <span className="text-xl font-semibold leading-none sm:text-[26px]">VentourKids</span>
-          </Link>
-
-          <nav
-            aria-label="Điều hướng"
-            className="hidden rounded-full border border-white/35 bg-white/18 p-1.5 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md md:flex lg:text-base"
-          >
-            {navItems.map((item) => (
-              <Link
-                key={item.label}
-                to={item.href}
-                className={`rounded-full px-4 py-2.5 transition lg:px-6 lg:py-3 ${
-                  item.active ? 'bg-white !text-neutral-950' : '!text-white hover:bg-white/15'
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher variant="hero" />
-            <Link
-              to="/contact"
-              className="hidden min-h-11 items-center gap-2 rounded-full border border-white/45 bg-white/18 py-1.5 pl-4 pr-1.5 text-sm font-medium !text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md sm:inline-flex sm:pl-5"
-            >
-              Liên hệ
-              <span className="grid size-8 place-items-center rounded-full bg-white text-neutral-950">
-                <ArrowUpRight className="size-4" strokeWidth={2.2} />
-              </span>
-            </Link>
-          </div>
-        </header>
+        <MarketingHeroHeader activeHref="/tour-packages" ctaLabel="Liên hệ" ctaHref="/contact" />
 
         <div className="relative z-10 mx-auto flex max-w-[1100px] flex-col justify-end px-5 pb-14 pt-20 sm:pb-16 sm:pt-24 md:pb-20">
           <p className="text-sm font-medium tracking-[0.2em] text-white/70 uppercase">VentourKids</p>

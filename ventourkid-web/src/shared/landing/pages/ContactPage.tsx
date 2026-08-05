@@ -4,6 +4,7 @@ import { ArrowUpRight, Clock, Mail, MapPin, Phone } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
 
 import BrandLogo from '../components/BrandLogo'
+import MarketingHeroHeader from '../components/MarketingHeroHeader'
 import MarketingPillButton from '../components/MarketingPillButton'
 import { getPublicContactSite } from '../api/contactSiteApi'
 import { CONTACT_SITE_DEFAULTS } from '../data/contactSiteDefaults'
@@ -67,46 +68,23 @@ function ContactPage() {
 
   return (
     <main className="min-h-screen overflow-x-clip bg-[#efefef] font-sans text-neutral-950">
-      <section ref={heroRef} className="relative isolate min-h-[72vh] overflow-hidden md:min-h-[82vh]">
+      <section
+        ref={heroRef}
+        className="relative isolate min-h-[72vh] overflow-hidden rounded-b-[18px] bg-neutral-950 text-white sm:min-h-[78vh] sm:rounded-b-[24px] md:min-h-[82vh]"
+      >
         <motion.img
           alt="Học sinh trong hành trình trải nghiệm VentourKids"
           className="absolute inset-0 size-full object-cover"
           src={heroImage}
           style={reduceMotion ? undefined : { y: imageY, scale: imageScale }}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/70" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_30%_20%,rgba(255,255,255,0.12),transparent_45%)]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/25 to-black/55" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.16),transparent_30%),linear-gradient(90deg,rgba(0,0,0,0.18),transparent_42%,rgba(0,0,0,0.12))]" />
 
-        <motion.header
-          className="relative z-20 mx-auto flex max-w-[1100px] items-center justify-between px-5 pt-5 sm:pt-8"
-          initial="hidden"
-          animate="show"
-          variants={stagger}
-        >
-          <motion.div variants={rise}>
-            <Link to="/home" aria-label="Về trang chủ">
-              <BrandLogo light />
-            </Link>
-          </motion.div>
-          <motion.nav
-            className="hidden items-center gap-1 rounded-full border border-white/30 bg-white/10 p-1 text-sm text-white backdrop-blur-md md:flex"
-            variants={rise}
-          >
-            <NavChip to="/home">Trang chủ</NavChip>
-            <NavChip to="/tour-packages">Gói tour</NavChip>
-            <NavChip to="/contact" active>
-              Liên hệ
-            </NavChip>
-          </motion.nav>
-          <motion.div className="md:hidden" variants={rise}>
-            <Link className="text-sm text-white/90" to="/home">
-              Trang chủ
-            </Link>
-          </motion.div>
-        </motion.header>
+        <MarketingHeroHeader activeHref="/contact" ctaLabel="Xem gói tour" ctaHref="/tour-packages" />
 
         <motion.div
-          className="relative z-10 mx-auto flex max-w-[1100px] flex-col justify-end px-5 pb-16 pt-24 sm:pb-20 sm:pt-28"
+          className="relative z-10 mx-auto flex max-w-[1100px] flex-col justify-end px-5 pb-16 pt-20 sm:pb-20 sm:pt-24"
           initial="hidden"
           animate="show"
           variants={stagger}
@@ -206,27 +184,6 @@ function ContactPage() {
         </div>
       </footer>
     </main>
-  )
-}
-
-function NavChip({
-  to,
-  children,
-  active = false,
-}: {
-  to: string
-  children: string
-  active?: boolean
-}) {
-  return (
-    <Link
-      to={to}
-      className={`rounded-full px-4 py-2.5 transition ${
-        active ? 'bg-white !text-neutral-950' : '!text-white hover:bg-white/15'
-      }`}
-    >
-      {children}
-    </Link>
   )
 }
 
