@@ -5,11 +5,10 @@ export default function TourManagerAnalyticsPage() {
     <AnalyticsDashboard
       role="tour-manager"
       crumbs={[
-        { label: 'Quản lý tour', to: '/tour-manager/operation-plans' },
-        { label: 'Phân tích' },
+        { label: 'Dashboard' },
       ]}
-      title="Phân tích Tour Manager"
-      description="Tình trạng kế hoạch vận hành, phản hồi sau tour và độ phổ biến gói — không gồm funnel Sales / doanh thu cá nhân."
+      title="Dashboard Tour Manager"
+      description="Điều hành hằng ngày: kế hoạch chờ duyệt, SLA, lịch 7 ngày tới, chất lượng vận hành và phân tích hệ thống."
     />
   )
 }

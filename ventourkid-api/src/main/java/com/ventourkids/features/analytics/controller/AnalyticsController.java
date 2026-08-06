@@ -6,6 +6,7 @@ import com.ventourkids.features.analytics.dto.AnalyticsOverviewResponse;
 import com.ventourkids.features.analytics.dto.FeedbackAnalyticsResponse;
 import com.ventourkids.features.analytics.dto.MonthlyRevenueResponse;
 import com.ventourkids.features.analytics.dto.RevenueDrilldownResponse;
+import com.ventourkids.features.analytics.dto.TourManagerDailyOpsResponse;
 import com.ventourkids.features.analytics.dto.TourPackageStatsResponse;
 import com.ventourkids.features.analytics.dto.TourStatusAnalyticsResponse;
 import com.ventourkids.features.analytics.service.AnalyticsAudience;
@@ -42,7 +43,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/overview")
-    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'CONTRACT_APPROVE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
+    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
     @Operation(summary = "KPI overview (audience=sales|tour_manager)")
     public ResponseEntity<ApiResponse<AnalyticsOverviewResponse>> overview(
             Authentication authentication,
@@ -79,7 +80,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/tour-status")
-    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'CONTRACT_APPROVE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
+    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
     @Operation(summary = "Sales: booking statuses; TM: operation-plan statuses")
     public ResponseEntity<ApiResponse<TourStatusAnalyticsResponse>> tourStatus(
             Authentication authentication,
@@ -92,7 +93,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/tour-packages")
-    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'CONTRACT_APPROVE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
+    @PreAuthorize("hasAnyAuthority('CONTRACT_MANAGE', 'BOOKING_VIEW', 'OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
     @Operation(summary = "Package popularity (Sales: own portfolio; TM: org-wide + ratings)")
     public ResponseEntity<ApiResponse<TourPackageStatsResponse>> tourPackages(
             Authentication authentication,
@@ -106,7 +107,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/feedback")
-    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE', 'CONTRACT_APPROVE')")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
     @Operation(summary = "Tour Manager-only: post-tour feedback analytics")
     public ResponseEntity<ApiResponse<FeedbackAnalyticsResponse>> feedback(
             Authentication authentication,
@@ -117,6 +118,19 @@ public class AnalyticsController {
         AnalyticsScope scope = resolveScope(authentication, audience);
         return ResponseEntity.ok(ApiResponse.success(
                 "Feedback analytics", analyticsService.feedback(from, to, tourPackageId, scope)));
+    }
+
+    @GetMapping("/tour-manager/daily-ops")
+    @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_APPROVE')")
+    @Operation(summary = "Tour Manager dashboard: action required, SLA, 7-day load, quality")
+    public ResponseEntity<ApiResponse<TourManagerDailyOpsResponse>> tourManagerDailyOps(
+            Authentication authentication,
+            @RequestParam(defaultValue = "tour_manager") String audience,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        AnalyticsScope scope = resolveScope(authentication, audience);
+        return ResponseEntity.ok(ApiResponse.success(
+                "Tour manager daily ops", analyticsService.tourManagerDailyOps(from, to, scope)));
     }
 
     private AnalyticsScope resolveScope(Authentication authentication, String audienceParam) {

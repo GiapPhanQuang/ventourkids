@@ -319,21 +319,6 @@ public class ContractServiceImpl implements ContractService {
                 contract.getAmountsConfirmedAt());
     }
 
-    /** Duyệt NỘI DUNG trước khi ký (ADR-ALT-02) — không còn là duyệt bản scan. */
-    @Override
-    @Transactional
-    public ContractResponse approve(UUID contractId, UUID tourManagerProfileId, UUID actorAccountId) {
-        Contract contract = getOrThrow(contractId);
-        if (contract.getStatus() != ContractStatus.PENDING_REVIEW) {
-            throw new AppException("BKG_CONTRACT_NOT_PENDING_REVIEW",
-                    "Only a contract pending review can be approved", HttpStatus.CONFLICT);
-        }
-        contract.setStatus(ContractStatus.APPROVED_FOR_SIGNING);
-        contract.setReviewedByTourManagerProfileId(tourManagerProfileId);
-        contract.setReviewedAt(Instant.now());
-        return toResponse(contractRepository.save(contract));
-    }
-
     /**
      * Sale sửa câu chữ điều khoản khi còn DRAFT — thay tải-Word-sửa-tay-upload-lại (ADR-ALT-03 mở
      * rộng). Chỉ ghi đè clause {@code editable=true} và CHỈ khi nội dung sale gửi lên thật sự khác
@@ -380,22 +365,6 @@ public class ContractServiceImpl implements ContractService {
         return toResponse(contractRepository.save(contract));
     }
 
-    /** TM từ chối nội dung → quay về DRAFT để sale sửa tiếp (không còn trạng thái REJECTED cụt). */
-    @Override
-    @Transactional
-    public ContractResponse reject(UUID contractId, String reason, UUID tourManagerProfileId, UUID actorAccountId) {
-        Contract contract = getOrThrow(contractId);
-        if (contract.getStatus() != ContractStatus.PENDING_REVIEW) {
-            throw new AppException("BKG_CONTRACT_NOT_PENDING_REVIEW",
-                    "Only a contract pending review can be rejected", HttpStatus.CONFLICT);
-        }
-        contract.setStatus(ContractStatus.DRAFT);
-        contract.setRejectionReason(reason);
-        contract.setReviewedByTourManagerProfileId(tourManagerProfileId);
-        contract.setReviewedAt(Instant.now());
-        return toResponse(contractRepository.save(contract));
-    }
-
     /**
      * @Transactional required: toResponse() traverses contract.getBookingVersion().getBooking() —
      * a lazy proxy two levels deep — which needs an open Hibernate session (Mockito unit tests
@@ -407,12 +376,6 @@ public class ContractServiceImpl implements ContractService {
         Contract contract = getOrThrow(contractId);
         assertCanAccessContract(contract, actorProfileId, actorRoles);
         return toResponse(contract);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<ContractResponse> findByStatus(ContractStatus status) {
-        return contractRepository.findByStatus(status).stream().map(this::toResponse).toList();
     }
 
     @Override

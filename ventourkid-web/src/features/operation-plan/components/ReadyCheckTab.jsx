@@ -183,7 +183,7 @@ function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onN
         ) : null}
       </Card>
 
-      {canEdit && plan.status === 'APPROVED' && (
+      {canOperate && plan.status === 'APPROVED' && (
         <div className="relative">
           {locking ? (
             <div className="mb-3 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
@@ -198,6 +198,11 @@ function ReadyCheckTab({ plan, booking, reload, canEdit, canOperate = false, onN
           >
             {locking ? 'Đang khoá…' : 'Khoá & sẵn sàng'}
           </Button>
+          {!check.ready ? (
+            <p className="mt-2 text-xs text-amber-700">
+              Nút khoá sẽ bật khi mọi điều kiện bắt buộc bên trên đều đạt.
+            </p>
+          ) : null}
         </div>
       )}
       {canOperate && plan.status === 'READY' && (

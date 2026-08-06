@@ -265,7 +265,7 @@ function PublicTourPackageListPage() {
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.16),transparent_30%),linear-gradient(90deg,rgba(0,0,0,0.18),transparent_42%,rgba(0,0,0,0.12))]" />
 
         {/* Header hòa vào ảnh — cùng pattern BromoHero /home */}
-        <MarketingHeroHeader activeHref="/tour-packages" ctaLabel="Liên hệ" ctaHref="/contact" />
+        <MarketingHeroHeader activeHref="/tour-packages" />
 
         <div className="relative z-10 mx-auto flex max-w-[1100px] flex-col justify-end px-5 pb-14 pt-20 sm:pb-16 sm:pt-24 md:pb-20">
           <p className="text-sm font-medium tracking-[0.2em] text-white/70 uppercase">VentourKids</p>

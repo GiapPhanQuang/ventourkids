@@ -20,7 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 import java.util.UUID;
 
-/** Bảo hiểm du lịch trong plan (G16) — upload PENDING, TM verify → VERIFIED. */
+/** Group travel insurance (G16) — scan upload, TM verify → VERIFIED. */
 @RestController
 @RequestMapping("/api/v1/operation-plans/{planId}/insurances")
 public class OperationPlanInsuranceController {
@@ -43,8 +43,10 @@ public class OperationPlanInsuranceController {
 
     @PostMapping(consumes = "multipart/form-data")
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE')")
-    public ResponseEntity<ApiResponse<InsuranceDocumentResponse>> upload(@PathVariable UUID planId,
-            @RequestParam("file") MultipartFile file, Authentication authentication) {
+    public ResponseEntity<ApiResponse<InsuranceDocumentResponse>> upload(
+            @PathVariable UUID planId,
+            @RequestParam("file") MultipartFile file,
+            Authentication authentication) {
         OperationPlanActor actor = actorResolver.resolve(authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Insurance document uploaded",
                 insuranceService.upload(planId, file, actor.accountId())));

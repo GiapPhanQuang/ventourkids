@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Tour insurance files for an operation plan (G16). Upload → PENDING; TM verify → VERIFIED.
+ * Group travel insurance for an operation plan (G16). Upload scan → PENDING; TM verify → VERIFIED.
  */
 public interface OperationPlanInsuranceService {
     List<InsuranceDocumentResponse> findByPlan(UUID planId);

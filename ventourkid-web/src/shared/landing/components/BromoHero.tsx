@@ -42,8 +42,8 @@ const featureCards = [
 
 const navItems = [
   { label: 'Trang chủ', href: '#home' },
-  { label: 'Gói tour', href: '#packages' },
-  { label: 'Tin tức', href: '#blog' },
+  { label: 'Gói tour', href: '/tour-packages' },
+  { label: 'Tin tức', href: '/blog' },
   { label: 'Liên hệ', href: '/contact' },
 ]
 

@@ -6,7 +6,6 @@ import com.ventourkids.features.booking.dto.ContractResponse;
 import com.ventourkids.features.booking.dto.ContractRevenueItemResponse;
 import com.ventourkids.features.booking.dto.CreateContractRequest;
 import com.ventourkids.features.booking.dto.UpdateContractClausesRequest;
-import com.ventourkids.features.booking.entity.ContractStatus;
 import com.ventourkids.features.booking.service.ContractService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -106,31 +105,6 @@ public class ContractController {
         return ResponseEntity.ok(ApiResponse.success("Contract clauses updated", response));
     }
 
-    @PatchMapping("/api/v1/contracts/{id}/approve")
-    @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")
-    public ResponseEntity<ApiResponse<ContractResponse>> approve(@PathVariable UUID id, Authentication authentication) {
-        BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.approve(id, actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Contract approved successfully", response));
-    }
-
-    @PatchMapping("/api/v1/contracts/{id}/reject")
-    @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")
-    public ResponseEntity<ApiResponse<ContractResponse>> reject(@PathVariable UUID id,
-            @RequestBody RejectRequest req, Authentication authentication) {
-        BookingActor actor = actorResolver.resolve(authentication);
-        ContractResponse response = contractService.reject(id, req.reason(), actor.profileId(), actor.accountId());
-        return ResponseEntity.ok(ApiResponse.success("Contract rejected", response));
-    }
-
-    @GetMapping("/api/v1/contracts")
-    @PreAuthorize("hasAuthority('CONTRACT_APPROVE')")
-    public ResponseEntity<ApiResponse<List<ContractResponse>>> findByStatus(
-            @RequestParam(defaultValue = "PENDING_REVIEW") ContractStatus status) {
-        List<ContractResponse> response = contractService.findByStatus(status);
-        return ResponseEntity.ok(ApiResponse.success("Contracts retrieved successfully", response));
-    }
-
     /** File Word .doc render server-side — trả file thô, KHÔNG bọc ApiResponse envelope. */
     @GetMapping("/api/v1/contracts/{id}/export")
     public ResponseEntity<byte[]> export(@PathVariable UUID id) {
@@ -158,6 +132,4 @@ public class ContractController {
         return ResponseEntity.ok(ApiResponse.success("Contract retrieved successfully", response));
     }
 
-    public record RejectRequest(String reason) {
-    }
 }

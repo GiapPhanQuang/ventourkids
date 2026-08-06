@@ -113,12 +113,6 @@ export async function attachSignedFile(contractId, file) {
   return unwrap(response)
 }
 
-// Mặc định PENDING_REVIEW — hàng chờ TM duyệt NỘI DUNG trước khi ký (vòng đời mới).
-export async function listContracts(status = 'PENDING_REVIEW') {
-  const response = await axiosClient.get('/v1/contracts', { params: { status } })
-  return unwrap(response, [])
-}
-
 // Hợp đồng đang có (không REJECTED) của một BookingVersion — null nếu chưa tạo.
 export async function getContractForVersion(bookingVersionId) {
   const response = await axiosClient.get(`/v1/booking-versions/${bookingVersionId}/contract`)
@@ -177,16 +171,6 @@ export async function exportContractDoc(contractId) {
   link.download = `hop-dong-${contractId.slice(0, 8)}.doc`
   link.click()
   URL.revokeObjectURL(url)
-}
-
-export async function approveContract(contractId) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/approve`)
-  return unwrap(response)
-}
-
-export async function rejectContract(contractId, reason) {
-  const response = await axiosClient.patch(`/v1/contracts/${contractId}/reject`, { reason })
-  return unwrap(response)
 }
 
 export async function getContract(contractId) {
