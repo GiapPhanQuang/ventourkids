@@ -27,6 +27,9 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        // Keep SSE streams open; default proxy timeouts can cut AI replies mid-token.
+        timeout: 0,
+        proxyTimeout: 0,
       },
     },
   },

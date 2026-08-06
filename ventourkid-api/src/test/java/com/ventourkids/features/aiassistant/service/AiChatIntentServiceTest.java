@@ -30,5 +30,9 @@ class AiChatIntentServiceTest {
     void detect_rejectsRealQuestions() {
         assertFalse(chatIntentService.detect("VentourKids là gì?").isPresent());
         assertFalse(chatIntentService.detect("tôi có thể tạo yêu cầu đặt tour không?").isPresent());
+        // "được không" alone must not steal account/FAQ questions
+        assertFalse(chatIntentService.detect("tôi có thể đăng kí tài khoản được không").isPresent());
+        assertFalse(chatIntentService.detect("tôi có thể đăng ký tài khoản được không?").isPresent());
+        assertFalse(chatIntentService.detect("có đăng ký tài khoản được không?").isPresent());
     }
 }

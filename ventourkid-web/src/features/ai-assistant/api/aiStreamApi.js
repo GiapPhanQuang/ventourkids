@@ -1,28 +1,58 @@
 import { env } from '../../../core/config/env'
 import { getAppLanguage } from '../../../shared/i18n/languageStore'
 
-function parseSseEvents(buffer) {
-  const events = []
-    const blocks = buffer.split('\n\n')
-  for (const block of blocks) {
-    if (!block.trim()) continue
-    let eventName = 'message'
-    let dataLine = ''
-    for (const line of block.split('\n')) {
-      if (line.startsWith('event:')) {
-        eventName = line.slice('event:'.length).trim()
-      } else if (line.startsWith('data:')) {
-        dataLine = line.slice('data:'.length).trim()
-      }
-    }
-    if (!dataLine) continue
-    try {
-      events.push({ event: eventName, data: JSON.parse(dataLine) })
-    } catch {
-      events.push({ event: eventName, data: dataLine })
+/**
+ * Normalize CRLF and split complete SSE event blocks.
+ * Spring/proxies may use \r\n; naive split on \n\n alone fails (boundary never found).
+ */
+function takeCompleteSseBlocks(buffer) {
+  const normalized = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const parts = normalized.split('\n\n')
+  const remainder = parts.pop() ?? ''
+  return { blocks: parts.filter((block) => block.trim()), remainder }
+}
+
+function parseSseBlock(block) {
+  let eventName = 'message'
+  const dataLines = []
+  for (const rawLine of block.split('\n')) {
+    const line = rawLine.replace(/^\uFEFF/, '')
+    if (line.startsWith('event:')) {
+      eventName = line.slice('event:'.length).trim()
+    } else if (line.startsWith('data:')) {
+      // SSE spec: optional single leading space after "data:"
+      const value = line.slice('data:'.length)
+      dataLines.push(value.startsWith(' ') ? value.slice(1) : value)
     }
   }
-  return events
+  if (dataLines.length === 0) {
+    return null
+  }
+  const dataRaw = dataLines.join('\n')
+  try {
+    return { event: eventName, data: JSON.parse(dataRaw) }
+  } catch {
+    return { event: eventName, data: dataRaw }
+  }
+}
+
+function parseSseEvents(buffer) {
+  const { blocks } = takeCompleteSseBlocks(`${buffer}\n\n`)
+  return blocks.map(parseSseBlock).filter(Boolean)
+}
+
+function dispatchSseEvent(event, handlers) {
+  if (!event) return
+  if (event.event === 'meta') handlers.onMeta?.(event.data)
+  if (event.event === 'token') {
+    const text = typeof event.data === 'string' ? event.data : event.data?.text
+    if (text) handlers.onToken?.(String(text))
+  }
+  if (event.event === 'done') handlers.onDone?.(event.data)
+  if (event.event === 'error') {
+    const message = typeof event.data === 'string' ? event.data : event.data?.message
+    throw new Error(message || 'Luồng phản hồi AI gặp lỗi.')
+  }
 }
 
 /**
@@ -65,26 +95,24 @@ export async function streamAiMessage(conversationId, question, handlers = {}) {
     if (done) break
 
     buffer += decoder.decode(value, { stream: true })
-    const boundary = buffer.lastIndexOf('\n\n')
-    if (boundary === -1) continue
+    const { blocks, remainder } = takeCompleteSseBlocks(buffer)
+    buffer = remainder
 
-    const chunk = buffer.slice(0, boundary + 2)
-    buffer = buffer.slice(boundary + 2)
-
-    for (const event of parseSseEvents(chunk)) {
-      if (event.event === 'meta') handlers.onMeta?.(event.data)
-      if (event.event === 'token' && event.data?.text) handlers.onToken?.(event.data.text)
-      if (event.event === 'done') handlers.onDone?.(event.data)
-      if (event.event === 'error') {
-        const message = typeof event.data === 'string' ? event.data : event.data?.message
-        throw new Error(message || 'Luồng phản hồi AI gặp lỗi.')
-      }
+    for (const block of blocks) {
+      dispatchSseEvent(parseSseBlock(block), handlers)
     }
   }
 
+  buffer += decoder.decode()
   if (buffer.trim()) {
     for (const event of parseSseEvents(buffer)) {
-      if (event.event === 'done') handlers.onDone?.(event.data)
+      dispatchSseEvent(event, handlers)
     }
   }
+}
+
+export const __testOnly = {
+  takeCompleteSseBlocks,
+  parseSseBlock,
+  parseSseEvents,
 }

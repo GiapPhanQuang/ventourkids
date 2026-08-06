@@ -11,6 +11,7 @@ import com.ventourkids.integration.openai.OpenAiChatClient;
 import com.ventourkids.integration.openai.OpenAiChatModels;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -153,6 +154,11 @@ public class AiStreamService {
                 instant.responseType(),
                 System.currentTimeMillis() - startedAt
         );
+        // Emit full answer as a token so UI still renders if "done" parsing fails mid-stream.
+        String answer = instant.response().answer();
+        if (StringUtils.hasText(answer)) {
+            sendEvent(emitter, "token", Map.of("text", answer));
+        }
         sendDone(emitter, instant.response());
         emitter.complete();
     }
@@ -195,7 +201,8 @@ public class AiStreamService {
 
     private void sendEvent(SseEmitter emitter, String eventName, Map<String, Object> payload) {
         try {
-            emitter.send(SseEmitter.event().name(eventName).data(payload));
+            // Explicit JSON media type — default text/plain can break Map payloads and frontend parsers.
+            emitter.send(SseEmitter.event().name(eventName).data(payload, MediaType.APPLICATION_JSON));
         } catch (IOException exception) {
             throw new AppException("AI_STREAM_FAILED", "Failed to send stream event", HttpStatus.INTERNAL_SERVER_ERROR);
         }

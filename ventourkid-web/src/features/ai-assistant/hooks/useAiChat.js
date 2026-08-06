@@ -149,9 +149,13 @@ export function useAiChat() {
           )))
         },
         onDone: (payload) => {
-          const answer = payload?.answer
-          if (!answer) return
-          const suggestedTours = normalizeSuggestedTours(payload?.suggestedTours)
+          const answer = typeof payload === 'string'
+            ? payload
+            : (payload?.answer != null ? String(payload.answer) : '')
+          if (!answer.trim()) return
+          const suggestedTours = normalizeSuggestedTours(
+            typeof payload === 'object' && payload ? payload.suggestedTours : null
+          )
           setMessages((current) => current.map((message) => (
             message.id === assistantMessageId
               ? { ...message, content: answer, suggestedTours }

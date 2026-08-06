@@ -30,10 +30,10 @@ import java.util.stream.Collectors;
 public class PublicTourDetailDataTool implements AiDataTool {
     public static final String CODE = "PUBLIC_TOUR_DETAIL";
     private static final Pattern DETAIL_INTENT = Pattern.compile(
-            "(chi\\s+tiet|co\\s+gi|thong\\s+tin|lich\\s+trinh|gia\\s+tour|dieu\\s+kien).*(tour)?"
+            "(chi\\s+tiet|co\\s+gi|thong\\s+tin\\s+(tour|goi)|lich\\s+trinh|gia\\s+(cua\\s+)?tour|dieu\\s+kien).*(tour)?"
                     + "|tour\\s+.+(co\\s+gi|the\\s+nao)"
                     + "|detail\\s+.*tour"
-                    + "|(noi\\s+dung|mo\\s+ta|gia|lich\\s+trinh)\\s+(cua\\s+)?(tour\\s+)?",
+                    + "|(noi\\s+dung|mo\\s+ta|lich\\s+trinh)\\s+(cua\\s+)?(tour\\s+)?",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
     private static final Pattern CAPACITY_FOCUS = Pattern.compile(
@@ -83,6 +83,9 @@ public class PublicTourDetailDataTool implements AiDataTool {
         if (SCOPED_EXCLUDE_PATTERN.matcher(normalized).find()) {
             return false;
         }
+        if (TourQuestionIntents.shouldDeferToFaq(normalized)) {
+            return false;
+        }
         // "tour Lang co Duong Lam là tour nào" — identity lookup, not catalog list.
         if (TourQuestionIntents.isNamedTourIdentityQuestion(normalized)) {
             return true;
@@ -92,7 +95,9 @@ public class PublicTourDetailDataTool implements AiDataTool {
             return hasResolvableTourKeyword(extractKeyword(question));
         }
         if (DETAIL_INTENT.matcher(normalized).find()) {
-            return true;
+            // FAQ prose with "chi tiết"/"thế nào" is deferred above; catalog detail needs tour signal.
+            return TourQuestionIntents.containsTourWord(normalized)
+                    || hasResolvableTourKeyword(extractKeyword(question));
         }
         // Bare tour title follow-up: "Thien nhien Ba Vi - Giao duc moi truong"
         if (LIST_OR_COUNT_PATTERN.matcher(normalized).find()) {
@@ -100,7 +105,7 @@ public class PublicTourDetailDataTool implements AiDataTool {
         }
         // Leave short grade follow-ups ("thế lớp 1") for PUBLIC_TOUR_SEARCH.
         if (normalized.matches("^(the|con|vay|thi|con\\s+ve|the\\s+con)?\\s*(lop|khoi|grade)\\s*\\d{1,2}(\\s*(thi\\s+sao|thi\\s+the\\s+nao|duoc\\s+khong|co\\s+khong|sao|the\\s+nao))?\\s*$")
-                || (normalized.length() <= 40 && !normalized.contains("tour")
+                || (normalized.length() <= 40 && !TourQuestionIntents.containsTourWord(normalized)
                 && normalized.matches(".*\\b(lop|khoi|grade)\\s*\\d{1,2}\\b.*"))) {
             return false;
         }
@@ -110,6 +115,10 @@ public class PublicTourDetailDataTool implements AiDataTool {
                 + "|(?:\\d{1,3}(?:[.,]\\d{3})+)\\s*(?:vnd)?"
                 + "|\\d+[\\d.,]*\\s*(?:trieu|k|nghin|ngan)\\b)"
                 + "\\s*(?:thi\\s+sao|thi\\s+the\\s+nao|duoc\\s+khong|co\\s+khong|sao|the\\s+nao|khong)?\\s*$")) {
+            return false;
+        }
+        // "tôi có thể ... được không?" is FAQ/capability — not a pasted tour title.
+        if (TourQuestionIntents.isCapabilityOrYesNoQuestion(normalized)) {
             return false;
         }
         return hasResolvableTourKeyword(extractKeyword(question));
@@ -367,7 +376,9 @@ public class PublicTourDetailDataTool implements AiDataTool {
             String destinations = AiQuestionNormalizer.normalize(String.join(" ", pkg.destinationNames()));
             Set<String> destTokens = tokenSet(destinations);
             overlap = needleTokens.stream().filter(destTokens::contains).count();
-            if (overlap == 0) {
+            // Require at least 2 meaningful overlapping tokens — a lone "co" must not
+            // match destinations like "Co so luu tru doan Ninh Binh".
+            if (overlap < 2) {
                 return 0;
             }
             return (int) (overlap * 40);
@@ -386,7 +397,9 @@ public class PublicTourDetailDataTool implements AiDataTool {
                 .filter(token -> token.length() >= 2)
                 .filter(token -> !Set.of(
                         "tour", "goi", "cua", "va", "the", "cho", "tai", "o", "di",
-                        "toi", "thieu", "da", "may", "em", "hoc", "sinh", "si", "so", "luong"
+                        "toi", "thieu", "da", "may", "em", "hoc", "sinh", "si", "so", "luong",
+                        "co", "duoc", "khong", "dang", "ki", "ky", "khoan", "minh", "ban",
+                        "nhe", "voi", "hay", "hoac", "mot", "nhung", "cac", "nhu"
                 ).contains(token))
                 .collect(Collectors.toSet());
     }
