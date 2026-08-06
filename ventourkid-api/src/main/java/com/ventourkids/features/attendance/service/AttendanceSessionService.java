@@ -773,6 +773,8 @@ public class AttendanceSessionService {
             }
         }
 
+        ensureRequiredVehicleInspectionConfirmed(operationPlanId, checkpointId, operationVehicleId);
+
         UUID sessionId = UUID.randomUUID();
         List<StudentRosterItem> students = operationVehicleId != null
                 ? loadRosterByVehicle(operationPlanId, operationVehicleId)
@@ -1005,6 +1007,43 @@ public class AttendanceSessionService {
         if (!List.of("READY", "IN_PROGRESS").contains(status)) {
             throw new AppException("ATT_PLAN_NOT_EXECUTABLE",
                     "Operation plan must be READY or IN_PROGRESS", HttpStatus.CONFLICT);
+        }
+    }
+
+    /**
+     * Chặn mở điểm danh tại checkpoint PICKUP khi item VEHICLE_INSPECTION required của xe đó
+     * (anchor cùng checkpoint) chưa được giáo viên xác nhận. Xác nhận được ghi vào
+     * {@code vehicle_inspection_config -> 'confirmations'} với key là operationVehicleId hoặc "ALL"
+     * (xem VehicleInspectionService.resolveVehicleKey). Dùng jsonb_exists thay toán tử {@code ?}
+     * để không xung đột với JDBC placeholder.
+     */
+    private void ensureRequiredVehicleInspectionConfirmed(
+            UUID operationPlanId, UUID checkpointId, UUID operationVehicleId) {
+        if (checkpointId == null || operationVehicleId == null) {
+            return;
+        }
+        String kind = jdbcTemplate.queryForObject(
+                "SELECT kind FROM operation_checkpoints WHERE id = ?", String.class, checkpointId);
+        if (!"PICKUP".equals(kind)) {
+            return;
+        }
+        Integer unconfirmed = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM operation_plan_items i
+                WHERE i.operation_plan_id = ?
+                  AND i.anchor_checkpoint_id = ?
+                  AND i.item_kind = 'VEHICLE_INSPECTION'
+                  AND i.required = true
+                  AND (i.operation_vehicle_id IS NULL OR i.operation_vehicle_id = ?)
+                  AND NOT (
+                      jsonb_exists(coalesce(i.vehicle_inspection_config -> 'confirmations', '{}'::jsonb), 'ALL')
+                      OR jsonb_exists(coalesce(i.vehicle_inspection_config -> 'confirmations', '{}'::jsonb), ?)
+                  )
+                """, Integer.class,
+                operationPlanId, checkpointId, operationVehicleId, operationVehicleId.toString());
+        if (unconfirmed != null && unconfirmed > 0) {
+            throw new AppException("ATT_VEHICLE_INSPECTION_REQUIRED",
+                    "Giáo viên chưa xác nhận kiểm tra tình trạng xe cho xe này — hoàn thành kiểm tra xe trước khi mở điểm danh.",
+                    HttpStatus.CONFLICT);
         }
     }
 
