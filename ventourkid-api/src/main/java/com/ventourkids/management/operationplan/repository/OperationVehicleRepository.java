@@ -35,4 +35,14 @@ public interface OperationVehicleRepository extends JpaRepository<OperationVehic
             @Param("operationPlanId") UUID operationPlanId,
             @Param("trackerDeviceCode") String trackerDeviceCode,
             @Param("id") UUID id);
+
+    @Query("""
+            select count(ov) > 0
+            from OperationVehicle ov
+            where ov.operationPlanId = :operationPlanId
+              and lower(ov.trackerDeviceCode) = lower(:trackerDeviceCode)
+            """)
+    boolean existsByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
+            @Param("operationPlanId") UUID operationPlanId,
+            @Param("trackerDeviceCode") String trackerDeviceCode);
 }

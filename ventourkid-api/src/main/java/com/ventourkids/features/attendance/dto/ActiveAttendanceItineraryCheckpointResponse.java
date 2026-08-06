@@ -13,5 +13,6 @@ public record ActiveAttendanceItineraryCheckpointResponse(
         String activityName,
         String destinationName,
         String progressStatus,
+        Instant arrivedAt,
         Instant completedAt) {
 }

@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /**
  * Progress of itinerary stops for one vehicle on a tour.
- * Completed = DEPARTURE event (GUIDE tick) on {@code operation_checkpoint_events}.
+ * ARRIVED = ARRIVAL event (GEOFENCE); COMPLETED = DEPARTURE event (GUIDE tick).
  */
 public record CheckpointProgressResponse(
         UUID tourId,
@@ -24,6 +24,7 @@ public record CheckpointProgressResponse(
             String kind,
             String name,
             String status,
+            Instant arrivedAt,
             Instant completedAt) {
     }
 }

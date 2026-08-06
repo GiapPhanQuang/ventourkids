@@ -1,39 +1,68 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import InlineSpinner from '../../../shared/components/ui/InlineSpinner'
+import { listTrackers } from '../../resource/api/trackerApi'
 import {
   assignSelectedStudentTracker,
-  listAvailableGpsDevices,
+  listPlanTrackerAssignments,
 } from '../api/opPlanTrackingApi'
+import { buildStudentTrackerOptions } from '../utils/studentTrackerOptions'
 
 export default function SelectedStudentGpsModal({ open, student, plan, onClose, onDone }) {
   const [deviceCode, setDeviceCode] = useState('')
   const [reason, setReason] = useState('')
   const [schoolConfirmed, setSchoolConfirmed] = useState(false)
   const [trackers, setTrackers] = useState([])
+  const [assignments, setAssignments] = useState([])
   const [loadingTrackers, setLoadingTrackers] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !plan?.id) return
     setDeviceCode('')
     setReason('')
     setSchoolConfirmed(false)
     setLoadingTrackers(true)
-    listAvailableGpsDevices()
-      .then(setTrackers)
-      .catch(() => setTrackers([]))
+    Promise.all([
+      listTrackers().then(
+        (items) => (items || []).filter((item) => item.status === 'AVAILABLE' || item.status === 'IN_USE'),
+      ),
+      listPlanTrackerAssignments(plan.id).catch(() => []),
+    ])
+      .then(([trackerItems, assignmentItems]) => {
+        setTrackers(trackerItems)
+        setAssignments(assignmentItems)
+      })
+      .catch(() => {
+        setTrackers([])
+        setAssignments([])
+      })
       .finally(() => setLoadingTrackers(false))
-  }, [open, student?.id])
+  }, [open, plan?.id, student?.id])
+
+  const trackerOptions = useMemo(
+    () => buildStudentTrackerOptions({
+      trackers,
+      plan,
+      assignments,
+      currentStudentId: student?.id,
+    }),
+    [trackers, plan, assignments, student?.id],
+  )
 
   if (!open || !student) return null
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const selected = trackerOptions.find((t) => t.deviceCode === deviceCode)
     if (!deviceCode.trim()) {
-      toast.error('Chọn hoặc nhập mã thiết bị GPS.')
+      toast.error('Chọn thiết bị GPS.')
+      return
+    }
+    if (selected?.disabled) {
+      toast.error('Thiết bị này không thể gán cho học sinh.')
       return
     }
     if (!reason.trim()) {
@@ -83,25 +112,18 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
             className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50 disabled:text-neutral-400"
           >
             <option value="">
-              {loadingTrackers ? 'Đang tải thiết bị…' : 'Chọn thiết bị available…'}
+              {loadingTrackers ? 'Đang tải thiết bị…' : '— Chọn thiết bị —'}
             </option>
-            {trackers.map((t) => (
-              <option key={t.id || t.deviceCode} value={t.deviceCode}>
-                {t.deviceCode}
+            {trackerOptions.map((t) => (
+              <option key={t.id || t.deviceCode} value={t.deviceCode} disabled={t.disabled}>
+                {t.label || t.deviceCode}
               </option>
             ))}
           </select>
         </label>
-        <label className="block text-xs text-neutral-500">
-          Hoặc nhập mã thiết bị
-          <input
-            value={deviceCode}
-            disabled={loadingTrackers || saving}
-            onChange={(e) => setDeviceCode(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-sm disabled:bg-neutral-50"
-            placeholder="VTK-…"
-          />
-        </label>
+        <p className="text-[11px] text-neutral-400">
+          Thiết bị đang gắn xe hoặc đã reserve cho xe trong plan sẽ bị khoá, không chọn được.
+        </p>
         <label className="block text-xs text-neutral-500">
           Lý do theo dõi
           <textarea
@@ -127,7 +149,7 @@ export default function SelectedStudentGpsModal({ open, student, plan, onClose, 
           <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={saving}>
             Huỷ
           </Button>
-          <Button type="submit" size="sm" disabled={saving || loadingTrackers}>
+          <Button type="submit" size="sm" disabled={saving || loadingTrackers || !deviceCode}>
             {saving ? (
               <>
                 <InlineSpinner size={12} className="border-t-white" />

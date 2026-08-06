@@ -34,6 +34,7 @@ public class TelemetrySyncProcessor {
     private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
     private final GeoMath geoMath;
     private final ObjectMapper objectMapper;
+    private final GeofenceCheckpointService geofenceCheckpointService;
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
@@ -210,11 +211,7 @@ public class TelemetrySyncProcessor {
                 if (alert != null) {
                     trackingSseService.publishEvent(assignment.getOperationPlanId(), "alert.updated", alert);
                 }
-                trackingSseService.publishEvent(assignment.getOperationPlanId(), "checkpoint.updated",
-                        objectMapper.createObjectNode()
-                                .put("checkpointId", cp.getId().toString())
-                                .put("candidate", "ARRIVAL")
-                                .put("recordedAt", event.getRecordedAt().toString()));
+                geofenceCheckpointService.recordArrivalIfEligible(assignment, device, event, cp);
             } else if (!inside && wasInside) {
                 TrackingAlert alert = createOrUpdateAlert(assignment.getOperationPlanId(), assignment.getId(), device.getId(),
                         "GEOFENCE_EXIT", "WARNING", "Geofence Exit: " + cp.getName(),

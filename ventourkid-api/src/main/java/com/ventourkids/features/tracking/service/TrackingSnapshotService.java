@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
+import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
+import com.ventourkids.features.tracking.dto.CheckpointProgressResponse.CheckpointStopStatus;
 import com.ventourkids.features.tracking.dto.TrackingContractDto.*;
 import com.ventourkids.features.tracking.entity.GpsDevice;
 import com.ventourkids.features.tracking.entity.TrackerAssignment;
@@ -45,6 +47,7 @@ public class TrackingSnapshotService {
     private final TrackingAlertRepository trackingAlertRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
+    private final CheckpointProgressService checkpointProgressService;
     private final ObjectMapper objectMapper;
 
     public TrackingSnapshotResponse snapshot(UUID operationPlanId) {
@@ -58,8 +61,13 @@ public class TrackingSnapshotService {
                         .distinct()
                         .toList())
                 .forEach(activity -> activitiesById.put(activity.getId(), activity));
+
+        Map<UUID, CheckpointStopStatus> progressByCheckpointId = loadCheckpointProgress(operationPlanId);
         List<CheckpointView> checkpoints = planCheckpoints.stream()
-                .map(checkpoint -> toCheckpoint(checkpoint, activitiesById.get(checkpoint.getActivityId())))
+                .map(checkpoint -> toCheckpoint(
+                        checkpoint,
+                        activitiesById.get(checkpoint.getActivityId()),
+                        progressByCheckpointId.get(checkpoint.getId())))
                 .toList();
         List<AlertView> alerts = trackingAlertRepository
                 .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
@@ -261,7 +269,10 @@ public class TrackingSnapshotService {
      * activity destination as a read-only fallback so those planned stops still
      * appear on the tracking map.
      */
-    private CheckpointView toCheckpoint(OperationCheckpoint checkpoint, Activity activity) {
+    private CheckpointView toCheckpoint(
+            OperationCheckpoint checkpoint,
+            Activity activity,
+            CheckpointStopStatus progress) {
         Double latitude = checkpoint.getLatitude();
         Double longitude = checkpoint.getLongitude();
         if ((latitude == null || longitude == null)
@@ -277,7 +288,34 @@ public class TrackingSnapshotService {
                 .latitude(latitude)
                 .longitude(longitude)
                 .plannedStart(checkpoint.getPlannedStart())
+                .progressStatus(progress == null ? null : progress.status())
+                .arrivedAt(progress == null ? null : progress.arrivedAt())
+                .completedAt(progress == null ? null : progress.completedAt())
                 .build();
+    }
+
+    private Map<UUID, CheckpointStopStatus> loadCheckpointProgress(UUID operationPlanId) {
+        UUID primaryVehicleId = trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)
+                .stream()
+                .filter(assignment -> "VEHICLE".equalsIgnoreCase(assignment.getTargetType()))
+                .map(TrackerAssignment::getOperationVehicleId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        if (primaryVehicleId == null) {
+            return Map.of();
+        }
+        try {
+            CheckpointProgressResponse progress = checkpointProgressService.getProgress(
+                    operationPlanId, primaryVehicleId);
+            Map<UUID, CheckpointStopStatus> byId = new HashMap<>();
+            for (CheckpointStopStatus stop : progress.checkpoints()) {
+                byId.put(stop.id(), stop);
+            }
+            return byId;
+        } catch (RuntimeException ignored) {
+            return Map.of();
+        }
     }
 
     private AlertView toAlert(TrackingAlert alert) {

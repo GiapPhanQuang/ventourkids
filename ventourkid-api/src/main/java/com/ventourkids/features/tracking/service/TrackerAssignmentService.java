@@ -6,6 +6,7 @@ import com.ventourkids.features.tracking.entity.TrackerAssignment;
 import com.ventourkids.features.tracking.repository.GpsDeviceRepository;
 import com.ventourkids.features.tracking.repository.TrackerAssignmentRepository;
 import com.ventourkids.management.gpsdevice.service.TrackerService;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class TrackerAssignmentService {
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final GpsDeviceRepository gpsDeviceRepository;
     private final TrackerService trackerService;
+    private final OperationVehicleRepository operationVehicleRepository;
 
     @Transactional
     public TrackerAssignmentResponse assignTracker(AssignTrackerRequest request, UUID assignedByAccountId) {
@@ -52,13 +54,15 @@ public class TrackerAssignmentService {
                 throw new IllegalArgumentException(
                         "SELECTED_STUDENT requires operationPlanId and rosterStudentId");
             }
+            guardSelectedStudentDeviceAvailable(device, request.getOperationPlanId());
+        } else {
+            // Deactivate any prior active row for this device and flush BEFORE insert so the
+            // partial unique index uq_tracker_assignments_active_device is free in this transaction.
+            // Also free registry IN_USE so replace/reassign can proceed.
+            trackerAssignmentRepository.deactivateActiveByDeviceId(device.getId(), Instant.now());
+            trackerService.markAvailableAfterRelease(device.getId());
         }
 
-        // Deactivate any prior active row for this device and flush BEFORE insert so the
-        // partial unique index uq_tracker_assignments_active_device is free in this transaction.
-        // Also free registry IN_USE so replace/reassign can proceed.
-        trackerAssignmentRepository.deactivateActiveByDeviceId(device.getId(), Instant.now());
-        trackerService.markAvailableAfterRelease(device.getId());
         guardDeviceAvailable(device.getId());
 
         TrackerAssignment assignment = TrackerAssignment.builder()
@@ -137,6 +141,43 @@ public class TrackerAssignmentService {
                 .lastLocationJson(a.getLastLocation())
                 .assignedAt(a.getAssignedAt())
                 .build();
+    }
+
+    private void guardSelectedStudentDeviceAvailable(GpsDevice device, UUID operationPlanId) {
+        UUID deviceId = device.getId();
+        String deviceCode = device.getDeviceCode();
+
+        try {
+            var tracker = trackerService.findById(deviceId);
+            if (tracker.status() == com.ventourkids.management.gpsdevice.entity.TrackerStatus.IN_USE) {
+                throw new IllegalArgumentException(
+                        "Device is assigned to a vehicle or another target (IN_USE). "
+                                + "Unassign it from the vehicle first.");
+            }
+        } catch (com.ventourkids.common.exception.AppException ex) {
+            if ("IN_USE".equalsIgnoreCase(device.getDeviceStatus())) {
+                throw new IllegalArgumentException(
+                        "Device is assigned to a vehicle or another target (IN_USE). "
+                                + "Unassign it from the vehicle first.");
+            }
+        }
+
+        trackerAssignmentRepository.findByDeviceIdAndActiveTrue(deviceId).ifPresent(existing -> {
+            if ("VEHICLE".equalsIgnoreCase(existing.getTargetType())) {
+                throw new IllegalArgumentException(
+                        "Device is actively assigned to a vehicle. Unassign it from the vehicle first.");
+            }
+            throw new IllegalArgumentException(
+                    "Device is actively assigned to another target. Unassign it first.");
+        });
+
+        if (operationPlanId != null && deviceCode != null && !deviceCode.isBlank()
+                && operationVehicleRepository.existsByOperationPlanIdAndTrackerDeviceCodeIgnoreCase(
+                        operationPlanId, deviceCode.trim())) {
+            throw new IllegalArgumentException(
+                    "Device is reserved for a vehicle in this operation plan. "
+                            + "Choose another device or clear the vehicle tracker first.");
+        }
     }
 
     private void guardDeviceAvailable(UUID deviceId) {

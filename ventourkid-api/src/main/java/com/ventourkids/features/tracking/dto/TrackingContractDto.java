@@ -73,6 +73,9 @@ public class TrackingContractDto {
         private Double latitude;
         private Double longitude;
         private Instant plannedStart;
+        private String progressStatus;
+        private Instant arrivedAt;
+        private Instant completedAt;
     }
 
     @Data

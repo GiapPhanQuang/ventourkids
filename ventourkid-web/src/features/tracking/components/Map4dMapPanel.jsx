@@ -58,6 +58,14 @@ function timeLabel(value) {
     .format(new Date(value))
 }
 
+function checkpointMarkerColor(checkpoint) {
+  const status = String(checkpoint?.progressStatus || '').toUpperCase()
+  if (status === 'COMPLETED') return '#2e7d32'
+  if (status === 'ARRIVED') return '#ed6c02'
+  if (status === 'CURRENT') return '#0288d1'
+  return '#64748b'
+}
+
 function checkpointMarker(checkpoint, index) {
   switch (checkpoint?.kind) {
     case 'PICKUP':
@@ -149,11 +157,14 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
 
       validCheckpoints.forEach((checkpoint, index) => {
         const markerInfo = checkpointMarker(checkpoint, index)
+        const markerColor = checkpointMarkerColor(checkpoint)
+        const el = document.createElement('div')
+        el.innerHTML = `<div style="width: 28px; height: 28px; background: ${markerColor}; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.25);">${markerInfo.label}</div>`
         const marker = new map4d.Marker({
           map,
           position: coordinateOf(checkpoint),
           title: `${markerInfo.title}: ${checkpoint.name}`,
-          label: markerInfo.label,
+          iconView: el,
           zIndex: 5 + index,
         })
         marker.setMap?.(map)
