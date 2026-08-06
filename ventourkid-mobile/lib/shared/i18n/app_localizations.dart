@@ -6,10 +6,7 @@ import 'translations.dart';
 
 /// Holds the current language code and the loaded translation catalog.
 class TranslationsState {
-  const TranslationsState({
-    required this.languageCode,
-    required this.catalog,
-  });
+  const TranslationsState({required this.languageCode, required this.catalog});
 
   final String languageCode;
   final Map<String, String> catalog;
@@ -39,24 +36,24 @@ class TranslationsNotifier extends Notifier<TranslationsState> {
   @override
   TranslationsState build() {
     final language = ref.watch(appLanguageControllerProvider);
+    final cachedCatalog = getCachedCatalog(language.code);
+    if (cachedCatalog != null) {
+      return TranslationsState(
+        languageCode: language.code,
+        catalog: cachedCatalog,
+      );
+    }
 
-    // Load catalog asynchronously. The catalog is cached after first load,
-    // so subsequent calls are effectively synchronous.
+    // Load catalog asynchronously only when startup preload has not finished.
     _loadCatalog(language.code);
 
-    return TranslationsState(
-      languageCode: language.code,
-      catalog: const {},
-    );
+    return TranslationsState(languageCode: language.code, catalog: const {});
   }
 
   Future<void> _loadCatalog(String languageCode) async {
     final catalog = await getCatalog(languageCode);
     if (state.languageCode == languageCode) {
-      state = TranslationsState(
-        languageCode: languageCode,
-        catalog: catalog,
-      );
+      state = TranslationsState(languageCode: languageCode, catalog: catalog);
     }
   }
 }
@@ -66,8 +63,8 @@ class TranslationsNotifier extends Notifier<TranslationsState> {
 /// the language or catalog changes.
 final translationsProvider =
     NotifierProvider<TranslationsNotifier, TranslationsState>(
-  TranslationsNotifier.new,
-);
+      TranslationsNotifier.new,
+    );
 
 /// Extension on [WidgetRef] for convenient translation access.
 ///
