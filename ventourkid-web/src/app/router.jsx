@@ -58,8 +58,6 @@ import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
 import ReviewOperationPlanPage from '../features/booking/pages/schoolRep/ReviewOperationPlanPage'
-import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
-import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
 import DestinationDetailPage from '../features/destination/pages/DestinationDetailPage'
 import ActivityListPage from '../features/activity/pages/ActivityListPage'
@@ -239,9 +237,6 @@ export const router = createBrowserRouter([
                   </AccessRoute>
                 ),
               },
-              // === Booking feature (MF02) — Tour Manager contract review ===
-              { path: '/tour-manager/contracts', element: requirePerm(<PendingContractsPage />, PERMISSIONS.CONTRACT_APPROVE) },
-              { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },
               {
                 path: '/tour-manager/analytics',
                 element: (

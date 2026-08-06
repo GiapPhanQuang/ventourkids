@@ -7,7 +7,7 @@ import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 const DEFAULT_NAV = [
   { label: 'Trang chủ', href: '/home' },
   { label: 'Gói tour', href: '/tour-packages' },
-  { label: 'Tin tức', href: '/home#blog' },
+  { label: 'Tin tức', href: '/blog' },
   { label: 'Liên hệ', href: '/contact' },
 ] as const
 

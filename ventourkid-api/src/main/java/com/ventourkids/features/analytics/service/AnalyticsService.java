@@ -5,6 +5,7 @@ import com.ventourkids.features.analytics.dto.AnalyticsOverviewResponse;
 import com.ventourkids.features.analytics.dto.FeedbackAnalyticsResponse;
 import com.ventourkids.features.analytics.dto.MonthlyRevenueResponse;
 import com.ventourkids.features.analytics.dto.RevenueDrilldownResponse;
+import com.ventourkids.features.analytics.dto.TourManagerDailyOpsResponse;
 import com.ventourkids.features.analytics.dto.TourPackageStatsResponse;
 import com.ventourkids.features.analytics.dto.TourStatusAnalyticsResponse;
 import com.ventourkids.features.booking.entity.Booking;
@@ -13,7 +14,10 @@ import com.ventourkids.features.booking.entity.BookingVersion;
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.incident.entity.IncidentStatus;
+import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.tourclosing.entity.TourClosingChecklist;
+import com.ventourkids.features.tourclosing.entity.TourClosingStatus;
 import com.ventourkids.features.tourclosing.repository.TourClosingChecklistRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
 import com.ventourkids.management.operationplan.repository.OperationPlanRepository;
@@ -51,18 +55,21 @@ public class AnalyticsService {
     private final OperationPlanRepository operationPlanRepository;
     private final TourPackageRepository tourPackageRepository;
     private final TourClosingChecklistRepository checklistRepository;
+    private final IncidentReportRepository incidentReportRepository;
 
     public AnalyticsService(
             ContractRepository contractRepository,
             BookingRepository bookingRepository,
             OperationPlanRepository operationPlanRepository,
             TourPackageRepository tourPackageRepository,
-            TourClosingChecklistRepository checklistRepository) {
+            TourClosingChecklistRepository checklistRepository,
+            IncidentReportRepository incidentReportRepository) {
         this.contractRepository = contractRepository;
         this.bookingRepository = bookingRepository;
         this.operationPlanRepository = operationPlanRepository;
         this.tourPackageRepository = tourPackageRepository;
         this.checklistRepository = checklistRepository;
+        this.incidentReportRepository = incidentReportRepository;
     }
 
     @Transactional(readOnly = true)
@@ -318,6 +325,86 @@ public class AnalyticsService {
                 : BigDecimal.valueOf(sum).divide(BigDecimal.valueOf(count), 2, RoundingMode.HALF_UP).doubleValue();
 
         return new FeedbackAnalyticsResponse(average, count, buckets, recent);
+    }
+
+    @Transactional(readOnly = true)
+    public TourManagerDailyOpsResponse tourManagerDailyOps(LocalDate from, LocalDate to, AnalyticsScope scope) {
+        requireTourManagerAudience(scope, "Daily ops is Tour Manager-scoped");
+
+        LocalDate today = LocalDate.now(VN_ZONE);
+        DateRange range = resolveRange(from, to);
+        List<OperationPlan> plansInRange = operationPlansInRange(range);
+        List<OperationPlan> allPlans = operationPlanRepository.findAll();
+        List<TourClosingChecklist> checklists = checklistRepository.findAll();
+
+        Map<UUID, TourClosingChecklist> checklistByPlan = checklists.stream()
+                .collect(Collectors.toMap(TourClosingChecklist::getOperationPlanId, c -> c, (a, b) -> a));
+
+        List<UUID> openIncidentPlanIds = incidentReportRepository.findAll().stream()
+                .filter(incident -> incident.getTourInstanceId() != null)
+                .filter(incident -> incident.getStatus() == IncidentStatus.OPEN
+                        || incident.getStatus() == IncidentStatus.ACKNOWLEDGED
+                        || incident.getStatus() == IncidentStatus.ESCALATED)
+                .map(incident -> incident.getTourInstanceId())
+                .distinct()
+                .toList();
+
+        long pendingApproval = allPlans.stream()
+                .filter(plan -> plan.getStatus() == com.ventourkids.management.operationplan.entity.OperationPlanStatus.IN_REVIEW)
+                .count();
+
+        long overdueApproval = allPlans.stream()
+                .filter(plan -> plan.getStatus() == com.ventourkids.management.operationplan.entity.OperationPlanStatus.IN_REVIEW)
+                .filter(plan -> plan.getPlannedDate() != null && plan.getPlannedDate().isBefore(today))
+                .count();
+
+        long overduePostTourReports = allPlans.stream()
+                .filter(plan -> plan.getStatus() == com.ventourkids.management.operationplan.entity.OperationPlanStatus.COMPLETED)
+                .filter(plan -> plan.getPlannedDate() != null && plan.getPlannedDate().isBefore(today))
+                .filter(plan -> {
+                    TourClosingChecklist checklist = checklistByPlan.get(plan.getId());
+                    return checklist == null || checklist.getStatus() != TourClosingStatus.COMPLETED;
+                })
+                .count();
+
+        List<TourManagerDailyOpsResponse.DayLoad> dayLoads = new ArrayList<>();
+        String hotspotDate = null;
+        long hotspotCount = 0;
+        for (int i = 0; i < 7; i++) {
+            LocalDate day = today.plusDays(i);
+            long count = allPlans.stream()
+                    .filter(plan -> plan.getStatus() != com.ventourkids.management.operationplan.entity.OperationPlanStatus.CANCELLED)
+                    .filter(plan -> day.equals(plan.getPlannedDate()))
+                    .count();
+            dayLoads.add(new TourManagerDailyOpsResponse.DayLoad(day.toString(), count));
+            if (count > hotspotCount) {
+                hotspotCount = count;
+                hotspotDate = day.toString();
+            }
+        }
+
+        FeedbackAnalyticsResponse feedback = feedback(range.from(), range.to(), null, scope);
+        long lowRatingCount = feedback.ratingDistribution().stream()
+                .filter(bucket -> bucket.rating() <= 3)
+                .mapToLong(FeedbackAnalyticsResponse.RatingBucket::count)
+                .sum();
+
+        long plansWithIncident = plansInRange.stream()
+                .map(OperationPlan::getId)
+                .filter(openIncidentPlanIds::contains)
+                .count();
+        long totalPlans = plansInRange.size();
+        double incidentRatePct = totalPlans == 0
+                ? 0D
+                : BigDecimal.valueOf(plansWithIncident * 100.0 / totalPlans)
+                        .setScale(1, RoundingMode.HALF_UP)
+                        .doubleValue();
+
+        return new TourManagerDailyOpsResponse(
+                new TourManagerDailyOpsResponse.ActionRequired(pendingApproval, openIncidentPlanIds.size()),
+                new TourManagerDailyOpsResponse.SlaSnapshot(overdueApproval, overduePostTourReports),
+                new TourManagerDailyOpsResponse.NextSevenDays(dayLoads, hotspotDate, hotspotCount),
+                new TourManagerDailyOpsResponse.QualitySnapshot(lowRatingCount, incidentRatePct, plansWithIncident, totalPlans));
     }
 
     private void requireSalesAudience(AnalyticsScope scope, String message) {

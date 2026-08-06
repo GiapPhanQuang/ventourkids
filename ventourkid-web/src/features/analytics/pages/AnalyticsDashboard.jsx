@@ -2,11 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   BarChart3,
+  CircleAlert,
+  ClipboardCheck,
   CalendarRange,
   ClipboardList,
+  Flame,
+  Gauge,
   MessageSquareHeart,
+  OctagonAlert,
   Package,
   Star,
+  Siren,
   TrendingUp,
   Wallet,
 } from 'lucide-react'
@@ -36,6 +42,7 @@ import {
   getFeedbackAnalytics,
   getMonthlyRevenue,
   getMonthlyRevenueDetail,
+  getTourManagerDailyOps,
   getTourPackageStats,
   getTourStatusAnalytics,
 } from '../api/analyticsApi'
@@ -103,6 +110,7 @@ export default function AnalyticsDashboard({
   const [tourStatus, setTourStatus] = useState(null)
   const [packages, setPackages] = useState([])
   const [feedback, setFeedback] = useState(null)
+  const [dailyOps, setDailyOps] = useState(null)
 
   const [selectedMonth, setSelectedMonth] = useState(null)
   const [monthDetail, setMonthDetail] = useState(null)
@@ -126,18 +134,21 @@ export default function AnalyticsDashboard({
         setTourStatus(status)
         setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
         setFeedback(null)
+        setDailyOps(null)
       } else {
-        const [ov, status, pkgs, fb] = await Promise.all([
+        const [ov, status, pkgs, fb, ops] = await Promise.all([
           getAnalyticsOverview({ audience, from, to }),
           getTourStatusAnalytics({ audience, from, to }),
           getTourPackageStats({ audience, from, to, limit: 20 }),
           getFeedbackAnalytics({ audience, from, to }),
+          getTourManagerDailyOps({ audience, from, to }),
         ])
         setOverview(ov)
         setMonthly(null)
         setTourStatus(status)
         setPackages(Array.isArray(pkgs?.packages) ? pkgs.packages : [])
         setFeedback(fb)
+        setDailyOps(ops)
       }
     } catch (error) {
       toast.error(error?.message || 'Không tải được dữ liệu phân tích.')
@@ -146,6 +157,7 @@ export default function AnalyticsDashboard({
       setTourStatus(null)
       setPackages([])
       setFeedback(null)
+      setDailyOps(null)
     } finally {
       setLoading(false)
     }
@@ -360,6 +372,116 @@ export default function AnalyticsDashboard({
           </>
         )}
       </div>
+
+      {!isSales ? (
+        <>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChartPanel
+              icon={Siren}
+              title="Cần xử lý ngay"
+              subtitle="Các mục cần can thiệp trong ngày"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SalesBookingMetricCard
+                  icon={ClipboardCheck}
+                  label="Kế hoạch chờ duyệt"
+                  value={dailyOps?.actionRequired?.plansPendingApproval ?? 0}
+                  hint="Trạng thái IN_REVIEW"
+                  tone="warning"
+                />
+                <SalesBookingMetricCard
+                  icon={CircleAlert}
+                  label="Incident đang mở"
+                  value={dailyOps?.actionRequired?.openIncidents ?? 0}
+                  hint="OPEN / ACKNOWLEDGED / ESCALATED"
+                  tone="neutral"
+                />
+              </div>
+            </ChartPanel>
+
+            <ChartPanel
+              icon={OctagonAlert}
+              title="Quá hạn / SLA"
+              subtitle="Các mục đã trễ so với mốc vận hành"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SalesBookingMetricCard
+                  icon={ClipboardCheck}
+                  label="Quá hạn mốc duyệt"
+                  value={dailyOps?.slaSnapshot?.overdueApprovalPlans ?? 0}
+                  hint="Plan IN_REVIEW đã qua ngày vận hành"
+                  tone="warning"
+                />
+                <SalesBookingMetricCard
+                  icon={MessageSquareHeart}
+                  label="Quá hạn báo cáo sau tour"
+                  value={dailyOps?.slaSnapshot?.overduePostTourReports ?? 0}
+                  hint="Plan COMPLETED chưa chốt checklist"
+                  tone="warning"
+                />
+              </div>
+            </ChartPanel>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChartPanel
+              icon={CalendarRange}
+              title="Lịch vận hành 7 ngày tới"
+              subtitle={dailyOps?.nextSevenDays?.hotspotDate
+                ? `Ngày cao điểm: ${dailyOps.nextSevenDays.hotspotDate} (${dailyOps.nextSevenDays.hotspotCount} tour)`
+                : 'Chưa có ngày cao điểm'}
+            >
+              <div className="h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={dailyOps?.nextSevenDays?.loads || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(value) => [value, 'Số tour']} />
+                    <Bar dataKey="planCount" fill="#0284c7" radius={[8, 8, 0, 0]} maxBarSize={40} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </ChartPanel>
+
+            <ChartPanel
+              icon={Gauge}
+              title="Chất lượng vận hành"
+              subtitle="Theo phạm vi lọc hiện tại"
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SalesBookingMetricCard
+                  icon={Flame}
+                  label="Rating dưới ngưỡng"
+                  value={dailyOps?.qualitySnapshot?.lowRatingCount ?? 0}
+                  hint="Tổng feedback từ 1-3 sao"
+                  tone="warning"
+                />
+                <SalesBookingMetricCard
+                  icon={CircleAlert}
+                  label="Tỉ lệ tour có sự cố"
+                  value={`${dailyOps?.qualitySnapshot?.incidentRatePct ?? 0}%`}
+                  hint={`${dailyOps?.qualitySnapshot?.plansWithIncident ?? 0}/${dailyOps?.qualitySnapshot?.totalPlans ?? 0} tour`}
+                  tone="neutral"
+                />
+              </div>
+            </ChartPanel>
+          </div>
+
+          <ChartPanel
+            icon={TrendingUp}
+            title="Quick actions"
+            subtitle="Lối tắt điều hành hằng ngày của Tour Manager"
+          >
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Button to="/tour-manager/operation-plans" size="sm" variant="outline">Hàng đợi duyệt kế hoạch</Button>
+              <Button to="/tour-manager/incidents" size="sm" variant="outline">Quản lý sự cố</Button>
+              <Button to="/tour-manager/post-tour-reports" size="sm" variant="outline">Báo cáo sau tour</Button>
+              <Button to="/tour-manager/analytics" size="sm" variant="outline">Trang phân tích chi tiết</Button>
+            </div>
+          </ChartPanel>
+        </>
+      ) : null}
 
       {/* Charts */}
       <div className="grid gap-4 lg:grid-cols-2">

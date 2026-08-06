@@ -8,6 +8,7 @@ import SalesDashboardPage from './SalesDashboardPage'
 import SchoolDashboardPage from './SchoolDashboardPage'
 import ParentDashboardPage from './ParentDashboardPage'
 import TourOperatorDashboardPage from './TourOperatorDashboardPage'
+import TourManagerAnalyticsPage from '../../analytics/pages/TourManagerAnalyticsPage'
 
 function DashboardPage() {
   const user = useAuthStore((state) => state.user)
@@ -36,6 +37,12 @@ function DashboardPage() {
     && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_STAFF_VIEW])
   ) {
     return <SalesDashboardPage />
+  }
+  if (
+    role === USER_ROLES.TOUR_MANAGER
+    && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_STAFF_VIEW, PERMISSIONS.OPERATIONPLAN_VIEW])
+  ) {
+    return <TourManagerAnalyticsPage />
   }
   if (WEB_PORTAL_ROLES.includes(role) && hasAnyPermission(user, [PERMISSIONS.DASHBOARD_STAFF_VIEW])) {
     return (

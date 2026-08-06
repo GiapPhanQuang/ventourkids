@@ -65,3 +65,10 @@ export async function getFeedbackAnalytics({ audience = 'tour_manager', from, to
   })
   return unwrap(response)
 }
+
+export async function getTourManagerDailyOps({ audience = 'tour_manager', from, to } = {}) {
+  const response = await axiosClient.get('/v1/analytics/tour-manager/daily-ops', {
+    params: withParams({ audience, from, to }),
+  })
+  return unwrap(response)
+}
