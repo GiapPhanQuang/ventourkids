@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "53425618670",
-    "project_id": "ventour-kid",
-    "storage_bucket": "ventour-kid.firebasestorage.app"
+    "project_number": "664674021317",
+    "project_id": "ventourkid",
+    "storage_bucket": "ventourkid.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:53425618670:android:d30894ae318a19256d3dff",
+        "mobilesdk_app_id": "1:664674021317:android:090eb6a5c38122d16365ac",
         "android_client_info": {
           "package_name": "com.ventourkids.app"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyD2lwglWrNYyCvA1Vf3UEq8k9d27kI2nb0"
+          "current_key": "AIzaSyBd0ewVeZAt6e4yJBohOWg-0-vA63-5Be4"
         }
       ],
       "services": {

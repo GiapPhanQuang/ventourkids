@@ -7,9 +7,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/**
- * G16: ≥1 insurance document with status VERIFIED.
- */
+/** G16: ≥1 VERIFIED group insurance scan on the operation plan. */
 @Component
 public class OperationPlanInsuranceReadyGateImpl implements InsuranceReadyGate {
 

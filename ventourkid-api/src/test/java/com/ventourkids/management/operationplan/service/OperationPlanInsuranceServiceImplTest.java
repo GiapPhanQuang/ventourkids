@@ -56,13 +56,13 @@ class OperationPlanInsuranceServiceImplTest {
         metadata.setId(UUID.randomUUID());
         metadata.setOriginalFilename("bao-hiem.pdf");
         when(storageService.uploadDocument(any())).thenReturn(metadata);
-        when(storageService.generatePresignedGetUrl(metadata.getId())).thenReturn("https://s3/presigned");
+        when(storageService.generatePresignedGetUrl(metadata.getId())).thenReturn("https://s3.example/presigned");
 
         MockMultipartFile file = new MockMultipartFile("file", "bao-hiem.pdf", "application/pdf", new byte[] { 1 });
         InsuranceDocumentResponse response = service.upload(planId, file, actorId);
 
         assertThat(response.originalFilename()).isEqualTo("bao-hiem.pdf");
-        assertThat(response.url()).isEqualTo("https://s3/presigned");
+        assertThat(response.url()).isEqualTo("https://s3.example/presigned");
         assertThat(response.uploadedByAccountId()).isEqualTo(actorId);
         assertThat(response.status()).isEqualTo(com.ventourkids.management.operationplan.entity.InsuranceStatus.PENDING);
         assertThat(plan.getInsuranceDocuments()).hasSize(1);
@@ -101,7 +101,7 @@ class OperationPlanInsuranceServiceImplTest {
     }
 
     @Test
-    void findByPlan_returnsDocumentsWithFreshPresignedUrls() {
+    void findByPlan_returnsDocumentsWithPresignedUrls() {
         UUID planId = UUID.randomUUID();
         OperationPlan plan = planWithId(planId);
         InsuranceDocument doc = new InsuranceDocument();
@@ -111,12 +111,12 @@ class OperationPlanInsuranceServiceImplTest {
         doc.setUploadedAt(Instant.now());
         plan.getInsuranceDocuments().add(doc);
         when(planRepository.findById(planId)).thenReturn(Optional.of(plan));
-        when(storageService.generatePresignedGetUrl(doc.getDocumentId())).thenReturn("https://s3/fresh");
+        when(storageService.generatePresignedGetUrl(doc.getDocumentId())).thenReturn("https://s3.example/presigned");
 
         List<InsuranceDocumentResponse> result = service.findByPlan(planId);
 
         assertThat(result).hasSize(1);
-        assertThat(result.get(0).url()).isEqualTo("https://s3/fresh");
+        assertThat(result.get(0).url()).isEqualTo("https://s3.example/presigned");
     }
 
     @Test
