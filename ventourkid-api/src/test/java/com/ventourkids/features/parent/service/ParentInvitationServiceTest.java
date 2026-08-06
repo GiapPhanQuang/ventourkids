@@ -9,6 +9,7 @@ import com.ventourkids.features.identity.repository.UserProfileRepository;
 import com.ventourkids.features.parent.config.ParentInvitationProperties;
 import com.ventourkids.features.parent.dto.ParentInvitationRequest;
 import com.ventourkids.features.parent.repository.ParentInvitationRepository;
+import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,6 +44,7 @@ class ParentInvitationServiceTest {
     @Mock private UserProfileRepository userProfileRepository;
     @Mock private ParentInvitationRepository invitationRepository;
     @Mock private SmsClient smsClient;
+    @Mock private EmailClient emailClient;
     @Mock private PhoneNumberValidator phoneNumberValidator;
     @Mock private JdbcTemplate jdbcTemplate;
     @Mock private ApplicationEventPublisher eventPublisher;
@@ -60,7 +62,7 @@ class ParentInvitationServiceTest {
     private ParentInvitationService service(int maxRosterIds) {
         return new ParentInvitationService(
                 authorizationService, accountRepository, roleAssignmentRepository, roleRepository,
-                userProfileRepository, invitationRepository, smsClient, props(maxRosterIds),
+                userProfileRepository, invitationRepository, smsClient, emailClient, props(maxRosterIds),
                 phoneNumberValidator, jdbcTemplate, eventPublisher);
     }
 

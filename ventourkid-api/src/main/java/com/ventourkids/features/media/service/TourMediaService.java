@@ -90,6 +90,7 @@ public class TourMediaService {
     private final boolean kafkaEnabled;
     private final boolean inlineFaceProcessingFallback;
     private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver;
+    private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
     private volatile Boolean tourMediaHasGroupIdColumn;
 
     public TourMediaService(
@@ -110,7 +111,9 @@ public class TourMediaService {
             NotificationService notificationService,
             @Value("${ventourkids.kafka.enabled:false}") boolean kafkaEnabled,
             @Value("${media.insightface.inline-processing-fallback:true}") boolean inlineFaceProcessingFallback,
-            com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver) {
+            com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver,
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver) {
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.accountDisplayNameResolver = accountDisplayNameResolver;
         this.tourMediaRepository = tourMediaRepository;
         this.mediaFaceMatchRepository = mediaFaceMatchRepository;
@@ -247,6 +250,9 @@ public class TourMediaService {
             String caption,
             List<MultipartFile> files) {
         validateUploadBatch(files);
+        // Cả lô chia chung một group_id để client gom lại thành MỘT bài đăng nhiều ảnh/video.
+        // Client tự truyền groupId thì tôn trọng; không truyền thì sinh mới cho lô này.
+        UUID postGroupId = groupId != null ? groupId : UUID.randomUUID();
         return files.stream()
                 .map(file -> uploadAsAccompanyingParent(
                         actorId,
@@ -255,7 +261,7 @@ public class TourMediaService {
                         tourId,
                         activityId,
                         checkpointId,
-                        groupId,
+                        postGroupId,
                         caption,
                         file))
                 .toList();
@@ -265,12 +271,24 @@ public class TourMediaService {
         if (tourId == null || ZERO_UUID.equals(tourId)) {
             throw new AppException("MED-002", "tourId must be a valid operation plan id", HttpStatus.BAD_REQUEST);
         }
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM operation_plans WHERE id = ?",
-                Integer.class,
-                tourId);
-        if (count == null || count == 0) {
+        String status;
+        try {
+            status = jdbcTemplate.queryForObject(
+                    "SELECT status FROM operation_plans WHERE id = ?",
+                    String.class,
+                    tourId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
+        if (status == null || status.isBlank()) {
+            throw new AppException("MED-020", "Operation plan not found for media upload", HttpStatus.NOT_FOUND);
+        }
+        // Tour đã COMPLETED: chỉ xem media trong cửa sổ retention, không nhận upload mới.
+        if ("COMPLETED".equalsIgnoreCase(status.trim())) {
+            throw new AppException(
+                    "MED-030",
+                    "Cannot upload media after the tour is completed",
+                    HttpStatus.CONFLICT);
         }
     }
 
@@ -670,17 +688,55 @@ public class TourMediaService {
         accessPolicyService.assertCanDeleteByPolicy(actorId, authorities);
         requirePolicyReason(request);
         TourMedia media = findMedia(mediaId);
+        if (media.getIncidentId() != null) {
+            throw new AppException("MED-019", "Incident-linked media cannot be deleted by MEDIA retention policy",
+                    HttpStatus.CONFLICT);
+        }
 
+        hardDeleteMediaContent(media, actorId, request.reason());
+        return toItemResponse(media, actorId);
+    }
+
+    /**
+     * Post-tour MEDIA retention purge: hard-delete APPROVED media for a completed plan,
+     * excluding incident-linked rows and document ids used as incident evidence.
+     *
+     * @return number of media items purged
+     */
+    @Transactional
+    public int hardDeleteExpiredForTour(UUID tourId, Set<UUID> excludedDocumentMetadataIds, String reason) {
+        List<TourMedia> candidates = tourMediaRepository.findByTourIdAndStatusAndIncidentIdIsNull(
+                tourId, MediaStatus.APPROVED);
+        int deleted = 0;
+        Set<UUID> excluded = excludedDocumentMetadataIds == null ? Set.of() : excludedDocumentMetadataIds;
+        for (TourMedia media : candidates) {
+            if (excluded.contains(media.getDocumentMetadataId())) {
+                continue;
+            }
+            hardDeleteMediaContent(media, null, reason);
+            deleted++;
+        }
+        return deleted;
+    }
+
+    private void hardDeleteMediaContent(TourMedia media, UUID actorId, String reason) {
+        mediaFaceMatchRepository.deleteByMediaId(media.getId());
+        UUID documentId = media.getDocumentMetadataId();
         media.setStatus(MediaStatus.DELETED);
-        media.setRejectionReason(request.reason());
+        media.setRejectionReason(reason);
         media.setReviewedAt(Instant.now());
         media.setReviewedByAccountId(actorId);
-        TourMedia saved = tourMediaRepository.save(media);
+        tourMediaRepository.save(media);
 
-        recordAudit(saved.getId(), actorId, "DELETE_BY_POLICY", request.reason());
-        publishPolicyEvent("MEDIA_DELETED_BY_POLICY", saved, request.reason());
-        publishSearchOutbox("MEDIA_DELETED_BY_POLICY", saved);
-        return toItemResponse(saved, actorId);
+        try {
+            mediaStorageService.delete(documentId);
+        } catch (RuntimeException exception) {
+            log.warn("Unable to hard-delete media storage for {}: {}", media.getId(), exception.getMessage());
+        }
+
+        recordAudit(media.getId(), actorId, "DELETE_BY_POLICY", reason);
+        publishPolicyEvent("MEDIA_DELETED_BY_POLICY", media, reason);
+        publishSearchOutbox("MEDIA_DELETED_BY_POLICY", media);
     }
 
     @Transactional
@@ -868,7 +924,20 @@ public class TourMediaService {
     private MediaItemResponse toItemResponse(TourMedia media, UUID viewerAccountId) {
         String url = mediaStorageService.generatePresignedGetUrl(media.getDocumentMetadataId());
         List<MediaFaceMatch> matches = findFaceMatches(media.getId());
-        return mapper.toItemResponse(media, url, matches, viewerAccountId);
+        // media_face_matches lưu tên đã che; giải mã tên thật ở đây để chỉ response mới có
+        // tên đầy đủ, dữ liệu trong DB giữ nguyên dạng che.
+        return mapper.toItemResponse(media, url, matches, viewerAccountId, resolveFullNames(matches));
+    }
+
+    private Map<UUID, String> resolveFullNames(List<MediaFaceMatch> matches) {
+        if (matches == null || matches.isEmpty()) {
+            return Map.of();
+        }
+        return rosterStudentNameResolver.resolveByRosterStudentIds(
+                matches.stream()
+                        .map(MediaFaceMatch::getStudentId)
+                        .filter(java.util.Objects::nonNull)
+                        .toList());
     }
 
     private Page<MediaItemResponse> getReviewQueueFromDatabase(UUID tourId, Pageable pageable) {

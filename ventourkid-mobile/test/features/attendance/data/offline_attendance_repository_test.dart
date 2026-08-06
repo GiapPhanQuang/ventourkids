@@ -162,6 +162,16 @@ class _FakeAttendanceRemoteDataSource implements AttendanceRemoteDataSource {
   }
 
   @override
+  Future<List<AttendanceTour>> listUpcomingTours({int days = 30}) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<List<AttendanceTour>> listTourHistory({int days = 30}) {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId) {
     throw UnimplementedError();
   }

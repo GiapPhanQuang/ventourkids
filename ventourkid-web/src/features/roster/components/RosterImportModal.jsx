@@ -204,8 +204,9 @@ function RosterImportModal({
           </Typography>
         ) : null}
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
-          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh, Email phụ huynh, Lưu ý đặc biệt,{' '}
-          <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe và gán từng học sinh.
+          Cột: TT, Họ và tên HS, Ngày sinh, Lớp, <b>Mã định danh</b>, Tên phụ huynh, SĐT phụ huynh,{' '}
+          <b>Email liên hệ</b>, Lưu ý đặc biệt, <b>Số xe</b>, <b>Loại Xe</b>. Hệ thống tạo slot xe theo Số xe / Loại Xe
+          và gán từng học sinh. Dòng PH/GVCN/GV (ô Ngày sinh = PH/GVCN/GV): SĐT + Email liên hệ ghi thẳng cho người đi kèm.
         </Typography>
         <Typography variant="body2" color="info.dark" sx={{ mt: 0.5 }}>
           &quot;Lưu ý đặc biệt&quot; lưu vào ghi chú học sinh. Chi tiết y tế cấu trúc (dị ứng / mức độ) quản lý ở tab

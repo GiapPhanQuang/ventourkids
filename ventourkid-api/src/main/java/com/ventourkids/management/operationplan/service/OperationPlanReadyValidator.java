@@ -36,7 +36,8 @@ import java.util.UUID;
  * {@link OperationReadyGateProperties} flag is off — see EDS-000 §9.3 "degrade graceful".
  *
  * <p>Progress Hub enrichment: each gate carries stage/fixTab/priority; softSignals cover face
- * enrollment and parent consent without blocking READY.
+ * enrollment without blocking READY. G-CONSENT requires a FACE auth record, or the consent
+ * package deadline must already have passed (auto-decline / treated as declined).
  */
 @Component
 public class OperationPlanReadyValidator {
@@ -106,6 +107,7 @@ public class OperationPlanReadyValidator {
         gates.add(checkInsurance(plan));
         gates.add(checkMealAllergy(plan));
         gates.add(checkExecutionItems(plan));
+        gates.add(checkConsent(plan));
 
         return ReadyCheckResponse.of(gates, warnings, softSignals(plan));
     }
@@ -124,33 +126,46 @@ public class OperationPlanReadyValidator {
                         active,
                         "Đồng thuận"));
             }
-            long consentPending = countConsentPending(plan.getId());
-            if (consentPending > 0) {
-                signals.add(new ReadySoftSignal(
-                        "CONSENT_PENDING",
-                        consentPending + " phụ huynh chưa phản hồi đồng thuận (không chặn READY).",
-                        consentPending,
-                        active,
-                        "Đồng thuận"));
-            }
         }
         return signals;
     }
 
-    private long countConsentPending(UUID planId) {
+    /**
+     * Hard gate: every ACTIVE student needs an active FACE_ATTENDANCE record, OR the plan's
+     * consent package deadline must already have passed (treated as declined pending/after job).
+     */
+    private ReadyGateResult checkConsent(OperationPlan plan) {
+        long missing = countConsentUnresolved(plan.getId());
+        boolean passed = missing == 0;
+        return ReadyGateResult.of("G-CONSENT", passed,
+                passed ? null : missing + " học sinh chưa có phản hồi khuôn mặt (còn trong hạn đồng thuận).");
+    }
+
+    private long countConsentUnresolved(UUID planId) {
         Long count = jdbcTemplate.queryForObject("""
                 SELECT COUNT(*)
                 FROM booking_roster_students brs
+                JOIN operation_plans op ON op.id = brs.operation_plan_id
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   AND NOT EXISTS (
                     SELECT 1
-                    FROM parent_links pl
-                    WHERE pl.roster_student_id = brs.id
-                      AND pl.operation_plan_id = brs.operation_plan_id
-                      AND pl.link_type = 'TRIP'
-                      AND pl.status = 'ACTIVE'
-                      AND COALESCE(pl.attrs->>'consentStatus', 'PENDING') IN ('CONFIRMED', 'DECLINED')
+                    FROM authorization_records ar
+                    WHERE ar.operation_plan_id = brs.operation_plan_id
+                      AND ar.roster_student_id = brs.id
+                      AND ar.scope = 'FACE_ATTENDANCE'
+                      AND ar.superseded_at IS NULL
+                  )
+                  AND NOT (
+                      op.parent_consent_package IS NOT NULL
+                      AND jsonb_exists(op.parent_consent_package, 'deadlineAt')
+                      AND CASE
+                            WHEN jsonb_typeof(op.parent_consent_package -> 'deadlineAt') = 'string'
+                                THEN NULLIF(op.parent_consent_package ->> 'deadlineAt', '')::timestamptz
+                            WHEN jsonb_typeof(op.parent_consent_package -> 'deadlineAt') = 'number'
+                                THEN to_timestamp((op.parent_consent_package ->> 'deadlineAt')::double precision)
+                            ELSE NULL
+                          END < now()
                   )
                 """, Long.class, planId);
         return count == null ? 0L : count;

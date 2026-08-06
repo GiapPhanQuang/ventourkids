@@ -11,6 +11,7 @@ import com.ventourkids.management.operationplan.entity.OperationVehicle;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
 import com.ventourkids.features.tracking.repository.TrackingAlertRepository;
+import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +23,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
@@ -37,6 +40,8 @@ class TrackingSnapshotServiceTest {
     @Mock private OperationCheckpointRepository operationCheckpointRepository;
     @Mock private OperationVehicleRepository operationVehicleRepository;
     @Mock private TrackingAlertRepository trackingAlertRepository;
+    @Mock private BookingRosterStudentRepository bookingRosterStudentRepository;
+    @Mock private StudentVehicleLocationProxyService studentVehicleLocationProxyService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private TrackingSnapshotService service;
@@ -47,7 +52,11 @@ class TrackingSnapshotServiceTest {
     @BeforeEach
     void setUp() {
         service = new TrackingSnapshotService(trackerAssignmentRepository, gpsDeviceRepository, activityRepository,
-                operationCheckpointRepository, operationVehicleRepository, trackingAlertRepository, objectMapper);
+                operationCheckpointRepository, operationVehicleRepository, trackingAlertRepository,
+                bookingRosterStudentRepository, studentVehicleLocationProxyService, objectMapper);
+        // Default: no student->vehicle proxying, so the snapshot uses the device's own location (original behaviour).
+        lenient().when(studentVehicleLocationProxyService.resolveWithContext(any(), any()))
+                .thenReturn(StudentVehicleLocationProxyService.ProxyDecision.device());
     }
 
     private TrackerAssignment assignment(String lastLocation, UUID vehicleId) {
@@ -100,7 +109,7 @@ class TrackingSnapshotServiceTest {
         OperationVehicle vehicle = new OperationVehicle();
         vehicle.setId(vehicleId);
         vehicle.setPlateNumber("51A-12345");
-        when(operationVehicleRepository.findById(vehicleId)).thenReturn(Optional.of(vehicle));
+        when(operationVehicleRepository.findAllById(any())).thenReturn(java.util.List.of(vehicle));
 
         TrackerLocationView view = service.locationForAssignment(assignmentId);
 

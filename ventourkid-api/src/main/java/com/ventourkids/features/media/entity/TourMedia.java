@@ -43,6 +43,12 @@ public class TourMedia {
     @Column(name = "document_metadata_id", nullable = false)
     private UUID documentMetadataId;
 
+    /**
+     * When set, this media is retained under INCIDENT policy and excluded from MEDIA retention purge.
+     */
+    @Column(name = "incident_id")
+    private UUID incidentId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "media_type", nullable = false, length = 16)
     private MediaType mediaType;
@@ -163,6 +169,14 @@ public class TourMedia {
 
     public void setDocumentMetadataId(UUID documentMetadataId) {
         this.documentMetadataId = documentMetadataId;
+    }
+
+    public UUID getIncidentId() {
+        return incidentId;
+    }
+
+    public void setIncidentId(UUID incidentId) {
+        this.incidentId = incidentId;
     }
 
     public MediaType getMediaType() {

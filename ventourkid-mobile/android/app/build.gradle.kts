@@ -37,10 +37,12 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Map4D SDK đọc key từ AndroidManifest meta-data (không dùng AppConfig Dart).
+        // Override bằng -PMAP4D_ACCESS_KEY=... hoặc env MAP4D_ACCESS_KEY khi cần.
         manifestPlaceholders["map4dAccessKey"] =
             project.findProperty("MAP4D_ACCESS_KEY")?.toString()
                 ?: System.getenv("MAP4D_ACCESS_KEY")
-                ?: ""
+                ?: "28a1b483b5489fa57f38459d36a358db"
     }
 
     buildTypes {

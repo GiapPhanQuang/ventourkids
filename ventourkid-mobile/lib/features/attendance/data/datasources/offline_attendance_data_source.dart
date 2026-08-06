@@ -9,6 +9,10 @@ import '../../domain/entities/offline_attendance.dart';
 abstract interface class AttendanceRemoteDataSource {
   Future<List<AttendanceTour>> listActiveTours();
 
+  Future<List<AttendanceTour>> listUpcomingTours({int days = 30});
+
+  Future<List<AttendanceTour>> listTourHistory({int days = 30});
+
   Future<List<AttendanceCheckpoint>> listCheckpoints(String tourId);
 
   Future<GuideTourItinerary> getTourItinerary(String tourId);
@@ -87,6 +91,24 @@ class AttendanceRemoteDataSourceImpl implements AttendanceRemoteDataSource {
   Future<List<AttendanceTour>> listActiveTours() async {
     final response = await _dio.dio.get<Map<String, dynamic>>(
       '/v1/attendance/active-tours',
+    );
+    return _dataList(response.data).map(AttendanceTour.fromJson).toList();
+  }
+
+  @override
+  Future<List<AttendanceTour>> listUpcomingTours({int days = 30}) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/upcoming-tours',
+      queryParameters: {'days': days},
+    );
+    return _dataList(response.data).map(AttendanceTour.fromJson).toList();
+  }
+
+  @override
+  Future<List<AttendanceTour>> listTourHistory({int days = 30}) async {
+    final response = await _dio.dio.get<Map<String, dynamic>>(
+      '/v1/attendance/tour-history',
+      queryParameters: {'days': days},
     );
     return _dataList(response.data).map(AttendanceTour.fromJson).toList();
   }
@@ -736,6 +758,14 @@ class OfflineAttendanceRepository {
     final tours = await _remote.listActiveTours();
     await _local.saveTours(tours);
     return tours;
+  }
+
+  Future<List<AttendanceTour>> listUpcomingTours({int days = 30}) {
+    return _remote.listUpcomingTours(days: days);
+  }
+
+  Future<List<AttendanceTour>> listTourHistory({int days = 30}) {
+    return _remote.listTourHistory(days: days);
   }
 
   Future<List<AttendanceCheckpoint>> getCachedCheckpoints(String tourId) {

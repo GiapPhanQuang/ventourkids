@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../data/datasources/google_sign_in_service.dart';
 import '../widgets/auth_scaffold.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -103,12 +104,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         await ref.read(pushNotificationServiceProvider).syncTokenWithBackend();
         if (mounted) context.go('/home');
       }
+    } on GoogleSignInCancelledException {
+      // User pressed back / dismissed the picker — no error toast.
+      return;
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Đăng nhập Google thất bại: $e')),
-        );
-      }
+      if (!mounted) return;
+      final message = e is GoogleSignInServiceException
+          ? e.message
+          : 'Không thể đăng nhập Google. Vui lòng thử lại.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
     }
   }
 
@@ -185,7 +191,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           _obscurePassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: AppTheme.neutral500,
+                          color: AppTheme.neutral700,
                         ),
                       ),
                     ),

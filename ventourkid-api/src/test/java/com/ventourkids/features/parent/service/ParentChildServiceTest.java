@@ -5,6 +5,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.facevector.service.FaceVectorService;
 import com.ventourkids.features.authorization.service.AuthorizationRecordService;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.retention.service.MediaRetentionStatusService;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
@@ -41,6 +42,7 @@ class ParentChildServiceTest {
     @Mock private StudentIdentityService studentIdentityService;
     @Mock private ParentTripLinkService parentTripLinkService;
     @Mock private CheckpointProgressService checkpointProgressService;
+    @Mock private MediaRetentionStatusService mediaRetentionStatusService;
 
     private ParentChildService service;
 
@@ -51,7 +53,8 @@ class ParentChildServiceTest {
         service = new ParentChildService(
                 jdbcTemplate, new ObjectMapper(), kafkaEventPublisher, faceVectorService,
                 authorizationRecordService, studentImageSearchService, mediaStorageService,
-                studentIdentityService, parentTripLinkService, checkpointProgressService);
+                studentIdentityService, parentTripLinkService, checkpointProgressService,
+                mediaRetentionStatusService);
     }
 
     private void stubNoParentProfile() {

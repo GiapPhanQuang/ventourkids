@@ -11,10 +11,14 @@ class Map4dMapPanel extends StatefulWidget {
     super.key,
     required this.locations,
     this.checkpoints = const [],
+    this.selectedAssignmentId,
+    this.onSelectAssignment,
   });
 
   final List<TrackerLocationViewModel> locations;
   final List<TrackingCheckpointViewModel> checkpoints;
+  final String? selectedAssignmentId;
+  final ValueChanged<String>? onSelectAssignment;
 
   @override
   State<Map4dMapPanel> createState() => _Map4dMapPanelState();
@@ -31,10 +35,25 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
             .map((item) => MFLatLng(item.latitude!, item.longitude!)),
       ];
 
+  String _markerTitle(TrackerLocationViewModel location) => location.displayTitle;
+
+  String _markerSnippet(TrackerLocationViewModel location) {
+    final parts = <String>[location.signalStatus];
+    if (location.batteryLevel != null) {
+      parts.add('Pin ${location.batteryLevel}%');
+    }
+    if (location.isVehicleProxy && location.vehicleLabel != null) {
+      parts.add('Xe ${location.vehicleLabel}');
+    }
+    return parts.join(' · ');
+  }
+
   Set<MFMarker> get _markers {
     final markers = <MFMarker>{};
-    for (var index = 0; index < widget.checkpoints.length; index++) {
-      final checkpoint = widget.checkpoints[index];
+    final orderedCheckpoints = [...widget.checkpoints]
+      ..sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
+    for (var index = 0; index < orderedCheckpoints.length; index++) {
+      final checkpoint = orderedCheckpoints[index];
       if (checkpoint.latitude == null || checkpoint.longitude == null) continue;
       markers.add(MFMarker(
         markerId: MFMarkerId('checkpoint-${checkpoint.id}'),
@@ -42,7 +61,7 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         zIndex: 10 + index.toDouble(),
         infoWindow: MFInfoWindow(
           title: index == 0 ? 'Trường xuất phát' : checkpoint.name,
-          snippet: checkpoint.address,
+          snippet: checkpoint.address ?? checkpoint.checkpointType,
         ),
       ));
     }
@@ -54,10 +73,13 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
         zIndex: 100 + index.toDouble(),
         consumeTapEvents: true,
         infoWindow: MFInfoWindow(
-          title: location.targetType == 'SELECTED_STUDENT' ? 'Thiết bị học sinh' : (location.vehicleLabel ?? 'Xe chưa có thông tin'),
-          snippet: '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}%',
+          title: _markerTitle(location),
+          snippet: _markerSnippet(location),
         ),
-        onTap: () => setState(() => _selectedLocation = location),
+        onTap: () {
+          setState(() => _selectedLocation = location);
+          widget.onSelectAssignment?.call(location.assignmentId);
+        },
       ));
     }
     return markers;
@@ -66,8 +88,22 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
   @override
   void didUpdateWidget(covariant Map4dMapPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.locations != widget.locations || oldWidget.checkpoints != widget.checkpoints) {
+    if (oldWidget.locations != widget.locations ||
+        oldWidget.checkpoints != widget.checkpoints) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _fitAll());
+    }
+    if (widget.selectedAssignmentId != null &&
+        widget.selectedAssignmentId != oldWidget.selectedAssignmentId) {
+      TrackerLocationViewModel? match;
+      for (final location in widget.locations) {
+        if (location.assignmentId == widget.selectedAssignmentId) {
+          match = location;
+          break;
+        }
+      }
+      if (match != null) {
+        setState(() => _selectedLocation = match);
+      }
     }
   }
 
@@ -159,16 +195,24 @@ class _LocationPanel extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
         child: Row(
           children: [
-            const Icon(Icons.directions_bus_outlined),
+            Icon(
+              location.isStudent
+                  ? Icons.person_pin_circle_outlined
+                  : Icons.directions_bus_outlined,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(location.signalStatus, style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(
-                    '${location.signalStatus} · ${location.batteryLevel ?? '-'}%',
+                    location.displayTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}%'
+                    '${location.isVehicleProxy && location.vehicleLabel != null ? ' · Xe ${location.vehicleLabel}' : ''}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -195,18 +239,29 @@ class _WebFallback extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Map4D Mobile SDK hỗ trợ Android và iOS.', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text(
+            'Map4D Mobile SDK hỗ trợ Android và iOS.',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 12),
-          ...checkpoints.map((item) => ListTile(
-                leading: const Icon(Icons.location_on_outlined),
-                title: Text(item.name),
-                subtitle: Text(item.address ?? item.checkpointType),
-              )),
-          ...locations.map((item) => ListTile(
-                leading: const Icon(Icons.directions_bus_outlined),
-                title: Text(item.signalStatus),
-                subtitle: Text('${item.latitude}, ${item.longitude}'),
-              )),
+          ...checkpoints.map(
+            (item) => ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: Text(item.name),
+              subtitle: Text(item.address ?? item.checkpointType),
+            ),
+          ),
+          ...locations.map(
+            (item) => ListTile(
+              leading: Icon(
+                item.isStudent
+                    ? Icons.person_pin_circle_outlined
+                    : Icons.directions_bus_outlined,
+              ),
+              title: Text(item.displayTitle),
+              subtitle: Text('${item.latitude}, ${item.longitude}'),
+            ),
+          ),
         ],
       ),
     );

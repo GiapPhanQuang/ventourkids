@@ -8,9 +8,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +29,8 @@ class PublicTourCountDataToolTest {
     @Test
     void matches_vietnameseTourCountQuestions() {
         assertTrue(tool.matches("có bao nhiêu tour"));
+        assertTrue(tool.matches("hiện tại có bao nhiêu tour"));
+        assertTrue(tool.matches("bao nhiêu chuyến tham quan"));
         assertTrue(tool.matches("mấy gói tour"));
         assertTrue(tool.matches("bao nhiêu gói tour công khai"));
         assertFalse(tool.matches("VentourKids là gì?"));
@@ -36,11 +41,14 @@ class PublicTourCountDataToolTest {
     @Test
     void execute_returnsPublishedCount() {
         when(publicTourPackageService.countPublished()).thenReturn(12L);
+        when(publicTourPackageService.searchPublic(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of());
 
-        AiDataToolResult result = tool.execute(AiQueryClientContext.anonymous("127.0.0.1"));
+        AiDataToolResult result = tool.execute("có bao nhiêu tour", AiQueryClientContext.anonymous("127.0.0.1"));
 
         assertEquals(PublicTourCountDataTool.CODE, result.toolCode());
         assertEquals(12L, result.facts().get("publishedPackageCount"));
         verify(publicTourPackageService).countPublished();
+        verify(publicTourPackageService).searchPublic(any(), any(), any(), any(), any(), any(), any());
     }
 }

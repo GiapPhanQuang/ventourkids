@@ -6,6 +6,7 @@ import com.ventourkids.features.authorization.service.ConsentGateService;
 import com.ventourkids.features.facevector.dto.FaceSearchRequest;
 import com.ventourkids.features.identity.repository.DocumentMetadataRepository;
 import com.ventourkids.features.media.service.InsightFaceClient;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import com.ventourkids.integration.kafka.KafkaEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ class FaceVectorServiceTest {
     @Mock private S3Client s3Client;
     @Mock private KafkaEventPublisher kafkaEventPublisher;
     @Mock private ConsentGateService consentGateService;
+    @Mock private RosterStudentNameResolver rosterStudentNameResolver;
 
     private FaceVectorService service;
 
@@ -45,7 +47,7 @@ class FaceVectorServiceTest {
         service = new FaceVectorService(
                 documentMetadataRepository, insightFaceClient, jdbcTemplate, new ObjectMapper(),
                 s3Client, "ventourkids-test", kafkaEventPublisher,
-                "InsightFace", "buffalo_l", DIM, consentGateService);
+                "InsightFace", "buffalo_l", DIM, consentGateService, rosterStudentNameResolver, 7);
     }
 
     @Test

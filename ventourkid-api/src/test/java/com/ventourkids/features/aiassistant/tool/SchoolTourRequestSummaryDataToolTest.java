@@ -53,7 +53,7 @@ class SchoolTourRequestSummaryDataToolTest {
                 AiChatAudience.SCHOOL_REPRESENTATIVE,
                 "SCHOOL_REPRESENTATIVE"
         );
-        AiDataToolResult result = tool.execute(context);
+        AiDataToolResult result = tool.execute("bao nhiêu yêu cầu tour của trường tôi", context);
 
         assertEquals(SchoolTourRequestSummaryDataTool.CODE, result.toolCode());
         assertEquals("THCS ABC", result.facts().get("schoolName"));

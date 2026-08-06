@@ -45,6 +45,10 @@ public class TrackingContractDto {
         private String vehicleLabel;
         private String driverName;
         private String driverPhone;
+        private String studentName;
+        /** DEVICE = raw tracker coords; VEHICLE_PROXY = student shown at vehicle GPS while on bus. */
+        private String locationSource;
+        private UUID coLocatedVehicleId;
         private BigDecimal latitude;
         private BigDecimal longitude;
         private BigDecimal accuracyMeters;

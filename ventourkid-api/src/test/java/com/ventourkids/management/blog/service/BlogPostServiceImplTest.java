@@ -198,7 +198,7 @@ class BlogPostServiceImplTest {
 
         String coverUrl = "/api/v1/public/blog-media/" + mediaId;
         var response = service.create(
-                new UpsertBlogPostRequest("Tin tức", "Tóm tắt", "<p>Nội dung</p>", coverUrl, BlogPostCategory.NEWS, null),
+                new UpsertBlogPostRequest("Tin tức", "Tóm tắt", "<p>Nội dung</p>", coverUrl, BlogPostCategory.NEWS, List.of()),
                 authorId);
 
         assertEquals(coverUrl, response.coverImageUrl());
@@ -230,7 +230,7 @@ class BlogPostServiceImplTest {
         when(repository.save(any(BlogPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var request = new UpsertBlogPostRequest(
-                "Thông báo mới", "Mô tả ngắn", "<p>Chi tiết</p>", null, BlogPostCategory.TOUR_STORY, null);
+                "Thông báo mới", "Mô tả ngắn", "<p>Chi tiết</p>", null, BlogPostCategory.TOUR_STORY, List.of());
         var response = service.create(request, authorId);
 
         assertEquals("Thông báo mới", response.title());
@@ -325,7 +325,7 @@ class BlogPostServiceImplTest {
                 "<p>Nội dung mới</p>",
                 "   ",
                 BlogPostCategory.ANNOUNCEMENT,
-                null));
+                List.of()));
 
         assertEquals("Tiêu đề mới", response.title());
         assertEquals("Tóm tắt mới", response.excerpt());
@@ -415,7 +415,7 @@ class BlogPostServiceImplTest {
 
     private UpsertBlogPostRequest request(String title) {
         return new UpsertBlogPostRequest(title, "Tóm tắt bài viết", "<p>Nội dung bài viết an toàn.</p>",
-                "/api/v1/public/blog-media/" + UUID.randomUUID(), BlogPostCategory.NEWS, null);
+                "/api/v1/public/blog-media/" + UUID.randomUUID(), BlogPostCategory.NEWS, List.of());
     }
 
     private BlogPost post(BlogPostStatus status) {

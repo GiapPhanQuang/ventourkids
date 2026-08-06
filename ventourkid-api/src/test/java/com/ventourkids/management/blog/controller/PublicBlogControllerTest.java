@@ -104,4 +104,3 @@ class PublicBlogControllerTest {
     private static final BlogInteractionResponse NO_INTERACTIONS =
             new BlogInteractionResponse(0, 0, false, List.of());
 }
-

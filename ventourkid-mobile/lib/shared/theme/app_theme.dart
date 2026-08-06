@@ -98,23 +98,29 @@ class AppTheme {
       displayColor: color,
     );
 
+    // Always pin `color` — Google Fonts styles can drop inherited colors and
+    // leave near-invisible text on light canvases (surfaceLight / white cards).
+    TextStyle? pin(TextStyle? style, {FontWeight? weight}) => style?.copyWith(
+          color: color,
+          fontWeight: weight ?? style.fontWeight,
+        );
+
     return body.copyWith(
-      displayLarge: display.displayLarge?.copyWith(fontWeight: FontWeight.w700),
-      displayMedium:
-          display.displayMedium?.copyWith(fontWeight: FontWeight.w700),
-      displaySmall: display.displaySmall?.copyWith(fontWeight: FontWeight.w700),
-      headlineLarge:
-          display.headlineLarge?.copyWith(fontWeight: FontWeight.w700),
-      headlineMedium:
-          display.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-      headlineSmall:
-          display.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-      titleLarge: display.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-      titleMedium: body.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      titleSmall: body.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-      labelLarge: body.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-      labelMedium: body.labelMedium?.copyWith(fontWeight: FontWeight.w700),
-      labelSmall: body.labelSmall?.copyWith(fontWeight: FontWeight.w700),
+      displayLarge: pin(display.displayLarge, weight: FontWeight.w700),
+      displayMedium: pin(display.displayMedium, weight: FontWeight.w700),
+      displaySmall: pin(display.displaySmall, weight: FontWeight.w700),
+      headlineLarge: pin(display.headlineLarge, weight: FontWeight.w700),
+      headlineMedium: pin(display.headlineMedium, weight: FontWeight.w700),
+      headlineSmall: pin(display.headlineSmall, weight: FontWeight.w700),
+      titleLarge: pin(display.titleLarge, weight: FontWeight.w700),
+      titleMedium: pin(body.titleMedium, weight: FontWeight.w700),
+      titleSmall: pin(body.titleSmall, weight: FontWeight.w700),
+      bodyLarge: pin(body.bodyLarge),
+      bodyMedium: pin(body.bodyMedium),
+      bodySmall: pin(body.bodySmall),
+      labelLarge: pin(body.labelLarge, weight: FontWeight.w700),
+      labelMedium: pin(body.labelMedium, weight: FontWeight.w700),
+      labelSmall: pin(body.labelSmall, weight: FontWeight.w700),
     );
   }
 
@@ -131,6 +137,7 @@ class AppTheme {
       onError: Colors.white,
       surface: surface,
       onSurface: ink,
+      onSurfaceVariant: onSurfaceVariant,
       surfaceContainerHighest: surfaceContainer,
       outline: outline,
       outlineVariant: outlineVariant,
@@ -228,6 +235,12 @@ class AppTheme {
         ),
         filled: true,
         fillColor: Colors.white,
+        labelStyle: textTheme.bodyMedium?.copyWith(color: onSurfaceVariant),
+        floatingLabelStyle:
+            textTheme.bodyMedium?.copyWith(color: onSurfaceVariant),
+        hintStyle: textTheme.bodyMedium?.copyWith(color: neutral500),
+        prefixIconColor: neutral700,
+        suffixIconColor: neutral700,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,

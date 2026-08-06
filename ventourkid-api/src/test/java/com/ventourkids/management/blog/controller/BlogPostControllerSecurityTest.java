@@ -108,7 +108,7 @@ class BlogPostControllerSecurityTest {
                 "<p>Nội dung</p>",
                 null,
                 BlogPostCategory.NEWS,
-                null);
+                List.of());
 
         mockMvc.perform(post("/api/v1/blog-posts")
                         .with(csrf())
@@ -127,7 +127,7 @@ class BlogPostControllerSecurityTest {
                 "<p>Nội dung</p>",
                 "/api/v1/public/blog-media/" + UUID.randomUUID(),
                 BlogPostCategory.NEWS,
-                null);
+                List.of());
     }
 
     @TestConfiguration

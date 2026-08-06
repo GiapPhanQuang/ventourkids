@@ -3,6 +3,7 @@ package com.ventourkids.features.attendance.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.parent.service.TripFieldGrantService;
+import com.ventourkids.features.roster.service.RosterStudentNameResolver;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
 import com.ventourkids.features.tracking.service.TrackerReplacementService;
 import com.ventourkids.features.tracking.service.TrackingIncidentService;
@@ -39,6 +40,7 @@ class AttendanceSessionServiceGuardTest {
     @Mock private CheckpointProgressService checkpointProgressService;
     @Mock private TrackingIncidentService trackingIncidentService;
     @Mock private TrackerReplacementService trackerReplacementService;
+    @Mock private RosterStudentNameResolver rosterStudentNameResolver;
 
     private AttendanceSessionService service;
 
@@ -50,7 +52,8 @@ class AttendanceSessionServiceGuardTest {
         service = new AttendanceSessionService(
                 jdbcTemplate, new ObjectMapper(), kafkaEventPublisher, operationPlanRepository,
                 operationPlanStateMachine, tripFieldGrantService, operationPlanExecutionService,
-                eventPublisher, checkpointProgressService, trackingIncidentService, trackerReplacementService);
+                eventPublisher, checkpointProgressService, trackingIncidentService, trackerReplacementService,
+                rosterStudentNameResolver, 7);
     }
 
     // ensureManagedActiveTour uses a single EXISTS query; unstubbed queryForObject returns null,

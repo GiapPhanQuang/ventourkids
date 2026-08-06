@@ -56,7 +56,7 @@ public class SchoolTourRequestSummaryDataTool implements AiDataTool {
     }
 
     @Override
-    public AiDataToolResult execute(AiQueryClientContext context) {
+    public AiDataToolResult execute(String question, AiQueryClientContext context) {
         return summaryService.summarizeForAccount(context.accountId())
                 .map(this::toResult)
                 .orElseGet(this::profileMissingResult);

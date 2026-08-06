@@ -281,8 +281,8 @@ function OperationPlanWorkspacePage() {
               : 'Cần xác nhận hộ qua điện thoại'
           }
         >
-          {phoneProxyAttestationCopy(booking)} Chốt sĩ số và ghi ủy quyền trên workspace này dùng đường
-          phone-proxy (checkbox xác nhận ĐT), không chờ trường bấm trên portal.
+          {phoneProxyAttestationCopy(booking)} Chốt sĩ số trên workspace này dùng đường
+          phone-proxy (checkbox xác nhận ĐT), không chờ trường bấm trên portal. Đồng thuận khuôn mặt chỉ qua link phụ huynh.
         </OpPlanAlertBanner>
       ) : null}
 
@@ -347,7 +347,10 @@ function OperationPlanWorkspacePage() {
             {tab === 'Chuẩn bị' && <PrepTasksTab {...tabProps} />}
             {tab === 'Bảo hiểm' && plan.rosterLockedAt && <InsuranceTab {...tabProps} />}
             {tab === 'Đồng thuận' && plan.rosterLockedAt && (
-              <ConsentStatusPanel plan={plan} canDispatch={canEdit || canVerifyInsurance} />
+              <ConsentStatusPanel
+                plan={plan}
+                canDispatch={canEdit || canVerifyInsurance}
+              />
             )}
             {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
             {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}

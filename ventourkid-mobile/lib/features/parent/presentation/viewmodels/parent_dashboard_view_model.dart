@@ -9,11 +9,15 @@ class ParentDashboardViewModel extends StateNotifier<ParentDashboardViewState> {
 
   final ParentDashboardRepository _repository;
 
-  Future<void> load({String? selectedRosterStudentId}) async {
+  Future<void> load({
+    String? selectedRosterStudentId,
+    String? selectedTourId,
+  }) async {
     state = ParentDashboardViewState(data: state.data, isLoading: true);
     try {
       final dashboard = await _repository.getDashboard(
         selectedRosterStudentId: selectedRosterStudentId,
+        selectedTourId: selectedTourId,
       );
       state = ParentDashboardViewState(data: dashboard);
     } on Object {
@@ -25,5 +29,13 @@ class ParentDashboardViewModel extends StateNotifier<ParentDashboardViewState> {
 
   Future<void> selectChild(String rosterStudentId) {
     return load(selectedRosterStudentId: rosterStudentId);
+  }
+
+  Future<void> selectTour(String tourId) {
+    final rosterId = state.data?.child?.rosterStudentId;
+    return load(
+      selectedRosterStudentId: rosterId,
+      selectedTourId: tourId,
+    );
   }
 }

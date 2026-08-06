@@ -22,7 +22,9 @@ final incidentRoutes = [
     path: '/incident/list',
     builder: (context, state) {
       final tourId = state.uri.queryParameters['tourId'] ?? '';
-      return IncidentListScreen(tourId: tourId);
+      final readOnly = _isTruthyQueryParam(state.uri.queryParameters['readOnly']) ||
+          _isTruthyQueryParam(state.uri.queryParameters['tourCompleted']);
+      return IncidentListScreen(tourId: tourId, readOnly: readOnly);
     },
   ),
   GoRoute(
@@ -61,3 +63,11 @@ final incidentRoutes = [
     },
   ),
 ];
+
+bool _isTruthyQueryParam(String? value) {
+  final normalized = value?.trim().toLowerCase();
+  return normalized == '1' ||
+      normalized == 'true' ||
+      normalized == 'yes' ||
+      normalized == 'y';
+}

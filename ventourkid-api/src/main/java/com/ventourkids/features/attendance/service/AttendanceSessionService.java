@@ -45,6 +45,7 @@ import com.ventourkids.management.operationplan.service.OperationPlanStateMachin
 import com.ventourkids.management.operationplan.service.OperationPlanTransitionEvent;
 import com.ventourkids.management.operationplan.service.OperationPlanExecutionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -83,6 +84,9 @@ public class AttendanceSessionService {
     private final CheckpointProgressService checkpointProgressService;
     private final TrackingIncidentService trackingIncidentService;
     private final TrackerReplacementService trackerReplacementService;
+    private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver;
+    /** CONFIRMED tours with desired_tour_date in [today, today+N] appear on GV/HDV dashboards for pre-trip prep (face enroll). */
+    private final int prepLeadDays;
 
     public AttendanceSessionService(
             JdbcTemplate jdbcTemplate,
@@ -95,7 +99,10 @@ public class AttendanceSessionService {
             ApplicationEventPublisher eventPublisher,
             CheckpointProgressService checkpointProgressService,
             TrackingIncidentService trackingIncidentService,
-            TrackerReplacementService trackerReplacementService) {
+            TrackerReplacementService trackerReplacementService,
+            com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver,
+            @Value("${app.face-enrollment.prep-lead-days:7}") int prepLeadDays) {
+        this.rosterStudentNameResolver = rosterStudentNameResolver;
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -107,15 +114,20 @@ public class AttendanceSessionService {
         this.checkpointProgressService = checkpointProgressService;
         this.trackingIncidentService = trackingIncidentService;
         this.trackerReplacementService = trackerReplacementService;
+        this.prepLeadDays = Math.max(0, prepLeadDays);
     }
 
-    @Transactional(readOnly = true)
-    public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
-        return jdbcTemplate.query("""
+    private static final String GUIDE_TOUR_SELECT = """
                 SELECT
                     op.id AS tour_id,
                     COALESCE(tp.name, 'Booking ' || left(b.id::text, 8)) AS tour_name,
-                    b.status,
+                    b.status AS booking_status,
+                    op.status AS operation_plan_status,
+                    tcc.status AS closing_checklist_status,
+                    CASE
+                        WHEN op.status = 'COMPLETED' THEN op.updated_at
+                        ELSE tcc.completed_at
+                    END AS completed_at,
                     b.desired_tour_date,
                     COALESCE(b.school_id, srp.school_id) AS school_id,
                     s.name AS school_name,
@@ -129,12 +141,14 @@ public class AttendanceSessionService {
                     ON s.id = COALESCE(b.school_id, srp.school_id)
                 LEFT JOIN tour_packages tp
                     ON tp.id = b.tour_package_id
+                LEFT JOIN tour_closing_checklists tcc
+                    ON tcc.operation_plan_id = op.id
                 LEFT JOIN booking_roster_students brs
                     ON brs.operation_plan_id = op.id
                    AND brs.roster_status = 'ACTIVE'
-                WHERE (b.status = 'ONGOING'
-                   OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date))
-                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                """;
+
+    private static final String GUIDE_ASSIGNMENT_FILTER = """
                   AND (
                       EXISTS (
                           SELECT 1
@@ -174,21 +188,120 @@ public class AttendanceSessionService {
                             AND accompanying.roster_status = 'ACTIVE'
                       )
                   )
-                GROUP BY op.id, b.id, tp.name, b.status, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
+                """;
+
+    private static final String GUIDE_TOUR_GROUP_BY = """
+                GROUP BY op.id, b.id, tp.name, b.status, op.status, tcc.status, tcc.completed_at,
+                         op.updated_at, b.desired_tour_date, COALESCE(b.school_id, srp.school_id), s.name
+                """;
+
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceTourResponse> listActiveTours(UUID actorId) {
+        // Operational window: running today / in progress / just completed (24h).
+        // Prep beyond today lives in listUpcomingTours.
+        return queryGuideTours("""
+                WHERE op.status <> 'CANCELLED'
+                  AND (
+                      b.status = 'ONGOING'
+                      OR op.status = 'IN_PROGRESS'
+                      OR (
+                          op.status = 'COMPLETED'
+                          AND op.updated_at >= now() - interval '24 hours'
+                      )
+                      OR (
+                          b.status = 'CONFIRMED'
+                          AND b.desired_tour_date = current_date
+                          AND op.status <> 'COMPLETED'
+                      )
+                  )
+                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
+                ORDER BY
+                    CASE WHEN op.status = 'COMPLETED' THEN 1 ELSE 0 END ASC,
+                    b.desired_tour_date ASC,
+                    tour_name ASC
+                """,
+                actorId, actorId, actorId, actorId);
+    }
+
+    /**
+     * Tours assigned to the actor with desired date in [today, today + days] that are not yet running/completed.
+     */
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
+        int window = Math.max(1, Math.min(days, 90));
+        return queryGuideTours("""
+                WHERE op.status NOT IN ('COMPLETED', 'CANCELLED', 'IN_PROGRESS')
+                  AND b.status IN ('CONFIRMED', 'ONGOING')
+                  AND b.desired_tour_date >= current_date
+                  AND b.desired_tour_date <= current_date + ?
+                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
                 """,
-                (rs, rowNum) -> new ActiveAttendanceTourResponse(
-                        rs.getObject("tour_id", UUID.class),
-                        rs.getString("tour_name"),
-                        rs.getString("status"),
-                        rs.getObject("desired_tour_date", LocalDate.class),
-                        rs.getObject("school_id", UUID.class),
-                        rs.getString("school_name"),
-                        rs.getInt("roster_count")),
-                actorId,
-                actorId,
-                actorId,
-                actorId);
+                window, actorId, actorId, actorId, actorId);
+    }
+
+    /**
+     * Completed tours assigned to the actor within the last {@code days} days.
+     */
+    @Transactional(readOnly = true)
+    public List<ActiveAttendanceTourResponse> listTourHistory(UUID actorId, int days) {
+        int window = Math.max(1, Math.min(days, 365));
+        return queryGuideTours("""
+                WHERE op.status = 'COMPLETED'
+                  AND op.updated_at >= now() - make_interval(days => ?)
+                """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
+                ORDER BY op.updated_at DESC, tour_name ASC
+                """,
+                window, actorId, actorId, actorId, actorId);
+    }
+
+    private List<ActiveAttendanceTourResponse> queryGuideTours(String whereAndOrder, Object... args) {
+        return jdbcTemplate.query(
+                GUIDE_TOUR_SELECT + whereAndOrder,
+                (rs, rowNum) -> mapGuideTourRow(rs),
+                args);
+    }
+
+    private static ActiveAttendanceTourResponse mapGuideTourRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+        String bookingStatus = rs.getString("booking_status");
+        String planStatus = rs.getString("operation_plan_status");
+        String closingStatus = rs.getString("closing_checklist_status");
+        Instant completedAt = rs.getTimestamp("completed_at") != null
+                ? rs.getTimestamp("completed_at").toInstant()
+                : null;
+        return new ActiveAttendanceTourResponse(
+                rs.getObject("tour_id", UUID.class),
+                rs.getString("tour_name"),
+                resolveDisplayTourStatus(bookingStatus, planStatus, closingStatus),
+                rs.getObject("desired_tour_date", LocalDate.class),
+                rs.getObject("school_id", UUID.class),
+                rs.getString("school_name"),
+                rs.getInt("roster_count"),
+                bookingStatus,
+                planStatus,
+                closingStatus,
+                completedAt);
+    }
+
+    /**
+     * Prefer closing checklist / operation plan over booking status so HDV chips
+     * do not stay on CONFIRMED while the tour is already running or completed.
+     */
+    static String resolveDisplayTourStatus(String bookingStatus, String planStatus, String closingStatus) {
+        if ("COMPLETED".equalsIgnoreCase(planStatus) || "COMPLETED".equalsIgnoreCase(closingStatus)) {
+            return "COMPLETED";
+        }
+        if ("READY_TO_COMPLETE".equalsIgnoreCase(closingStatus)) {
+            return "READY_TO_COMPLETE";
+        }
+        if (planStatus != null && !planStatus.isBlank()) {
+            String plan = planStatus.trim().toUpperCase();
+            if ("IN_PROGRESS".equals(plan) || "READY".equals(plan) || "APPROVED".equals(plan)
+                    || "PLANNING".equals(plan) || "DRAFT".equals(plan)) {
+                return plan;
+            }
+        }
+        return bookingStatus != null && !bookingStatus.isBlank() ? bookingStatus.trim().toUpperCase() : "UNKNOWN";
     }
 
     @Transactional(readOnly = true)
@@ -196,10 +309,16 @@ public class AttendanceSessionService {
             UUID actorId,
             UUID tourId,
             UUID operationVehicleId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         List<UUID> actorVehicleIds = findActorVehicleIds(actorId, tourId);
         List<UUID> vehicleFilters = resolveStudentVehicleFilters(
                 actorVehicleIds, operationVehicleId);
+        // Giáo viên đi cùng đoàn phụ trách cả chuyến đi, không riêng xe mình: khi client
+        // không chỉ định xe (màn đăng ký khuôn mặt) thì trả toàn bộ học sinh của tour.
+        // Có chỉ định xe (màn điểm danh) thì vẫn lọc theo xe đó như cũ.
+        if (operationVehicleId == null && isAccompanyingTeacher(actorId, tourId)) {
+            vehicleFilters = List.of();
+        }
 
         String groupColumn = rosterGroupColumn();
         String groupSelect = groupColumn == null
@@ -233,7 +352,9 @@ public class AttendanceSessionService {
                 SELECT DISTINCT
                     brs.id AS roster_student_id,
                     brs.student_code_hash AS student_code,
-                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number) AS full_name,
+                    brs.full_name_encrypted,
+                    brs.full_name_masked,
+                    brs.row_number,
                     NULL::date AS date_of_birth,
                     brs.gender,
                     %s,
@@ -244,12 +365,16 @@ public class AttendanceSessionService {
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   %s
-                ORDER BY brs.class_name, full_name
+                ORDER BY brs.class_name, brs.row_number
                 """.formatted(groupSelect, vehicleJoin, vehicleClause),
                 (rs, rowNum) -> new ActiveAttendanceStudentResponse(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getString("student_code"),
-                        rs.getString("full_name"),
+                        // Giải mã trong Java: JdbcTemplate không chạy @Convert của entity.
+                        rosterStudentNameResolver.resolve(
+                                rs.getString("full_name_encrypted"),
+                                rs.getString("full_name_masked"),
+                                (Integer) rs.getObject("row_number")),
                         rs.getObject("date_of_birth", LocalDate.class),
                         rs.getString("gender"),
                         rs.getObject("class_id", UUID.class),
@@ -260,7 +385,7 @@ public class AttendanceSessionService {
 
     @Transactional(readOnly = true)
     public List<ActiveAttendanceCheckpointResponse> listActiveTourCheckpoints(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         return jdbcTemplate.query("""
                 SELECT
                     i.id AS plan_item_id,
@@ -293,7 +418,7 @@ public class AttendanceSessionService {
 
     @Transactional(readOnly = true)
     public ActiveAttendanceItineraryResponse getActiveTourItinerary(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         List<ActiveAttendanceItineraryVehicleResponse> myVehicles = jdbcTemplate.query("""
                 SELECT ov.id,
                        COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS label
@@ -482,7 +607,7 @@ public class AttendanceSessionService {
 
     @Transactional
     public PreTripChecklistResponse getPreTripChecklist(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         OperationPlan plan = getOperationPlanOrThrow(tourId);
         if (ensureDefaultPreTripTasks(plan)) {
             operationPlanRepository.save(plan);
@@ -495,7 +620,7 @@ public class AttendanceSessionService {
             UUID actorId,
             UUID tourId,
             UpdatePreTripChecklistRequest request) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         OperationPlan plan = getOperationPlanOrThrow(tourId);
         ensureDefaultPreTripTasks(plan);
         Map<UUID, OperationPrepTaskItem> byId = new LinkedHashMap<>();
@@ -558,7 +683,7 @@ public class AttendanceSessionService {
 
     @Transactional(readOnly = true)
     public List<ActiveAttendanceSessionResponse> listActiveTourSessions(UUID actorId, UUID tourId) {
-        ensureManagedActiveTour(actorId, tourId);
+        ensureManagedTourInPrepWindow(actorId, tourId);
         String sessionNameSelect = hasAttendanceSessionNameColumn()
                 ? "s.session_name"
                 : "NULL::text";
@@ -958,7 +1083,9 @@ public class AttendanceSessionService {
                 SELECT
                     r.%1$s AS roster_student_id,
                     %2$s AS checkpoint_id,
-                    COALESCE(brs.full_name_masked, 'Student ' || brs.row_number, r.%1$s::text) AS full_name,
+                    brs.full_name_encrypted,
+                    brs.full_name_masked,
+                    brs.row_number,
                     r.final_status,
                     r.method,
                     r.confidence
@@ -968,12 +1095,15 @@ public class AttendanceSessionService {
                 LEFT JOIN booking_roster_students brs
                     ON brs.id = r.%1$s
                 WHERE r.session_id = ?
-                ORDER BY checkpoint_id ASC, full_name ASC
+                ORDER BY checkpoint_id ASC, brs.row_number ASC
                 """.formatted(studentColumn, checkpointSelect),
                 (rs, rowNum) -> new AttendanceSessionResultsResponse.RecordItem(
                         rs.getObject("roster_student_id", UUID.class),
                         rs.getObject("checkpoint_id", UUID.class),
-                        rs.getString("full_name"),
+                        rosterStudentNameResolver.resolve(
+                                rs.getString("full_name_encrypted"),
+                                rs.getString("full_name_masked"),
+                                (Integer) rs.getObject("row_number")),
                         rs.getString("final_status"),
                         rs.getString("method"),
                         rs.getBigDecimal("confidence")),
@@ -1543,6 +1673,29 @@ public class AttendanceSessionService {
                 actorId);
     }
 
+    /**
+     * Tài khoản có phải giáo viên/GVCN được phân công đi cùng chuyến đi này không.
+     * Phạm vi của giáo viên là cả tour — trùng với quy tắc mà FaceVectorService
+     * .hasAssignedTeacherFaceCaptureScope đang áp dụng cho việc đăng ký khuôn mặt.
+     */
+    private boolean isAccompanyingTeacher(UUID actorId, UUID tourId) {
+        if (actorId == null || tourId == null) {
+            return false;
+        }
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM booking_roster_accompanying
+                WHERE operation_plan_id = ?
+                  AND account_id = ?
+                  AND participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND roster_status = 'ACTIVE'
+                """,
+                Integer.class,
+                tourId,
+                actorId);
+        return count != null && count > 0;
+    }
+
     private List<UUID> resolveStudentVehicleFilters(
             List<UUID> actorVehicleIds,
             UUID operationVehicleId) {
@@ -1560,7 +1713,24 @@ public class AttendanceSessionService {
         return List.of();
     }
 
+    /**
+     * Chỉ cho thao tác trong đúng ngày đi — dùng cho hành động vận hành thật (chốt checkpoint,
+     * mở phiên điểm danh).
+     */
     private void ensureManagedActiveTour(UUID actorId, UUID tourId) {
+        ensureManagedTour(actorId, tourId, 0);
+    }
+
+    /**
+     * Nới tới cửa sổ chuẩn bị ({@code prepLeadDays}) cho các màn đọc/chuẩn bị trước chuyến. Phải
+     * khớp cửa sổ của {@link #listActiveTours(UUID)}: dashboard đã hiện tour thì mọi màn chuẩn bị
+     * của tour đó phải mở được, nếu không HDV bấm vào đâu cũng nhận "Active tour not found".
+     */
+    private void ensureManagedTourInPrepWindow(UUID actorId, UUID tourId) {
+        ensureManagedTour(actorId, tourId, prepLeadDays);
+    }
+
+    private void ensureManagedTour(UUID actorId, UUID tourId, int leadDays) {
         try {
             Boolean active = jdbcTemplate.queryForObject("""
                     SELECT EXISTS (
@@ -1568,11 +1738,21 @@ public class AttendanceSessionService {
                         FROM operation_plans op
                         JOIN bookings b ON b.id = op.booking_id
                         WHERE op.id = ?
+                          AND op.status <> 'CANCELLED'
                           AND (
                               b.status = 'ONGOING'
-                              OR (b.status = 'CONFIRMED' AND b.desired_tour_date = current_date)
+                              OR op.status = 'IN_PROGRESS'
+                              OR (
+                                  b.status = 'CONFIRMED'
+                                  AND b.desired_tour_date >= current_date
+                                  AND b.desired_tour_date <= current_date + ?
+                                  AND op.status <> 'COMPLETED'
+                              )
+                              OR (
+                                  op.status = 'COMPLETED'
+                                  AND op.updated_at >= now() - interval '30 days'
+                              )
                           )
-                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                           AND (
                               EXISTS (
                                   SELECT 1
@@ -1616,6 +1796,7 @@ public class AttendanceSessionService {
                     """,
                     Boolean.class,
                     tourId,
+                    leadDays,
                     actorId,
                     actorId,
                     actorId,

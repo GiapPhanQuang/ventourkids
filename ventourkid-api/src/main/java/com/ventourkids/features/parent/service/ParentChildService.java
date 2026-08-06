@@ -28,6 +28,7 @@ import com.ventourkids.features.parent.dto.ParentStudentSearchResponse;
 import com.ventourkids.features.search.dto.StudentImageSearchResponse;
 import com.ventourkids.features.search.service.StudentImageSearchService;
 import com.ventourkids.features.media.service.MediaStorageService;
+import com.ventourkids.features.retention.service.MediaRetentionStatusService;
 import com.ventourkids.features.roster.service.AesStringConverter;
 import com.ventourkids.features.roster.service.StudentIdentityService;
 import com.ventourkids.features.tracking.service.CheckpointProgressService;
@@ -49,6 +50,7 @@ import java.sql.Timestamp;
 import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -76,6 +78,7 @@ public class ParentChildService {
     private final StudentIdentityService studentIdentityService;
     private final ParentTripLinkService parentTripLinkService;
     private final CheckpointProgressService checkpointProgressService;
+    private final MediaRetentionStatusService mediaRetentionStatusService;
     private final AesStringConverter aesStringConverter = new AesStringConverter();
 
     public ParentChildService(
@@ -88,7 +91,8 @@ public class ParentChildService {
             MediaStorageService mediaStorageService,
             StudentIdentityService studentIdentityService,
             ParentTripLinkService parentTripLinkService,
-            CheckpointProgressService checkpointProgressService) {
+            CheckpointProgressService checkpointProgressService,
+            MediaRetentionStatusService mediaRetentionStatusService) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.kafkaEventPublisher = kafkaEventPublisher;
@@ -99,6 +103,7 @@ public class ParentChildService {
         this.studentIdentityService = studentIdentityService;
         this.parentTripLinkService = parentTripLinkService;
         this.checkpointProgressService = checkpointProgressService;
+        this.mediaRetentionStatusService = mediaRetentionStatusService;
     }
 
     @Transactional
@@ -861,7 +866,14 @@ public class ParentChildService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getCurrentTour(UUID parentId, UUID rosterStudentId) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        return getCurrentTour(parentId, rosterStudentId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getCurrentTour(UUID parentId, UUID rosterStudentId, UUID tourId) {
+        TripLinkAccess access = tourId == null
+                ? assertActiveTripLink(parentId, rosterStudentId)
+                : assertActiveTripLinkForTour(parentId, rosterStudentId, tourId);
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT op.id AS tour_id,
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
@@ -869,7 +881,13 @@ public class ParentChildService {
                        b.status AS booking_status,
                        b.desired_tour_date AS planned_date,
                        ptl.status AS trip_link_status,
-                       ovr.operation_vehicle_id AS operation_vehicle_id
+                       ptl.id AS link_id,
+                       ovr.operation_vehicle_id AS operation_vehicle_id,
+                       CASE
+                         WHEN op.status = 'IN_PROGRESS' THEN 'live'
+                         WHEN op.status IN ('COMPLETED', 'CANCELLED') THEN 'past'
+                         ELSE 'upcoming'
+                       END AS tour_bucket
                 FROM parent_links ptl
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
@@ -896,9 +914,9 @@ public class ParentChildService {
         Map<String, Object> tour = new LinkedHashMap<>(rows.get(0));
         Object vehicleIdObj = tour.get("operation_vehicle_id");
         Object tourIdObj = tour.get("tour_id");
-        if (vehicleIdObj instanceof UUID vehicleId && tourIdObj instanceof UUID tourId) {
+        if (vehicleIdObj instanceof UUID vehicleId && tourIdObj instanceof UUID resolvedTourId) {
             try {
-                var progress = checkpointProgressService.getProgress(tourId, vehicleId);
+                var progress = checkpointProgressService.getProgress(resolvedTourId, vehicleId);
                 tour.put("current_checkpoint_id", progress.currentCheckpointId());
                 tour.put("current_checkpoint_name", progress.currentCheckpointName());
                 tour.put("next_checkpoint_id", progress.nextCheckpointId());
@@ -910,6 +928,105 @@ public class ParentChildService {
         return tour;
     }
 
+    /**
+     * Lists all tours linked to this parent+child, bucketed for UI tabs:
+     * upcoming (prep/ready), live (in progress), past (completed history).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> listChildTours(UUID parentId, UUID rosterStudentId, Integer year) {
+        ParentContext parent = parentContext(parentId, false);
+        assertParentLinkedToStudent(parent.profileId(), rosterStudentId);
+
+        String yearFilter = year == null ? "" : " AND EXTRACT(YEAR FROM b.desired_tour_date) = ? ";
+        Object[] args = year == null
+                ? new Object[]{parent.profileId(), rosterStudentId}
+                : new Object[]{parent.profileId(), rosterStudentId, year};
+
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT op.id AS tour_id,
+                       COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
+                       op.status AS plan_status,
+                       b.status AS booking_status,
+                       b.desired_tour_date AS planned_date,
+                       b.desired_tour_date AS date,
+                       ptl.status AS trip_link_status,
+                       ptl.id AS link_id,
+                       op.updated_at AS completed_at,
+                       CASE
+                         WHEN op.status = 'IN_PROGRESS'
+                              AND ptl.status = 'ACTIVE'
+                              AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                           THEN 'live'
+                         WHEN op.status NOT IN ('COMPLETED', 'CANCELLED')
+                              AND ptl.status = 'ACTIVE'
+                              AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                           THEN 'upcoming'
+                         ELSE 'past'
+                       END AS tour_bucket
+                FROM parent_links ptl
+                JOIN operation_plans op ON op.id = ptl.operation_plan_id
+                JOIN bookings b ON b.id = op.booking_id
+                LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
+                WHERE ptl.parent_profile_id = ?
+                  AND ptl.roster_student_id = ?
+                  AND (
+                        (
+                          ptl.status = 'ACTIVE'
+                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                        )
+                     OR (ptl.status = 'EXPIRED' OR b.status = 'COMPLETED' OR op.status = 'COMPLETED')
+                  )
+                %s
+                ORDER BY b.desired_tour_date DESC NULLS LAST, op.updated_at DESC
+                """.formatted(yearFilter),
+                args);
+
+        List<Map<String, Object>> upcoming = new ArrayList<>();
+        List<Map<String, Object>> live = new ArrayList<>();
+        List<Map<String, Object>> past = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> tour = new LinkedHashMap<>(row);
+            String bucket = String.valueOf(tour.getOrDefault("tour_bucket", "past"));
+            if ("past".equals(bucket)) {
+                enrichMediaRetention(tour);
+                past.add(tour);
+            } else if ("live".equals(bucket)) {
+                live.add(tour);
+            } else {
+                upcoming.add(tour);
+            }
+        }
+
+        // Prefer soonest upcoming first for prep switcher.
+        upcoming.sort((a, b) -> {
+            Object da = a.get("planned_date");
+            Object db = b.get("planned_date");
+            if (da instanceof Comparable<?> && db instanceof Comparable<?>) {
+                @SuppressWarnings("unchecked")
+                int cmp = ((Comparable<Object>) da).compareTo(db);
+                return cmp;
+            }
+            return 0;
+        });
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("upcoming", upcoming);
+        result.put("live", live);
+        result.put("past", past);
+        result.put("active", concatMaps(live, upcoming));
+        return result;
+    }
+
+    private static List<Map<String, Object>> concatMaps(
+            List<Map<String, Object>> first,
+            List<Map<String, Object>> second) {
+        List<Map<String, Object>> all = new ArrayList<>(first.size() + second.size());
+        all.addAll(first);
+        all.addAll(second);
+        return all;
+    }
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getTourHistory(UUID parentId, UUID rosterStudentId, Integer year) {
         ParentContext parent = parentContext(parentId, false);
@@ -918,13 +1035,15 @@ public class ParentChildService {
         Object[] args = year == null
                 ? new Object[]{parent.profileId(), rosterStudentId}
                 : new Object[]{parent.profileId(), rosterStudentId, year};
-        return jdbcTemplate.queryForList("""
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT op.id AS tour_id,
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS date,
                        COALESCE(ar.final_status, 'PENDING') AS attendance_status,
                        COALESCE(media_counts.media_count, 0) AS media_count,
-                       0 AS incident_count
+                       0 AS incident_count,
+                       op.status AS plan_status,
+                       op.updated_at AS completed_at
                 FROM parent_links ptl
                 JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
@@ -951,6 +1070,34 @@ public class ParentChildService {
                 ORDER BY b.desired_tour_date DESC
                 """.formatted(attendanceStudentColumn, yearFilter),
                 args);
+        for (Map<String, Object> row : rows) {
+            enrichMediaRetention(row);
+        }
+        return rows;
+    }
+
+    private void enrichMediaRetention(Map<String, Object> row) {
+        if (!"COMPLETED".equals(String.valueOf(row.get("plan_status")))) {
+            return;
+        }
+        Instant completedAt = toInstant(row.get("completed_at"));
+        if (completedAt == null) {
+            return;
+        }
+        row.putAll(mediaRetentionStatusService.describe(completedAt, ZoneId.systemDefault()));
+    }
+
+    private Instant toInstant(Object value) {
+        if (value instanceof Instant instant) {
+            return instant;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toInstant();
+        }
+        if (value instanceof java.util.Date date) {
+            return date.toInstant();
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)
@@ -961,13 +1108,14 @@ public class ParentChildService {
             String studentName,
             int page,
             int size) {
-        TripLinkAccess access = assertActiveTripLink(parentId, rosterStudentId);
+        TripLinkAccess access = assertTripLinkForMediaAccess(parentId, rosterStudentId);
         UUID studentId = access.studentId();
         String normalizedStudentName = StringUtils.hasText(studentName)
                 ? studentName.trim().toLowerCase(Locale.ROOT)
                 : null;
         int normalizedSize = Math.max(1, Math.min(100, size));
         int offset = Math.max(0, page) * normalizedSize;
+        int mediaRetentionDays = mediaRetentionStatusService.mediaRetentionDays();
         List<Map<String, Object>> mediaRows = jdbcTemplate.queryForList("""
                 SELECT tm.id AS media_id,
                        tm.document_metadata_id,
@@ -1006,10 +1154,19 @@ public class ParentChildService {
                       JOIN operation_plans op ON op.id = ptl.operation_plan_id
                       WHERE ptl.parent_profile_id = ?
                         AND ptl.roster_student_id = ?
-                        AND ptl.status = 'ACTIVE'
-                        AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                        AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                         AND ptl.operation_plan_id = tm.tour_id
+                        AND (
+                            (
+                                ptl.status = 'ACTIVE'
+                                AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                                AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                            )
+                            OR (
+                                ptl.status IN ('ACTIVE', 'EXPIRED')
+                                AND op.status = 'COMPLETED'
+                                AND op.updated_at > now() - (? * interval '1 day')
+                            )
+                        )
                   )
                 ORDER BY tm.captured_at DESC NULLS LAST, tm.created_at DESC
                 LIMIT ? OFFSET ?
@@ -1024,6 +1181,7 @@ public class ParentChildService {
                 tourId,
                 access.parentProfileId(),
                 access.rosterStudentId(),
+                mediaRetentionDays,
                 normalizedSize,
                 offset);
         List<Map<String, Object>> media = new ArrayList<>();
@@ -1058,10 +1216,19 @@ public class ParentChildService {
                       JOIN operation_plans op ON op.id = ptl.operation_plan_id
                       WHERE ptl.parent_profile_id = ?
                         AND ptl.roster_student_id = ?
-                        AND ptl.status = 'ACTIVE'
-                        AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
-                        AND op.status NOT IN ('COMPLETED', 'CANCELLED')
                         AND ptl.operation_plan_id = tm.tour_id
+                        AND (
+                            (
+                                ptl.status = 'ACTIVE'
+                                AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                                AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                            )
+                            OR (
+                                ptl.status IN ('ACTIVE', 'EXPIRED')
+                                AND op.status = 'COMPLETED'
+                                AND op.updated_at > now() - (? * interval '1 day')
+                            )
+                        )
                   )
                 """,
                 Integer.class,
@@ -1073,7 +1240,8 @@ public class ParentChildService {
                 tourId,
                 tourId,
                 access.parentProfileId(),
-                access.rosterStudentId());
+                access.rosterStudentId(),
+                mediaRetentionDays);
         return Map.of("total", total == null ? 0 : total, "media", media);
     }
 
@@ -1331,8 +1499,49 @@ public class ParentChildService {
                 FROM parent_links ptl
                 JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
+                JOIN bookings b ON b.id = op.booking_id
                 WHERE ptl.parent_profile_id = ?
                   AND ptl.roster_student_id = ?
+                  AND ptl.status = 'ACTIVE'
+                  AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                  AND brs.roster_status = 'ACTIVE'
+                  AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                ORDER BY CASE WHEN op.status = 'IN_PROGRESS' THEN 0 ELSE 1 END,
+                         b.desired_tour_date ASC NULLS LAST
+                LIMIT 1
+                """,
+                (rs, rowNum) -> new TripLinkAccess(
+                        rs.getObject("link_id", UUID.class),
+                        rs.getObject("parent_profile_id", UUID.class),
+                        rs.getObject("operation_plan_id", UUID.class),
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getObject("student_id", UUID.class),
+                        rs.getObject("booking_id", UUID.class),
+                        rs.getObject("school_id", UUID.class)),
+                parent.profileId(),
+                rosterStudentId);
+        if (rows.isEmpty()) {
+            throw new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN);
+        }
+        return rows.get(0);
+    }
+
+    private TripLinkAccess assertActiveTripLinkForTour(UUID parentId, UUID rosterStudentId, UUID tourId) {
+        ParentContext parent = parentContext(parentId, false);
+        List<TripLinkAccess> rows = jdbcTemplate.query("""
+                SELECT ptl.id AS link_id,
+                       ptl.parent_profile_id,
+                       ptl.operation_plan_id,
+                       ptl.roster_student_id,
+                       brs.id AS student_id,
+                       op.booking_id,
+                       brs.school_id
+                FROM parent_links ptl
+                JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
+                JOIN operation_plans op ON op.id = ptl.operation_plan_id
+                WHERE ptl.parent_profile_id = ?
+                  AND ptl.roster_student_id = ?
+                  AND ptl.operation_plan_id = ?
                   AND ptl.status = 'ACTIVE'
                   AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
                   AND brs.roster_status = 'ACTIVE'
@@ -1348,7 +1557,75 @@ public class ParentChildService {
                         rs.getObject("booking_id", UUID.class),
                         rs.getObject("school_id", UUID.class)),
                 parent.profileId(),
+                rosterStudentId,
+                tourId);
+        if (rows.isEmpty()) {
+            throw new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN);
+        }
+        return rows.get(0);
+    }
+
+    private void assertParentLinkedToStudent(UUID parentProfileId, UUID rosterStudentId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM parent_links
+                WHERE parent_profile_id = ?
+                  AND roster_student_id = ?
+                """,
+                Integer.class,
+                parentProfileId,
                 rosterStudentId);
+        if (count == null || count == 0) {
+            throw new AppException("PAR-005", "Parent is not linked to this student", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    /**
+     * Media access during active trip, or after COMPLETED while MEDIA retention window is open (BR-72).
+     */
+    private TripLinkAccess assertTripLinkForMediaAccess(UUID parentId, UUID rosterStudentId) {
+        ParentContext parent = parentContext(parentId, false);
+        int mediaRetentionDays = mediaRetentionStatusService.mediaRetentionDays();
+        List<TripLinkAccess> rows = jdbcTemplate.query("""
+                SELECT ptl.id AS link_id,
+                       ptl.parent_profile_id,
+                       ptl.operation_plan_id,
+                       ptl.roster_student_id,
+                       brs.id AS student_id,
+                       op.booking_id,
+                       brs.school_id
+                FROM parent_links ptl
+                JOIN booking_roster_students brs ON brs.id = ptl.roster_student_id
+                JOIN operation_plans op ON op.id = ptl.operation_plan_id
+                WHERE ptl.parent_profile_id = ?
+                  AND ptl.roster_student_id = ?
+                  AND (
+                      (
+                          ptl.status = 'ACTIVE'
+                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                          AND brs.roster_status = 'ACTIVE'
+                          AND op.status NOT IN ('COMPLETED', 'CANCELLED')
+                      )
+                      OR (
+                          ptl.status IN ('ACTIVE', 'EXPIRED')
+                          AND op.status = 'COMPLETED'
+                          AND op.updated_at > now() - (? * interval '1 day')
+                      )
+                  )
+                ORDER BY CASE WHEN op.status = 'COMPLETED' THEN 1 ELSE 0 END, op.updated_at DESC
+                LIMIT 1
+                """,
+                (rs, rowNum) -> new TripLinkAccess(
+                        rs.getObject("link_id", UUID.class),
+                        rs.getObject("parent_profile_id", UUID.class),
+                        rs.getObject("operation_plan_id", UUID.class),
+                        rs.getObject("roster_student_id", UUID.class),
+                        rs.getObject("student_id", UUID.class),
+                        rs.getObject("booking_id", UUID.class),
+                        rs.getObject("school_id", UUID.class)),
+                parent.profileId(),
+                rosterStudentId,
+                mediaRetentionDays);
         if (rows.isEmpty()) {
             throw new AppException("PAR-005", "Parent is not linked to this trip", HttpStatus.FORBIDDEN);
         }

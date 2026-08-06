@@ -5,6 +5,7 @@ abstract interface class ParentDashboardRemoteDataSource {
 
   Future<ParentCurrentTourModel?> getCurrentTour({
     required String rosterStudentId,
+    String? tourId,
   });
 
   Future<ParentConsentOtpModel> sendTripConsentOtp({
@@ -27,6 +28,12 @@ abstract interface class ParentDashboardRemoteDataSource {
 
   /// Completed / expired-link tours for post-tour history + feedback CTA.
   Future<List<Map<String, dynamic>>> getTourHistory({
+    required String rosterStudentId,
+    int? year,
+  });
+
+  /// Bucketed tours for this child: upcoming / live / past / active.
+  Future<Map<String, dynamic>> listChildTours({
     required String rosterStudentId,
     int? year,
   });

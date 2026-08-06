@@ -16,6 +16,7 @@ import {
   getChildCurrentTour,
   getChildMedia,
   getChildTourHistory,
+  getChildTours,
   getLinkedChildren,
   getParentLinkPrerequisites,
   getTripLinkCandidates,
@@ -25,6 +26,7 @@ import {
 
 import ParentHeroBanner from '../components/parent/ParentHeroBanner'
 import ChildSelectorBar from '../components/parent/ChildSelectorBar'
+import ChildTourSwitcher from '../components/parent/ChildTourSwitcher'
 import ActiveTourCard from '../components/parent/ActiveTourCard'
 import ApprovedMediaGallery from '../components/parent/ApprovedMediaGallery'
 import TourHistoryList from '../components/parent/TourHistoryList'
@@ -99,7 +101,10 @@ function ParentDashboardPage() {
   const [openingLive, setOpeningLive] = useState(false)
 
   const [currentTour, setCurrentTour] = useState(null)
+  const [activeTours, setActiveTours] = useState([])
+  const [selectedTourId, setSelectedTourId] = useState('')
   const [tourHistory, setTourHistory] = useState([])
+  const [historyYear, setHistoryYear] = useState('')
   const [mediaSummary, setMediaSummary] = useState({ total: 0, media: [] })
   const [detailLoading, setDetailLoading] = useState(false)
   const [mediaLoading, setMediaLoading] = useState(false)
@@ -199,9 +204,16 @@ function ParentDashboardPage() {
   }, [refreshChildren, refreshTripCandidates])
 
   useEffect(() => {
+    setSelectedTourId('')
+    setHistoryYear('')
+  }, [selectedChild?.rosterStudentId])
+
+  useEffect(() => {
     if (!selectedChild?.rosterStudentId) {
       const timer = setTimeout(() => {
         setCurrentTour(null)
+        setActiveTours([])
+        setSelectedTourId('')
         setTourHistory([])
       }, 0)
       return () => clearTimeout(timer)
@@ -211,23 +223,36 @@ function ParentDashboardPage() {
       if (active) setDetailLoading(true)
     }, 0)
 
+    const historyParams = historyYear ? { year: Number(historyYear) } : {}
     Promise.allSettled([
-      getChildCurrentTour(selectedChild.rosterStudentId),
-      getChildTourHistory(selectedChild.rosterStudentId),
+      getChildTours(selectedChild.rosterStudentId, historyParams),
+      getChildTourHistory(selectedChild.rosterStudentId, historyParams),
     ])
-      .then(([tourResult, historyResult]) => {
+      .then(([toursResult, historyResult]) => {
         if (!active) return
 
-        setCurrentTour(
-          tourResult.status === 'fulfilled' && Object.keys(tourResult.value || {}).length > 0
-            ? tourResult.value
-            : null,
-        )
+        const toursPayload = toursResult.status === 'fulfilled' ? toursResult.value : null
+        const activeList = Array.isArray(toursPayload?.active)
+          ? toursPayload.active
+          : [
+              ...(Array.isArray(toursPayload?.live) ? toursPayload.live : []),
+              ...(Array.isArray(toursPayload?.upcoming) ? toursPayload.upcoming : []),
+            ]
+        setActiveTours(activeList)
+
+        const preferredId =
+          activeList.find((item) => String(item.tour_id) === String(selectedTourId))?.tour_id
+          || activeList.find((item) => (item.tour_bucket || item.tourBucket) === 'live')?.tour_id
+          || activeList[0]?.tour_id
+          || ''
+        setSelectedTourId(preferredId ? String(preferredId) : '')
 
         setTourHistory(
           historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)
             ? historyResult.value
-            : [],
+            : Array.isArray(toursPayload?.past)
+              ? toursPayload.past
+              : [],
         )
       })
       .finally(() => {
@@ -237,7 +262,26 @@ function ParentDashboardPage() {
     return () => {
       active = false
     }
-  }, [selectedChild?.rosterStudentId])
+  }, [selectedChild?.rosterStudentId, historyYear])
+
+  useEffect(() => {
+    if (!selectedChild?.rosterStudentId || !selectedTourId) {
+      if (!selectedTourId) setCurrentTour(null)
+      return undefined
+    }
+    let active = true
+    getChildCurrentTour(selectedChild.rosterStudentId, { tourId: selectedTourId })
+      .then((tour) => {
+        if (!active) return
+        setCurrentTour(tour && Object.keys(tour || {}).length > 0 ? tour : null)
+      })
+      .catch(() => {
+        if (active) setCurrentTour(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedChild?.rosterStudentId, selectedTourId])
 
   useEffect(() => {
     setMediaTourId('')
@@ -426,6 +470,28 @@ function ParentDashboardPage() {
     return children.filter((child) => child.tripLinkStatus === 'ACTIVE').length
   }, [children])
 
+  const mediaRetentionBanner = useMemo(() => {
+    const warnings = (tourHistory || [])
+      .map((tour) => {
+        const days = tour.media_retention_days_remaining ?? tour.mediaRetentionDaysRemaining
+        const show = tour.show_media_retention_banner ?? tour.showMediaRetentionBanner
+        const mediaCount = Number(tour.media_count || 0)
+        if (!show || typeof days !== 'number' || days < 0 || mediaCount <= 0) {
+          return null
+        }
+        return {
+          days,
+          name: tour.tour_name || 'chuyến đi',
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.days - b.days)
+
+    if (warnings.length === 0) return null
+    const nearest = warnings[0]
+    return `Ảnh tour còn ${nearest.days} ngày trước khi xóa (${nearest.name}). Hãy xem và lưu lại những khoảnh khắc quan trọng.`
+  }, [tourHistory])
+
   return (
     <Box sx={{ p: { xs: 2, sm: 3, md: 4 }, maxWidth: 1380, mx: 'auto' }}>
       <ParentHeroBanner
@@ -454,6 +520,12 @@ function ParentDashboardPage() {
       {childrenError && (
         <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
           {childrenError}
+        </Alert>
+      )}
+
+      {mediaRetentionBanner && (
+        <Alert severity="warning" sx={{ mb: 3, borderRadius: 3 }}>
+          {mediaRetentionBanner}
         </Alert>
       )}
 
@@ -488,6 +560,12 @@ function ParentDashboardPage() {
 
           <Grid container spacing={3}>
             <Grid item xs={12} lg={7}>
+              <ChildTourSwitcher
+                tours={activeTours}
+                selectedTourId={selectedTourId}
+                loading={detailLoading}
+                onSelect={(tourId) => setSelectedTourId(String(tourId))}
+              />
               <ActiveTourCard
                 selectedChild={selectedChild}
                 currentTour={currentTour}
@@ -502,7 +580,15 @@ function ParentDashboardPage() {
                 </Button>
               )}
 
-              <TourHistoryList history={tourHistory} />
+              <TourHistoryList
+                history={tourHistory}
+                childName={selectedChild?.fullName || selectedChild?.maskedFullName || selectedChild?.name}
+                year={historyYear}
+                onYearChange={setHistoryYear}
+                onOpenMedia={(tourId) => {
+                  if (tourId) setMediaTourId(String(tourId))
+                }}
+              />
             </Grid>
 
             <Grid item xs={12} lg={5}>
@@ -517,6 +603,7 @@ function ParentDashboardPage() {
                 onSearchTermChange={setMediaSearchTerm}
                 onSelectChild={setSelectedChildKey}
                 onTourChange={setMediaTourId}
+                retentionBanner={mediaRetentionBanner}
                 searchTerm={mediaSearchTerm}
                 selectedChildKey={selectedChild?.childLinkKey || ''}
                 selectedTourId={mediaTourId}

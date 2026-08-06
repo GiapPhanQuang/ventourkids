@@ -15,21 +15,3 @@ export async function listAuthorizationRecords(operationPlanId, rosterStudentId)
   )
   return unwrap(response, [])
 }
-
-/** School Rep (ONLINE) records paper authorizations. */
-export async function recordAuthorizationsBySchool(operationPlanId, payload) {
-  const response = await axiosClient.post(
-    `/v1/operation-plans/${operationPlanId}/authorization-records/school`,
-    payload,
-  )
-  return unwrap(response, [])
-}
-
-/** Ops / TM / Sales — OFFLINE schools need schoolConfirmedViaPhone. */
-export async function recordAuthorizationsByStaff(operationPlanId, payload) {
-  const response = await axiosClient.post(
-    `/v1/operation-plans/${operationPlanId}/authorization-records`,
-    payload,
-  )
-  return unwrap(response, [])
-}

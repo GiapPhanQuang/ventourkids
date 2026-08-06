@@ -23,7 +23,18 @@ function OperationPlanReviewQueuePage() {
   }, [])
 
   const columns = [
-    { key: 'schoolName', header: 'Trường', render: (p) => <span className="font-medium text-neutral-900">{p.schoolName || '—'}</span> },
+    {
+      key: 'schoolName',
+      header: 'Trường / Tour',
+      render: (p) => (
+        <div>
+          <span className="font-medium text-neutral-900">{p.tourName || p.schoolName || '—'}</span>
+          {p.tourName && p.schoolName ? (
+            <p className="mt-0.5 text-xs text-neutral-500">{p.schoolName}</p>
+          ) : null}
+        </div>
+      ),
+    },
     { key: 'plannedDate', header: 'Ngày đi', render: (p) => p.plannedDate || '—' },
     { key: 'expectedStudentCount', header: 'Sĩ số', render: (p) => p.expectedStudentCount ?? '—' },
     { key: 'status', header: 'Trạng thái', render: (p) => <StatusPill status={p.status} label={STATUS_LABELS[p.status]} /> },

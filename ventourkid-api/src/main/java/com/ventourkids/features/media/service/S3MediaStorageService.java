@@ -9,9 +9,12 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
@@ -23,6 +26,8 @@ import java.util.UUID;
 
 @Service
 public class S3MediaStorageService implements MediaStorageService {
+    private static final Logger log = LoggerFactory.getLogger(S3MediaStorageService.class);
+
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final DocumentMetadataRepository documentMetadataRepository;
@@ -107,6 +112,26 @@ public class S3MediaStorageService implements MediaStorageService {
                 .getObjectRequest(builder -> builder.bucket(metadata.getBucketName()).key(metadata.getObjectKey()))
                 .build();
         return s3Presigner.presignGetObject(request).url().toString();
+    }
+
+    @Override
+    public void delete(UUID documentMetadataId) {
+        DocumentMetadata metadata = documentMetadataRepository.findById(documentMetadataId).orElse(null);
+        if (metadata == null) {
+            return;
+        }
+        if (!"URL".equalsIgnoreCase(metadata.getStorageProvider())) {
+            try {
+                s3Client.deleteObject(DeleteObjectRequest.builder()
+                        .bucket(metadata.getBucketName())
+                        .key(metadata.getObjectKey())
+                        .build());
+            } catch (RuntimeException exception) {
+                log.warn("Unable to delete S3 object {}/{}: {}",
+                        metadata.getBucketName(), metadata.getObjectKey(), exception.getMessage());
+            }
+        }
+        documentMetadataRepository.delete(metadata);
     }
 
     private String sanitizeFilename(String originalFilename) {

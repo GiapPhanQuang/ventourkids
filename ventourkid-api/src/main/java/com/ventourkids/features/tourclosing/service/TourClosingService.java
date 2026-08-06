@@ -117,6 +117,11 @@ public class TourClosingService {
 
     @Transactional
     public TourClosingChecklistResponse getOrCreate(UUID operationPlanId) {
+        return getOrCreate(operationPlanId, null);
+    }
+
+    @Transactional
+    public TourClosingChecklistResponse getOrCreate(UUID operationPlanId, UUID actorAccountId) {
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
         if (checklist.getStatus() != TourClosingStatus.COMPLETED
                 && checklist.getStatus() != TourClosingStatus.REJECTED) {
@@ -127,7 +132,7 @@ public class TourClosingService {
             refreshReadyStatus(checklist);
             checklist = checklistRepository.save(checklist);
             // Defer REQUIRES_NEW auto-complete until after this TX releases its pool connection.
-            scheduleAutoComplete(operationPlanId, null);
+            scheduleAutoComplete(operationPlanId, actorAccountId);
             // Response may still be pre-complete; client refreshes after COMPLETED.
         } else if (checklist.getReportSnapshot() != null && !checklist.getReportSnapshot().isEmpty()) {
             // Do not enrich inside this request TX — remote JDBC storms hold the only pool slots.
@@ -936,10 +941,10 @@ public class TourClosingService {
 
             UUID completer = actorAccountId != null
                     ? actorAccountId
-                    : (checklist.getCompletedBy() != null
-                    ? checklist.getCompletedBy()
-                    : plan.getLeadOperatorStaffProfileId());
+                    : checklist.getCompletedBy();
             if (completer == null) {
+                // Prefer a real account actor from the checklist request; do NOT use
+                // leadOperatorStaffProfileId (profile id ≠ account id).
                 completer = UUID.fromString("00000000-0000-0000-0000-000000000001");
             }
 
@@ -961,7 +966,7 @@ public class TourClosingService {
                         operationPlanId, reportEx.getMessage());
             }
         } catch (RuntimeException ex) {
-            log.warn("Auto-complete closing skipped for plan={}: {}", operationPlanId, ex.getMessage());
+            log.warn("Auto-complete closing skipped for plan={}: {}", operationPlanId, ex.getMessage(), ex);
         }
     }
 
@@ -1433,14 +1438,18 @@ public class TourClosingService {
         OperationPlan plan = operationPlanRepository.findById(operationPlanId)
                 .orElseThrow(() -> new AppException("CLS-002", "Operation plan not found", HttpStatus.NOT_FOUND));
 
+        // Guard phải chạy cho cả bản ghi đã tồn tại: nếu chỉ chặn lúc tạo thì một checklist cũ
+        // (kế hoạch từng IN_PROGRESS rồi quay lại PLANNING) vẫn mở được và hiện trạng thái
+        // IN_PROGRESS cho một tour chưa khởi hành.
+        if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS
+                && plan.getStatus() != OperationPlanStatus.COMPLETED) {
+            throw new AppException("CLS-007",
+                    "Closing checklist is only available when plan is IN_PROGRESS or COMPLETED",
+                    HttpStatus.CONFLICT);
+        }
+
         return checklistRepository.findByOperationPlanId(operationPlanId)
                 .orElseGet(() -> {
-                    if (plan.getStatus() != OperationPlanStatus.IN_PROGRESS
-                            && plan.getStatus() != OperationPlanStatus.COMPLETED) {
-                        throw new AppException("CLS-007",
-                                "Closing checklist is only available when plan is IN_PROGRESS or COMPLETED",
-                                HttpStatus.CONFLICT);
-                    }
                     TourClosingChecklist created = new TourClosingChecklist();
                     created.setOperationPlanId(operationPlanId);
                     created.setStatus(TourClosingStatus.IN_PROGRESS);

@@ -6,23 +6,29 @@ class AppLanguage {
     required this.code,
     required this.shortLabel,
     required this.label,
+    this.htmlLang,
   });
 
   final String code;
   final String shortLabel;
   final String label;
+
+  /// BCP-47 language tag for the HTML `lang` attribute / locale delegates.
+  /// Falls back to [code] if not specified.
+  final String? htmlLang;
 }
 
 const appLanguages = [
-  AppLanguage(code: 'vi', shortLabel: 'VI', label: 'Tiếng Việt'),
-  AppLanguage(code: 'en', shortLabel: 'EN', label: 'English'),
-  AppLanguage(code: 'ko', shortLabel: 'KO', label: '한국어'),
+  AppLanguage(code: 'vi', shortLabel: 'VI', label: 'Tiếng Việt', htmlLang: 'vi'),
+  AppLanguage(code: 'en', shortLabel: 'EN', label: 'English', htmlLang: 'en'),
+  AppLanguage(code: 'ko', shortLabel: 'KO', label: '한국어', htmlLang: 'ko'),
 ];
 
 const defaultAppLanguage = AppLanguage(
   code: 'vi',
   shortLabel: 'VI',
   label: 'Tiếng Việt',
+  htmlLang: 'vi',
 );
 
 class AppLanguageController extends StateNotifier<AppLanguage> {

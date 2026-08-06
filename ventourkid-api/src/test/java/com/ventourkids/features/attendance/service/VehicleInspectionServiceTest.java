@@ -5,6 +5,7 @@ import com.ventourkids.common.exception.AppException;
 import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmRequest;
 import com.ventourkids.features.attendance.dto.VehicleInspectionConfirmResponse;
+import com.ventourkids.integration.email.EmailClient;
 import com.ventourkids.integration.sms.SmsClient;
 import com.ventourkids.management.operationplan.entity.OperationPlanItem;
 import com.ventourkids.management.operationplan.repository.OperationPlanItemRepository;
@@ -43,6 +44,7 @@ class VehicleInspectionServiceTest {
     @Mock private StringRedisTemplate redis;
     @Mock private ValueOperations<String, String> valueOps;
     @Mock private SmsClient smsClient;
+    @Mock private EmailClient emailClient;
 
     // AuthProperties là record (final) → không mock được; các nhánh confirm test ở đây không dùng nó nên truyền null.
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -55,7 +57,7 @@ class VehicleInspectionServiceTest {
     @BeforeEach
     void setUp() {
         service = new VehicleInspectionService(
-                jdbcTemplate, objectMapper, planItemRepository, redis, smsClient, null);
+                jdbcTemplate, objectMapper, planItemRepository, redis, emailClient, smsClient, null);
     }
 
     private void teacher(int count) {

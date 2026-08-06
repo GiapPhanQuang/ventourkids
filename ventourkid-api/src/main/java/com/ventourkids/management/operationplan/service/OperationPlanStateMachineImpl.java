@@ -2,6 +2,7 @@ package com.ventourkids.management.operationplan.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.booking.entity.Booking;
+import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.service.BookingStateMachine;
 import com.ventourkids.features.booking.service.BookingTransitionEvent;
@@ -148,6 +149,29 @@ public class OperationPlanStateMachineImpl implements OperationPlanStateMachine 
         Booking booking = bookingRepository.findById(plan.getBookingId())
                 .orElseThrow(() -> new AppException("BKG_BOOKING_NOT_FOUND",
                         "Booking not found for operation plan", HttpStatus.NOT_FOUND));
+
+        // Idempotent + heal skipped START sync: plan can be IN_PROGRESS while booking stayed CONFIRMED
+        // (auto-complete then failed on TOUR_COMPLETED because only ONGOING → COMPLETED is allowed).
+        if (event == BookingTransitionEvent.TOUR_STARTED) {
+            if (booking.getStatus() == BookingStatus.ONGOING
+                    || booking.getStatus() == BookingStatus.COMPLETED) {
+                return;
+            }
+        } else if (event == BookingTransitionEvent.TOUR_COMPLETED) {
+            if (booking.getStatus() == BookingStatus.COMPLETED) {
+                return;
+            }
+            if (booking.getStatus() == BookingStatus.CONFIRMED) {
+                bookingStateMachine.transition(
+                        booking,
+                        BookingTransitionEvent.TOUR_STARTED,
+                        Set.of("SYSTEM"),
+                        actorAccountId,
+                        "HEAL_BOOKING_BEFORE_TOUR_COMPLETED");
+                bookingRepository.save(booking);
+            }
+        }
+
         bookingStateMachine.transition(booking, event, Set.of("SYSTEM"), actorAccountId, null);
         bookingRepository.save(booking);
     }

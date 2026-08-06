@@ -28,7 +28,7 @@ class RosterTemplateDownloadServiceTest {
             var header = sheet.getRow(0);
             assertThat(header.getCell(0).getStringCellValue()).isEqualTo("TT");
             assertThat(header.getCell(1).getStringCellValue()).isEqualTo("Họ và tên HS");
-            assertThat(header.getCell(7).getStringCellValue()).isEqualTo("Email phụ huynh");
+            assertThat(header.getCell(7).getStringCellValue()).isEqualTo("Email liên hệ");
             assertThat(header.getCell(10).getStringCellValue()).isEqualTo("Loại Xe");
 
             // 1 header + 5 dòng mẫu (bao gồm PH/GVCN/GV để minh hoạ người đi kèm)

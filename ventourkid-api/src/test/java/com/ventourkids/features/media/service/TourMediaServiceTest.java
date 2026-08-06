@@ -66,6 +66,8 @@ class TourMediaServiceTest {
     private final NotificationService notificationService = mock(NotificationService.class);
     private final com.ventourkids.common.identity.AccountDisplayNameResolver accountDisplayNameResolver =
             mock(com.ventourkids.common.identity.AccountDisplayNameResolver.class);
+    private final com.ventourkids.features.roster.service.RosterStudentNameResolver rosterStudentNameResolver =
+            mock(com.ventourkids.features.roster.service.RosterStudentNameResolver.class);
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
     private TourMediaService service;
     private TourMediaService serviceWithKafka;
@@ -91,7 +93,8 @@ class TourMediaServiceTest {
                 notificationService,
                 kafkaEnabled,
                 true,
-                accountDisplayNameResolver);
+                accountDisplayNameResolver,
+                rosterStudentNameResolver);
     }
 
     @BeforeEach
@@ -117,7 +120,8 @@ class TourMediaServiceTest {
             TourMedia media = savedMedia.get();
             return media != null && mediaId.equals(media.getId()) ? Optional.of(media) : Optional.empty();
         });
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(UUID.class))).thenReturn(1);
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), any(UUID.class)))
+                .thenReturn("IN_PROGRESS");
         when(mediaFaceMatchRepository.save(any(MediaFaceMatch.class))).thenAnswer(invocation -> {
             MediaFaceMatch match = invocation.getArgument(0);
             if (match.getId() == null) {
@@ -143,6 +147,94 @@ class TourMediaServiceTest {
             savedFaceMatches.removeIf(match -> mediaId.equals(match.getMediaId()));
             return null;
         }).when(mediaFaceMatchRepository).deleteByMediaId(any(UUID.class));
+    }
+
+    @Test
+    void uploadBatchGivesEveryFileTheSameGroupIdSoClientCanShowOnePost() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        List<TourMedia> saved = new ArrayList<>();
+        when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {
+            TourMedia media = invocation.getArgument(0);
+            if (media.getId() == null) {
+                media.setId(UUID.randomUUID());
+            }
+            savedMedia.set(media);
+            if (saved.stream().noneMatch(existing -> existing.getId().equals(media.getId()))) {
+                saved.add(media);
+            }
+            return media;
+        });
+        when(mediaStorageService.uploadTourMedia(any(byte[].class), anyString(), anyString(), eq(tourId)))
+                .thenAnswer(invocation -> {
+                    DocumentMetadata metadata = new DocumentMetadata();
+                    metadata.setId(UUID.randomUUID());
+                    metadata.setObjectKey("tour-media/" + tourId + "/file.jpg");
+                    metadata.setMimeType("image/jpeg");
+                    return metadata;
+                });
+
+        service.uploadBatchAsAccompanyingParent(
+                actorId,
+                "PARENT",
+                Set.of("MEDIA_UPLOAD"),
+                tourId,
+                null,
+                null,
+                null,
+                "Buổi sáng ở Đà Lạt",
+                List.of(
+                        new MockMultipartFile("files", "a.jpg", "image/jpeg", "a".getBytes()),
+                        new MockMultipartFile("files", "b.jpg", "image/jpeg", "b".getBytes()),
+                        new MockMultipartFile("files", "c.mp4", "video/mp4", "c".getBytes())));
+
+        assertThat(saved).hasSize(3);
+        assertThat(saved).allSatisfy(media -> assertThat(media.getGroupId()).isNotNull());
+        assertThat(saved.stream().map(TourMedia::getGroupId).distinct())
+                .as("cả lô phải chung một group_id thì client mới gom thành một bài đăng")
+                .hasSize(1);
+    }
+
+    @Test
+    void uploadBatchKeepsGroupIdSuppliedByClient() {
+        UUID actorId = UUID.randomUUID();
+        UUID tourId = UUID.randomUUID();
+        UUID clientGroupId = UUID.randomUUID();
+        List<TourMedia> saved = new ArrayList<>();
+        when(tourMediaRepository.save(any(TourMedia.class))).thenAnswer(invocation -> {
+            TourMedia media = invocation.getArgument(0);
+            if (media.getId() == null) {
+                media.setId(UUID.randomUUID());
+            }
+            savedMedia.set(media);
+            if (saved.stream().noneMatch(existing -> existing.getId().equals(media.getId()))) {
+                saved.add(media);
+            }
+            return media;
+        });
+        when(mediaStorageService.uploadTourMedia(any(byte[].class), anyString(), anyString(), eq(tourId)))
+                .thenAnswer(invocation -> {
+                    DocumentMetadata metadata = new DocumentMetadata();
+                    metadata.setId(UUID.randomUUID());
+                    metadata.setObjectKey("tour-media/" + tourId + "/file.jpg");
+                    metadata.setMimeType("image/jpeg");
+                    return metadata;
+                });
+
+        service.uploadBatchAsAccompanyingParent(
+                actorId,
+                "PARENT",
+                Set.of("MEDIA_UPLOAD"),
+                tourId,
+                null,
+                null,
+                clientGroupId,
+                null,
+                List.of(new MockMultipartFile("files", "a.jpg", "image/jpeg", "a".getBytes())));
+
+        assertThat(saved).singleElement()
+                .extracting(TourMedia::getGroupId)
+                .isEqualTo(clientGroupId);
     }
 
     @Test
@@ -202,6 +294,32 @@ class TourMediaServiceTest {
         assertThat(response.faceMatches().get(0).matchStatus()).isEqualTo(FaceMatchStatus.MATCHED);
         verify(insightFaceClient).embed(any(byte[].class), anyString());
         verify(faceVectorService).findBestTourMediaMatch(eq(tourId), eq(groupId), any(), eq(new BigDecimal("0.45")));
+    }
+
+    @Test
+    void uploadRejectsWhenOperationPlanCompleted() {
+        UUID tourId = UUID.randomUUID();
+        when(jdbcTemplate.queryForObject(anyString(), eq(String.class), eq(tourId)))
+                .thenReturn("COMPLETED");
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "late.jpg",
+                "image/jpeg",
+                "fake-image".getBytes());
+
+        assertThatThrownBy(() -> service.uploadAsAccompanyingParent(
+                UUID.randomUUID(),
+                "TOUR_GUIDE",
+                tourId,
+                null,
+                null,
+                null,
+                null,
+                file))
+                .isInstanceOf(AppException.class)
+                .hasMessage("Cannot upload media after the tour is completed");
+
+        verify(mediaStorageService, never()).uploadTourMedia(any(byte[].class), anyString(), anyString(), any(UUID.class));
     }
 
     @Test

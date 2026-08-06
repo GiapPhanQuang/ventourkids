@@ -83,7 +83,7 @@ class AiDataToolRouterTest {
             }
 
             @Override
-            public AiDataToolResult execute(AiQueryClientContext context) {
+            public AiDataToolResult execute(String question, AiQueryClientContext context) {
                 return new AiDataToolResult(code(), Map.of("publishedPackageCount", 3), "publishedPackageCount=3");
             }
         };
@@ -107,7 +107,7 @@ class AiDataToolRouterTest {
             }
 
             @Override
-            public AiDataToolResult execute(AiQueryClientContext context) {
+            public AiDataToolResult execute(String question, AiQueryClientContext context) {
                 return new AiDataToolResult(code(), Map.of("totalRequestCount", 2L), "totalRequestCount=2");
             }
         };

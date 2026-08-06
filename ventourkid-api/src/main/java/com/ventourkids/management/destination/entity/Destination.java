@@ -9,8 +9,13 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -55,6 +60,14 @@ public class Destination {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private DestinationStatus status = DestinationStatus.ACTIVE;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "name_i18n", columnDefinition = "jsonb")
+    private Map<String, String> nameI18n = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "address_i18n", columnDefinition = "jsonb")
+    private Map<String, String> addressI18n = new HashMap<>();
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -155,6 +168,38 @@ public class Destination {
 
     public void setStatus(DestinationStatus status) {
         this.status = status;
+    }
+
+    public Map<String, String> getNameI18n() {
+        return nameI18n != null ? nameI18n : new HashMap<>();
+    }
+
+    public void setNameI18n(Map<String, String> nameI18n) {
+        this.nameI18n = nameI18n != null ? nameI18n : new HashMap<>();
+    }
+
+    public Map<String, String> getAddressI18n() {
+        return addressI18n != null ? addressI18n : new HashMap<>();
+    }
+
+    public void setAddressI18n(Map<String, String> addressI18n) {
+        this.addressI18n = addressI18n != null ? addressI18n : new HashMap<>();
+    }
+
+    public String getLocalizedName(String languageCode) {
+        if (languageCode != null && nameI18n != null && nameI18n.containsKey(languageCode.toLowerCase())) {
+            String val = nameI18n.get(languageCode.toLowerCase());
+            if (val != null && !val.isBlank()) return val;
+        }
+        return nameI18n != null ? nameI18n.getOrDefault("vi", name) : name;
+    }
+
+    public String getLocalizedAddress(String languageCode) {
+        if (languageCode != null && addressI18n != null && addressI18n.containsKey(languageCode.toLowerCase())) {
+            String val = addressI18n.get(languageCode.toLowerCase());
+            if (val != null) return val;
+        }
+        return addressI18n != null ? addressI18n.getOrDefault("vi", address) : address;
     }
 
     public Instant getCreatedAt() {

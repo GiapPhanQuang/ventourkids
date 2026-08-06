@@ -3,6 +3,7 @@ import '../../domain/entities/parent_dashboard.dart';
 import '../../domain/repositories/parent_dashboard_repository.dart';
 import '../datasources/parent_dashboard_local_data_source.dart';
 import '../datasources/parent_dashboard_remote_data_source.dart';
+import '../datasources/parent_link_remote_data_source.dart';
 import '../mappers/parent_dashboard_mapper.dart';
 
 class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
@@ -10,19 +11,24 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
     required ParentDashboardLocalDataSource localDataSource,
     required ParentDashboardRemoteDataSource remoteDataSource,
     required LivestreamRemoteDataSource livestreamRemoteDataSource,
+    required ParentLinkRemoteDataSource parentLinkRemoteDataSource,
   }) : _localDataSource = localDataSource,
        _remoteDataSource = remoteDataSource,
-       _livestreamRemoteDataSource = livestreamRemoteDataSource;
+       _livestreamRemoteDataSource = livestreamRemoteDataSource,
+       _parentLinkRemoteDataSource = parentLinkRemoteDataSource;
 
   final ParentDashboardLocalDataSource _localDataSource;
   final ParentDashboardRemoteDataSource _remoteDataSource;
   final LivestreamRemoteDataSource _livestreamRemoteDataSource;
+  final ParentLinkRemoteDataSource _parentLinkRemoteDataSource;
 
   @override
   Future<ParentDashboardData> getDashboard({
     String? selectedRosterStudentId,
+    String? selectedTourId,
   }) async {
     final base = await _localDataSource.getDashboard();
+    final pendingTripLinks = await _loadPendingTripLinks();
 
     try {
       final children = await _remoteDataSource.getLinkedChildren();
@@ -37,6 +43,7 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
           incidents: const [],
           mediaSubmissions: const [],
           postTourHistory: const [],
+          pendingTripLinks: pendingTripLinks,
           isAccompanyingParent: false,
           schoolAllowsWelfareNote: false,
         );
@@ -48,6 +55,7 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
       );
       final currentTour = await _remoteDataSource.getCurrentTour(
         rosterStudentId: selectedChild.rosterStudentId,
+        tourId: selectedTourId,
       );
       final activeLivestreams = await _livestreamRemoteDataSource
           .getParentActiveLivestreams();
@@ -95,7 +103,7 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
         currentTour: currentTour,
         activeLivestreams: activeLivestreams,
         postTourHistory: history,
-      );
+      ).copyWith(pendingTripLinks: pendingTripLinks);
     } catch (_) {
       return base.copyWith(
         clearTrip: true,
@@ -107,9 +115,32 @@ class ParentDashboardRepositoryImpl implements ParentDashboardRepository {
         incidents: const [],
         mediaSubmissions: const [],
         postTourHistory: const [],
+        pendingTripLinks: pendingTripLinks,
         isAccompanyingParent: false,
         schoolAllowsWelfareNote: false,
       );
+    }
+  }
+
+  Future<List<ParentPendingTripLink>> _loadPendingTripLinks() async {
+    try {
+      final candidates = await _parentLinkRemoteDataSource
+          .getTripLinkCandidates();
+      return candidates
+          .map(
+            (item) => ParentPendingTripLink(
+              operationPlanId: item.operationPlanId,
+              bookingId: item.bookingId,
+              schoolName: item.schoolName,
+              tourName: item.tourName,
+              tourDate: item.tourDate,
+              parentPhoneMasked: item.parentPhoneMasked,
+              pendingStudentCount: item.pendingStudentCount,
+            ),
+          )
+          .toList();
+    } catch (_) {
+      return const [];
     }
   }
 }

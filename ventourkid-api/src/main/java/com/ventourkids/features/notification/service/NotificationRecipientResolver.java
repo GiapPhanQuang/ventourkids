@@ -97,4 +97,67 @@ public class NotificationRecipientResolver {
                 bookingId,
                 bookingId).stream().collect(Collectors.toCollection(LinkedHashSet::new));
     }
+
+    /**
+     * Teachers / GVCN assigned to a vehicle on the plan (for face-enrollment reminders).
+     * Does not require FACE_ENROLLMENT_CAPTURE — reminder is informational.
+     */
+    public Set<UUID> findVehicleTeacherAccountIds(UUID operationPlanId) {
+        if (operationPlanId == null) {
+            return Set.of();
+        }
+        return jdbcTemplate.query("""
+                SELECT DISTINCT accompanying.account_id
+                FROM booking_roster_accompanying accompanying
+                JOIN accounts a ON a.id = accompanying.account_id
+                WHERE accompanying.operation_plan_id = ?
+                  AND accompanying.participant_role IN ('TEACHER', 'HOMEROOM_TEACHER')
+                  AND accompanying.roster_status = 'ACTIVE'
+                  AND accompanying.operation_vehicle_id IS NOT NULL
+                  AND accompanying.account_id IS NOT NULL
+                  AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
+                """,
+                (rs, rowNum) -> rs.getObject("account_id", UUID.class),
+                operationPlanId).stream().collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * Sale on booking + lead operator + vehicle teachers for face-enrollment D-N reminders.
+     */
+    public Set<UUID> findFaceEnrollmentReminderRecipients(
+            UUID bookingId,
+            UUID leadOperatorStaffProfileId,
+            UUID operationPlanId) {
+        Set<UUID> recipients = new LinkedHashSet<>();
+        recipients.addAll(findBookingStakeholderAccountIds(bookingId, false, true));
+        if (leadOperatorStaffProfileId != null) {
+            recipients.addAll(findAccountIdsByProfileIds(List.of(leadOperatorStaffProfileId)));
+        }
+        recipients.addAll(findVehicleTeacherAccountIds(operationPlanId));
+        return recipients;
+    }
+
+    /** Active account emails for the given account ids (skips blank / inactive). */
+    public Set<String> findActiveEmailsByAccountIds(Collection<UUID> accountIds) {
+        if (accountIds == null || accountIds.isEmpty()) {
+            return Set.of();
+        }
+        List<UUID> ids = accountIds.stream().filter(id -> id != null).distinct().toList();
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        String placeholders = ids.stream().map(id -> "?").collect(Collectors.joining(", "));
+        return jdbcTemplate.query("""
+                SELECT DISTINCT LOWER(TRIM(a.email)) AS email
+                FROM accounts a
+                WHERE a.id IN (%s)
+                  AND COALESCE(a.status, 'ACTIVE') = 'ACTIVE'
+                  AND a.email IS NOT NULL
+                  AND TRIM(a.email) <> ''
+                """.formatted(placeholders),
+                (rs, rowNum) -> rs.getString("email"),
+                ids.toArray()).stream()
+                .filter(email -> email != null && email.contains("@"))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
 }

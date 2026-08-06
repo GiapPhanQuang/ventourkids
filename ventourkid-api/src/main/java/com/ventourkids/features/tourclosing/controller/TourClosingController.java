@@ -47,9 +47,11 @@ public class TourClosingController {
     @PreAuthorize("hasAnyAuthority('OPERATIONPLAN_VIEW', 'OPERATIONPLAN_MANAGE', 'OPERATIONPLAN_APPROVE') "
             + "or hasAnyRole('TOUR_GUIDE', 'TEACHER', 'SCHOOL_REPRESENTATIVE', 'PARENT')")
     public ResponseEntity<ApiResponse<TourClosingChecklistResponse>> getChecklist(
-            @PathVariable UUID operationPlanId) {
+            @PathVariable UUID operationPlanId,
+            Authentication authentication) {
+        UUID actorId = authentication != null ? resolveAccountId(authentication) : null;
         return ResponseEntity.ok(ApiResponse.success("Tour closing checklist",
-                tourClosingService.getOrCreate(operationPlanId)));
+                tourClosingService.getOrCreate(operationPlanId, actorId)));
     }
 
     @GetMapping("/ready-check")

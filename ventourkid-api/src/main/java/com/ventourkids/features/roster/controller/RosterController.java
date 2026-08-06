@@ -316,7 +316,10 @@ public class RosterController {
         }
         byte[] bytes = templateDownloadService.buildStudentRosterTemplate();
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"ventourkids-roster-template.xlsx\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"ventourkids-roster-template-v3.xlsx\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
+                .header(HttpHeaders.PRAGMA, "no-cache")
                 .contentType(MediaType.parseMediaType(
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(bytes);
@@ -429,7 +432,7 @@ public class RosterController {
         OperationPlan plan = editableRosterPlan(bookingId);
         BookingRosterAccompanying created = accompanyingService.createManual(plan, booking.getSchoolId(),
                 booking.getDesiredTourDate(), req.getParticipantRole(), req.getFullName(), req.getPhone(),
-                req.getAssignedClassName(), req.getOperationVehicleId());
+                req.getEmail(), req.getAssignedClassName(), req.getOperationVehicleId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Accompanying adult added",
                 accompanyingQueryService.toResponse(created)));
     }
@@ -453,8 +456,8 @@ public class RosterController {
         }
         OperationPlan plan = editableRosterPlan(bookingId);
         BookingRosterAccompanying updated = accompanyingService.updateManual(plan.getId(), accompanyingId,
-                req.getParticipantRole(), req.getFullName(), req.getPhone(), req.getAssignedClassName(),
-                req.getOperationVehicleId());
+                req.getParticipantRole(), req.getFullName(), req.getPhone(), req.getEmail(),
+                req.getAssignedClassName(), req.getOperationVehicleId());
         return ResponseEntity.ok(ApiResponse.success("Accompanying adult updated",
                 accompanyingQueryService.toResponse(updated)));
     }

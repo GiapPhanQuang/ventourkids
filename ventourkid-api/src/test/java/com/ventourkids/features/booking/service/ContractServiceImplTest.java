@@ -85,6 +85,7 @@ class ContractServiceImplTest {
         contractService = new ContractServiceImpl(bookingVersionRepository, contractRepository,
                 contractTemplateRepository, bookingRepository, contractStorageService, bookingStateMachine,
                 operationPlanService, contractTemplateService, contractExportService, schoolRepresentativeProfileRepository,
+                Mockito.mock(ContractAmountOcrService.class),
                 REVIEW_THRESHOLD);
     }
 
@@ -370,6 +371,14 @@ class ContractServiceImplTest {
         assertThat(response.status()).isEqualTo(ContractStatus.SIGNED);
     }
 
+    private void withConfirmedAmounts(Contract contract) {
+        contract.setConfirmedTotalAmount(BigDecimal.valueOf(15_000_000));
+        contract.setConfirmedDepositAmount(BigDecimal.valueOf(4_500_000));
+        contract.setConfirmedCurrency("VND");
+        contract.setAmountsConfirmedAt(java.time.Instant.now());
+        contract.setAmountsConfirmedBy(ACTOR_ACCOUNT_ID);
+    }
+
     // === finalizeSignedContract() — UT-ALT-CTR-09/10/11 ===
     /** Kênh OFFLINE: bản ký = trường chấp nhận → PROPOSAL_ACCEPTED rồi TOUR_CONFIRMED (2 history). */
     @Test
@@ -382,7 +391,9 @@ class ContractServiceImplTest {
         contract.setBookingVersion(version);
         contract.setStatus(ContractStatus.SIGNED);
         contract.setSignedDocumentId(DOCUMENT_ID);
+        withConfirmedAmounts(contract);
         when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(contractStorageService.generatePresignedGetUrl(DOCUMENT_ID)).thenReturn("https://s3/presigned");
         when(bookingVersionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -391,6 +402,7 @@ class ContractServiceImplTest {
 
         assertThat(version.getStatus()).isEqualTo(BookingVersionStatus.ACCEPTED);
         assertThat(version.getDecisionSource()).isEqualTo(ProposalDecisionSource.CONTRACT_SIGNED);
+        assertThat(contract.getRevenueRecognizedAt()).isNotNull();
         InOrder inOrder = Mockito.inOrder(bookingStateMachine);
         inOrder.verify(bookingStateMachine).transition(booking, BookingTransitionEvent.PROPOSAL_ACCEPTED,
                 Set.of("SALES_STAFF"), ACTOR_ACCOUNT_ID, null);
@@ -410,7 +422,9 @@ class ContractServiceImplTest {
         contract.setBookingVersion(version);
         contract.setStatus(ContractStatus.SIGNED);
         contract.setSignedDocumentId(DOCUMENT_ID);
+        withConfirmedAmounts(contract);
         when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(contractStorageService.generatePresignedGetUrl(DOCUMENT_ID)).thenReturn("https://s3/presigned");
         when(bookingRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
@@ -438,6 +452,22 @@ class ContractServiceImplTest {
         verify(operationPlanService, never()).ensureForConfirmedBooking(any(), any());
     }
 
+    @Test
+    void finalize_whenAmountsNotConfirmed_shouldThrow() {
+        Booking booking = bookingWithStatus(BookingStatus.ACCEPTED);
+        Contract contract = new Contract();
+        contract.setId(CONTRACT_ID);
+        contract.setBookingVersion(versionOf(booking));
+        contract.setStatus(ContractStatus.SIGNED);
+        contract.setSignedDocumentId(DOCUMENT_ID);
+        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+
+        AppException ex = assertThrows(AppException.class, () ->
+                contractService.finalizeSignedContract(CONTRACT_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID));
+
+        assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_AMOUNTS_REQUIRED");
+    }
+
     /** Retry sau khi booking đã CONFIRMED (vd. notification after-commit lỗi nhưng TX chính ok). */
     @Test
     void finalize_whenBookingAlreadyConfirmed_shouldBeIdempotent() {
@@ -449,13 +479,16 @@ class ContractServiceImplTest {
         contract.setBookingVersion(version);
         contract.setStatus(ContractStatus.SIGNED);
         contract.setSignedDocumentId(DOCUMENT_ID);
+        withConfirmedAmounts(contract);
         when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
+        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(contractStorageService.generatePresignedGetUrl(DOCUMENT_ID)).thenReturn("https://s3/presigned");
 
         contractService.finalizeSignedContract(CONTRACT_ID, SALES_STAFF_PROFILE_ID, ACTOR_ACCOUNT_ID);
 
         verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
         verify(operationPlanService).ensureForConfirmedBooking(booking.getId(), BOOKING_VERSION_ID);
+        assertThat(contract.getRevenueRecognizedAt()).isNotNull();
     }
 
     // === approve()/reject() — duyệt NỘI DUNG trước ký (UT-ALT-CTR-05/06) ===

@@ -95,4 +95,35 @@ class ConsentGateServiceTest {
                 planId, List.of(studentId), AuthorizationScope.FACE_ATTENDANCE))
                 .isTrue();
     }
+
+    @Test
+    void isFaceAttendanceDeclined_trueWhenActiveUnauthorizedRecord() {
+        UUID planId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        AuthorizationRecord declined = new AuthorizationRecord();
+        declined.setAuthorized(false);
+        when(authorizationRecordRepository.findActive(
+                planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(java.util.Optional.of(declined));
+
+        assertThat(consentGateService.isFaceAttendanceDeclined(planId, studentId)).isTrue();
+    }
+
+    @Test
+    void isFaceAttendanceDeclined_falseWhenAuthorizedOrMissing() {
+        UUID planId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        AuthorizationRecord granted = new AuthorizationRecord();
+        granted.setAuthorized(true);
+        when(authorizationRecordRepository.findActive(
+                planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(java.util.Optional.of(granted));
+
+        assertThat(consentGateService.isFaceAttendanceDeclined(planId, studentId)).isFalse();
+
+        when(authorizationRecordRepository.findActive(
+                planId, studentId, AuthorizationScope.FACE_ATTENDANCE))
+                .thenReturn(java.util.Optional.empty());
+        assertThat(consentGateService.isFaceAttendanceDeclined(planId, studentId)).isFalse();
+    }
 }
