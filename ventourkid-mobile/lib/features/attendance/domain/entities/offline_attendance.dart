@@ -382,6 +382,7 @@ class AttendanceStudent {
     this.classId,
     this.className,
     this.operationVehicleId,
+    this.vehicleLabel,
   });
 
   final String rosterStudentId;
@@ -392,6 +393,8 @@ class AttendanceStudent {
   final String? classId;
   final String? className;
   final String? operationVehicleId;
+  /// Biển số / nhãn xe từ API (plate · externalLabel).
+  final String? vehicleLabel;
 
   factory AttendanceStudent.fromJson(Map<String, dynamic> json) {
     return AttendanceStudent(
@@ -403,6 +406,7 @@ class AttendanceStudent {
       classId: json['classId']?.toString(),
       className: json['className']?.toString(),
       operationVehicleId: json['operationVehicleId']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
     );
   }
 
@@ -416,6 +420,7 @@ class AttendanceStudent {
       'classId': classId,
       'className': className,
       'operationVehicleId': operationVehicleId,
+      'vehicleLabel': vehicleLabel,
     };
   }
 }

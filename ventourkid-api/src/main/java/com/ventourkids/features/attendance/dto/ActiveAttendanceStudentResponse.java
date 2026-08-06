@@ -11,6 +11,7 @@ public record ActiveAttendanceStudentResponse(
         String gender,
         UUID classId,
         String className,
-        UUID operationVehicleId
+        UUID operationVehicleId,
+        String vehicleLabel
 ) {
 }

@@ -125,7 +125,8 @@ class AttendanceSessionControllerTest {
                 "M",
                 UUID.randomUUID(),
                 "3A",
-                vehicleId);
+                vehicleId,
+                "Xe số 01 · 30G-505.18");
         when(attendanceSessionService.listActiveTourStudents(actorId, tourId, vehicleId)).thenReturn(List.of(student));
 
         ApiResponse<List<ActiveAttendanceStudentResponse>> response =

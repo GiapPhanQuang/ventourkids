@@ -1676,7 +1676,7 @@ class _NestedPlanItemTile extends StatelessWidget {
                   fontSize: 11,
                 ),
               ),
-              if (item.required && !isVehicleInspection) ...[
+              if (item.required) ...[
                 const SizedBox(width: 8),
                 const Text(
                   '· Bắt buộc',

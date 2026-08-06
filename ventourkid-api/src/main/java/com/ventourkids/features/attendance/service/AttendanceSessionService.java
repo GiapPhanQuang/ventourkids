@@ -359,9 +359,20 @@ public class AttendanceSessionService {
                     brs.gender,
                     %s,
                     brs.class_name,
-                    ovr.operation_vehicle_id
+                    ovr.operation_vehicle_id,
+                    CASE
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                            THEN TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label)
+                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
+                    END AS vehicle_label
                 FROM booking_roster_students brs
                 %s
+                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   %s
@@ -379,7 +390,8 @@ public class AttendanceSessionService {
                         rs.getString("gender"),
                         rs.getObject("class_id", UUID.class),
                         rs.getString("class_name"),
-                        rs.getObject("operation_vehicle_id", UUID.class)),
+                        rs.getObject("operation_vehicle_id", UUID.class),
+                        rs.getString("vehicle_label")),
                 args.toArray());
     }
 
@@ -421,7 +433,16 @@ public class AttendanceSessionService {
         ensureManagedTourInPrepWindow(actorId, tourId);
         List<ActiveAttendanceItineraryVehicleResponse> myVehicles = jdbcTemplate.query("""
                 SELECT ov.id,
-                       COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS label
+                       CASE
+                       WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                            AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                           THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
+                       WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                           THEN TRIM(ov.plate_number)
+                       WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                           THEN TRIM(ov.external_label)
+                       ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
+                   END AS label
                 FROM operation_vehicles ov
                 WHERE ov.operation_plan_id = ?
                   AND (
@@ -541,7 +562,16 @@ public class AttendanceSessionService {
                     oc.name AS checkpoint_name,
                     oc.kind AS checkpoint_kind,
                     i.operation_vehicle_id,
-                    COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS vehicle_label,
+                    CASE
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                            THEN TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label)
+                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
+                    END AS vehicle_label,
                     i.title,
                     i.required,
                     i.planned_start,

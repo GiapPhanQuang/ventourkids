@@ -947,9 +947,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
             'checkpointLabel':
                 '${checkpoint.sortOrder + 1}. ${checkpoint.name} (${checkpoint.kind})',
           'vehicleId': vehicleId,
-          'vehicleLabel': vehicleId.length >= 8
-              ? 'Xe ${vehicleId.substring(0, 8)}'
-              : 'Xe $vehicleId',
+          'vehicleLabel': _vehicleDisplayLabel(vehicleId),
         },
       ).toString(),
     );
@@ -1187,6 +1185,21 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     return ids;
   }
 
+  String _vehicleDisplayLabel(String vehicleId) {
+    for (final student in _students) {
+      if (student.operationVehicleId == vehicleId) {
+        final label = student.vehicleLabel?.trim();
+        if (label != null && label.isNotEmpty) {
+          return label;
+        }
+      }
+    }
+    if (vehicleId.length >= 8) {
+      return 'Xe ${vehicleId.substring(0, 8)}';
+    }
+    return 'Xe $vehicleId';
+  }
+
   @override
   Widget build(BuildContext context) {
     AttendanceTour? selectedTour;
@@ -1369,7 +1382,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 (vehicleId) => DropdownMenuItem(
                                   value: vehicleId,
                                   child: Text(
-                                    'Xe ${vehicleId.substring(0, 8)}',
+                                    _vehicleDisplayLabel(vehicleId),
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),

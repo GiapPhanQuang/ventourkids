@@ -997,7 +997,8 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                         inspection.setOperationPlanId(plan.getId());
                         inspection.setItemKind(KIND_VEHICLE_INSPECTION);
                         inspection.setAnchorCheckpointId(pickup.getId());
-                        inspection.setRequired(false);
+                        // Gate mở điểm danh PICKUP: AttendanceSessionService.ensureRequiredVehicleInspectionConfirmed
+                        inspection.setRequired(true);
                         inspection.setTitle("Giáo viên kiểm tra tình trạng xe");
                         inspection.setPlannedStart(pickup.getPlannedStart());
                         inspection.setSortOrder(-1);
