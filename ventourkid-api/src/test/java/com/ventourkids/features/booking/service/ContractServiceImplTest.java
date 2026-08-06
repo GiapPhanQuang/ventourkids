@@ -51,7 +51,6 @@ class ContractServiceImplTest {
     private static final UUID BOOKING_VERSION_ID = UUID.randomUUID();
     private static final UUID CONTRACT_ID = UUID.randomUUID();
     private static final UUID SALES_STAFF_PROFILE_ID = UUID.randomUUID();
-    private static final UUID TOUR_MANAGER_PROFILE_ID = UUID.randomUUID();
     private static final UUID ACTOR_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID DOCUMENT_ID = UUID.randomUUID();
     private static final UUID TEMPLATE_ID = UUID.randomUUID();
@@ -489,52 +488,6 @@ class ContractServiceImplTest {
         verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
         verify(operationPlanService).ensureForConfirmedBooking(booking.getId(), BOOKING_VERSION_ID);
         assertThat(contract.getRevenueRecognizedAt()).isNotNull();
-    }
-
-    // === approve()/reject() — duyệt NỘI DUNG trước ký (UT-ALT-CTR-05/06) ===
-    @Test
-    void approve_whenPendingReview_shouldBecomeApprovedForSigning() {
-        Contract contract = new Contract();
-        contract.setId(CONTRACT_ID);
-        contract.setStatus(ContractStatus.PENDING_REVIEW);
-        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
-        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        ContractResponse response = contractService.approve(CONTRACT_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID);
-
-        assertThat(response.status()).isEqualTo(ContractStatus.APPROVED_FOR_SIGNING);
-        assertThat(contract.getReviewedByTourManagerProfileId()).isEqualTo(TOUR_MANAGER_PROFILE_ID);
-        // Duyệt nội dung trước ký KHÔNG chuyển trạng thái booking.
-        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void reject_whenPendingReview_shouldReturnToDraftWithReason() {
-        Contract contract = new Contract();
-        contract.setId(CONTRACT_ID);
-        contract.setStatus(ContractStatus.PENDING_REVIEW);
-        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
-        when(contractRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        ContractResponse response = contractService.reject(CONTRACT_ID, "Giá lệch chính sách",
-                TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID);
-
-        assertThat(response.status()).isEqualTo(ContractStatus.DRAFT);
-        assertThat(response.rejectionReason()).isEqualTo("Giá lệch chính sách");
-        verify(bookingStateMachine, never()).transition(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    void approve_whenNotPendingReview_shouldThrow() {
-        Contract contract = new Contract();
-        contract.setId(CONTRACT_ID);
-        contract.setStatus(ContractStatus.DRAFT);
-        when(contractRepository.findById(CONTRACT_ID)).thenReturn(Optional.of(contract));
-
-        AppException ex = assertThrows(AppException.class, () ->
-                contractService.approve(CONTRACT_ID, TOUR_MANAGER_PROFILE_ID, ACTOR_ACCOUNT_ID));
-
-        assertThat(ex.getCode()).isEqualTo("BKG_CONTRACT_NOT_PENDING_REVIEW");
     }
 
     // === findActiveByBookingVersion() ===

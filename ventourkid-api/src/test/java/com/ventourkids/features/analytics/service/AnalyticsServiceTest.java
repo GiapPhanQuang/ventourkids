@@ -9,6 +9,7 @@ import com.ventourkids.features.booking.entity.BookingStatus;
 import com.ventourkids.features.booking.entity.Contract;
 import com.ventourkids.features.booking.repository.BookingRepository;
 import com.ventourkids.features.booking.repository.ContractRepository;
+import com.ventourkids.features.incident.repository.IncidentReportRepository;
 import com.ventourkids.features.tourclosing.entity.TourClosingChecklist;
 import com.ventourkids.features.tourclosing.repository.TourClosingChecklistRepository;
 import com.ventourkids.management.operationplan.entity.OperationPlan;
@@ -47,6 +48,7 @@ class AnalyticsServiceTest {
     @Mock OperationPlanRepository operationPlanRepository;
     @Mock TourPackageRepository tourPackageRepository;
     @Mock TourClosingChecklistRepository checklistRepository;
+    @Mock IncidentReportRepository incidentReportRepository;
 
     private AnalyticsService service;
 
@@ -57,7 +59,8 @@ class AnalyticsServiceTest {
                 bookingRepository,
                 operationPlanRepository,
                 tourPackageRepository,
-                checklistRepository);
+                checklistRepository,
+                incidentReportRepository);
     }
 
     @Test
@@ -88,7 +91,6 @@ class AnalyticsServiceTest {
     void tourStatus_salesReturnsBookingsOnly() {
         when(bookingRepository.findAll()).thenReturn(List.of(
                 booking(null, BookingStatus.CONFIRMED, LocalDate.of(2026, 3, 1), null)));
-        when(operationPlanRepository.findAll()).thenReturn(List.of());
 
         TourStatusAnalyticsResponse response = service.tourStatus(
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), AnalyticsScope.sales(null));
