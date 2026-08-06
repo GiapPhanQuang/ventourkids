@@ -96,9 +96,9 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: assets/branding/mobile_logo.png
-  adaptive_icon_background: "#DBEAFE"
-  adaptive_icon_foreground: assets/branding/mobile_logo.png
+  image_path: assets/branding/mobile_logo_launcher.png
+  adaptive_icon_background: "#F8F5F0"
+  adaptive_icon_foreground: assets/branding/mobile_logo_launcher.png
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -115,7 +115,7 @@ flutter:
     - assets/i18n/vi.json
     - assets/i18n/en.json
     - assets/i18n/ko.json
-    - assets/branding/mobile_logo.png
+    - assets/branding/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

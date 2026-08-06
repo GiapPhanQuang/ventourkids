@@ -3,10 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_bootstrap_splash.dart';
 import '../../../../shared/widgets/brand_logo.dart';
-
-const authScenicImage =
-    'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80';
 
 class AuthViewport extends StatelessWidget {
   const AuthViewport({required this.child, super.key});
@@ -24,6 +22,89 @@ class AuthViewport extends StatelessWidget {
   }
 }
 
+/// Soft sky travel backdrop — matches splash, no dark stock photo.
+class AuthSkyBackground extends StatelessWidget {
+  const AuthSkyBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppBootstrapSplash.skyTop,
+                AppBootstrapSplash.skyMid,
+                Color(0xFFE0F2FE),
+                AppBootstrapSplash.sea,
+              ],
+              stops: [0.0, 0.35, 0.72, 1.0],
+            ),
+          ),
+        ),
+        // Soft light blobs — atmosphere without clutter.
+        Positioned(
+          top: -48,
+          right: -36,
+          child: _GlowOrb(
+            diameter: 180,
+            color: Colors.white.withValues(alpha: 0.45),
+          ),
+        ),
+        Positioned(
+          top: 120,
+          left: -64,
+          child: _GlowOrb(
+            diameter: 160,
+            color: AppTheme.primary.withValues(alpha: 0.10),
+          ),
+        ),
+        Positioned(
+          bottom: 80,
+          right: -40,
+          child: _GlowOrb(
+            diameter: 200,
+            color: const Color(0xFF38BDF8).withValues(alpha: 0.18),
+          ),
+        ),
+        Positioned(
+          bottom: -20,
+          left: 40,
+          child: _GlowOrb(
+            diameter: 120,
+            color: Colors.white.withValues(alpha: 0.35),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GlowOrb extends StatelessWidget {
+  const _GlowOrb({required this.diameter, required this.color});
+
+  final double diameter;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: diameter,
+        height: diameter,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
 class AuthMediaScaffold extends StatelessWidget {
   const AuthMediaScaffold({required this.child, super.key});
 
@@ -31,21 +112,19 @@ class AuthMediaScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.network(
-            authScenicImage,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) =>
-                const ColoredBox(color: AppTheme.primary),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(color: Color(0x66000000)),
-          ),
-          SafeArea(child: child),
-        ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Scaffold(
+        backgroundColor: AppBootstrapSplash.skyTop,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const AuthSkyBackground(),
+            SafeArea(child: child),
+          ],
+        ),
       ),
     );
   }
@@ -65,14 +144,20 @@ class AuthBrandHero extends StatelessWidget {
         Container(
           width: 120,
           height: 120,
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: AppTheme.shadowMd,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primary.withValues(alpha: 0.16),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
           ),
-          child: const Center(
-            child: BrandLogo(size: 104),
+          child: const ClipOval(
+            child: BrandLogo(size: 108),
           ),
         ),
         const SizedBox(height: 14),
@@ -82,7 +167,7 @@ class AuthBrandHero extends StatelessWidget {
             subtitle,
             textAlign: TextAlign.center,
             style: textTheme.bodyMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.92),
+              color: AppBootstrapSplash.inkSoft.withValues(alpha: 0.78),
               height: 1.45,
               fontWeight: FontWeight.w600,
             ),
@@ -102,30 +187,25 @@ class AuthHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 36, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 28, 16, 20),
       decoration: const BoxDecoration(
-        image: DecorationImage(
-          image: NetworkImage(authScenicImage),
-          fit: BoxFit.cover,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppBootstrapSplash.skyTop,
+            AppBootstrapSplash.skyMid,
+            Color(0xFFE0F2FE),
+          ],
         ),
         borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(24),
-          bottomRight: Radius.circular(24),
+          bottomLeft: Radius.circular(28),
+          bottomRight: Radius.circular(28),
         ),
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.34),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: SafeArea(
-            bottom: false,
-            child: AuthBrandHero(subtitle: subtitle),
-          ),
-        ),
+      child: SafeArea(
+        bottom: false,
+        child: AuthBrandHero(subtitle: subtitle),
       ),
     );
   }
@@ -199,14 +279,14 @@ class AuthFormCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.38)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.24),
-            blurRadius: 30,
-            offset: const Offset(0, 18),
+            color: AppTheme.ink.withValues(alpha: 0.10),
+            blurRadius: 28,
+            offset: const Offset(0, 14),
           ),
         ],
       ),
@@ -487,7 +567,7 @@ class AuthSocialButton extends StatelessWidget {
         foregroundColor: AppTheme.ink,
         backgroundColor: Colors.white,
         minimumSize: const Size(48, 50),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.9)),
+        side: const BorderSide(color: AppTheme.neutral200),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.radiusPill),
         ),
@@ -528,18 +608,18 @@ class AuthDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.32))),
+        const Expanded(child: Divider(color: AppTheme.neutral200)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.78),
+              color: AppTheme.neutral500,
               fontWeight: FontWeight.w800,
             ),
           ),
         ),
-        Expanded(child: Divider(color: Colors.white.withValues(alpha: 0.32))),
+        const Expanded(child: Divider(color: AppTheme.neutral200)),
       ],
     );
   }
@@ -555,14 +635,18 @@ class TrustNote extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.security, size: 16, color: AppTheme.primaryLight),
+        Icon(
+          Icons.security,
+          size: 16,
+          color: AppTheme.primary.withValues(alpha: 0.85),
+        ),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
             text,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.82),
+              color: AppBootstrapSplash.inkSoft.withValues(alpha: 0.72),
               height: 1.45,
             ),
           ),

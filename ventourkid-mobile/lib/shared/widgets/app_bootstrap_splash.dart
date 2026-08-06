@@ -72,10 +72,10 @@ class _AppBootstrapSplashState extends State<AppBootstrapSplash>
                   Container(
                     width: 220,
                     height: 220,
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(28),
+                      shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
                           color: AppTheme.primary.withValues(alpha: 0.16),
@@ -84,8 +84,9 @@ class _AppBootstrapSplashState extends State<AppBootstrapSplash>
                         ),
                       ],
                     ),
-                    child: const Center(
-                      child: BrandLogo(size: 196),
+                    // Square box + contain keeps 1:1; ClipOval only masks corners.
+                    child: const ClipOval(
+                      child: BrandLogo(size: 204),
                     ),
                   ),
                   const SizedBox(height: 18),

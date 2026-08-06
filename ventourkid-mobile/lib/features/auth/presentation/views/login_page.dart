@@ -145,7 +145,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     Text(
                       'Đăng nhập',
                       style: textTheme.headlineSmall?.copyWith(
-                        color: Colors.white,
+                        color: AppTheme.ink,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -153,7 +153,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     Text(
                       'Truy cập thông tin tour, điểm danh và thông báo an toàn.',
                       style: textTheme.bodyMedium?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.78),
+                        color: AppTheme.onSurfaceVariant,
                         height: 1.45,
                       ),
                     ),
@@ -167,7 +167,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       textInputAction: TextInputAction.next,
                       errorText: _visibleError('account', _accountError),
                       onChanged: (_) => _touch('account'),
-                      lightOnGlass: true,
                     ),
                     const SizedBox(height: 16),
                     AuthField(
@@ -179,7 +178,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       textInputAction: TextInputAction.done,
                       errorText: _visibleError('password', _passwordError),
                       onChanged: (_) => _touch('password'),
-                      lightOnGlass: true,
                       suffix: IconButton(
                         tooltip: _obscurePassword
                             ? 'Hiện mật khẩu'
@@ -205,8 +203,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           children: [
                             Checkbox(
                               value: _rememberMe,
-                              side: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.45),
+                              side: const BorderSide(
+                                color: AppTheme.neutral300,
                               ),
                               activeColor: AppTheme.cta,
                               checkColor: Colors.white,
@@ -217,7 +215,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             Text(
                               'Ghi nhớ đăng nhập',
                               style: textTheme.bodySmall?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.78),
+                                color: AppTheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -233,7 +231,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       Text(
                         authState.errorMessage!,
                         style: textTheme.bodySmall?.copyWith(
-                          color: const Color(0xFFFECACA),
+                          color: AppTheme.accentRed,
                         ),
                       ),
                       const SizedBox(height: 8),
