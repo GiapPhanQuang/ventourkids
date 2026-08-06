@@ -26,8 +26,14 @@ import {
 import { bookingStatusLabel } from '../../constants'
 import ConsentStatusPanel from '../../../operation-plan/components/ConsentStatusPanel'
 import PostTourFeedbackPanel from './PostTourFeedbackPanel'
+import SchoolRepPrepProgressCard from '../../components/schoolRep/SchoolRepPrepProgressCard'
 
-const TABS = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử', 'Đánh giá sau tour']
+function buildTabs(hasOperationPlan) {
+  const tabs = ['Thông tin', 'Đề xuất', 'Hợp đồng', 'Lịch sử']
+  if (hasOperationPlan) tabs.splice(1, 0, 'Kế hoạch vận hành')
+  tabs.push('Đánh giá sau tour')
+  return tabs
+}
 
 function BookingDetailPage() {
   const { id } = useParams()
@@ -37,7 +43,7 @@ function BookingDetailPage() {
   const [versions, setVersions] = useState([])
   const [contract, setContract] = useState(null)
   const [history, setHistory] = useState([])
-  const [tab, setTab] = useState(TABS[0])
+  const [tab, setTab] = useState('Thông tin')
   const [loading, setLoading] = useState(true)
   const [uploadingContract, setUploadingContract] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -167,6 +173,11 @@ function BookingDetailPage() {
     operationPlan &&
     !operationPlan.schoolRosterConfirmedAt
 
+  const hasOperationPlan = Boolean(
+    operationPlan && ['CONFIRMED', 'ONGOING', 'COMPLETED'].includes(booking.status),
+  )
+  const tabs = buildTabs(hasOperationPlan)
+
   return (
     <>
       <PageHeader
@@ -200,11 +211,14 @@ function BookingDetailPage() {
         <ConsentStatusPanel plan={operationPlan} schoolView />
       ) : null}
 
-      <Tabs tabs={TABS} active={tab} onChange={setTab} />
+      <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
       <div className="mt-6">
         {tab === 'Thông tin' && (
           <div className="grid gap-4 sm:grid-cols-2">
+            {hasOperationPlan ? (
+              <SchoolRepPrepProgressCard plan={operationPlan} bookingId={booking.id} />
+            ) : null}
             <Card>
               <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-neutral-400">
                 <PackageOpen size={13} /> Gói chuyến tham quan
@@ -267,6 +281,20 @@ function BookingDetailPage() {
             </Card>
           </div>
         )}
+
+        {tab === 'Kế hoạch vận hành' && hasOperationPlan ? (
+          <div className="space-y-4">
+            <SchoolRepPrepProgressCard plan={operationPlan} bookingId={booking.id} compact />
+            <Card>
+              <p className="text-sm text-neutral-600">
+                Xem lịch trình chi tiết, phương tiện, hướng dẫn viên và tiến độ chuẩn bị đầy đủ trên trang kế hoạch vận hành.
+              </p>
+              <div className="mt-4">
+                <Button to={`/school-rep/bookings/${booking.id}/plan`}>Mở kế hoạch vận hành</Button>
+              </div>
+            </Card>
+          </div>
+        ) : null}
 
         {tab === 'Đề xuất' && (
           <div className="space-y-4">

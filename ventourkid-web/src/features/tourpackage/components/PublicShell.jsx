@@ -38,7 +38,7 @@ function PublicShell({ children, bare = false }) {
                 to="/dashboard"
                 className="ml-1 rounded-full bg-neutral-950 px-4 py-2.5 text-sm font-medium !text-white transition hover:bg-neutral-800"
               >
-                Trang quản lý
+                Vào dashboard
               </Link>
             ) : (
               <Link

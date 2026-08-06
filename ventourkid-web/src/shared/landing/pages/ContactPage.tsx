@@ -81,7 +81,7 @@ function ContactPage() {
         <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/25 to-black/55" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_22%,rgba(255,255,255,0.16),transparent_30%),linear-gradient(90deg,rgba(0,0,0,0.18),transparent_42%,rgba(0,0,0,0.12))]" />
 
-        <MarketingHeroHeader activeHref="/contact" ctaLabel="Xem gói tour" ctaHref="/tour-packages" />
+        <MarketingHeroHeader activeHref="/contact" />
 
         <motion.div
           className="relative z-10 mx-auto flex max-w-[1100px] flex-col justify-end px-5 pb-16 pt-20 sm:pb-20 sm:pt-24"
