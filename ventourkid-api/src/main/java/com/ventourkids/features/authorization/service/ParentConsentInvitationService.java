@@ -7,6 +7,7 @@ import com.ventourkids.common.util.HashUtils;
 import com.ventourkids.features.authorization.dto.AuthorizationRecordResponse;
 import com.ventourkids.features.authorization.dto.ConsentPackageRequest;
 import com.ventourkids.features.authorization.dto.PublicConsentSubmitRequest;
+import com.ventourkids.features.authorization.entity.AuthorizationScope;
 import com.ventourkids.features.authorization.event.ConsentDeliveryRequestedEvent;
 import com.ventourkids.features.identity.config.AuthProperties;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
@@ -58,19 +59,22 @@ public class ParentConsentInvitationService {
     private final SecureRandom random = new SecureRandom();
     private final ConsentConfigurationService consentConfigurationService;
     private final FaceConsentDeadlinePolicy consentDeadlinePolicy;
+    private final ConsentGateService consentGateService;
 
     public ParentConsentInvitationService(OperationPlanRepository planRepository,
             BookingRosterStudentRepository studentRepository, AuthorizationRecordService authorizationService,
             JdbcTemplate jdbc, ObjectMapper objectMapper, StringRedisTemplate redis, AuthProperties authProperties,
             SmsClient smsClient, ApplicationEventPublisher eventPublisher,
             ConsentConfigurationService consentConfigurationService,
-            FaceConsentDeadlinePolicy consentDeadlinePolicy) {
+            FaceConsentDeadlinePolicy consentDeadlinePolicy,
+            ConsentGateService consentGateService) {
         this.planRepository = planRepository; this.studentRepository = studentRepository;
         this.authorizationService = authorizationService; this.jdbc = jdbc; this.objectMapper = objectMapper;
         this.redis = redis; this.authProperties = authProperties;
         this.smsClient = smsClient; this.eventPublisher = eventPublisher;
         this.consentConfigurationService = consentConfigurationService;
         this.consentDeadlinePolicy = consentDeadlinePolicy;
+        this.consentGateService = consentGateService;
     }
 
     @Transactional
@@ -107,11 +111,17 @@ public class ParentConsentInvitationService {
                     "One or more selected students are not active members of this roster", HttpStatus.UNPROCESSABLE_ENTITY);
         }
         int linksCreated = 0;
+        int queued = 0;
+        int skippedAlreadyConfirmed = 0;
         String tourName = tourName(planId);
         for (BookingRosterStudent student : students) {
             ResolvedLink resolved = findOrCreateLink(planId, student);
             LinkRow link = resolved.link();
             if (resolved.created()) linksCreated++;
+            if (isAlreadyConfirmed(planId, student.getId(), link.attrs())) {
+                skippedAlreadyConfirmed++;
+                continue;
+            }
             String rawToken = token();
             String url = publicBaseUrl + "/consent/" + rawToken;
             Map<String, Object> patch = new LinkedHashMap<>();
@@ -122,14 +132,16 @@ public class ParentConsentInvitationService {
             updateAttrs(link.id(), patch);
             eventPublisher.publishEvent(new ConsentDeliveryRequestedEvent(link.id(), link.accountId(), student.getId(),
                     planId, student.getParentEmail(), student.getParentPhone(), student.getFullName(), tourName, url));
+            queued++;
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("version", request.version());
         result.put("totalStudents", students.size());
-        result.put("queued", students.size());
+        result.put("queued", queued);
         result.put("sent", 0);
         result.put("linksCreated", linksCreated);
         result.put("skippedWithoutParentLink", 0);
+        result.put("skippedAlreadyConfirmed", skippedAlreadyConfirmed);
         return result;
     }
 
@@ -233,14 +245,25 @@ public class ParentConsentInvitationService {
         return result;
     }
 
+    private boolean isAlreadyConfirmed(UUID planId, UUID rosterStudentId, Map<String, Object> linkAttrs) {
+        if ("CONFIRMED".equals(String.valueOf(linkAttrs.getOrDefault("consentStatus", "PENDING")))) {
+            return true;
+        }
+        return consentGateService.isAuthorized(planId, rosterStudentId, AuthorizationScope.FACE_ATTENDANCE);
+    }
+
     private ResolvedLink findOrCreateLink(UUID planId, BookingRosterStudent student) {
         List<LinkRow> links = jdbc.query("""
-                SELECT pl.id, COALESCE(up.account_id,pl.parent_user_id) account_id FROM parent_links pl
+                SELECT pl.id, COALESCE(up.account_id,pl.parent_user_id) account_id, pl.attrs FROM parent_links pl
                 LEFT JOIN user_profiles up ON up.id=pl.parent_profile_id
                 WHERE pl.operation_plan_id=? AND pl.roster_student_id=? AND pl.link_type='TRIP' AND pl.status='ACTIVE'
                 ORDER BY CASE WHEN COALESCE(up.account_id,pl.parent_user_id) IS NULL THEN 1 ELSE 0 END, pl.updated_at DESC
                 LIMIT 1
-                """, (rs,n)->new LinkRow(rs.getObject("id",UUID.class),rs.getObject("account_id",UUID.class)), planId, student.getId());
+                """, (rs, n) -> new LinkRow(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("account_id", UUID.class),
+                        readMap(rs.getString("attrs"))),
+                planId, student.getId());
         if (!links.isEmpty()) return new ResolvedLink(links.get(0), false);
 
         UUID linkId = UUID.randomUUID();
@@ -250,7 +273,7 @@ public class ParentConsentInvitationService {
                      student_display_name, linked_at, verified_by_system, attrs, created_at, updated_at)
                 VALUES (?, 'TRIP', ?, ?, ?, 'ACTIVE', ?, now(), false, '{}'::jsonb, now(), now())
                 """, linkId, student.getId(), planId, student.getSchoolId(), student.getFullName());
-        return new ResolvedLink(new LinkRow(linkId, null), true);
+        return new ResolvedLink(new LinkRow(linkId, null, Map.of()), true);
     }
 
     private PublicLink requireLink(String token) {
@@ -303,7 +326,7 @@ public class ParentConsentInvitationService {
     private String token(){byte[] b=new byte[32];random.nextBytes(b);return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}
     private String otp(){int length=authProperties.otp().length(),bound=(int)Math.pow(10,length),floor=bound/10;return String.valueOf(floor+random.nextInt(bound-floor));}
     private Object value(String s){return s==null?"":s;}
-    private record LinkRow(UUID id,UUID accountId){}
+    private record LinkRow(UUID id, UUID accountId, Map<String, Object> attrs) {}
     private record ResolvedLink(LinkRow link, boolean created){}
     private record PublicLink(UUID linkId,UUID planId,UUID studentId,UUID accountId,String studentName,String phone,String phoneMasked,String tourName,String status,Map<String,Object> snapshot){}
 }
