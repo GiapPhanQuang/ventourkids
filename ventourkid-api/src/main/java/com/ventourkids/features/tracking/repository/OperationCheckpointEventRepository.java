@@ -12,4 +12,7 @@ import java.util.UUID;
 public interface OperationCheckpointEventRepository extends JpaRepository<OperationCheckpointEvent, UUID> {
     List<OperationCheckpointEvent> findByJourneyId(UUID journeyId);
     Optional<OperationCheckpointEvent> findByIdempotencyKey(String idempotencyKey);
+    boolean existsByIdempotencyKey(String idempotencyKey);
+    Optional<OperationCheckpointEvent> findByJourneyIdAndCheckpointIdAndEventType(
+            UUID journeyId, UUID checkpointId, String eventType);
 }

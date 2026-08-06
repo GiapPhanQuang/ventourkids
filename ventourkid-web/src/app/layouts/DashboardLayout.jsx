@@ -58,6 +58,8 @@ import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
+import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
+import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined'
 import { toast } from 'sonner'
 
 import { useAuthStore } from '../../features/auth/store/authStore'
@@ -72,22 +74,29 @@ const schoolNavSections = [
     label: 'Tổng quan',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_SCHOOL_VIEW },
-      { label: 'Lịch trình', path: '/schedule', icon: CalendarMonthOutlinedIcon, permission: PERMISSIONS.TOUR_VIEW },
     ],
   },
   {
-    label: 'Quản lý tour',
+    label: 'Tour & Booking',
     items: [
-      { label: 'Yêu cầu tham quan', path: '/tour-requests', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
+      { label: 'Danh sách booking', path: '/school-rep/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.TOUR_REQUEST_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
+      { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
     ],
   },
   {
     label: 'Dữ liệu',
     items: [
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
-      { label: 'Hồ sơ & chấp thuận', path: '/documents', icon: FolderSharedOutlinedIcon, permission: PERMISSIONS.DOCUMENT_REVIEW },
-      { label: 'Giáo viên & giám sát', path: '/teachers', icon: SupervisorAccountOutlinedIcon, permission: PERMISSIONS.TEACHER_VIEW },
+    ],
+  },
+  {
+    label: 'Khám phá',
+    items: [
+      { label: 'Trang chủ', path: '/home', icon: HomeOutlinedIcon },
+      { label: 'Gói tour', path: '/tour-packages', icon: CardTravelOutlinedIcon },
+      { label: 'Tin tức', path: '/blog', icon: ArticleOutlinedIcon },
+      { label: 'Liên hệ', path: '/contact', icon: ContactMailOutlinedIcon },
     ],
   },
   {
@@ -97,9 +106,8 @@ const schoolNavSections = [
     ],
   },
   {
-    label: 'Hệ thống',
+    label: 'Tài khoản',
     items: [
-      { label: 'Tin nhắn', path: '/messages', icon: ChatBubbleOutlineOutlinedIcon, permission: PERMISSIONS.MESSAGE_VIEW },
       { label: 'Hồ sơ trường', path: '/profile', icon: AccountBalanceOutlinedIcon },
     ],
   },
@@ -127,7 +135,6 @@ const adminNavSections = [
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
-      { label: 'Phân tích', path: '/tour-manager/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Thiết bị GPS', path: '/management/gps-devices', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.GPS_DEVICE_MANAGE },
       { label: 'Gan thiet bi GPS', path: '/operations/gps-assignments', icon: GpsFixedOutlinedIcon, permission: PERMISSIONS.TRACKING_ASSIGN },
@@ -171,11 +178,11 @@ const staffNavSections = [
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: DashboardOutlinedIcon, permission: PERMISSIONS.DASHBOARD_STAFF_VIEW },
       { label: 'Booking cần xử lý', path: '/sales/bookings', icon: FactCheckOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW },
-      { label: 'Phân tích', path: '/sales/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW },
+      { label: 'Phân tích', path: '/sales/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.BOOKING_VIEW, roles: [USER_ROLES.SALES_STAFF] },
       { label: 'Kế hoạch vận hành', path: '/operator/operation-plans', icon: AssignmentOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
       { label: 'Duyệt kế hoạch vận hành', path: '/tour-manager/operation-plans', icon: TaskAltOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_APPROVE },
       { label: 'Báo cáo sau tour', path: '/tour-manager/post-tour-reports', icon: FlagOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
-      { label: 'Phân tích', path: '/tour-manager/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW },
+      { label: 'Phân tích', path: '/tour-manager/analytics', icon: InsightsOutlinedIcon, permission: PERMISSIONS.OPERATIONPLAN_VIEW, roles: [USER_ROLES.TOUR_MANAGER] },
       { label: 'Danh sách học sinh', path: '/students', icon: PersonOutlineOutlinedIcon, permission: PERMISSIONS.ROSTER_VIEW },
       { label: 'Theo dõi Live', path: '/tracking', icon: LocationOnOutlinedIcon, permission: PERMISSIONS.TRACKING_VIEW },
       { label: 'Livestream', path: '/operations/live', icon: LiveTvOutlinedIcon, permission: PERMISSIONS.LIVESTREAM_VIEW },
@@ -336,6 +343,39 @@ function SidebarContent({ onNavigate, user }) {
                     >
                       <ListItemIcon sx={{ color: 'inherit', minWidth: 38 }}><Icon fontSize="small" /></ListItemIcon>
                       <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13, fontWeight: 600 }} />
+                    </ListItemButton>
+                  )
+                }
+
+                if (item.external) {
+                  return (
+                    <ListItemButton
+                      key={itemKey}
+                      component="a"
+                      href={item.path}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={onNavigate}
+                      sx={{
+                        borderLeft: '3px solid transparent',
+                        borderRadius: 1,
+                        color: '#BAC8DC',
+                        mb: 0.25,
+                        minHeight: 42,
+                        px: 1.75,
+                        '&:hover': { bgcolor: 'rgba(144,205,244,.08)', color: '#FFFFFF' },
+                      }}
+                    >
+                      <ListItemIcon sx={{ color: 'inherit', minWidth: 38 }}><Icon fontSize="small" /></ListItemIcon>
+                      <ListItemText
+                        primary={(
+                          <Box component="span" sx={{ alignItems: 'center', display: 'inline-flex', gap: 0.5 }}>
+                            {item.label}
+                            <OpenInNewOutlinedIcon sx={{ fontSize: 13, opacity: 0.65 }} />
+                          </Box>
+                        )}
+                        primaryTypographyProps={{ fontSize: 13, fontWeight: 600 }}
+                      />
                     </ListItemButton>
                   )
                 }

@@ -102,7 +102,9 @@ export default function ConsentStatusPanel({
         mandatoryTourTerms: DEFAULT_MANDATORY_TOUR_TERMS,
         rosterStudentIds: [...selectedIds],
       })
-      toast.success(`Đã xếp hàng gửi ${result.queued || 0}/${result.totalStudents || 0} link đồng thuận. Email/SMS đang được xử lý nền.`)
+      const skipped = result.skippedAlreadyConfirmed || 0
+      const skippedNote = skipped > 0 ? ` (bỏ qua ${skipped} học sinh đã xác nhận)` : ''
+      toast.success(`Đã xếp hàng gửi ${result.queued || 0}/${result.totalStudents || 0} link đồng thuận${skippedNote}. Email/SMS đang được xử lý nền.`)
       setShowForm(false); setSelectedIds(new Set()); setRecipientQuery(''); load()
     } catch (error) { toast.error(error?.message || 'Không thể gửi gói đồng thuận.') }
     finally { setSending(false) }

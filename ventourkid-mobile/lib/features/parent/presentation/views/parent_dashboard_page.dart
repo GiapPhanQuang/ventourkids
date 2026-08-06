@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,10 +43,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
         (tourId != null && tourId.isNotEmpty)) {
       Future.microtask(() {
         if (!mounted) return;
-        ref.read(parentDashboardViewModelProvider.notifier).load(
-              selectedRosterStudentId: rosterId,
-              selectedTourId: tourId,
-            );
+        ref
+            .read(parentDashboardViewModelProvider.notifier)
+            .load(selectedRosterStudentId: rosterId, selectedTourId: tourId);
       });
     }
   }
@@ -82,6 +83,18 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       final message = ref.read(authViewModelProvider).errorMessage;
       _showMessage(context, message ?? 'Không thể đăng xuất.');
     }
+  }
+
+  void _reloadDashboardForLanguage() {
+    final data = ref.read(parentDashboardViewModelProvider).data;
+    unawaited(
+      ref
+          .read(parentDashboardViewModelProvider.notifier)
+          .load(
+            selectedRosterStudentId: data?.child?.rosterStudentId,
+            selectedTourId: data?.trip?.tourId,
+          ),
+    );
   }
 
   void _showMessage(BuildContext context, String message) {
@@ -811,18 +824,20 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
               text:
                   'Sau khi tour đóng, dữ liệu realtime và livestream live không khả dụng; chỉ còn lịch sử trong thời hạn lưu trữ. Bạn có thể gửi đánh giá chuyến đi.',
             ),
-            if (data.postTourHistory.any((h) => h.showMediaRetentionBanner)) ...[
+            if (data.postTourHistory.any(
+              (h) => h.showMediaRetentionBanner,
+            )) ...[
               const SizedBox(height: 12),
               _PolicyBanner(
                 icon: Icons.warning_amber_rounded,
                 text: () {
-                  final nearest = [...data.postTourHistory]
-                      .where((h) => h.showMediaRetentionBanner)
-                      .toList()
-                    ..sort(
-                      (a, b) => (a.mediaRetentionDaysRemaining ?? 99)
-                          .compareTo(b.mediaRetentionDaysRemaining ?? 99),
-                    );
+                  final nearest =
+                      [
+                        ...data.postTourHistory,
+                      ].where((h) => h.showMediaRetentionBanner).toList()..sort(
+                        (a, b) => (a.mediaRetentionDaysRemaining ?? 99)
+                            .compareTo(b.mediaRetentionDaysRemaining ?? 99),
+                      );
                   final days = nearest.first.mediaRetentionDaysRemaining ?? 0;
                   return 'Ảnh tour còn $days ngày trước khi xóa. Hãy xem và lưu lại những khoảnh khắc quan trọng.';
                 }(),
@@ -956,9 +971,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
           ),
         ),
         actions: [
-          const Padding(
-            padding: EdgeInsets.only(right: 4),
-            child: LanguageSwitcher(),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: LanguageSwitcher(onChanged: _reloadDashboardForLanguage),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -990,7 +1005,8 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                   onWatchLive: () => _openLivestream(context, ref, data),
                   onWatchVod: () => _openReplayHistory(context, data),
                 ),
-              if (data.pendingTripLinks.isNotEmpty || data.children.isEmpty) ...[
+              if (data.pendingTripLinks.isNotEmpty ||
+                  data.children.isEmpty) ...[
                 const SizedBox(height: 24),
                 _PendingTripLinkSection(
                   activities: data.pendingTripLinks,
@@ -1277,10 +1293,7 @@ class _PendingTripLinkCard extends StatelessWidget {
                   : 'Trường',
             ),
             const SizedBox(height: 6),
-            _PendingMetaRow(
-              icon: Icons.event_outlined,
-              label: dateLabel,
-            ),
+            _PendingMetaRow(icon: Icons.event_outlined, label: dateLabel),
             const SizedBox(height: 6),
             _PendingMetaRow(
               icon: Icons.phone_iphone_outlined,
@@ -1328,9 +1341,9 @@ class _PendingMetaRow extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppTheme.onSurfaceVariant,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppTheme.onSurfaceVariant),
           ),
         ),
       ],
@@ -1580,7 +1593,9 @@ class _QuickAccessButton extends StatelessWidget {
                   : AppTheme.outlineVariant,
               width: emphasized ? 1.5 : 1,
             ),
-            color: emphasized ? AppTheme.primarySoft.withValues(alpha: 0.55) : null,
+            color: emphasized
+                ? AppTheme.primarySoft.withValues(alpha: 0.55)
+                : null,
             boxShadow: AppTheme.shadowSm,
           ),
           child: Column(
@@ -1606,9 +1621,9 @@ class _QuickAccessButton extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: emphasized ? AppTheme.primary : AppTheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: emphasized ? AppTheme.primary : AppTheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
@@ -1638,11 +1653,7 @@ class _ParentBottomNav extends StatelessWidget {
       selected: Icons.child_care_rounded,
       label: 'Con',
     ),
-    (
-      icon: Icons.map_outlined,
-      selected: Icons.map_rounded,
-      label: 'Theo dõi',
-    ),
+    (icon: Icons.map_outlined, selected: Icons.map_rounded, label: 'Theo dõi'),
     (
       icon: Icons.person_outline_rounded,
       selected: Icons.person_rounded,
@@ -1711,20 +1722,16 @@ class _ParentBottomNavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              selected ? item.selected : item.icon,
-              color: color,
-              size: 24,
-            ),
+            Icon(selected ? item.selected : item.icon, color: color, size: 24),
             const SizedBox(height: 4),
             Text(
               item.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: color,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  ),
+                color: color,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              ),
             ),
           ],
         ),
@@ -2754,9 +2761,9 @@ class _DrawerBrandHeader extends StatelessWidget {
                 Text(
                   'VentourKid',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Container(
@@ -2771,9 +2778,9 @@ class _DrawerBrandHeader extends StatelessWidget {
                   child: Text(
                     'Khu vực phụ huynh',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -2797,10 +2804,10 @@ class _DrawerSectionLabel extends StatelessWidget {
       child: Text(
         label.toUpperCase(),
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: AppTheme.onSurfaceVariant,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.6,
-            ),
+          color: AppTheme.onSurfaceVariant,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
+        ),
       ),
     );
   }
@@ -2849,12 +2856,11 @@ class _DrawerNavTile extends StatelessWidget {
                     child: Text(
                       label,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            color: selected
-                                ? AppTheme.primary
-                                : AppTheme.onSurface,
-                            fontWeight:
-                                selected ? FontWeight.w800 : FontWeight.w600,
-                          ),
+                        color: selected ? AppTheme.primary : AppTheme.onSurface,
+                        fontWeight: selected
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                      ),
                     ),
                   ),
                   if (selected)

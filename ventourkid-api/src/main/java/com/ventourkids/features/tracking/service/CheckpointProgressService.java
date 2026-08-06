@@ -2,6 +2,7 @@ package com.ventourkids.features.tracking.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.tourclosing.service.TourClosingService;
+import com.ventourkids.features.tracking.config.GeofenceCheckpointProperties;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse.CheckpointStopStatus;
 import com.ventourkids.features.tracking.dto.CompleteCheckpointResponse;
@@ -43,6 +44,7 @@ public class CheckpointProgressService {
     private final VehicleJourneyService vehicleJourneyService;
     private final OperationPlanExecutionService operationPlanExecutionService;
     private final ObjectProvider<TourClosingService> tourClosingService;
+    private final GeofenceCheckpointProperties geofenceCheckpointProperties;
 
     public CheckpointProgressService(
             JdbcTemplate jdbcTemplate,
@@ -50,13 +52,15 @@ public class CheckpointProgressService {
             OperationCheckpointEventRepository checkpointEventRepository,
             VehicleJourneyService vehicleJourneyService,
             OperationPlanExecutionService operationPlanExecutionService,
-            ObjectProvider<TourClosingService> tourClosingService) {
+            ObjectProvider<TourClosingService> tourClosingService,
+            GeofenceCheckpointProperties geofenceCheckpointProperties) {
         this.jdbcTemplate = jdbcTemplate;
         this.vehicleJourneyRepository = vehicleJourneyRepository;
         this.checkpointEventRepository = checkpointEventRepository;
         this.vehicleJourneyService = vehicleJourneyService;
         this.operationPlanExecutionService = operationPlanExecutionService;
         this.tourClosingService = tourClosingService;
+        this.geofenceCheckpointProperties = geofenceCheckpointProperties;
     }
 
     @Transactional(readOnly = true)
@@ -118,6 +122,10 @@ public class CheckpointProgressService {
         }
 
         ensureRequiredAttendanceDone(tourId, checkpointId, operationVehicleId);
+
+        if (geofenceCheckpointProperties.isRequireArrivalBeforeComplete()) {
+            ensureArrivalRecorded(journey.getId(), checkpointId);
+        }
 
         Instant now = Instant.now();
         String idempotencyKey = journey.getId() + ":" + checkpointId + ":DEPARTURE:GUIDE";
@@ -213,13 +221,15 @@ public class CheckpointProgressService {
                         rs.getString("name")),
                 tourId);
 
+        Map<UUID, Instant> arrivedAtByCheckpoint = new HashMap<>();
         Map<UUID, Instant> completedAtByCheckpoint = new HashMap<>();
         if (journey != null) {
             for (OperationCheckpointEvent event : checkpointEventRepository.findByJourneyId(journey.getId())) {
-                if (!"DEPARTURE".equalsIgnoreCase(event.getEventType())) {
-                    continue;
+                if ("ARRIVAL".equalsIgnoreCase(event.getEventType())) {
+                    arrivedAtByCheckpoint.putIfAbsent(event.getCheckpointId(), event.getOccurredAt());
+                } else if ("DEPARTURE".equalsIgnoreCase(event.getEventType())) {
+                    completedAtByCheckpoint.putIfAbsent(event.getCheckpointId(), event.getOccurredAt());
                 }
-                completedAtByCheckpoint.putIfAbsent(event.getCheckpointId(), event.getOccurredAt());
             }
         }
 
@@ -228,15 +238,23 @@ public class CheckpointProgressService {
         String currentName = null;
         UUID nextId = null;
         String nextName = null;
-        boolean foundCurrent = false;
+        boolean foundActive = false;
         for (CheckpointRow stop : stops) {
             Instant completedAt = completedAtByCheckpoint.get(stop.id());
+            Instant arrivedAt = arrivedAtByCheckpoint.get(stop.id());
             String status;
             if (completedAt != null) {
                 status = "COMPLETED";
-            } else if (!foundCurrent) {
+            } else if (arrivedAt != null) {
+                status = "ARRIVED";
+                if (!foundActive) {
+                    foundActive = true;
+                    currentId = stop.id();
+                    currentName = stop.name();
+                }
+            } else if (!foundActive) {
                 status = "CURRENT";
-                foundCurrent = true;
+                foundActive = true;
                 currentId = stop.id();
                 currentName = stop.name();
             } else {
@@ -247,7 +265,7 @@ public class CheckpointProgressService {
                 }
             }
             statuses.add(new CheckpointStopStatus(
-                    stop.id(), stop.sortOrder(), stop.kind(), stop.name(), status, completedAt));
+                    stop.id(), stop.sortOrder(), stop.kind(), stop.name(), status, arrivedAt, completedAt));
         }
 
         return new CheckpointProgressResponse(
@@ -336,6 +354,17 @@ public class CheckpointProgressService {
                     HttpStatus.NOT_FOUND);
         }
         return rows.get(0);
+    }
+
+    private void ensureArrivalRecorded(UUID journeyId, UUID checkpointId) {
+        if (checkpointEventRepository
+                .findByJourneyIdAndCheckpointIdAndEventType(journeyId, checkpointId, "ARRIVAL")
+                .isEmpty()) {
+            throw new AppException(
+                    "CP_ARRIVAL_REQUIRED",
+                    "Xe chưa được xác nhận đến mốc này qua GPS — không thể hoàn thành",
+                    HttpStatus.CONFLICT);
+        }
     }
 
     private record CheckpointRow(UUID id, int sortOrder, String kind, String name) {

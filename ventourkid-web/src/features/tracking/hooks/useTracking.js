@@ -121,7 +121,13 @@ export function useTracking(operationPlanId) {
         setSnapshot((current) => ({
           ...current,
           checkpoints: current.checkpoints.map((item) => item.id === value.checkpointId
-            ? { ...item, candidate: value.candidate, candidateAt: value.recordedAt }
+            ? {
+                ...item,
+                progressStatus: value.progressStatus ?? item.progressStatus,
+                arrivedAt: value.arrivedAt ?? value.recordedAt ?? item.arrivedAt,
+                candidate: value.candidate ?? item.candidate,
+                candidateAt: value.recordedAt ?? item.candidateAt,
+              }
             : item),
         }))
       } else if (eventType === 'alert.updated') {

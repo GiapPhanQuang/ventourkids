@@ -12,6 +12,8 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import com.ventourkids.common.util.AutoTranslationUtil;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -104,11 +106,17 @@ public class TourPackage {
         }
         createdAt = now;
         updatedAt = now;
+        nameI18n = AutoTranslationUtil.ensure3Languages(name, nameI18n);
+        targetGradeI18n = AutoTranslationUtil.ensure3Languages(targetGrade, targetGradeI18n);
+        descriptionI18n = AutoTranslationUtil.ensure3Languages(description, descriptionI18n);
     }
 
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        nameI18n = AutoTranslationUtil.ensure3Languages(name, nameI18n);
+        targetGradeI18n = AutoTranslationUtil.ensure3Languages(targetGrade, targetGradeI18n);
+        descriptionI18n = AutoTranslationUtil.ensure3Languages(description, descriptionI18n);
     }
 
     public UUID getId() {

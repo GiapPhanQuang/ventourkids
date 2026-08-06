@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Building2,
   CalendarDays,
   Check,
   ClipboardList,
+  Compass,
   LoaderCircle,
+  MapPin,
   Plus,
   Search,
   UserRound,
@@ -18,6 +20,7 @@ import Button from '../../../../shared/components/ui/Button'
 import Card from '../../../../shared/components/ui/Card'
 import InlineSpinner from '../../../../shared/components/ui/InlineSpinner'
 import PageHeader from '../../../../shared/components/ui/PageHeader'
+import { autocompletePlaces, getPlaceDetail } from '../../../destination/api/map4dApi'
 import { createBooking } from '../../api/bookingApi'
 import {
   checkManagedSchoolDuplicates,
@@ -54,11 +57,19 @@ function CreateOfflineBookingPage() {
     addressLine: '',
     phone: '',
     email: '',
+    latitude: null,
+    longitude: null,
     contactFullName: '',
     contactPositionTitle: '',
     contactPhone: '',
     contactEmail: '',
   })
+  const [placeQuery, setPlaceQuery] = useState('')
+  const [placeSuggestions, setPlaceSuggestions] = useState([])
+  const [placeLoading, setPlaceLoading] = useState(false)
+  const [placeDetailLoading, setPlaceDetailLoading] = useState(false)
+  const [placeError, setPlaceError] = useState('')
+  const committedPlaceQueryRef = useRef(null)
 
   const [form, setForm] = useState({
     expectedStudentCount: '',
@@ -96,6 +107,87 @@ function CreateOfflineBookingPage() {
     Boolean(form.targetGrade.trim()) &&
     Boolean(form.desiredTourDate)
 
+  useEffect(() => {
+    if (!creatingSchool) return undefined
+
+    const keyword = placeQuery.trim()
+    if (committedPlaceQueryRef.current !== null && placeQuery === committedPlaceQueryRef.current) {
+      const clearId = window.setTimeout(() => {
+        setPlaceSuggestions([])
+        setPlaceLoading(false)
+        setPlaceError('')
+      }, 0)
+      return () => window.clearTimeout(clearId)
+    }
+
+    if (keyword.length < 2) {
+      const clearId = window.setTimeout(() => {
+        setPlaceSuggestions([])
+        setPlaceLoading(false)
+        setPlaceError('')
+      }, 0)
+      return () => window.clearTimeout(clearId)
+    }
+
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      setPlaceLoading(true)
+      autocompletePlaces(keyword, { signal: controller.signal })
+        .then((items) => {
+          if (controller.signal.aborted) return
+          setPlaceSuggestions(items)
+          setPlaceError('')
+        })
+        .catch((err) => {
+          if (err.name === 'AbortError') return
+          setPlaceSuggestions([])
+          setPlaceError(err?.message || 'Không tải được gợi ý địa điểm.')
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setPlaceLoading(false)
+        })
+    }, 350)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [creatingSchool, placeQuery])
+
+  const applyMap4dPlace = async (prediction) => {
+    if (!prediction?.place_id) return
+    setPlaceSuggestions([])
+    setPlaceDetailLoading(true)
+    try {
+      const detail = await getPlaceDetail(prediction.place_id)
+      const location = detail?.geometry?.location || {}
+      const name = detail?.name || prediction.name || prediction.structured_formatting?.main_text || ''
+      const address =
+        detail?.formatted_address ||
+        prediction.formatted_address ||
+        prediction.description ||
+        prediction.structured_formatting?.secondary_text ||
+        ''
+
+      const nextQuery = address || prediction.description || name
+      committedPlaceQueryRef.current = nextQuery
+      setPlaceQuery(nextQuery)
+      setPlaceSuggestions([])
+      setNewSchool((prev) => ({
+        ...prev,
+        name: name || prev.name,
+        addressLine: address || prev.addressLine,
+        latitude: location.lat != null ? Number(location.lat) : null,
+        longitude: location.lng != null ? Number(location.lng) : null,
+      }))
+      toast.success('Đã điền tên trường, địa chỉ và tọa độ từ Map4D.')
+    } catch (err) {
+      toast.error(err?.message || 'Không lấy được chi tiết địa điểm.')
+    } finally {
+      setPlaceDetailLoading(false)
+    }
+  }
+
   const handleSearch = async () => {
     if (!query.trim()) {
       toast.error('Nhập tên trường để tìm kiếm.')
@@ -130,6 +222,8 @@ function CreateOfflineBookingPage() {
         name: newSchool.name,
         addressLine: newSchool.addressLine,
         phone: newSchool.phone,
+        latitude: newSchool.latitude,
+        longitude: newSchool.longitude,
       })
       setDuplicateHints(hints || [])
       const hard = (hints || []).find((h) => h.matchStrength === 'HARD')
@@ -141,7 +235,7 @@ function CreateOfflineBookingPage() {
 
       const created = await createManagedSchool(newSchool)
       setSelected(created)
-      setCreatingSchool(false)
+      resetCreateSchoolForm()
       setDuplicateHints([])
       toast.success(`Đã tạo trường "${created.schoolName}" cùng người liên hệ.`)
     } catch (error) {
@@ -189,7 +283,36 @@ function CreateOfflineBookingPage() {
     }
   }
 
-  const setNS = (key) => (e) => setNewSchool((p) => ({ ...p, [key]: e.target.value }))
+  const resetCreateSchoolForm = () => {
+    setCreatingSchool(false)
+    setPlaceQuery('')
+    setPlaceSuggestions([])
+    setPlaceError('')
+    committedPlaceQueryRef.current = null
+    setNewSchool({
+      name: '',
+      addressLine: '',
+      phone: '',
+      email: '',
+      latitude: null,
+      longitude: null,
+      contactFullName: '',
+      contactPositionTitle: '',
+      contactPhone: '',
+      contactEmail: '',
+    })
+  }
+
+  const setNS = (key) => (e) => {
+    setNewSchool((p) => {
+      const next = { ...p, [key]: e.target.value }
+      if (key === 'name' || key === 'addressLine') {
+        next.latitude = null
+        next.longitude = null
+      }
+      return next
+    })
+  }
 
   const validateStep2 = () => {
     const next = {}
@@ -362,7 +485,7 @@ function CreateOfflineBookingPage() {
                     type="button"
                     variant="ghost"
                     icon={creatingSchool ? <X size={15} /> : <Plus size={15} />}
-                    onClick={() => setCreatingSchool((v) => !v)}
+                    onClick={() => (creatingSchool ? resetCreateSchoolForm() : setCreatingSchool(true))}
                   >
                     {creatingSchool ? 'Đóng form tạo' : 'Tạo trường mới'}
                   </Button>
@@ -439,10 +562,66 @@ function CreateOfflineBookingPage() {
                       type="button"
                       aria-label="Đóng form tạo trường"
                       className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-500 transition hover:bg-white hover:text-slate-900"
-                      onClick={() => setCreatingSchool(false)}
+                      onClick={resetCreateSchoolForm}
                     >
                       <X size={18} />
                     </button>
+                  </div>
+
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+                    <p className="mb-3 text-xs font-semibold text-sky-800">
+                      Tra cứu trường trên Map4D
+                    </p>
+                    <div className="relative">
+                      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm transition-all focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-600/20">
+                        <Search size={15} className="shrink-0 text-slate-400" />
+                        <input
+                          aria-label="Tìm trường trên Map4D"
+                          className="w-full bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
+                          value={placeQuery}
+                          placeholder="Nhập tên hoặc địa chỉ trường để điền tự động..."
+                          onChange={(e) => {
+                            committedPlaceQueryRef.current = null
+                            setPlaceQuery(e.target.value)
+                          }}
+                        />
+                        {(placeLoading || placeDetailLoading) && (
+                          <span className="shrink-0 text-xs text-slate-400 animate-pulse">
+                            {placeDetailLoading ? 'Đang lấy tọa độ...' : 'Đang tìm...'}
+                          </span>
+                        )}
+                      </div>
+
+                      {(placeSuggestions.length > 0 || (placeLoading && placeSuggestions.length === 0)) && (
+                        <div className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+                          {placeLoading && placeSuggestions.length === 0 && (
+                            <div className="px-3 py-2 text-sm text-slate-400">Đang tìm...</div>
+                          )}
+                          {placeSuggestions.map((item) => (
+                            <button
+                              key={item.place_id || item.reference || item.description}
+                              type="button"
+                              className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50"
+                              onClick={() => applyMap4dPlace(item)}
+                            >
+                              <MapPin className="mt-0.5 shrink-0 text-sky-600" size={15} />
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-medium text-slate-800">
+                                  {item.structured_formatting?.main_text || item.name || item.description}
+                                </span>
+                                <span className="block truncate text-xs text-slate-500">
+                                  {item.structured_formatting?.secondary_text || item.formatted_address || item.description}
+                                </span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {placeError && <p className="mt-1 text-xs text-red-500">{placeError}</p>}
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500">
+                      Chọn gợi ý để tự điền tên trường, địa chỉ và lưu tọa độ. Các trường khác vẫn nhập tay.
+                    </p>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -457,6 +636,12 @@ function CreateOfflineBookingPage() {
                     <div className="sm:col-span-2">
                       <label className={labelClass} htmlFor="ns-address">Địa chỉ *</label>
                       <input id="ns-address" className={fieldClass} value={newSchool.addressLine} onChange={setNS('addressLine')} />
+                      {newSchool.latitude != null && newSchool.longitude != null ? (
+                        <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-sky-700">
+                          <Compass size={13} />
+                          Tọa độ: {Number(newSchool.latitude).toFixed(5)}, {Number(newSchool.longitude).toFixed(5)}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="sm:col-span-2">
                       <label className={labelClass} htmlFor="ns-email">Email trường</label>

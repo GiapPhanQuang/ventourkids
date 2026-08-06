@@ -10,6 +10,23 @@ import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 import '../utils/guide_itinerary_tree.dart';
 
+bool _checkpointIsActive(GuideTourItineraryCheckpoint checkpoint) =>
+    checkpoint.isCurrent || checkpoint.isArrived;
+
+String? _checkpointStatusLabel(GuideTourItineraryCheckpoint checkpoint) {
+  if (checkpoint.isCompleted) return 'Đã xong';
+  if (checkpoint.isArrived) return 'Xe đã đến';
+  if (checkpoint.isCurrent) return 'Đang ở đây';
+  return null;
+}
+
+Color _checkpointAccentColor(GuideTourItineraryCheckpoint checkpoint) {
+  if (checkpoint.isCompleted) return AppTheme.accentGreen;
+  if (checkpoint.isArrived) return AppTheme.accentOrange;
+  if (checkpoint.isCurrent) return AppTheme.secondary;
+  return AppTheme.neutral200;
+}
+
 class GuideItineraryPage extends ConsumerStatefulWidget {
   const GuideItineraryPage({super.key, required this.tourId});
 
@@ -1096,8 +1113,10 @@ class _TerminalCheckpointCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final kind = checkpoint.kind.toUpperCase();
     final isPickup = kind == 'PICKUP';
-    final isCurrent = checkpoint.isCurrent;
+    final isActive = _checkpointIsActive(checkpoint);
     final isCompleted = checkpoint.isCompleted;
+    final statusLabel = _checkpointStatusLabel(checkpoint);
+    final accentColor = _checkpointAccentColor(checkpoint);
     final time = checkpoint.plannedStart == null
         ? null
         : DateFormat('HH:mm').format(checkpoint.plannedStart!.toLocal());
@@ -1109,22 +1128,22 @@ class _TerminalCheckpointCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: isCurrent
-            ? AppTheme.secondary.withValues(alpha: 0.04)
+        color: isActive
+            ? accentColor.withValues(alpha: 0.04)
             : AppTheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isCurrent
-              ? AppTheme.secondary
+          color: isActive
+              ? accentColor
               : isCompleted
               ? AppTheme.accentGreen.withValues(alpha: 0.45)
               : AppTheme.neutral200,
-          width: isCurrent ? 2 : 1,
+          width: isActive ? 2 : 1,
         ),
-        boxShadow: isCurrent
+        boxShadow: isActive
             ? [
                 BoxShadow(
-                  color: AppTheme.secondary.withValues(alpha: 0.18),
+                  color: accentColor.withValues(alpha: 0.18),
                   blurRadius: 14,
                   offset: const Offset(0, 4),
                 ),
@@ -1139,8 +1158,8 @@ class _TerminalCheckpointCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(
-              color: isCurrent
-                  ? AppTheme.secondary.withValues(alpha: 0.10)
+              color: isActive
+                  ? accentColor.withValues(alpha: 0.10)
                   : AppTheme.surfaceContainer,
               border: const Border(
                 bottom: BorderSide(color: AppTheme.neutral200),
@@ -1153,8 +1172,8 @@ class _TerminalCheckpointCard extends StatelessWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: isCurrent
-                        ? AppTheme.secondary.withValues(alpha: 0.16)
+                    color: isActive
+                        ? accentColor.withValues(alpha: 0.16)
                         : AppTheme.secondary.withValues(alpha: 0.08),
                     shape: BoxShape.circle,
                   ),
@@ -1179,7 +1198,7 @@ class _TerminalCheckpointCard extends StatelessWidget {
                         checkpoint.name,
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          fontSize: isCurrent ? 16 : 15,
+                          fontSize: isActive ? 16 : 15,
                           height: 1.25,
                         ),
                       ),
@@ -1197,7 +1216,7 @@ class _TerminalCheckpointCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (isCurrent || isCompleted)
+                if (statusLabel != null)
                   Container(
                     margin: const EdgeInsets.only(left: 8),
                     padding: const EdgeInsets.symmetric(
@@ -1207,14 +1226,18 @@ class _TerminalCheckpointCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isCompleted
                           ? AppTheme.accentGreen.withValues(alpha: 0.14)
-                          : AppTheme.secondary,
+                          : checkpoint.isArrived
+                          ? AppTheme.accentOrange.withValues(alpha: 0.16)
+                          : accentColor,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      isCompleted ? 'Đã xong' : 'Đang ở đây',
+                      statusLabel,
                       style: TextStyle(
                         color: isCompleted
                             ? AppTheme.accentGreen
+                            : checkpoint.isArrived
+                            ? AppTheme.accentOrange
                             : Colors.white,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -1282,8 +1305,10 @@ class _CheckpointGroup extends StatelessWidget {
     final time = checkpoint.plannedStart == null
         ? null
         : DateFormat('HH:mm').format(checkpoint.plannedStart!.toLocal());
-    final isCurrent = checkpoint.isCurrent;
+    final isActive = _checkpointIsActive(checkpoint);
     final isCompleted = checkpoint.isCompleted;
+    final statusLabel = _checkpointStatusLabel(checkpoint);
+    final accentColor = _checkpointAccentColor(checkpoint);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1291,28 +1316,28 @@ class _CheckpointGroup extends StatelessWidget {
         Container(
           width: double.infinity,
           padding: EdgeInsets.symmetric(
-            horizontal: isCurrent ? 12 : 10,
-            vertical: isCurrent ? 12 : 9,
+            horizontal: isActive ? 12 : 10,
+            vertical: isActive ? 12 : 9,
           ),
           decoration: BoxDecoration(
-            color: isCurrent
-                ? AppTheme.secondary.withValues(alpha: 0.10)
+            color: isActive
+                ? accentColor.withValues(alpha: 0.10)
                 : isCompleted
                 ? AppTheme.accentGreen.withValues(alpha: 0.06)
                 : AppTheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(isCurrent ? 12 : 8),
+            borderRadius: BorderRadius.circular(isActive ? 12 : 8),
             border: Border.all(
-              color: isCurrent
-                  ? AppTheme.secondary
+              color: isActive
+                  ? accentColor
                   : isCompleted
                   ? AppTheme.accentGreen.withValues(alpha: 0.35)
                   : Colors.transparent,
-              width: isCurrent ? 2 : 1,
+              width: isActive ? 2 : 1,
             ),
-            boxShadow: isCurrent
+            boxShadow: isActive
                 ? [
                     BoxShadow(
-                      color: AppTheme.secondary.withValues(alpha: 0.16),
+                      color: accentColor.withValues(alpha: 0.16),
                       blurRadius: 12,
                       offset: const Offset(0, 3),
                     ),
@@ -1323,16 +1348,18 @@ class _CheckpointGroup extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                isCurrent
-                    ? Icons.my_location_rounded
-                    : isCompleted
+                isCompleted
                     ? Icons.check_circle_outline
+                    : checkpoint.isArrived
+                    ? Icons.location_on_outlined
+                    : isActive
+                    ? Icons.my_location_rounded
                     : Icons.flag_outlined,
-                size: isCurrent ? 18 : 16,
-                color: isCurrent
-                    ? AppTheme.secondary
-                    : isCompleted
+                size: isActive ? 18 : 16,
+                color: isCompleted
                     ? AppTheme.accentGreen
+                    : isActive
+                    ? accentColor
                     : AppTheme.secondary,
               ),
               const SizedBox(width: 8),
@@ -1344,7 +1371,7 @@ class _CheckpointGroup extends StatelessWidget {
                       checkpoint.name,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: isCurrent ? 14 : 13,
+                        fontSize: isActive ? 14 : 13,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1361,7 +1388,7 @@ class _CheckpointGroup extends StatelessWidget {
                   ],
                 ),
               ),
-              if (isCurrent || isCompleted)
+              if (statusLabel != null)
                 Container(
                   margin: const EdgeInsets.only(left: 8),
                   padding: const EdgeInsets.symmetric(
@@ -1371,13 +1398,19 @@ class _CheckpointGroup extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: isCompleted
                         ? AppTheme.accentGreen.withValues(alpha: 0.14)
-                        : AppTheme.secondary,
+                        : checkpoint.isArrived
+                        ? AppTheme.accentOrange.withValues(alpha: 0.16)
+                        : accentColor,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    isCompleted ? 'Đã xong' : 'Đang ở đây',
+                    statusLabel,
                     style: TextStyle(
-                      color: isCompleted ? AppTheme.accentGreen : Colors.white,
+                      color: isCompleted
+                          ? AppTheme.accentGreen
+                          : checkpoint.isArrived
+                          ? AppTheme.accentOrange
+                          : Colors.white,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                     ),

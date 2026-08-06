@@ -25,7 +25,7 @@ public class Map4dController {
     }
 
     @GetMapping("/autocomplete")
-    @PreAuthorize("hasAnyAuthority('DESTINATION_MANAGE', 'OPERATIONPLAN_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('DESTINATION_MANAGE', 'OPERATIONPLAN_MANAGE', 'BOOKING_MANAGE', 'SCHOOL_MANAGE')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> autocomplete(
             @RequestParam @NotBlank @Size(max = 200) String input,
             @RequestParam(required = false) Integer size) {
@@ -35,7 +35,7 @@ public class Map4dController {
     }
 
     @GetMapping("/details")
-    @PreAuthorize("hasAnyAuthority('DESTINATION_MANAGE', 'OPERATIONPLAN_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('DESTINATION_MANAGE', 'OPERATIONPLAN_MANAGE', 'BOOKING_MANAGE', 'SCHOOL_MANAGE')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> details(
             @RequestParam("place_id") @NotBlank @Size(max = 200) String placeId) {
         return ResponseEntity.ok(ApiResponse.success(

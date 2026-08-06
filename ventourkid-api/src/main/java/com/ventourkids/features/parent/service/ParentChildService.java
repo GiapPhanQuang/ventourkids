@@ -927,6 +927,15 @@ public class ParentChildService {
                 tour.put("current_checkpoint_name", progress.currentCheckpointName());
                 tour.put("next_checkpoint_id", progress.nextCheckpointId());
                 tour.put("next_checkpoint_name", progress.nextCheckpointName());
+                progress.checkpoints().stream()
+                        .filter(stop -> stop.id().equals(progress.currentCheckpointId()))
+                        .findFirst()
+                        .ifPresent(stop -> {
+                            tour.put("current_checkpoint_status", stop.status());
+                            if (stop.arrivedAt() != null) {
+                                tour.put("current_checkpoint_arrived_at", stop.arrivedAt());
+                            }
+                        });
             } catch (Exception ignored) {
                 // Parent view stays available even if progress lookup fails.
             }

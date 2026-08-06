@@ -9,6 +9,9 @@ class TrackerLocationViewModel {
     this.vehicleLabel,
     this.driverName,
     this.driverPhone,
+    this.studentName,
+    this.locationSource = 'DEVICE',
+    this.coLocatedVehicleId,
     required this.recordedAt,
     this.targetId,
     this.deviceId,
@@ -35,6 +38,9 @@ class TrackerLocationViewModel {
   final String? vehicleLabel;
   final String? driverName;
   final String? driverPhone;
+  final String? studentName;
+  final String locationSource;
+  final String? coLocatedVehicleId;
   final int? batteryLevel;
   final int? signalQuality;
   final String? sourceType;
@@ -42,52 +48,95 @@ class TrackerLocationViewModel {
   final DateTime? receivedAt;
   final int? lastSeenAgeSeconds;
 
+  bool get isStudent => targetType == 'SELECTED_STUDENT';
+  bool get isVehicle => targetType == 'VEHICLE';
+  bool get isVehicleProxy => locationSource == 'VEHICLE_PROXY';
+
+  String get displayTitle {
+    if (isStudent) {
+      final name = studentName?.trim();
+      if (name != null && name.isNotEmpty) {
+        return isVehicleProxy ? '$name (theo xe)' : name;
+      }
+      return isVehicleProxy ? 'Học sinh (theo xe)' : 'Thiết bị học sinh';
+    }
+    return vehicleLabel?.trim().isNotEmpty == true
+        ? vehicleLabel!.trim()
+        : 'Xe tour';
+  }
+
   factory TrackerLocationViewModel.fromJson(Map<String, dynamic> json) {
     final latitude = json['latitude'];
     final longitude = json['longitude'];
-    final recordedAt = json['recordedAt'];
-    if (latitude is! num || longitude is! num || recordedAt is! String) {
-      throw const FormatException('Tracking location is missing latitude, longitude, or recordedAt');
+    if (latitude is! num || longitude is! num) {
+      throw const FormatException(
+        'Tracking location is missing latitude or longitude',
+      );
     }
+    final recordedRaw = json['recordedAt']?.toString();
+    final recordedAt = DateTime.tryParse(recordedRaw ?? '') ?? DateTime.now();
 
     return TrackerLocationViewModel(
-      assignmentId: json['assignmentId'] as String? ?? '',
-      targetType: json['targetType'] as String? ?? 'UNKNOWN',
-      targetId: json['targetId'] as String?,
-      deviceId: json['deviceId'] as String?,
+      assignmentId: json['assignmentId']?.toString() ?? '',
+      targetType: json['targetType']?.toString() ?? 'UNKNOWN',
+      targetId: json['targetId']?.toString(),
+      deviceId: json['deviceId']?.toString(),
       latitude: latitude.toDouble(),
       longitude: longitude.toDouble(),
       accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble(),
-      qualityStatus: json['qualityStatus'] as String?,
-      signalStatus: json['signalStatus'] as String? ?? 'UNKNOWN',
-      deviceStatus: json['deviceStatus'] as String?,
-      vehicleLabel: json['vehicleLabel'] as String?,
-      driverName: json['driverName'] as String?,
-      driverPhone: json['driverPhone'] as String?,
+      qualityStatus: json['qualityStatus']?.toString(),
+      signalStatus: json['signalStatus']?.toString() ?? 'UNKNOWN',
+      deviceStatus: json['deviceStatus']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
+      driverName: json['driverName']?.toString(),
+      driverPhone: json['driverPhone']?.toString(),
+      studentName: json['studentName']?.toString(),
+      locationSource: json['locationSource']?.toString() ?? 'DEVICE',
+      coLocatedVehicleId: json['coLocatedVehicleId']?.toString(),
       batteryLevel: (json['batteryLevel'] as num?)?.toInt(),
       signalQuality: (json['signalQuality'] as num?)?.toInt(),
-      sourceType: json['sourceType'] as String?,
-      recordedAt: DateTime.parse(recordedAt),
+      sourceType: json['sourceType']?.toString(),
+      recordedAt: recordedAt,
       receivedAt: DateTime.tryParse(json['receivedAt']?.toString() ?? ''),
       lastSeenAgeSeconds: (json['lastSeenAgeSeconds'] as num?)?.toInt(),
     );
   }
 
-  TrackerLocationViewModel copyWith({String? signalStatus, String? deviceStatus}) {
+  static TrackerLocationViewModel? tryParse(Map<String, dynamic> json) {
+    try {
+      return TrackerLocationViewModel.fromJson(json);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  TrackerLocationViewModel copyWith({
+    String? signalStatus,
+    String? deviceStatus,
+    String? locationSource,
+    String? studentName,
+    String? vehicleLabel,
+    String? coLocatedVehicleId,
+    double? latitude,
+    double? longitude,
+  }) {
     return TrackerLocationViewModel(
       assignmentId: assignmentId,
       targetType: targetType,
       targetId: targetId,
       deviceId: deviceId,
-      latitude: latitude,
-      longitude: longitude,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
       accuracyMeters: accuracyMeters,
       qualityStatus: qualityStatus,
       signalStatus: signalStatus ?? this.signalStatus,
-      deviceStatus: deviceStatus,
-      vehicleLabel: vehicleLabel,
+      deviceStatus: deviceStatus ?? this.deviceStatus,
+      vehicleLabel: vehicleLabel ?? this.vehicleLabel,
       driverName: driverName,
       driverPhone: driverPhone,
+      studentName: studentName ?? this.studentName,
+      locationSource: locationSource ?? this.locationSource,
+      coLocatedVehicleId: coLocatedVehicleId ?? this.coLocatedVehicleId,
       batteryLevel: batteryLevel,
       signalQuality: signalQuality,
       sourceType: sourceType,
@@ -112,6 +161,9 @@ class TrackerLocationViewModel {
       'vehicleLabel': vehicleLabel,
       'driverName': driverName,
       'driverPhone': driverPhone,
+      'studentName': studentName,
+      'locationSource': locationSource,
+      'coLocatedVehicleId': coLocatedVehicleId,
       'batteryLevel': batteryLevel,
       'signalQuality': signalQuality,
       'sourceType': sourceType,
@@ -134,6 +186,7 @@ class TrackingCheckpointViewModel {
     this.latitude,
     this.longitude,
     this.locationStatus,
+    this.plannedStart,
   });
 
   final String id;
@@ -144,17 +197,25 @@ class TrackingCheckpointViewModel {
   final double? latitude;
   final double? longitude;
   final String? locationStatus;
+  final DateTime? plannedStart;
 
   factory TrackingCheckpointViewModel.fromJson(Map<String, dynamic> json) {
     return TrackingCheckpointViewModel(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Checkpoint',
-      checkpointType: json['checkpointType']?.toString() ?? 'DESTINATION',
-      sequenceNo: (json['sequenceNo'] as num?)?.toInt() ?? 0,
+      checkpointType:
+          json['kind']?.toString() ??
+          json['checkpointType']?.toString() ??
+          'DESTINATION',
+      sequenceNo:
+          (json['sortOrder'] as num?)?.toInt() ??
+          (json['sequenceNo'] as num?)?.toInt() ??
+          0,
       address: json['address']?.toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
       locationStatus: json['locationStatus']?.toString(),
+      plannedStart: DateTime.tryParse(json['plannedStart']?.toString() ?? ''),
     );
   }
 }
@@ -179,7 +240,10 @@ class TrackingAlertViewModel {
   factory TrackingAlertViewModel.fromJson(Map<String, dynamic> json) {
     return TrackingAlertViewModel(
       id: json['id']?.toString() ?? '',
-      type: json['type']?.toString() ?? 'UNKNOWN',
+      type:
+          json['alertType']?.toString() ??
+          json['type']?.toString() ??
+          'UNKNOWN',
       severity: json['severity']?.toString() ?? 'INFO',
       status: json['status']?.toString() ?? 'OPEN',
       title: json['title']?.toString() ?? 'Cảnh báo',
@@ -188,29 +252,93 @@ class TrackingAlertViewModel {
   }
 }
 
+class TrackingEtaViewModel {
+  const TrackingEtaViewModel({
+    required this.assignmentId,
+    this.checkpointId,
+    this.distanceMeters,
+    this.durationSeconds,
+    this.estimatedArrivalAt,
+    this.delayed = false,
+    this.providerStatus,
+  });
+
+  final String assignmentId;
+  final String? checkpointId;
+  final double? distanceMeters;
+  final int? durationSeconds;
+  final DateTime? estimatedArrivalAt;
+  final bool delayed;
+  final String? providerStatus;
+
+  factory TrackingEtaViewModel.fromJson(Map<String, dynamic> json) {
+    return TrackingEtaViewModel(
+      assignmentId: json['assignmentId']?.toString() ?? '',
+      checkpointId: json['checkpointId']?.toString(),
+      distanceMeters: (json['distanceMeters'] as num?)?.toDouble(),
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt(),
+      estimatedArrivalAt: DateTime.tryParse(
+        json['estimatedArrivalAt']?.toString() ?? '',
+      ),
+      delayed: json['delayed'] == true,
+      providerStatus: json['providerStatus']?.toString(),
+    );
+  }
+
+  String get distanceLabel {
+    final meters = distanceMeters;
+    if (meters == null) return '--';
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String get durationLabel {
+    final seconds = durationSeconds;
+    if (seconds == null) return '--';
+    final minutes = (seconds / 60).round();
+    if (minutes < 60) return '$minutes phút';
+    final hours = minutes ~/ 60;
+    final rem = minutes % 60;
+    return rem == 0 ? '$hours giờ' : '$hours giờ $rem phút';
+  }
+}
+
 class TrackingSnapshotViewModel {
   const TrackingSnapshotViewModel({
     required this.locations,
     required this.checkpoints,
     required this.alerts,
+    this.etas = const [],
   });
 
   final List<TrackerLocationViewModel> locations;
   final List<TrackingCheckpointViewModel> checkpoints;
   final List<TrackingAlertViewModel> alerts;
+  final List<TrackingEtaViewModel> etas;
 
   factory TrackingSnapshotViewModel.fromJson(Map<String, dynamic> json) {
-    List<T> parseList<T>(String key, T Function(Map<String, dynamic>) parser) {
+    List<T> parseList<T>(
+      String key,
+      T? Function(Map<String, dynamic>) parser,
+    ) {
       return (json[key] as List? ?? const [])
           .whereType<Map>()
           .map((item) => parser(Map<String, dynamic>.from(item)))
+          .whereType<T>()
           .toList(growable: false);
     }
 
     return TrackingSnapshotViewModel(
-      locations: parseList('locations', TrackerLocationViewModel.fromJson),
-      checkpoints: parseList('checkpoints', TrackingCheckpointViewModel.fromJson),
-      alerts: parseList('activeAlerts', TrackingAlertViewModel.fromJson),
+      locations: parseList('locations', TrackerLocationViewModel.tryParse),
+      checkpoints: parseList(
+        'checkpoints',
+        (map) => TrackingCheckpointViewModel.fromJson(map),
+      ),
+      alerts: parseList(
+        'activeAlerts',
+        (map) => TrackingAlertViewModel.fromJson(map),
+      ),
+      etas: parseList('etas', (map) => TrackingEtaViewModel.fromJson(map)),
     );
   }
 }
@@ -220,6 +348,7 @@ class TrackingOperationViewModel {
     required this.operationPlanId,
     required this.status,
     this.schoolName,
+    this.tourName,
     this.tourDate,
     this.vehicleCount = 0,
   });
@@ -227,6 +356,7 @@ class TrackingOperationViewModel {
   final String operationPlanId;
   final String status;
   final String? schoolName;
+  final String? tourName;
   final DateTime? tourDate;
   final int vehicleCount;
 
@@ -235,6 +365,7 @@ class TrackingOperationViewModel {
       operationPlanId: json['operationPlanId']?.toString() ?? '',
       status: json['status']?.toString() ?? 'UNKNOWN',
       schoolName: json['schoolName']?.toString(),
+      tourName: json['tourName']?.toString(),
       tourDate: DateTime.tryParse(json['tourDate']?.toString() ?? ''),
       vehicleCount: (json['vehicleCount'] as num?)?.toInt() ?? 0,
     );

@@ -29,6 +29,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
                 Map4dProperties.class,
                 ParentInvitationProperties.class,
                 com.ventourkids.features.tracking.config.BrokerProvisioningProperties.class,
+                com.ventourkids.features.tracking.config.GeofenceCheckpointProperties.class,
                 com.ventourkids.features.tracking.config.UnwiredLabsProperties.class,
                 com.ventourkids.features.tracking.mqtt.MqttConfig.class
 })

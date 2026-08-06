@@ -528,6 +528,7 @@ public class AttendanceSessionService {
                             rs.getString("activity_name"),
                             rs.getString("destination_name"),
                             stop == null ? "PENDING" : stop.status(),
+                            stop == null ? null : stop.arrivedAt(),
                             stop == null ? null : stop.completedAt());
                 },
                 tourId);

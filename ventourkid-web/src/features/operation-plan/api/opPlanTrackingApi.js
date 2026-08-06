@@ -1,16 +1,7 @@
 import { axiosClient } from '../../../core/network/axiosClient'
-import { getTrackerByCode, listTrackers } from '../../resource/api/trackerApi'
+import { getTrackerByCode } from '../../resource/api/trackerApi'
 
 const unwrap = (response) => response?.data?.data
-
-/** Same gps_devices table as VehiclesTab tracker picker. */
-export async function listAvailableGpsDevices() {
-  try {
-    return (await listTrackers({ status: 'AVAILABLE' })) || []
-  } catch {
-    return []
-  }
-}
 
 /**
  * Assign SELECTED_STUDENT GPS via tracking assignments API.

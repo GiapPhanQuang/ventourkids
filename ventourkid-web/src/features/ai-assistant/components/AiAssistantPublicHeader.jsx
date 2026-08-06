@@ -3,9 +3,15 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined'
 import { Link as RouterLink } from 'react-router-dom'
 
+import { useAuthStore } from '../../auth/store/authStore'
 import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
 
 function AiAssistantPublicHeader() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const actionHref = isAuthenticated ? '/dashboard' : '/login'
+  const actionLabel = isAuthenticated ? 'Vào dashboard' : 'Đăng nhập'
+  const portalLabel = isAuthenticated ? 'Dashboard' : 'Cổng thông tin'
+
   return (
     <Box
       component="header"
@@ -35,17 +41,15 @@ function AiAssistantPublicHeader() {
           </Stack>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <LanguageSwitcher />
-            <MuiLink component={RouterLink} to="/login" underline="hover" variant="body2">
-              Đăng nhập
-            </MuiLink>
+            <MuiLink component={RouterLink} to={actionHref} underline="hover" variant="body2">{actionLabel}</MuiLink>
             <Button
               component={RouterLink}
               size="small"
               startIcon={<LoginOutlinedIcon />}
-              to="/login"
+              to={actionHref}
               variant="outlined"
             >
-              Cổng thông tin
+              {portalLabel}
             </Button>
           </Stack>
         </Stack>

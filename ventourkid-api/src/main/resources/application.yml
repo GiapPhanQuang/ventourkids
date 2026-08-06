@@ -325,6 +325,12 @@ ventourkids:
       telemetry-retention-days: ${TRACKING_TELEMETRY_RETENTION_DAYS:30}
       ingestion-log-retention-days: ${TRACKING_INGESTION_LOG_RETENTION_DAYS:14}
       batch-size: ${TRACKING_RETENTION_BATCH_SIZE:1000}
+    geofence-checkpoint-events:
+      # Rollout: deploy with false, enable in staging via TRACKING_GEOFENCE_CHECKPOINT_EVENTS=true, then prod pilot.
+      enabled: ${TRACKING_GEOFENCE_CHECKPOINT_EVENTS:false}
+      require-current-checkpoint: true
+      auto-start-journey: true
+      require-arrival-before-complete: false
     lbs:
       unwired-labs:
         # Enable only after UNWIRED_LABS_TOKEN is present in the deployment environment.

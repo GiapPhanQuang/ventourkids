@@ -1,6 +1,7 @@
 import { ArrowUpRight, Compass } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { useAuthStore } from '../../../features/auth/store/authStore'
 import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 
 const DEFAULT_NAV = [
@@ -18,13 +19,17 @@ type NavKey = (typeof DEFAULT_NAV)[number]['href']
  */
 function MarketingHeroHeader({
   activeHref,
-  ctaLabel = 'Xem gói tour',
-  ctaHref = '/tour-packages',
+  ctaLabel = 'Đăng nhập',
+  ctaHref = '/login',
 }: {
   activeHref: NavKey | string
   ctaLabel?: string
   ctaHref?: string
 }) {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const resolvedCtaLabel = isAuthenticated ? 'Vào dashboard' : ctaLabel
+  const resolvedCtaHref = isAuthenticated ? '/dashboard' : ctaHref
+
   return (
     <header className="bromo-hero-frame relative z-20 flex w-full items-center justify-between pt-4 sm:pt-8">
       <Link className="flex items-center gap-3 !text-white" to="/home" aria-label="VentourKids trang chủ">
@@ -57,10 +62,10 @@ function MarketingHeroHeader({
       <div className="flex items-center gap-2">
         <LanguageSwitcher variant="hero" />
         <Link
-          to={ctaHref}
+          to={resolvedCtaHref}
           className="hidden min-h-11 items-center gap-2 rounded-full border border-white/45 bg-white/18 py-1.5 pl-4 pr-1.5 text-sm font-medium !text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md sm:inline-flex sm:pl-5"
         >
-          {ctaLabel}
+          {resolvedCtaLabel}
           <span className="grid size-8 place-items-center rounded-full bg-white text-neutral-950">
             <ArrowUpRight className="size-4" strokeWidth={2.2} />
           </span>

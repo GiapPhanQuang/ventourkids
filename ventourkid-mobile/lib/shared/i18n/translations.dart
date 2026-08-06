@@ -9,6 +9,11 @@ const _assetBase = 'assets/i18n/';
 
 final Map<String, Map<String, String>> _cache = {};
 
+/// Returns a loaded catalog without touching assets.
+Map<String, String>? getCachedCatalog(String languageCode) {
+  return _cache[languageCode];
+}
+
 class _DynamicPattern {
   final RegExp pattern;
   final Map<String, String> translations;
@@ -30,31 +35,139 @@ final _dynamicPatterns = <_DynamicPattern>[
 // Dart's String doesn't have a normalize() method like JavaScript,
 // so we manually map Vietnamese characters to their non-diacritic equivalents.
 const _diacriticMap = {
-  'á': 'a', 'à': 'a', 'ả': 'a', 'ã': 'a', 'ạ': 'a',
-  'ă': 'a', 'ắ': 'a', 'ằ': 'a', 'ẳ': 'a', 'ẵ': 'a', 'ặ': 'a',
-  'â': 'a', 'ấ': 'a', 'ầ': 'a', 'ẩ': 'a', 'ẫ': 'a', 'ậ': 'a',
-  'é': 'e', 'è': 'e', 'ẻ': 'e', 'ẽ': 'e', 'ẹ': 'e',
-  'ê': 'e', 'ế': 'e', 'ề': 'e', 'ể': 'e', 'ễ': 'e', 'ệ': 'e',
-  'í': 'i', 'ì': 'i', 'ỉ': 'i', 'ĩ': 'i', 'ị': 'i',
-  'ó': 'o', 'ò': 'o', 'ỏ': 'o', 'õ': 'o', 'ọ': 'o',
-  'ô': 'o', 'ố': 'o', 'ồ': 'o', 'ổ': 'o', 'ỗ': 'o', 'ộ': 'o',
-  'ơ': 'o', 'ớ': 'o', 'ờ': 'o', 'ở': 'o', 'ỡ': 'o', 'ợ': 'o',
-  'ú': 'u', 'ù': 'u', 'ủ': 'u', 'ũ': 'u', 'ụ': 'u',
-  'ư': 'u', 'ứ': 'u', 'ừ': 'u', 'ử': 'u', 'ữ': 'u', 'ự': 'u',
-  'ý': 'y', 'ỳ': 'y', 'ỷ': 'y', 'ỹ': 'y', 'ỵ': 'y',
+  'á': 'a',
+  'à': 'a',
+  'ả': 'a',
+  'ã': 'a',
+  'ạ': 'a',
+  'ă': 'a',
+  'ắ': 'a',
+  'ằ': 'a',
+  'ẳ': 'a',
+  'ẵ': 'a',
+  'ặ': 'a',
+  'â': 'a',
+  'ấ': 'a',
+  'ầ': 'a',
+  'ẩ': 'a',
+  'ẫ': 'a',
+  'ậ': 'a',
+  'é': 'e',
+  'è': 'e',
+  'ẻ': 'e',
+  'ẽ': 'e',
+  'ẹ': 'e',
+  'ê': 'e',
+  'ế': 'e',
+  'ề': 'e',
+  'ể': 'e',
+  'ễ': 'e',
+  'ệ': 'e',
+  'í': 'i',
+  'ì': 'i',
+  'ỉ': 'i',
+  'ĩ': 'i',
+  'ị': 'i',
+  'ó': 'o',
+  'ò': 'o',
+  'ỏ': 'o',
+  'õ': 'o',
+  'ọ': 'o',
+  'ô': 'o',
+  'ố': 'o',
+  'ồ': 'o',
+  'ổ': 'o',
+  'ỗ': 'o',
+  'ộ': 'o',
+  'ơ': 'o',
+  'ớ': 'o',
+  'ờ': 'o',
+  'ở': 'o',
+  'ỡ': 'o',
+  'ợ': 'o',
+  'ú': 'u',
+  'ù': 'u',
+  'ủ': 'u',
+  'ũ': 'u',
+  'ụ': 'u',
+  'ư': 'u',
+  'ứ': 'u',
+  'ừ': 'u',
+  'ử': 'u',
+  'ữ': 'u',
+  'ự': 'u',
+  'ý': 'y',
+  'ỳ': 'y',
+  'ỷ': 'y',
+  'ỹ': 'y',
+  'ỵ': 'y',
   'đ': 'd',
-  'Á': 'A', 'À': 'A', 'Ả': 'A', 'Ã': 'A', 'Ạ': 'A',
-  'Ă': 'A', 'Ắ': 'A', 'Ằ': 'A', 'Ẳ': 'A', 'Ẵ': 'A', 'Ặ': 'A',
-  'Â': 'A', 'Ấ': 'A', 'Ầ': 'A', 'Ẩ': 'A', 'Ẫ': 'A', 'Ậ': 'A',
-  'É': 'E', 'È': 'E', 'Ẻ': 'E', 'Ẽ': 'E', 'Ẹ': 'E',
-  'Ê': 'E', 'Ế': 'E', 'Ề': 'E', 'Ể': 'E', 'Ễ': 'E', 'Ệ': 'E',
-  'Í': 'I', 'Ì': 'I', 'Ỉ': 'I', 'Ĩ': 'I', 'Ị': 'I',
-  'Ó': 'O', 'Ò': 'O', 'Ỏ': 'O', 'Õ': 'O', 'Ọ': 'O',
-  'Ô': 'O', 'Ố': 'O', 'Ồ': 'O', 'Ổ': 'O', 'Ỗ': 'O', 'Ộ': 'O',
-  'Ơ': 'O', 'Ớ': 'O', 'Ờ': 'O', 'Ở': 'O', 'Ỡ': 'O', 'Ợ': 'O',
-  'Ú': 'U', 'Ù': 'U', 'Ủ': 'U', 'Ũ': 'U', 'Ụ': 'U',
-  'Ư': 'U', 'Ứ': 'U', 'Ừ': 'U', 'Ử': 'U', 'Ữ': 'U', 'Ự': 'U',
-  'Ý': 'Y', 'Ỳ': 'Y', 'Ỷ': 'Y', 'Ỹ': 'Y', 'Ỵ': 'Y',
+  'Á': 'A',
+  'À': 'A',
+  'Ả': 'A',
+  'Ã': 'A',
+  'Ạ': 'A',
+  'Ă': 'A',
+  'Ắ': 'A',
+  'Ằ': 'A',
+  'Ẳ': 'A',
+  'Ẵ': 'A',
+  'Ặ': 'A',
+  'Â': 'A',
+  'Ấ': 'A',
+  'Ầ': 'A',
+  'Ẩ': 'A',
+  'Ẫ': 'A',
+  'Ậ': 'A',
+  'É': 'E',
+  'È': 'E',
+  'Ẻ': 'E',
+  'Ẽ': 'E',
+  'Ẹ': 'E',
+  'Ê': 'E',
+  'Ế': 'E',
+  'Ề': 'E',
+  'Ể': 'E',
+  'Ễ': 'E',
+  'Ệ': 'E',
+  'Í': 'I',
+  'Ì': 'I',
+  'Ỉ': 'I',
+  'Ĩ': 'I',
+  'Ị': 'I',
+  'Ó': 'O',
+  'Ò': 'O',
+  'Ỏ': 'O',
+  'Õ': 'O',
+  'Ọ': 'O',
+  'Ô': 'O',
+  'Ố': 'O',
+  'Ồ': 'O',
+  'Ổ': 'O',
+  'Ỗ': 'O',
+  'Ộ': 'O',
+  'Ơ': 'O',
+  'Ớ': 'O',
+  'Ờ': 'O',
+  'Ở': 'O',
+  'Ỡ': 'O',
+  'Ợ': 'O',
+  'Ú': 'U',
+  'Ù': 'U',
+  'Ủ': 'U',
+  'Ũ': 'U',
+  'Ụ': 'U',
+  'Ư': 'U',
+  'Ứ': 'U',
+  'Ừ': 'U',
+  'Ử': 'U',
+  'Ữ': 'U',
+  'Ự': 'U',
+  'Ý': 'Y',
+  'Ỳ': 'Y',
+  'Ỷ': 'Y',
+  'Ỹ': 'Y',
+  'Ỵ': 'Y',
   'Đ': 'D',
 };
 
@@ -81,9 +194,13 @@ String normalizeI18nKey(String source) {
 Future<Map<String, String>> _loadCatalog(String languageCode) async {
   if (_cache.containsKey(languageCode)) return _cache[languageCode]!;
   try {
-    final jsonString = await rootBundle.loadString('$_assetBase$languageCode.json');
+    final jsonString = await rootBundle.loadString(
+      '$_assetBase$languageCode.json',
+    );
     final decoded = jsonDecode(jsonString) as Map<String, dynamic>;
-    final catalog = decoded.map((key, value) => MapEntry(key, value.toString()));
+    final catalog = decoded.map(
+      (key, value) => MapEntry(key, value.toString()),
+    );
     _cache[languageCode] = catalog;
     return catalog;
   } catch (_) {
@@ -113,12 +230,20 @@ Future<String> translatePhraseAsync(String source, String languageCode) async {
 
 /// Synchronous translation using an already-loaded catalog.
 /// Falls back to [source] if no translation is found.
-String translatePhrase(String source, String languageCode, Map<String, String> catalog) {
+String translatePhrase(
+  String source,
+  String languageCode,
+  Map<String, String> catalog,
+) {
   if (source.isEmpty || languageCode == 'vi') return source;
   return _translate(source, languageCode, catalog);
 }
 
-String _translate(String source, String languageCode, Map<String, String> catalog) {
+String _translate(
+  String source,
+  String languageCode,
+  Map<String, String> catalog,
+) {
   for (final dp in _dynamicPatterns) {
     final match = dp.pattern.firstMatch(source);
     if (match != null) {

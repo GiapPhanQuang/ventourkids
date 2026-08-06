@@ -1232,12 +1232,21 @@ public class TourClosingService {
                            oc.kind AS kind,
                            oc.name AS name,
                            oc.planned_start AS planned_start,
-                           MIN(oce.occurred_at) AS confirmed_at,
-                           COUNT(DISTINCT vj.operation_vehicle_id) AS vehicles_confirmed
+                           MIN(CASE
+                                   WHEN UPPER(TRIM(oce.event_type)) = 'ARRIVAL'
+                                       THEN oce.occurred_at
+                               END) AS arrived_at,
+                           MIN(CASE
+                                   WHEN UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
+                                       THEN oce.occurred_at
+                               END) AS confirmed_at,
+                           COUNT(DISTINCT CASE
+                                              WHEN UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
+                                                  THEN vj.operation_vehicle_id
+                               END) AS vehicles_confirmed
                     FROM operation_checkpoints oc
                     LEFT JOIN operation_checkpoint_events oce
                            ON oce.checkpoint_id = oc.id
-                          AND UPPER(TRIM(oce.event_type)) = 'DEPARTURE'
                     LEFT JOIN vehicle_journeys vj
                            ON vj.id = oce.journey_id
                           AND vj.operation_plan_id = oc.operation_plan_id
@@ -1253,8 +1262,16 @@ public class TourClosingService {
                         row.put("name", rs.getString("name"));
                         java.sql.Timestamp planned = rs.getTimestamp("planned_start");
                         row.put("plannedStart", planned != null ? planned.toInstant().toString() : null);
+                        java.sql.Timestamp arrived = rs.getTimestamp("arrived_at");
+                        row.put("arrivedAt", arrived != null ? arrived.toInstant().toString() : null);
                         java.sql.Timestamp confirmed = rs.getTimestamp("confirmed_at");
                         row.put("confirmedAt", confirmed != null ? confirmed.toInstant().toString() : null);
+                        if (arrived != null && confirmed != null) {
+                            row.put("dwellMinutes", java.time.Duration.between(
+                                    arrived.toInstant(), confirmed.toInstant()).toMinutes());
+                        } else {
+                            row.put("dwellMinutes", null);
+                        }
                         row.put("vehiclesConfirmed", rs.getInt("vehicles_confirmed"));
                         return row;
                     },

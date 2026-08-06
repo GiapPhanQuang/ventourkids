@@ -8,7 +8,6 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../app/providers.dart';
 import '../../../../features/attendance/domain/entities/offline_attendance.dart';
 import '../../../../features/media/domain/entities/tour_media_item.dart';
-import '../../../../features/media/domain/entities/media_activity_record.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/utils/media_url.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
@@ -44,9 +43,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   AttendanceStudent? _selectedStudent;
   String? _mediaError;
   List<AttendanceCheckpoint> _checkpoints = const [];
-  List<MediaActivityRecord> _activities = const [];
   String? _selectedCheckpointId;
-  String? _selectedActivityId;
 
   /// Chỉ giáo viên và hướng dẫn viên được tra cứu media của mọi học sinh trong tour;
   /// phụ huynh bị backend giới hạn ở chính con mình (MED-022) nên không hiện ô chọn.
@@ -63,8 +60,7 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
   bool get _canPickStudent =>
       _hasTourId && !_hasLockedStudent && _canSearchAllStudents;
 
-  bool get _hasMediaFilter =>
-      _selectedCheckpointId != null || _selectedActivityId != null;
+  bool get _hasMediaFilter => _selectedCheckpointId != null;
 
   String? get _filterStudentId =>
       _selectedStudent?.rosterStudentId ?? widget.studentId;
@@ -110,27 +106,14 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     } on Object catch (_) {
       // Offline: dùng checkpoint đã cache.
     }
-    List<MediaActivityRecord> activities = const [];
-    try {
-      activities = await ref
-          .read(mediaActivityLocalDataSourceProvider)
-          .getRecords(tourId);
-    } on Object catch (_) {
-      activities = const [];
-    }
     if (!mounted) return;
     setState(() {
       _checkpoints = checkpoints;
-      _activities = activities;
       if (_selectedCheckpointId != null &&
           !checkpoints.any(
             (checkpoint) => checkpoint.checkpointId == _selectedCheckpointId,
           )) {
         _selectedCheckpointId = null;
-      }
-      if (_selectedActivityId != null &&
-          !activities.any((activity) => activity.id == _selectedActivityId)) {
-        _selectedActivityId = null;
       }
     });
   }
@@ -192,7 +175,6 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
             filter: _hasChildFilter ? 'MY_CHILD' : 'ALL',
             studentId: _filterStudentId,
             studentName: _filterStudentName,
-            activityId: _selectedActivityId,
             checkpointId: _selectedCheckpointId,
           );
       return items.map(NewsfeedItem.fromMedia).toList();
@@ -264,19 +246,10 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
     unawaited(_reload());
   }
 
-  void _setActivity(String? activityId) {
-    setState(() {
-      _selectedActivityId = activityId;
-      if (activityId != null) _filter = _NewsfeedFilter.media;
-    });
-    unawaited(_reload());
-  }
-
   void _resetFilters() {
     setState(() {
       _selectedStudent = null;
       _selectedCheckpointId = null;
-      _selectedActivityId = null;
       _filter = _NewsfeedFilter.all;
     });
     unawaited(_reload());
@@ -418,13 +391,10 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
             const SizedBox(height: 12),
             _MediaFilterPanel(
               checkpoints: _checkpoints,
-              activities: _activities,
               selectedCheckpointId: _selectedCheckpointId,
-              selectedActivityId: _selectedActivityId,
               student: _selectedStudent,
               canPickStudent: _canPickStudent,
               onCheckpointChanged: _setCheckpoint,
-              onActivityChanged: _setActivity,
               onPickStudent: _pickStudent,
               onClearStudent: _clearStudent,
               onResetAll: _resetFilters,
@@ -474,33 +444,26 @@ class _NewsfeedPageState extends ConsumerState<NewsfeedPage> {
 class _MediaFilterPanel extends StatelessWidget {
   const _MediaFilterPanel({
     required this.checkpoints,
-    required this.activities,
     required this.selectedCheckpointId,
-    required this.selectedActivityId,
     required this.student,
     required this.canPickStudent,
     required this.onCheckpointChanged,
-    required this.onActivityChanged,
     required this.onPickStudent,
     required this.onClearStudent,
     required this.onResetAll,
   });
 
   final List<AttendanceCheckpoint> checkpoints;
-  final List<MediaActivityRecord> activities;
   final String? selectedCheckpointId;
-  final String? selectedActivityId;
   final AttendanceStudent? student;
   final bool canPickStudent;
   final ValueChanged<String?> onCheckpointChanged;
-  final ValueChanged<String?> onActivityChanged;
   final VoidCallback onPickStudent;
   final VoidCallback onClearStudent;
   final VoidCallback onResetAll;
 
   int get _activeCount => [
     selectedCheckpointId,
-    selectedActivityId,
     student?.rosterStudentId,
   ].where((value) => value != null).length;
 
@@ -524,7 +487,7 @@ class _MediaFilterPanel extends StatelessWidget {
           title: const Text('Bộ lọc media'),
           subtitle: Text(
             _activeCount == 0
-                ? 'Theo điểm dừng, hoạt động hoặc học sinh'
+                ? 'Theo điểm dừng hoặc học sinh'
                 : 'Đang áp dụng $_activeCount bộ lọc',
             style: Theme.of(
               context,
@@ -563,38 +526,6 @@ class _MediaFilterPanel extends StatelessWidget {
               ],
               onChanged: checkpoints.isEmpty ? null : onCheckpointChanged,
             ),
-            if (activities.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                isExpanded: true,
-                initialValue:
-                    selectedActivityId != null &&
-                        activities.any(
-                          (activity) => activity.id == selectedActivityId,
-                        )
-                    ? selectedActivityId
-                    : null,
-                decoration: const InputDecoration(
-                  labelText: 'Hoạt động di chuyển',
-                  prefixIcon: Icon(Icons.directions_run_outlined),
-                ),
-                items: [
-                  const DropdownMenuItem<String?>(
-                    child: Text('Tất cả hoạt động'),
-                  ),
-                  ...activities.map(
-                    (activity) => DropdownMenuItem<String?>(
-                      value: activity.id,
-                      child: Text(
-                        _activityLabel(activity),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-                onChanged: onActivityChanged,
-              ),
-            ],
             if (canPickStudent) ...[
               const SizedBox(height: 12),
               if (student == null)
@@ -649,18 +580,6 @@ class _MediaFilterPanel extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _activityLabel(MediaActivityRecord activity) {
-    final startedAt = activity.startedAt.toLocal();
-    final day = startedAt.day.toString().padLeft(2, '0');
-    final month = startedAt.month.toString().padLeft(2, '0');
-    final hour = startedAt.hour.toString().padLeft(2, '0');
-    final minute = startedAt.minute.toString().padLeft(2, '0');
-    final distance = activity.distanceMeters < 1000
-        ? '${activity.distanceMeters.round()} m'
-        : '${(activity.distanceMeters / 1000).toStringAsFixed(2)} km';
-    return '$day/$month $hour:$minute · $distance';
   }
 }
 

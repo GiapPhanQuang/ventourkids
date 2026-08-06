@@ -16,11 +16,16 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import { Link as RouterLink, useLocation } from 'react-router-dom'
 
+import { useAuthStore } from '../../auth/store/authStore'
 import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher'
 
 function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc, children }) {
   const location = useLocation()
   const isPrivacy = location.pathname === '/privacy-policy'
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const actionHref = isAuthenticated ? '/dashboard' : '/login'
+  const actionDesktopLabel = isAuthenticated ? 'Vào dashboard' : 'Quay lại đăng nhập'
+  const actionMobileLabel = isAuthenticated ? 'Dashboard' : 'Đăng nhập'
 
   const jumpTo = (event) => {
     const id = event.target.value
@@ -68,9 +73,9 @@ function PublicLegalLayout({ title, summary, icon, noticeTitle, noticeItems, toc
                   Điều khoản sử dụng
                 </MuiLink>
               </Stack>
-              <Button component={RouterLink} startIcon={<ArrowBackIcon />} to="/login" variant="outlined">
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Quay lại đăng nhập</Box>
-                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Đăng nhập</Box>
+              <Button component={RouterLink} startIcon={<ArrowBackIcon />} to={actionHref} variant="outlined">
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{actionDesktopLabel}</Box>
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>{actionMobileLabel}</Box>
               </Button>
             </Stack>
           </Stack>

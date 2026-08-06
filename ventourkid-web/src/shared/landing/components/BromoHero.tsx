@@ -1,7 +1,9 @@
 import { ArrowUpRight, Compass } from 'lucide-react'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
 import { useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
+import { useAuthStore } from '../../../features/auth/store/authStore'
 import LanguageSwitcher from '../../i18n/LanguageSwitcher'
 
 const heroVideo = '/videos/home-banner.mp4'
@@ -135,6 +137,9 @@ function HeroButton({
 }
 
 function BromoHero() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const ctaLabel = isAuthenticated ? 'Vào dashboard' : 'Đăng nhập'
+  const ctaHref = isAuthenticated ? '/dashboard' : '/login'
   const heroRef = useRef<HTMLElement>(null)
   const reduceMotion = useReducedMotion()
   const { scrollYProgress } = useScroll({
@@ -203,7 +208,15 @@ function BromoHero() {
         <motion.div className="flex items-center gap-2" variants={riseMotion}>
           <LanguageSwitcher variant="hero" />
           <div className="hidden sm:block">
-            <HeroButton compact>Xem gói tour</HeroButton>
+            <Link
+              to={ctaHref}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/45 bg-white/18 py-1.5 pl-4 pr-1.5 text-sm font-medium !text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] backdrop-blur-md sm:pl-5 sm:text-base"
+            >
+              {ctaLabel}
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-neutral-950 sm:size-9">
+                <ArrowUpRight className="size-4 sm:size-[19px]" strokeWidth={2.2} />
+              </span>
+            </Link>
           </div>
         </motion.div>
       </motion.header>

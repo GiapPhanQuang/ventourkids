@@ -57,6 +57,7 @@ import CreateBookingRequestPage from '../features/booking/pages/schoolRep/Create
 import BookingListPage from '../features/booking/pages/schoolRep/BookingListPage'
 import SchoolRepBookingDetailPage from '../features/booking/pages/schoolRep/BookingDetailPage'
 import ProposalReviewPage from '../features/booking/pages/schoolRep/ProposalReviewPage'
+import ReviewOperationPlanPage from '../features/booking/pages/schoolRep/ReviewOperationPlanPage'
 import PendingContractsPage from '../features/booking/pages/tourManager/PendingContractsPage'
 import ContractReviewPage from '../features/booking/pages/tourManager/ContractReviewPage'
 import DestinationListPage from '../features/destination/pages/DestinationListPage'
@@ -203,11 +204,11 @@ export const router = createBrowserRouter([
               },
               {
                 path: '/tour-requests',
-                element: schoolOnly(<BookingListPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: <Navigate to="/school-rep/bookings" replace />,
               },
               {
                 path: '/tour-requests/new',
-                element: schoolOnly(<CreateBookingRequestPage />, PERMISSIONS.TOUR_REQUEST_VIEW),
+                element: <Navigate to="/school-rep/bookings/new" replace />,
               },
               // === Booking feature (MF02) — School Representative ===
               // packageId route param optional — Tour Package Management module chưa có, cho phép
@@ -217,6 +218,7 @@ export const router = createBrowserRouter([
               { path: '/school-rep/bookings', element: schoolOnly(<BookingListPage />) },
               { path: '/school-rep/bookings/:id', element: schoolOnly(<SchoolRepBookingDetailPage />) },
               { path: '/school-rep/bookings/:id/proposal', element: schoolOnly(<ProposalReviewPage />) },
+              { path: '/school-rep/bookings/:id/plan', element: schoolOnly(<ReviewOperationPlanPage />) },
               // === Booking feature (MF02) — Sales Staff ===
               { path: '/sales/bookings', element: requirePerm(<BookingQueuePage />, PERMISSIONS.BOOKING_VIEW) },
               // Kênh OFFLINE (ADR-ALT-01): sale tạo booking hộ trường không dùng hệ thống.
@@ -228,10 +230,13 @@ export const router = createBrowserRouter([
               { path: '/sales/contract-revenue', element: requirePerm(<ContractRevenuePage />, PERMISSIONS.CONTRACT_MANAGE) },
               {
                 path: '/sales/analytics',
-                element: requirePerm(
-                  <SalesAnalyticsPage />,
-                  PERMISSIONS.CONTRACT_MANAGE,
-                  PERMISSIONS.BOOKING_VIEW,
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.SALES_STAFF]}
+                    permissions={[PERMISSIONS.CONTRACT_MANAGE, PERMISSIONS.BOOKING_VIEW]}
+                  >
+                    <SalesAnalyticsPage />
+                  </AccessRoute>
                 ),
               },
               // === Booking feature (MF02) — Tour Manager contract review ===
@@ -239,10 +244,13 @@ export const router = createBrowserRouter([
               { path: '/tour-manager/contracts/:id/review', element: requirePerm(<ContractReviewPage />, PERMISSIONS.CONTRACT_APPROVE) },
               {
                 path: '/tour-manager/analytics',
-                element: requirePerm(
-                  <TourManagerAnalyticsPage />,
-                  PERMISSIONS.OPERATIONPLAN_VIEW,
-                  PERMISSIONS.OPERATIONPLAN_APPROVE,
+                element: (
+                  <AccessRoute
+                    roles={[USER_ROLES.TOUR_MANAGER]}
+                    permissions={[PERMISSIONS.OPERATIONPLAN_VIEW, PERMISSIONS.OPERATIONPLAN_APPROVE]}
+                  >
+                    <TourManagerAnalyticsPage />
+                  </AccessRoute>
                 ),
               },
               // === Incident Management (Epic 17) ===

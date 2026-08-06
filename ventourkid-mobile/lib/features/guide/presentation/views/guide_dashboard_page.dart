@@ -36,6 +36,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   String? _tourError;
   bool _showMoreActions = false;
   Timer? _graceTicker;
+
   /// Bumps UI so completed grace countdown re-renders.
   int _graceTick = 0;
 
@@ -65,10 +66,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   }
 
   List<AttendanceTour> get _tours => switch (_tab) {
-        _TourListTab.active => _activeTours,
-        _TourListTab.upcoming => _upcomingTours,
-        _TourListTab.history => _historyTours,
-      };
+    _TourListTab.active => _activeTours,
+    _TourListTab.upcoming => _upcomingTours,
+    _TourListTab.history => _historyTours,
+  };
 
   Future<void> _loadTours() async {
     final repository = ref.read(offlineAttendanceRepositoryProvider);
@@ -101,8 +102,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       if (!mounted) return;
       setState(() {
         _activeTours = cachedTours;
-        _selectedByTab[_TourListTab.active] =
-            _tourOrFirst(_selectedByTab[_TourListTab.active], cachedTours);
+        _selectedByTab[_TourListTab.active] = _tourOrFirst(
+          _selectedByTab[_TourListTab.active],
+          cachedTours,
+        );
         _tourError = cachedTours.isEmpty
             ? error.toString().replaceFirst('Exception: ', '')
             : 'Đang dùng danh sách tour đã lưu trên máy (tab Đang chạy).';
@@ -136,19 +139,19 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
   String get _newsfeedActor => _isTeacher ? 'Giáo viên' : 'Tour guide';
 
   String get _tourSectionLabel => switch (_tab) {
-        _TourListTab.active =>
-          _isTeacher ? 'Tour đang chạy' : 'Tour đang quản lý',
-        _TourListTab.upcoming => 'Tour sắp tới (30 ngày)',
-        _TourListTab.history => 'Lịch sử tour (30 ngày)',
-      };
+    _TourListTab.active => _isTeacher ? 'Tour đang chạy' : 'Tour đang quản lý',
+    _TourListTab.upcoming => 'Tour sắp tới (30 ngày)',
+    _TourListTab.history => 'Lịch sử tour (30 ngày)',
+  };
 
   String get _noTourMessage => switch (_tab) {
-        _TourListTab.active => _isTeacher
-            ? 'Chưa có tour đang chạy hôm nay.'
-            : 'Chưa có tour đang chạy. Xem tab Sắp tới hoặc Đã xong.',
-        _TourListTab.upcoming => 'Chưa có tour sắp tới trong 30 ngày.',
-        _TourListTab.history => 'Chưa có tour hoàn tất trong 30 ngày gần đây.',
-      };
+    _TourListTab.active =>
+      _isTeacher
+          ? 'Chưa có tour đang chạy hôm nay.'
+          : 'Chưa có tour đang chạy. Xem tab Sắp tới hoặc Đã xong.',
+    _TourListTab.upcoming => 'Chưa có tour sắp tới trong 30 ngày.',
+    _TourListTab.history => 'Chưa có tour hoàn tất trong 30 ngày gần đây.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -170,9 +173,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         leading: buildAppBackLeading(context),
         title: Text(_dashboardTitle),
         actions: [
-          const Padding(
-            padding: EdgeInsets.only(right: 4),
-            child: LanguageSwitcher(),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: LanguageSwitcher(onChanged: () => unawaited(_loadTours())),
           ),
           IconButton(
             tooltip: 'Thông báo',
@@ -181,7 +184,10 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
               backgroundColor: AppTheme.accentOrange,
               label: Text(
                 unreadNotifications > 99 ? '99+' : '$unreadNotifications',
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               child: const Icon(Iconsax.notification),
             ),
@@ -242,10 +248,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 subtitle: 'Ưu tiên dùng khi đang điều hành tour.',
               ),
               const SizedBox(height: 12),
-              _buildPrimaryActions(tour != null)
-                  .animate()
-                  .fadeIn(duration: 240.ms)
-                  .slideY(begin: 0.04, end: 0),
+              _buildPrimaryActions(
+                tour != null,
+              ).animate().fadeIn(duration: 240.ms).slideY(begin: 0.04, end: 0),
               const SizedBox(height: 20),
               _buildMoreActions(tour != null),
             ],
@@ -536,6 +541,22 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         ),
       ),
       _ActionItem(
+        title: 'Theo dõi',
+        subtitle: completed
+            ? 'Xem lại vị trí xe và học sinh GPS của tour'
+            : 'Xe đang đi đâu · học sinh GPS trên bản đồ',
+        icon: Iconsax.location,
+        accent: const Color(0xFF0F766E),
+        onTap: () {
+          final tourId = _activeTourId;
+          if (tourId != null && tourId.isNotEmpty) {
+            context.push('/tracking/$tourId');
+          } else {
+            context.push('/tracking');
+          }
+        },
+      ),
+      _ActionItem(
         title: 'Báo cáo sự cố',
         subtitle: completed
             ? 'Tour đã hoàn tất — không còn tạo báo cáo sự cố mới'
@@ -667,8 +688,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 for (var i = 0; i < more.length; i++) ...[
                   _PrimaryActionTile(
                     item: more[i],
-                    enabled: more[i].title == 'Trợ lý AI'
-                        || (hasTour &&
+                    enabled:
+                        more[i].title == 'Trợ lý AI' ||
+                        (hasTour &&
                             !(upcoming && more[i].title == 'Đóng tour')),
                     onDisabledTap: () => _showMessage(
                       context,
@@ -805,10 +827,7 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     }
     final uri = Uri(
       path: route,
-      queryParameters: {
-        'tourId': tourId,
-        if (readOnly) 'readOnly': '1',
-      },
+      queryParameters: {'tourId': tourId, if (readOnly) 'readOnly': '1'},
     );
     context.push(uri.toString());
   }
@@ -901,23 +920,21 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
       final selected = await _pickStudentSheet(
         context,
         students
-            .map(
-              (s) {
-                final parts = <String>[
-                  if (s.className != null && s.className!.trim().isNotEmpty)
-                    s.className!.trim(),
-                  if (s.vehicleLabel != null && s.vehicleLabel!.trim().isNotEmpty)
-                    s.vehicleLabel!.trim(),
-                ];
-                return _FaceEnrollPickItem(
-                  rosterStudentId: s.rosterStudentId,
-                  fullName: s.fullName,
-                  subtitle: parts.isEmpty
-                      ? 'Cần đăng ký khuôn mặt'
-                      : parts.join(' · '),
-                );
-              },
-            )
+            .map((s) {
+              final parts = <String>[
+                if (s.className != null && s.className!.trim().isNotEmpty)
+                  s.className!.trim(),
+                if (s.vehicleLabel != null && s.vehicleLabel!.trim().isNotEmpty)
+                  s.vehicleLabel!.trim(),
+              ];
+              return _FaceEnrollPickItem(
+                rosterStudentId: s.rosterStudentId,
+                fullName: s.fullName,
+                subtitle: parts.isEmpty
+                    ? 'Cần đăng ký khuôn mặt'
+                    : parts.join(' · '),
+              );
+            })
             .toList(growable: false),
         title: 'Còn thiếu khuôn mặt (${students.length})',
       );
@@ -958,8 +975,8 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
                 child: Text(
                   title,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               );
             }
@@ -1040,6 +1057,7 @@ class _ActionItem {
   final IconData icon;
   final Color accent;
   final VoidCallback onTap;
+
   /// When true, action is locked after tour COMPLETED.
   final bool operational;
   /// When true, stays tappable (full opacity) on completed / history tours.

@@ -144,13 +144,24 @@ function LocationDetails({ location }) {
   )
 }
 
+function checkpointStatusLabel(checkpoint) {
+  const status = String(checkpoint.progressStatus || '').toUpperCase()
+  if (status === 'COMPLETED') return { label: 'Đã hoàn thành', color: 'success' }
+  if (status === 'ARRIVED') return { label: 'Xe đã đến', color: 'warning' }
+  if (status === 'CURRENT') return { label: 'Đang hướng tới', color: 'info' }
+  if (checkpoint.candidate) return { label: `Chờ xác nhận ${checkpoint.candidate}`, color: 'warning' }
+  return null
+}
+
 function CheckpointList({ checkpoints }) {
   if (!checkpoints.length) return <Typography variant="body2" color="text.secondary">Chưa có checkpoint.</Typography>
   return (
     <Stack spacing={0} divider={<Divider flexItem />}>
-      {checkpoints.map((checkpoint, index) => (
+      {checkpoints.map((checkpoint, index) => {
+        const status = checkpointStatusLabel(checkpoint)
+        return (
         <Stack key={checkpoint.id} direction="row" spacing={1.25} sx={{ py: 1 }}>
-          <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: index === 0 ? 'success.main' : 'grey.200', color: index === 0 ? 'common.white' : 'text.primary', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, flex: '0 0 auto' }}>
+          <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: checkpoint.progressStatus === 'COMPLETED' ? 'success.main' : checkpoint.progressStatus === 'ARRIVED' ? 'warning.main' : index === 0 ? 'success.main' : 'grey.200', color: (checkpoint.progressStatus === 'COMPLETED' || checkpoint.progressStatus === 'ARRIVED' || index === 0) ? 'common.white' : 'text.primary', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, flex: '0 0 auto' }}>
             {index + 1}
           </Box>
           <Box sx={{ minWidth: 0 }}>
@@ -158,12 +169,18 @@ function CheckpointList({ checkpoints }) {
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
               {index === 0 || checkpoint.checkpointType === 'SCHOOL' ? 'Điểm xuất phát từ trường' : checkpoint.address || checkpoint.checkpointType}
             </Typography>
-            {checkpoint.candidate && (
-              <Chip label={`Chờ xác nhận ${checkpoint.candidate}`} color="warning" size="small" sx={{ mt: 0.5 }} />
+            {status && (
+              <Chip label={status.label} color={status.color} size="small" sx={{ mt: 0.5 }} />
+            )}
+            {checkpoint.arrivedAt && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                GPS đến: {new Date(checkpoint.arrivedAt).toLocaleString('vi-VN')}
+              </Typography>
             )}
           </Box>
         </Stack>
-      ))}
+        )
+      })}
     </Stack>
   )
 }
