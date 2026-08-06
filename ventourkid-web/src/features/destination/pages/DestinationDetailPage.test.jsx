@@ -25,6 +25,16 @@ vi.mock('../api/map4dApi', () => ({
   getPlaceDetail: vi.fn(),
 }))
 
+vi.mock('../components/DestinationLocationMap', () => ({
+  default: function DestinationLocationMapMock({ latitude, longitude }) {
+    return (
+      <div data-testid="destination-location-map">
+        Map {latitude ?? ''},{longitude ?? ''}
+      </div>
+    )
+  },
+}))
+
 vi.mock('sonner', () => ({
   toast: {
     error: vi.fn(),

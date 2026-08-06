@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   Building2,
@@ -22,6 +22,7 @@ import PageHeader from '../../../shared/components/ui/PageHeader'
 import StatusPill from '../../../shared/components/ui/StatusPill'
 import { PERMISSIONS, hasAnyPermission } from '../../auth/accessControl'
 import { useAuthStore } from '../../auth/store/authStore'
+import DestinationLocationMap from '../components/DestinationLocationMap'
 import {
   activateDestination,
   createDestination,
@@ -113,6 +114,7 @@ function DestinationDetailPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const canManage = hasAnyPermission(user, [PERMISSIONS.DESTINATION_MANAGE])
+  const readOnly = !canManage
 
   const [destination, setDestination] = useState(null)
   const [loading, setLoading] = useState(!isNew)
@@ -265,6 +267,18 @@ function DestinationDetailPage() {
     }
   }
 
+  const applyMapPick = useCallback(
+    (coordinate, source = 'map') => {
+      if (!coordinate || readOnly) return
+      setValue('latitude', Number(coordinate.lat), { shouldDirty: true, shouldValidate: true })
+      setValue('longitude', Number(coordinate.lng), { shouldDirty: true, shouldValidate: true })
+      setShowExtra(true)
+      if (source === 'gps') toast.success('Đã lấy vị trí hiện tại.')
+      else if (source === 'map') toast.success('Đã chọn vị trí trên bản đồ.')
+    },
+    [readOnly, setValue],
+  )
+
   const onChangeStatus = async () => {
     const action = confirmAction
     setConfirmAction(null)
@@ -282,15 +296,13 @@ function DestinationDetailPage() {
     return (
       <div className="animate-pulse space-y-6">
         <div className="h-10 w-64 rounded-xl bg-neutral-100" />
-        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="grid gap-6 lg:grid-cols-2">
           <div className="h-96 rounded-2xl bg-neutral-100" />
-          <div className="h-64 rounded-2xl bg-neutral-100" />
+          <div className="h-96 rounded-2xl bg-neutral-100" />
         </div>
       </div>
     )
   }
-
-  const readOnly = !canManage
 
   return (
     <>
@@ -321,7 +333,7 @@ function DestinationDetailPage() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         {/* ── LEFT: Form ── */}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
 
@@ -455,15 +467,22 @@ function DestinationDetailPage() {
           </div>
         </form>
 
-        {/* ── RIGHT: Sidebar info panel ── */}
-        {!isNew && destination && (
-          <aside className="space-y-5">
-            {/* Summary card */}
+        {/* ── RIGHT: Map + summary ── */}
+        <aside className="space-y-5 lg:sticky lg:top-6">
+          <DestinationLocationMap
+            latitude={watchedLat}
+            longitude={watchedLng}
+            readOnly={readOnly}
+            onPickLocation={applyMapPick}
+            className="h-[min(70vh,640px)]"
+          />
+
+          {!isNew && destination && (
             <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
               <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">
                 Tổng quan
               </p>
-              <div className="flex items-center gap-3 mb-4">
+              <div className="mb-4 flex items-center gap-3">
                 <div
                   className="flex h-12 w-12 items-center justify-center rounded-xl text-sm font-bold text-white"
                   style={{ background: `hsl(${(destination.name?.charCodeAt(0) ?? 0) % 360} 55% 48%)` }}
@@ -471,7 +490,7 @@ function DestinationDetailPage() {
                   {destination.name?.split(' ').slice(-2).map((w) => w[0]).join('').toUpperCase() || '?'}
                 </div>
                 <div className="min-w-0">
-                  <p className="font-semibold text-neutral-900 truncate">{destination.name}</p>
+                  <p className="truncate font-semibold text-neutral-900">{destination.name}</p>
                   <StatusPill status={destination.status} label={STATUS_LABELS[destination.status]} />
                 </div>
               </div>
@@ -482,25 +501,16 @@ function DestinationDetailPage() {
                 <InfoRow icon={Mail} label="Email" value={destination.email} />
               </div>
             </div>
+          )}
 
-            {/* Coords card */}
-            {(destination.latitude || destination.longitude) && (
-              <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-400">Tọa độ</p>
-                <CoordBadge lat={destination.latitude} lng={destination.longitude} />
-              </div>
-            )}
-
-            {/* Help note */}
-            {readOnly && (
-              <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
-                <p className="text-xs text-amber-700">
-                  Bạn đang xem ở chế độ chỉ đọc. Liên hệ quản trị viên để chỉnh sửa thông tin đối tác.
-                </p>
-              </div>
-            )}
-          </aside>
-        )}
+          {readOnly && (
+            <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
+              <p className="text-xs text-amber-700">
+                Bạn đang xem ở chế độ chỉ đọc. Liên hệ quản trị viên để chỉnh sửa thông tin đối tác.
+              </p>
+            </div>
+          )}
+        </aside>
       </div>
 
       <ConfirmDialog
