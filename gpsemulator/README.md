@@ -1,16 +1,42 @@
-# gpsemulator
+# GPS Emulator (Flutter) — VentourKid
 
-A new Flutter project.
+App riêng trong `05-Development/gpsemulator`. **Không** nằm trong `ventourkid-mobile`.
+Mobile chỉ xem tracking qua REST/SSE; emulator này publish MQTT telemetry từ GPS điện thoại thật.
 
-## Getting Started
+## Cần gì để chạy được
 
-This project is a starting point for a Flutter application.
+Từ lúc **issue / reveal** device trên backend (`DeviceRegistry`), lấy:
 
-A few resources to get you started if this is your first Flutter project:
+| Field | Ví dụ | Dùng để |
+|-------|--------|---------|
+| `deviceCode` | `VTK-GPS-03` | Payload + derive MQTT identity |
+| `credentialRef` | `CR-abcd1234` | Bắt buộc protocol v2 |
+| `secret` | chuỗi Base64-looking | HMAC UTF-8 as-is (**không** decode) |
+| `mqttUsername` | `device_vtk-gps-03` | = `device_` + `deviceCode.toLowerCase()` |
+| `mqttPassword` | … | Dynsec broker auth |
+| `mqttTopic` | `ventourkids/v1/devices/device_vtk-gps-03/telemetry` | Publish topic |
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+## Chạy
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+cd 05-Development/gpsemulator
+cp .env.example .env   # optional overrides
+flutter pub get
+flutter run
+```
+
+Điền Host/Port MQTT (ngrok/local), paste credential → **Kết nối** → **Gửi toạ độ**.
+
+## Fixes đã áp dụng (ingest)
+
+- Gửi `credentialRef` trong JSON + canonical v2
+- `recordedAt`: ký bằng epoch millis **và** JSON ISO đủ ms (cùng Instant)
+- Topic / MQTT username lowercase theo registry (`device_vtk-gps-03`)
+- MQTT `authenticateAs(username, password)` + clientId `client_<code.lower>`
+- Label secret: paste as-is (UTF-8), không “decode Base64”
+- Không publish POSITION khi GPS null
+- Guard gửi chồng (`_sending`), `mounted` trên setState, dispose controllers
+
+## Không phải bug
+
+App đọc GPS máy thật — không fake lộ trình. Muốn mô phỏng path: dùng mock location của Android / Xcode.

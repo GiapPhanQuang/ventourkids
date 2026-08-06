@@ -1,3 +1,6 @@
+# Local secrets (keep .env.example)
+.env
+
 # Miscellaneous
 *.class
 *.log
