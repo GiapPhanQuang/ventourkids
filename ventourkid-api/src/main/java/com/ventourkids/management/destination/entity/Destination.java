@@ -12,6 +12,8 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import com.ventourkids.common.util.AutoTranslationUtil;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
@@ -83,11 +85,15 @@ public class Destination {
         }
         createdAt = now;
         updatedAt = now;
+        nameI18n = AutoTranslationUtil.ensure3Languages(name, nameI18n);
+        addressI18n = AutoTranslationUtil.ensure3Languages(address, addressI18n);
     }
 
     @PreUpdate
     void preUpdate() {
         updatedAt = Instant.now();
+        nameI18n = AutoTranslationUtil.ensure3Languages(name, nameI18n);
+        addressI18n = AutoTranslationUtil.ensure3Languages(address, addressI18n);
     }
 
     public UUID getId() {
