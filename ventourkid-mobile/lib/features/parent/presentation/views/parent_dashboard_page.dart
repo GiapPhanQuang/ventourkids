@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../../app/providers.dart';
 import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/app_bootstrap_splash.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../../face_attendance/presentation/views/parent_face_enroll_page.dart';
 import '../../../consent/presentation/trip_consent_page.dart';
@@ -831,6 +832,22 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
             for (final history in data.postTourHistory) ...[
               _HistoryTile(
                 history: history,
+                onOpen: history.tourId.isNotEmpty &&
+                        data.child?.rosterStudentId?.isNotEmpty == true
+                    ? () {
+                        Navigator.of(context).pop();
+                        final uri = Uri(
+                          path: '/parent/tour-history',
+                          queryParameters: {
+                            'tourId': history.tourId,
+                            'child': data.child!.rosterStudentId!,
+                            if (data.child!.name.trim().isNotEmpty)
+                              'childName': data.child!.name,
+                          },
+                        );
+                        context.push(uri.toString());
+                      }
+                    : null,
                 onFeedback: history.canSubmitFeedback &&
                         history.tourId.isNotEmpty
                     ? () {
@@ -878,10 +895,8 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
       return _buildDashboard(context, ref, data);
     }
     if (viewState.isLoading) {
-      return const Scaffold(
-        backgroundColor: AppTheme.surfaceLight,
-        body: Center(child: CircularProgressIndicator()),
-      );
+      // Keep brand splash from remounting — solid hold matches splash sky.
+      return const AppBootstrapHold();
     }
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -2139,9 +2154,14 @@ class _MediaSubmissionTile extends StatelessWidget {
 }
 
 class _HistoryTile extends StatelessWidget {
-  const _HistoryTile({required this.history, this.onFeedback});
+  const _HistoryTile({
+    required this.history,
+    this.onOpen,
+    this.onFeedback,
+  });
 
   final ParentPostTourHistory history;
+  final VoidCallback? onOpen;
   final VoidCallback? onFeedback;
 
   @override
@@ -2154,6 +2174,14 @@ class _HistoryTile extends StatelessWidget {
         _InfoRow(label: 'Điểm danh', value: history.attendanceSummary),
         _InfoRow(label: 'Sự cố', value: history.incidentSummary),
         _InfoRow(label: 'Media', value: history.mediaSummary),
+        if (onOpen != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: onOpen,
+            icon: const Icon(Icons.photo_library_outlined, size: 18),
+            label: const Text('Xem chi tiết & media'),
+          ),
+        ],
         if (onFeedback != null) ...[
           const SizedBox(height: 8),
           FilledButton.tonalIcon(

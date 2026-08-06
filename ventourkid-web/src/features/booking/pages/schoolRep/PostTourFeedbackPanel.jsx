@@ -153,7 +153,14 @@ function PostTourFeedbackPanel({ planId, bookingStatus }) {
             {(checklist.feedbacks || []).map((f) => (
               <li key={f.id || `${f.actorRole}-${f.submittedAt}`} className="rounded-lg border border-neutral-200 px-3 py-2">
                 <div className="font-medium">
-                  {f.actorRole === 'SCHOOL_REPRESENTATIVE' ? 'Đại diện trường' : f.actorRole} · {f.rating}/5
+                  {f.actorRole === 'SCHOOL_REPRESENTATIVE'
+                    ? 'Đại diện trường'
+                    : f.actorRole === 'PARENT'
+                      ? 'Phụ huynh'
+                      : f.actorRole === 'TEACHER' || f.actorRole === 'HOMEROOM_TEACHER'
+                        ? 'Giáo viên'
+                        : f.actorRole}{' '}
+                  · {f.rating}/5
                 </div>
                 <div className="text-xs text-neutral-600">{f.comment || '—'}</div>
               </li>

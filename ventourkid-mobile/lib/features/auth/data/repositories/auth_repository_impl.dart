@@ -8,7 +8,7 @@ import '../datasources/auth_remote_data_source.dart';
 import '../models/accept_invitation_model.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
-  const AuthRepositoryImpl({
+  AuthRepositoryImpl({
     required AuthRemoteDataSource remoteDataSource,
     required TokenStorage tokenStorage,
     required DeviceIdProvider deviceIdProvider,
@@ -19,6 +19,30 @@ class AuthRepositoryImpl implements AuthRepository {
   final AuthRemoteDataSource _remoteDataSource;
   final TokenStorage _tokenStorage;
   final DeviceIdProvider _deviceIdProvider;
+
+  /// Short-lived cache so bootstrap splash + first GoRouter redirect
+  /// do not hit validateSession twice.
+  bool? _sessionCache;
+  DateTime? _sessionCacheAt;
+  static const _sessionCacheTtl = Duration(seconds: 12);
+
+  void _rememberSession(bool authenticated) {
+    _sessionCache = authenticated;
+    _sessionCacheAt = DateTime.now();
+  }
+
+  void _clearSessionCache() {
+    _sessionCache = null;
+    _sessionCacheAt = null;
+  }
+
+  bool? _cachedSessionIfFresh() {
+    final cached = _sessionCache;
+    final at = _sessionCacheAt;
+    if (cached == null || at == null) return null;
+    if (DateTime.now().difference(at) > _sessionCacheTtl) return null;
+    return cached;
+  }
 
   @override
   Future<void> sendRegisterOtp({required String identifier}) {
@@ -47,6 +71,7 @@ class AuthRepositoryImpl implements AuthRepository {
       );
       await _tokenStorage.saveAccessToken(tokens.accessToken);
       await _tokenStorage.saveRefreshToken(tokens.refreshToken);
+      _rememberSession(true);
     }, fallbackMessage: 'Không thể đăng nhập. Vui lòng thử lại.');
   }
 
@@ -60,6 +85,7 @@ class AuthRepositoryImpl implements AuthRepository {
       );
       await _tokenStorage.saveAccessToken(tokens.accessToken);
       await _tokenStorage.saveRefreshToken(tokens.refreshToken);
+      _rememberSession(true);
     }, fallbackMessage: 'Không thể đăng nhập bằng Google. Vui lòng thử lại.');
   }
 
@@ -87,6 +113,7 @@ class AuthRepositoryImpl implements AuthRepository {
       );
       await _tokenStorage.saveAccessToken(tokens.accessToken);
       await _tokenStorage.saveRefreshToken(tokens.refreshToken);
+      _rememberSession(true);
     }, fallbackMessage: 'Không thể đặt mật khẩu. Vui lòng thử lại.');
   }
 
@@ -99,24 +126,33 @@ class AuthRepositoryImpl implements AuthRepository {
       // Local logout must still complete when the server is temporarily offline.
     } finally {
       await _tokenStorage.clearTokens();
+      _rememberSession(false);
     }
   }
 
   @override
   Future<bool> isAuthenticated() async {
+    final cached = _cachedSessionIfFresh();
+    if (cached != null) return cached;
+
     try {
       final token = await _tokenStorage.getAccessToken();
       final refreshToken = await _tokenStorage.getRefreshToken();
       if ((token == null || token.isEmpty) &&
           (refreshToken == null || refreshToken.isEmpty)) {
+        _rememberSession(false);
         return false;
       }
       await _remoteDataSource.validateSession();
+      _rememberSession(true);
       return true;
     } on Object catch (error) {
       final statusCode = ApiException.maybeFrom(error)?.statusCode;
       if (statusCode == 401 || statusCode == 403) {
         await _tokenStorage.clearTokens();
+        _rememberSession(false);
+      } else {
+        _clearSessionCache();
       }
       return false;
     }

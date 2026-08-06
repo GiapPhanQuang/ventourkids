@@ -248,11 +248,21 @@ function ParentDashboardPage() {
         setSelectedTourId(preferredId ? String(preferredId) : '')
 
         setTourHistory(
-          historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)
-            ? historyResult.value
-            : Array.isArray(toursPayload?.past)
-              ? toursPayload.past
-              : [],
+          (() => {
+            const raw =
+              historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)
+                ? historyResult.value
+                : Array.isArray(toursPayload?.past)
+                  ? toursPayload.past
+                  : []
+            const seen = new Set()
+            return raw.filter((item) => {
+              const id = String(item?.tour_id || item?.tourId || '')
+              if (!id || seen.has(id)) return false
+              seen.add(id)
+              return true
+            })
+          })(),
         )
       })
       .finally(() => {
@@ -583,11 +593,9 @@ function ParentDashboardPage() {
               <TourHistoryList
                 history={tourHistory}
                 childName={selectedChild?.fullName || selectedChild?.maskedFullName || selectedChild?.name}
+                rosterStudentId={selectedChild?.rosterStudentId || ''}
                 year={historyYear}
                 onYearChange={setHistoryYear}
-                onOpenMedia={(tourId) => {
-                  if (tourId) setMediaTourId(String(tourId))
-                }}
               />
             </Grid>
 

@@ -138,4 +138,35 @@ class ParentDashboardRemoteDataSourceImpl
       'active': asList(data['active']),
     };
   }
+
+  @override
+  Future<Map<String, dynamic>> getChildMedia({
+    required String rosterStudentId,
+    String? tourId,
+    int page = 0,
+    int size = 48,
+  }) async {
+    final response = await _dio.dio.get(
+      '/v1/parents/children/$rosterStudentId/media',
+      queryParameters: {
+        if (tourId != null && tourId.isNotEmpty) 'tourId': tourId,
+        'page': page,
+        'size': size,
+      },
+    );
+    final raw = response.data['data'];
+    if (raw is! Map) {
+      return const {'total': 0, 'media': <Map<String, dynamic>>[]};
+    }
+    final data = Map<String, dynamic>.from(raw);
+    final media = (data['media'] is List ? data['media'] as List : const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final total = data['total'];
+    return {
+      'total': total is num ? total.toInt() : media.length,
+      'media': media,
+    };
+  }
 }

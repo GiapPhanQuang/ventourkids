@@ -10,6 +10,7 @@ import '../../../../app/providers.dart';
 import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
+import '../../../../shared/widgets/app_bootstrap_splash.dart';
 import '../../../attendance/domain/entities/offline_attendance.dart';
 
 enum GuideDashboardRole { guide, teacher }
@@ -155,6 +156,13 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
         .watch(notificationRealtimeProvider)
         .unreadCount;
     final tour = _activeTour;
+
+    if (_loadingTours &&
+        _activeTours.isEmpty &&
+        _upcomingTours.isEmpty &&
+        _historyTours.isEmpty) {
+      return const AppBootstrapHold();
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -315,7 +323,12 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
           borderRadius: BorderRadius.circular(AppTheme.radiusLg),
           border: Border.all(color: AppTheme.neutral200),
         ),
-        child: const Center(child: CircularProgressIndicator()),
+        child: const Center(
+          child: SizedBox(
+            width: 140,
+            child: LinearProgressIndicator(minHeight: 3),
+          ),
+        ),
       );
     }
 
@@ -463,6 +476,8 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
 
     bool enabledFor(_ActionItem item) {
       if (!hasTour) return false;
+      // Post-tour actions (e.g. feedback) stay fully interactive after COMPLETED.
+      if (item.availableWhenCompleted) return true;
       if (item.operational) {
         // Face + itinerary: ok for active/upcoming; locked on history/completed
         return prepOrRunEnabled;
@@ -471,6 +486,16 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     }
 
     final actions = [
+      if (widget.role == GuideDashboardRole.teacher && completed)
+        _ActionItem(
+          title: 'Đánh giá chuyến đi',
+          subtitle: 'Gửi đánh giá sau khi tour đã đóng (1–5 sao)',
+          icon: Icons.star_rounded,
+          accent: AppTheme.accentOrange,
+          onTap: () => _openTeacherFeedback(context),
+          availableWhenCompleted: true,
+          emphasized: true,
+        ),
       _ActionItem(
         title: 'Đăng ký khuôn mặt',
         subtitle: completed
@@ -788,6 +813,29 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
     context.push(uri.toString());
   }
 
+  void _openTeacherFeedback(BuildContext context) {
+    final tour = _activeTour;
+    if (tour == null || tour.tourId.isEmpty) {
+      _showMessage(context, _noTourMessage);
+      return;
+    }
+    if (!tour.isCompleted && _tab != _TourListTab.history) {
+      _showMessage(
+        context,
+        'Chỉ đánh giá sau khi tour đã hoàn tất.',
+      );
+      return;
+    }
+    final uri = Uri(
+      path: '/teacher/feedback',
+      queryParameters: {
+        'tourId': tour.tourId,
+        if (tour.tourName.trim().isNotEmpty) 'tourName': tour.tourName,
+      },
+    );
+    context.push(uri.toString());
+  }
+
   Future<void> _openFaceEnroll(BuildContext context, WidgetRef ref) async {
     final tour = _activeTour;
     if (tour == null || tour.tourId.isEmpty) {
@@ -983,6 +1031,8 @@ class _ActionItem {
     required this.accent,
     required this.onTap,
     this.operational = false,
+    this.availableWhenCompleted = false,
+    this.emphasized = false,
   });
 
   final String title;
@@ -992,6 +1042,10 @@ class _ActionItem {
   final VoidCallback onTap;
   /// When true, action is locked after tour COMPLETED.
   final bool operational;
+  /// When true, stays tappable (full opacity) on completed / history tours.
+  final bool availableWhenCompleted;
+  /// Stronger CTA styling so it does not look like a locked tile.
+  final bool emphasized;
 }
 
 class _FaceEnrollPickItem {
@@ -1022,8 +1076,11 @@ class _PrimaryActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final emphasized = item.emphasized && enabled;
     return Material(
-      color: AppTheme.surface,
+      color: emphasized
+          ? item.accent.withValues(alpha: 0.10)
+          : AppTheme.surface,
       borderRadius: BorderRadius.circular(AppTheme.radiusMd),
       child: InkWell(
         onTap: enabled ? item.onTap : onDisabledTap,
@@ -1031,7 +1088,12 @@ class _PrimaryActionTile extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-            border: Border.all(color: AppTheme.neutral200),
+            border: Border.all(
+              color: emphasized
+                  ? item.accent.withValues(alpha: 0.45)
+                  : AppTheme.neutral200,
+              width: emphasized ? 1.5 : 1,
+            ),
             boxShadow: AppTheme.shadowSm,
           ),
           child: Opacity(
@@ -1047,7 +1109,8 @@ class _PrimaryActionTile extends StatelessWidget {
                     width: compact ? 40 : 46,
                     height: compact ? 40 : 46,
                     decoration: BoxDecoration(
-                      color: item.accent.withValues(alpha: 0.12),
+                      color: item.accent
+                          .withValues(alpha: emphasized ? 0.2 : 0.12),
                       borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                     ),
                     child: Icon(item.icon, color: item.accent, size: 22),
@@ -1075,9 +1138,11 @@ class _PrimaryActionTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.neutral500,
+                  Icon(
+                    emphasized
+                        ? Icons.arrow_forward_rounded
+                        : Icons.chevron_right_rounded,
+                    color: emphasized ? item.accent : AppTheme.neutral500,
                   ),
                 ],
               ),

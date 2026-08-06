@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 /**
- * Post-tour feedback entry (SchoolRep / Parent). Stored in {@code feedbacks} JSONB array.
+ * Post-tour feedback entry (SchoolRep / Parent / Teacher). Stored in {@code feedbacks} JSONB array.
  * {@code actorRole} is optional — server always takes the role from JWT.
  */
 public record SubmitFeedbackRequest(

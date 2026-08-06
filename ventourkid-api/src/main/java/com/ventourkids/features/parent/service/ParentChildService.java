@@ -871,9 +871,15 @@ public class ParentChildService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getCurrentTour(UUID parentId, UUID rosterStudentId, UUID tourId) {
-        TripLinkAccess access = tourId == null
-                ? assertActiveTripLink(parentId, rosterStudentId)
-                : assertActiveTripLinkForTour(parentId, rosterStudentId, tourId);
+        final TripLinkAccess access;
+        try {
+            access = tourId == null
+                    ? assertActiveTripLink(parentId, rosterStudentId)
+                    : assertActiveTripLinkForTour(parentId, rosterStudentId, tourId);
+        } catch (AppException ex) {
+            // No active trip for this child/tour — return empty for parent dashboard.
+            return Map.of();
+        }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT op.id AS tour_id,
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
@@ -989,7 +995,11 @@ public class ParentChildService {
             Map<String, Object> tour = new LinkedHashMap<>(row);
             String bucket = String.valueOf(tour.getOrDefault("tour_bucket", "past"));
             if ("past".equals(bucket)) {
-                enrichMediaRetention(tour);
+                try {
+                    enrichMediaRetention(tour);
+                } catch (Exception ignored) {
+                    // Keep past tour visible even if retention enrichment fails.
+                }
                 past.add(tour);
             } else if ("live".equals(bucket)) {
                 live.add(tour);
@@ -999,16 +1009,9 @@ public class ParentChildService {
         }
 
         // Prefer soonest upcoming first for prep switcher.
-        upcoming.sort((a, b) -> {
-            Object da = a.get("planned_date");
-            Object db = b.get("planned_date");
-            if (da instanceof Comparable<?> && db instanceof Comparable<?>) {
-                @SuppressWarnings("unchecked")
-                int cmp = ((Comparable<Object>) da).compareTo(db);
-                return cmp;
-            }
-            return 0;
-        });
+        upcoming.sort((a, b) -> Long.compare(
+                toEpochMillis(a.get("planned_date")),
+                toEpochMillis(b.get("planned_date"))));
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("upcoming", upcoming);
@@ -1016,6 +1019,32 @@ public class ParentChildService {
         result.put("past", past);
         result.put("active", concatMaps(live, upcoming));
         return result;
+    }
+
+    private static long toEpochMillis(Object value) {
+        if (value == null) {
+            return Long.MAX_VALUE;
+        }
+        if (value instanceof java.time.LocalDate localDate) {
+            return localDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        }
+        if (value instanceof java.time.LocalDateTime localDateTime) {
+            return localDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        }
+        if (value instanceof Instant instant) {
+            return instant.toEpochMilli();
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toInstant().toEpochMilli();
+        }
+        if (value instanceof java.util.Date date) {
+            return date.getTime();
+        }
+        try {
+            return Instant.parse(String.valueOf(value)).toEpochMilli();
+        } catch (Exception ignored) {
+            return Long.MAX_VALUE;
+        }
     }
 
     private static List<Map<String, Object>> concatMaps(
@@ -1036,10 +1065,20 @@ public class ParentChildService {
                 ? new Object[]{parent.profileId(), rosterStudentId}
                 : new Object[]{parent.profileId(), rosterStudentId, year};
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT op.id AS tour_id,
+                SELECT DISTINCT ON (op.id)
+                       op.id AS tour_id,
                        COALESCE(tp.name, 'Hoạt động trải nghiệm') AS tour_name,
                        b.desired_tour_date AS date,
-                       COALESCE(ar.final_status, 'PENDING') AS attendance_status,
+                       COALESCE((
+                           SELECT ar.final_status
+                           FROM attendance_sessions ats
+                           JOIN attendance_records ar
+                             ON ar.session_id = ats.id
+                            AND ar.%s = brs.id
+                           WHERE ats.tour_id = op.id
+                           ORDER BY ats.created_at DESC NULLS LAST
+                           LIMIT 1
+                       ), 'PENDING') AS attendance_status,
                        COALESCE(media_counts.media_count, 0) AS media_count,
                        0 AS incident_count,
                        op.status AS plan_status,
@@ -1049,8 +1088,6 @@ public class ParentChildService {
                 JOIN operation_plans op ON op.id = ptl.operation_plan_id
                 JOIN bookings b ON b.id = op.booking_id
                 LEFT JOIN tour_packages tp ON tp.id = b.tour_package_id
-                LEFT JOIN attendance_sessions ats ON ats.tour_id = op.id
-                LEFT JOIN attendance_records ar ON ar.session_id = ats.id AND ar.%s = brs.id
                 LEFT JOIN LATERAL (
                     SELECT count(*) AS media_count
                     FROM tour_media tm
@@ -1067,9 +1104,13 @@ public class ParentChildService {
                   AND ptl.roster_student_id = ?
                   AND (ptl.status = 'EXPIRED' OR b.status = 'COMPLETED' OR op.status = 'COMPLETED')
                 %s
-                ORDER BY b.desired_tour_date DESC
+                ORDER BY op.id, b.desired_tour_date DESC NULLS LAST
                 """.formatted(attendanceStudentColumn, yearFilter),
                 args);
+        // Re-sort by tour date after DISTINCT ON (op.id) which requires op.id first in ORDER BY.
+        rows.sort((left, right) -> Long.compare(
+                toEpochMillis(right.get("date")),
+                toEpochMillis(left.get("date"))));
         for (Map<String, Object> row : rows) {
             enrichMediaRetention(row);
         }

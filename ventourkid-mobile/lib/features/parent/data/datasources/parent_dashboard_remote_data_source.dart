@@ -37,4 +37,13 @@ abstract interface class ParentDashboardRemoteDataSource {
     required String rosterStudentId,
     int? year,
   });
+
+  /// Approved media tagged to the child (optionally scoped to one tour).
+  /// Returns `{ total: int, media: List<Map> }`.
+  Future<Map<String, dynamic>> getChildMedia({
+    required String rosterStudentId,
+    String? tourId,
+    int page = 0,
+    int size = 48,
+  });
 }

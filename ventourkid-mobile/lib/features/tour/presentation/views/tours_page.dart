@@ -151,15 +151,24 @@ class _ToursPageState extends ConsumerState<ToursPage>
     if (rosterId == null || rosterId.isEmpty) return;
 
     if (isPast) {
+      LinkedChildModel? selected;
+      for (final child in _children) {
+        if (child.rosterStudentId == rosterId) {
+          selected = child;
+          break;
+        }
+      }
       final uri = Uri(
-        path: '/parent/feedback',
+        path: '/parent/tour-history',
         queryParameters: {
           if (tourId.isNotEmpty) 'tourId': tourId,
-          'tourName': _tourName(tour),
+          'child': rosterId,
+          if (selected != null && _childLabel(selected).isNotEmpty)
+            'childName': _childLabel(selected),
         },
       );
       if (!mounted) return;
-      await context.push(uri.toString());
+      await context.push(uri.toString(), extra: tour);
       return;
     }
 

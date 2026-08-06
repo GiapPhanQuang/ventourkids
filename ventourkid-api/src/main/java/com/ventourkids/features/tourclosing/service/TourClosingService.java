@@ -1321,8 +1321,9 @@ public class TourClosingService {
     }
 
     /**
-     * Phase C (BR-107) — SchoolRep / Parent append feedback JSON. Does not change plan status.
-     * Role is taken from JWT only; one entry per account (re-submit updates the same row).
+     * Phase C (BR-107) — SchoolRep / Parent / Teacher append feedback JSON.
+     * Does not change plan status. Role is taken from JWT only; one entry per account
+     * (re-submit updates the same row).
      */
     @Transactional
     public TourClosingChecklistResponse submitFeedback(
@@ -1331,8 +1332,9 @@ public class TourClosingService {
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
 
         String role = normalizeFeedbackRole(null, jwtRole);
-        if (!"SCHOOL_REPRESENTATIVE".equals(role) && !"PARENT".equals(role)) {
-            throw new AppException("CLS-014", "Feedback actorRole must be SCHOOL_REPRESENTATIVE or PARENT",
+        if (!isAllowedFeedbackRole(role)) {
+            throw new AppException("CLS-014",
+                    "Feedback actorRole must be SCHOOL_REPRESENTATIVE, PARENT, or TEACHER",
                     HttpStatus.BAD_REQUEST);
         }
         if (request == null || request.rating() == null) {
@@ -1361,6 +1363,13 @@ public class TourClosingService {
         feedbacks.add(entry);
 
         return TourClosingChecklistResponse.from(checklistRepository.save(checklist));
+    }
+
+    private static boolean isAllowedFeedbackRole(String role) {
+        return "SCHOOL_REPRESENTATIVE".equals(role)
+                || "PARENT".equals(role)
+                || "TEACHER".equals(role)
+                || "HOMEROOM_TEACHER".equals(role);
     }
 
     private void assertPlanCompleted(UUID operationPlanId) {

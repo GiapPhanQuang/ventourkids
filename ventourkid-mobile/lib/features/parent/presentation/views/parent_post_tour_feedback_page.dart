@@ -6,16 +6,21 @@ import '../../../../app/providers.dart';
 import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 
-/// Parent post-tour feedback (BR-107) — rating 1–5 + comment after plan COMPLETED.
+/// Post-tour feedback (BR-107) — rating 1–5 + comment after plan COMPLETED.
+/// Used by parent and accompanying teacher.
 class ParentPostTourFeedbackPage extends ConsumerStatefulWidget {
   const ParentPostTourFeedbackPage({
     super.key,
     required this.tourId,
     this.tourName,
+    this.actorRole = 'PARENT',
   });
 
   final String tourId;
   final String? tourName;
+
+  /// JWT role used when loading existing feedback: PARENT | TEACHER | HOMEROOM_TEACHER
+  final String actorRole;
 
   @override
   ConsumerState<ParentPostTourFeedbackPage> createState() =>
@@ -30,6 +35,20 @@ class _ParentPostTourFeedbackPageState
   bool _submitting = false;
   String? _error;
   bool _alreadySubmitted = false;
+
+  bool get _isTeacher {
+    final role = widget.actorRole.trim().toUpperCase();
+    return role == 'TEACHER' || role == 'HOMEROOM_TEACHER';
+  }
+
+  bool _matchesMyRole(String? raw) {
+    final role = (raw ?? '').trim().toUpperCase();
+    final expected = widget.actorRole.trim().toUpperCase();
+    if (expected == 'TEACHER' || expected == 'HOMEROOM_TEACHER') {
+      return role == 'TEACHER' || role == 'HOMEROOM_TEACHER';
+    }
+    return role == expected;
+  }
 
   @override
   void initState() {
@@ -55,7 +74,7 @@ class _ParentPostTourFeedbackPageState
       final feedbacks = checklist['feedbacks'];
       if (feedbacks is List) {
         final mine = feedbacks.whereType<Map>().cast<Map>().where((f) {
-          return f['actorRole']?.toString() == 'PARENT';
+          return _matchesMyRole(f['actorRole']?.toString());
         }).toList();
         if (mine.isNotEmpty) {
           final latest = mine.last;
@@ -136,6 +155,12 @@ class _ParentPostTourFeedbackPageState
     final title = widget.tourName?.trim().isNotEmpty == true
         ? widget.tourName!.trim()
         : 'Đánh giá sau tour';
+    final helper = _isTeacher
+        ? 'Chia sẻ mức hài lòng về tổ chức và trải nghiệm chuyến đi của lớp (1–5 sao).'
+        : 'Chia sẻ mức hài lòng về chuyến tham quan của con (1–5 sao).';
+    final commentHint = _isTeacher
+        ? 'Tổ chức, an toàn, hỗ trợ học sinh, phối hợp hướng dẫn viên…'
+        : 'Tổ chức, hướng dẫn viên, an toàn, trải nghiệm của con…';
 
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
@@ -156,7 +181,7 @@ class _ParentPostTourFeedbackPageState
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Chia sẻ mức hài lòng về chuyến tham quan của con (1–5 sao).',
+                  helper,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: AppTheme.onSurfaceVariant,
                       ),
@@ -178,7 +203,9 @@ class _ParentPostTourFeedbackPageState
                           ? null
                           : () => setState(() => _rating = value),
                       icon: Icon(
-                        selected ? Icons.star_rounded : Icons.star_outline_rounded,
+                        selected
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
                         color: selected
                             ? AppTheme.accentOrange
                             : AppTheme.neutral400,
@@ -206,12 +233,11 @@ class _ParentPostTourFeedbackPageState
                   enabled: !_submitting,
                   maxLines: 5,
                   maxLength: 2000,
-                  decoration: const InputDecoration(
-                    hintText:
-                        'Tổ chức, hướng dẫn viên, an toàn, trải nghiệm của con…',
+                  decoration: InputDecoration(
+                    hintText: commentHint,
                     filled: true,
                     fillColor: Colors.white,
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 if (_error != null) ...[
@@ -223,7 +249,10 @@ class _ParentPostTourFeedbackPageState
                 ],
                 const SizedBox(height: 20),
                 FilledButton(
-                  onPressed: _submitting || (_error != null && !_alreadySubmitted && _error!.contains('hoàn tất'))
+                  onPressed: _submitting ||
+                          (_error != null &&
+                              !_alreadySubmitted &&
+                              _error!.contains('hoàn tất'))
                       ? null
                       : _submit,
                   child: _submitting

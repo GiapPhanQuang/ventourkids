@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   Box,
   Button,
@@ -14,39 +15,60 @@ import {
 } from '@mui/material'
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
-import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined'
-import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined'
-import WarningAmberOutlinedIcon from '@mui/icons-material/WarningAmberOutlined'
+import ChevronRightOutlinedIcon from '@mui/icons-material/ChevronRightOutlined'
+import { useNavigate } from 'react-router-dom'
 
 function formatDate(value) {
   if (!value) return '-'
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(value))
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  return new Intl.DateTimeFormat('vi-VN').format(date)
 }
 
-function retentionDays(tour) {
-  const value = tour.media_retention_days_remaining ?? tour.mediaRetentionDaysRemaining
-  return typeof value === 'number' ? value : null
+function tourIdOf(tour) {
+  return tour?.tour_id || tour?.tourId || ''
+}
+
+function tourNameOf(tour) {
+  return tour?.tour_name || tour?.tourName || 'Chuyến đi trải nghiệm'
 }
 
 function TourHistoryList({
   history = [],
   childName = '',
+  rosterStudentId = '',
   year = '',
   onYearChange,
-  onOpenMedia,
 }) {
-  const years = Array.from(
-    new Set(
-      history
-        .map((tour) => {
-          const raw = tour.date || tour.planned_date || tour.completed_at
-          if (!raw) return null
-          const d = new Date(raw)
-          return Number.isNaN(d.getTime()) ? null : String(d.getFullYear())
-        })
-        .filter(Boolean),
-    ),
-  ).sort((a, b) => Number(b) - Number(a))
+  const navigate = useNavigate()
+
+  const years = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          history
+            .map((tour) => {
+              const raw = tour.date || tour.planned_date || tour.completed_at
+              if (!raw) return null
+              const d = new Date(raw)
+              return Number.isNaN(d.getTime()) ? null : String(d.getFullYear())
+            })
+            .filter(Boolean),
+        ),
+      ).sort((a, b) => Number(b) - Number(a)),
+    [history],
+  )
+
+  const openDetail = (tour) => {
+    const tourId = tourIdOf(tour)
+    if (!tourId || !rosterStudentId) return
+    navigate(`/parent/tours/${tourId}/history?child=${encodeURIComponent(rosterStudentId)}`, {
+      state: {
+        tour,
+        childName,
+      },
+    })
+  }
 
   return (
     <Card elevation={0} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mt: 3 }}>
@@ -114,26 +136,32 @@ function TourHistoryList({
         ) : (
           <Stack spacing={1.5}>
             {history.map((tour, idx) => {
-              const daysLeft = retentionDays(tour)
-              const showWarning = Boolean(
-                tour.show_media_retention_banner ?? tour.showMediaRetentionBanner,
-              ) && daysLeft != null && daysLeft >= 0
-              const tourId = tour.tour_id || tour.tourId
-
+              const tourId = tourIdOf(tour)
               return (
                 <Paper
                   key={tourId || `history-${idx}`}
                   elevation={0}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openDetail(tour)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      openDetail(tour)
+                    }
+                  }}
                   sx={{
                     p: 2,
                     borderRadius: 3,
                     border: '1px solid',
-                    borderColor: showWarning ? 'warning.main' : 'divider',
+                    borderColor: 'divider',
                     bgcolor: 'background.paper',
+                    cursor: tourId && rosterStudentId ? 'pointer' : 'default',
                     transition: 'all 0.2s ease',
                     '&:hover': {
                       borderColor: 'primary.main',
-                      bgcolor: 'rgba(59, 130, 246, 0.02)',
+                      bgcolor: 'rgba(59, 130, 246, 0.04)',
+                      boxShadow: '0 8px 20px -12px rgba(15, 23, 42, 0.25)',
                     },
                   }}
                 >
@@ -142,16 +170,14 @@ function TourHistoryList({
                     spacing={1.5}
                     sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
                   >
-                    <Box>
+                    <Box sx={{ minWidth: 0 }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
-                        {tour.tour_name || tour.tourName || 'Chuyến đi trải nghiệm'}
+                        {tourNameOf(tour)}
                       </Typography>
                       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', color: 'text.secondary', mt: 0.5 }}>
                         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                           <CalendarMonthOutlinedIcon sx={{ fontSize: 14 }} />
-                          <Typography variant="caption">
-                            {formatDate(tour.date || tour.planned_date)}
-                          </Typography>
+                          <Typography variant="caption">{formatDate(tour.date || tour.planned_date)}</Typography>
                         </Stack>
                         <Chip
                           size="small"
@@ -161,43 +187,20 @@ function TourHistoryList({
                           sx={{ height: 22, fontWeight: 700, fontSize: '0.68rem' }}
                         />
                       </Stack>
-                      {showWarning ? (
-                        <Typography variant="caption" color="warning.dark" sx={{ display: 'block', mt: 0.75, fontWeight: 700 }}>
-                          Ảnh tour còn {daysLeft} ngày trước khi xóa
-                        </Typography>
-                      ) : null}
                     </Box>
 
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                      <Chip
-                        icon={<PhotoLibraryOutlinedIcon style={{ fontSize: 13 }} />}
-                        label={`${tour.media_count || 0} media`}
-                        size="small"
-                        variant="outlined"
-                        sx={{ fontWeight: 700, fontSize: '0.7rem' }}
-                      />
-                      {showWarning ? (
-                        <Chip
-                          icon={<WarningAmberOutlinedIcon style={{ fontSize: 13 }} />}
-                          label={`Còn ${daysLeft} ngày`}
-                          size="small"
-                          color="warning"
-                          sx={{ fontWeight: 700, fontSize: '0.7rem' }}
-                        />
-                      ) : null}
-                      <Chip
-                        icon={<CheckCircleOutlinedIcon style={{ fontSize: 13 }} />}
-                        label={tour.attendance_status || 'HOÀN TẤT'}
-                        size="small"
-                        color="success"
-                        sx={{ fontWeight: 700, fontSize: '0.7rem' }}
-                      />
-                      {tourId && onOpenMedia ? (
-                        <Button size="small" variant="text" onClick={() => onOpenMedia(tourId)}>
-                          Xem media
-                        </Button>
-                      ) : null}
-                    </Stack>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      endIcon={<ChevronRightOutlinedIcon />}
+                      disabled={!tourId || !rosterStudentId}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        openDetail(tour)
+                      }}
+                    >
+                      Xem chi tiết
+                    </Button>
                   </Stack>
                 </Paper>
               )

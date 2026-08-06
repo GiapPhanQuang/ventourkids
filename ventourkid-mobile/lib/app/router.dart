@@ -30,9 +30,11 @@ import '../features/media/presentation/views/media_timeline_page.dart';
 import '../features/newsfeed/presentation/views/newsfeed_page.dart';
 import '../features/parent/presentation/views/parent_dashboard_page.dart';
 import '../features/parent/presentation/views/parent_post_tour_feedback_page.dart';
+import '../features/parent/presentation/views/parent_tour_history_detail_page.dart';
 import '../features/profile/presentation/views/profile_page.dart';
 import '../features/tour/presentation/views/tours_page.dart';
 import '../features/incident/routes.dart';
+import '../shared/widgets/app_bootstrap_splash.dart';
 import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_screen.dart';
 import 'package:ventourkid_mobile/features/tracking/presentation/views/tracking_operations_screen.dart';
 import 'providers.dart';
@@ -97,6 +99,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const AppBootstrapHold(),
+      ),
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       GoRoute(
         path: '/register-parent',
@@ -162,7 +168,51 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return ParentPostTourFeedbackPage(
             tourId: tourId,
             tourName: tourName,
+            actorRole: 'PARENT',
           );
+        },
+      ),
+      GoRoute(
+        path: '/teacher/feedback',
+        builder: (context, state) {
+          final tourId = state.uri.queryParameters['tourId'] ?? '';
+          final tourName = state.uri.queryParameters['tourName'];
+          return ParentPostTourFeedbackPage(
+            tourId: tourId,
+            tourName: tourName,
+            actorRole: 'TEACHER',
+          );
+        },
+      ),
+      GoRoute(
+        path: '/parent/tour-history',
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          final tourId = q['tourId'] ?? '';
+          final child = q['child'] ?? '';
+          final childName = q['childName'];
+          final extra = state.extra;
+          final seededTour =
+              extra is Map<String, dynamic> ? extra : null;
+          return ParentTourHistoryDetailPage(
+            tourId: tourId,
+            rosterStudentId: child,
+            childName: childName,
+            seededTour: seededTour,
+          );
+        },
+      ),
+      // Keep legacy path in case an old deep-link still uses it.
+      GoRoute(
+        path: '/parent/tours/:tourId/history',
+        redirect: (context, state) {
+          final tourId = state.pathParameters['tourId'] ?? '';
+          final q = Map<String, String>.from(state.uri.queryParameters);
+          if (tourId.isNotEmpty) q['tourId'] = tourId;
+          return Uri(
+            path: '/parent/tour-history',
+            queryParameters: q.isEmpty ? null : q,
+          ).toString();
         },
       ),
       GoRoute(

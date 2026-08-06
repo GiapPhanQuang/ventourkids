@@ -15,6 +15,7 @@ import SchoolRegistrationPage from '../features/auth/pages/SchoolRegistrationPag
 import PrivacyPolicyPage from '../features/legal/pages/PrivacyPolicyPage'
 import TermsOfServicePage from '../features/legal/pages/TermsOfServicePage'
 import DashboardPage from '../features/dashboard/pages/DashboardPage'
+import ParentTourHistoryDetailPage from '../features/dashboard/pages/ParentTourHistoryDetailPage'
 import NotificationsPage from '../features/notification/pages/NotificationsPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import TrackingPage from '../features/tracking/pages/TrackingPage'
@@ -192,6 +193,10 @@ export const router = createBrowserRouter([
             element: <DashboardLayout />,
             children: [
               { path: '/dashboard', element: <DashboardPage /> },
+              {
+                path: '/parent/tours/:tourId/history',
+                element: <ParentTourHistoryDetailPage />,
+              },
               {
                 path: '/schedule',
                 element: schoolOnly(<ModulePlaceholderPage title="Lịch trình" description="Theo dõi lịch tour, sự kiện và các hạn chót của nhà trường." />, PERMISSIONS.TOUR_VIEW),

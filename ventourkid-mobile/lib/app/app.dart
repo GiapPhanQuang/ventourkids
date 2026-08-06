@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/i18n/app_language.dart';
 import '../shared/i18n/translations.dart';
 import '../shared/theme/app_theme.dart';
+import '../shared/widgets/app_bootstrap_splash.dart';
+import '../shared/widgets/brand_logo.dart';
 import 'providers.dart';
 import 'router.dart';
 
@@ -23,15 +25,55 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
     with WidgetsBindingObserver {
   StreamSubscription<Uri>? _linkSub;
   final _appLinks = AppLinks();
+  final _splashKey = GlobalKey();
+
+  /// Router may start under the splash; splash stays until fade completes.
+  bool _routerReady = false;
+  bool _splashVisible = true;
+  bool _splashGone = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initDeepLinks();
-    Future.microtask(_bootstrapNotifications);
-    // Preload all translation catalogs so the first render is already localized.
+    Future.microtask(() async {
+      await _bootstrapSession();
+      await _bootstrapNotifications();
+    });
     unawaited(preloadTranslations());
+  }
+
+  /// Validate remembered session behind a single stable splash overlay.
+  Future<void> _bootstrapSession() async {
+    final started = DateTime.now();
+    try {
+      await ref.read(routeGuardsProvider).isAuthenticated;
+    } catch (_) {
+      // Splash still dismisses; router redirect will re-check.
+    }
+
+    // Precache logo so the first paint is stable (no decode flash).
+    try {
+      final binding = WidgetsBinding.instance;
+      await binding.endOfFrame;
+      if (mounted) {
+        await precacheImage(const AssetImage(BrandLogo.assetPath), context);
+      }
+    } catch (_) {}
+
+    const minVisible = Duration(milliseconds: 900);
+    final elapsed = DateTime.now().difference(started);
+    if (elapsed < minVisible) {
+      await Future<void>.delayed(minVisible - elapsed);
+    }
+
+    if (!mounted) return;
+    // Reveal router under the same splash, then fade splash out once.
+    setState(() => _routerReady = true);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    if (!mounted) return;
+    setState(() => _splashVisible = false);
   }
 
   Future<void> _bootstrapNotifications() async {
@@ -107,7 +149,6 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
     final token = _extractInviteToken(uri);
     if (token == null || token.isEmpty) return;
 
-    // Defer until router is ready.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final router = ref.read(appRouterProvider);
       router.go('/invite/$token');
@@ -115,7 +156,6 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
   }
 
   static String? _extractInviteToken(Uri uri) {
-    // ventourkids://invite/{token}
     if (uri.scheme == 'ventourkids' &&
         (uri.host == 'invite' || uri.pathSegments.isNotEmpty)) {
       if (uri.host == 'invite' && uri.pathSegments.isNotEmpty) {
@@ -125,7 +165,6 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
         return uri.pathSegments[1];
       }
     }
-    // https://host/invite/{token}
     if (uri.pathSegments.length >= 2 && uri.pathSegments.first == 'invite') {
       return uri.pathSegments[1];
     }
@@ -148,10 +187,7 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
       title: 'VentourKid',
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      // Product UI is light-first; incomplete dark tokens make headings
-      // nearly invisible when the OS is in dark mode.
       themeMode: ThemeMode.light,
-      // Localization: support Vietnamese, English, Korean.
       locale: Locale(language.htmlLang ?? language.code),
       supportedLocales: const [
         Locale('vi'),
@@ -165,6 +201,32 @@ class _VentourKidAppState extends ConsumerState<VentourKidApp>
       ],
       routerConfig: router,
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_routerReady)
+              child ?? const AppBootstrapHold()
+            else
+              const AppBootstrapHold(),
+            if (!_splashGone)
+              IgnorePointer(
+                ignoring: !_splashVisible,
+                child: AnimatedOpacity(
+                  opacity: _splashVisible ? 1 : 0,
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.easeOut,
+                  onEnd: () {
+                    if (!_splashVisible && mounted) {
+                      setState(() => _splashGone = true);
+                    }
+                  },
+                  child: AppBootstrapSplash(key: _splashKey),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

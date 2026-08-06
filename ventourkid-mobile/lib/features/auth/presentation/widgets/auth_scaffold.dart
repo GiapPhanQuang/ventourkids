@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../shared/i18n/language_switcher.dart';
 import '../../../../shared/theme/app_theme.dart';
+import '../../../../shared/widgets/brand_logo.dart';
 
 const authScenicImage =
     'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80';
@@ -62,37 +63,28 @@ class AuthBrandHero extends StatelessWidget {
     return Column(
       children: [
         Container(
-          width: 72,
-          height: 72,
+          width: 120,
+          height: 120,
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: AppTheme.primary.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
             boxShadow: AppTheme.shadowMd,
           ),
-          child: const Icon(
-            Icons.shield_outlined,
-            color: Colors.white,
-            size: 36,
+          child: const Center(
+            child: BrandLogo(size: 104),
           ),
         ),
         const SizedBox(height: 14),
-        Text(
-          'VentourKid',
-          style: textTheme.headlineSmall?.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-          ),
-        ),
-        const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Text(
             subtitle,
             textAlign: TextAlign.center,
             style: textTheme.bodyMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.9),
+              color: Colors.white.withValues(alpha: 0.92),
               height: 1.45,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),

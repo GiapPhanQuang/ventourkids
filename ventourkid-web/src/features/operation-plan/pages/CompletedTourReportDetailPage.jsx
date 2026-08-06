@@ -145,7 +145,9 @@ function CompletedTourReportDetailPage() {
                       ? 'Đại diện trường'
                       : f.actorRole === 'PARENT'
                         ? 'Phụ huynh'
-                        : f.actorRole}{' '}
+                        : f.actorRole === 'TEACHER' || f.actorRole === 'HOMEROOM_TEACHER'
+                          ? 'Giáo viên'
+                          : f.actorRole}{' '}
                     · {f.rating}/5
                   </div>
                   <div className="text-xs text-slate-600">{f.comment || '—'}</div>
@@ -158,7 +160,7 @@ function CompletedTourReportDetailPage() {
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-slate-500">Chưa có feedback từ đại diện trường / phụ huynh.</p>
+            <p className="text-xs text-slate-500">Chưa có feedback từ đại diện trường / giáo viên / phụ huynh.</p>
           )}
         </Card>
       </div>

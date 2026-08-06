@@ -615,6 +615,27 @@ class TourClosingServiceTest {
     }
 
     @Test
+    void submitFeedback_allowsTeacherRole() {
+        plan.setStatus(OperationPlanStatus.COMPLETED);
+        TourClosingChecklist existing = baseChecklist();
+        existing.setStatus(TourClosingStatus.COMPLETED);
+
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
+        when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        TourClosingChecklistResponse response = service.submitFeedback(
+                planId,
+                actorId,
+                "TEACHER",
+                new SubmitFeedbackRequest(null, 4, "Class trip went well", "TOUR"));
+
+        assertThat(response.feedbacks()).hasSize(1);
+        assertThat(response.feedbacks().get(0).get("actorRole")).isEqualTo("TEACHER");
+        assertThat(response.feedbacks().get(0).get("rating")).isEqualTo(4);
+    }
+
+    @Test
     void submitFeedback_rejectsInvalidRole() {
         plan.setStatus(OperationPlanStatus.COMPLETED);
         TourClosingChecklist existing = baseChecklist();

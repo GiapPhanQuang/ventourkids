@@ -44,7 +44,6 @@ import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import VideocamOutlinedIcon from '@mui/icons-material/VideocamOutlined'
 import AutoAwesomeOutlinedIcon from '@mui/icons-material/AutoAwesomeOutlined'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
-import FaceRetouchingNaturalOutlinedIcon from '@mui/icons-material/FaceRetouchingNaturalOutlined'
 import PermMediaOutlinedIcon from '@mui/icons-material/PermMediaOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined'
@@ -275,21 +274,7 @@ function getVisibleSections(user) {
       : role === USER_ROLES.PARENT 
         ? parentNavSections 
         : staffNavSections
-  const sourceWithFaceOps = [
-    ...source,
-    {
-      label: 'Face Test',
-      items: [
-        {
-          label: 'Face Ops Test',
-          path: '/face-ops',
-          icon: FaceRetouchingNaturalOutlinedIcon,
-          permission: PERMISSIONS.ATTENDANCE_OPERATE,
-        },
-      ],
-    },
-  ]
-  return sourceWithFaceOps
+  return source
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => {
@@ -495,7 +480,7 @@ function DashboardLayout() {
               aria-haspopup="true"
               onClick={(event) => setBellAnchorEl(event.currentTarget)}
             >
-              <Badge badgeContent={unreadCount} color="error">
+              <Badge badgeContent={unreadCount} color="error" invisible={unreadCount < 1}>
                 <NotificationsNoneOutlinedIcon />
               </Badge>
             </IconButton>

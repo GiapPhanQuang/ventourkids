@@ -176,14 +176,17 @@ public class TourClosingController {
     }
 
     @PostMapping("/feedback")
-    @PreAuthorize("hasAnyRole('SCHOOL_REPRESENTATIVE', 'PARENT')")
+    @PreAuthorize("hasAnyRole('SCHOOL_REPRESENTATIVE', 'PARENT', 'TEACHER', 'HOMEROOM_TEACHER')")
     public ResponseEntity<ApiResponse<TourClosingChecklistResponse>> submitFeedback(
             @PathVariable UUID operationPlanId,
             @Valid @RequestBody SubmitFeedbackRequest request,
             Authentication authentication) {
         OperationPlanActor actor = operationPlanActorResolver.resolve(authentication);
         String jwtRole = actor.roles().stream()
-                .filter(r -> r.equals("SCHOOL_REPRESENTATIVE") || r.equals("PARENT"))
+                .filter(r -> r.equals("SCHOOL_REPRESENTATIVE")
+                        || r.equals("PARENT")
+                        || r.equals("TEACHER")
+                        || r.equals("HOMEROOM_TEACHER"))
                 .findFirst()
                 .orElse(actor.roles().stream().findFirst().orElse(""));
         return ResponseEntity.ok(ApiResponse.success("Feedback submitted",

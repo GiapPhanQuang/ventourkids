@@ -66,7 +66,7 @@ class TourClosingRemoteDataSource {
     return Map<String, dynamic>.from(response.data['data'] as Map);
   }
 
-  /// Parent / SchoolRep post-tour feedback (BR-107).
+  /// Parent / SchoolRep / Teacher post-tour feedback (BR-107).
   Future<Map<String, dynamic>> submitFeedback(
     String planId, {
     required int rating,
