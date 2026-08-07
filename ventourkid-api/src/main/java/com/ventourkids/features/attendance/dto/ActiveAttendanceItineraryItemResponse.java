@@ -20,5 +20,7 @@ public record ActiveAttendanceItineraryItemResponse(
         String activityName,
         String destinationName,
         String executionStatus,
-        boolean completed) {
+        boolean completed,
+        /** From attendance_config.legType: BOARDING | ALIGHTING (null for non-attendance). */
+        String legType) {
 }

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/providers.dart';
@@ -204,8 +205,8 @@ class _ParentPostTourFeedbackPageState
                           : () => setState(() => _rating = value),
                       icon: Icon(
                         selected
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
+                            ? Iconsax.star_1
+                            : Iconsax.star,
                         color: selected
                             ? AppTheme.accentOrange
                             : AppTheme.neutral400,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -244,7 +245,7 @@ class _ParentTourHistoryDetailPageState
                         fit: BoxFit.contain,
                         errorBuilder: (_, _, _) => const Center(
                           child: Icon(
-                            Icons.broken_image_outlined,
+                            Iconsax.gallery_slash,
                             color: Colors.white70,
                             size: 48,
                           ),
@@ -284,7 +285,7 @@ class _ParentTourHistoryDetailPageState
                 right: 4,
                 child: IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, color: Colors.white),
+                  icon: const Icon(Iconsax.close_circle, color: Colors.white),
                 ),
               ),
             ],
@@ -371,19 +372,19 @@ class _ParentTourHistoryDetailPageState
                         ),
                         const SizedBox(height: 16),
                         _InfoTile(
-                          icon: Icons.calendar_month_outlined,
+                          icon: Iconsax.calendar_1,
                           label: 'Ngày tour',
                           value: _dateLabel,
                         ),
                         const SizedBox(height: 10),
                         _InfoTile(
-                          icon: Icons.check_circle_outline,
+                          icon: Iconsax.tick_circle,
                           label: 'Điểm danh',
                           value: _attendanceLabel,
                         ),
                         const SizedBox(height: 10),
                         _InfoTile(
-                          icon: Icons.photo_library_outlined,
+                          icon: Iconsax.gallery,
                           label: 'Media đã duyệt',
                           value:
                               '${_mediaTotal > 0 ? _mediaTotal : (_tour?['media_count'] ?? _media.length)} ảnh/video',
@@ -420,7 +421,7 @@ class _ParentTourHistoryDetailPageState
                             onPressed: widget.tourId.isEmpty
                                 ? null
                                 : _openFeedback,
-                            icon: const Icon(Icons.star_outline_rounded),
+                            icon: const Icon(Iconsax.star_1),
                             label: const Text('Đánh giá chuyến đi'),
                           ),
                         ),
@@ -448,7 +449,7 @@ class _ParentTourHistoryDetailPageState
                       child: Column(
                         children: [
                           const Icon(
-                            Icons.image_outlined,
+                            Iconsax.image,
                             size: 44,
                             color: AppTheme.onSurfaceVariant,
                           ),
@@ -511,7 +512,7 @@ class _ParentTourHistoryDetailPageState
                                             color: AppTheme.neutral100,
                                             child: Center(
                                               child: Icon(
-                                                Icons.image_outlined,
+                                                Iconsax.image,
                                                 color:
                                                     AppTheme.onSurfaceVariant,
                                               ),
@@ -525,7 +526,7 @@ class _ParentTourHistoryDetailPageState
                                               color: AppTheme.neutral100,
                                               child: Center(
                                                 child: Icon(
-                                                  Icons.broken_image_outlined,
+                                                  Iconsax.gallery_slash,
                                                   color: AppTheme
                                                       .onSurfaceVariant,
                                                 ),

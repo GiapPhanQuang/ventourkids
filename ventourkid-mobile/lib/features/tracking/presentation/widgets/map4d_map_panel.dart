@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:map4d_map/map4d_map.dart';
 
 import '../../domain/models/tracker_location_view_model.dart';
+import '../../../../shared/theme/app_theme.dart';
 
 class Map4dMapPanel extends StatefulWidget {
   const Map4dMapPanel({
@@ -29,7 +31,9 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
   TrackerLocationViewModel? _selectedLocation;
 
   List<MFLatLng> get _coordinates => [
-        ...widget.locations.map((item) => MFLatLng(item.latitude, item.longitude)),
+        ...widget.locations
+            .where((item) => item.hasCoordinates)
+            .map((item) => MFLatLng(item.latitude!, item.longitude!)),
         ...widget.checkpoints
             .where((item) => item.latitude != null && item.longitude != null)
             .map((item) => MFLatLng(item.latitude!, item.longitude!)),
@@ -38,13 +42,19 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
   String _markerTitle(TrackerLocationViewModel location) => location.displayTitle;
 
   String _markerSnippet(TrackerLocationViewModel location) {
-    final parts = <String>[location.signalStatus];
-    if (location.batteryLevel != null) {
-      parts.add('Pin ${location.batteryLevel}%');
-    }
-    if (location.isVehicleProxy && location.vehicleLabel != null) {
-      parts.add('Xe ${location.vehicleLabel}');
-    }
+    final parts = <String>[
+      if (!location.hasLiveSignal)
+        location.hasCoordinates
+            ? location.signalStatus
+            : 'Chưa có tín hiệu'
+      else
+        location.signalStatus,
+      if (location.deviceCode != null && location.deviceCode!.trim().isNotEmpty)
+        location.deviceCode!.trim(),
+      if (location.showsBattery) 'Pin ${location.batteryLevel}%',
+      if (location.isVehicleProxy && location.vehicleLabel != null)
+        'Xe ${location.vehicleLabel}',
+    ];
     return parts.join(' · ');
   }
 
@@ -67,9 +77,10 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
     }
     for (var index = 0; index < widget.locations.length; index++) {
       final location = widget.locations[index];
+      if (!location.hasCoordinates) continue;
       markers.add(MFMarker(
         markerId: MFMarkerId('tracker-${location.assignmentId}'),
-        position: MFLatLng(location.latitude, location.longitude),
+        position: MFLatLng(location.latitude!, location.longitude!),
         zIndex: 100 + index.toDouble(),
         consumeTapEvents: true,
         infoWindow: MFInfoWindow(
@@ -137,6 +148,19 @@ class _Map4dMapPanelState extends State<Map4dMapPanel> {
   @override
   Widget build(BuildContext context) {
     if (_coordinates.isEmpty) {
+      final pendingTrackers = widget.locations.where((item) => !item.hasCoordinates);
+      if (pendingTrackers.isNotEmpty) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Đã gán ${pendingTrackers.length} thiết bị GPS nhưng chưa có tín hiệu vị trí.\n'
+              'Thiết bị sẽ hiện trên bản đồ khi bắt đầu gửi tọa độ.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+      }
       return const Center(child: Text('Chưa có vị trí hợp lệ.'));
     }
     if (kIsWeb) {
@@ -187,6 +211,20 @@ class _LocationPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final code = location.deviceCode?.trim();
+    final statusParts = <String>[
+      if (!location.hasLiveSignal)
+        location.hasCoordinates
+            ? location.signalStatus
+            : 'Chưa có tín hiệu vị trí'
+      else
+        location.signalStatus,
+      if (code != null && code.isNotEmpty) code,
+      if (location.showsBattery) 'Pin ${location.batteryLevel}%',
+      if (location.isVehicleProxy && location.vehicleLabel != null)
+        'Xe ${location.vehicleLabel}',
+    ];
+
     return Material(
       elevation: 4,
       borderRadius: BorderRadius.circular(8),
@@ -196,9 +234,8 @@ class _LocationPanel extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              location.isStudent
-                  ? Icons.person_pin_circle_outlined
-                  : Icons.directions_bus_outlined,
+              location.isStudent ? Iconsax.profile_2user : Iconsax.bus,
+              color: AppTheme.primary,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -211,14 +248,21 @@ class _LocationPanel extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Text(
-                    '${location.signalStatus} · Pin ${location.batteryLevel ?? '-'}%'
-                    '${location.isVehicleProxy && location.vehicleLabel != null ? ' · Xe ${location.vehicleLabel}' : ''}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    statusParts.join(' · '),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: location.hasLiveSignal
+                          ? null
+                          : const Color(0xFFEA580C),
+                    ),
                   ),
                 ],
               ),
             ),
-            IconButton(onPressed: onClose, icon: const Icon(Icons.close), tooltip: 'Đóng'),
+            IconButton(
+              onPressed: onClose,
+              icon: const Icon(Iconsax.close_circle),
+              tooltip: 'Đóng',
+            ),
           ],
         ),
       ),
@@ -259,7 +303,13 @@ class _WebFallback extends StatelessWidget {
                     : Icons.directions_bus_outlined,
               ),
               title: Text(item.displayTitle),
-              subtitle: Text('${item.latitude}, ${item.longitude}'),
+              subtitle: Text(
+                item.hasCoordinates
+                    ? '${item.latitude}, ${item.longitude}'
+                    : (item.deviceCode != null && item.deviceCode!.trim().isNotEmpty
+                        ? 'Chưa có tín hiệu vị trí · ${item.deviceCode}'
+                        : 'Chưa có tín hiệu vị trí'),
+              ),
             ),
           ),
         ],

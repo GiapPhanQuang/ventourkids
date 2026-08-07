@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -100,7 +101,7 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
       children: [
         if (widget.linkedChild != null) ...[
           ParentBanner(
-            icon: Icons.info_outline_rounded,
+            icon: Iconsax.info_circle,
             tone: ParentBannerTone.info,
             text:
                 'Đang có học sinh đã liên kết: ${widget.linkedChild!.name}. Bạn có thể liên kết thêm hoạt động trải nghiệm khác.',
@@ -109,7 +110,7 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
         ],
         if (state.errorMessage != null) ...[
           ParentBanner(
-            icon: Icons.warning_amber_rounded,
+            icon: Iconsax.warning_2,
             tone: ParentBannerTone.warning,
             text: state.errorMessage!,
           ),
@@ -117,7 +118,7 @@ class _ParentLinkChildFlowState extends ConsumerState<ParentLinkChildFlow> {
         ],
         if (state.infoMessage != null) ...[
           ParentBanner(
-            icon: Icons.info_outline_rounded,
+            icon: Iconsax.info_circle,
             tone: ParentBannerTone.info,
             text: state.infoMessage!,
           ),
@@ -226,14 +227,14 @@ class _ProfileGatePanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ParentBanner(
-          icon: Icons.warning_amber_rounded,
+          icon: Iconsax.warning_2,
           tone: ParentBannerTone.warning,
           text: message,
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.person_outline),
+          icon: const Icon(Iconsax.user),
           label: const Text('Cập nhật hồ sơ sau'),
         ),
       ],
@@ -256,7 +257,7 @@ class _ActivityListPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     if (activities.isEmpty) {
       return const ParentEmptyState(
-        icon: Icons.event_busy_outlined,
+        icon: Iconsax.calendar_remove,
         title: 'Chưa có hoạt động chờ liên kết',
         description:
             'Chưa có hoạt động trải nghiệm nào chờ liên kết theo số điện thoại trong hồ sơ phụ huynh.',
@@ -268,7 +269,7 @@ class _ActivityListPanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            const ParentIconWell(icon: Icons.travel_explore_rounded),
+            const ParentIconWell(icon: Iconsax.global_search),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -341,23 +342,23 @@ class _ActivityCard extends StatelessWidget {
               const ParentStatusChip(
                 label: 'Chờ liên kết',
                 color: AppTheme.accentOrange,
-                icon: Icons.schedule_rounded,
+                icon: Iconsax.clock,
               ),
             ],
           ),
           const SizedBox(height: 8),
           _MetaRow(
-            icon: Icons.school_outlined,
+            icon: Iconsax.building,
             label: activity.schoolName ?? 'Trường',
           ),
           const SizedBox(height: 4),
           _MetaRow(
-            icon: Icons.event_outlined,
+            icon: Iconsax.calendar_1,
             label: _formatDate(activity.tourDate),
           ),
           const SizedBox(height: 4),
           _MetaRow(
-            icon: Icons.phone_iphone_outlined,
+            icon: Iconsax.mobile,
             label: activity.parentPhoneMasked ?? 'SĐT trong roster',
           ),
         ],
@@ -410,7 +411,7 @@ class _StudentFormPanel extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 onPressed: isSubmitting ? null : onBack,
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: const Icon(Iconsax.arrow_left),
                 label: const Text('Chọn hoạt động khác'),
               ),
             ),
@@ -420,7 +421,7 @@ class _StudentFormPanel extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ParentIconWell(icon: Icons.badge_outlined),
+              const ParentIconWell(icon: Iconsax.personalcard),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -451,7 +452,7 @@ class _StudentFormPanel extends StatelessWidget {
             keyboardType: TextInputType.number,
             decoration: const InputDecoration(
               labelText: 'Mã định danh học sinh (CCCD)',
-              prefixIcon: Icon(Icons.badge_outlined),
+              prefixIcon: Icon(Iconsax.personalcard),
             ),
             validator: (value) {
               final text = value?.trim() ?? '';
@@ -475,7 +476,7 @@ class _StudentFormPanel extends StatelessWidget {
             enabled: !useIdentity && !isSubmitting,
             decoration: const InputDecoration(
               labelText: 'Họ và tên học sinh',
-              prefixIcon: Icon(Icons.person_outline),
+              prefixIcon: Icon(Iconsax.user),
             ),
             validator: (value) {
               if (identityController.text.trim().isNotEmpty) return null;
@@ -489,10 +490,10 @@ class _StudentFormPanel extends StatelessWidget {
           InputDecorator(
             decoration: InputDecoration(
               labelText: 'Ngày sinh',
-              prefixIcon: const Icon(Icons.calendar_today_outlined),
+              prefixIcon: const Icon(Iconsax.calendar),
               suffixIcon: IconButton(
                 onPressed: useIdentity || isSubmitting ? null : onPickBirthDate,
-                icon: const Icon(Icons.edit_calendar_outlined),
+                icon: const Icon(Iconsax.calendar_edit),
               ),
             ),
             child: Text(
@@ -504,7 +505,7 @@ class _StudentFormPanel extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           const ParentBanner(
-            icon: Icons.privacy_tip_outlined,
+            icon: Iconsax.security_safe,
             tone: ParentBannerTone.info,
             text:
                 'OTP chỉ được gửi sau khi thông tin học sinh khớp roster. Nếu không khớp, không có bản ghi nào được thay đổi.',
@@ -521,7 +522,7 @@ class _StudentFormPanel extends StatelessWidget {
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.verified_user_outlined),
+                : const Icon(Iconsax.shield_tick),
             label: Text(isSubmitting ? 'Đang xác minh...' : 'Xác minh & gửi OTP'),
           ),
         ],
@@ -563,7 +564,7 @@ class _OtpVerifyPanel extends StatelessWidget {
       children: [
         TextButton.icon(
           onPressed: isSubmitting ? null : onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const Icon(Iconsax.arrow_left),
           label: const Text('Nhập lại thông tin học sinh'),
         ),
         if (activity != null) ...[
@@ -571,7 +572,7 @@ class _OtpVerifyPanel extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         ParentBanner(
-          icon: Icons.check_circle_outline,
+          icon: Iconsax.tick_circle,
           tone: ParentBannerTone.success,
           text:
               'Học sinh đã xác minh trong hoạt động này. Vui lòng nhập OTP gửi tới $maskedPhone để hoàn tất liên kết.',
@@ -584,7 +585,7 @@ class _OtpVerifyPanel extends StatelessWidget {
           maxLength: 6,
           decoration: const InputDecoration(
             labelText: 'Mã OTP (6 chữ số)',
-            prefixIcon: Icon(Icons.password_outlined),
+            prefixIcon: Icon(Iconsax.lock),
             counterText: '',
           ),
           onChanged: onOtpChanged,
@@ -601,7 +602,7 @@ class _OtpVerifyPanel extends StatelessWidget {
                     color: Colors.white,
                   ),
                 )
-              : const Icon(Icons.link_rounded),
+              : const Icon(Iconsax.link_2),
           label: Text(isSubmitting ? 'Đang xác thực...' : 'Xác nhận liên kết'),
         ),
       ],
@@ -627,10 +628,10 @@ class _ActivitySummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          _MetaRow(icon: Icons.school_outlined, label: activity.schoolName ?? 'Trường'),
+          _MetaRow(icon: Iconsax.building, label: activity.schoolName ?? 'Trường'),
           const SizedBox(height: 4),
           _MetaRow(
-            icon: Icons.event_outlined,
+            icon: Iconsax.calendar_1,
             label: _formatDate(activity.tourDate),
           ),
         ],

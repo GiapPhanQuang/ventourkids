@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 
 import '../theme/app_theme.dart';
 
@@ -216,7 +217,7 @@ class ParentBanner extends StatelessWidget {
   const ParentBanner({
     required this.text,
     super.key,
-    this.icon = Icons.info_outline_rounded,
+    this.icon = Iconsax.info_circle,
     this.tone = ParentBannerTone.info,
   });
 
@@ -273,7 +274,7 @@ class ParentEmptyState extends StatelessWidget {
     required this.title,
     required this.description,
     super.key,
-    this.icon = Icons.inbox_outlined,
+    this.icon = Iconsax.box,
     this.actionLabel,
     this.onAction,
   });

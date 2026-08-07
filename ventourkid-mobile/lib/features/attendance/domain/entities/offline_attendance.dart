@@ -933,6 +933,7 @@ class GuideTourItineraryItem {
     this.activityId,
     this.activityName,
     this.destinationName,
+    this.legType,
   });
 
   final String planItemId;
@@ -952,6 +953,9 @@ class GuideTourItineraryItem {
   final String? activityId;
   final String? activityName;
   final String? destinationName;
+
+  /// From attendance_config: BOARDING | ALIGHTING (null for non-attendance).
+  final String? legType;
 
   factory GuideTourItineraryItem.fromJson(Map<String, dynamic> json) {
     final executionStatus =
@@ -976,6 +980,7 @@ class GuideTourItineraryItem {
       activityId: json['activityId']?.toString(),
       activityName: json['activityName']?.toString(),
       destinationName: json['destinationName']?.toString(),
+      legType: json['legType']?.toString(),
     );
   }
 
@@ -1001,6 +1006,13 @@ class GuideTourItineraryItem {
   bool get isAttendance => itemKind.toUpperCase() == 'ATTENDANCE';
 
   bool get isLivestream => itemKind.toUpperCase() == 'LIVESTREAM';
+
+  /// Kiểm soát sĩ số khi xuống xe (đến điểm) — đứng trước hoạt động / livestream.
+  bool get isAlighting =>
+      isAttendance && (legType ?? '').toUpperCase() == 'ALIGHTING';
+
+  /// Điểm danh lên xe (đón / rời điểm) — đứng sau hoạt động.
+  bool get isBoardingAttendance => isAttendance && !isAlighting;
 }
 
 class GuideTourItinerary {
