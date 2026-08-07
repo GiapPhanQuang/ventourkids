@@ -224,15 +224,17 @@ public class AttendanceSessionService {
     }
 
     /**
-     * Tours assigned to the actor with desired date in [today, today + days] that are not yet running/completed.
+     * Tours assigned to the actor with desired date in (today, today + days] that are not yet running/completed.
+     * Tour chạy hôm nay (hoặc booking đã ONGOING) thuộc listActiveTours — loại khỏi đây để một tour
+     * không xuất hiện đồng thời ở cả hai tab "Đang chạy" và "Sắp tới".
      */
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 90));
         return queryGuideTours("""
                 WHERE op.status NOT IN ('COMPLETED', 'CANCELLED', 'IN_PROGRESS')
-                  AND b.status IN ('CONFIRMED', 'ONGOING')
-                  AND b.desired_tour_date >= current_date
+                  AND b.status = 'CONFIRMED'
+                  AND b.desired_tour_date > current_date
                   AND b.desired_tour_date <= current_date + ?
                 """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
@@ -579,7 +581,8 @@ public class AttendanceSessionService {
                     i.sort_order,
                     COALESCE(i.activity_id, oc.activity_id) AS activity_id,
                     COALESCE(act.name, act_anchor.name) AS activity_name,
-                    COALESCE(dest.destination_name, dest_anchor.destination_name) AS destination_name
+                    COALESCE(dest.destination_name, dest_anchor.destination_name) AS destination_name,
+                    NULLIF(TRIM(i.attendance_config->>'legType'), '') AS leg_type
                 FROM operation_plan_items i
                 LEFT JOIN operation_checkpoints oc ON oc.id = i.anchor_checkpoint_id
                 LEFT JOIN operation_vehicles ov ON ov.id = i.operation_vehicle_id
@@ -619,7 +622,8 @@ public class AttendanceSessionService {
                             rs.getString("activity_name"),
                             rs.getString("destination_name"),
                             executionStatus,
-                            completed);
+                            completed,
+                            rs.getString("leg_type"));
                 },
                 args.toArray());
 
@@ -914,8 +918,11 @@ public class AttendanceSessionService {
      * động đó làm trigger {@code READY→IN_PROGRESS} thay vì một nút "bắt đầu chuyến" riêng dễ quên
      * (đây chính là lý do event START chưa từng được gọi ở đâu trước khi có method này). Xe đầu
      * boarding là đủ cho cả plan — nhiều xe không cần chờ đủ N xe (khớp convoy doctrine, §8.2).
-     * Guard: đúng planned_date. Không phải PICKUP, không phải phiên PICKUP đầu tiên, plan không còn
-     * READY, hoặc sai ngày → bỏ qua lặng lẽ; lỗi ở đây không được làm hỏng luồng mở điểm danh chính.
+     * Guard: đúng planned_date theo current_date của DB (không dùng LocalDate.now() vì JVM có thể
+     * chạy múi giờ khác Postgres — mọi query ngày khác của feature này đều so với current_date).
+     * Không phải PICKUP, plan không còn READY, hoặc sai ngày → bỏ qua lặng lẽ; guard READY tự nó
+     * đảm bảo idempotent nên mọi phiên PICKUP (kể cả mở phiên mới) đều có thể trigger.
+     * Lỗi ở đây không được làm hỏng luồng mở điểm danh chính.
      */
     private void tryAutoStartPlan(UUID operationPlanId, UUID checkpointId, UUID actorId) {
         try {
@@ -924,19 +931,12 @@ public class AttendanceSessionService {
             if (!"PICKUP".equals(kind)) {
                 return;
             }
-            Integer pickupSessionCount = jdbcTemplate.queryForObject("""
-                    SELECT count(*) FROM attendance_sessions s
-                    JOIN operation_checkpoints c ON c.id = s.operation_checkpoint_id
-                    WHERE s.tour_id = ? AND c.kind = 'PICKUP'
-                    """, Integer.class, operationPlanId);
-            if (pickupSessionCount == null || pickupSessionCount > 1) {
-                return;
-            }
             OperationPlan plan = operationPlanRepository.findById(operationPlanId).orElse(null);
             if (plan == null || plan.getStatus() != OperationPlanStatus.READY) {
                 return;
             }
-            if (plan.getPlannedDate() == null || !plan.getPlannedDate().equals(LocalDate.now())) {
+            LocalDate today = jdbcTemplate.queryForObject("SELECT current_date", LocalDate.class);
+            if (plan.getPlannedDate() == null || !plan.getPlannedDate().equals(today)) {
                 return;
             }
             operationPlanStateMachine.transition(plan, OperationPlanTransitionEvent.START, actorId,

@@ -358,58 +358,85 @@ class _GuideItineraryPageState extends ConsumerState<GuideItineraryPage> {
   ) {
     final children = <Widget>[];
     final checkpointIds = activity.checkpoints.map((cp) => cp.id).toList();
+    final firstCheckpoint = activity.checkpoints.isNotEmpty
+        ? activity.checkpoints.first
+        : null;
     final lastCheckpoint = activity.checkpoints.isNotEmpty
         ? activity.checkpoints.last
         : null;
 
+    // Giống web CheckpointsTab: ALIGHTING (xuống xe khi đến) → checkpoint →
+    // livestream → BOARDING (lên xe khi rời).
+    final alightingAtArrival = firstCheckpoint == null
+        ? const <GuideTourItineraryItem>[]
+        : itemsForAnchor(firstCheckpoint.id, itinerary.items)
+              .where((item) => item.isAlighting)
+              .toList();
+    final livestreams = livestreamForActivity(
+      activity.activityId,
+      checkpointIds,
+      itinerary.items,
+    );
+    final boardingAfterActivity = lastCheckpoint == null
+        ? const <GuideTourItineraryItem>[]
+        : itemsForAnchor(lastCheckpoint.id, itinerary.items)
+              .where((item) => item.isBoardingAttendance)
+              .toList();
+
+    void addItemGroup(
+      List<GuideTourItineraryItem> items, {
+      String? fallbackCheckpointId,
+    }) {
+      if (items.isEmpty) return;
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(height: 8));
+      }
+      children.add(
+        _TrailingItemsGroup(
+          items: items,
+          formatWindow: _formatWindow,
+          openingPlanItemId: _openingPlanItemId,
+          itinerary: itinerary,
+          fallbackCheckpointId: fallbackCheckpointId,
+          onStartItem: (item) => _startItineraryItem(itinerary, item),
+        ),
+      );
+    }
+
+    addItemGroup(
+      alightingAtArrival,
+      fallbackCheckpointId: firstCheckpoint?.id,
+    );
+
     for (var i = 0; i < activity.checkpoints.length; i++) {
       final checkpoint = activity.checkpoints[i];
       final isLast = i == activity.checkpoints.length - 1;
-      final anchorItems = isLast
+      final midItems = isLast
           ? const <GuideTourItineraryItem>[]
-          : itemsForAnchor(checkpoint.id, itinerary.items);
+          : itemsForAnchor(checkpoint.id, itinerary.items)
+                .where((item) => !item.isAlighting)
+                .toList();
 
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(height: 8));
+      }
       children.add(
         _CheckpointGroup(
           checkpoint: checkpoint,
-          items: anchorItems,
+          items: midItems,
           formatWindow: _formatWindow,
           openingPlanItemId: _openingPlanItemId,
           itinerary: itinerary,
           onStartItem: (item) => _startItineraryItem(itinerary, item),
         ),
       );
-      if (!isLast) {
-        children.add(const SizedBox(height: 8));
-      }
     }
 
-    final livestreams = livestreamForActivity(
-      activity.activityId,
-      checkpointIds,
-      itinerary.items,
+    addItemGroup(livestreams, fallbackCheckpointId: lastCheckpoint?.id);
+    addItemGroup(
+      boardingAfterActivity,
+      fallbackCheckpointId: lastCheckpoint?.id,
     );
-    final boardingItems = lastCheckpoint == null
-        ? const <GuideTourItineraryItem>[]
-        : itemsForAnchor(lastCheckpoint.id, itinerary.items)
-              .where((item) => item.itemKind.toUpperCase() == 'ATTENDANCE')
-              .toList();
-
-    final trailingItems = [...livestreams, ...boardingItems];
-    if (trailingItems.isNotEmpty) {
-      children
-        ..add(const SizedBox(height: 8))
-        ..add(
-          _TrailingItemsGroup(
-            items: trailingItems,
-            formatWindow: _formatWindow,
-            openingPlanItemId: _openingPlanItemId,
-            itinerary: itinerary,
-            fallbackCheckpointId: lastCheckpoint?.id,
-            onStartItem: (item) => _startItineraryItem(itinerary, item),
-          ),
-        );
-    }
 
     return children;
   }
