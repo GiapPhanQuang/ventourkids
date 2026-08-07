@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../domain/models/tracker_location_view_model.dart';
 import '../../providers.dart';
@@ -44,7 +45,10 @@ class _TrackingOperationsScreenState
     } catch (error) {
       if (mounted)
         setState(() {
-          _error = error.toString();
+          _error = ApiException.userMessage(
+            error,
+            fallback: 'Không tải được danh sách chuyến đi. Vui lòng thử lại.',
+          );
           _loading = false;
         });
     }
@@ -76,7 +80,7 @@ class _TrackingOperationsScreenState
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text('Không thể tải chuyến đi: $_error'),
+                    child: Text(_error!),
                   ),
                 ],
               )

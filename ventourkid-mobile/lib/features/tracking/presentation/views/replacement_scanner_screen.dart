@@ -59,7 +59,10 @@ class _ReplacementScannerScreenState
     } catch (error) {
       if (mounted) {
         setState(() {
-          _error = error.toString();
+          _error = ApiException.userMessage(
+            error,
+            fallback: 'Không đọc được QR thiết bị. Vui lòng thử lại.',
+          );
           _busy = false;
         });
       }
@@ -103,7 +106,10 @@ class _ReplacementScannerScreenState
       }
       if (mounted) {
         setState(() {
-          _error = error.toString();
+          _error = ApiException.userMessage(
+            error,
+            fallback: 'Không thay được thiết bị. Vui lòng thử lại.',
+          );
           _busy = false;
         });
       }
