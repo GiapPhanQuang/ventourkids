@@ -30,14 +30,14 @@ function ChatComposer({ compact = false, disabled, onSubmit }) {
       sx={{
         borderTop: compact ? 0 : '1px solid',
         borderColor: 'divider',
-        pt: compact ? 1 : 2,
+        pt: compact ? 0 : 2,
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end' }}>
+      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-end' }}>
         <TextField
           fullWidth
           multiline
-          maxRows={compact ? 3 : 4}
+          maxRows={compact ? 2 : 4}
           minRows={1}
           disabled={disabled}
           placeholder="Nhập câu hỏi của bạn..."
@@ -51,6 +51,23 @@ function ChatComposer({ compact = false, disabled, onSubmit }) {
               'aria-label': 'Câu hỏi cho trợ lý AI',
             },
           }}
+          sx={
+            compact
+              ? {
+                  '& .MuiOutlinedInput-root': {
+                    bgcolor: '#f4f4f5',
+                    borderRadius: '12px',
+                    fontSize: 13,
+                    '& fieldset': { borderColor: 'rgba(0,0,0,0.08)' },
+                    '&:hover fieldset': { borderColor: 'rgba(0,0,0,0.16)' },
+                    '&.Mui-focused fieldset': { borderColor: '#0a0a0a', borderWidth: 1 },
+                  },
+                  '& .MuiInputBase-input': {
+                    py: 1,
+                  },
+                }
+              : undefined
+          }
         />
         <IconButton
           aria-label="Gửi câu hỏi"
@@ -63,19 +80,26 @@ function ChatComposer({ compact = false, disabled, onSubmit }) {
                   bgcolor: '#0a0a0a',
                   borderRadius: '999px',
                   color: '#fff',
-                  height: 40,
-                  width: 40,
+                  flexShrink: 0,
+                  height: 36,
+                  mb: 0.15,
+                  width: 36,
                   '&:hover': { bgcolor: '#171717' },
-                  '&.Mui-disabled': { bgcolor: '#d4d4d4', color: '#fafafa' },
+                  '&.Mui-disabled': { bgcolor: '#e4e4e7', color: '#fafafa' },
                 }
               : undefined
           }
         >
-          <SendOutlinedIcon fontSize="small" />
+          <SendOutlinedIcon sx={{ fontSize: 18 }} />
         </IconButton>
       </Stack>
       {compact ? (
-        <Typography align="right" color="text.secondary" sx={{ mt: 0.5 }} variant="caption">
+        <Typography
+          align="right"
+          color="text.secondary"
+          sx={{ fontSize: 10, lineHeight: 1.2, mt: 0.35 }}
+          variant="caption"
+        >
           {question.length}/{AI_QUESTION_MAX_LENGTH}
         </Typography>
       ) : (

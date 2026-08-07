@@ -35,6 +35,8 @@ class ParentAssignedToursDataToolTest {
     void matches_parentTourQuestions() {
         assertTrue(tool.matches("tour nào được gán cho con tôi"));
         assertTrue(tool.matches("con tôi đi tour nào"));
+        assertTrue(tool.matches("Tour của con tôi là gì?"));
+        assertTrue(tool.matches("Con tôi đang đi tour nào?"));
         assertFalse(tool.matches("có bao nhiêu tour"));
     }
 

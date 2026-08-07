@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { useAuthStore } from '../../auth/store/authStore'
-import { createOrResumeConversation, getConversationBySession } from '../api/aiAssistantApi'
+import {
+  askAiQuestion,
+  createOrResumeConversation,
+  getConversationBySession,
+} from '../api/aiAssistantApi'
 import { streamAiMessage } from '../api/aiStreamApi'
 import { aiQuerySchema } from '../schemas/aiQuerySchema'
 import {
@@ -10,6 +14,9 @@ import {
   resolveChatSessionId,
   rotateGuestSessionAfterLogout,
 } from '../utils/chatConversationStorage'
+
+/** Answers shorter than this after stream are treated as truncated / incomplete. */
+const MIN_USABLE_ANSWER_LENGTH = 12
 
 function createMessageId() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -54,6 +61,16 @@ function resolveErrorMessage(error) {
   return error?.message || 'Không thể gửi câu hỏi. Vui lòng thử lại.'
 }
 
+function extractDoneAnswer(payload) {
+  if (typeof payload === 'string') return payload.trim()
+  if (payload?.answer != null) return String(payload.answer).trim()
+  return ''
+}
+
+function isUsableAnswer(answer) {
+  return typeof answer === 'string' && answer.trim().length >= MIN_USABLE_ANSWER_LENGTH
+}
+
 export function useAiChat() {
   const accountId = useAuthStore((state) => state.user?.id ?? null)
   const isAuthInitialized = useAuthStore((state) => state.isInitialized)
@@ -64,6 +81,7 @@ export function useAiChat() {
   const [isLoading, setIsLoading] = useState(false)
 
   const previousAccountIdRef = useRef(accountId)
+  const sessionIdRef = useRef(null)
 
   useEffect(() => {
     if (!isAuthInitialized) return
@@ -88,6 +106,7 @@ export function useAiChat() {
         const sessionId = accountId
           ? resolveChatSessionId(accountId)
           : resolveChatSessionId(null)
+        sessionIdRef.current = sessionId
 
         const conversation = await createOrResumeConversation(sessionId)
         if (!active) return
@@ -130,41 +149,61 @@ export function useAiChat() {
       role: 'user',
       content: question,
     }
-    const assistantMessageId = createMessageId()
 
-    setMessages((current) => [
-      ...current,
-      userMessage,
-      { id: assistantMessageId, role: 'assistant', content: '' },
-    ])
+    // Only show the user bubble while waiting — loading row shows "Đang tìm câu trả lời..."
+    setMessages((current) => [...current, userMessage])
     setIsLoading(true)
 
+    let doneAnswer = ''
+    let doneSuggestedTours = []
+    let receivedDone = false
+
     try {
-      await streamAiMessage(conversationId, question, {
-        onToken: (text) => {
-          setMessages((current) => current.map((message) => (
-            message.id === assistantMessageId
-              ? { ...message, content: `${message.content}${text}` }
-              : message
-          )))
+      try {
+        await streamAiMessage(conversationId, question, {
+          // Do not paint token-by-token — that caused truncated UI ("Qu", "Vent").
+          onToken: () => {},
+          onDone: (payload) => {
+            receivedDone = true
+            doneAnswer = extractDoneAnswer(payload)
+            doneSuggestedTours = normalizeSuggestedTours(
+              typeof payload === 'object' && payload ? payload.suggestedTours : null
+            )
+          },
+        })
+      } catch {
+        // Stream transport failed — fall through to sync /query below.
+      }
+
+      let answer = doneAnswer
+      let suggestedTours = doneSuggestedTours
+
+      if (!receivedDone || !isUsableAnswer(answer)) {
+        const sync = await askAiQuestion(question)
+        const syncAnswer = typeof sync?.answer === 'string' ? sync.answer.trim() : ''
+        if (isUsableAnswer(syncAnswer) && syncAnswer.length >= answer.length) {
+          answer = syncAnswer
+          suggestedTours = normalizeSuggestedTours(sync.suggestedTours)
+        } else if (syncAnswer && !answer) {
+          answer = syncAnswer
+          suggestedTours = normalizeSuggestedTours(sync.suggestedTours)
+        }
+      }
+
+      if (!answer.trim()) {
+        throw new Error('Trợ lý AI không trả về nội dung. Vui lòng thử lại.')
+      }
+
+      setMessages((current) => [
+        ...current,
+        {
+          id: createMessageId(),
+          role: 'assistant',
+          content: answer,
+          suggestedTours,
         },
-        onDone: (payload) => {
-          const answer = typeof payload === 'string'
-            ? payload
-            : (payload?.answer != null ? String(payload.answer) : '')
-          if (!answer.trim()) return
-          const suggestedTours = normalizeSuggestedTours(
-            typeof payload === 'object' && payload ? payload.suggestedTours : null
-          )
-          setMessages((current) => current.map((message) => (
-            message.id === assistantMessageId
-              ? { ...message, content: answer, suggestedTours }
-              : message
-          )))
-        },
-      })
+      ])
     } catch (error) {
-      setMessages((current) => current.filter((message) => message.id !== assistantMessageId))
       toast.error(resolveErrorMessage(error))
     } finally {
       setIsLoading(false)
@@ -176,6 +215,7 @@ export function useAiChat() {
 
     try {
       const sessionId = resetChatSession(accountId)
+      sessionIdRef.current = sessionId
       const conversation = await createOrResumeConversation(sessionId)
       setConversationId(conversation.id)
       setMessages([])

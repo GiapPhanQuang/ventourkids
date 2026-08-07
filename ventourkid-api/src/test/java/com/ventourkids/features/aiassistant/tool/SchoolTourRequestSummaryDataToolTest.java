@@ -34,6 +34,8 @@ class SchoolTourRequestSummaryDataToolTest {
     void matches_schoolTourRequestQuestions() {
         assertTrue(tool.matches("bao nhiêu yêu cầu tour của trường tôi"));
         assertTrue(tool.matches("trạng thái booking của tôi"));
+        assertTrue(tool.matches("Trạng thái yêu cầu đặt tour của trường tôi?"));
+        assertTrue(tool.matches("Tiến độ booking hiện tại thế nào?"));
         assertFalse(tool.matches("có bao nhiêu tour công khai"));
     }
 

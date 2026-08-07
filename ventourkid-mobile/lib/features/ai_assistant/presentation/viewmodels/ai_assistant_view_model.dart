@@ -9,6 +9,8 @@ import '../../data/datasources/ai_assistant_remote_data_source.dart';
 import '../../domain/entities/ai_chat.dart';
 import 'ai_assistant_view_state.dart';
 
+const _minUsableAnswerLength = 12;
+
 class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
   AiAssistantViewModel({
     required AiAssistantRemoteDataSource remoteDataSource,
@@ -100,38 +102,49 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
       clearError: true,
     );
 
-    try {
-      await _remote.streamMessage(
-        conversationId: conversationId,
-        question: question,
-        onToken: (text) {
-          final updated = state.messages.map((message) {
-            if (message.id != assistantId) return message;
-            return message.copyWith(content: '${message.content}$text');
-          }).toList();
-          state = state.copyWith(messages: updated);
-        },
-        onDone: (data) {
-          final answer = data['answer']?.toString();
-          if (answer == null || answer.isEmpty) return;
-          final updated = state.messages.map((message) {
-            if (message.id != assistantId) return message;
-            return message.copyWith(content: answer);
-          }).toList();
-          state = state.copyWith(messages: updated);
-        },
-      );
+    var doneAnswer = '';
+    var receivedDone = false;
 
-      final last = state.messages.isEmpty ? null : state.messages.last;
-      if (last != null && last.id == assistantId && last.content.trim().isEmpty) {
-        state = state.copyWith(
-          messages: [
-            ...state.messages.where((m) => m.id != assistantId),
-            last.copyWith(content: 'Xin lỗi, tôi chưa có câu trả lời phù hợp.'),
-          ],
+    try {
+      try {
+        await _remote.streamMessage(
+          conversationId: conversationId,
+          question: question,
+          // Do not paint token-by-token — final answer comes from "done" (or /query fallback).
+          onToken: (_) {},
+          onDone: (data) {
+            receivedDone = true;
+            doneAnswer = data['answer']?.toString().trim() ?? '';
+          },
         );
+      } on Object {
+        // Stream failed — fall through to sync /query.
       }
-      state = state.copyWith(isSending: false);
+
+      var answer = doneAnswer;
+      if (!receivedDone || !_isUsableAnswer(answer)) {
+        try {
+          final sync = await _remote.askQuestion(question);
+          final syncAnswer = sync.answer.trim();
+          if (_isUsableAnswer(syncAnswer) && syncAnswer.length >= answer.length) {
+            answer = syncAnswer;
+          } else if (syncAnswer.isNotEmpty && answer.isEmpty) {
+            answer = syncAnswer;
+          }
+        } on Object {
+          // Keep stream answer if any.
+        }
+      }
+
+      if (answer.trim().isEmpty) {
+        throw StateError('Trợ lý AI không trả về nội dung. Vui lòng thử lại.');
+      }
+
+      final updated = state.messages.map((message) {
+        if (message.id != assistantId) return message;
+        return message.copyWith(content: answer);
+      }).toList();
+      state = state.copyWith(messages: updated, isSending: false);
     } on Object catch (error) {
       final message = _mapError(error, 'Không thể gửi câu hỏi. Vui lòng thử lại.');
       final updated = state.messages.map((item) {
@@ -144,6 +157,10 @@ class AiAssistantViewModel extends StateNotifier<AiAssistantViewState> {
         errorMessage: message,
       );
     }
+  }
+
+  bool _isUsableAnswer(String answer) {
+    return answer.trim().length >= _minUsableAnswerLength;
   }
 
   String _mapError(Object error, String fallback) {

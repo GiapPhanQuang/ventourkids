@@ -155,6 +155,7 @@ public class AiStreamService {
                 System.currentTimeMillis() - startedAt
         );
         // Emit full answer as a token so UI still renders if "done" parsing fails mid-stream.
+        // Prefer a single event (not char-by-char) to avoid UI truncation under React batching.
         String answer = instant.response().answer();
         if (StringUtils.hasText(answer)) {
             sendEvent(emitter, "token", Map.of("text", answer));

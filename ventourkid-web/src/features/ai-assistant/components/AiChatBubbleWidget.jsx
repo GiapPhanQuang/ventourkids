@@ -23,14 +23,14 @@ function isHiddenPath(pathname) {
   return pathname.startsWith('/invite/')
 }
 
-const LANDING_NEUTRAL = {
-  canvas: '#efefef',
+const THEME = {
+  canvas: '#f4f4f5',
   ink: '#0a0a0a',
   border: 'rgba(0,0,0,0.08)',
 }
 
-const FAB_SIZE = 56
-const PANEL_GAP = 12
+const FAB_SIZE = 52
+const PANEL_GAP = 10
 
 const panelMotion = {
   initial: { opacity: 0, y: 10, scale: 0.96 },
@@ -59,10 +59,10 @@ function AiChatBubbleWidget() {
     <Box
       aria-live="polite"
       sx={{
-        bottom: { xs: 16, sm: 24 },
+        bottom: { xs: 14, sm: 22 },
         height: FAB_SIZE,
         position: 'fixed',
-        right: { xs: 16, sm: 24 },
+        right: { xs: 14, sm: 22 },
         width: FAB_SIZE,
         zIndex: (theme) => theme.zIndex.tooltip + 2,
       }}
@@ -87,54 +87,63 @@ function AiChatBubbleWidget() {
               aria-label="Trợ lý AI VentourKids"
               sx={{
                 bgcolor: '#fff',
-                border: `1px solid ${LANDING_NEUTRAL.border}`,
+                border: `1px solid ${THEME.border}`,
                 borderRadius: '18px',
-                boxShadow: '0 22px 55px rgba(0,0,0,0.14)',
+                boxShadow: '0 16px 40px rgba(0,0,0,0.16), 0 2px 8px rgba(0,0,0,0.06)',
                 display: 'flex',
                 flexDirection: 'column',
-                height: { xs: 'min(72vh, 560px)', sm: 560 },
+                height: { xs: 'min(68vh, 520px)', sm: 520 },
+                maxHeight: 'calc(100dvh - 100px)',
                 overflow: 'hidden',
-                width: { xs: 'min(calc(100vw - 32px), 380px)', sm: 380 },
+                width: { xs: 'min(calc(100vw - 28px), 360px)', sm: 360 },
               }}
             >
               <Stack
                 direction="row"
                 sx={{
                   alignItems: 'center',
+                  flexShrink: 0,
                   justifyContent: 'space-between',
-                  bgcolor: LANDING_NEUTRAL.ink,
+                  bgcolor: THEME.ink,
                   color: '#fff',
-                  minHeight: 56,
-                  px: 2,
+                  minHeight: 52,
+                  px: 1.5,
+                  py: 0.75,
                 }}
               >
-                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                   <Box
                     sx={{
                       alignItems: 'center',
                       bgcolor: 'rgba(255,255,255,0.12)',
-                      border: '1px solid rgba(255,255,255,0.28)',
+                      border: '1px solid rgba(255,255,255,0.22)',
                       borderRadius: '999px',
                       display: 'grid',
-                      height: 34,
+                      flexShrink: 0,
+                      height: 30,
                       placeItems: 'center',
-                      width: 34,
+                      width: 30,
                     }}
                   >
-                    <MessageCircle size={16} strokeWidth={2.2} />
+                    <MessageCircle size={14} strokeWidth={2.2} />
                   </Box>
-                  <Box>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                      sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.2 }}
+                    >
                       Trợ lý VentourKids
                     </Typography>
-                    <Typography sx={{ opacity: 0.82 }} variant="caption">
+                    <Typography
+                      noWrap
+                      sx={{ fontSize: 11, lineHeight: 1.25, opacity: 0.78 }}
+                    >
                       {config.audienceLabel
                         ? `Đang hỗ trợ: ${config.audienceLabel}`
                         : 'Hỏi đáp từ knowledge base đã phê duyệt'}
                     </Typography>
                   </Box>
                 </Stack>
-                <Stack direction="row" spacing={0.25}>
+                <Stack direction="row" spacing={0} sx={{ flexShrink: 0, ml: 0.5 }}>
                   {messages.length ? (
                     <Tooltip title="Xóa hội thoại">
                       <IconButton
@@ -143,14 +152,21 @@ function AiChatBubbleWidget() {
                         disabled={isLoading}
                         onClick={clearChat}
                         size="small"
+                        sx={{ opacity: 0.9 }}
                       >
-                        <DeleteOutlineOutlinedIcon fontSize="small" />
+                        <DeleteOutlineOutlinedIcon sx={{ fontSize: 18 }} />
                       </IconButton>
                     </Tooltip>
                   ) : null}
                   <Tooltip title="Đóng">
-                    <IconButton aria-label="Đóng trợ lý AI" color="inherit" onClick={closeChat} size="small">
-                      <X size={18} strokeWidth={2.2} />
+                    <IconButton
+                      aria-label="Đóng trợ lý AI"
+                      color="inherit"
+                      onClick={closeChat}
+                      size="small"
+                      sx={{ opacity: 0.9 }}
+                    >
+                      <X size={17} strokeWidth={2.2} />
                     </IconButton>
                   </Tooltip>
                 </Stack>
@@ -158,12 +174,12 @@ function AiChatBubbleWidget() {
 
               <Box
                 sx={{
-                  bgcolor: LANDING_NEUTRAL.canvas,
+                  bgcolor: THEME.canvas,
                   display: 'flex',
                   flex: 1,
                   flexDirection: 'column',
                   minHeight: 0,
-                  p: 1.5,
+                  overflow: 'hidden',
                 }}
               >
                 <AiChatPanel
@@ -192,10 +208,10 @@ function AiChatBubbleWidget() {
           type="button"
           sx={{
             alignItems: 'center',
-            bgcolor: LANDING_NEUTRAL.ink,
+            bgcolor: THEME.ink,
             border: isOpen ? '1px solid rgba(255,255,255,0.35)' : '1px solid rgba(255,255,255,0.18)',
             borderRadius: '999px',
-            boxShadow: '0 14px 36px rgba(0,0,0,0.22)',
+            boxShadow: '0 12px 28px rgba(0,0,0,0.22)',
             color: '#fff',
             cursor: 'pointer',
             display: 'inline-flex',
@@ -220,7 +236,7 @@ function AiChatBubbleWidget() {
             },
           }}
         >
-          <MessageCircle size={22} strokeWidth={2.2} />
+          <MessageCircle size={20} strokeWidth={2.2} />
         </Box>
       </Tooltip>
     </Box>

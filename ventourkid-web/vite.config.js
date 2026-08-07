@@ -30,6 +30,17 @@ export default defineConfig({
         // Keep SSE streams open; default proxy timeouts can cut AI replies mid-token.
         timeout: 0,
         proxyTimeout: 0,
+        configure: (proxy) => {
+          proxy.on('proxyRes', (proxyRes, _req, res) => {
+            const contentType = String(proxyRes.headers['content-type'] || '')
+            if (contentType.includes('text/event-stream')) {
+              // Prevent proxy/browser buffering that truncates chatbot SSE mid-answer.
+              res.setHeader('Cache-Control', 'no-cache, no-transform')
+              res.setHeader('X-Accel-Buffering', 'no')
+              delete proxyRes.headers['content-length']
+            }
+          })
+        },
       },
     },
   },
