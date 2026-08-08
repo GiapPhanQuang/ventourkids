@@ -81,9 +81,9 @@ public class TourClosingController {
             @PathVariable UUID operationPlanId,
             @Valid @RequestBody ConfirmHandoverRequest request,
             Authentication authentication) {
-        UUID actorId = resolveAccountId(authentication);
+        OperationPlanActor actor = operationPlanActorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Handover confirmed",
-                tourClosingService.confirmHandover(operationPlanId, actorId, request)));
+                tourClosingService.confirmHandover(operationPlanId, actor.accountId(), actor.isManagerOrAdmin(), request)));
     }
 
     @PostMapping("/devices/return")
@@ -92,9 +92,9 @@ public class TourClosingController {
             @PathVariable UUID operationPlanId,
             @RequestBody ReturnDevicesRequest request,
             Authentication authentication) {
-        UUID actorId = resolveAccountId(authentication);
+        OperationPlanActor actor = operationPlanActorResolver.resolve(authentication);
         return ResponseEntity.ok(ApiResponse.success("Devices returned",
-                tourClosingService.returnDevices(operationPlanId, actorId, request)));
+                tourClosingService.returnDevices(operationPlanId, actor.accountId(), actor.isManagerOrAdmin(), request)));
     }
 
     @PostMapping("/devices/inspect")

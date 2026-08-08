@@ -694,8 +694,9 @@ public class OperationPlanServiceImpl implements OperationPlanService {
                 : "AUTO_COMPLETE_CLOSING_GATES";
         List<UUID> incomplete = executionService.findIncompleteRequiredAttendanceItems(planId);
         if (!incomplete.isEmpty()) {
-            effectiveReason = "[AUTO_CLOSING_OVERRIDE_REQUIRED_ATTENDANCE] " + effectiveReason
-                    + " | incompleteItems=" + incomplete;
+            throw new AppException("OPPLAN_REQUIRED_ATTENDANCE_INCOMPLETE",
+                    "Cannot complete from closing while required attendance is incomplete: " + incomplete,
+                    HttpStatus.CONFLICT);
         }
         stateMachine.transition(plan, OperationPlanTransitionEvent.COMPLETE, actorAccountId, effectiveReason);
         OperationPlan saved = operationPlanRepository.save(plan);

@@ -6,6 +6,7 @@ import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
 import com.ventourkids.features.tourclosing.dto.ClosingReadyCheckResponse;
 import com.ventourkids.features.tourclosing.dto.CompleteTourRequest;
 import com.ventourkids.features.tourclosing.dto.CompleteTourResponse;
@@ -81,6 +82,7 @@ public class TourClosingService {
     private final GpsDeviceRepository gpsDeviceRepository;
     private final DeviceQrCodeService deviceQrCodeService;
     private final IncidentReportRepository incidentReportRepository;
+    private final TourGuideProfileRepository tourGuideProfileRepository;
     private final OperationPlanService operationPlanService;
     private final ClosingReportExportService closingReportExportService;
     private final JdbcTemplate jdbcTemplate;
@@ -96,6 +98,7 @@ public class TourClosingService {
             GpsDeviceRepository gpsDeviceRepository,
             DeviceQrCodeService deviceQrCodeService,
             IncidentReportRepository incidentReportRepository,
+            TourGuideProfileRepository tourGuideProfileRepository,
             OperationPlanService operationPlanService,
             ClosingReportExportService closingReportExportService,
             JdbcTemplate jdbcTemplate,
@@ -109,6 +112,7 @@ public class TourClosingService {
         this.gpsDeviceRepository = gpsDeviceRepository;
         this.deviceQrCodeService = deviceQrCodeService;
         this.incidentReportRepository = incidentReportRepository;
+        this.tourGuideProfileRepository = tourGuideProfileRepository;
         this.operationPlanService = operationPlanService;
         this.closingReportExportService = closingReportExportService;
         this.jdbcTemplate = jdbcTemplate;
@@ -238,8 +242,18 @@ public class TourClosingService {
     @Transactional
     public TourClosingChecklistResponse confirmHandover(
             UUID operationPlanId, UUID actorAccountId, ConfirmHandoverRequest request) {
+        return confirmHandover(operationPlanId, actorAccountId, true, request);
+    }
+
+    @Transactional
+    public TourClosingChecklistResponse confirmHandover(
+            UUID operationPlanId, UUID actorAccountId, boolean actorIsManagerOrAdmin,
+            ConfirmHandoverRequest request) {
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
         assertMutable(checklist);
+        requireVehicleClosingEligible(operationPlanId, request.operationVehicleId());
+        requireGuideOwnsVehicleUnlessManager(operationPlanId, request.operationVehicleId(), actorAccountId,
+                actorIsManagerOrAdmin);
 
         ClosingGates.HandoverGate handover = checklist.getGates().getHandover();
         ensureHandoverVehiclesSeeded(operationPlanId, handover);
@@ -749,6 +763,70 @@ public class TourClosingService {
     @Transactional
     public TourClosingChecklistResponse returnDevices(
             UUID operationPlanId, UUID actorAccountId, ReturnDevicesRequest request) {
+        return returnDevices(operationPlanId, actorAccountId, true, request);
+    }
+
+    /** A vehicle may hand over students or return its GPS only after its own required attendance and DROPOFF close. */
+    private void requireVehicleClosingEligible(UUID operationPlanId, UUID operationVehicleId) {
+        if (findVehicle(operationPlanId, operationVehicleId) == null) {
+            throw new AppException("CLS-004", "Operation vehicle is not part of this plan", HttpStatus.BAD_REQUEST);
+        }
+        List<UUID> incompleteItems = jdbcTemplate.query("""
+                SELECT i.id
+                FROM operation_plan_items i
+                WHERE i.operation_plan_id = ?
+                  AND i.item_kind = 'ATTENDANCE'
+                  AND i.required = true
+                  AND (i.operation_vehicle_id IS NULL OR i.operation_vehicle_id = ?)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM attendance_sessions s
+                      WHERE s.operation_plan_item_id = i.id
+                        AND s.operation_vehicle_id = ?
+                        AND s.status = 'CLOSED'
+                  )
+                """, (rs, rowNum) -> rs.getObject(1, UUID.class),
+                operationPlanId, operationVehicleId, operationVehicleId);
+        if (!incompleteItems.isEmpty()) {
+            throw new AppException("CLS_VEHICLE_REQUIRED_ATTENDANCE_INCOMPLETE",
+                    "Vehicle still has incomplete required attendance: " + incompleteItems, HttpStatus.CONFLICT);
+        }
+        Boolean dropoffClosed = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM attendance_sessions s
+                    JOIN operation_checkpoints c ON c.id = s.operation_checkpoint_id
+                    WHERE s.tour_id = ?
+                      AND s.operation_vehicle_id = ?
+                      AND s.status = 'CLOSED'
+                      AND UPPER(TRIM(c.kind)) = 'DROPOFF'
+                )
+                """, Boolean.class, operationPlanId, operationVehicleId);
+        if (!Boolean.TRUE.equals(dropoffClosed)) {
+            throw new AppException("CLS_VEHICLE_DROPOFF_INCOMPLETE",
+                    "Vehicle must complete its DROPOFF attendance before handover or GPS return", HttpStatus.CONFLICT);
+        }
+    }
+
+    private void requireGuideOwnsVehicleUnlessManager(UUID operationPlanId, UUID operationVehicleId,
+            UUID actorAccountId, boolean actorIsManagerOrAdmin) {
+        if (actorIsManagerOrAdmin) {
+            return;
+        }
+        UUID guideProfileId = tourGuideProfileRepository.findByAccount_Id(actorAccountId)
+                .map(profile -> profile.getId())
+                .orElseThrow(() -> new AppException("CLS_VEHICLE_ACTION_FORBIDDEN",
+                        "Only the guide assigned to this vehicle or a manager/admin may perform this action",
+                        HttpStatus.FORBIDDEN));
+        OperationVehicle vehicle = findVehicle(operationPlanId, operationVehicleId);
+        if (vehicle == null || !guideProfileId.equals(vehicle.getTourGuideProfileId())) {
+            throw new AppException("CLS_VEHICLE_ACTION_FORBIDDEN",
+                    "Guide may only hand over students or return GPS for their assigned vehicle", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    @Transactional
+    public TourClosingChecklistResponse returnDevices(
+            UUID operationPlanId, UUID actorAccountId, boolean actorIsManagerOrAdmin,
+            ReturnDevicesRequest request) {
         TourClosingChecklist checklist = loadOrCreate(operationPlanId);
         assertMutable(checklist);
 
@@ -801,6 +879,13 @@ public class TourClosingService {
             if (!match) {
                 continue;
             }
+            if (assignment.getOperationVehicleId() == null) {
+                throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
+                        "Only vehicle-scoped GPS devices may be returned through vehicle closing", HttpStatus.CONFLICT);
+            }
+            requireVehicleClosingEligible(operationPlanId, assignment.getOperationVehicleId());
+            requireGuideOwnsVehicleUnlessManager(operationPlanId, assignment.getOperationVehicleId(), actorAccountId,
+                    actorIsManagerOrAdmin);
             matchedAny = true;
             trackerAssignmentService.unassignTracker(assignment.getId());
             returnedIds.add(assignment.getId());
@@ -817,6 +902,13 @@ public class TourClosingService {
             }
             ClosingGates.DeviceReturnEntry entry = findDeviceEntryByCode(devices, code);
             if (entry != null && !entry.isReturned()) {
+                if (entry.getOperationVehicleId() == null) {
+                    throw new AppException("CLS_DEVICE_VEHICLE_REQUIRED",
+                            "Only vehicle-scoped GPS devices may be returned through vehicle closing", HttpStatus.CONFLICT);
+                }
+                requireVehicleClosingEligible(operationPlanId, entry.getOperationVehicleId());
+                requireGuideOwnsVehicleUnlessManager(operationPlanId, entry.getOperationVehicleId(), actorAccountId,
+                        actorIsManagerOrAdmin);
                 matchedAny = true;
                 entry.setReturned(true);
                 entry.setReturnedAt(now);
