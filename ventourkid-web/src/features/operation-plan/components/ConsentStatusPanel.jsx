@@ -35,6 +35,10 @@ const formatChannels = (value) => {
   if (!value) return ''
   try { return JSON.parse(value).join(', ') } catch { return value }
 }
+const parseFaceEnrollmentReminderDays = (value) => value
+  .split(',')
+  .map((item) => Number(item.trim()))
+  .filter((item) => Number.isInteger(item) && item > 0)
 
 export default function ConsentStatusPanel({
   plan,
@@ -52,9 +56,21 @@ export default function ConsentStatusPanel({
     title: 'Đồng thuận dữ liệu chuyến đi',
     noticeText: 'Vui lòng xác nhận điều khoản vận hành bắt buộc của chuyến đi và lựa chọn đồng ý điểm danh khuôn mặt (tùy chọn).',
     deadlineAt: defaultConsentDeadlineLocal(plan.plannedDate),
+    faceEnrollmentReminderDays: '7, 3',
   }))
-  const deadlineMax = useMemo(() => latestConsentDeadlineLocal(plan.plannedDate), [plan.plannedDate])
-  const deadlineHint = useMemo(() => consentDeadlineHint(plan.plannedDate), [plan.plannedDate])
+  const selectedReminderDays = useMemo(
+    () => parseFaceEnrollmentReminderDays(form.faceEnrollmentReminderDays),
+    [form.faceEnrollmentReminderDays],
+  )
+  const maxReminderDay = selectedReminderDays.length > 0 ? Math.max(...selectedReminderDays) : 7
+  const deadlineMax = useMemo(
+    () => latestConsentDeadlineLocal(plan.plannedDate, maxReminderDay),
+    [plan.plannedDate, maxReminderDay],
+  )
+  const deadlineHint = useMemo(
+    () => consentDeadlineHint(plan.plannedDate, maxReminderDay),
+    [plan.plannedDate, maxReminderDay],
+  )
 
   const openConsentForm = () => {
     setForm((current) => ({
@@ -82,11 +98,16 @@ export default function ConsentStatusPanel({
       return
     }
     if (!form.deadlineAt) {
-      toast.warning('Hãy chọn hạn phản hồi trước nhắc đăng ký khuôn mặt D-7.')
+      toast.warning('Hãy chọn hạn phản hồi trước mốc nhắc đăng ký khuôn mặt sớm nhất.')
       return
     }
-    if (isConsentDeadlineTooLate(plan.plannedDate, form.deadlineAt)) {
-      toast.error(`Hạn phản hồi phải trước 07:59 ngày D-7 (tối đa ${deadlineMax.replace('T', ' ')}) để kịp nhắc đăng ký khuôn mặt.`)
+    const faceEnrollmentReminderDays = selectedReminderDays
+    if (faceEnrollmentReminderDays.length === 0 || new Set(faceEnrollmentReminderDays).size !== faceEnrollmentReminderDays.length) {
+      toast.error('Nhập các mốc nhắc khuôn mặt dạng D-N, cách nhau bằng dấu phẩy; ví dụ: 5, 2.')
+      return
+    }
+    if (isConsentDeadlineTooLate(plan.plannedDate, form.deadlineAt, maxReminderDay)) {
+      toast.error(`Hạn phản hồi phải trước mốc nhắc D-${maxReminderDay} lúc 08:00 (tối đa ${deadlineMax.replace('T', ' ')}).`)
       return
     }
     if (new Date(form.deadlineAt) <= new Date()) {
@@ -100,6 +121,7 @@ export default function ConsentStatusPanel({
         deadlineAt: form.deadlineAt ? new Date(form.deadlineAt).toISOString() : null,
         scopeDescriptions: DEFAULT_DESCRIPTIONS,
         mandatoryTourTerms: DEFAULT_MANDATORY_TOUR_TERMS,
+        faceEnrollmentReminderDays,
         rosterStudentIds: [...selectedIds],
       })
       const skipped = result.skippedAlreadyConfirmed || 0
@@ -167,6 +189,16 @@ export default function ConsentStatusPanel({
               onChange={(e) => setForm((f) => ({ ...f, deadlineAt: e.target.value }))}
             />
             <span className="mt-1 block text-[11px] font-normal text-slate-500">{deadlineHint}</span>
+          </label>
+          <label className="text-xs font-medium text-slate-700">
+            Nhắc đăng ký khuôn mặt
+            <input
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+              value={form.faceEnrollmentReminderDays}
+              onChange={(e) => setForm((f) => ({ ...f, faceEnrollmentReminderDays: e.target.value }))}
+              placeholder="Ví dụ: 5, 2"
+            />
+            <span className="mt-1 block text-[11px] font-normal text-slate-500">Nhập các mốc D-N, cách nhau bằng dấu phẩy. Ví dụ 5, 2 sẽ nhắc lúc 08:00 ngày D-5 và D-2.</span>
           </label>
           <label className="text-xs font-medium text-slate-700 sm:col-span-2">Tiêu đề<input className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} /></label>
           <label className="text-xs font-medium text-slate-700 sm:col-span-2">Nội dung thông báo<textarea rows={3} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" value={form.noticeText} onChange={(e) => setForm((f) => ({ ...f, noticeText: e.target.value }))} /></label>

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,5 +50,30 @@ class FaceConsentDeadlinePolicyTest {
     void validateDeadline_acceptsDefaultDeadline() {
         LocalDate tour = LocalDate.now(VN).plusDays(30);
         policy.validateDeadline(tour, policy.defaultDeadline(tour));
+    }
+
+    @Test
+    void selectedReminderDays_controlPackageDeadlineInsteadOfGlobalD7() {
+        LocalDate tour = LocalDate.now(VN).plusDays(30);
+        List<Integer> reminders = List.of(5, 2);
+
+        Instant defaultDeadline = policy.defaultDeadline(tour, reminders);
+
+        assertThat(defaultDeadline).isEqualTo(
+                tour.minusDays(6).atTime(23, 59).atZone(VN).toInstant());
+        policy.validateDeadline(tour, defaultDeadline, reminders);
+        assertThatThrownBy(() -> policy.validateDeadline(
+                tour, tour.minusDays(5).atTime(8, 0).atZone(VN).toInstant(), reminders))
+                .isInstanceOf(AppException.class)
+                .extracting(ex -> ((AppException) ex).getCode())
+                .isEqualTo("CONSENT_DEADLINE_TOO_LATE");
+    }
+
+    @Test
+    void selectedReminderDays_rejectsAnEmptySchedule() {
+        assertThatThrownBy(() -> policy.resolveReminderDays(List.of()))
+                .isInstanceOf(AppException.class)
+                .extracting(ex -> ((AppException) ex).getCode())
+                .isEqualTo("CONSENT_FACE_REMINDER_DAYS_INVALID");
     }
 }
