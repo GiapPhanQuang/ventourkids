@@ -708,7 +708,87 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
     });
   }
 
-  Future<void> _markStudent(AttendanceStudent student, String status) async {
+  Future<void> _handleManualStudentStatusSelected(
+    AttendanceStudent student,
+    String status,
+  ) async {
+    final normalizedStatus = status.toUpperCase();
+    String? reason;
+    if (_mode == OfflineAttendanceMode.manual && normalizedStatus == 'ABSENT') {
+      reason = await _showAbsentReasonDialog(student);
+      if (reason == null) return;
+    }
+    if (!mounted) return;
+    await _markStudent(student, normalizedStatus, reason: reason);
+  }
+
+  Future<String?> _showAbsentReasonDialog(AttendanceStudent student) async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          var canSubmit = false;
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: const Text('Lý do vắng mặt'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Nhập lý do vắng mặt cho ${student.fullName}.'),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      minLines: 2,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.newline,
+                      decoration: const InputDecoration(
+                        labelText: 'Lý do',
+                        hintText: 'Ví dụ: Phụ huynh báo nghỉ, đến muộn...',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) {
+                        final nextCanSubmit = value.trim().isNotEmpty;
+                        if (nextCanSubmit != canSubmit) {
+                          setDialogState(() => canSubmit = nextCanSubmit);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Hủy'),
+                  ),
+                  FilledButton(
+                    onPressed: canSubmit
+                        ? () => Navigator.of(
+                            dialogContext,
+                          ).pop(controller.text.trim())
+                        : null,
+                    child: const Text('Lưu lý do'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _markStudent(
+    AttendanceStudent student,
+    String status, {
+    String? reason,
+  }) async {
     final session = _activeSession;
     if (session == null || session.tourId != _selectedTourId) {
       _setError('Mở phiên điểm danh cho tour này trước.');
@@ -730,7 +810,7 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
               rosterStudentId: student.rosterStudentId,
               finalStatus: status,
               checkpointId: _selectedCheckpointId,
-              reason: 'Cập nhật thủ công từ mobile',
+              reason: reason ?? 'Cập nhật thủ công từ mobile',
             );
         await _loadSessionResults();
         if (!mounted) return;
@@ -755,7 +835,12 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
 
     await ref
         .read(offlineAttendanceRepositoryProvider)
-        .markStudent(session: session, student: student, finalStatus: status);
+        .markStudent(
+          session: session,
+          student: student,
+          finalStatus: status,
+          reason: reason,
+        );
     final queue = await ref
         .read(offlineAttendanceRepositoryProvider)
         .getQueue();
@@ -1674,7 +1759,10 @@ class _OfflineAttendancePageState extends ConsumerState<OfflineAttendancePage> {
                                 ?.syncResult,
                             enabled: _canMark,
                             onStatusSelected: (status) =>
-                                _markStudent(student, status),
+                                _handleManualStudentStatusSelected(
+                                  student,
+                                  status,
+                                ),
                           );
                         },
                       ),

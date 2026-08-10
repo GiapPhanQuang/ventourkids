@@ -38,17 +38,20 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
   @override
   void initState() {
     super.initState();
-    final rosterId = widget.initialRosterStudentId?.trim();
-    final tourId = widget.initialTourId?.trim();
-    if ((rosterId != null && rosterId.isNotEmpty) ||
-        (tourId != null && tourId.isNotEmpty)) {
-      Future.microtask(() {
+    Future.microtask(() async {
+      if (!mounted) return;
+      await ref.read(notificationRealtimeProvider.notifier).start();
+      final rosterId = widget.initialRosterStudentId?.trim();
+      final tourId = widget.initialTourId?.trim();
+      if ((rosterId != null && rosterId.isNotEmpty) ||
+          (tourId != null && tourId.isNotEmpty)) {
         if (!mounted) return;
-        ref
-            .read(parentDashboardViewModelProvider.notifier)
-            .load(selectedRosterStudentId: rosterId, selectedTourId: tourId);
-      });
-    }
+        await ref.read(parentDashboardViewModelProvider.notifier).load(
+              selectedRosterStudentId: rosterId,
+              selectedTourId: tourId,
+            );
+      }
+    });
   }
 
   String? _resolveTourId(ParentDashboardData data) {
@@ -897,21 +900,6 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     );
   }
 
-  Future<void> _showAlerts(BuildContext context, ParentDashboardData data) {
-    return _showPanel(
-      context,
-      title: 'Thông báo',
-      child: Column(
-        children: [
-          for (final alert in data.recentAlerts) ...[
-            _AlertCard(alert: alert),
-            const SizedBox(height: 8),
-          ],
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final viewState = ref.watch(parentDashboardViewModelProvider);
@@ -947,6 +935,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
     WidgetRef ref,
     ParentDashboardData data,
   ) {
+    final unreadNotifications =
+        ref.watch(notificationRealtimeProvider).unreadCount;
+
     return Scaffold(
       backgroundColor: AppTheme.surfaceLight,
       drawer: _ParentDrawer(
@@ -988,12 +979,10 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
           IconButton(
             tooltip: 'Thông báo',
             icon: Badge(
-              isLabelVisible: data.notificationCount > 0,
+              isLabelVisible: unreadNotifications > 0,
               backgroundColor: AppTheme.accentOrange,
               label: Text(
-                data.notificationCount > 99
-                    ? '99+'
-                    : '${data.notificationCount}',
+                unreadNotifications > 99 ? '99+' : '$unreadNotifications',
                 style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
@@ -1001,7 +990,9 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
               ),
               child: const Icon(Iconsax.notification),
             ),
-            onPressed: () => _showAlerts(context, data),
+            onPressed: () async {
+              await context.push('/notifications');
+            },
           ),
           IconButton(
             tooltip: 'Hồ sơ',
@@ -1068,7 +1059,7 @@ class _ParentDashboardPageState extends ConsumerState<ParentDashboardPage> {
                 const SizedBox(height: 24),
                 _RecentAlertsSection(
                   alerts: data.recentAlerts,
-                  onViewAll: () => _showAlerts(context, data),
+                  onViewAll: () => context.push('/notifications'),
                 ),
               ],
             ],

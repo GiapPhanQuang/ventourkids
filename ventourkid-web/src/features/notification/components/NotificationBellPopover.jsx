@@ -19,6 +19,8 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../api/notificationApi'
+import { useNotificationBadgeStore } from '../store/notificationBadgeStore'
+import { parseUnreadCount } from '../utils/parseUnreadCount'
 
 function formatWhen(iso) {
   if (!iso) return ''
@@ -45,25 +47,28 @@ export default function NotificationBellPopover({
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(false)
   const [markingAll, setMarkingAll] = useState(false)
+  const setUnreadCount = useNotificationBadgeStore((s) => s.setUnreadCount)
+  const decrementUnread = useNotificationBadgeStore((s) => s.decrementUnread)
+  const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
+
+  const applyUnread = onUnreadChange ?? setUnreadCount
 
   const load = useCallback(() => {
     setLoading(true)
     listNotifications({ filter: 'ALL', page: 0, size: 8 })
       .then((page) => {
         setItems(page?.items ?? [])
-        if (typeof page?.unreadCount === 'number') {
-          onUnreadChange?.(page.unreadCount)
-        }
+        const unread = parseUnreadCount(page?.unreadCount)
+        // Popover open refresh is authoritative from REST.
+        if (unread != null) applyUnread(unread)
       })
       .catch((error) => toast.error(error?.message || 'Không tải được thông báo.'))
       .finally(() => setLoading(false))
-  }, [onUnreadChange])
+  }, [applyUnread])
 
   useEffect(() => {
-    if (open) {
-      load()
-    }
-  }, [open, unreadCount, load])
+    if (open) load()
+  }, [open, load])
 
   const handleOpenItem = async (item) => {
     if (!item.read) {
@@ -72,7 +77,7 @@ export default function NotificationBellPopover({
         setItems((prev) =>
           prev.map((row) => (row.recipientId === item.recipientId ? { ...row, read: true } : row)),
         )
-        onUnreadChange?.(Math.max(0, (unreadCount ?? 0) - 1))
+        decrementUnread()
       } catch (error) {
         toast.error(error?.message || 'Không đánh dấu đã đọc được.')
       }
@@ -91,7 +96,7 @@ export default function NotificationBellPopover({
     try {
       await markAllNotificationsRead()
       setItems((prev) => prev.map((row) => ({ ...row, read: true })))
-      onUnreadChange?.(0)
+      resetUnread()
       toast.success('Đã đánh dấu tất cả là đã đọc.')
     } catch (error) {
       toast.error(error?.message || 'Không đánh dấu hết thông báo được.')
