@@ -507,16 +507,16 @@ class MobileFaceEmbeddingService {
         .clamp(0.0, 1.0)
         .toDouble();
 
-    final minWidth = relaxed ? 0.13 : 0.24;
+    final minWidth = relaxed ? 0.16 : 0.27;
     final minHeight = switch (pose) {
-      MobileFacePose.up || MobileFacePose.down when relaxed => 0.12,
-      _ => relaxed ? 0.15 : 0.28,
+      MobileFacePose.up || MobileFacePose.down when relaxed => 0.15,
+      _ => relaxed ? 0.18 : 0.31,
     };
-    final maxWidth = relaxed ? 0.88 : 0.76;
-    final maxHeight = relaxed ? 0.94 : 0.88;
-    final maxOffsetX = relaxed ? 0.30 : 0.16;
-    final maxOffsetY = relaxed ? 0.30 : 0.18;
-    final maxRoll = relaxed ? 22 : 12;
+    final maxWidth = relaxed ? 0.84 : 0.72;
+    final maxHeight = relaxed ? 0.90 : 0.84;
+    final maxOffsetX = relaxed ? 0.22 : 0.12;
+    final maxOffsetY = relaxed ? 0.22 : 0.14;
+    final maxRoll = relaxed ? 16 : 8;
     final faceCenterY = box.top + box.height / 2;
     final normalizedCenterY = (faceCenterY - imageHeight / 2) / imageHeight;
 
@@ -542,13 +542,13 @@ class MobileFaceEmbeddingService {
         centerOffsetX > maxOffsetX ||
         switch (pose) {
           MobileFacePose.up when relaxed =>
-            normalizedCenterY > 0.14 || normalizedCenterY < -0.44,
+            normalizedCenterY > 0.10 || normalizedCenterY < -0.38,
           MobileFacePose.up =>
-            normalizedCenterY > 0.10 || normalizedCenterY < -0.36,
+            normalizedCenterY > 0.08 || normalizedCenterY < -0.30,
           MobileFacePose.down when relaxed =>
-            normalizedCenterY < -0.14 || normalizedCenterY > 0.44,
+            normalizedCenterY < -0.10 || normalizedCenterY > 0.38,
           MobileFacePose.down =>
-            normalizedCenterY < -0.10 || normalizedCenterY > 0.36,
+            normalizedCenterY < -0.08 || normalizedCenterY > 0.30,
           _ => centerOffsetY > maxOffsetY,
         };
     if (offCenter) {
@@ -576,15 +576,15 @@ class MobileFaceEmbeddingService {
 
     final poseMessage = switch (pose) {
       MobileFacePose.center
-          when yaw.abs() > (relaxed ? 18 : 9) ||
-              pitch.abs() > (relaxed ? 18 : 10) =>
+          when yaw.abs() > (relaxed ? 12 : 6) ||
+              pitch.abs() > (relaxed ? 12 : 7) =>
         'Nhìn thẳng vào camera.',
-      MobileFacePose.right when yaw < (relaxed ? 2 : 8) =>
+      MobileFacePose.right when yaw > (relaxed ? -6 : -12) =>
         'Quay mặt nhẹ sang phải.',
-      MobileFacePose.left when yaw > (relaxed ? -2 : -8) =>
+      MobileFacePose.left when yaw < (relaxed ? 6 : 12) =>
         'Quay mặt nhẹ sang trái.',
-      MobileFacePose.up when pitch < (relaxed ? 4 : 8) => 'Ngẩng mặt nhẹ lên.',
-      MobileFacePose.down when pitch > (relaxed ? -4 : -8) =>
+      MobileFacePose.up when pitch < (relaxed ? 7 : 12) => 'Ngẩng mặt nhẹ lên.',
+      MobileFacePose.down when pitch > (relaxed ? -7 : -12) =>
         'Cúi mặt nhẹ xuống.',
       _ => null,
     };
