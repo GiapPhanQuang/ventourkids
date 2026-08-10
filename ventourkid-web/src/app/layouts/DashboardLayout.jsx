@@ -50,6 +50,7 @@ import ReportProblemOutlinedIcon from '@mui/icons-material/ReportProblemOutlined
 import { getUnreadNotificationCount } from '../../features/notification/api/notificationApi'
 import { connectNotificationStream } from '../../features/notification/api/notificationStream'
 import NotificationBellPopover from '../../features/notification/components/NotificationBellPopover'
+import { useNotificationBadgeStore } from '../../features/notification/store/notificationBadgeStore'
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import ApartmentOutlinedIcon from '@mui/icons-material/ApartmentOutlined'
@@ -419,8 +420,12 @@ function SidebarContent({ onNavigate, user }) {
 
 function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
   const [bellAnchorEl, setBellAnchorEl] = useState(null)
+  const unreadCount = useNotificationBadgeStore((s) => s.unreadCount)
+  const hydrateUnreadCount = useNotificationBadgeStore((s) => s.hydrateUnreadCount)
+  const bumpUnreadCount = useNotificationBadgeStore((s) => s.bumpUnreadCount)
+  const setUnreadCount = useNotificationBadgeStore((s) => s.setUnreadCount)
+  const resetUnread = useNotificationBadgeStore((s) => s.resetUnread)
   const logout = useAuthStore((state) => state.logout)
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
@@ -434,50 +439,57 @@ function DashboardLayout() {
 
   useEffect(() => {
     let cancelled = false
-    let stream = null
+
     getUnreadNotificationCount()
       .then((data) => {
         if (cancelled) return
-        setUnreadCount(data?.unreadCount ?? 0)
-        stream = connectNotificationStream((message) => {
-          if (typeof message?.unreadCount === 'number') {
-            setUnreadCount(message.unreadCount)
-          }
-          if (message?.type === 'NOTIFICATION_CREATED' && message.notification) {
-            const n = message.notification
-            toast.message(n.title || 'Thông báo mới', {
-              description: n.body || undefined,
-              action: n.payload?.actionPath
-                ? {
-                    label: 'Mở',
-                    onClick: () => navigate(n.payload.actionPath),
-                  }
-                : undefined,
-            })
-            window.dispatchEvent(new CustomEvent('notifications-created', { detail: message }))
-          }
-        })
+        hydrateUnreadCount(data?.unreadCount ?? 0)
       })
       .catch(() => {
-        if (!cancelled) setUnreadCount(0)
+        if (!cancelled) hydrateUnreadCount(0)
       })
 
-    const onUnreadEvent = (event) => {
-      setUnreadCount(event?.detail?.unreadCount ?? 0)
-    }
-    window.addEventListener('notifications-unread-updated', onUnreadEvent)
+    // Single app-wide SSE connection for the badge + inbox fan-out.
+    const stream = connectNotificationStream((message) => {
+      if (message?.type === 'NOTIFICATION_CREATED') {
+        bumpUnreadCount(message?.unreadCount)
+        if (message.notification) {
+          const n = message.notification
+          toast.message(n.title || 'Thông báo mới', {
+            description: n.body || undefined,
+            action: n.payload?.actionPath
+              ? {
+                  label: 'Mở',
+                  onClick: () => navigate(n.payload.actionPath),
+                }
+              : undefined,
+          })
+          window.dispatchEvent(new CustomEvent('notifications-created', { detail: message }))
+        }
+        return
+      }
+      if (message?.type === 'UNREAD_COUNT') {
+        setUnreadCount(message?.unreadCount)
+        window.dispatchEvent(new CustomEvent('notifications-unread-updated', {
+          detail: { unreadCount: message?.unreadCount },
+        }))
+        return
+      }
+      // CONNECTED: hydrate without clobbering a higher live badge.
+      hydrateUnreadCount(message?.unreadCount)
+    })
 
     return () => {
       cancelled = true
-      window.removeEventListener('notifications-unread-updated', onUnreadEvent)
-      stream?.disconnect()
+      stream.disconnect()
     }
-  }, [navigate])
+  }, [bumpUnreadCount, hydrateUnreadCount, navigate, setUnreadCount])
 
   const handleLogout = async () => {
     try {
       await logout()
     } finally {
+      resetUnread()
       navigate('/login', { replace: true })
     }
   }
@@ -519,9 +531,19 @@ function DashboardLayout() {
               aria-haspopup="true"
               onClick={(event) => setBellAnchorEl(event.currentTarget)}
             >
-              <Badge badgeContent={unreadCount} color="error" invisible={unreadCount < 1}>
+              {unreadCount > 0 ? (
+                <Badge
+                  key={unreadCount}
+                  badgeContent={unreadCount > 99 ? '99+' : unreadCount}
+                  color="error"
+                  max={99}
+                  showZero={false}
+                >
+                  <NotificationsNoneOutlinedIcon />
+                </Badge>
+              ) : (
                 <NotificationsNoneOutlinedIcon />
-              </Badge>
+              )}
             </IconButton>
           </Tooltip>
           <NotificationBellPopover
