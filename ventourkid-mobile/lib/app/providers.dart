@@ -38,6 +38,7 @@ import '../features/parent/presentation/viewmodels/parent_dashboard_view_model.d
 import '../features/parent/presentation/viewmodels/parent_dashboard_view_state.dart';
 import '../features/parent/presentation/viewmodels/parent_link_view_model.dart';
 import '../features/parent/presentation/viewmodels/parent_link_view_state.dart';
+import '../features/profile/data/datasources/profile_remote_data_source.dart';
 import '../features/incident/data/datasources/incident_remote_data_source.dart';
 import '../features/incident/data/datasources/incident_remote_data_source_impl.dart';
 import '../features/incident/data/repositories/incident_repository_impl.dart';
@@ -88,6 +89,10 @@ final authViewModelProvider =
     StateNotifierProvider<AuthViewModel, AuthViewState>((ref) {
       return AuthViewModel(ref.watch(authRepositoryProvider));
     });
+
+final profileRemoteDataSourceProvider = Provider<ProfileRemoteDataSource>((ref) {
+  return ProfileRemoteDataSourceImpl(ref.watch(dioClientProvider));
+});
 
 final routeGuardsProvider = Provider<RouteGuards>((ref) {
   return RouteGuards(ref.watch(authRepositoryProvider));
