@@ -47,6 +47,7 @@ class AnalyticsServiceTest {
     @Mock OperationPlanRepository operationPlanRepository;
     @Mock TourPackageRepository tourPackageRepository;
     @Mock TourClosingChecklistRepository checklistRepository;
+    @Mock com.ventourkids.features.incident.repository.IncidentReportRepository incidentReportRepository;
 
     private AnalyticsService service;
 
@@ -57,7 +58,8 @@ class AnalyticsServiceTest {
                 bookingRepository,
                 operationPlanRepository,
                 tourPackageRepository,
-                checklistRepository);
+                checklistRepository,
+                incidentReportRepository);
     }
 
     @Test

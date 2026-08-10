@@ -1,8 +1,14 @@
+import 'package:flutter/foundation.dart';
+
 class AppConfig {
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://192.168.1.98:8080/api',
-  );
+  static String get apiBaseUrl {
+    const configured = String.fromEnvironment('API_BASE_URL', defaultValue: '');
+    if (configured.isNotEmpty) return configured;
+    if (kIsWeb) {
+      return 'http://localhost:8080/api';
+    }
+    return 'http://localhost:8080/api';
+  }
 
   static const String appEnv = String.fromEnvironment(
     'APP_ENV',

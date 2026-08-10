@@ -47,16 +47,14 @@ public class FaceConsentDeadlinePolicy {
                 .toInstant();
     }
 
-    /** Latest allowed instant — one second before D-N reminder at 08:00 VN. */
+    /** Latest allowed instant — end of planned tour date (23:59:59 VN). */
     public Instant latestAllowedDeadline(LocalDate plannedDate) {
         if (plannedDate == null) {
             return null;
         }
-        return plannedDate.minusDays(maxReminderDay)
-                .atTime(REMINDER_TIME)
+        return plannedDate.atTime(23, 59, 59)
                 .atZone(ZONE)
-                .toInstant()
-                .minusSeconds(1);
+                .toInstant();
     }
 
     public void validateDeadline(LocalDate plannedDate, Instant deadlineAt) {
@@ -74,9 +72,7 @@ public class FaceConsentDeadlinePolicy {
             ZonedDateTime latestLocal = latest.atZone(ZONE);
             throw new AppException(
                     "CONSENT_DEADLINE_TOO_LATE",
-                    "Hạn phản hồi phải trước nhắc đăng ký khuôn mặt D-"
-                            + maxReminderDay
-                            + " (tối đa "
+                    "Hạn phản hồi phải trước thời gian diễn ra chuyến đi (tối đa "
                             + DISPLAY_FMT.format(latestLocal)
                             + ")",
                     HttpStatus.UNPROCESSABLE_ENTITY);

@@ -1,5 +1,7 @@
 package com.ventourkids.management.operationplan.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -13,6 +15,7 @@ import java.util.UUID;
  * {@code operation_plans.prep_tasks} jsonb array (see {@link OperationPlan#getPrepTasks()}), not a
  * dedicated table. Each item is addressed by its own {@code id} for individual status updates.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class OperationPrepTaskItem {
     private UUID id;
     private String title;

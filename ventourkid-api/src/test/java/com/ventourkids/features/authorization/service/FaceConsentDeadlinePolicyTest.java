@@ -26,18 +26,18 @@ class FaceConsentDeadlinePolicyTest {
     }
 
     @Test
-    void latestAllowedDeadline_isJustBeforeD7Reminder() {
+    void latestAllowedDeadline_isEndOfPlannedDate() {
         LocalDate tour = LocalDate.of(2026, 8, 12);
         Instant latest = policy.latestAllowedDeadline(tour);
 
         assertThat(latest).isEqualTo(
-                LocalDate.of(2026, 8, 5).atTime(7, 59, 59).atZone(VN).toInstant());
+                LocalDate.of(2026, 8, 12).atTime(23, 59, 59).atZone(VN).toInstant());
     }
 
     @Test
-    void validateDeadline_rejectsAfterD7Reminder() {
+    void validateDeadline_rejectsAfterPlannedDate() {
         LocalDate tour = LocalDate.now(VN).plusDays(30);
-        Instant tooLate = tour.minusDays(7).atTime(12, 0).atZone(VN).toInstant();
+        Instant tooLate = tour.plusDays(1).atTime(12, 0).atZone(VN).toInstant();
 
         assertThatThrownBy(() -> policy.validateDeadline(tour, tooLate))
                 .isInstanceOf(AppException.class)

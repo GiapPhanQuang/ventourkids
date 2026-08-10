@@ -7,7 +7,7 @@ RUN mvn dependency:resolve dependency:resolve-sources -q
 # ── Stage 2: build ───────────────────────────────────────────────────────────
 FROM deps AS build
 COPY src ./src
-RUN mvn clean package -DskipTests -q
+RUN mvn clean package -Dmaven.test.skip=true -q
 
 # ── Stage 3: minimal runtime image ───────────────────────────────────────────
 FROM eclipse-temurin:17-jre-alpine AS runtime

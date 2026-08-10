@@ -86,7 +86,7 @@ export default function ConsentStatusPanel({
       return
     }
     if (isConsentDeadlineTooLate(plan.plannedDate, form.deadlineAt)) {
-      toast.error(`Hạn phản hồi phải trước 07:59 ngày D-7 (tối đa ${deadlineMax.replace('T', ' ')}) để kịp nhắc đăng ký khuôn mặt.`)
+      toast.error(`Hạn phản hồi phải trước 23:59 ngày khởi hành chuyến đi (tối đa ${deadlineMax.replace('T', ' ')}).`)
       return
     }
     if (new Date(form.deadlineAt) <= new Date()) {
