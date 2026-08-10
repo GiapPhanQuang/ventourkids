@@ -1,23 +1,46 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 
+import '../../../../shared/theme/app_theme.dart';
 import '../../domain/entities/parent_dashboard.dart';
 
+/// Icons aligned with guide dashboard (Iconsax + shared accent palette).
 IconData parentQuickActionIcon(ParentQuickActionKind kind) {
   return switch (kind) {
-    ParentQuickActionKind.linkChild => Icons.add_link_outlined,
-    ParentQuickActionKind.childProfile => Icons.child_care_outlined,
-    ParentQuickActionKind.documents => Icons.assignment_outlined,
-    ParentQuickActionKind.authorizations => Icons.verified_user_outlined,
-    ParentQuickActionKind.tripInfo => Icons.route_outlined,
-    ParentQuickActionKind.incidents => Icons.health_and_safety_outlined,
-    ParentQuickActionKind.mediaUpload => Icons.upload_file_outlined,
-    ParentQuickActionKind.livestream => Icons.videocam_outlined,
-    ParentQuickActionKind.postTourHistory => Icons.history_outlined,
-    ParentQuickActionKind.media => Icons.photo_library_outlined,
-    ParentQuickActionKind.newsfeed => Icons.dynamic_feed_outlined,
-    ParentQuickActionKind.trackingMap => Icons.map_outlined,
-    ParentQuickActionKind.aiAssistant => Icons.smart_toy_outlined,
-    ParentQuickActionKind.faceEnroll => Icons.face_retouching_natural_rounded,
+    ParentQuickActionKind.linkChild => Iconsax.link_2,
+    ParentQuickActionKind.childProfile => Iconsax.profile_2user,
+    ParentQuickActionKind.documents => Iconsax.document_text,
+    ParentQuickActionKind.authorizations => Iconsax.shield_tick,
+    ParentQuickActionKind.tripInfo => Iconsax.map,
+    ParentQuickActionKind.incidents => Iconsax.warning_2,
+    ParentQuickActionKind.mediaUpload => Iconsax.gallery_add,
+    ParentQuickActionKind.livestream => Iconsax.video_play,
+    ParentQuickActionKind.postTourHistory => Iconsax.clock,
+    ParentQuickActionKind.media => Iconsax.gallery,
+    ParentQuickActionKind.newsfeed => Iconsax.activity,
+    ParentQuickActionKind.trackingMap => Iconsax.location,
+    ParentQuickActionKind.aiAssistant => Iconsax.message_question,
+    ParentQuickActionKind.faceEnroll => Iconsax.scan,
+  };
+}
+
+/// Accent colors matching guide primary action tiles.
+Color parentQuickActionAccent(ParentQuickActionKind kind) {
+  return switch (kind) {
+    ParentQuickActionKind.linkChild => AppTheme.primary,
+    ParentQuickActionKind.childProfile => AppTheme.primary,
+    ParentQuickActionKind.documents => const Color(0xFF1E40AF),
+    ParentQuickActionKind.authorizations => const Color(0xFF0F766E),
+    ParentQuickActionKind.tripInfo => AppTheme.primary,
+    ParentQuickActionKind.incidents => const Color(0xFFEA580C),
+    ParentQuickActionKind.mediaUpload => const Color(0xFF1D4ED8),
+    ParentQuickActionKind.livestream => AppTheme.accentRed,
+    ParentQuickActionKind.postTourHistory => AppTheme.neutral700,
+    ParentQuickActionKind.media => const Color(0xFF1D4ED8),
+    ParentQuickActionKind.newsfeed => AppTheme.cta,
+    ParentQuickActionKind.trackingMap => const Color(0xFF0F766E),
+    ParentQuickActionKind.aiAssistant => const Color(0xFF1E40AF),
+    ParentQuickActionKind.faceEnroll => AppTheme.primary,
   };
 }
 
@@ -34,7 +57,7 @@ String parentQuickActionSubtitle(ParentQuickActionKind kind) {
     ParentQuickActionKind.postTourHistory => 'Lịch sử sau khi tour đóng',
     ParentQuickActionKind.media => 'Timeline ảnh và video của con',
     ParentQuickActionKind.newsfeed => 'Bảng tin hoạt động chuyến đi',
-    ParentQuickActionKind.trackingMap => 'Bản đồ theo dõi an toàn',
+    ParentQuickActionKind.trackingMap => 'Xe đang đi đâu · bản đồ theo dõi',
     ParentQuickActionKind.aiAssistant => 'Hỏi đáp với trợ lý VentourKid',
     ParentQuickActionKind.faceEnroll => 'Đăng ký khuôn mặt điểm danh',
   };

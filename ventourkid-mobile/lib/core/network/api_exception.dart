@@ -31,6 +31,36 @@ class ApiException implements Exception {
     return null;
   }
 
+  /// Short message safe to show in banners/snackbars (no DioException dump).
+  static String userMessage(
+    Object error, {
+    String fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.',
+  }) {
+    final api = maybeFrom(error);
+    if (api != null) {
+      final message = api.message.trim();
+      if (message.isNotEmpty) return message;
+    }
+
+    if (error is DioException) {
+      return ApiException.fromDioException(error).message;
+    }
+
+    final raw = error.toString().trim();
+    if (raw.isEmpty) return fallback;
+
+    final cleaned = raw
+        .replaceFirst(RegExp(r'^DioException\s*\[[^\]]*\]:\s*', caseSensitive: false), '')
+        .replaceFirst(RegExp(r'\s*Error:\s*.*$', caseSensitive: false), '')
+        .trim();
+    if (cleaned.isEmpty ||
+        cleaned.toLowerCase().contains('dioexception') ||
+        cleaned.toLowerCase().startsWith('exception:')) {
+      return fallback;
+    }
+    return cleaned;
+  }
+
   static String _messageFor(DioException error, int? statusCode) {
     if (statusCode == 400) {
       return 'Thông tin gửi lên không hợp lệ. Vui lòng kiểm tra lại.';

@@ -27,6 +27,8 @@ public class ParentAssignedToursDataTool implements AiDataTool {
             "(tour|di\\s+tour).*(con\\s+toi|cua\\s+con|be\\s+toi|duoc\\s+gan|duoc\\s+phan)"
                     + "|(con\\s+toi|cua\\s+con|be\\s+toi).*(tour|di\\s+tour|duoc\\s+gan|duoc\\s+phan)"
                     + "|(gan|phan)\\s+tour.*(con|be)"
+                    + "|tour\\s+cua\\s+con\\s+toi"
+                    + "|con\\s+toi\\s+dang\\s+(di\\s+)?tour"
                     + "|which\\s+tours?.*(my\\s+child|children|kid)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );

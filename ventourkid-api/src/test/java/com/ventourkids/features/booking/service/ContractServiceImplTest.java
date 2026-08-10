@@ -51,7 +51,6 @@ class ContractServiceImplTest {
     private static final UUID BOOKING_VERSION_ID = UUID.randomUUID();
     private static final UUID CONTRACT_ID = UUID.randomUUID();
     private static final UUID SALES_STAFF_PROFILE_ID = UUID.randomUUID();
-    private static final UUID TOUR_MANAGER_PROFILE_ID = UUID.randomUUID();
     private static final UUID ACTOR_ACCOUNT_ID = UUID.randomUUID();
     private static final UUID DOCUMENT_ID = UUID.randomUUID();
     private static final UUID TEMPLATE_ID = UUID.randomUUID();
@@ -490,8 +489,6 @@ class ContractServiceImplTest {
         verify(operationPlanService).ensureForConfirmedBooking(booking.getId(), BOOKING_VERSION_ID);
         assertThat(contract.getRevenueRecognizedAt()).isNotNull();
     }
-
-    // === approve()/reject() legacy test cleanup ===
 
     // === findActiveByBookingVersion() ===
     @Test

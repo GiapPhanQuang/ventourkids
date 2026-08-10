@@ -59,14 +59,18 @@ function ChatMessageBubble({ compact = false, message }) {
           sx={{
             bgcolor: isUser ? (compact ? '#0a0a0a' : 'primary.main') : (compact ? '#fff' : 'background.paper'),
             border: isUser ? 0 : '1px solid',
-            borderColor: compact ? 'rgba(0,0,0,0.08)' : 'divider',
-            borderRadius: compact ? '14px' : undefined,
+            borderColor: compact ? 'rgba(0,0,0,0.07)' : 'divider',
+            borderRadius: compact ? (isUser ? '14px 14px 4px 14px' : '14px 14px 14px 4px') : undefined,
+            boxShadow: compact && !isUser ? '0 1px 2px rgba(0,0,0,0.04)' : undefined,
             color: isUser ? '#fff' : 'text.primary',
-            px: compact ? 1.25 : 2,
-            py: compact ? 1 : 1.5,
+            px: compact ? 1.35 : 2,
+            py: compact ? 0.95 : 1.5,
           }}
         >
-          <Typography sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} variant="body2">
+          <Typography
+            sx={{ fontSize: compact ? 13 : undefined, lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+            variant="body2"
+          >
             {message.content}
           </Typography>
         </Paper>

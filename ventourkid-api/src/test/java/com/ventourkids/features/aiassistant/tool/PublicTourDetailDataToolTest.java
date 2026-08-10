@@ -47,6 +47,21 @@ class PublicTourDetailDataToolTest {
         assertFalse(tool.matches("bao nhiêu tour"));
         assertFalse(tool.matches("liệt kê tất cả các tour"));
         assertFalse(tool.matches("có tour nào tầm 200k không"));
+        assertFalse(tool.matches("VentourKids là gì?"));
+        assertFalse(tool.matches("ventourkid là gì"));
+        assertFalse(tool.matches("giới thiệu về VentourKids"));
+        // Account FAQ must not fuzzy-match destination tokens like "Co so luu tru..."
+        assertFalse(tool.matches("tôi có thể đăng kí tài khoản được không"));
+        assertFalse(tool.matches("tôi có thể đăng ký tài khoản được không?"));
+        assertFalse(tool.matches("có đăng ký tài khoản được không?"));
+    }
+
+    @Test
+    void matches_accountQuestion_doesNotFuzzyMatchCoSoDestination() {
+        // Early FAQ exclude — must not consult catalog even when a "Co so..." destination exists.
+        assertFalse(tool.matches("tôi có thể đăng kí tài khoản được không"));
+        assertFalse(tool.matches("có thể tạo tài khoản không"));
+        assertFalse(tool.matches("đăng nhập và quên mật khẩu như thế nào"));
     }
 
     @Test
@@ -161,6 +176,18 @@ class PublicTourDetailDataToolTest {
     }
 
     private PublicTourPackageResponse sample(String name, int minCapacity, int maxCapacity) {
+        return sampleWithDestinations(name, List.of("Đà Lạt"), minCapacity, maxCapacity);
+    }
+
+    private PublicTourPackageResponse sampleWithDestinations(String name, List<String> destinations) {
+        return sampleWithDestinations(name, destinations, 30, 40);
+    }
+
+    private PublicTourPackageResponse sampleWithDestinations(
+            String name,
+            List<String> destinations,
+            int minCapacity,
+            int maxCapacity) {
         return new PublicTourPackageResponse(
                 UUID.randomUUID(),
                 name,
@@ -171,9 +198,9 @@ class PublicTourDetailDataToolTest {
                 maxCapacity,
                 BigDecimal.valueOf(2_000_000L),
                 List.of(),
-                List.of("Đà Lạt"),
+                destinations,
                 List.of("STEM"),
-                List.of(new PublicTourPackageResponse.PublicItineraryItemResponse(1, LocalTime.of(8, 0), "Check-in", "Đà Lạt"))
+                List.of(new PublicTourPackageResponse.PublicItineraryItemResponse(1, LocalTime.of(8, 0), "Check-in", destinations.get(0)))
         );
     }
 }

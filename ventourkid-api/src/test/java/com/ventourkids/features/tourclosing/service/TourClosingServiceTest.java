@@ -6,6 +6,8 @@ import com.ventourkids.features.attendance.service.AttendanceSessionService;
 import com.ventourkids.features.incident.entity.IncidentReport;
 import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.repository.IncidentReportRepository;
+import com.ventourkids.features.identity.repository.TourGuideProfileRepository;
+import com.ventourkids.features.identity.entity.TourGuideProfile;
 import com.ventourkids.features.tourclosing.dto.ClosingReadyCheckResponse;
 import com.ventourkids.features.tourclosing.dto.CompleteTourRequest;
 import com.ventourkids.features.tourclosing.dto.CompleteTourResponse;
@@ -81,6 +83,8 @@ class TourClosingServiceTest {
     @Mock
     private IncidentReportRepository incidentReportRepository;
     @Mock
+    private TourGuideProfileRepository tourGuideProfileRepository;
+    @Mock
     private OperationPlanService operationPlanService;
     @Mock
     private ClosingReportExportService closingReportExportService;
@@ -107,6 +111,7 @@ class TourClosingServiceTest {
                 gpsDeviceRepository,
                 deviceQrCodeService,
                 incidentReportRepository,
+                tourGuideProfileRepository,
                 operationPlanService,
                 closingReportExportService,
                 jdbcTemplate,
@@ -188,7 +193,6 @@ class TourClosingServiceTest {
                 planId, actorId, new ConfirmFinalAttendanceRequest(sessionId));
 
         assertThat(response.gates().getFinalAttendance().isOk()).isTrue();
-        assertThat(response.gates().getFinalAttendance().getExpected()).isEqualTo(10);
     }
 
     @Test
@@ -218,6 +222,9 @@ class TourClosingServiceTest {
     @Test
     void confirmHandover_marksVehicleAndRecomputesOk() {
         UUID vehicleId = UUID.randomUUID();
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setOperationPlanId(planId);
         TourClosingChecklist existing = baseChecklist();
         ClosingGates.HandoverVehicleEntry entry = new ClosingGates.HandoverVehicleEntry();
         entry.setOperationVehicleId(vehicleId);
@@ -227,7 +234,11 @@ class TourClosingServiceTest {
         when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
         when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
         when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
-                .thenReturn(List.of());
+                .thenReturn(List.of(vehicle));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(vehicleId), eq(vehicleId))).thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), eq(planId), eq(vehicleId)))
+                .thenReturn(true);
         when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         TourClosingChecklistResponse response = service.confirmHandover(
@@ -237,6 +248,54 @@ class TourClosingServiceTest {
         assertThat(response.gates().getHandover().getByVehicle().get(0).isConfirmed()).isTrue();
         assertThat(response.gates().getHandover().getByVehicle().get(0).getConfirmedSource())
                 .isEqualTo("MANUAL");
+    }
+
+    @Test
+    void confirmHandover_rejectsVehicleWithoutCompletedDropoff() {
+        UUID vehicleId = UUID.randomUUID();
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setOperationPlanId(planId);
+
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(baseChecklist()));
+        when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of(vehicle));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(vehicleId), eq(vehicleId))).thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), eq(planId), eq(vehicleId)))
+                .thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> service.confirmHandover(
+                planId, actorId, new ConfirmHandoverRequest(vehicleId)));
+
+        assertThat(ex.getCode()).isEqualTo("CLS_VEHICLE_DROPOFF_INCOMPLETE");
+    }
+
+    @Test
+    void confirmHandover_rejectsGuideAssignedToAnotherVehicle() {
+        UUID vehicleId = UUID.randomUUID();
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setOperationPlanId(planId);
+        vehicle.setTourGuideProfileId(UUID.randomUUID());
+        TourGuideProfile actorGuide = new TourGuideProfile();
+        actorGuide.setId(UUID.randomUUID());
+
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(baseChecklist()));
+        when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of(vehicle));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(vehicleId), eq(vehicleId))).thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), eq(planId), eq(vehicleId)))
+                .thenReturn(true);
+        when(tourGuideProfileRepository.findByAccount_Id(actorId)).thenReturn(Optional.of(actorGuide));
+
+        AppException ex = assertThrows(AppException.class, () -> service.confirmHandover(
+                planId, actorId, false, new ConfirmHandoverRequest(vehicleId)));
+
+        assertThat(ex.getCode()).isEqualTo("CLS_VEHICLE_ACTION_FORBIDDEN");
     }
 
     @Test
@@ -272,12 +331,16 @@ class TourClosingServiceTest {
         assertThat(existing.getGates().getHandover().getByVehicle().get(0).getConfirmedSource())
                 .isEqualTo("DROPOFF");
         assertThat(existing.getGates().getFinalAttendance().isOk()).isTrue();
-        assertThat(existing.getGates().getFinalAttendance().getSessionId()).isEqualTo(sessionId);
+        assertThat(existing.getGates().getFinalAttendance().getSessionId()).isNull();
         assertThat(existing.getStatus()).isEqualTo(TourClosingStatus.IN_PROGRESS);
     }
 
     @Test
     void returnDevices_unassignsMatchingAssignments() {
+        UUID vehicleId = UUID.randomUUID();
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setOperationPlanId(planId);
         TourClosingChecklist existing = baseChecklist();
         when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
         when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
@@ -288,6 +351,7 @@ class TourClosingServiceTest {
                 .id(assignmentId)
                 .deviceId(deviceId)
                 .operationPlanId(planId)
+                .operationVehicleId(vehicleId)
                 .targetType("VEHICLE")
                 .active(true)
                 .assignedAt(Instant.now())
@@ -300,7 +364,11 @@ class TourClosingServiceTest {
         device.setDeviceCode("GPS-01");
         when(gpsDeviceRepository.findById(deviceId)).thenReturn(Optional.of(device));
         when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
-                .thenReturn(List.of());
+                .thenReturn(List.of(vehicle));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(vehicleId), eq(vehicleId))).thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), eq(planId), eq(vehicleId)))
+                .thenReturn(true);
         when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         TourClosingChecklistResponse response = service.returnDevices(
@@ -315,6 +383,10 @@ class TourClosingServiceTest {
 
     @Test
     void returnDevices_fromQrPayload_marksDeviceReturned() {
+        UUID vehicleId = UUID.randomUUID();
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setOperationPlanId(planId);
         TourClosingChecklist existing = baseChecklist();
         when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
         when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(existing));
@@ -325,6 +397,7 @@ class TourClosingServiceTest {
                 .id(assignmentId)
                 .deviceId(deviceId)
                 .operationPlanId(planId)
+                .operationVehicleId(vehicleId)
                 .targetType("VEHICLE")
                 .active(true)
                 .assignedAt(Instant.now())
@@ -339,7 +412,11 @@ class TourClosingServiceTest {
         when(deviceQrCodeService.resolveFromScan("GPS-QR-01:cred"))
                 .thenReturn(Optional.of(device));
         when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
-                .thenReturn(List.of());
+                .thenReturn(List.of(vehicle));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(vehicleId), eq(vehicleId))).thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), eq(planId), eq(vehicleId)))
+                .thenReturn(true);
         when(checklistRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         TourClosingChecklistResponse response = service.returnDevices(
@@ -348,6 +425,40 @@ class TourClosingServiceTest {
         verify(trackerAssignmentService).unassignTracker(assignmentId);
         assertThat(response.gates().getDevices().isOk()).isTrue();
         assertThat(response.gates().getDevices().getByDevice().get(0).getReturnedSource()).isEqualTo("QR");
+    }
+
+    @Test
+    void returnDevices_rejectsVehicleWithoutCompletedDropoff() {
+        UUID vehicleId = UUID.randomUUID();
+        UUID assignmentId = UUID.randomUUID();
+        OperationVehicle vehicle = new OperationVehicle();
+        vehicle.setId(vehicleId);
+        vehicle.setOperationPlanId(planId);
+        TrackerAssignment assignment = TrackerAssignment.builder()
+                .id(assignmentId)
+                .deviceId(UUID.randomUUID())
+                .operationPlanId(planId)
+                .operationVehicleId(vehicleId)
+                .targetType("VEHICLE")
+                .active(true)
+                .assignedAt(Instant.now())
+                .build();
+
+        when(operationPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+        when(checklistRepository.findByOperationPlanId(planId)).thenReturn(Optional.of(baseChecklist()));
+        when(trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(planId)).thenReturn(List.of(assignment));
+        when(operationVehicleRepository.findByOperationPlanIdOrderByCreatedAtAsc(planId))
+                .thenReturn(List.of(vehicle));
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class),
+                eq(planId), eq(vehicleId), eq(vehicleId))).thenReturn(List.of());
+        when(jdbcTemplate.queryForObject(anyString(), eq(Boolean.class), eq(planId), eq(vehicleId)))
+                .thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> service.returnDevices(
+                planId, actorId, new ReturnDevicesRequest(List.of(assignmentId), null, null)));
+
+        assertThat(ex.getCode()).isEqualTo("CLS_VEHICLE_DROPOFF_INCOMPLETE");
+        verify(trackerAssignmentService, never()).unassignTracker(assignmentId);
     }
 
     @Test

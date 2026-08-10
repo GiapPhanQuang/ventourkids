@@ -20,15 +20,26 @@ import org.springframework.util.StringUtils;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
-
-import static com.ventourkids.features.aiassistant.service.KnowledgeChunkAudienceCodec.ALL_AUDIENCES;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+
+import static com.ventourkids.features.aiassistant.service.KnowledgeChunkAudienceCodec.ALL_AUDIENCES;
 
 @Service
 @RequiredArgsConstructor
 public class AiFaqService {
     private static final String FAQ_SECTION = "FAQ";
+    private static final Map<String, String> QUESTION_ALIASES = Map.of(
+            // Parent suggested chips → canonical KB/FAQ questions
+            "toi lien ket tai khoan con nhu the nao?", "lam sao de lien ket tai khoan voi con?",
+            "toi lien ket tai khoan con nhu the nao", "lam sao de lien ket tai khoan voi con?",
+            "lam sao de lien ket tai khoan con?", "lam sao de lien ket tai khoan voi con?",
+            "khi con di tour toi xem duoc nhung gi?", "sau khi lien ket, phu huynh xem duoc gi ve con?",
+            "khi con di tour toi xem duoc nhung gi", "sau khi lien ket, phu huynh xem duoc gi ve con?",
+            "quyen rieng tu cua con duoc bao ve ra sao?", "nguyen tac bao mat va uy quyen co ban la gi?",
+            "quyen rieng tu cua con duoc bao ve ra sao", "nguyen tac bao mat va uy quyen co ban la gi?"
+    );
 
     private final AiKnowledgeChunkRepository chunkRepository;
     private final KnowledgeChunkAudienceCodec audienceCodec;
@@ -87,7 +98,7 @@ public class AiFaqService {
             return Optional.empty();
         }
 
-        String normalizedQuestion = normalizeQuestion(question);
+        String normalizedQuestion = canonicalizeQuestion(question);
         Optional<String> exactMatch = chunkRepository
                 .findBySourceTypeOrderBySortOrderAscQuestionAsc(AiKnowledgeChunkSourceType.FAQ).stream()
                 .filter(AiKnowledgeChunk::isEnabled)
@@ -140,6 +151,11 @@ public class AiFaqService {
     private void triggerReindex() {
         chunkRepository.flush();
         eventPublisher.publishEvent(AiKnowledgeReindexEvent.full(true));
+    }
+
+    private String canonicalizeQuestion(String value) {
+        String normalized = normalizeQuestion(value);
+        return QUESTION_ALIASES.getOrDefault(normalized, normalized);
     }
 
     private String normalizeQuestion(String value) {

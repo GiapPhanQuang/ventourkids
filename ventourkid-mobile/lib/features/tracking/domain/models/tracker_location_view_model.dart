@@ -2,14 +2,15 @@ class TrackerLocationViewModel {
   const TrackerLocationViewModel({
     required this.assignmentId,
     required this.targetType,
-    required this.latitude,
-    required this.longitude,
     required this.signalStatus,
+    this.latitude,
+    this.longitude,
     this.deviceStatus,
     this.vehicleLabel,
     this.driverName,
     this.driverPhone,
     this.studentName,
+    this.deviceCode,
     this.locationSource = 'DEVICE',
     this.coLocatedVehicleId,
     required this.recordedAt,
@@ -28,8 +29,9 @@ class TrackerLocationViewModel {
   final String targetType;
   final String? targetId;
   final String? deviceId;
-  final double latitude;
-  final double longitude;
+  final String? deviceCode;
+  final double? latitude;
+  final double? longitude;
   final double? accuracyMeters;
 
   final String? qualityStatus;
@@ -51,12 +53,32 @@ class TrackerLocationViewModel {
   bool get isStudent => targetType == 'SELECTED_STUDENT';
   bool get isVehicle => targetType == 'VEHICLE';
   bool get isVehicleProxy => locationSource == 'VEHICLE_PROXY';
+  bool get hasCoordinates => latitude != null && longitude != null;
+
+  /// Live fix with a non-offline signal — battery/% only makes sense then.
+  bool get hasLiveSignal {
+    if (!hasCoordinates) return false;
+    final status = signalStatus.trim().toUpperCase();
+    return status.isNotEmpty &&
+        status != 'OFFLINE' &&
+        status != 'UNKNOWN' &&
+        status != 'NO_SIGNAL' &&
+        status != 'LOST' &&
+        status != 'INACTIVE' &&
+        status != 'DISCONNECTED';
+  }
+
+  bool get showsBattery => hasLiveSignal && batteryLevel != null;
 
   String get displayTitle {
     if (isStudent) {
       final name = studentName?.trim();
       if (name != null && name.isNotEmpty) {
         return isVehicleProxy ? '$name (theo xe)' : name;
+      }
+      final code = deviceCode?.trim();
+      if (code != null && code.isNotEmpty) {
+        return code;
       }
       return isVehicleProxy ? 'Học sinh (theo xe)' : 'Thiết bị học sinh';
     }
@@ -68,11 +90,6 @@ class TrackerLocationViewModel {
   factory TrackerLocationViewModel.fromJson(Map<String, dynamic> json) {
     final latitude = json['latitude'];
     final longitude = json['longitude'];
-    if (latitude is! num || longitude is! num) {
-      throw const FormatException(
-        'Tracking location is missing latitude or longitude',
-      );
-    }
     final recordedRaw = json['recordedAt']?.toString();
     final recordedAt = DateTime.tryParse(recordedRaw ?? '') ?? DateTime.now();
 
@@ -81,8 +98,9 @@ class TrackerLocationViewModel {
       targetType: json['targetType']?.toString() ?? 'UNKNOWN',
       targetId: json['targetId']?.toString(),
       deviceId: json['deviceId']?.toString(),
-      latitude: latitude.toDouble(),
-      longitude: longitude.toDouble(),
+      deviceCode: json['deviceCode']?.toString(),
+      latitude: latitude is num ? latitude.toDouble() : null,
+      longitude: longitude is num ? longitude.toDouble() : null,
       accuracyMeters: (json['accuracyMeters'] as num?)?.toDouble(),
       qualityStatus: json['qualityStatus']?.toString(),
       signalStatus: json['signalStatus']?.toString() ?? 'UNKNOWN',
@@ -104,8 +122,10 @@ class TrackerLocationViewModel {
 
   static TrackerLocationViewModel? tryParse(Map<String, dynamic> json) {
     try {
-      return TrackerLocationViewModel.fromJson(json);
-    } on FormatException {
+      final parsed = TrackerLocationViewModel.fromJson(json);
+      if (parsed.assignmentId.isEmpty) return null;
+      return parsed;
+    } on Object {
       return null;
     }
   }
@@ -116,6 +136,7 @@ class TrackerLocationViewModel {
     String? locationSource,
     String? studentName,
     String? vehicleLabel,
+    String? deviceCode,
     String? coLocatedVehicleId,
     double? latitude,
     double? longitude,
@@ -125,6 +146,7 @@ class TrackerLocationViewModel {
       targetType: targetType,
       targetId: targetId,
       deviceId: deviceId,
+      deviceCode: deviceCode ?? this.deviceCode,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       accuracyMeters: accuracyMeters,
@@ -152,6 +174,7 @@ class TrackerLocationViewModel {
       'targetType': targetType,
       'targetId': targetId,
       'deviceId': deviceId,
+      'deviceCode': deviceCode,
       'latitude': latitude,
       'longitude': longitude,
       'accuracyMeters': accuracyMeters,
@@ -172,7 +195,36 @@ class TrackerLocationViewModel {
       'lastSeenAgeSeconds': lastSeenAgeSeconds,
       ...json,
     };
-    return TrackerLocationViewModel.fromJson(merged);
+    final next = TrackerLocationViewModel.fromJson(merged);
+    // Stale telemetry can still carry battery% while signal is OFFLINE — drop it.
+    if (!next.hasLiveSignal && next.batteryLevel != null) {
+      return TrackerLocationViewModel(
+        assignmentId: next.assignmentId,
+        targetType: next.targetType,
+        targetId: next.targetId,
+        deviceId: next.deviceId,
+        deviceCode: next.deviceCode,
+        latitude: next.latitude,
+        longitude: next.longitude,
+        accuracyMeters: next.accuracyMeters,
+        qualityStatus: next.qualityStatus,
+        signalStatus: next.signalStatus,
+        deviceStatus: next.deviceStatus,
+        vehicleLabel: next.vehicleLabel,
+        driverName: next.driverName,
+        driverPhone: next.driverPhone,
+        studentName: next.studentName,
+        locationSource: next.locationSource,
+        coLocatedVehicleId: next.coLocatedVehicleId,
+        batteryLevel: null,
+        signalQuality: null,
+        sourceType: next.sourceType,
+        recordedAt: next.recordedAt,
+        receivedAt: next.receivedAt,
+        lastSeenAgeSeconds: next.lastSeenAgeSeconds,
+      );
+    }
+    return next;
   }
 }
 
@@ -228,6 +280,7 @@ class TrackingAlertViewModel {
     required this.status,
     required this.title,
     required this.message,
+    this.assignmentId,
   });
 
   final String id;
@@ -236,6 +289,7 @@ class TrackingAlertViewModel {
   final String status;
   final String title;
   final String message;
+  final String? assignmentId;
 
   factory TrackingAlertViewModel.fromJson(Map<String, dynamic> json) {
     return TrackingAlertViewModel(
@@ -248,6 +302,7 @@ class TrackingAlertViewModel {
       status: json['status']?.toString() ?? 'OPEN',
       title: json['title']?.toString() ?? 'Cảnh báo',
       message: json['message']?.toString() ?? '',
+      assignmentId: json['assignmentId']?.toString(),
     );
   }
 }

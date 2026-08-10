@@ -2,6 +2,7 @@ package com.ventourkids.features.tracking.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ventourkids.features.identity.entity.AccountRole;
 import com.ventourkids.features.roster.entity.BookingRosterStudent;
 import com.ventourkids.features.roster.repository.BookingRosterStudentRepository;
 import com.ventourkids.features.tracking.dto.CheckpointProgressResponse;
@@ -17,9 +18,15 @@ import com.ventourkids.management.activity.entity.Activity;
 import com.ventourkids.management.activity.repository.ActivityRepository;
 import com.ventourkids.management.operationplan.entity.OperationCheckpoint;
 import com.ventourkids.management.operationplan.entity.OperationVehicle;
+import com.ventourkids.management.operationplan.entity.OperationVehicleRoster;
 import com.ventourkids.management.operationplan.repository.OperationCheckpointRepository;
 import com.ventourkids.management.operationplan.repository.OperationVehicleRepository;
+import com.ventourkids.management.operationplan.repository.OperationVehicleRosterRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,9 +35,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -39,19 +48,40 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class TrackingSnapshotService {
 
+    private static final Set<String> STAFF_ROLES = Set.of(
+            AccountRole.ADMIN.name(),
+            AccountRole.SALES_STAFF.name(),
+            AccountRole.TOUR_OPERATOR_STAFF.name(),
+            AccountRole.TOUR_MANAGER.name(),
+            AccountRole.TOUR_GUIDE.name(),
+            AccountRole.TEACHER.name()
+    );
+
     private final TrackerAssignmentRepository trackerAssignmentRepository;
     private final GpsDeviceRepository gpsDeviceRepository;
     private final ActivityRepository activityRepository;
     private final OperationCheckpointRepository operationCheckpointRepository;
     private final OperationVehicleRepository operationVehicleRepository;
+    private final OperationVehicleRosterRepository operationVehicleRosterRepository;
     private final TrackingAlertRepository trackingAlertRepository;
     private final BookingRosterStudentRepository bookingRosterStudentRepository;
     private final StudentVehicleLocationProxyService studentVehicleLocationProxyService;
     private final CheckpointProgressService checkpointProgressService;
+    private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
     public TrackingSnapshotResponse snapshot(UUID operationPlanId) {
-        List<TrackerLocationView> locations = locationsForPlan(operationPlanId);
+        return snapshot(operationPlanId, null);
+    }
+
+    public TrackingSnapshotResponse snapshot(UUID operationPlanId, Authentication authentication) {
+        ParentVisibilityScope scope = resolveParentScope(authentication, operationPlanId);
+        List<TrackerLocationView> locations = locationsForPlanScoped(operationPlanId, scope);
+        Set<UUID> visibleAssignmentIds = locations.stream()
+                .map(TrackerLocationView::getAssignmentId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
         List<OperationCheckpoint> planCheckpoints = operationCheckpointRepository
                 .findByOperationPlanIdOrderBySortOrderAsc(operationPlanId);
         Map<UUID, Activity> activitiesById = new HashMap<>();
@@ -62,7 +92,9 @@ public class TrackingSnapshotService {
                         .toList())
                 .forEach(activity -> activitiesById.put(activity.getId(), activity));
 
-        Map<UUID, CheckpointStopStatus> progressByCheckpointId = loadCheckpointProgress(operationPlanId);
+        UUID progressVehicleId = preferredVehicleId(scope, locations);
+        Map<UUID, CheckpointStopStatus> progressByCheckpointId =
+                loadCheckpointProgress(operationPlanId, progressVehicleId);
         List<CheckpointView> checkpoints = planCheckpoints.stream()
                 .map(checkpoint -> toCheckpoint(
                         checkpoint,
@@ -72,12 +104,22 @@ public class TrackingSnapshotService {
         List<AlertView> alerts = trackingAlertRepository
                 .findByOperationPlanIdAndStatus(operationPlanId, "OPEN")
                 .stream()
+                .filter(alert -> !scope.restricted()
+                        || alert.getAssignmentId() == null
+                        || visibleAssignmentIds.contains(alert.getAssignmentId()))
                 .map(this::toAlert)
                 .toList();
 
         List<Map<String, Object>> etas = new ArrayList<>();
-        for (TrackerAssignment assignment : trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)) {
-            if (assignment.getEtaByCheckpoint() == null || assignment.getEtaByCheckpoint().isBlank()
+        for (TrackerLocationView location : locations) {
+            if (location.getAssignmentId() == null) {
+                continue;
+            }
+            TrackerAssignment assignment = trackerAssignmentRepository.findById(location.getAssignmentId())
+                    .orElse(null);
+            if (assignment == null
+                    || assignment.getEtaByCheckpoint() == null
+                    || assignment.getEtaByCheckpoint().isBlank()
                     || "{}".equals(assignment.getEtaByCheckpoint())) {
                 continue;
             }
@@ -106,26 +148,229 @@ public class TrackingSnapshotService {
     }
 
     public List<TrackerLocationView> locationsForPlan(UUID operationPlanId) {
-        List<TrackerAssignment> assignments =
-                trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId);
+        return locationsForPlan(operationPlanId, null);
+    }
+
+    public List<TrackerLocationView> locationsForPlan(UUID operationPlanId, Authentication authentication) {
+        return locationsForPlanScoped(operationPlanId, resolveParentScope(authentication, operationPlanId));
+    }
+
+    /**
+     * Live assignments plus reserved/roster vehicles that do not yet have telemetry.
+     * Parents still only see their child's bus and personal GPS.
+     */
+    private List<TrackerLocationView> locationsForPlanScoped(
+            UUID operationPlanId,
+            ParentVisibilityScope scope) {
+        List<TrackerAssignment> assignments = activeAssignmentsVisibleTo(operationPlanId, scope);
+        List<TrackerLocationView> locations = new ArrayList<>(
+                locationsForAssignments(operationPlanId, assignments, scope));
+
+        Set<UUID> vehicleIdsPresent = locations.stream()
+                .filter(location -> "VEHICLE".equalsIgnoreCase(location.getTargetType()))
+                .map(TrackerLocationView::getTargetId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+
+        for (OperationVehicle vehicle : operationVehicleRepository
+                .findByOperationPlanIdOrderByCreatedAtAsc(operationPlanId)) {
+            if (vehicleIdsPresent.contains(vehicle.getId())) {
+                continue;
+            }
+            if (scope.restricted() && !scope.vehicleIds().contains(vehicle.getId())) {
+                continue;
+            }
+            if (!scope.restricted()) {
+                boolean reserved = vehicle.getTrackerDeviceCode() != null
+                        && !vehicle.getTrackerDeviceCode().isBlank();
+                boolean hasRoster = operationVehicleRosterRepository
+                        .countByOperationVehicleIdAndActiveTrue(vehicle.getId()) > 0;
+                if (!reserved && !hasRoster) {
+                    continue;
+                }
+            }
+            locations.add(placeholderVehicleLocation(vehicle));
+            vehicleIdsPresent.add(vehicle.getId());
+        }
+        return locations;
+    }
+
+    private TrackerLocationView placeholderVehicleLocation(OperationVehicle vehicle) {
+        String reservedCode = vehicle.getTrackerDeviceCode() == null
+                ? null
+                : vehicle.getTrackerDeviceCode().trim();
+        GpsDevice device = null;
+        if (reservedCode != null && !reservedCode.isBlank()) {
+            device = gpsDeviceRepository.findByDeviceCode(reservedCode).orElse(null);
+        }
+        Instant seenAt = device != null ? device.getLastSeenAt() : null;
+        Long age = seenAt == null ? null : Duration.between(seenAt, Instant.now()).getSeconds();
+        // Stable synthetic id so mobile can select the row before live assignment exists.
+        UUID syntheticAssignmentId = UUID.nameUUIDFromBytes(
+                ("reserved-vehicle:" + vehicle.getId()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return TrackerLocationView.builder()
+                .assignmentId(syntheticAssignmentId)
+                .targetType("VEHICLE")
+                .targetId(vehicle.getId())
+                .deviceId(device != null ? device.getId() : null)
+                .deviceCode(device != null ? device.getDeviceCode() : reservedCode)
+                .vehicleLabel(vehicleDisplayLabel(vehicle))
+                .driverName(vehicle.getDriverName())
+                .driverPhone(vehicle.getDriverPhone())
+                .locationSource(StudentVehicleLocationProxyService.LOCATION_SOURCE_DEVICE)
+                .signalStatus(device != null ? device.getSignalStatus() : "UNKNOWN")
+                .deviceStatus(device != null ? device.getDeviceStatus() : null)
+                // No live fix yet — do not invent battery/signal quality from registry defaults.
+                .lastSeenAgeSeconds(age)
+                .build();
+    }
+
+    private List<TrackerLocationView> locationsForAssignments(
+            UUID operationPlanId,
+            List<TrackerAssignment> assignments,
+            ParentVisibilityScope scope) {
         StudentVehicleLocationProxyService.PlanContext proxyContext =
                 studentVehicleLocationProxyService.loadPlanContext(operationPlanId);
-        Map<UUID, String> studentNames = loadStudentNames(assignments);
+        Map<UUID, String> studentNames = loadStudentNames(assignments, scope);
         Map<UUID, OperationVehicle> vehiclesById = loadVehicles(assignments, proxyContext);
         return assignments.stream()
                 .map(assignment -> toLocation(assignment, proxyContext, studentNames, vehiclesById))
                 .toList();
     }
 
+    private List<TrackerAssignment> activeAssignmentsVisibleTo(
+            UUID operationPlanId,
+            ParentVisibilityScope scope) {
+        return trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)
+                .stream()
+                .filter(assignment -> isVisibleToParent(assignment, scope))
+                .toList();
+    }
+
+    /**
+     * Parents only see:
+     * <ul>
+     *   <li>the bus their linked child is rostered onto ({@code operation_vehicle_rosters})</li>
+     *   <li>personal GPS for that child when a {@code SELECTED_STUDENT} tracker exists</li>
+     * </ul>
+     */
+    private ParentVisibilityScope resolveParentScope(Authentication authentication, UUID operationPlanId) {
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            return ParentVisibilityScope.unrestricted();
+        }
+        Set<String> roles = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .map(code -> code.startsWith("ROLE_") ? code.substring(5) : code)
+                .collect(Collectors.toSet());
+        boolean parentCaller = roles.contains(AccountRole.PARENT.name())
+                || roles.stream().noneMatch(STAFF_ROLES::contains);
+        if (!parentCaller) {
+            return ParentVisibilityScope.unrestricted();
+        }
+
+        UUID accountId;
+        try {
+            accountId = UUID.fromString(authentication.getName());
+        } catch (IllegalArgumentException ex) {
+            return ParentVisibilityScope.unrestricted();
+        }
+
+        List<UUID> linkedStudentIds = jdbc.query("""
+                        SELECT DISTINCT ptl.roster_student_id
+                        FROM parent_links ptl
+                        JOIN user_profiles pp
+                          ON pp.id = ptl.parent_profile_id
+                         AND pp.role_type = 'PARENT'
+                        WHERE pp.account_id = :accountId
+                          AND ptl.operation_plan_id = :operationPlanId
+                          AND ptl.status = 'ACTIVE'
+                          AND (ptl.expires_at IS NULL OR ptl.expires_at > now())
+                          AND ptl.roster_student_id IS NOT NULL
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("accountId", accountId)
+                        .addValue("operationPlanId", operationPlanId),
+                (rs, rowNum) -> rs.getObject("roster_student_id", UUID.class));
+
+        Set<UUID> studentIds = new HashSet<>(linkedStudentIds);
+        Set<UUID> vehicleIds = new HashSet<>();
+        for (UUID studentId : studentIds) {
+            operationVehicleRosterRepository
+                    .findFirstByOperationPlanIdAndRosterStudentIdAndActiveTrue(operationPlanId, studentId)
+                    .map(OperationVehicleRoster::getOperationVehicleId)
+                    .ifPresent(vehicleIds::add);
+        }
+        return ParentVisibilityScope.restricted(studentIds, vehicleIds);
+    }
+
+    private static boolean isVisibleToParent(TrackerAssignment assignment, ParentVisibilityScope scope) {
+        if (!scope.restricted()) {
+            return true;
+        }
+        String targetType = assignment.getTargetType() == null ? "" : assignment.getTargetType().trim();
+        if ("VEHICLE".equalsIgnoreCase(targetType)) {
+            UUID vehicleId = assignment.getOperationVehicleId() != null
+                    ? assignment.getOperationVehicleId()
+                    : assignment.getTargetId();
+            return vehicleId != null && scope.vehicleIds().contains(vehicleId);
+        }
+        if ("SELECTED_STUDENT".equalsIgnoreCase(targetType)) {
+            UUID studentId = assignment.getRosterStudentId() != null
+                    ? assignment.getRosterStudentId()
+                    : assignment.getTargetId();
+            return studentId != null && scope.studentIds().contains(studentId);
+        }
+        return false;
+    }
+
+    private static UUID preferredVehicleId(
+            ParentVisibilityScope scope,
+            List<TrackerLocationView> locations) {
+        if (scope.restricted() && !scope.vehicleIds().isEmpty()) {
+            return scope.vehicleIds().iterator().next();
+        }
+        return locations.stream()
+                .filter(location -> "VEHICLE".equalsIgnoreCase(location.getTargetType()))
+                .map(TrackerLocationView::getTargetId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private record ParentVisibilityScope(
+            boolean restricted,
+            Set<UUID> studentIds,
+            Set<UUID> vehicleIds
+    ) {
+        static ParentVisibilityScope unrestricted() {
+            return new ParentVisibilityScope(false, Set.of(), Set.of());
+        }
+
+        static ParentVisibilityScope restricted(Set<UUID> studentIds, Set<UUID> vehicleIds) {
+            return new ParentVisibilityScope(
+                    true,
+                    Set.copyOf(studentIds),
+                    Set.copyOf(vehicleIds));
+        }
+    }
+
     public TrackerLocationView locationForAssignment(UUID assignmentId) {
+        return locationForAssignment(assignmentId, null);
+    }
+
+    public TrackerLocationView locationForAssignment(UUID assignmentId, Authentication authentication) {
         TrackerAssignment assignment = trackerAssignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new IllegalArgumentException("Assignment not found"));
+        ParentVisibilityScope scope = resolveParentScope(authentication, assignment.getOperationPlanId());
+        if (!isVisibleToParent(assignment, scope)) {
+            throw new IllegalArgumentException("Assignment not found");
+        }
         StudentVehicleLocationProxyService.PlanContext proxyContext =
                 assignment.getOperationPlanId() == null
                         ? new StudentVehicleLocationProxyService.PlanContext(
                                 Map.of(), Map.of(), Map.of(), java.util.Set.of())
                         : studentVehicleLocationProxyService.loadPlanContext(assignment.getOperationPlanId());
-        Map<UUID, String> studentNames = loadStudentNames(List.of(assignment));
+        Map<UUID, String> studentNames = loadStudentNames(List.of(assignment), scope);
         Map<UUID, OperationVehicle> vehiclesById = loadVehicles(List.of(assignment), proxyContext);
         return toLocation(assignment, proxyContext, studentNames, vehiclesById);
     }
@@ -197,6 +442,18 @@ public class TrackingSnapshotService {
                 ? null
                 : studentNames.get(assignment.getRosterStudentId());
 
+        boolean hasFix = lat != null && lng != null;
+        String resolvedSignal = signalStatus == null ? "UNKNOWN" : signalStatus;
+        boolean liveSignal = hasFix && isLiveSignalStatus(resolvedSignal);
+        Integer resolvedBattery = null;
+        Integer resolvedSignalQuality = null;
+        if (liveSignal) {
+            resolvedBattery = battery != null
+                    ? battery
+                    : (device != null ? device.getBatteryLevel() : null);
+            resolvedSignalQuality = device != null ? device.getSignalQuality() : null;
+        }
+
         return TrackerLocationView.builder()
                 .assignmentId(assignment.getId())
                 .targetType(assignment.getTargetType())
@@ -211,16 +468,28 @@ public class TrackingSnapshotService {
                 .coLocatedVehicleId(coLocatedVehicleId)
                 .latitude(lat)
                 .longitude(lng)
-                .signalStatus(signalStatus)
+                .signalStatus(resolvedSignal)
                 .deviceStatus(device != null ? device.getDeviceStatus() : null)
-                .batteryLevel(battery != null ? battery : (device != null ? device.getBatteryLevel() : null))
-                .signalQuality(device != null ? device.getSignalQuality() : null)
+                .batteryLevel(resolvedBattery)
+                .signalQuality(resolvedSignalQuality)
                 .recordedAt(recordedAt)
                 .lastSeenAgeSeconds(age)
                 .build();
     }
 
-    private Map<UUID, String> loadStudentNames(List<TrackerAssignment> assignments) {
+    private static boolean isLiveSignalStatus(String signalStatus) {
+        if (signalStatus == null || signalStatus.isBlank()) {
+            return false;
+        }
+        return switch (signalStatus.trim().toUpperCase()) {
+            case "OFFLINE", "UNKNOWN", "NO_SIGNAL", "LOST", "INACTIVE", "DISCONNECTED" -> false;
+            default -> true;
+        };
+    }
+
+    private Map<UUID, String> loadStudentNames(
+            List<TrackerAssignment> assignments,
+            ParentVisibilityScope scope) {
         List<UUID> studentIds = assignments.stream()
                 .map(TrackerAssignment::getRosterStudentId)
                 .filter(Objects::nonNull)
@@ -229,9 +498,19 @@ public class TrackingSnapshotService {
         if (studentIds.isEmpty()) {
             return Map.of();
         }
+        // JPA @Convert decrypts full_name_encrypted — never expose full_name_masked on the live map.
         return bookingRosterStudentRepository.findAllById(studentIds).stream()
-                .filter(student -> student.getFullNameMasked() != null)
-                .collect(Collectors.toMap(BookingRosterStudent::getId, BookingRosterStudent::getFullNameMasked, (a, b) -> a));
+                .map(student -> Map.entry(student.getId(), displayStudentName(student)))
+                .filter(entry -> entry.getValue() != null && !entry.getValue().isBlank())
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a));
+    }
+
+    private static String displayStudentName(BookingRosterStudent student) {
+        String fullName = student.getFullName();
+        if (fullName != null && !fullName.isBlank()) {
+            return fullName.trim();
+        }
+        return "Học sinh " + student.getRowNumber();
     }
 
     private Map<UUID, OperationVehicle> loadVehicles(
@@ -294,14 +573,19 @@ public class TrackingSnapshotService {
                 .build();
     }
 
-    private Map<UUID, CheckpointStopStatus> loadCheckpointProgress(UUID operationPlanId) {
-        UUID primaryVehicleId = trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)
-                .stream()
-                .filter(assignment -> "VEHICLE".equalsIgnoreCase(assignment.getTargetType()))
-                .map(TrackerAssignment::getOperationVehicleId)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
+    private Map<UUID, CheckpointStopStatus> loadCheckpointProgress(
+            UUID operationPlanId,
+            UUID preferredVehicleId) {
+        UUID primaryVehicleId = preferredVehicleId;
+        if (primaryVehicleId == null) {
+            primaryVehicleId = trackerAssignmentRepository.findByOperationPlanIdAndActiveTrue(operationPlanId)
+                    .stream()
+                    .filter(assignment -> "VEHICLE".equalsIgnoreCase(assignment.getTargetType()))
+                    .map(TrackerAssignment::getOperationVehicleId)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
         if (primaryVehicleId == null) {
             return Map.of();
         }

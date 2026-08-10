@@ -7,7 +7,7 @@ class AppConfig {
     if (kIsWeb) {
       return 'http://localhost:8080/api';
     }
-    return 'http://localhost:8080/api';
+    return 'http://192.168.1.20:8080/api';
   }
 
   static const String appEnv = String.fromEnvironment(

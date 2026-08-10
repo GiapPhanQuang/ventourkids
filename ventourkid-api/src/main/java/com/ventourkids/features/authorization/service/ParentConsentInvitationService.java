@@ -82,10 +82,12 @@ public class ParentConsentInvitationService {
         OperationPlan plan = requirePlan(planId);
         if (plan.getRosterLockedAt() == null) throw new AppException("CONSENT_ROSTER_NOT_LOCKED", "Roster must be locked before sending consent", HttpStatus.CONFLICT);
         validateOptInScopes(request.scopeDescriptions().keySet());
+        List<Integer> faceEnrollmentReminderDays = consentDeadlinePolicy
+                .resolveReminderDays(request.faceEnrollmentReminderDays());
         Instant deadlineAt = request.deadlineAt() != null
                 ? request.deadlineAt()
-                : consentDeadlinePolicy.defaultDeadline(plan.getPlannedDate());
-        consentDeadlinePolicy.validateDeadline(plan.getPlannedDate(), deadlineAt);
+                : consentDeadlinePolicy.defaultDeadline(plan.getPlannedDate(), faceEnrollmentReminderDays);
+        consentDeadlinePolicy.validateDeadline(plan.getPlannedDate(), deadlineAt, faceEnrollmentReminderDays);
         String mandatoryTerms = StringUtils.hasText(request.mandatoryTourTerms())
                 ? request.mandatoryTourTerms().trim()
                 : DEFAULT_MANDATORY_TOUR_TERMS;
@@ -96,6 +98,7 @@ public class ParentConsentInvitationService {
         consentPackage.put("deadlineAt", deadlineAt);
         consentPackage.put("scopeDescriptions", request.scopeDescriptions());
         consentPackage.put("mandatoryTourTerms", mandatoryTerms);
+        consentPackage.put("faceEnrollmentReminderDays", faceEnrollmentReminderDays);
         consentPackage.put("createdAt", Instant.now().toString());
         plan.setParentConsentPackage(consentPackage);
         planRepository.save(plan);

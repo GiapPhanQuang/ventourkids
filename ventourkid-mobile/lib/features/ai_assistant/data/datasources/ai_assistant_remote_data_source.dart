@@ -12,12 +12,20 @@ abstract interface class AiAssistantRemoteDataSource {
 
   Future<AiConversationDetail> getConversationBySession(String sessionId);
 
+  Future<AiQueryAnswer> askQuestion(String question);
+
   Future<void> streamMessage({
     required String conversationId,
     required String question,
     void Function(String text)? onToken,
     void Function(Map<String, dynamic> data)? onDone,
   });
+}
+
+class AiQueryAnswer {
+  const AiQueryAnswer({required this.answer});
+
+  final String answer;
 }
 
 class AiAssistantRemoteDataSourceImpl implements AiAssistantRemoteDataSource {
@@ -88,6 +96,20 @@ class AiAssistantRemoteDataSourceImpl implements AiAssistantRemoteDataSource {
   }
 
   @override
+  Future<AiQueryAnswer> askQuestion(String question) async {
+    final response = await _dioClient.dio.post<dynamic>(
+      '/v1/ai/query',
+      data: {'question': question},
+      options: Options(
+        receiveTimeout: const Duration(seconds: 60),
+        sendTimeout: const Duration(seconds: 30),
+      ),
+    );
+    final data = _asMap(response.data);
+    return AiQueryAnswer(answer: data['answer']?.toString().trim() ?? '');
+  }
+
+  @override
   Future<void> streamMessage({
     required String conversationId,
     required String question,
@@ -119,42 +141,44 @@ class AiAssistantRemoteDataSourceImpl implements AiAssistantRemoteDataSource {
     final buffer = StringBuffer();
     await for (final chunk in body.stream) {
       buffer.write(utf8.decode(chunk, allowMalformed: true));
-      var content = buffer.toString();
-      final boundary = content.lastIndexOf('\n\n');
-      if (boundary == -1) continue;
-
-      final complete = content.substring(0, boundary + 2);
-      final remaining = content.substring(boundary + 2);
+      final parsed = _takeCompleteSseBlocks(buffer.toString());
       buffer
         ..clear()
-        ..write(remaining);
+        ..write(parsed.remainder);
 
-      for (final event in _parseSseEvents(complete)) {
-        if (event.name == 'token') {
-          final text = event.data is Map ? event.data['text']?.toString() : null;
-          if (text != null && text.isNotEmpty) onToken?.call(text);
-        } else if (event.name == 'done') {
-          if (event.data is Map<String, dynamic>) {
-            onDone?.call(event.data as Map<String, dynamic>);
-          } else if (event.data is Map) {
-            onDone?.call(Map<String, dynamic>.from(event.data as Map));
-          }
-        } else if (event.name == 'error') {
-          final message = event.data is Map
-              ? event.data['message']?.toString()
-              : event.data?.toString();
-          throw StateError(message ?? 'Luồng phản hồi AI gặp lỗi.');
-        }
+      for (final event in parsed.events) {
+        _dispatchSseEvent(event, onToken: onToken, onDone: onDone);
       }
     }
 
-    final leftover = buffer.toString().trim();
-    if (leftover.isNotEmpty) {
-      for (final event in _parseSseEvents(leftover)) {
-        if (event.name == 'done' && event.data is Map) {
-          onDone?.call(Map<String, dynamic>.from(event.data as Map));
-        }
+    final leftover = buffer.toString();
+    if (leftover.trim().isNotEmpty) {
+      final parsed = _takeCompleteSseBlocks('$leftover\n\n');
+      for (final event in parsed.events) {
+        _dispatchSseEvent(event, onToken: onToken, onDone: onDone);
       }
+    }
+  }
+
+  void _dispatchSseEvent(
+    _SseEvent event, {
+    void Function(String text)? onToken,
+    void Function(Map<String, dynamic> data)? onDone,
+  }) {
+    if (event.name == 'token') {
+      final text = event.data is Map ? event.data['text']?.toString() : event.data?.toString();
+      if (text != null && text.isNotEmpty) onToken?.call(text);
+    } else if (event.name == 'done') {
+      if (event.data is Map<String, dynamic>) {
+        onDone?.call(event.data as Map<String, dynamic>);
+      } else if (event.data is Map) {
+        onDone?.call(Map<String, dynamic>.from(event.data as Map));
+      }
+    } else if (event.name == 'error') {
+      final message = event.data is Map
+          ? event.data['message']?.toString()
+          : event.data?.toString();
+      throw StateError(message ?? 'Luồng phản hồi AI gặp lỗi.');
     }
   }
 
@@ -164,27 +188,39 @@ class AiAssistantRemoteDataSourceImpl implements AiAssistantRemoteDataSource {
     return const {};
   }
 
-  List<_SseEvent> _parseSseEvents(String buffer) {
+  _SseParseResult _takeCompleteSseBlocks(String buffer) {
+    final normalized = buffer.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final parts = normalized.split('\n\n');
+    final remainder = parts.isEmpty ? '' : parts.removeLast();
     final events = <_SseEvent>[];
-    for (final block in buffer.split('\n\n')) {
-      if (block.trim().isEmpty) continue;
-      var eventName = 'message';
-      var dataLine = '';
-      for (final line in block.split('\n')) {
-        if (line.startsWith('event:')) {
-          eventName = line.substring('event:'.length).trim();
-        } else if (line.startsWith('data:')) {
-          dataLine = line.substring('data:'.length).trim();
-        }
-      }
-      if (dataLine.isEmpty) continue;
-      try {
-        events.add(_SseEvent(eventName, jsonDecode(dataLine)));
-      } catch (_) {
-        events.add(_SseEvent(eventName, dataLine));
+    for (final block in parts) {
+      final event = _parseSseBlock(block);
+      if (event != null) events.add(event);
+    }
+    return _SseParseResult(events, remainder);
+  }
+
+  _SseEvent? _parseSseBlock(String block) {
+    if (block.trim().isEmpty) return null;
+    var eventName = 'message';
+    final dataLines = <String>[];
+    for (final rawLine in block.split('\n')) {
+      final line = rawLine.replaceFirst(RegExp(r'^\uFEFF'), '');
+      if (line.startsWith('event:')) {
+        eventName = line.substring('event:'.length).trim();
+      } else if (line.startsWith('data:')) {
+        var value = line.substring('data:'.length);
+        if (value.startsWith(' ')) value = value.substring(1);
+        dataLines.add(value);
       }
     }
-    return events;
+    if (dataLines.isEmpty) return null;
+    final dataRaw = dataLines.join('\n');
+    try {
+      return _SseEvent(eventName, jsonDecode(dataRaw));
+    } catch (_) {
+      return _SseEvent(eventName, dataRaw);
+    }
   }
 }
 
@@ -192,4 +228,10 @@ class _SseEvent {
   const _SseEvent(this.name, this.data);
   final String name;
   final dynamic data;
+}
+
+class _SseParseResult {
+  const _SseParseResult(this.events, this.remainder);
+  final List<_SseEvent> events;
+  final String remainder;
 }

@@ -145,8 +145,9 @@ public class FaceEnrollmentStatusQuery {
     }
 
     /**
-     * Plans whose tour date is exactly {@code today + offset} for any configured offset,
-     * with at least one consented student still missing a face embedding.
+     * Plans due for a face-enrollment reminder. New consent packages supply their own
+     * {@code faceEnrollmentReminderDays}; plans without that snapshot keep the configured
+     * fallback offsets for backward compatibility.
      */
     public List<FaceEnrollmentReminderCandidate> findPlansDueForFaceReminder(
             LocalDate today,
@@ -162,10 +163,10 @@ public class FaceEnrollmentStatusQuery {
         if (offsets.isEmpty()) {
             return List.of();
         }
-        List<LocalDate> targetDates = offsets.stream().map(today::plusDays).toList();
+        List<LocalDate> fallbackTargetDates = offsets.stream().map(today::plusDays).toList();
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("today", today)
-                .addValue("targetDates", targetDates);
+                .addValue("fallbackTargetDates", fallbackTargetDates);
 
         List<FaceEnrollmentReminderCandidate> rows = namedParameterJdbcTemplate.query("""
                 SELECT
@@ -196,7 +197,21 @@ public class FaceEnrollmentStatusQuery {
                 FROM operation_plans op
                 JOIN bookings b ON b.id = op.booking_id
                 WHERE op.status NOT IN ('COMPLETED', 'CANCELLED')
-                  AND COALESCE(op.planned_date, b.desired_tour_date) IN (:targetDates)
+                  AND (
+                      (
+                          jsonb_typeof(op.parent_consent_package -> 'faceEnrollmentReminderDays') = 'array'
+                          AND EXISTS (
+                              SELECT 1
+                              FROM jsonb_array_elements_text(op.parent_consent_package -> 'faceEnrollmentReminderDays') AS reminder(day)
+                              WHERE reminder.day ~ '^[0-9]+$'
+                                AND reminder.day::integer = (COALESCE(op.planned_date, b.desired_tour_date) - CAST(:today AS date))
+                          )
+                      )
+                      OR (
+                          NOT COALESCE(jsonb_exists(op.parent_consent_package, 'faceEnrollmentReminderDays'), false)
+                          AND COALESCE(op.planned_date, b.desired_tour_date) IN (:fallbackTargetDates)
+                      )
+                  )
                 """,
                 params,
                 (rs, rowNum) -> new FaceEnrollmentReminderCandidate(

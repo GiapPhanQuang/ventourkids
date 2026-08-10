@@ -54,7 +54,9 @@ List<GuideTourItineraryItem> itemsForAnchor(
 
   return items.where((item) {
     if (item.itemKind.toUpperCase() == 'ATTENDANCE' && item.required) {
-      final key = 'att:${item.checkpointId}';
+      // BOARDING và ALIGHTING là hai hoạt động khác nhau tại cùng checkpoint.
+      final leg = (item.legType ?? 'BOARDING').trim().toUpperCase();
+      final key = 'att:${item.checkpointId}:$leg';
       if (seen.contains(key)) return false;
       seen.add(key);
     }

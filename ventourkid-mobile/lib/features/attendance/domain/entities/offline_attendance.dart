@@ -382,6 +382,7 @@ class AttendanceStudent {
     this.classId,
     this.className,
     this.operationVehicleId,
+    this.vehicleLabel,
   });
 
   final String rosterStudentId;
@@ -392,6 +393,8 @@ class AttendanceStudent {
   final String? classId;
   final String? className;
   final String? operationVehicleId;
+  /// Biển số / nhãn xe từ API (plate · externalLabel).
+  final String? vehicleLabel;
 
   factory AttendanceStudent.fromJson(Map<String, dynamic> json) {
     return AttendanceStudent(
@@ -403,6 +406,7 @@ class AttendanceStudent {
       classId: json['classId']?.toString(),
       className: json['className']?.toString(),
       operationVehicleId: json['operationVehicleId']?.toString(),
+      vehicleLabel: json['vehicleLabel']?.toString(),
     );
   }
 
@@ -416,6 +420,7 @@ class AttendanceStudent {
       'classId': classId,
       'className': className,
       'operationVehicleId': operationVehicleId,
+      'vehicleLabel': vehicleLabel,
     };
   }
 }
@@ -928,6 +933,7 @@ class GuideTourItineraryItem {
     this.activityId,
     this.activityName,
     this.destinationName,
+    this.legType,
   });
 
   final String planItemId;
@@ -947,6 +953,9 @@ class GuideTourItineraryItem {
   final String? activityId;
   final String? activityName;
   final String? destinationName;
+
+  /// From attendance_config: BOARDING | ALIGHTING (null for non-attendance).
+  final String? legType;
 
   factory GuideTourItineraryItem.fromJson(Map<String, dynamic> json) {
     final executionStatus =
@@ -971,6 +980,7 @@ class GuideTourItineraryItem {
       activityId: json['activityId']?.toString(),
       activityName: json['activityName']?.toString(),
       destinationName: json['destinationName']?.toString(),
+      legType: json['legType']?.toString(),
     );
   }
 
@@ -996,6 +1006,13 @@ class GuideTourItineraryItem {
   bool get isAttendance => itemKind.toUpperCase() == 'ATTENDANCE';
 
   bool get isLivestream => itemKind.toUpperCase() == 'LIVESTREAM';
+
+  /// Kiểm soát sĩ số khi xuống xe (đến điểm) — đứng trước hoạt động / livestream.
+  bool get isAlighting =>
+      isAttendance && (legType ?? '').toUpperCase() == 'ALIGHTING';
+
+  /// Điểm danh lên xe (đón / rời điểm) — đứng sau hoạt động.
+  bool get isBoardingAttendance => isAttendance && !isAlighting;
 }
 
 class GuideTourItinerary {

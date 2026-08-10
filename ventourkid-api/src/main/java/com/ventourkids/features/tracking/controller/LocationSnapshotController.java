@@ -30,7 +30,7 @@ public class LocationSnapshotController {
             @RequestParam UUID operationPlanId,
             Authentication authentication) {
         return ApiResponse.success("Tracking locations",
-                trackingSnapshotService.locationsForPlan(operationPlanId));
+                trackingSnapshotService.locationsForPlan(operationPlanId, authentication));
     }
 
     @GetMapping("/locations/{assignmentId}")
@@ -39,7 +39,7 @@ public class LocationSnapshotController {
             @RequestParam(required = false) UUID operationPlanId,
             Authentication authentication) {
         return ApiResponse.success("Tracking location",
-                trackingSnapshotService.locationForAssignment(assignmentId));
+                trackingSnapshotService.locationForAssignment(assignmentId, authentication));
     }
 
     @GetMapping("/route")

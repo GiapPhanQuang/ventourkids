@@ -54,6 +54,13 @@ class PublicTourSearchDataToolTest {
         assertFalse(tool.matches("tour thiên nhiên ba vì tối thiểu mấy em"));
         assertFalse(tool.matches("hiện tại có bao nhiêu tour"));
         assertFalse(tool.matches("chi tiết tour STEM"));
+        // Brand FAQ must not be treated as catalog tour search (substring "tour" in VentourKids).
+        assertFalse(tool.matches("VentourKids là gì?"));
+        assertFalse(tool.matches("ventourkid là gì"));
+        assertFalse(tool.matches("Ventour Kids không phải là gì?"));
+        assertFalse(tool.matches("Ai có thể sử dụng VentourKids?"));
+        assertFalse(tool.matches("giới thiệu về VentourKids"));
+        assertTrue(tool.matches("tour của VentourKids cho lớp 5"));
     }
 
     @Test

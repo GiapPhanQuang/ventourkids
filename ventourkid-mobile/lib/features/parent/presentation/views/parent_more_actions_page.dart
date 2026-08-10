@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 
-import '../../../../shared/theme/app_theme.dart';
 import '../../../../shared/widgets/app_back_leading.dart';
 import '../../../../shared/widgets/parent_ui.dart';
 import '../../domain/entities/parent_dashboard.dart';
@@ -31,21 +31,27 @@ class ParentMoreActionsPage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           ...actions.map(
-            (action) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ParentListTileCard(
-                title: action.label,
-                subtitle: parentQuickActionSubtitle(action.kind),
-                leading: ParentIconWell(
-                  icon: parentQuickActionIcon(action.kind),
+            (action) {
+              final accent = parentQuickActionAccent(action.kind);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: ParentListTileCard(
+                  title: action.label,
+                  subtitle: parentQuickActionSubtitle(action.kind),
+                  leading: ParentIconWell(
+                    icon: parentQuickActionIcon(action.kind),
+                    backgroundColor: accent.withValues(alpha: 0.12),
+                    iconColor: accent,
+                  ),
+                  trailing: Icon(
+                    Iconsax.arrow_right_3,
+                    color: accent,
+                    size: 20,
+                  ),
+                  onTap: () => onPressed(action),
                 ),
-                trailing: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.primary,
-                ),
-                onTap: () => onPressed(action),
-              ),
-            ),
+              );
+            },
           ),
         ],
       ),

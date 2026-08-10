@@ -310,9 +310,9 @@ class _GuideDashboardPageState extends ConsumerState<GuideDashboardPage> {
 
     return Row(
       children: [
-        chip(_TourListTab.active, 'Đang chạy', _activeTours.length),
-        const SizedBox(width: 8),
         chip(_TourListTab.upcoming, 'Sắp tới', _upcomingTours.length),
+        const SizedBox(width: 8),
+        chip(_TourListTab.active, 'Đang chạy', _activeTours.length),
         const SizedBox(width: 8),
         chip(_TourListTab.history, 'Đã xong', _historyTours.length),
       ],

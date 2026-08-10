@@ -28,15 +28,11 @@ public class PublicTourSearchDataTool implements AiDataTool {
     private static final int DEFAULT_MAX_RESULTS = 5;
     private static final int HARD_MAX_RESULTS = 30;
     private static final Pattern TOUR_SEARCH_INTENT = Pattern.compile(
-            "(tour\\s+nao|tim\\s+tour|goi\\s+tour|danh\\s+sach\\s+tour|liet\\s+ke\\s+tour|tour\\s+di\\s+.+|gia\\s+tour|lich\\s+trinh\\s+tour|tour\\s+phu\\s+hop|tour\\s+thang\\s+\\d{1,2}|tour\\s+o\\s+.+|tour\\s+tai\\s+.+)"
-                    + "|(which|find|list|show)\\s+.*tour",
+            "(\\btour\\s+nao\\b|tim\\s+tour\\b|goi\\s+tour\\b|danh\\s+sach\\s+tour\\b|liet\\s+ke\\s+tour\\b"
+                    + "|\\btour\\s+di\\s+.+|gia\\s+tour\\b|lich\\s+trinh\\s+tour\\b|\\btour\\s+phu\\s+hop\\b"
+                    + "|\\btour\\s+thang\\s+\\d{1,2}\\b|\\btour\\s+o\\s+.+|\\btour\\s+tai\\s+.+)"
+                    + "|(which|find|list|show)\\s+.*\\btour\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
-    );
-    private static final List<String> LIST_INTENT_TOKENS = List.of(
-            "liet ke", "danh sach", "xem", "cho xem", "hien thi", "goi y", "tim", "tour nao", "co tour nao"
-    );
-    private static final List<String> TOUR_SCOPE_TOKENS = List.of(
-            "tour", "goi tour", "tour hien tai", "tour cong khai", "tour dang co", "tat ca tour"
     );
     private static final List<String> DETAIL_ONLY_TOKENS = List.of(
             "chi tiet", "co gi", "the nao", "thong tin tour", "lich trinh", "gia cua tour",
@@ -135,6 +131,9 @@ public class PublicTourSearchDataTool implements AiDataTool {
         if (SCOPED_EXCLUDE_PATTERN.matcher(normalized).find()) {
             return false;
         }
+        if (TourQuestionIntents.shouldDeferToFaq(normalized)) {
+            return false;
+        }
         // Keep named-tour identity questions for PUBLIC_TOUR_DETAIL.
         if (TourQuestionIntents.isNamedTourIdentityQuestion(normalized)) {
             return false;
@@ -146,7 +145,7 @@ public class PublicTourSearchDataTool implements AiDataTool {
         if (containsAny(normalized, DETAIL_ONLY_TOKENS)) {
             return false;
         }
-        if (TOUR_SEARCH_INTENT.matcher(normalized).find()) {
+        if (TOUR_SEARCH_INTENT.matcher(normalized).find() || TourQuestionIntents.hasStrongCatalogIntent(normalized)) {
             return true;
         }
         // Short grade follow-ups: "thế lớp 1", "còn khối 5", "lớp 1 thì sao"
@@ -157,18 +156,17 @@ public class PublicTourSearchDataTool implements AiDataTool {
         if (PRICE_FOLLOWUP_INTENT.matcher(normalized).matches() || isShortPriceOnlyQuestion(normalized)) {
             return true;
         }
-        // Broad fallback: almost any public tour-related phrasing should still be understood.
-        if (normalized.contains("tour") && !SCOPED_EXCLUDE_PATTERN.matcher(normalized).find()) {
-            return true;
-        }
-        return containsAny(normalized, LIST_INTENT_TOKENS) && containsAny(normalized, TOUR_SCOPE_TOKENS);
+        // Require a catalog browse signal — mere prose mention of "tour" is FAQ/RAG.
+        return false;
     }
 
     private boolean isShortGradeOnlyQuestion(String normalized) {
         if (normalized.length() > 40) {
             return false;
         }
-        if (normalized.contains("tour") || normalized.contains("booking") || normalized.contains("yeu cau")) {
+        if (TourQuestionIntents.containsTourWord(normalized)
+                || normalized.contains("booking")
+                || normalized.contains("yeu cau")) {
             return false;
         }
         return GRADE_PATTERN.matcher(normalized).find();
@@ -178,7 +176,9 @@ public class PublicTourSearchDataTool implements AiDataTool {
         if (normalized.length() > 50) {
             return false;
         }
-        if (normalized.contains("tour") || normalized.contains("booking") || normalized.contains("yeu cau")) {
+        if (TourQuestionIntents.containsTourWord(normalized)
+                || normalized.contains("booking")
+                || normalized.contains("yeu cau")) {
             return false;
         }
         PriceRange prices = SearchFilter.extractPriceRange(normalized);

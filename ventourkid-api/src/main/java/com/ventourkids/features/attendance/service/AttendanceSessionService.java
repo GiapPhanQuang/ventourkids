@@ -224,15 +224,17 @@ public class AttendanceSessionService {
     }
 
     /**
-     * Tours assigned to the actor with desired date in [today, today + days] that are not yet running/completed.
+     * Tours assigned to the actor with desired date in (today, today + days] that are not yet running/completed.
+     * Tour chạy hôm nay (hoặc booking đã ONGOING) thuộc listActiveTours — loại khỏi đây để một tour
+     * không xuất hiện đồng thời ở cả hai tab "Đang chạy" và "Sắp tới".
      */
     @Transactional(readOnly = true)
     public List<ActiveAttendanceTourResponse> listUpcomingTours(UUID actorId, int days) {
         int window = Math.max(1, Math.min(days, 90));
         return queryGuideTours("""
                 WHERE op.status NOT IN ('COMPLETED', 'CANCELLED', 'IN_PROGRESS')
-                  AND b.status IN ('CONFIRMED', 'ONGOING')
-                  AND b.desired_tour_date >= current_date
+                  AND b.status = 'CONFIRMED'
+                  AND b.desired_tour_date > current_date
                   AND b.desired_tour_date <= current_date + ?
                 """ + GUIDE_ASSIGNMENT_FILTER + GUIDE_TOUR_GROUP_BY + """
                 ORDER BY b.desired_tour_date ASC, tour_name ASC
@@ -359,9 +361,20 @@ public class AttendanceSessionService {
                     brs.gender,
                     %s,
                     brs.class_name,
-                    ovr.operation_vehicle_id
+                    ovr.operation_vehicle_id,
+                    CASE
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                            THEN TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label)
+                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
+                    END AS vehicle_label
                 FROM booking_roster_students brs
                 %s
+                LEFT JOIN operation_vehicles ov ON ov.id = ovr.operation_vehicle_id
                 WHERE brs.operation_plan_id = ?
                   AND brs.roster_status = 'ACTIVE'
                   %s
@@ -379,7 +392,8 @@ public class AttendanceSessionService {
                         rs.getString("gender"),
                         rs.getObject("class_id", UUID.class),
                         rs.getString("class_name"),
-                        rs.getObject("operation_vehicle_id", UUID.class)),
+                        rs.getObject("operation_vehicle_id", UUID.class),
+                        rs.getString("vehicle_label")),
                 args.toArray());
     }
 
@@ -421,7 +435,16 @@ public class AttendanceSessionService {
         ensureManagedTourInPrepWindow(actorId, tourId);
         List<ActiveAttendanceItineraryVehicleResponse> myVehicles = jdbcTemplate.query("""
                 SELECT ov.id,
-                       COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS label
+                       CASE
+                       WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                            AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                           THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
+                       WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                           THEN TRIM(ov.plate_number)
+                       WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                           THEN TRIM(ov.external_label)
+                       ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
+                   END AS label
                 FROM operation_vehicles ov
                 WHERE ov.operation_plan_id = ?
                   AND (
@@ -541,7 +564,16 @@ public class AttendanceSessionService {
                     oc.name AS checkpoint_name,
                     oc.kind AS checkpoint_kind,
                     i.operation_vehicle_id,
-                    COALESCE(NULLIF(TRIM(ov.plate_number), ''), NULLIF(TRIM(ov.vehicle_type), ''), 'Xe') AS vehicle_label,
+                    CASE
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                             AND NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label) || ' · ' || TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.plate_number), '') IS NOT NULL
+                            THEN TRIM(ov.plate_number)
+                        WHEN NULLIF(TRIM(ov.external_label), '') IS NOT NULL
+                            THEN TRIM(ov.external_label)
+                        ELSE COALESCE(NULLIF(TRIM(ov.vehicle_type), ''), 'Xe')
+                    END AS vehicle_label,
                     i.title,
                     i.required,
                     i.planned_start,
@@ -549,7 +581,8 @@ public class AttendanceSessionService {
                     i.sort_order,
                     COALESCE(i.activity_id, oc.activity_id) AS activity_id,
                     COALESCE(act.name, act_anchor.name) AS activity_name,
-                    COALESCE(dest.destination_name, dest_anchor.destination_name) AS destination_name
+                    COALESCE(dest.destination_name, dest_anchor.destination_name) AS destination_name,
+                    NULLIF(TRIM(i.attendance_config->>'legType'), '') AS leg_type
                 FROM operation_plan_items i
                 LEFT JOIN operation_checkpoints oc ON oc.id = i.anchor_checkpoint_id
                 LEFT JOIN operation_vehicles ov ON ov.id = i.operation_vehicle_id
@@ -589,7 +622,8 @@ public class AttendanceSessionService {
                             rs.getString("activity_name"),
                             rs.getString("destination_name"),
                             executionStatus,
-                            completed);
+                            completed,
+                            rs.getString("leg_type"));
                 },
                 args.toArray());
 
@@ -773,6 +807,8 @@ public class AttendanceSessionService {
             }
         }
 
+        ensureRequiredVehicleInspectionConfirmed(operationPlanId, checkpointId, operationVehicleId);
+
         UUID sessionId = UUID.randomUUID();
         List<StudentRosterItem> students = operationVehicleId != null
                 ? loadRosterByVehicle(operationPlanId, operationVehicleId)
@@ -882,8 +918,11 @@ public class AttendanceSessionService {
      * động đó làm trigger {@code READY→IN_PROGRESS} thay vì một nút "bắt đầu chuyến" riêng dễ quên
      * (đây chính là lý do event START chưa từng được gọi ở đâu trước khi có method này). Xe đầu
      * boarding là đủ cho cả plan — nhiều xe không cần chờ đủ N xe (khớp convoy doctrine, §8.2).
-     * Guard: đúng planned_date. Không phải PICKUP, không phải phiên PICKUP đầu tiên, plan không còn
-     * READY, hoặc sai ngày → bỏ qua lặng lẽ; lỗi ở đây không được làm hỏng luồng mở điểm danh chính.
+     * Guard: đúng planned_date theo current_date của DB (không dùng LocalDate.now() vì JVM có thể
+     * chạy múi giờ khác Postgres — mọi query ngày khác của feature này đều so với current_date).
+     * Không phải PICKUP, plan không còn READY, hoặc sai ngày → bỏ qua lặng lẽ; guard READY tự nó
+     * đảm bảo idempotent nên mọi phiên PICKUP (kể cả mở phiên mới) đều có thể trigger.
+     * Lỗi ở đây không được làm hỏng luồng mở điểm danh chính.
      */
     private void tryAutoStartPlan(UUID operationPlanId, UUID checkpointId, UUID actorId) {
         try {
@@ -892,19 +931,12 @@ public class AttendanceSessionService {
             if (!"PICKUP".equals(kind)) {
                 return;
             }
-            Integer pickupSessionCount = jdbcTemplate.queryForObject("""
-                    SELECT count(*) FROM attendance_sessions s
-                    JOIN operation_checkpoints c ON c.id = s.operation_checkpoint_id
-                    WHERE s.tour_id = ? AND c.kind = 'PICKUP'
-                    """, Integer.class, operationPlanId);
-            if (pickupSessionCount == null || pickupSessionCount > 1) {
-                return;
-            }
             OperationPlan plan = operationPlanRepository.findById(operationPlanId).orElse(null);
             if (plan == null || plan.getStatus() != OperationPlanStatus.READY) {
                 return;
             }
-            if (plan.getPlannedDate() == null || !plan.getPlannedDate().equals(LocalDate.now())) {
+            LocalDate today = jdbcTemplate.queryForObject("SELECT current_date", LocalDate.class);
+            if (plan.getPlannedDate() == null || !plan.getPlannedDate().equals(today)) {
                 return;
             }
             operationPlanStateMachine.transition(plan, OperationPlanTransitionEvent.START, actorId,
@@ -1005,6 +1037,43 @@ public class AttendanceSessionService {
         if (!List.of("READY", "IN_PROGRESS").contains(status)) {
             throw new AppException("ATT_PLAN_NOT_EXECUTABLE",
                     "Operation plan must be READY or IN_PROGRESS", HttpStatus.CONFLICT);
+        }
+    }
+
+    /**
+     * Chặn mở điểm danh tại checkpoint PICKUP khi item VEHICLE_INSPECTION required của xe đó
+     * (anchor cùng checkpoint) chưa được giáo viên xác nhận. Xác nhận được ghi vào
+     * {@code vehicle_inspection_config -> 'confirmations'} với key là operationVehicleId hoặc "ALL"
+     * (xem VehicleInspectionService.resolveVehicleKey). Dùng jsonb_exists thay toán tử {@code ?}
+     * để không xung đột với JDBC placeholder.
+     */
+    private void ensureRequiredVehicleInspectionConfirmed(
+            UUID operationPlanId, UUID checkpointId, UUID operationVehicleId) {
+        if (checkpointId == null || operationVehicleId == null) {
+            return;
+        }
+        String kind = jdbcTemplate.queryForObject(
+                "SELECT kind FROM operation_checkpoints WHERE id = ?", String.class, checkpointId);
+        if (!"PICKUP".equals(kind)) {
+            return;
+        }
+        Integer unconfirmed = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM operation_plan_items i
+                WHERE i.operation_plan_id = ?
+                  AND i.anchor_checkpoint_id = ?
+                  AND i.item_kind = 'VEHICLE_INSPECTION'
+                  AND i.required = true
+                  AND (i.operation_vehicle_id IS NULL OR i.operation_vehicle_id = ?)
+                  AND NOT (
+                      jsonb_exists(coalesce(i.vehicle_inspection_config -> 'confirmations', '{}'::jsonb), 'ALL')
+                      OR jsonb_exists(coalesce(i.vehicle_inspection_config -> 'confirmations', '{}'::jsonb), ?)
+                  )
+                """, Integer.class,
+                operationPlanId, checkpointId, operationVehicleId, operationVehicleId.toString());
+        if (unconfirmed != null && unconfirmed > 0) {
+            throw new AppException("ATT_VEHICLE_INSPECTION_REQUIRED",
+                    "Giáo viên chưa xác nhận kiểm tra tình trạng xe cho xe này — hoàn thành kiểm tra xe trước khi mở điểm danh.",
+                    HttpStatus.CONFLICT);
         }
     }
 

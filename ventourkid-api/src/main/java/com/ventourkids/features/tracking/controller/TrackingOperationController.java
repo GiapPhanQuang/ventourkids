@@ -31,7 +31,8 @@ public class TrackingOperationController {
     public ApiResponse<TrackingSnapshotResponse> snapshot(
             @PathVariable UUID operationPlanId,
             Authentication authentication) {
-        return ApiResponse.success("Tracking snapshot", trackingSnapshotService.snapshot(operationPlanId));
+        return ApiResponse.success("Tracking snapshot",
+                trackingSnapshotService.snapshot(operationPlanId, authentication));
     }
 
     @GetMapping("/operations")
