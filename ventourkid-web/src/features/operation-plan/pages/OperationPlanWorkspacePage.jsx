@@ -157,18 +157,25 @@ function OperationPlanWorkspacePage() {
   }
 
   const handleComplete = () => {
-    setTab('Báo cáo sau tour')
-    toast.message('Mở tab Báo cáo sau tour — xem checklist & báo cáo vận hành (WF5).')
+    const closingTab = plan?.status === 'COMPLETED' ? 'Báo cáo sau tour' : 'Đóng tour'
+    setTab(closingTab)
+    toast.message(
+      closingTab === 'Đóng tour'
+        ? 'Mở tab Đóng tour — hoàn tất checklist trước khi kết thúc chuyến.'
+        : 'Mở Báo cáo sau tour.',
+    )
   }
 
   const workspacePhases = useMemo(() => {
     if (!plan) return { phases: [], all: [] }
     const importantPending = plan.prepTasks.filter((t) => t.important && t.status !== 'DONE' && t.status !== 'NOT_APPLICABLE').length
     const includeClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
+    const closingLabel = plan.status === 'COMPLETED' ? 'Báo cáo sau tour' : 'Đóng tour'
     const model = buildWorkspacePhases({
       includeInsurance: Boolean(plan.rosterLockedAt),
       includeClosing,
       includeConsent: Boolean(plan.rosterLockedAt),
+      closingLabel,
     })
     if (importantPending > 0) {
       model.phases = model.phases.map((phase) => ({
@@ -182,6 +189,12 @@ function OperationPlanWorkspacePage() {
     return model
   }, [plan])
 
+  useEffect(() => {
+    if (plan?.status === 'COMPLETED' && tab === 'Đóng tour') {
+      setTab('Báo cáo sau tour')
+    }
+  }, [plan?.status, tab])
+
   if (loading || !plan) {
     return <OpPlanPageSkeleton />
   }
@@ -189,6 +202,7 @@ function OperationPlanWorkspacePage() {
   const canEdit = plan.status === 'PLANNING'
   const canStart = plan.status === 'READY'
   const showClosing = ['IN_PROGRESS', 'COMPLETED'].includes(plan.status)
+  const closingTab = plan.status === 'COMPLETED' ? 'Báo cáo sau tour' : 'Đóng tour'
   const showOpsLinks = ['READY', 'IN_PROGRESS', 'COMPLETED'].includes(plan.status)
 
   const tabProps = {
@@ -262,7 +276,7 @@ function OperationPlanWorkspacePage() {
             ) : null}
             {showClosing ? (
               <Button size="sm" icon={<Flag size={14} />} onClick={handleComplete}>
-                Báo cáo sau tour
+                {closingTab}
               </Button>
             ) : null}
           </>
@@ -313,7 +327,7 @@ function OperationPlanWorkspacePage() {
                 className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-blue-700 underline-offset-2 hover:underline disabled:opacity-50"
                 onClick={handleComplete}
               >
-                Báo cáo sau tour
+                {closingTab}
               </button>
             ) : null}
           </span>
@@ -353,7 +367,7 @@ function OperationPlanWorkspacePage() {
               />
             )}
             {tab === 'Sẵn sàng' && <ReadyCheckTab {...tabProps} />}
-            {tab === 'Báo cáo sau tour' && <ClosingTab {...tabProps} />}
+            {(tab === 'Đóng tour' || tab === 'Báo cáo sau tour') && <ClosingTab {...tabProps} />}
           </Suspense>
         </div>
       </div>

@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { OP_PLAN_UI, findPhaseIdForSection } from './opPlanUi'
 
 /**
- * Segmented phase nav (3-step funnel) + section chips inside the active phase.
+ * Segmented phase navigation + section chips inside the active phase.
  * Progressive disclosure: only show tools for the current job cluster.
  *
  * @param {{ phases: object[], all?: object[] }} model — from buildWorkspacePhases

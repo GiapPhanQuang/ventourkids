@@ -7,6 +7,7 @@ import com.ventourkids.features.incident.entity.ReporterRole;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -39,6 +40,7 @@ public record IncidentReportResponse(
         String resolutionNote,
         boolean offlineCreated,
         List<IncidentEvidenceResponse> evidences,
+        Map<String, Object> operationalContextSnapshot,
         Instant createdAt,
         Instant updatedAt) {
 }

@@ -2,6 +2,7 @@ package com.ventourkids.features.incident.service;
 
 import com.ventourkids.common.exception.AppException;
 import com.ventourkids.features.incident.entity.IncidentReport;
+import com.ventourkids.features.incident.entity.IncidentStatus;
 import com.ventourkids.features.incident.service.IncidentTourContextResolver.TourContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -180,9 +181,8 @@ public class IncidentAccessPolicyService {
         UUID bookingId = tour.bookingId();
 
         if (operationPlanId != null) {
-            if (isAccompanyingOnPlan(actorId, operationPlanId)
-                    || isAssignedGuideOnPlan(actorId, operationPlanId)
-                    || hasActiveParentLinkOnPlan(actorId, operationPlanId)) {
+            if (isFieldAdultOnPlan(actorId, operationPlanId)
+                    || isAssignedGuideOnPlan(actorId, operationPlanId)) {
                 return true;
             }
         }
@@ -196,11 +196,11 @@ public class IncidentAccessPolicyService {
                         WHERE op.booking_id = ?
                           AND (
                                 EXISTS (
-                                    SELECT 1
-                                    FROM booking_roster_accompanying bra
-                                    WHERE bra.operation_plan_id = op.id
-                                      AND bra.account_id = ?
-                                      AND bra.roster_status = 'ACTIVE'
+                                    SELECT 1 FROM trip_field_grants tfg
+                                    WHERE tfg.operation_plan_id = op.id AND tfg.account_id = ?
+                                      AND tfg.status = 'ACTIVE'
+                                      AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
+                                      AND tfg.capabilities::text LIKE '%INCIDENT_REPORT%'
                                 )
                              OR EXISTS (
                                     SELECT 1
@@ -238,19 +238,32 @@ public class IncidentAccessPolicyService {
         return false;
     }
 
-    private boolean isAccompanyingOnPlan(UUID actorId, UUID operationPlanId) {
+    /** Sensitive missing-student context is visible only while field response is active. */
+    public void assertCanViewActiveMissingStudentContext(UUID actorId, IncidentReport report) {
+        if (canViewAnyTour()) return;
+        if (report.getStatus() == IncidentStatus.RESOLVED || report.getStatus() == IncidentStatus.CLOSED) {
+            throw new AppException("INC_CONTEXT_CLOSED", "Missing-student location context is no longer available",
+                    HttpStatus.FORBIDDEN);
+        }
+        UUID planId = report.getTourInstanceId();
+        if (planId != null && (isAssignedGuideOnPlan(actorId, planId) || isFieldAdultOnPlan(actorId, planId))) return;
+        throw new AppException("INC_CONTEXT_FORBIDDEN", "You are not an active field participant for this incident",
+                HttpStatus.FORBIDDEN);
+    }
+
+    private boolean isFieldAdultOnPlan(UUID actorId, UUID operationPlanId) {
         Boolean match = jdbcTemplate.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1
-                    FROM booking_roster_accompanying bra
-                    WHERE bra.operation_plan_id = ?
-                      AND bra.account_id = ?
-                      AND bra.roster_status = 'ACTIVE'
+                    FROM trip_field_grants tfg
+                    WHERE tfg.operation_plan_id = ? AND tfg.account_id = ?
+                      AND tfg.status = 'ACTIVE'
+                      AND (tfg.expires_at IS NULL OR tfg.expires_at > now())
+                      AND tfg.capabilities::text LIKE '%INCIDENT_REPORT%'
                 )
                 """,
                 Boolean.class,
-                operationPlanId,
-                actorId);
+                operationPlanId, actorId);
         return Boolean.TRUE.equals(match);
     }
 

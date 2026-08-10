@@ -4,12 +4,7 @@ import { toast } from 'sonner'
 
 import Button from '../../../shared/components/ui/Button'
 import Card from '../../../shared/components/ui/Card'
-import {
-  consentDeadlineHint,
-  defaultConsentDeadlineLocal,
-  isConsentDeadlineTooLate,
-  latestConsentDeadlineLocal,
-} from '../../consent/consentDeadlineUtils'
+import { defaultConsentDeadlineLocal } from '../../consent/consentDeadlineUtils'
 import { dispatchConsentPackage, getConsentStatuses, getSchoolConsentStatuses } from '../../consent/api/consentApi'
 
 const DEFAULT_DESCRIPTIONS = {
@@ -35,10 +30,12 @@ const formatChannels = (value) => {
   if (!value) return ''
   try { return JSON.parse(value).join(', ') } catch { return value }
 }
-const parseFaceEnrollmentReminderDays = (value) => value
+const parseFaceEnrollmentReminders = (value) => value
   .split(',')
-  .map((item) => Number(item.trim()))
-  .filter((item) => Number.isInteger(item) && item > 0)
+  .map((item) => item.trim().match(/^(?:D-)?(\d+)\s+((?:[01]\d|2[0-3]):[0-5]\d)$/i))
+  .filter(Boolean)
+  .map((match) => ({ daysBefore: Number(match[1]), time: match[2] }))
+  .filter((item) => Number.isInteger(item.daysBefore) && item.daysBefore > 0)
 
 export default function ConsentStatusPanel({
   plan,
@@ -56,20 +53,11 @@ export default function ConsentStatusPanel({
     title: 'Đồng thuận dữ liệu chuyến đi',
     noticeText: 'Vui lòng xác nhận điều khoản vận hành bắt buộc của chuyến đi và lựa chọn đồng ý điểm danh khuôn mặt (tùy chọn).',
     deadlineAt: defaultConsentDeadlineLocal(plan.plannedDate),
-    faceEnrollmentReminderDays: '7, 3',
+    faceEnrollmentRemindersText: 'D-7 08:00, D-3 08:00',
   }))
-  const selectedReminderDays = useMemo(
-    () => parseFaceEnrollmentReminderDays(form.faceEnrollmentReminderDays),
-    [form.faceEnrollmentReminderDays],
-  )
-  const maxReminderDay = selectedReminderDays.length > 0 ? Math.max(...selectedReminderDays) : 7
-  const deadlineMax = useMemo(
-    () => latestConsentDeadlineLocal(plan.plannedDate, maxReminderDay),
-    [plan.plannedDate, maxReminderDay],
-  )
-  const deadlineHint = useMemo(
-    () => consentDeadlineHint(plan.plannedDate, maxReminderDay),
-    [plan.plannedDate, maxReminderDay],
+  const selectedReminders = useMemo(
+    () => parseFaceEnrollmentReminders(form.faceEnrollmentRemindersText),
+    [form.faceEnrollmentRemindersText],
   )
 
   const openConsentForm = () => {
@@ -91,6 +79,11 @@ export default function ConsentStatusPanel({
     const timer = window.setTimeout(() => load(true), 2000)
     return () => window.clearTimeout(timer)
   }, [rows, load])
+  useEffect(() => {
+    if (!rows.some((row) => row.status === 'PENDING')) return undefined
+    const timer = window.setInterval(() => load(true), 30_000)
+    return () => window.clearInterval(timer)
+  }, [rows, load])
 
   const dispatch = async () => {
     if (selectedIds.size === 0) {
@@ -101,13 +94,9 @@ export default function ConsentStatusPanel({
       toast.warning('Hãy chọn hạn phản hồi trước mốc nhắc đăng ký khuôn mặt sớm nhất.')
       return
     }
-    const faceEnrollmentReminderDays = selectedReminderDays
-    if (faceEnrollmentReminderDays.length === 0 || new Set(faceEnrollmentReminderDays).size !== faceEnrollmentReminderDays.length) {
+    const faceEnrollmentReminders = selectedReminders
+    if (faceEnrollmentReminders.length === 0 || new Set(faceEnrollmentReminders.map((item) => item.daysBefore)).size !== faceEnrollmentReminders.length) {
       toast.error('Nhập các mốc nhắc khuôn mặt dạng D-N, cách nhau bằng dấu phẩy; ví dụ: 5, 2.')
-      return
-    }
-    if (isConsentDeadlineTooLate(plan.plannedDate, form.deadlineAt, maxReminderDay)) {
-      toast.error(`Hạn phản hồi phải trước mốc nhắc D-${maxReminderDay} lúc 08:00 (tối đa ${deadlineMax.replace('T', ' ')}).`)
       return
     }
     if (new Date(form.deadlineAt) <= new Date()) {
@@ -116,12 +105,13 @@ export default function ConsentStatusPanel({
     }
     setSending(true)
     try {
+      const { faceEnrollmentRemindersText, ...consentForm } = form
       const result = await dispatchConsentPackage(plan.id, {
-        ...form,
+        ...consentForm,
         deadlineAt: form.deadlineAt ? new Date(form.deadlineAt).toISOString() : null,
         scopeDescriptions: DEFAULT_DESCRIPTIONS,
         mandatoryTourTerms: DEFAULT_MANDATORY_TOUR_TERMS,
-        faceEnrollmentReminderDays,
+        faceEnrollmentReminders,
         rosterStudentIds: [...selectedIds],
       })
       const skipped = result.skippedAlreadyConfirmed || 0
@@ -185,17 +175,16 @@ export default function ConsentStatusPanel({
               type="datetime-local"
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={form.deadlineAt}
-              max={deadlineMax || undefined}
               onChange={(e) => setForm((f) => ({ ...f, deadlineAt: e.target.value }))}
             />
-            <span className="mt-1 block text-[11px] font-normal text-slate-500">{deadlineHint}</span>
           </label>
           <label className="text-xs font-medium text-slate-700">
             Nhắc đăng ký khuôn mặt
             <input
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
-              value={form.faceEnrollmentReminderDays}
-              onChange={(e) => setForm((f) => ({ ...f, faceEnrollmentReminderDays: e.target.value }))}
+              value={form.faceEnrollmentRemindersText}
+              onChange={(e) => setForm((f) => ({ ...f, faceEnrollmentRemindersText: e.target.value }))}
+              title="Nhập D-7 08:00, D-3 15:30"
               placeholder="Ví dụ: 5, 2"
             />
             <span className="mt-1 block text-[11px] font-normal text-slate-500">Nhập các mốc D-N, cách nhau bằng dấu phẩy. Ví dụ 5, 2 sẽ nhắc lúc 08:00 ngày D-5 và D-2.</span>

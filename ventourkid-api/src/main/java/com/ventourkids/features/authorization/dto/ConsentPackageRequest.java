@@ -20,4 +20,6 @@ public record ConsentPackageRequest(
         String mandatoryTourTerms,
         /** Per-package D-N schedule for face enrollment reminders; omitted packages use the legacy default. */
         List<Integer> faceEnrollmentReminderDays,
-        @NotEmpty Set<UUID> rosterStudentIds) {}
+        @NotEmpty Set<UUID> rosterStudentIds,
+        /** Per-package reminder time in Vietnam time; legacy day-only values use 08:00. */
+        List<FaceEnrollmentReminderSchedule> faceEnrollmentReminders) {}

@@ -7,6 +7,7 @@ import {
   REPORTER_ROLE_LABELS,
 } from '../types/incident.types'
 import { incidentTheme as t } from '../incidentTheme'
+import Map4dMapPanel from '../../tracking/components/Map4dMapPanel'
 
 /**
  * IncidentDetailPanel — Right-side slide-in panel for full incident detail.
@@ -132,6 +133,10 @@ export function IncidentDetailPanel({
             </div>
           )}
 
+          {incident.incidentType === 'LOST_STUDENT' && incident.operationalContextSnapshot && (
+            <OperationalContext context={incident.operationalContextSnapshot} />
+          )}
+
           {/* Affected students */}
           {incident.affectedStudentIds?.length > 0 && (
             <div style={styles.section}>
@@ -177,6 +182,30 @@ export function IncidentDetailPanel({
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+function OperationalContext({ context }) {
+  const attendance = context.lastAttendance || {}
+  const vehicle = context.vehicleAssignment || {}
+  const vehicleLocation = context.vehicleLocation || {}
+  const trail = context.personalTrackerTrail || {}
+  const points = Array.isArray(trail.points) ? trail.points : []
+  return (
+    <div style={styles.section}>
+      <p style={styles.sectionTitle}>Dấu vết vận hành khi báo cáo</p>
+      <p style={styles.contextLine}>Xe/nhóm: {vehicle.label || 'Chưa phân xe'}</p>
+      <p style={styles.contextLine}>Điểm danh cuối: {attendance.checkpointName || 'Không có dữ liệu'}</p>
+      <p style={styles.contextLine}>GPS xe: {vehicleLocation.status === 'FOUND' ? 'Có dữ liệu — vị trí xe, không phải vị trí học sinh' : 'Không có dữ liệu'}</p>
+      {points.length > 0 ? (
+        <div style={styles.trailBox}>
+          <strong>Lộ trình thiết bị cá nhân — 60 phút trước báo cáo</strong>
+          <p style={styles.contextLine}>Có {points.length} điểm GPS. Điểm cuối: {new Date(points[points.length - 1].recordedAt).toLocaleString('vi-VN')}.</p>
+          <Map4dMapPanel trail={points} style={{ height: 260, marginTop: 10 }} />
+          <p style={styles.contextHint}>Lộ trình là dữ liệu thiết bị, không khẳng định tuyệt đối vị trí học sinh.</p>
+        </div>
+      ) : <p style={styles.contextLine}>Không có lịch sử vị trí thiết bị cá nhân.</p>}
     </div>
   )
 }
@@ -298,6 +327,9 @@ const styles = {
     color: '#059669', fontWeight: 700, cursor: 'pointer', fontSize: '13px',
   },
   section: { marginBottom: '20px' },
+  contextLine: { color: t.text.primary, fontSize: '13px', margin: '0 0 6px' },
+  contextHint: { color: t.text.muted, fontSize: '12px', margin: '6px 0 0' },
+  trailBox: { backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px', padding: '10px', marginTop: '10px', fontSize: '13px' },
   sectionTitle: {
     color: t.text.muted, fontSize: '11px', fontWeight: 700,
     textTransform: 'uppercase', letterSpacing: '0.05em',

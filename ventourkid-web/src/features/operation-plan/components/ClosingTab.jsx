@@ -14,6 +14,7 @@ import { useAuthStore } from '../../auth/store/authStore'
 import { hasAnyPermission, PERMISSIONS } from '../../auth/accessControl'
 import {
   exportClosingReportDoc,
+  completeTourClosing,
   getTourClosingChecklist,
   getTourClosingReadyCheck,
 } from '../api/tourClosingApi'
@@ -21,6 +22,7 @@ import { getActiveProposal } from '../../booking/api/bookingApi'
 import { CHECKPOINT_KIND_LABELS } from '../constants'
 import { OpPlanTableSkeleton } from './OpPlanLoadingSkeleton'
 import { OP_PLAN_UI } from './opPlanUi'
+import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 
 const GATE_LABELS = {
   finalAttendance: 'Điểm danh cuối',
@@ -305,6 +307,7 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const [ready, setReady] = useState(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [completeDialogOpen, setCompleteDialogOpen] = useState(false)
   const [proposal, setProposal] = useState(null)
 
   const fallbackStudentCount =
@@ -388,7 +391,6 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const vehicles = checklist.gates?.handover?.byVehicle || []
   const feedbacks = checklist.feedbacks || []
   const confirmedVehicles = vehicles.filter((v) => v.confirmedSource === 'DROPOFF').length
-  const studentHandoverOk = Boolean(hardGates.handover) && Boolean(hardGates.finalAttendance)
   const deviceEntries = checklist.gates?.devices?.byDevice || []
   const expectedCodes = checklist.gates?.devices?.expectedCodes || []
   const returnedDeviceCount = deviceEntries.length
@@ -397,8 +399,13 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
   const totalDeviceCount = deviceEntries.length || expectedCodes.length
   const displayGates = [
     {
+      code: 'finalAttendance',
+      ok: Boolean(hardGates.finalAttendance),
+      subtitle: 'Xác nhận điểm danh cuối cho toàn bộ học sinh',
+    },
+    {
       code: 'handover',
-      ok: studentHandoverOk,
+      ok: Boolean(hardGates.handover),
       subtitle: vehicles.length
         ? `Tự xanh khi mọi Guide xong DROPOFF · ${confirmedVehicles}/${vehicles.length} xe DROPOFF`
         : 'Tự xanh khi mọi Guide hoàn thành DROPOFF + điểm danh xe mình',
@@ -413,12 +420,20 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
     { code: 'incidents', ok: Boolean(hardGates.incidents) },
   ]
 
+  const handleComplete = async () => {
+    setCompleteDialogOpen(false)
+    await run(
+      () => completeTourClosing(plan.id, { reason: 'Đóng tour từ checklist kết thúc chuyến' }),
+      'Đã hoàn tất chuyến.',
+    )
+  }
+
   return (
     <div className="space-y-4">
       <Card className={`${OP_PLAN_UI.surface} p-4`}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Checklist đóng tour (WF5)</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Checklist đóng tour</h3>
             <p className="text-xs text-slate-500">
               Trạng thái checklist: <strong>{checklist.status}</strong>
               {ready ? ` · Ready: ${isReady ? 'Có' : 'Chưa'}` : null}
@@ -442,9 +457,21 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
         </div>
 
         {!isCompleted ? (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-            Khi mọi mục xanh, hệ thống <strong>tự Complete tour</strong>. Không cần bấm xác nhận thủ công.
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div className="flex items-start gap-2">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              <span>
+                Hoàn tất 4 điều kiện bắt buộc trước khi đóng tour. Báo cáo sau tour sẽ được tạo sau khi chuyến hoàn tất.
+              </span>
+            </div>
+            <Button
+              size="sm"
+              icon={<CheckCircle2 size={14} />}
+              disabled={busy || !isReady}
+              onClick={() => setCompleteDialogOpen(true)}
+            >
+              Hoàn tất chuyến
+            </Button>
           </div>
         ) : (
           <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
@@ -525,6 +552,15 @@ function ClosingTab({ plan, booking, studentTotalActive, reload }) {
           </p>
         )}
       </Card>
+      <ConfirmDialog
+        open={completeDialogOpen}
+        title="Hoàn tất chuyến?"
+        description="Bạn sắp đóng tour. Hệ thống sẽ kiểm tra lại điểm danh cuối, bàn giao học sinh, thu hồi GPS và các sự cố trước khi hoàn tất. Báo cáo sau tour sẽ được tạo sau đó."
+        confirmText="Hoàn tất chuyến"
+        cancelText="Quay lại"
+        onClose={() => setCompleteDialogOpen(false)}
+        onConfirm={handleComplete}
+      />
     </div>
   )
 }

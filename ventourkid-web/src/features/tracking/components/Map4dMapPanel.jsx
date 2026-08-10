@@ -79,7 +79,7 @@ function checkpointMarker(checkpoint, index) {
   }
 }
 
-export default function Map4dMapPanel({ locations = [], checkpoints = [], selectedId, onSelectLocation, style }) {
+export default function Map4dMapPanel({ locations = [], checkpoints = [], trail = [], selectedId, onSelectLocation, style }) {
   const nodeRef = useRef(null)
   const mapRef = useRef(null)
   const map4dRef = useRef(null)
@@ -98,9 +98,10 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
     () => checkpoints.filter((checkpoint) => coordinateOf(checkpoint)),
     [checkpoints],
   )
+  const validTrail = useMemo(() => trail.filter((point) => coordinateOf(point)), [trail])
   const allCoordinates = useMemo(
-    () => [...validLocations, ...validCheckpoints].map(coordinateOf),
-    [validCheckpoints, validLocations],
+    () => [...validLocations, ...validCheckpoints, ...validTrail].map(coordinateOf),
+    [validCheckpoints, validLocations, validTrail],
   )
 
   useEffect(() => {
@@ -188,12 +189,21 @@ export default function Map4dMapPanel({ locations = [], checkpoints = [], select
         marker.addListener?.('click', () => onSelectLocationRef.current?.(location))
         overlaysRef.current.push(marker)
       })
+      if (validTrail.length > 1) {
+        const polyline = new map4d.Polyline({ map, path: validTrail.map(coordinateOf), strokeColor: '#7c3aed', strokeWidth: 5, strokeOpacity: 0.85 })
+        polyline.setMap?.(map)
+        overlaysRef.current.push(polyline)
+        const last = validTrail[validTrail.length - 1]
+        const marker = new map4d.Marker({ map, position: coordinateOf(last), title: `Vị trí thiết bị ghi nhận gần nhất: ${timeLabel(last.recordedAt)}`, zIndex: 200 })
+        marker.setMap?.(map)
+        overlaysRef.current.push(marker)
+      }
     }, 250)
 
     return () => {
       window.clearTimeout(overlayTimerRef.current)
     }
-  }, [mapReady, validCheckpoints, validLocations])
+  }, [mapReady, validCheckpoints, validLocations, validTrail])
 
   useEffect(() => {
     if (!mapReady || !selectedId) return

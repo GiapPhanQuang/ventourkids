@@ -1,6 +1,7 @@
 package com.ventourkids.features.authorization.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.authorization.dto.FaceEnrollmentReminderSchedule;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -27,23 +28,11 @@ class FaceConsentDeadlinePolicyTest {
     }
 
     @Test
-    void latestAllowedDeadline_isJustBeforeD7Reminder() {
-        LocalDate tour = LocalDate.of(2026, 8, 12);
-        Instant latest = policy.latestAllowedDeadline(tour);
-
-        assertThat(latest).isEqualTo(
-                LocalDate.of(2026, 8, 5).atTime(7, 59, 59).atZone(VN).toInstant());
-    }
-
-    @Test
-    void validateDeadline_rejectsAfterD7Reminder() {
+    void validateDeadline_acceptsDeadlineAfterFirstReminder() {
         LocalDate tour = LocalDate.now(VN).plusDays(30);
-        Instant tooLate = tour.minusDays(7).atTime(12, 0).atZone(VN).toInstant();
+        Instant afterFirstReminder = tour.minusDays(7).atTime(12, 0).atZone(VN).toInstant();
 
-        assertThatThrownBy(() -> policy.validateDeadline(tour, tooLate))
-                .isInstanceOf(AppException.class)
-                .extracting(ex -> ((AppException) ex).getCode())
-                .isEqualTo("CONSENT_DEADLINE_TOO_LATE");
+        policy.validateDeadline(tour, afterFirstReminder);
     }
 
     @Test
@@ -53,7 +42,7 @@ class FaceConsentDeadlinePolicyTest {
     }
 
     @Test
-    void selectedReminderDays_controlPackageDeadlineInsteadOfGlobalD7() {
+    void selectedReminderDays_controlOnlySuggestedDeadline() {
         LocalDate tour = LocalDate.now(VN).plusDays(30);
         List<Integer> reminders = List.of(5, 2);
 
@@ -62,11 +51,7 @@ class FaceConsentDeadlinePolicyTest {
         assertThat(defaultDeadline).isEqualTo(
                 tour.minusDays(6).atTime(23, 59).atZone(VN).toInstant());
         policy.validateDeadline(tour, defaultDeadline, reminders);
-        assertThatThrownBy(() -> policy.validateDeadline(
-                tour, tour.minusDays(5).atTime(8, 0).atZone(VN).toInstant(), reminders))
-                .isInstanceOf(AppException.class)
-                .extracting(ex -> ((AppException) ex).getCode())
-                .isEqualTo("CONSENT_DEADLINE_TOO_LATE");
+        policy.validateDeadline(tour, tour.minusDays(5).atTime(8, 0).atZone(VN).toInstant(), reminders);
     }
 
     @Test
@@ -75,5 +60,19 @@ class FaceConsentDeadlinePolicyTest {
                 .isInstanceOf(AppException.class)
                 .extracting(ex -> ((AppException) ex).getCode())
                 .isEqualTo("CONSENT_FACE_REMINDER_DAYS_INVALID");
+    }
+
+    @Test
+    void reminderSchedule_acceptsLeadingZeroHourAndMinute() {
+        assertThat(policy.resolveReminderSchedule(
+                List.of(new FaceEnrollmentReminderSchedule(2, "02:52")), null))
+                .containsExactly(new FaceEnrollmentReminderSchedule(2, "02:52"));
+    }
+
+    @Test
+    void reminderSchedule_normalizesLocaleTimeDecorations() {
+        assertThat(policy.resolveReminderSchedule(
+                List.of(new FaceEnrollmentReminderSchedule(2, "02:52 AM")), null))
+                .containsExactly(new FaceEnrollmentReminderSchedule(2, "02:52"));
     }
 }

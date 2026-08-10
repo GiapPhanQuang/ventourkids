@@ -1,42 +1,29 @@
 package com.ventourkids.features.authorization.service;
 
 import com.ventourkids.common.exception.AppException;
+import com.ventourkids.features.authorization.dto.FaceEnrollmentReminderSchedule;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/**
- * Consent package deadline must close before the first face-enrollment reminder (D-N at 08:00 VN).
- */
+/** Consent package defaults and basic deadline validation. */
 @Component
 public class FaceConsentDeadlinePolicy {
 
-    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final LocalTime REMINDER_TIME = LocalTime.of(8, 0);
-    private static final DateTimeFormatter DISPLAY_FMT =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.forLanguageTag("vi-VN"));
+    private static final Pattern TIME_PATTERN = Pattern.compile("(\\d{1,2})\\s*:\\s*(\\d{2})");
 
-    private final int maxReminderDay;
     private final List<Integer> defaultReminderDays;
 
     public FaceConsentDeadlinePolicy(
             @Value("${app.face-enrollment.reminder-days:7,3}") String reminderDaysConfig) {
         this.defaultReminderDays = parseReminderDays(reminderDaysConfig);
-        this.maxReminderDay = defaultReminderDays.stream().mapToInt(Integer::intValue).max().orElse(7);
-    }
-
-    public int maxReminderDay() {
-        return maxReminderDay;
     }
 
     /** Legacy default for packages created before per-package reminder scheduling was introduced. */
@@ -62,6 +49,27 @@ public class FaceConsentDeadlinePolicy {
         return normalized;
     }
 
+    /** Converts the request to a normalized per-package Vietnam-time schedule. */
+    public List<FaceEnrollmentReminderSchedule> resolveReminderSchedule(
+            List<FaceEnrollmentReminderSchedule> requestedSchedule, List<Integer> legacyDays) {
+        if (requestedSchedule == null) {
+            return resolveReminderDays(legacyDays).stream()
+                    .map(day -> new FaceEnrollmentReminderSchedule(day, "08:00"))
+                    .toList();
+        }
+        List<FaceEnrollmentReminderSchedule> normalized = requestedSchedule.stream()
+                .filter(item -> item != null && item.daysBefore() != null && item.daysBefore() > 0)
+                .map(item -> new FaceEnrollmentReminderSchedule(item.daysBefore(), normalizeTime(item.time())))
+                .sorted(java.util.Comparator.comparing(FaceEnrollmentReminderSchedule::daysBefore).reversed())
+                .toList();
+        if (normalized.isEmpty() || normalized.stream().map(FaceEnrollmentReminderSchedule::daysBefore).distinct().count() != normalized.size()) {
+            throw new AppException("CONSENT_FACE_REMINDERS_INVALID",
+                    "Face enrollment reminders must contain one positive D-N value with a valid HH:mm time",
+                    HttpStatus.BAD_REQUEST);
+        }
+        return normalized;
+    }
+
     /** Suggested default: 23:59 VN on the day before the first D-N reminder date. */
     public Instant defaultDeadline(LocalDate plannedDate) {
         return defaultDeadline(plannedDate, defaultReminderDays());
@@ -71,27 +79,18 @@ public class FaceConsentDeadlinePolicy {
         if (plannedDate == null) {
             return null;
         }
-        int firstReminderDay = resolveReminderDays(reminderDays).stream().mapToInt(Integer::intValue).max().orElse(maxReminderDay);
+        int firstReminderDay = resolveReminderDays(reminderDays).stream().mapToInt(Integer::intValue).max().orElse(7);
         return plannedDate.minusDays(firstReminderDay + 1L)
                 .atTime(23, 59)
-                .atZone(ZONE)
+                .atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
                 .toInstant();
     }
 
-    /** Latest allowed instant — one second before D-N reminder at 08:00 VN. */
-    public Instant latestAllowedDeadline(LocalDate plannedDate) {
-        return latestAllowedDeadline(plannedDate, maxReminderDay);
-    }
-
-    private Instant latestAllowedDeadline(LocalDate plannedDate, int reminderDay) {
-        if (plannedDate == null) {
-            return null;
-        }
-        return plannedDate.minusDays(reminderDay)
-                .atTime(REMINDER_TIME)
-                .atZone(ZONE)
-                .toInstant()
-                .minusSeconds(1);
+    public Instant defaultDeadline(LocalDate plannedDate, List<FaceEnrollmentReminderSchedule> reminderSchedule, boolean scheduleProvided) {
+        List<FaceEnrollmentReminderSchedule> schedule = resolveReminderSchedule(reminderSchedule, null);
+        int firstReminderDay = schedule.stream().mapToInt(FaceEnrollmentReminderSchedule::daysBefore).max().orElse(7);
+        return plannedDate == null ? null : plannedDate.minusDays(firstReminderDay + 1L)
+                .atTime(23, 59).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
     }
 
     public void validateDeadline(LocalDate plannedDate, Instant deadlineAt) {
@@ -107,19 +106,6 @@ public class FaceConsentDeadlinePolicy {
         if (deadlineAt == null) {
             throw new AppException("CONSENT_DEADLINE_REQUIRED",
                     "Consent response deadline is required", HttpStatus.BAD_REQUEST);
-        }
-        int firstReminderDay = resolveReminderDays(reminderDays).stream().mapToInt(Integer::intValue).max().orElse(maxReminderDay);
-        Instant latest = latestAllowedDeadline(plannedDate, firstReminderDay);
-        if (deadlineAt.isAfter(latest)) {
-            ZonedDateTime latestLocal = latest.atZone(ZONE);
-            throw new AppException(
-                    "CONSENT_DEADLINE_TOO_LATE",
-                    "Hạn phản hồi phải trước nhắc đăng ký khuôn mặt D-"
-                            + firstReminderDay
-                            + " (tối đa "
-                            + DISPLAY_FMT.format(latestLocal)
-                            + ")",
-                    HttpStatus.UNPROCESSABLE_ENTITY);
         }
         if (!deadlineAt.isAfter(Instant.now())) {
             throw new AppException("CONSENT_DEADLINE_PAST",
@@ -141,5 +127,23 @@ public class FaceConsentDeadlinePolicy {
                 .sorted(java.util.Comparator.reverseOrder())
                 .toList();
         return days.isEmpty() ? List.of(7, 3) : days;
+    }
+
+    private static String normalizeTime(String value) {
+        if (value == null || value.isBlank()) {
+            return "08:00";
+        }
+        Matcher matcher = TIME_PATTERN.matcher(value);
+        if (!matcher.find()) {
+            throw new AppException("CONSENT_FACE_REMINDERS_INVALID",
+                    "Face enrollment reminder time must use HH:mm", HttpStatus.BAD_REQUEST);
+        }
+        int hour = Integer.parseInt(matcher.group(1));
+        int minute = Integer.parseInt(matcher.group(2));
+        if (hour > 23 || minute > 59) {
+            throw new AppException("CONSENT_FACE_REMINDERS_INVALID",
+                    "Face enrollment reminder time must use HH:mm", HttpStatus.BAD_REQUEST);
+        }
+        return String.format("%02d:%02d", hour, minute);
     }
 }

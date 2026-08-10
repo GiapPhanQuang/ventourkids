@@ -149,7 +149,8 @@ app:
     field-sms-template: ${PARENT_INVITE_FIELD_SMS_TEMPLATE:}
   face-enrollment:
     # Daily at 08:00 — per-package consent schedules take precedence; this is only the legacy fallback.
-    reminder-cron: ${FACE_ENROLLMENT_REMINDER_CRON:0 0 8 * * *}
+    # Runs each minute; each consent package selects the exact Vietnam-time reminder minute.
+    reminder-cron: ${FACE_ENROLLMENT_REMINDER_CRON:0 * * * * *}
     reminder-days: ${FACE_ENROLLMENT_REMINDER_DAYS:7,3}
     # Also email sale / lead operator / vehicle teachers via SMTP (Gmail when spring.mail is configured).
     reminder-email-enabled: ${FACE_ENROLLMENT_REMINDER_EMAIL_ENABLED:true}
@@ -157,8 +158,8 @@ app:
     prep-lead-days: ${FACE_ENROLLMENT_PREP_LEAD_DAYS:7}
   face-consent:
     # Materialize FACE_ATTENDANCE declines when parent_consent_package.deadlineAt has passed with no response.
-    # Consent deadline must be before app.face-enrollment.reminder-days (D-7 08:00 VN); see FaceConsentDeadlinePolicy.
-    deadline-decline-cron: ${FACE_CONSENT_DEADLINE_DECLINE_CRON:0 */15 * * * *}
+    # Check each minute so a passed deadline is materialized promptly.
+    deadline-decline-cron: ${FACE_CONSENT_DEADLINE_DECLINE_CRON:0 * * * * *}
   operation-plan:
     ready-gates:
       # G16: ≥1 insurance file with status VERIFIED (TM)
